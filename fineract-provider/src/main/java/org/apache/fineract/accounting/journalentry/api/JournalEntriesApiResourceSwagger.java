@@ -21,6 +21,7 @@ package org.apache.fineract.accounting.journalentry.api;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.apache.fineract.accounting.journalentry.command.SingleDebitOrCreditEntryCommand;
 import org.apache.fineract.portfolio.note.data.NoteData;
@@ -202,8 +203,8 @@ final class JournalEntriesApiResourceSwagger {
         public Long createdByUserId;
         @Schema(example = "mifos")
         public String createdByUserName;
-        @Schema(example = "[2022, 07, 01]")
-        public LocalDate createdDate;
+        @Schema(example = "2011-12-03T10:15:30+01:00")
+        public OffsetDateTime createdDate;
         @Schema(example = "qwerty1234")
         public String externalAssetOwner;
 
