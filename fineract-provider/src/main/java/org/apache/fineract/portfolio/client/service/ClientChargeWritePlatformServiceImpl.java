@@ -51,6 +51,7 @@ import org.apache.fineract.portfolio.charge.exception.ChargeCannotBeAppliedToExc
 import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.client.contract.ClientChargeDefinitionData;
 import org.apache.fineract.portfolio.client.contract.ClientChargeReadService;
+import org.apache.fineract.portfolio.client.contract.ClientChargeSavingsFundingService;
 import org.apache.fineract.portfolio.client.contract.ClientJournalEntryWriteService;
 import org.apache.fineract.portfolio.client.data.ClientChargeDataValidator;
 import org.apache.fineract.portfolio.client.domain.Client;
@@ -67,6 +68,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -85,6 +87,7 @@ public class ClientChargeWritePlatformServiceImpl implements ClientChargeWritePl
     private final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
     private final ClientJournalEntryWriteService journalEntryWritePlatformService;
     private final ApplicationCurrencyRepositoryWrapper applicationCurrencyRepositoryWrapper;
+    private final ClientChargeSavingsFundingService savingsFundingService;
 
     @Override
     public CommandProcessingResult addCharge(Long clientId, JsonCommand command) {
@@ -138,9 +141,15 @@ public class ClientChargeWritePlatformServiceImpl implements ClientChargeWritePl
     }
 
     @Override
+    @Transactional
     public CommandProcessingResult payCharge(Long clientId, Long clientChargeId, JsonCommand command) {
         try {
             this.clientChargeDataValidator.validatePayCharge(command.json());
+
+            final Long savingsAccountId = command.longValueOfParameterNamed(ClientApiConstants.savingsAccountIdParamName);
+            if (savingsAccountId != null) {
+                savingsFundingService.lockAccount(savingsAccountId);
+            }
 
             final Client client = this.clientRepository.getActiveClientInUserScope(clientId);
 
@@ -158,6 +167,10 @@ public class ClientChargeWritePlatformServiceImpl implements ClientChargeWritePl
             // Validate business rules for payment
             validatePaymentTransaction(client, clientCharge, fmt, transactionDate, amountPaid);
 
+            final Long fundingTransactionId = savingsAccountId == null ? null
+                    : savingsFundingService.withdraw(savingsAccountId, clientCharge.getOfficeId(), clientCharge.getCurrency().getCode(),
+                            chargeDefinition.incomeAccountId() != null, chargePaid, transactionDate, fmt);
+
             // pay the charge
             clientCharge.pay(chargePaid);
 
@@ -167,10 +180,11 @@ public class ClientChargeWritePlatformServiceImpl implements ClientChargeWritePl
 
             ClientTransaction clientTransaction = ClientTransaction.payCharge(client, client.getOffice(), paymentDetail, transactionDate,
                     chargePaid, clientCharge.getCurrency().getCode(), transactionExternalId);
+            clientTransaction.setFundingSavingsTransactionId(fundingTransactionId);
             this.clientTransactionRepository.saveAndFlush(clientTransaction);
 
             // update charge paid by associations
-            final ClientChargePaidBy chargePaidBy = ClientChargePaidBy.instance(clientTransaction, clientCharge, amountPaid);
+            final ClientChargePaidBy chargePaidBy = ClientChargePaidBy.instance(clientTransaction, clientCharge, chargePaid.getAmount());
             clientTransaction.getClientChargePaidByCollection().add(chargePaidBy);
 
             // generate accounting entries
@@ -183,7 +197,7 @@ public class ClientChargeWritePlatformServiceImpl implements ClientChargeWritePl
                     .withSubEntityExternalId(clientTransaction.getExternalId()) //
                     .withOfficeId(clientCharge.getClient().getOffice().getId()) //
                     .withClientId(clientCharge.getClient().getId()) //
-                    .build();
+                    .withSavingsId(savingsAccountId).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             final Throwable throwable = dve.getMostSpecificCause();
             handleDataIntegrityIssues(clientId, clientChargeId, throwable, dve);
@@ -193,7 +207,7 @@ public class ClientChargeWritePlatformServiceImpl implements ClientChargeWritePl
     }
 
     private ClientCharge findClientChargeForClient(final Long clientId, final Long clientChargeId) {
-        final ClientCharge clientCharge = this.clientChargeRepository.findOneWithNotFoundDetection(clientChargeId);
+        final ClientCharge clientCharge = this.clientChargeRepository.findOneForUpdate(clientChargeId);
         if (clientCharge.getClient() == null || !Objects.equals(clientCharge.getClient().getId(), clientId)) {
             throw new ClientChargeNotFoundException(clientChargeId, clientId);
         }
@@ -207,6 +221,7 @@ public class ClientChargeWritePlatformServiceImpl implements ClientChargeWritePl
     }
 
     @Override
+    @Transactional
     public CommandProcessingResult waiveCharge(Long clientId, Long clientChargeId) {
         try {
             final Client client = this.clientRepository.getActiveClientInUserScope(clientId);
