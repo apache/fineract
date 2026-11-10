@@ -52,14 +52,13 @@ import org.apache.fineract.infrastructure.bulkimport.data.GlobalEntityType;
 import org.apache.fineract.infrastructure.bulkimport.service.BulkImportWorkbookPopulatorService;
 import org.apache.fineract.infrastructure.bulkimport.service.BulkImportWorkbookService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.api.ApiParameterHelper;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.UploadRequest;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.UnrecognizedQueryParamException;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
@@ -88,15 +87,30 @@ public class SavingsAccountsApiResource {
     private final SavingsAccountReadPlatformService savingsAccountReadPlatformService;
     private final SavingsAccountTemplateReadPlatformService savingsAccountTemplateReadPlatformService;
     private final PlatformSecurityContext context;
-    private final DefaultToApiJsonSerializer<SavingsAccountData> toApiJsonSerializer;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final SavingsAccountChargeReadPlatformService savingsAccountChargeReadPlatformService;
     private final BulkImportWorkbookService bulkImportWorkbookService;
     private final BulkImportWorkbookPopulatorService bulkImportWorkbookPopulatorService;
     private final SqlValidator sqlValidator;
 
     @GET
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ SavingsApiConstants.idParamName, SavingsApiConstants.accountNoParamName,
+            SavingsApiConstants.externalIdParamName, SavingsApiConstants.statusParamName, SavingsApiConstants.activatedOnDateParamName,
+            SavingsApiConstants.staffIdParamName, SavingsApiConstants.clientIdParamName, "clientName", SavingsApiConstants.groupIdParamName,
+            "groupName", "savingsProductId", "savingsProductName", "currency", SavingsApiConstants.nominalAnnualInterestRateParamName,
+            SavingsApiConstants.interestCompoundingPeriodTypeParamName, SavingsApiConstants.interestCalculationTypeParamName,
+            SavingsApiConstants.interestCalculationDaysInYearTypeParamName, SavingsApiConstants.minRequiredOpeningBalanceParamName,
+            SavingsApiConstants.lockinPeriodFrequencyParamName, SavingsApiConstants.lockinPeriodFrequencyTypeParamName,
+            SavingsApiConstants.withdrawalFeeAmountParamName, SavingsApiConstants.withdrawalFeeTypeParamName,
+            SavingsApiConstants.withdrawalFeeForTransfersParamName, SavingsApiConstants.feeAmountParamName,
+            SavingsApiConstants.feeOnMonthDayParamName, "summary", "transactions", "productOptions", "interestCompoundingPeriodTypeOptions",
+            "interestPostingPeriodTypeOptions", "interestCalculationTypeOptions", "interestCalculationDaysInYearTypeOptions",
+            "lockinPeriodFrequencyTypeOptions", "withdrawalFeeTypeOptions", "withdrawalFee", "annualFee",
+            SavingsApiConstants.onHoldFundsParamName, SavingsApiConstants.nominalAnnualInterestRateOverdraftParamName,
+            SavingsApiConstants.minOverdraftForInterestCalculationParamName, SavingsApiConstants.datatables,
+            SavingsApiConstants.savingsAmountOnHold, SavingsApiConstants.accountMappingForPaymentParamName,
+            SavingsApiConstants.interestPostedTillDate })
     @Path("template")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve Savings Account Template", operationId = "retrieveSavingsAccountTemplate", description = "This is a convenience resource. It can be useful when building maintenance user interface screens for client applications. The template data returned consists of any or all of:\n"
@@ -104,29 +118,40 @@ public class SavingsAccountsApiResource {
             + "\n" + "\n" + "savingsaccounts/template?clientId=1&productId=1")
     @AlternativeOperationId("template_14")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.GetSavingsAccountsTemplateResponse.class)))
-    public String template(@QueryParam("clientId") @Parameter(description = "clientId") final Long clientId,
+    public SavingsAccountData template(@QueryParam("clientId") @Parameter(description = "clientId") final Long clientId,
             @QueryParam("groupId") @Parameter(description = "groupId") final Long groupId,
             @QueryParam("productId") @Parameter(description = "productId") final Long productId,
-            @DefaultValue("false") @QueryParam("staffInSelectedOfficeOnly") @Parameter(description = "staffInSelectedOfficeOnly") final boolean staffInSelectedOfficeOnly,
-            @Context final UriInfo uriInfo) {
+            @DefaultValue("false") @QueryParam("staffInSelectedOfficeOnly") @Parameter(description = "staffInSelectedOfficeOnly") final boolean staffInSelectedOfficeOnly) {
 
         context.authenticatedUser().validateHasReadPermission(SavingsApiConstants.SAVINGS_ACCOUNT_RESOURCE_NAME);
 
-        final SavingsAccountData savingsAccount = savingsAccountTemplateReadPlatformService.retrieveTemplate(clientId, groupId, productId,
-                staffInSelectedOfficeOnly);
-
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, savingsAccount, SavingsApiSetConstants.SAVINGS_ACCOUNT_RESPONSE_DATA_PARAMETERS);
+        return savingsAccountTemplateReadPlatformService.retrieveTemplate(clientId, groupId, productId, staffInSelectedOfficeOnly);
     }
 
     @GET
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ SavingsApiConstants.idParamName, SavingsApiConstants.accountNoParamName,
+            SavingsApiConstants.externalIdParamName, SavingsApiConstants.statusParamName, SavingsApiConstants.activatedOnDateParamName,
+            SavingsApiConstants.staffIdParamName, SavingsApiConstants.clientIdParamName, "clientName", SavingsApiConstants.groupIdParamName,
+            "groupName", "savingsProductId", "savingsProductName", "currency", SavingsApiConstants.nominalAnnualInterestRateParamName,
+            SavingsApiConstants.interestCompoundingPeriodTypeParamName, SavingsApiConstants.interestCalculationTypeParamName,
+            SavingsApiConstants.interestCalculationDaysInYearTypeParamName, SavingsApiConstants.minRequiredOpeningBalanceParamName,
+            SavingsApiConstants.lockinPeriodFrequencyParamName, SavingsApiConstants.lockinPeriodFrequencyTypeParamName,
+            SavingsApiConstants.withdrawalFeeAmountParamName, SavingsApiConstants.withdrawalFeeTypeParamName,
+            SavingsApiConstants.withdrawalFeeForTransfersParamName, SavingsApiConstants.feeAmountParamName,
+            SavingsApiConstants.feeOnMonthDayParamName, "summary", "transactions", "productOptions", "interestCompoundingPeriodTypeOptions",
+            "interestPostingPeriodTypeOptions", "interestCalculationTypeOptions", "interestCalculationDaysInYearTypeOptions",
+            "lockinPeriodFrequencyTypeOptions", "withdrawalFeeTypeOptions", "withdrawalFee", "annualFee",
+            SavingsApiConstants.onHoldFundsParamName, SavingsApiConstants.nominalAnnualInterestRateOverdraftParamName,
+            SavingsApiConstants.minOverdraftForInterestCalculationParamName, SavingsApiConstants.datatables,
+            SavingsApiConstants.savingsAmountOnHold, SavingsApiConstants.accountMappingForPaymentParamName,
+            SavingsApiConstants.interestPostedTillDate })
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "List savings applications/accounts", operationId = "retrieveAllSavingsAccounts", description = "Lists savings applications/accounts\n\n"
             + "Example Requests:\n" + "\n" + "savingsaccounts\n" + "\n" + "\n" + "savingsaccounts?fields=name")
     @AlternativeOperationId("retrieveAll_33")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.GetSavingsAccountsResponse.class)))
-    public String retrieveAll(@Context final UriInfo uriInfo,
-            @QueryParam("externalId") @Parameter(description = "externalId") final String externalId,
+    public Page<SavingsAccountData> retrieveAll(@QueryParam("externalId") @Parameter(description = "externalId") final String externalId,
             // @QueryParam("underHierarchy") final String hierarchy,
             @QueryParam("offset") @Parameter(description = "offset") final Integer offset,
             @QueryParam("limit") @Parameter(description = "limit") final Integer limit,
@@ -141,10 +166,7 @@ public class SavingsAccountsApiResource {
         final SearchParameters searchParameters = SearchParameters.builder().limit(limit).externalId(externalId).offset(offset)
                 .orderBy(orderBy).sortOrder(sortOrder).build();
 
-        final Page<SavingsAccountData> products = savingsAccountReadPlatformService.retrieveAll(searchParameters);
-
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, products, SavingsApiSetConstants.SAVINGS_ACCOUNT_RESPONSE_DATA_PARAMETERS);
+        return savingsAccountReadPlatformService.retrieveAll(searchParameters);
     }
 
     @POST
@@ -158,13 +180,11 @@ public class SavingsAccountsApiResource {
     @AlternativeOperationId("submitApplication_2")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsResponse.class)))
-    public String submitApplication(@Parameter(hidden = true) final String apiRequestBodyAsJson) {
+    public CommandProcessingResult submitApplication(@Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().createSavingsAccount().withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @POST
@@ -174,13 +194,11 @@ public class SavingsAccountsApiResource {
     @Operation(summary = "Submit a group savings (GSIM) application", operationId = "submitGSIMApplication")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsGsimRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsGsimResponse.class)))
-    public String submitGSIMApplication(final String apiRequestBodyAsJson) {
+    public CommandProcessingResult submitGSIMApplication(final String apiRequestBodyAsJson) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().createGSIMAccount().withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @GET
@@ -221,7 +239,7 @@ public class SavingsAccountsApiResource {
     @AlternativeOperationId("update_20")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PutSavingsAccountsAccountIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PutSavingsAccountsAccountIdResponse.class)))
-    public String update(@PathParam("accountId") @Parameter(description = "accountId") final Long accountId,
+    public CommandProcessingResult update(@PathParam("accountId") @Parameter(description = "accountId") final Long accountId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson,
             @QueryParam("command") @Parameter(description = "command") final String commandParam) {
 
@@ -240,7 +258,7 @@ public class SavingsAccountsApiResource {
     @AlternativeOperationId("update_21")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PutSavingsAccountsAccountIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PutSavingsAccountsAccountIdResponse.class)))
-    public String update(@PathParam("externalId") @Parameter(description = "externalId") final String externalId,
+    public CommandProcessingResult update(@PathParam("externalId") @Parameter(description = "externalId") final String externalId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson,
             @QueryParam("command") @Parameter(description = "command") final String commandParam) {
 
@@ -254,13 +272,11 @@ public class SavingsAccountsApiResource {
     @Operation(summary = "Update a group savings (GSIM) application", operationId = "updateGsim")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PutSavingsAccountsGsimRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsGsimResponse.class)))
-    public String updateGsim(@PathParam("parentAccountId") final Long parentAccountId, final String apiRequestBodyAsJson) {
+    public CommandProcessingResult updateGsim(@PathParam("parentAccountId") final Long parentAccountId, final String apiRequestBodyAsJson) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().updateGSIMAccount(parentAccountId).withJson(apiRequestBodyAsJson)
                 .build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @POST
@@ -270,7 +286,7 @@ public class SavingsAccountsApiResource {
     @Operation(summary = "Act on a group savings (GSIM) application", description = "Commands: reject, withdrawnByApplicant, approve, undoapproval, activate, calculateInterest, postInterest, close", operationId = "handleGSIMCommands")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsAccountIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsAccountIdResponse.class)))
-    public String handleGSIMCommands(@PathParam("parentAccountId") final Long parentAccountId,
+    public CommandProcessingResult handleGSIMCommands(@PathParam("parentAccountId") final Long parentAccountId,
             @QueryParam("command") final String commandParam, final String apiRequestBodyAsJson) {
 
         String jsonApiRequest = apiRequestBodyAsJson;
@@ -318,7 +334,7 @@ public class SavingsAccountsApiResource {
                             SavingsApiConstants.COMMAND_BLOCK_ACCOUNT, SavingsApiConstants.COMMAND_UNBLOCK_ACCOUNT });
         }
 
-        return toApiJsonSerializer.serialize(result);
+        return result;
     }
 
     @POST
@@ -360,7 +376,7 @@ public class SavingsAccountsApiResource {
     @AlternativeOperationId("handleCommands_6")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsAccountIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsAccountIdResponse.class)))
-    public String handleCommands(@PathParam("accountId") @Parameter(description = "accountId") final Long accountId,
+    public CommandProcessingResult handleCommands(@PathParam("accountId") @Parameter(description = "accountId") final Long accountId,
             @QueryParam("command") @Parameter(description = "command") final String commandParam,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
@@ -406,7 +422,7 @@ public class SavingsAccountsApiResource {
     @AlternativeOperationId("handleCommands_7")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsAccountIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.PostSavingsAccountsAccountIdResponse.class)))
-    public String handleCommands(@PathParam("externalId") @Parameter(description = "externalId") final String externalId,
+    public CommandProcessingResult handleCommands(@PathParam("externalId") @Parameter(description = "externalId") final String externalId,
             @QueryParam("command") @Parameter(description = "command") final String commandParam,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
@@ -423,7 +439,7 @@ public class SavingsAccountsApiResource {
     @Operation(summary = "Delete a savings application", operationId = "deleteSavingsAccount", description = "At present we support hard delete of savings application so long as its in 'Submitted and pending approval' state. One the application is moves past this state, it is not possible to do a 'hard' delete of the application or the account. An API endpoint will be added to close/de-activate the savings account.")
     @AlternativeOperationId("delete_18")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.DeleteSavingsAccountsAccountIdResponse.class)))
-    public String delete(@PathParam("accountId") @Parameter(description = "accountId") final Long accountId) {
+    public CommandProcessingResult delete(@PathParam("accountId") @Parameter(description = "accountId") final Long accountId) {
 
         return deleteSavingAccount(accountId, null);
     }
@@ -434,7 +450,7 @@ public class SavingsAccountsApiResource {
     @Operation(summary = "Delete a savings application by externalId", operationId = "deleteSavingsAccountByExternalId", description = "At present we support hard delete of savings application so long as its in 'Submitted and pending approval' state. One the application is moves past this state, it is not possible to do a 'hard' delete of the application or the account. An API endpoint will be added to close/de-activate the savings account.")
     @AlternativeOperationId("delete_19")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountsApiResourceSwagger.DeleteSavingsAccountsAccountIdResponse.class)))
-    public String delete(@PathParam("externalId") @Parameter(description = "externalId") final String externalId) {
+    public CommandProcessingResult delete(@PathParam("externalId") @Parameter(description = "externalId") final String externalId) {
 
         return deleteSavingAccount(null, externalId);
     }
@@ -452,12 +468,12 @@ public class SavingsAccountsApiResource {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @RequestBody(description = "Upload savings template", content = {
             @Content(mediaType = MediaType.MULTIPART_FORM_DATA, schema = @Schema(implementation = UploadRequest.class)) })
-    public String postSavingsTemplate(@FormDataParam("file") InputStream uploadedInputStream,
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = "*/*", schema = @Schema(type = "string")))
+    public Long postSavingsTemplate(@FormDataParam("file") InputStream uploadedInputStream,
             @FormDataParam("file") FormDataContentDisposition fileDetail, @FormDataParam("locale") final String locale,
             @FormDataParam("dateFormat") final String dateFormat) {
-        final Long importDocumentId = bulkImportWorkbookService.importWorkbook(GlobalEntityType.SAVINGS_ACCOUNT.toString(),
-                uploadedInputStream, fileDetail, locale, dateFormat);
-        return toApiJsonSerializer.serialize(importDocumentId);
+        return bulkImportWorkbookService.importWorkbook(GlobalEntityType.SAVINGS_ACCOUNT.toString(), uploadedInputStream, fileDetail,
+                locale, dateFormat);
     }
 
     @GET
@@ -473,12 +489,12 @@ public class SavingsAccountsApiResource {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @RequestBody(description = "Upload savings transaction template", content = {
             @Content(mediaType = MediaType.MULTIPART_FORM_DATA, schema = @Schema(implementation = UploadRequest.class)) })
-    public String postSavingsTransactionTemplate(@FormDataParam("file") InputStream uploadedInputStream,
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = "*/*", schema = @Schema(type = "string")))
+    public Long postSavingsTransactionTemplate(@FormDataParam("file") InputStream uploadedInputStream,
             @FormDataParam("file") FormDataContentDisposition fileDetail, @FormDataParam("locale") final String locale,
             @FormDataParam("dateFormat") final String dateFormat) {
-        final Long importDocumentId = bulkImportWorkbookService.importWorkbook(GlobalEntityType.SAVINGS_TRANSACTIONS.toString(),
-                uploadedInputStream, fileDetail, locale, dateFormat);
-        return toApiJsonSerializer.serialize(importDocumentId);
+        return bulkImportWorkbookService.importWorkbook(GlobalEntityType.SAVINGS_TRANSACTIONS.toString(), uploadedInputStream, fileDetail,
+                locale, dateFormat);
     }
 
     private SavingsAccountData retrieveSavingAccount(Long accountId, String externalId, boolean staffInSelectedOfficeOnly,
@@ -496,26 +512,24 @@ public class SavingsAccountsApiResource {
         return populateTemplateAndAssociations(accountId, savingsAccount, staffInSelectedOfficeOnly, chargeStatus, uriInfo);
     }
 
-    private String updateSavingAccount(Long accountId, String externalId, String apiRequestBodyAsJson, String commandParam) {
+    private CommandProcessingResult updateSavingAccount(Long accountId, String externalId, String apiRequestBodyAsJson,
+            String commandParam) {
         ExternalId accountExternalId = ExternalIdFactory.produce(externalId);
         accountId = getResolvedAccountId(accountId, accountExternalId);
 
         if (is(commandParam, "updateWithHoldTax")) {
             final CommandWrapper commandRequest = new CommandWrapperBuilder().withJson(apiRequestBodyAsJson).updateWithHoldTax(accountId)
                     .build();
-            final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-            return toApiJsonSerializer.serialize(result);
+            return commandsSourceWritePlatformService.logCommandSource(commandRequest);
         }
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().updateSavingsAccount(accountId).withJson(apiRequestBodyAsJson)
                 .build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
-    private String handleCommands(Long accountId, String externalId, String commandParam, String apiRequestBodyAsJson) {
+    private CommandProcessingResult handleCommands(Long accountId, String externalId, String commandParam, String apiRequestBodyAsJson) {
         ExternalId accountExternalId = ExternalIdFactory.produce(externalId);
         accountId = getResolvedAccountId(accountId, accountExternalId);
 
@@ -556,12 +570,10 @@ public class SavingsAccountsApiResource {
             result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
         } else if (is(commandParam, "assignSavingsOfficer")) {
             final CommandWrapper commandRequest = builder.assignSavingsOfficer(accountId).build();
-            result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-            return toApiJsonSerializer.serialize(result);
+            return commandsSourceWritePlatformService.logCommandSource(commandRequest);
         } else if (is(commandParam, "unassignSavingsOfficer")) {
             final CommandWrapper commandRequest = builder.unassignSavingsOfficer(accountId).build();
-            result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-            return toApiJsonSerializer.serialize(result);
+            return commandsSourceWritePlatformService.logCommandSource(commandRequest);
         } else if (is(commandParam, SavingsApiConstants.COMMAND_BLOCK_DEBIT)) {
             final CommandWrapper commandRequest = builder.blockDebitsFromSavingsAccount(accountId).build();
             result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
@@ -592,18 +604,16 @@ public class SavingsAccountsApiResource {
                             SavingsApiConstants.COMMAND_BLOCK_ACCOUNT, SavingsApiConstants.COMMAND_UNBLOCK_ACCOUNT });
         }
 
-        return toApiJsonSerializer.serialize(result);
+        return result;
     }
 
-    private String deleteSavingAccount(Long accountId, String externalId) {
+    private CommandProcessingResult deleteSavingAccount(Long accountId, String externalId) {
         ExternalId accountExternalId = ExternalIdFactory.produce(externalId);
         accountId = getResolvedAccountId(accountId, accountExternalId);
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().deleteSavingsAccount(accountId).build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     private Long getResolvedAccountId(Long accountId, ExternalId accountExternalId) {
@@ -649,8 +659,7 @@ public class SavingsAccountsApiResource {
         }
 
         SavingsAccountData templateData = null;
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        if (settings.isTemplate()) {
+        if (ApiParameterHelper.template(uriInfo.getQueryParameters())) {
             templateData = savingsAccountTemplateReadPlatformService.retrieveTemplate(savingsAccount.getClientId(),
                     savingsAccount.getGroupId(), savingsAccount.getSavingsProductId(), staffInSelectedOfficeOnly);
         }

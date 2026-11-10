@@ -54,11 +54,11 @@ import org.apache.fineract.commands.service.CommandWrapperBuilder;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
+import org.apache.fineract.infrastructure.core.api.ApiParameterHelper;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.service.CurrencyReadPlatformService;
@@ -82,6 +82,22 @@ import org.springframework.util.CollectionUtils;
 
 @Path("/v1/savingsproducts")
 @Component
+// the parameters the Gson serialization supported for ?fields=
+@PartialResponseParameters({ SavingsApiConstants.idParamName, SavingsApiConstants.nameParamName, SavingsApiConstants.shortNameParamName,
+        SavingsApiConstants.descriptionParamName, "currency", SavingsApiConstants.digitsAfterDecimalParamName,
+        SavingsApiConstants.inMultiplesOfParamName, SavingsApiConstants.nominalAnnualInterestRateParamName,
+        SavingsApiConstants.interestCompoundingPeriodTypeParamName, SavingsApiConstants.interestPostingPeriodTypeParamName,
+        SavingsApiConstants.interestCalculationTypeParamName, SavingsApiConstants.interestCalculationDaysInYearTypeParamName,
+        SavingsApiConstants.minRequiredOpeningBalanceParamName, SavingsApiConstants.lockinPeriodFrequencyParamName,
+        SavingsApiConstants.lockinPeriodFrequencyTypeParamName, SavingsApiConstants.withdrawalFeeAmountParamName,
+        SavingsApiConstants.withdrawalFeeTypeParamName, SavingsApiConstants.withdrawalFeeForTransfersParamName,
+        SavingsApiConstants.feeAmountParamName, SavingsApiConstants.feeOnMonthDayParamName, "currencyOptions",
+        "interestCompoundingPeriodTypeOptions", "interestPostingPeriodTypeOptions", "interestCalculationTypeOptions",
+        "interestCalculationDaysInYearTypeOptions", "lockinPeriodFrequencyTypeOptions", "withdrawalFeeTypeOptions",
+        SavingsApiConstants.nominalAnnualInterestRateOverdraftParamName, SavingsApiConstants.minOverdraftForInterestCalculationParamName,
+        SavingsApiConstants.withHoldTaxParamName, SavingsApiConstants.taxGroupIdParamName,
+        SavingsApiConstants.isDormancyTrackingActiveParamName, SavingsApiConstants.daysToInactiveParamName,
+        SavingsApiConstants.daysToDormancyParamName, SavingsApiConstants.accountMappingForPaymentParamName })
 @Tag(name = "Savings Product", description = "An MFIs savings product offerings are modeled using this API." + "\n"
         + "When creating savings accounts, the details from the savings product are used to auto fill details of the savings account application process.")
 @RequiredArgsConstructor
@@ -91,9 +107,7 @@ public class SavingsProductsApiResource {
     private final SavingsDropdownReadPlatformService dropdownReadPlatformService;
     private final CurrencyReadPlatformService currencyReadPlatformService;
     private final PlatformSecurityContext context;
-    private final DefaultToApiJsonSerializer<SavingsProductData> toApiJsonSerializer;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final AccountingDropdownReadPlatformService accountingDropdownReadPlatformService;
     private final ProductToGLAccountMappingReadPlatformService accountMappingReadPlatformService;
     private final ChargeReadService chargeReadService;
@@ -111,13 +125,11 @@ public class SavingsProductsApiResource {
     @AlternativeOperationId("create_13")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsProductsApiResourceSwagger.PostSavingsProductsRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsProductsApiResourceSwagger.PostSavingsProductsResponse.class)))
-    public String create(@Parameter(hidden = true) final String apiRequestBodyAsJson) {
+    public CommandProcessingResult create(@Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().createSavingProduct().withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @PUT
@@ -128,35 +140,31 @@ public class SavingsProductsApiResource {
     @AlternativeOperationId("update_22")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsProductsApiResourceSwagger.PutSavingsProductsProductIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsProductsApiResourceSwagger.PutSavingsProductsProductIdResponse.class)))
-    public String update(@PathParam("productId") @Parameter(description = "productId") final Long productId,
+    public CommandProcessingResult update(@PathParam("productId") @Parameter(description = "productId") final Long productId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().updateSavingProduct(productId).withJson(apiRequestBodyAsJson)
                 .build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
-
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "List Savings Products", operationId = "retrieveAllSavingsProducts", description = "Lists Savings Products\n\n"
             + "Example Requests:\n" + "\n" + "savingsproducts\n" + "\n" + "savingsproducts?fields=name")
     @AlternativeOperationId("retrieveAll_34")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = SavingsProductsApiResourceSwagger.GetSavingsProductsResponse.class))))
-    public String retrieveAll(@Context final UriInfo uriInfo) {
+    public Collection<SavingsProductData> retrieveAll() {
 
         this.context.authenticatedUser().validateHasReadPermission(SavingsApiConstants.SAVINGS_PRODUCT_RESOURCE_NAME);
 
-        final Collection<SavingsProductData> products = this.savingProductReadPlatformService.retrieveAll();
-
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, products, SavingsApiSetConstants.SAVINGS_PRODUCT_RESPONSE_DATA_PARAMETERS);
+        return this.savingProductReadPlatformService.retrieveAll();
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("{productId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a Savings Product", operationId = "retrieveOneSavingsProduct", description = "Retrieves a Savings Product\n\n"
@@ -164,7 +172,7 @@ public class SavingsProductsApiResource {
             + "savingsproducts/1?fields=name,description")
     @AlternativeOperationId("retrieveOne_27")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsProductsApiResourceSwagger.GetSavingsProductsProductIdResponse.class)))
-    public String retrieveOne(@PathParam("productId") @Parameter(description = "productId") final Long productId,
+    public SavingsProductData retrieveOne(@PathParam("productId") @Parameter(description = "productId") final Long productId,
             @Context final UriInfo uriInfo) {
 
         this.context.authenticatedUser().validateHasReadPermission(SavingsApiConstants.SAVINGS_PRODUCT_RESOURCE_NAME);
@@ -174,8 +182,6 @@ public class SavingsProductsApiResource {
         final Collection<ChargeData> charges = this.chargeReadService.retrieveSavingsProductCharges(productId);
 
         savingProductData = SavingsProductData.withCharges(savingProductData, charges);
-
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
 
         if (savingProductData.hasAccountingEnabled()) {
             final Map<String, Object> accountingMappings = this.accountMappingReadPlatformService
@@ -190,15 +196,15 @@ public class SavingsProductsApiResource {
                     paymentChannelToFundSourceMappings, feeToGLAccountMappings, penaltyToGLAccountMappings);
         }
 
-        if (settings.isTemplate()) {
+        if (ApiParameterHelper.template(uriInfo.getQueryParameters())) {
             savingProductData = handleTemplateRelatedData(savingProductData);
         }
 
-        return this.toApiJsonSerializer.serialize(settings, savingProductData,
-                SavingsApiSetConstants.SAVINGS_PRODUCT_RESPONSE_DATA_PARAMETERS);
+        return savingProductData;
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("template")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve Savings Product Template", operationId = "retrieveTemplateSavingsProduct", description = "This is a convenience resource. It can be useful when building maintenance user interface screens for client applications. The template data returned consists of any or all of:\n"
@@ -206,14 +212,11 @@ public class SavingsProductsApiResource {
             + "savingsproducts/template")
     @AlternativeOperationId("retrieveTemplate_20")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsProductsApiResourceSwagger.GetSavingsProductsTemplateResponse.class)))
-    public String retrieveTemplate(@Context final UriInfo uriInfo) {
+    public SavingsProductData retrieveTemplate() {
 
         this.context.authenticatedUser().validateHasReadPermission(SavingsApiConstants.SAVINGS_PRODUCT_RESOURCE_NAME);
 
-        final SavingsProductData savingProduct = handleTemplateRelatedData(null);
-
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, savingProduct, SavingsApiSetConstants.SAVINGS_PRODUCT_RESPONSE_DATA_PARAMETERS);
+        return handleTemplateRelatedData(null);
     }
 
     private SavingsProductData handleTemplateRelatedData(final SavingsProductData savingsProduct) {
@@ -296,13 +299,10 @@ public class SavingsProductsApiResource {
     @Operation(summary = "Delete a Savings Product", operationId = "deleteSavingsProduct", description = "Deletes a Savings Product")
     @AlternativeOperationId("delete_20")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsProductsApiResourceSwagger.DeleteSavingsProductsProductIdResponse.class)))
-    public String delete(@PathParam("productId") @Parameter(description = "productId") final Long productId) {
+    public CommandProcessingResult delete(@PathParam("productId") @Parameter(description = "productId") final Long productId) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().deleteSavingProduct(productId).build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
-
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 }
