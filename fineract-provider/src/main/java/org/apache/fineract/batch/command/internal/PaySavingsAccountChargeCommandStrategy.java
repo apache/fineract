@@ -29,6 +29,8 @@ import org.apache.fineract.batch.command.CommandStrategy;
 import org.apache.fineract.batch.command.CommandStrategyUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.savings.api.SavingsAccountChargesApiResource;
 import org.apache.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -51,6 +53,7 @@ import org.springframework.stereotype.Component;
 public class PaySavingsAccountChargeCommandStrategy implements CommandStrategy {
 
     private final SavingsAccountChargesApiResource savingsAccountChargesApiResource;
+    private final DefaultToApiJsonSerializer<CommandProcessingResult> toApiJsonSerializer;
 
     @Override
     public BatchResponse execute(final BatchRequest request, @SuppressWarnings("unused") final UriInfo uriInfo) {
@@ -89,11 +92,11 @@ public class PaySavingsAccountChargeCommandStrategy implements CommandStrategy {
             return response;
         }
 
-        final String responseBody = savingsAccountChargesApiResource.payOrWaiveSavingsAccountCharge(savingsAccountId,
+        final CommandProcessingResult result = savingsAccountChargesApiResource.payOrWaiveSavingsAccountCharge(savingsAccountId,
                 savingsAccountChargeId, command, request.getBody());
 
         response.setStatusCode(HttpStatus.SC_OK);
-        response.setBody(responseBody);
+        response.setBody(toApiJsonSerializer.serialize(result));
 
         return response;
     }
