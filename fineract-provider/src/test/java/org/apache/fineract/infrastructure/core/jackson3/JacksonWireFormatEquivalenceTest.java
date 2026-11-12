@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.core.jackson3;
 
+import static org.apache.fineract.command.core.CommandConstants.COMMAND_JSON_CLASS_ATTRIBUTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,13 +41,16 @@ import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.apache.fineract.command.jdbc.store.mapping.JsonCommandMapper;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest.Everything;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest.Legacy;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.StringNode;
 
 /**
  * Holds the Jackson 3 mapper that stores commands to what the Jackson 2 mapper behind Jersey does.
@@ -60,10 +64,16 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>
  * Since a replay rehydrates the stored object and lets the web layer render it, correctness of the replayed bytes rests
- * on the round trip rather than on these two mappers agreeing — {@code CommandReplayRehydrationTest} is what covers
- * that. What is checked here is that the command table holds what the API would have sent, which keeps a stored row
- * legible against the answer it belongs to and keeps the text comparison in {@code matchesStoredRequest} meaningful.
- * The exception is masking, which is load-bearing: without it a credential reaches the table in the clear.
+ * on that round trip through {@link JsonCommandMapper} rather than on these two mappers agreeing: the stored object has
+ * to come back carrying every value it went in with. A decimal that loses its scale, a date that loses its precision or
+ * a credential that re-masks differently would all survive storage and still change the answer. The agreement is
+ * checked as well, because it keeps a stored row legible against the answer it belongs to and keeps the text comparison
+ * in {@code matchesStoredRequest} meaningful. The exception is masking, which is load-bearing: without it a credential
+ * reaches the table in the clear.
+ *
+ * <p>
+ * The samples are nested classes on purpose: a nested type's canonical name does not load, so they also hold the store
+ * to recording a name it can read back.
  */
 class JacksonWireFormatEquivalenceTest {
 
@@ -73,29 +83,60 @@ class JacksonWireFormatEquivalenceTest {
     /** What the command store reads and writes with. */
     private final ObjectMapper commandStore = new Jackson3ObjectMapperConfig().jackson3ObjectMapper();
 
-    /**
-     * What {@code CommandJsonMapper} does to a command's request and response: object to node on the way into the
-     * table, node back to object on the way out.
-     */
-    private <T> T throughTheCommandStore(T value, Class<T> type) {
-        ObjectNode stored = commandStore.convertValue(value, ObjectNode.class);
+    private final JsonCommandMapper commandJsonMapper = new JsonCommandMapper(commandStore);
 
-        return commandStore.convertValue(stored, type);
+    /**
+     * What the command store does to a command's request and result: object to a node carrying its type on the way into
+     * the table, node back to an object of that type on the way out.
+     */
+    private <T> T throughTheCommandStore(T value) {
+        return commandJsonMapper.map(commandJsonMapper.map(value));
     }
 
     @Test
     void aReplayedResponseIsIdenticalToTheOriginal() throws Exception {
         Everything response = JacksonWireFormatCharacterizationTest.populated();
 
-        assertEquals(api.writeValueAsString(response), api.writeValueAsString(throughTheCommandStore(response, Everything.class)),
+        assertEquals(api.writeValueAsString(response), api.writeValueAsString(throughTheCommandStore(response)),
                 "A response replayed from the command table must reach the client as the same bytes it sent the first time.");
+    }
+
+    @Test
+    void everyValueSurvivesTheCommandStore() {
+        Everything response = JacksonWireFormatCharacterizationTest.populated();
+        // stored masked, so it cannot come back equal; that it replays unchanged is checked below
+        response.setSecret(null);
+
+        assertEquals(response, throughTheCommandStore(response),
+                "Every value must come back as it went in: decimals with their scale, dates with their precision.");
+    }
+
+    @Test
+    void theStoredRowCarriesATypeItCanLoadAndTheReplayDoesNotCarryIt() throws Exception {
+        JsonNode stored = commandJsonMapper.map(JacksonWireFormatCharacterizationTest.populated());
+
+        assertEquals(Everything.class.getName(), stored.get(COMMAND_JSON_CLASS_ATTRIBUTE).asString(),
+                "The store records the binary name: for a nested type the canonical name does not load.");
+        assertFalse(api.writeValueAsString(commandJsonMapper.map(stored)).contains(COMMAND_JSON_CLASS_ATTRIBUTE),
+                "That type attribute is the store's bookkeeping and was never part of an answer, so a replay must not carry it.");
+    }
+
+    @Test
+    void aRowStoredUnderTheCanonicalNameOfANestedTypeStillReadsBack() {
+        Everything response = JacksonWireFormatCharacterizationTest.populated();
+        ObjectNode stored = (ObjectNode) commandJsonMapper.map(response);
+
+        stored.set(COMMAND_JSON_CLASS_ATTRIBUTE, new StringNode(Everything.class.getCanonicalName()));
+
+        assertEquals(Everything.class, commandJsonMapper.map(stored).getClass(),
+                "Rows written before the binary name was recorded carry the canonical name, and must still replay.");
     }
 
     @Test
     void theLegacyArrayFormatSurvivesTheCommandStore() throws Exception {
         Legacy response = new Legacy("legacy", LocalDate.of(2026, 10, 5));
 
-        assertEquals(api.writeValueAsString(response), api.writeValueAsString(throughTheCommandStore(response, Legacy.class)),
+        assertEquals(api.writeValueAsString(response), api.writeValueAsString(throughTheCommandStore(response)),
                 "A bean on the legacy LocalDate format must replay in that format too.");
     }
 
@@ -136,7 +177,7 @@ class JacksonWireFormatEquivalenceTest {
     void maskingACredentialTwiceLeavesItUnchanged() throws Exception {
         Everything response = JacksonWireFormatCharacterizationTest.populated();
 
-        assertEquals(api.writeValueAsString(response), api.writeValueAsString(throughTheCommandStore(response, Everything.class)),
+        assertEquals(api.writeValueAsString(response), api.writeValueAsString(throughTheCommandStore(response)),
                 "The stored copy is already masked, so replaying it masks it a second time. That has to be a no-op, "
                         + "or the replayed response would differ from the first one.");
     }
@@ -151,7 +192,7 @@ class JacksonWireFormatEquivalenceTest {
     void theTypesNoConverterCoversSurviveTheCommandStore() throws Exception {
         UncoveredTypes response = everyOtherType();
 
-        assertEquals(api.writeValueAsString(response), api.writeValueAsString(throughTheCommandStore(response, UncoveredTypes.class)),
+        assertEquals(api.writeValueAsString(response), api.writeValueAsString(throughTheCommandStore(response)),
                 "A response built from these must replay unchanged as well.");
     }
 
