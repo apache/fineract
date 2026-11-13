@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -35,13 +36,19 @@ import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class SavingsTransactionImportHandlerMandatoryColumnsTest {
 
     private final PortfolioCommandSourceWritePlatformService commandService = mock(PortfolioCommandSourceWritePlatformService.class);
-    private final SavingsTransactionImportHandler handler = new SavingsTransactionImportHandler(commandService,
-            mock(SavingsAccountRepositoryWrapper.class));
+    private final SavingsAccountRepositoryWrapper savingsAccounts = mock(SavingsAccountRepositoryWrapper.class);
+    private final SavingsTransactionImportHandler handler = new SavingsTransactionImportHandler(commandService, savingsAccounts);
+
+    @BeforeEach
+    void accountBelongsToTheRowsClient() {
+        when(savingsAccounts.findClientIdById(1L)).thenReturn(1L);
+    }
 
     @Test
     void rowsWithAnEmptyMandatoryColumnFailOnTheirOwn() throws IOException {
@@ -60,9 +67,8 @@ class SavingsTransactionImportHandlerMandatoryColumnsTest {
                     TransactionConstants.PAYMENT_TYPE_COL }) {
                 incomplete.removeCell(incomplete.getCell(column));
             }
-            Row withoutOfficeAndClient = addTransaction(sheet, 4);
-            withoutOfficeAndClient.removeCell(withoutOfficeAndClient.getCell(TransactionConstants.OFFICE_NAME_COL));
-            withoutOfficeAndClient.removeCell(withoutOfficeAndClient.getCell(TransactionConstants.CLIENT_NAME_COL));
+            Row withoutOffice = addTransaction(sheet, 4);
+            withoutOffice.removeCell(withoutOffice.getCell(TransactionConstants.OFFICE_NAME_COL));
             sheet.createRow(TransactionConstants.STATUS_COL);
 
             Count count = handler.process(workbook, "en", "dd MMMM yyyy");
