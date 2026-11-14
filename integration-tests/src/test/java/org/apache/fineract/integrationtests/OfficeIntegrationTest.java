@@ -18,9 +18,19 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.fail;
+
+import feign.Headers;
+import feign.Param;
+import feign.RequestLine;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetOfficesResponse;
+import org.apache.fineract.client.models.GetOfficesTemplateResponse;
 import org.apache.fineract.client.models.PostOfficesResponse;
 import org.apache.fineract.client.models.PutOfficesOfficeIdResponse;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -34,10 +44,12 @@ import org.junit.jupiter.api.Test;
 public class OfficeIntegrationTest extends FeignIntegrationTest {
 
     private FeignOfficeHelper officeHelper;
+    private RawOfficeApi rawOfficeApi;
 
     @BeforeAll
     public void setup() {
         officeHelper = new FeignOfficeHelper(fineractClient());
+        rawOfficeApi = fineractClient().create(RawOfficeApi.class);
     }
 
     @Test
@@ -106,5 +118,62 @@ public class OfficeIntegrationTest extends FeignIntegrationTest {
         GetOfficesResponse usOffice = officeHelper.retrieveOffice(officeId);
         Assertions.assertEquals(usName, usOffice.getName());
         Assertions.assertTrue(DateUtils.isEqual(usOffice.getOpeningDate(), LocalDate.of(2024, 3, 4)));
+    }
+
+    @Test
+    public void testRetrieveOfficeTemplate() {
+        GetOfficesTemplateResponse template = ok(() -> fineractClient().offices().retrieveTemplateOffice());
+
+        Assertions.assertNotNull(template);
+        Assertions.assertNotNull(template.getOpeningDate());
+        Assertions.assertNotNull(template.getAllowedParents());
+        Assertions.assertFalse(template.getAllowedParents().isEmpty());
+    }
+
+    @Test
+    public void testOfficeTemplateReturnsOpeningDateAsArray() {
+        Map<String, Object> template = ok(rawOfficeApi::retrieveOfficeTemplate);
+
+        Assertions.assertInstanceOf(List.class, template.get("openingDate"), "openingDate must be serialized as [year, month, day]");
+    }
+
+    @Test
+    public void testOfficeFieldsPruneTheResponse() {
+        Long officeId = officeHelper.createOffice(LocalDate.of(2007, 7, 1)).getResourceId();
+
+        Map<String, Object> office = ok(() -> rawOfficeApi.retrieveOffice(officeId, "id,name"));
+
+        Assertions.assertEquals(Set.of("id", "name"), office.keySet(), office.toString());
+    }
+
+    @Test
+    public void testOfficeListFieldsKeepOpeningDateAsArray() {
+        List<Map<String, Object>> offices = ok(() -> rawOfficeApi.retrieveOffices("id,openingDate"));
+
+        Assertions.assertFalse(offices.isEmpty());
+        offices.forEach(office -> {
+            Assertions.assertEquals(Set.of("id", "openingDate"), office.keySet(), office.toString());
+            Assertions.assertInstanceOf(List.class, office.get("openingDate"), "openingDate must be serialized as [year, month, day]");
+        });
+    }
+
+    @Test
+    public void testOfficeFieldsRejectAnUnsupportedField() {
+        CallFailedRuntimeException exception = fail(() -> rawOfficeApi.retrieveOffice(1L, "bogus"));
+
+        Assertions.assertEquals(400, exception.getStatus(), exception.getMessage());
+    }
+
+    @Headers("Accept: application/json")
+    interface RawOfficeApi {
+
+        @RequestLine("GET /v1/offices/{officeId}?fields={fields}")
+        Map<String, Object> retrieveOffice(@Param("officeId") Long officeId, @Param("fields") String fields);
+
+        @RequestLine("GET /v1/offices?fields={fields}")
+        List<Map<String, Object>> retrieveOffices(@Param("fields") String fields);
+
+        @RequestLine("GET /v1/offices/template")
+        Map<String, Object> retrieveOfficeTemplate();
     }
 }
