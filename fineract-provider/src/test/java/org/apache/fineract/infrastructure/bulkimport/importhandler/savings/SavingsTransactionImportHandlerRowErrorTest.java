@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -42,8 +43,9 @@ class SavingsTransactionImportHandlerRowErrorTest {
     @Test
     void blankOrUnknownPaymentTypeFailsOnlyItsOwnRow() throws IOException {
         PortfolioCommandSourceWritePlatformService commands = mock(PortfolioCommandSourceWritePlatformService.class);
-        SavingsTransactionImportHandler handler = new SavingsTransactionImportHandler(commands,
-                mock(SavingsAccountRepositoryWrapper.class));
+        SavingsAccountRepositoryWrapper savingsAccounts = mock(SavingsAccountRepositoryWrapper.class);
+        when(savingsAccounts.findClientIdById(1L)).thenReturn(7L);
+        SavingsTransactionImportHandler handler = new SavingsTransactionImportHandler(commands, savingsAccounts);
 
         try (Workbook workbook = new HSSFWorkbook()) {
             Sheet sheet = workbook.createSheet(TemplatePopulateImportConstants.SAVINGS_TRANSACTION_SHEET_NAME);
@@ -75,6 +77,7 @@ class SavingsTransactionImportHandlerRowErrorTest {
     }
 
     private static void addDeposit(Row row, String paymentType) {
+        row.createCell(TransactionConstants.CLIENT_NAME_COL).setCellValue("Client (7)");
         row.createCell(TransactionConstants.SAVINGS_ACCOUNT_NO_COL).setCellValue(1);
         row.createCell(TransactionConstants.TRANSACTION_TYPE_COL).setCellValue("Deposit");
         row.createCell(TransactionConstants.AMOUNT_COL).setCellValue(100);
