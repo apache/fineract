@@ -39,6 +39,7 @@ import org.apache.fineract.infrastructure.bulkimport.data.GlobalEntityType;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.BulkImportTemplateLayout;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandler;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandlerUtils;
+import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandlerUtils.MandatoryColumn;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.helper.DateSerializer;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
@@ -102,6 +103,8 @@ public class ClientEntityImportHandler implements ImportHandler {
     }
 
     private ClientData readClient(final Workbook workbook, final Row row, final String locale, final String dateFormat) {
+        ImportHandlerUtils.requireColumns(row, new MandatoryColumn(ClientEntityConstants.OFFICE_NAME_COL, "Office"),
+                new MandatoryColumn(ClientEntityConstants.ACTIVE_COL, "Active"));
         Long legalFormId = 2L;
         String name = ImportHandlerUtils.readAsString(ClientEntityConstants.NAME_COL, row);
         String officeName = ImportHandlerUtils.readAsString(ClientEntityConstants.OFFICE_NAME_COL, row);
@@ -131,7 +134,7 @@ public class ClientEntityImportHandler implements ImportHandler {
 
         ExternalId externalId = externalIdFactory.create(ImportHandlerUtils.readAsString(ClientEntityConstants.EXTERNAL_ID_COL, row));
 
-        Boolean active = ImportHandlerUtils.readAsBoolean(ClientEntityConstants.ACTIVE_COL, row);
+        Boolean active = ImportHandlerUtils.readAsMandatoryBoolean(ClientEntityConstants.ACTIVE_COL, row, "Active");
 
         LocalDate submittedOn = ImportHandlerUtils.readAsDate(ClientEntityConstants.SUBMITTED_ON_COL, row, dateFormat, locale);
 
