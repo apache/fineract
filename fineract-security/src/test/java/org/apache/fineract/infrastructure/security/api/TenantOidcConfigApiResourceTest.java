@@ -29,7 +29,6 @@ import java.util.Optional;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.domain.TenantOidcConfig;
 import org.apache.fineract.infrastructure.core.exception.ResourceNotFoundException;
-import org.apache.fineract.infrastructure.core.serialization.ToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.data.TenantOidcConfigData;
 import org.apache.fineract.infrastructure.security.domain.OidcFederationType;
@@ -58,8 +57,6 @@ class TenantOidcConfigApiResourceTest {
     @Mock
     private TenantOidcConfigService service;
     @Mock
-    private ToApiJsonSerializer<TenantOidcConfigData> serializer;
-    @Mock
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private AppUser user;
@@ -70,7 +67,7 @@ class TenantOidcConfigApiResourceTest {
     void setUp() {
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, OWN_TENANT, "Tenant A", "UTC", null));
         when(context.authenticatedUser()).thenReturn(user);
-        resource = new TenantOidcConfigApiResource(context, service, serializer, eventPublisher);
+        resource = new TenantOidcConfigApiResource(context, service, eventPublisher);
     }
 
     @AfterEach
@@ -111,16 +108,17 @@ class TenantOidcConfigApiResourceTest {
     @Test
     void retrieveForOwnTenantSucceeds() {
         when(service.findByTenantId(OWN_TENANT)).thenReturn(Optional.of(config(OWN_TENANT, OLD_ISSUER)));
-        when(serializer.serialize(any(TenantOidcConfigData.class))).thenReturn("json");
 
-        assertThat(resource.retrieve(OWN_TENANT)).isEqualTo("json");
+        TenantOidcConfigData data = resource.retrieve(OWN_TENANT);
+
+        assertThat(data.getTenantId()).isEqualTo(OWN_TENANT);
+        assertThat(data.getIssuerUri()).isEqualTo(OLD_ISSUER);
     }
 
     @Test
     void updateEvictsOldAndNewIssuer() {
         when(service.findByTenantId(OWN_TENANT)).thenReturn(Optional.of(config(OWN_TENANT, OLD_ISSUER)));
         when(service.save(any(TenantOidcConfig.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(serializer.serialize(any(TenantOidcConfigData.class))).thenReturn("json");
 
         resource.update(OWN_TENANT, "{\"issuerUri\":\"" + NEW_ISSUER + "\"}");
 
