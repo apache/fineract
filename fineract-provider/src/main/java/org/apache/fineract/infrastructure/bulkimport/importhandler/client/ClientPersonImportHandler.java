@@ -35,6 +35,8 @@ import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformS
 import org.apache.fineract.infrastructure.bulkimport.constants.ClientPersonConstants;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
 import org.apache.fineract.infrastructure.bulkimport.data.Count;
+import org.apache.fineract.infrastructure.bulkimport.data.GlobalEntityType;
+import org.apache.fineract.infrastructure.bulkimport.importhandler.BulkImportTemplateLayout;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandler;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandlerUtils;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.helper.DateSerializer;
@@ -75,7 +77,7 @@ public class ClientPersonImportHandler implements ImportHandler {
             final AtomicInteger errorCount, final Map<Integer, JsonArray> datatables) {
         List<ClientData> clients = new ArrayList<>();
         Sheet clientSheet = workbook.getSheet(TemplatePopulateImportConstants.CLIENT_PERSON_SHEET_NAME);
-        Integer noOfEntries = ImportHandlerUtils.getNumberOfRows(clientSheet, 0);
+        Integer noOfEntries = BulkImportTemplateLayout.of(GlobalEntityType.CLIENTS_PERSON).countRows(clientSheet);
         List<ClientDatatableImportService.Column> datatableColumns = clientDatatableImportService.readHeader(clientSheet,
                 ClientPersonConstants.DATATABLE_START_COL, LegalForm.PERSON);
         for (int rowIndex = 1; rowIndex <= noOfEntries; rowIndex++) {
