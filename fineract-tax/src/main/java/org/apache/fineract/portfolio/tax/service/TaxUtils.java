@@ -1,0 +1,92 @@
+/**
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements. See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership. The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License. You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+package org.apache.fineract.portfolio.tax.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
+import org.apache.fineract.portfolio.tax.data.TaxComponentData;
+import org.apache.fineract.portfolio.tax.data.TaxGroupMappingsData;
+import org.apache.fineract.portfolio.tax.domain.TaxComponent;
+import org.apache.fineract.portfolio.tax.domain.TaxGroupMappings;
+
+public final class TaxUtils {
+
+    private TaxUtils() {
+
+    }
+
+    public static Map<TaxComponent, BigDecimal> splitTax(final BigDecimal amount, final LocalDate date,
+            final Set<TaxGroupMappings> taxGroupMappings, final int scale) {
+        Map<TaxComponent, BigDecimal> map = new HashMap<>(3);
+        if (amount != null) {
+            for (TaxGroupMappings groupMappings : taxGroupMappings) {
+                if (groupMappings.occursOnDayFromAndUpToAndIncluding(date)) {
+                    TaxComponent component = groupMappings.getTaxComponent();
+                    BigDecimal percentage = component.getApplicablePercentage(date);
+                    if (percentage != null) {
+                        map.put(component, calculateTax(amount, percentage, scale));
+                    }
+                }
+            }
+        }
+        return map;
+    }
+
+    public static Map<TaxComponentData, BigDecimal> splitTaxData(final BigDecimal amount, final LocalDate date,
+            final Set<TaxGroupMappingsData> taxGroupMappings, final int scale) {
+        Map<TaxComponentData, BigDecimal> map = new HashMap<>(3);
+        if (amount != null) {
+            for (TaxGroupMappingsData groupMappings : taxGroupMappings) {
+                if (groupMappings.occursOnDayFromAndUpToAndIncluding(date)) {
+                    TaxComponentData component = groupMappings.getTaxComponent();
+                    BigDecimal percentage = component.getApplicablePercentage(date);
+                    if (percentage != null) {
+                        map.put(component, calculateTax(amount, percentage, scale));
+                    }
+                }
+            }
+        }
+        return map;
+    }
+
+    private static BigDecimal calculateTax(final BigDecimal amount, final BigDecimal percentage, final int scale) {
+        // exact product, rounded once to the requested scale
+        return amount.multiply(percentage).movePointLeft(2).setScale(scale, MoneyHelper.getRoundingMode());
+    }
+
+    public static BigDecimal totalTaxAmount(final Map<TaxComponent, BigDecimal> map) {
+        BigDecimal totalTax = BigDecimal.ZERO;
+        for (BigDecimal tax : map.values()) {
+            totalTax = totalTax.add(tax);
+        }
+        return totalTax;
+    }
+
+    public static BigDecimal totalTaxDataAmount(final Map<TaxComponentData, BigDecimal> map) {
+        BigDecimal totalTax = BigDecimal.ZERO;
+        for (BigDecimal tax : map.values()) {
+            totalTax = totalTax.add(tax);
+        }
+        return totalTax;
+    }
+}

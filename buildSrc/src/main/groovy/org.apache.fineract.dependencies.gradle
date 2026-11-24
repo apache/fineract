@@ -1,0 +1,299 @@
+/**
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements. See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership. The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License. You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+apply plugin: 'io.spring.dependency-management'
+
+// Override Spring Boot BOM managed versions to pick up security fixes. Set as project properties so they also
+// apply to the BOM that the Spring Boot Gradle plugin imports on its own.
+ext['tomcat.version'] = '11.0.26'
+ext['jackson-2-bom.version'] = '2.22.4'
+ext['jackson-bom.version'] = '3.1.8'
+ext['log4j2.version'] = '2.25.5'
+ext['httpclient5.version'] = '5.6.4'
+// Cucumber 8's junit-platform-engine is built against JUnit 6.1, newer than the 6.0 line in the Spring Boot BOM.
+// Keep in step with the org.junit:junit-bom import below.
+ext['junit-jupiter.version'] = '6.1.3'
+
+// Configuration for the dependency management plugin
+// https://github.com/spring-gradle-plugins/dependency-management-plugin
+dependencyManagement {
+    imports {
+        mavenBom 'com.squareup.okhttp3:okhttp-bom:5.5.0'
+        mavenBom 'org.slf4j:slf4j-bom:2.0.17'
+        mavenBom 'io.micrometer:micrometer-bom:1.16.5'
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:4.1.1'
+        mavenBom 'io.awspring.cloud:spring-cloud-aws-dependencies:4.0.2'
+        mavenBom 'io.opentelemetry:opentelemetry-bom:1.62.0'
+        mavenBom 'org.jetbrains.kotlin:kotlin-bom:2.3.21'
+        mavenBom 'org.junit:junit-bom:6.1.3'
+        mavenBom 'com.fasterxml.jackson:jackson-bom:2.22.4'
+        mavenBom 'io.cucumber:cucumber-bom:8.1.0'
+        mavenBom 'org.mockito:mockito-bom:5.23.0'
+        mavenBom 'software.amazon.awssdk:bom:2.44.4'
+        mavenBom 'io.github.resilience4j:resilience4j-bom:2.4.0'
+        mavenBom 'org.testcontainers:testcontainers-bom:1.21.4'
+        mavenBom 'org.glassfish.jersey:jersey-bom:4.0.2'
+        mavenBom 'org.springframework.modulith:spring-modulith-bom:2.1.1'
+        mavenBom 'io.github.openfeign.querydsl:querydsl-bom:7.7'
+        mavenBom 'com.infobip:infobip-spring-data-bom:11.0.2'
+    }
+
+    dependencies {
+        // We use fixed versions, instead of inheriting them from the Spring BOM, to be able to be on more recent ones.
+        // We do not use :+ to get the latest available version available on Maven Central, as that could suddenly break things.
+        // We use the Renovate Bot to automatically propose Pull Requests (PRs) when upgrades for all of these versions are available.
+
+        dependency 'ch.qos.logback:logback-core:1.5.38'
+        dependency 'ch.qos.logback:logback-classic:1.5.38'
+        dependency 'ch.qos.logback.contrib:logback-json-classic:0.1.5'
+        dependency 'ch.qos.logback.contrib:logback-jackson:0.1.5'
+        dependency 'org.codehaus.janino:janino:3.1.12'
+
+        dependency 'org.eclipse.persistence:org.eclipse.persistence.jpa:5.0.2'
+        dependency 'com.google.guava:guava:33.7.2-jre'
+        // Transitive via kafka-clients (spring-kafka); pinned for CVE-2026-108106 / CVE-2026-93451 (fixed in 1.1.10.9).
+        // Remove once the Spring Boot BOM brings a kafka-clients that ships snappy-java >= 1.1.10.12.
+        dependency 'org.xerial.snappy:snappy-java:1.1.10.12'
+        dependency 'com.google.code.gson:gson:2.14.0'
+        dependency 'com.google.googlejavaformat:google-java-format:2.0.0'
+        dependency 'org.apache.commons:commons-collections4:4.5.0'
+        dependency 'org.apache.commons:commons-compress:1.28.0'
+        dependency ('software.amazon.msk:aws-msk-iam-auth:2.3.6') {
+            exclude 'commons-logging:commons-logging:'
+        }
+        dependency ('org.apache.commons:commons-email:1.6.0') {
+            exclude 'com.sun.mail:javax.mail'
+            exclude 'javax.activation:activation'
+        }
+        dependency 'commons-io:commons-io:2.22.0'
+        dependency 'com.github.librepdf:openpdf:3.0.4'
+        dependency ('org.mnode.ical4j:ical4j:3.2.19') {
+            exclude 'com.sun.mail:javax.mail'
+            exclude 'org.codehaus.groovy:groovy'
+        }
+        dependency 'org.apache.commons:commons-csv:1.14.1'
+        dependency 'org.quartz-scheduler:quartz:2.5.2'
+        dependency 'org.ehcache:ehcache:3.12.0'
+        dependency 'com.github.spullara.mustache.java:compiler:0.9.14'
+        dependency 'com.jayway.jsonpath:json-path:3.0.0'
+        dependency ('org.apache.tika:tika-core:3.3.0') {
+            exclude 'commons-logging:commons-logging'
+        }
+        def tikaParserExcludes = [
+            'org.bouncycastle:bcprov-jdk15on',
+            'org.bouncycastle:bcjmail-jdk15on',
+            'org.bouncycastle:bcprov-jdk18on',
+            'org.bouncycastle:bcjmail-jdk18on',
+            'commons-logging:commons-logging',
+            'org.apache.logging.log4j:log4j-api',
+            'org.slf4j:slf4j-api',
+            'commons-io:commons-io',
+            'commons-codec:commons-codec',
+            'org.apache.commons:commons-lang3',
+            'org.apache.poi:poi',
+            'org.apache.poi:poi-scratchpad',
+            'org.glassfish.jaxb:jaxb-runtime',
+            'org.apache.commons:commons-compress',
+            'xml-apis:xml-apis',
+        ]
+        [
+            'tika-parser-miscoffice-module',
+            'tika-parser-microsoft-module',
+            'tika-parser-image-module'
+        ].each { module ->
+            dependency("org.apache.tika:$module:3.3.0") {
+                tikaParserExcludes.each { exclude it }
+            }
+        }
+        dependency ('org.apache.httpcomponents:httpclient:4.5.14') {
+            exclude 'commons-logging:commons-logging:'
+        }
+        dependencySet(group: 'org.apache.httpcomponents.core5', version: '5.4.4') {
+            entry 'httpcore5'
+            entry 'httpcore5-h2'
+        }
+        dependency 'jakarta.management.j2ee:jakarta.management.j2ee-api:1.1.4'
+        dependency 'jakarta.jms:jakarta.jms-api:3.1.0'
+        dependency 'jakarta.ws.rs:jakarta.ws.rs-api:4.0.0'
+        dependency 'org.glassfish.jaxb:jaxb-runtime:2.3.6' // Swagger needs exactly this version
+        dependency 'joda-time:joda-time:2.14.2'
+
+        dependency 'io.github.classgraph:classgraph:4.8.184'
+        dependency 'com.github.spotbugs:spotbugs-annotations:4.9.8'
+        dependency 'javax.cache:cache-api:1.1.1'
+        dependency 'org.mock-server:mockserver-junit-jupiter:5.14.0'
+        dependency 'org.webjars:webjars-locator-core:0.59'
+        dependency 'com.icegreen:greenmail-junit5:2.0.1'
+
+        // fineract client dependencies
+        dependencySet(group: 'com.squareup.retrofit2', version: '2.12.0') {
+            entry 'retrofit'
+            entry 'retrofit-mock'
+            entry 'adapter-rxjava2'
+            entry 'adapter-rxjava3'
+            entry 'adapter-guava'
+            entry 'converter-wire'
+            entry 'converter-jackson'
+            entry 'converter-simplexml'
+            entry 'converter-jaxb'
+            entry 'converter-scalars'
+            entry 'converter-gson'
+            entry 'converter-protobuf'
+        }
+        dependency 'io.reactivex.rxjava2:rxjava:2.2.21'
+        dependency "io.gsonfire:gson-fire:1.9.0"
+        dependency "com.google.code.findbugs:jsr305:3.0.2"
+        dependency "commons-codec:commons-codec:1.22.0"
+        dependency "org.projectlombok:lombok:1.18.46"
+
+        dependencySet(group: 'org.bouncycastle', version: '1.85') {
+            entry 'bcpkix-jdk18on'
+            entry 'bcprov-jdk18on'
+            entry 'bcutil-jdk18on'
+        }
+
+        dependency 'org.eclipse.jgit:org.eclipse.jgit:7.6.0.202603022253-r'
+        dependency 'org.apache.maven:maven-artifact:3.9.16'
+
+        dependency ('org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1') {
+            exclude 'io.swagger.core.v3:swagger-core'
+        }
+
+        dependency ('org.apache.activemq:activemq-client:6.2.10') {
+            exclude 'javax.annotation:javax.annotation-api'
+        }
+
+        dependency 'io.swagger.core.v3:swagger-annotations-jakarta:2.2.49'
+        dependency ('io.swagger.core.v3:swagger-jaxrs2-jakarta:2.2.49') {
+            exclude 'jakarta.activation:jakarta.activation-api'
+        }
+        dependency ('io.swagger.core.v3:swagger-core-jakarta:2.2.49') {
+            exclude 'jakarta.activation:jakarta.activation-api'
+        }
+
+        dependency 'jakarta.annotation:jakarta.annotation-api:3.0.0'
+        dependency 'jakarta.activation:jakarta.activation-api:2.1.4'
+        dependency ('com.sun.mail:jakarta.mail:2.0.2') {
+            // Spring needs this version
+            exclude 'com.sun.activation:jakarta.activation'
+        }
+        dependency ('jakarta.xml.bind:jakarta.xml.bind-api:4.0.5') {
+            exclude 'jakarta.activation:jakarta.activation-api'
+        }
+        dependency 'jakarta.validation:jakarta.validation-api:3.1.1'
+        dependency 'org.hibernate.validator:hibernate-validator:9.1.5.Final'
+
+        dependency ('org.liquibase:liquibase-core:4.33.0') {
+            exclude 'javax.xml.bind:jaxb-api'
+        }
+        dependency 'org.liquibase.ext:liquibase-postgresql:4.33.0'
+
+        dependency ('org.dom4j:dom4j:2.2.0') {
+            exclude 'relaxngDatatype:relaxngDatatype' // already in com.sun.xml.bind:jaxb-osgi:2.3.0.1
+            // FINERACT-940 && FINERACT-966 https://github.com/spotbugs/spotbugs/issues/1128
+            exclude 'xpp3:xpp3'
+            exclude 'pull-parser:pull-parser'
+        }
+
+        dependency 'org.awaitility:awaitility:4.3.0'
+
+        dependencySet(group: 'org.apache.poi', version: '6.0.0') {
+            entry 'poi'
+            entry 'poi-ooxml'
+        }
+
+        dependencySet(group: 'org.mapstruct', version: '1.6.3') {
+            entry 'mapstruct'
+            entry 'mapstruct-processor'
+        }
+
+        dependency "org.apache.avro:avro:1.12.1"
+
+        dependency ('org.mariadb.jdbc:mariadb-java-client:3.5.10') {
+            exclude 'org.slf4j:jcl-over-slf4j'
+            exclude 'org.slf4j:slf4j-api'
+        }
+        dependency 'org.postgresql:postgresql:42.7.13'
+
+        dependency 'com.mysql:mysql-connector-j:26.10.0'
+
+        dependency 'org.assertj:assertj-core:3.27.7'
+        dependency 'com.tngtech.archunit:archunit:1.4.2'
+
+        dependency 'org.apache.commons:commons-math3:3.6.1'
+        dependency 'commons-beanutils:commons-beanutils:1.11.0'
+
+        dependency 'org.wiremock:wiremock-standalone:3.13.2'
+        dependencySet(group: 'org.apache.sshd', version: '2.17.1') {
+            entry 'sshd-common'
+            entry 'sshd-core'
+        }
+
+        // The Allure Gradle plugin only knows adapters up to allure-cucumber7-jvm (allure-java 2.x);
+        // the Cucumber 8 adapter exists only in allure-java 3.x, so it is declared and versioned here.
+        dependency 'io.qameta.allure:allure-cucumber8-jvm:3.1.1'
+
+        dependency 'org.reflections:reflections:0.10.2'
+
+        dependencySet(group: 'org.openjdk.jmh', version: '1.37') {
+            entry 'jmh-core'
+            entry 'jmh-generator-annprocess'
+        }
+
+        // spring-restdocs (4.0.x) now managed by the Spring Boot 4 BOM
+
+        dependency 'com.lmax:disruptor:4.0.0'
+
+        dependency ('com.github.romankh3:image-comparison:4.4.0') {
+            exclude 'org.junit.jupiter:junit-jupiter-api'
+            exclude 'org.junit.jupiter:junit-jupiter-engine'
+            exclude 'org.mockito:mockito-core'
+        }
+
+        dependency 'com.ibm.icu:icu4j:79.1'
+        dependency 'org.yakworks:spring-icu4j:0.5.2'
+        dependency 'org.apache.commons:commons-lang3:3.20.0'
+        dependency 'com.nimbusds:nimbus-jose-jwt:10.9'
+        // spring-core & spring-security-core now come from the Spring Boot 4 BOM (Spring Framework 7 / Security 7)
+        // resilience4j-bom does not manage the spring-boot4 starter variant — pin it explicitly:
+        dependency 'io.github.resilience4j:resilience4j-spring-boot4:2.4.0'
+        // Keep Netty on the 4.1 line for MockServer compatibility.
+        dependencySet(group: 'io.netty', version: '4.1.138.Final') {
+            entry 'netty-buffer'
+            entry 'netty-common'
+            entry 'netty-codec'
+            entry 'netty-codec-base'
+            entry 'netty-codec-compression'
+            entry 'netty-codec-http'
+            entry 'netty-codec-http2'
+            entry 'netty-codec-marshalling'
+            entry 'netty-codec-protobuf'
+            entry 'netty-codec-socks'
+            entry 'netty-handler'
+            entry 'netty-handler-proxy'
+            entry 'netty-resolver'
+            entry 'netty-transport'
+            entry 'netty-transport-classes-epoll'
+            entry 'netty-transport-native-unix-common'
+        }
+        dependency 'at.yawk.lz4:lz4-java:1.11.4'
+        dependency 'org.springframework.retry:spring-retry:2.0.13'
+        dependency 'org.jsoup:jsoup:1.23.2'
+        // thymeleaf + thymeleaf-spring7 and Tomcat 11 embed now come from the Spring Boot 4 BOM
+    }
+}
