@@ -115,37 +115,6 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
         return this.jdbcTemplate.queryForObject(sql, mapper1, entryId);// NOSONAR
     }
 
-    private static final class ProvisioningEntryDataMapper implements RowMapper<ProvisioningEntryData> {
-
-        private static final String PROVISIONING_ENTRY_SCHEMA = """
-                 entry.id, entry.journal_entry_created, entry.createdby_id, entry.created_date, created.username as createduser,
-                entry.lastmodifiedby_id, modified.username as modifieduser, entry.lastmodified_date
-                from m_provisioning_history entry left JOIN m_appuser created ON created.id = entry.createdby_id
-                left JOIN m_appuser modified ON modified.id = entry.lastmodifiedby_id\s""";
-
-        @Override
-        @SuppressWarnings("unused")
-        public ProvisioningEntryData mapRow(ResultSet rs, int rowNum) throws SQLException {
-            Long id = rs.getLong("id");
-            Boolean journalEntry = rs.getBoolean("journal_entry_created");
-            Long createdById = rs.getLong("createdby_id");
-            String createdUser = rs.getString("createduser");
-            Date createdDate = rs.getDate("created_date");
-            Long modifiedById = rs.getLong("lastmodifiedby_id");
-            String modifieUser = rs.getString("modifieduser");
-            BigDecimal totalReservedAmount = null;
-            LocalDate createdLocalDate = createdDate != null ? createdDate.toLocalDate() : null;
-            return new ProvisioningEntryData().setId(id).setJournalEntry(journalEntry).setCreatedById(createdById)
-                    .setCreatedUser(createdUser).setCreatedDate(createdLocalDate).setModifiedById(modifiedById).setModifiedUser(modifieUser)
-                    .setReservedAmount(totalReservedAmount);
-        }
-
-        private String getSchema() {
-            return PROVISIONING_ENTRY_SCHEMA;
-        }
-
-    }
-
     private static final class LoanProductProvisioningEntryRowMapper implements RowMapper<LoanProductProvisioningEntryData> {
 
         private static final String LOAN_PRODUCT_PROVISIONING_ENTRY_SCHEMA = """
@@ -275,29 +244,31 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
     }
 
     @Override
-    public ProvisioningEntryData retrieveProvisioningEntryDataByCriteriaId(Long criteriaId) {
-        ProvisioningEntryData data = null;
-        QMLoanproductProvisioningEntry entry = new QMLoanproductProvisioningEntry("entry");
-        QMOffice office = new QMOffice("office");
-        QMProductLoan product = new QMProductLoan("product");
-        QMProvisionCategory category = new QMProvisionCategory("category");
-        QAccGlAccount liability = new QAccGlAccount("liability");
-        QAccGlAccount expense = new QAccGlAccount("expense");
+    public ProvisioningEntryData retrieveProvisioningEntryDataByCriteriaId(final Long criteriaId) {
+        final QMLoanproductProvisioningEntry entry = new QMLoanproductProvisioningEntry("entry");
+        final QMOffice office = new QMOffice("office");
+        final QMProductLoan product = new QMProductLoan("product");
+        final QMProvisionCategory category = new QMProvisionCategory("category");
+        final QAccGlAccount liability = new QAccGlAccount("liability");
+        final QAccGlAccount expense = new QAccGlAccount("expense");
 
-        List<LoanProductProvisioningEntryData> entries = this.queryFactory
+        final List<LoanProductProvisioningEntryData> entries = this.queryFactory
                 .select(new LoanProductProvisioningEntryProjection(entry, office, product, category, liability, expense)).from(entry)
                 .leftJoin(office).on(office.id.eq(entry.officeId)).leftJoin(product).on(product.id.eq(entry.productId)).leftJoin(category)
                 .on(category.id.eq(entry.categoryId)).leftJoin(liability).on(liability.id.eq(entry.liabilityAccount)).leftJoin(expense)
                 .on(expense.id.eq(entry.expenseAccount)).where(entry.criteriaId.eq(criteriaId)).fetch();
 
-        if (entries != null && !entries.isEmpty()) {
-            Long entryId = entries.get(0).getHistoryId();
-            ProvisioningEntryDataMapper mapper1 = new ProvisioningEntryDataMapper();
-            final String sql1 = "select " + mapper1.getSchema() + " where entry.id = ?";
-            data = this.jdbcTemplate.queryForObject(sql1, mapper1, entryId); // NOSONAR
-            data.setProvisioningEntries(entries);
+        if (entries.isEmpty()) {
+            return null;
         }
-        return data;
+
+        final Long historyId = entries.getFirst().getHistoryId();
+        final QMAppuser created = new QMAppuser("created");
+        final QMAppuser modified = new QMAppuser("modified");
+        final List<ProvisioningEntryData> history = queryFactory.select(new ProvisioningEntryProjection(created, modified))
+                .from(mProvisioningHistory).leftJoin(created).on(created.id.eq(mProvisioningHistory.createdbyId)).leftJoin(modified)
+                .on(modified.id.eq(mProvisioningHistory.lastmodifiedbyId)).where(mProvisioningHistory.id.eq(historyId)).fetch();
+        return DataAccessUtils.requiredSingleResult(history).setProvisioningEntries(entries);
     }
 
     @Override
