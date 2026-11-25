@@ -188,6 +188,71 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         BigDecimal maturityAmount = recurringDepositHelper.getAccount(recurringDepositAccountId).getMaturityAmount();
         journalEntryHelper.checkJournalEntryForAssetAccount(assetAccount, CLOSED_ON_DATE, credit(assetAccount, maturityAmount));
         journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, CLOSED_ON_DATE, debit(liabilityAccount, maturityAmount));
+        journalEntryHelper.checkExactJournalEntriesForAccount(assetAccount, CLOSED_ON_DATE, credit(assetAccount, maturityAmount));
+    }
+
+    @Test
+    public void testRecurringDepositAccountWithClosureTypeWithdrawal() {
+        final Account assetAccount = accountHelper.createAssetAccount();
+        final Account incomeAccount = accountHelper.createIncomeAccount();
+        final Account expenseAccount = accountHelper.createExpenseAccount();
+        final Account liabilityAccount = accountHelper.createLiabilityAccount();
+
+        // the deposit period is 14 months (see DepositRequestBuilders#recurringDepositAccount), so activating the
+        // account 20 months ago lets the maturity job mature it before closure is attempted
+        DateTimeFormatter dateFormat = new DateTimeFormatterBuilder().appendPattern("dd MMMM yyyy").toFormatter(Locale.US);
+        LocalDate activationDate = Utils.getLocalDateOfTenant().minusMonths(20);
+        final String VALID_FROM = dateFormat.format(activationDate.minusMonths(3));
+        final String VALID_TO = dateFormat.format(activationDate.plusYears(10));
+        final String SUBMITTED_ON_DATE = dateFormat.format(activationDate);
+        final String APPROVED_ON_DATE = dateFormat.format(activationDate);
+        final String ACTIVATION_DATE = dateFormat.format(activationDate);
+        final String expectedFirstDepositOnDate = dateFormat.format(activationDate);
+        final String CLOSED_ON_DATE = dateFormat.format(Utils.getLocalDateOfTenant());
+
+        Long clientId = clientHelper.createClient();
+        Assertions.assertNotNull(clientId);
+
+        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, CASH_BASED, assetAccount, liabilityAccount,
+                incomeAccount, expenseAccount);
+        Assertions.assertNotNull(recurringDepositProductId);
+
+        Long recurringDepositAccountId = applyForRecurringDepositApplication(clientId, recurringDepositProductId, SUBMITTED_ON_DATE,
+                WHOLE_TERM, expectedFirstDepositOnDate);
+        Assertions.assertNotNull(recurringDepositAccountId);
+
+        DepositTestValidators.verifyRecurringDepositIsPending(statusOf(recurringDepositAccountId));
+
+        recurringDepositHelper.approve(recurringDepositAccountId, APPROVED_ON_DATE);
+        DepositTestValidators.verifyRecurringDepositIsApproved(statusOf(recurringDepositAccountId));
+
+        recurringDepositHelper.activate(recurringDepositAccountId, ACTIVATION_DATE);
+        DepositTestValidators.verifyRecurringDepositIsActive(statusOf(recurringDepositAccountId));
+
+        BigDecimal depositAmount = recurringDepositHelper.getAccount(recurringDepositAccountId).getMandatoryRecommendedDepositAmount();
+
+        Assertions.assertNotNull(
+                recurringDepositHelper.deposit(recurringDepositAccountId, expectedFirstDepositOnDate, depositAmount).getResourceId());
+
+        journalEntryHelper.checkJournalEntryForAssetAccount(assetAccount, expectedFirstDepositOnDate, debit(assetAccount, depositAmount));
+        journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, expectedFirstDepositOnDate,
+                credit(liabilityAccount, depositAmount));
+
+        // run the maturity job so the account is MATURED before close is attempted, exercising the regular
+        // (non-premature) RD closure path
+        schedulerHelper.executeAndAwaitJob("Update Deposit Accounts Maturity details");
+        DepositTestValidators.verifyRecurringDepositAccountIsMatured(statusOf(recurringDepositAccountId));
+
+        BigDecimal payoutAmount = recurringDepositHelper.getSummary(recurringDepositAccountId).getAccountBalance();
+
+        Assertions.assertNotNull(recurringDepositHelper
+                .close(recurringDepositAccountId, CLOSED_ON_DATE, CLOSURE_TYPE_WITHDRAW_DEPOSIT, null).getResourceId());
+
+        DepositTestValidators.verifyRecurringDepositAccountIsClosed(statusOf(recurringDepositAccountId));
+
+        journalEntryHelper.checkJournalEntryForAssetAccount(assetAccount, CLOSED_ON_DATE, credit(assetAccount, payoutAmount));
+        journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, CLOSED_ON_DATE, debit(liabilityAccount, payoutAmount));
+        journalEntryHelper.checkExactJournalEntriesForAccount(assetAccount, CLOSED_ON_DATE, credit(assetAccount, payoutAmount));
     }
 
     /***
