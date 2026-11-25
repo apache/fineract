@@ -297,8 +297,8 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
 
             this.savingsAccountRepository.saveAndFlush(reinvestedDeposit);
             autoGenerateAccountNumber(reinvestedDeposit);
-            final SavingsAccountTransaction withdrawal = this.handleWithdrawal(account, fmt, closedDate, reInvestAmount, paymentDetail,
-                    false, isRegularTransaction);
+            final SavingsAccountTransaction withdrawal = handleClosureWithdrawal(account, fmt, closedDate, reInvestAmount, paymentDetail,
+                    isRegularTransaction, existingTransactionIds, existingReversedTransactionIds);
             savingsTransactionId = withdrawal.getId();
 
             if (onClosureType == DepositAccountOnClosureType.REINVEST_PRINCIPAL_AND_INTEREST) {
@@ -323,8 +323,8 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
             account.updateClosedStatus();
             account.updateOnAccountClosureStatus(onClosureType);
         } else {
-            final SavingsAccountTransaction withdrawal = this.handleWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
-                    paymentDetail, false, isRegularTransaction);
+            final SavingsAccountTransaction withdrawal = handleClosureWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
+                    paymentDetail, isRegularTransaction, existingTransactionIds, existingReversedTransactionIds);
             savingsTransactionId = withdrawal.getId();
         }
 
@@ -391,8 +391,8 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
             this.savingsAccountRepository.save(reinvestedDeposit);
             autoGenerateAccountNumber(reinvestedDeposit);
 
-            final SavingsAccountTransaction withdrawal = this.handleWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
-                    paymentDetail, false, isRegularTransaction);
+            final SavingsAccountTransaction withdrawal = handleClosureWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
+                    paymentDetail, isRegularTransaction, existingTransactionIds, existingReversedTransactionIds);
             savingsTransactionId = withdrawal.getId();
 
         } else if (onClosureType == DepositAccountOnClosureType.TRANSFER_TO_SAVINGS) {
@@ -408,8 +408,8 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
             this.accountTransfersWritePlatformService.transferFunds(accountTransferDTO);
             updateAlreadyPostedTransactions(existingTransactionIds, account);
         } else {
-            final SavingsAccountTransaction withdrawal = this.handleWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
-                    paymentDetail, false, isRegularTransaction);
+            final SavingsAccountTransaction withdrawal = handleClosureWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
+                    paymentDetail, isRegularTransaction, existingTransactionIds, existingReversedTransactionIds);
             savingsTransactionId = withdrawal.getId();
         }
 
@@ -498,8 +498,8 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
             this.accountTransfersWritePlatformService.transferFunds(accountTransferDTO);
             updateAlreadyPostedTransactions(existingTransactionIds, account);
         } else {
-            final SavingsAccountTransaction withdrawal = this.handleWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
-                    paymentDetail, false, isRegularTransaction);
+            final SavingsAccountTransaction withdrawal = handleClosureWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
+                    paymentDetail, isRegularTransaction, existingTransactionIds, existingReversedTransactionIds);
             savingsTransactionId = withdrawal.getId();
         }
 
@@ -556,8 +556,8 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
             this.accountTransfersWritePlatformService.transferFunds(accountTransferDTO);
             updateAlreadyPostedTransactions(existingTransactionIds, account);
         } else {
-            final SavingsAccountTransaction withdrawal = this.handleWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
-                    paymentDetail, false, isRegularTransaction);
+            final SavingsAccountTransaction withdrawal = handleClosureWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
+                    paymentDetail, isRegularTransaction, existingTransactionIds, existingReversedTransactionIds);
             savingsTransactionId = withdrawal.getId();
         }
 
@@ -567,6 +567,22 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
         this.savingsAccountRepository.save(account);
         postJournalEntries(account, existingTransactionIds, existingReversedTransactionIds, isAccountTransfer);
         return savingsTransactionId;
+    }
+
+    private SavingsAccountTransaction handleClosureWithdrawal(final SavingsAccount account, final DateTimeFormatter fmt,
+            final LocalDate closedDate, final BigDecimal transactionAmount, final PaymentDetail paymentDetail,
+            final boolean isRegularTransaction, final Set<Long> existingTransactionIds, final Set<Long> existingReversedTransactionIds) {
+        // flushed first, so that the transactions posted so far are identified by the same ids here and in the
+        // withdrawal, which skips what it finds under an id of its own snapshot: an unflushed transaction has none
+        this.savingsAccountRepository.saveAndFlush(account);
+        final Set<Long> idsBeforeWithdrawal = new HashSet<>(account.findExistingTransactionIds());
+        final Set<Long> reversedIdsBeforeWithdrawal = new HashSet<>(account.findExistingReversedTransactionIds());
+        final SavingsAccountTransaction withdrawal = handleWithdrawal(account, fmt, closedDate, transactionAmount, paymentDetail, false,
+                isRegularTransaction);
+        account.findExistingTransactionIds().stream().filter(id -> !idsBeforeWithdrawal.contains(id)).forEach(existingTransactionIds::add);
+        account.findExistingReversedTransactionIds().stream().filter(id -> !reversedIdsBeforeWithdrawal.contains(id))
+                .forEach(existingReversedTransactionIds::add);
+        return withdrawal;
     }
 
     private void updateExistingTransactionsDetails(SavingsAccount account, Set<Long> existingTransactionIds,
