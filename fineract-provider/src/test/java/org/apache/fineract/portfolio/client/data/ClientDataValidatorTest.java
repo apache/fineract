@@ -383,4 +383,62 @@ class ClientDataValidatorTest {
 
         assertTrue(ex.getErrors().stream().anyMatch(e -> ClientApiConstants.datatables.equals(e.getParameterName())));
     }
+
+    @Test
+    void validateClientNonPersonForCreate_withValidityDateBeforeIncorporationDate_reportsDateError() {
+        LocalDate incorporationDate = LocalDate.of(2026, 1, 2);
+        LocalDate validityDate = incorporationDate.minusDays(1);
+
+        PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClientNonPersonForCreate(incorporationDate, validityDate, 1L));
+
+        assertEquals(1, ex.getErrors().size());
+        assertDateError(ex.getErrors().get(0), validityDate);
+    }
+
+    @Test
+    void validateClientNonPersonForCreate_withoutConstitution_reportsConstitutionError() {
+        PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClientNonPersonForCreate(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), null));
+
+        assertEquals(1, ex.getErrors().size());
+        assertConstitutionError(ex.getErrors().get(0));
+    }
+
+    @Test
+    void validateClientNonPersonForCreate_withBothInvalidValues_reportsBothErrorsInOrder() {
+        LocalDate incorporationDate = LocalDate.of(2026, 1, 2);
+        LocalDate validityDate = incorporationDate.minusDays(1);
+
+        PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClientNonPersonForCreate(incorporationDate, validityDate, null));
+
+        assertEquals(2, ex.getErrors().size());
+        assertDateError(ex.getErrors().get(0), validityDate);
+        assertConstitutionError(ex.getErrors().get(1));
+    }
+
+    @Test
+    void validateClientNonPersonForCreate_withValidDates_andConstitution_doesNotThrow() {
+        Long constitutionId = 1L;
+        LocalDate incorporationDate = LocalDate.of(2026, 1, 1);
+
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(incorporationDate, incorporationDate, constitutionId));
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(incorporationDate, null, constitutionId));
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(null, incorporationDate, constitutionId));
+    }
+
+    private static void assertDateError(ApiParameterError error, LocalDate validityDate) {
+        assertEquals("error.msg.clients.incorpValidityTill.after.incorp.date", error.getUserMessageGlobalisationCode());
+        assertEquals("incorpvaliditytill date cannot be after the incorporation date", error.getDefaultUserMessage());
+        assertEquals(ClientApiConstants.incorpValidityTillParamName, error.getParameterName());
+        assertEquals(1, error.getArgs().size());
+        assertEquals(validityDate.toString(), error.getArgs().get(0).getValue());
+    }
+
+    private static void assertConstitutionError(ApiParameterError error) {
+        assertEquals("error.msg.clients.constitutionid.is.null", error.getUserMessageGlobalisationCode());
+        assertEquals("Constitution ID may not be null", error.getDefaultUserMessage());
+        assertEquals(ClientApiConstants.constitutionIdParamName, error.getParameterName());
+    }
 }
