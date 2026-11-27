@@ -21,7 +21,11 @@ package org.apache.fineract.accounting.rule.service;
 import static org.apache.fineract.query.QAccAccountingRule.accAccountingRule;
 import static org.apache.fineract.query.QAccRuleTags.accRuleTags;
 import static org.apache.fineract.query.QMCodeValue.mCodeValue;
+import static org.apache.fineract.query.QMOffice.mOffice;
 
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.Param;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -36,9 +40,11 @@ import org.apache.fineract.accounting.glaccount.service.GLAccountReadPlatformSer
 import org.apache.fineract.accounting.journalentry.domain.JournalEntryType;
 import org.apache.fineract.accounting.rule.data.AccountingRuleData;
 import org.apache.fineract.accounting.rule.data.AccountingTagRuleData;
+import org.apache.fineract.accounting.rule.domain.AccountingRuleProjection;
 import org.apache.fineract.accounting.rule.domain.AccountingTagRuleProjection;
 import org.apache.fineract.accounting.rule.exception.AccountingRuleNotFoundException;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
+import org.apache.fineract.query.QAccGlAccount;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,22 +54,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AccountingRuleReadPlatformServiceImpl implements AccountingRuleReadPlatformService {
 
+    private static final QAccGlAccount CREDIT_ACCOUNT = new QAccGlAccount("creditAccount");
+    private static final QAccGlAccount DEBIT_ACCOUNT = new QAccGlAccount("debitAccount");
+
     protected final JdbcTemplate jdbcTemplate;
     protected final GLAccountReadPlatformService glAccountReadPlatformService;
     private final SQLQueryFactory queryFactory;
 
-    private static final class AccountingRuleDataExtractor implements ResultSetExtractor<Map<Long, AccountingRuleData>> {
+    private final class AccountingRuleDataExtractor implements ResultSetExtractor<Map<Long, AccountingRuleData>> {
 
         private final String schemaSql;
-        private final SQLQueryFactory queryFactory;
-        private final GLAccountReadPlatformService glAccountReadPlatformService;
-        private final boolean isAssociationParametersExists;
 
-        AccountingRuleDataExtractor(final SQLQueryFactory queryFactory, final GLAccountReadPlatformService glAccountReadPlatformService,
-                final boolean isAssociationParametersExists) {
-            this.queryFactory = queryFactory;
-            this.glAccountReadPlatformService = glAccountReadPlatformService;
-            this.isAssociationParametersExists = isAssociationParametersExists;
+        AccountingRuleDataExtractor() {
             final StringBuilder sqlBuilder = new StringBuilder(400);
             sqlBuilder.append(" rule.id as id,rule.name as name, rule.office_id as officeId,office.name as officeName,").append(
                     " rule.description as description, rule.system_defined as systemDefined, rule.allow_multiple_debits as allowMultipleDebitEntries, rule.allow_multiple_credits as allowMultipleCreditEntries, ")
@@ -102,51 +104,26 @@ public class AccountingRuleReadPlatformServiceImpl implements AccountingRuleRead
                     final String debitAccountGLCode = rs.getString("debitAccountGLCode");
                     final String creditAccountGLCode = rs.getString("creditAccountGLCode");
 
-                    final List<AccountingTagRuleData> creditTags;
-                    final List<AccountingTagRuleData> debitTags;
-                    final List<GLAccountDataForLookup> creditAccounts;
-                    final List<GLAccountDataForLookup> debitAccounts;
-
-                    if (accountToCreditId == null) {
-                        creditTags = !this.isAssociationParametersExists ? getCreditOrDebitTags(id, JournalEntryType.CREDIT.getValue())
-                                : null;
-                        creditAccounts = this.isAssociationParametersExists
-                                ? this.glAccountReadPlatformService.retrieveAccountsByTagId(id, JournalEntryType.CREDIT.getValue())
-                                : null;
-                    } else {
-                        creditTags = null;
-                        final GLAccountDataForLookup creditAccount = new GLAccountDataForLookup().setId(accountToCreditId)
-                                .setName(creditAccountName).setGlCode(creditAccountGLCode);
-                        creditAccounts = new ArrayList<>(Arrays.asList(creditAccount));
-                    }
-                    if (accountToDebitId == null) {
-                        debitTags = !this.isAssociationParametersExists ? getCreditOrDebitTags(id, JournalEntryType.DEBIT.getValue())
-                                : null;
-                        debitAccounts = this.isAssociationParametersExists
-                                ? this.glAccountReadPlatformService.retrieveAccountsByTagId(id, JournalEntryType.DEBIT.getValue())
-                                : null;
-                    } else {
-                        debitTags = null;
-                        final GLAccountDataForLookup debitAccount = new GLAccountDataForLookup().setId(accountToDebitId)
-                                .setName(debitAccountName).setGlCode(debitAccountGLCode);
-                        debitAccounts = new ArrayList<>(Arrays.asList(debitAccount));
-                    }
                     accountingRuleData = new AccountingRuleData().setId(id).setOfficeId(officeId).setOfficeName(officeName).setName(name)
                             .setDescription(description).setSystemDefined(systemDefined)
                             .setAllowMultipleDebitEntries(allowMultipleDebitEntries)
-                            .setAllowMultipleCreditEntries(allowMultipleCreditEntries).setCreditTags(creditTags).setDebitTags(debitTags)
-                            .setCreditAccounts(creditAccounts).setDebitAccounts(debitAccounts);
+                            .setAllowMultipleCreditEntries(allowMultipleCreditEntries);
+                    if (accountToCreditId != null) {
+                        final GLAccountDataForLookup creditAccount = new GLAccountDataForLookup().setId(accountToCreditId)
+                                .setName(creditAccountName).setGlCode(creditAccountGLCode);
+                        accountingRuleData.setCreditAccounts(new ArrayList<>(Arrays.asList(creditAccount)));
+                    }
+                    if (accountToDebitId != null) {
+                        final GLAccountDataForLookup debitAccount = new GLAccountDataForLookup().setId(accountToDebitId)
+                                .setName(debitAccountName).setGlCode(debitAccountGLCode);
+                        accountingRuleData.setDebitAccounts(new ArrayList<>(Arrays.asList(debitAccount)));
+                    }
+                    populateAssociations(accountingRuleData, false);
                 }
 
                 extractedData.put(id, accountingRuleData);
             }
             return extractedData;
-        }
-
-        private List<AccountingTagRuleData> getCreditOrDebitTags(final Long accountingRuleId, final Integer transactionType) {
-            return queryFactory.select(new AccountingTagRuleProjection()).from(mCodeValue).innerJoin(accRuleTags)
-                    .on(accRuleTags.tagId.eq(mCodeValue.id)).innerJoin(accAccountingRule).on(accRuleTags.accRuleId.eq(accAccountingRule.id))
-                    .where(accAccountingRule.id.eq(accountingRuleId), accRuleTags.accTypeEnum.eq(transactionType)).fetch();
         }
 
     }
@@ -155,25 +132,55 @@ public class AccountingRuleReadPlatformServiceImpl implements AccountingRuleRead
     @Transactional(readOnly = true)
     public List<AccountingRuleData> retrieveAllAccountingRules(final String hierarchySearchString,
             final boolean isAssociationParametersExists) {
-        final AccountingRuleDataExtractor resultSetExtractor = new AccountingRuleDataExtractor(this.queryFactory,
-                this.glAccountReadPlatformService, isAssociationParametersExists);
-        Object[] arguments = new Object[] {};
-        String sql = "select " + resultSetExtractor.schema() + " and system_defined=false ";
+        final SQLQuery<AccountingRuleData> query = this.queryFactory
+                .select(new AccountingRuleProjection(accAccountingRule, mOffice, DEBIT_ACCOUNT, CREDIT_ACCOUNT)).from(accAccountingRule)
+                .innerJoin(mOffice).on(mOffice.id.eq(accAccountingRule.officeId)).leftJoin(CREDIT_ACCOUNT)
+                .on(accAccountingRule.creditAccountId.eq(CREDIT_ACCOUNT.id)).leftJoin(DEBIT_ACCOUNT)
+                .on(accAccountingRule.debitAccountId.eq(DEBIT_ACCOUNT.id)).where(accAccountingRule.systemDefined.eq(Expressions.FALSE));
         if (hierarchySearchString != null) {
-            sql = sql + " and office.hierarchy like ?";
-            arguments = new Object[] { hierarchySearchString };
+            final Param<String> hierarchyPattern = new Param<>(String.class, "hierarchyPattern");
+            query.where(mOffice.hierarchy.like(hierarchyPattern));
+            query.set(hierarchyPattern, hierarchySearchString);
         }
-        sql = sql + " order by rule.id asc";
-        final Map<Long, AccountingRuleData> extractedData = this.jdbcTemplate.query(sql, resultSetExtractor, arguments); // NOSONAR
+        final List<AccountingRuleData> rules = query.orderBy(accAccountingRule.id.asc()).fetch();
+        final Map<Long, AccountingRuleData> extractedData = new HashMap<>();
+        for (final AccountingRuleData rule : rules) {
+            populateAssociations(rule, isAssociationParametersExists);
+            extractedData.put(rule.getId(), rule);
+        }
         return new ArrayList<>(extractedData.values());
+    }
+
+    private void populateAssociations(final AccountingRuleData rule, final boolean includeAccounts) {
+        if (rule.getCreditAccounts() == null) {
+            if (includeAccounts) {
+                rule.setCreditAccounts(
+                        this.glAccountReadPlatformService.retrieveAccountsByTagId(rule.getId(), JournalEntryType.CREDIT.getValue()));
+            } else {
+                rule.setCreditTags(getCreditOrDebitTags(rule.getId(), JournalEntryType.CREDIT.getValue()));
+            }
+        }
+        if (rule.getDebitAccounts() == null) {
+            if (includeAccounts) {
+                rule.setDebitAccounts(
+                        this.glAccountReadPlatformService.retrieveAccountsByTagId(rule.getId(), JournalEntryType.DEBIT.getValue()));
+            } else {
+                rule.setDebitTags(getCreditOrDebitTags(rule.getId(), JournalEntryType.DEBIT.getValue()));
+            }
+        }
+    }
+
+    private List<AccountingTagRuleData> getCreditOrDebitTags(final Long accountingRuleId, final Integer transactionType) {
+        return queryFactory.select(new AccountingTagRuleProjection()).from(mCodeValue).innerJoin(accRuleTags)
+                .on(accRuleTags.tagId.eq(mCodeValue.id)).innerJoin(accAccountingRule).on(accRuleTags.accRuleId.eq(accAccountingRule.id))
+                .where(accAccountingRule.id.eq(accountingRuleId), accRuleTags.accTypeEnum.eq(transactionType)).fetch();
     }
 
     @Override
     @Transactional(readOnly = true)
     public AccountingRuleData retrieveAccountingRuleById(final Long accountingRuleId) {
         try {
-            final AccountingRuleDataExtractor resultSetExtractor = new AccountingRuleDataExtractor(this.queryFactory,
-                    this.glAccountReadPlatformService, false);
+            final AccountingRuleDataExtractor resultSetExtractor = new AccountingRuleDataExtractor();
             final String sql = "select " + resultSetExtractor.schema() + " and rule.id = ?";
 
             final Map<Long, AccountingRuleData> extractedData = this.jdbcTemplate.query(sql, resultSetExtractor, // NOSONAR
