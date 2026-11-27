@@ -21,12 +21,11 @@ package org.apache.fineract.organisation.office.command;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.apache.fineract.command.core.Command;
-import org.apache.fineract.command.core.HookableCommand;
 import org.apache.fineract.organisation.office.data.OfficeUpdateRequest;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class OfficeUpdateCommand extends Command<OfficeUpdateRequest> implements HookableCommand {
+public class OfficeUpdateCommand extends Command<OfficeUpdateRequest> {
 
     @Override
     public String entityName() {

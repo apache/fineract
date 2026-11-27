@@ -41,6 +41,9 @@ jobs:
       FINERACT_REPORT_EXPORT_S3_ENABLED: true
       FINERACT_REPORT_EXPORT_S3_BUCKET_NAME: fineract-reports
       FINERACT_TEST_EXTERNAL_HOST: host.docker.internal
+      # lets Fineract send webhooks to the receiver HookIntegrationTest runs on the runner, which it reaches through a
+      # private address; the MariaDB and MySQL jobs keep the default, so they check that such webhooks are refused
+      FINERACT_HOOKS_ALLOW_PRIVATE_ADDRESSES: true
 
     steps:
       - name: Set up JDK 25
