@@ -29,12 +29,12 @@ import org.apache.fineract.organisation.office.data.OfficeUpdateRequest;
 public class OfficeUpdateCommand extends Command<OfficeUpdateRequest> implements HookableCommand {
 
     @Override
-    public String hookEntityName() {
+    public String entityName() {
         return "OFFICE";
     }
 
     @Override
-    public String hookActionName() {
+    public String actionName() {
         return "UPDATE";
     }
 }

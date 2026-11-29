@@ -29,12 +29,12 @@ import org.apache.fineract.organisation.office.data.OfficeCreateRequest;
 public class OfficeCreateCommand extends Command<OfficeCreateRequest> implements HookableCommand {
 
     @Override
-    public String hookEntityName() {
+    public String entityName() {
         return "OFFICE";
     }
 
     @Override
-    public String hookActionName() {
+    public String actionName() {
         return "CREATE";
     }
 }
