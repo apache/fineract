@@ -29,12 +29,12 @@ import org.apache.fineract.command.core.HookableCommand;
 public class GLClosureUpdateCommand extends Command<GLClosureUpdateRequest> implements HookableCommand {
 
     @Override
-    public String hookEntityName() {
+    public String entityName() {
         return "GLCLOSURE";
     }
 
     @Override
-    public String hookActionName() {
+    public String actionName() {
         return "UPDATE";
     }
 }

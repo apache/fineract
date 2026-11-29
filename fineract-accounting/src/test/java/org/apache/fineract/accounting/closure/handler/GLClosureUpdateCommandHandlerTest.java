@@ -64,7 +64,7 @@ class GLClosureUpdateCommandHandlerTest {
     @Test
     void testHookableProperties() {
         final GLClosureUpdateCommand command = new GLClosureUpdateCommand();
-        assertEquals("GLCLOSURE", command.hookEntityName());
-        assertEquals("UPDATE", command.hookActionName());
+        assertEquals("GLCLOSURE", command.entityName());
+        assertEquals("UPDATE", command.actionName());
     }
 }
