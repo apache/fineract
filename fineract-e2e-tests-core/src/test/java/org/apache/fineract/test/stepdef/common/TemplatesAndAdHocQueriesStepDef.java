@@ -71,16 +71,20 @@ public class TemplatesAndAdHocQueriesStepDef extends AbstractStepDef {
 
     @Then("Merging the last created template with value {string} succeeds")
     public void mergeSucceeds(final String value) {
+        // a method returning feign.Response gets every status back instead of an exception, so the status is checked
+        // here
         final Long templateId = testContext().get(TEMPLATE_ID);
-        final Response response = ok(() -> rawCalls().mergeTemplate(templateId, Map.of("name", value)));
-        response.close();
+        try (Response response = rawCalls().mergeTemplate(templateId, Map.of("name", value))) {
+            assertThat(response.status()).isEqualTo(200);
+        }
     }
 
     @Then("Merging the last created template with value {string} is rejected")
     public void mergeIsRejected(final String value) {
         final Long templateId = testContext().get(TEMPLATE_ID);
-        final CallFailedRuntimeException exception = fail(() -> rawCalls().mergeTemplate(templateId, Map.of("name", value)));
-        assertThat(exception.getStatus()).isGreaterThanOrEqualTo(400);
+        try (Response response = rawCalls().mergeTemplate(templateId, Map.of("name", value))) {
+            assertThat(response.status()).isEqualTo(400);
+        }
     }
 
     // ---- ad hoc queries ------------------------------------------------------------------------------------------

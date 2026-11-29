@@ -30,6 +30,17 @@ public class NoPartialsMustacheFactory extends DefaultMustacheFactory {
 
     @Override
     public Reader getReader(final String resourceName) {
-        throw new MustacheException("Partials are not supported in templates: " + resourceName);
+        throw new PartialsNotSupportedException(resourceName);
+    }
+
+    /**
+     * Thrown while compiling a template that contains a partial; mustache.java may wrap it in another
+     * {@link MustacheException}.
+     */
+    public static class PartialsNotSupportedException extends MustacheException {
+
+        public PartialsNotSupportedException(final String resourceName) {
+            super("Partials are not supported in templates: " + resourceName);
+        }
     }
 }

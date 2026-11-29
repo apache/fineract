@@ -26,7 +26,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.template.data.TemplateData;
+import org.apache.fineract.template.data.TemplateMapperData;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -45,8 +47,25 @@ class TemplateMergeServiceImplPartialsTest {
     }
 
     @Test
-    void partialsAreRejected() {
-        assertThrows(MustacheException.class, () -> service.compile(template("{{>/etc/hostname}}"), new HashMap<>()));
+    void partialsAreRejectedAsValidationError() {
+        final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> service.compile(template("{{>/etc/hostname}}"), new HashMap<>()));
+
+        assertEquals("validation.msg.template.text.partials.not.supported",
+                exception.getErrors().getFirst().getUserMessageGlobalisationCode());
+    }
+
+    @Test
+    void partialsInMappersAreRejectedAsValidationError() {
+        final TemplateData template = TemplateData.builder().name("t").text("Hello")
+                .mappers(List.of(TemplateMapperData.builder().mapperkey("m").mappervalue("{{>/etc/hostname}}").build())).build();
+
+        assertThrows(PlatformApiDataValidationException.class, () -> service.compile(template, new HashMap<>()));
+    }
+
+    @Test
+    void otherSyntaxErrorsAreNotReportedAsPartials() {
+        assertThrows(MustacheException.class, () -> service.compile(template("{{#unclosed}}"), new HashMap<>()));
     }
 
     private static TemplateData template(final String text) {
