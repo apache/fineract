@@ -124,6 +124,7 @@ class GenerateLoanlossProvisioningTaskletTest {
     @Test
     public void testExecuteShouldNotFailWhenProvisioningEntryIsAlreadyCreated() throws Exception {
         // given
+        given(configurationDomainService.isLoanLossProvisioningJobAutoPostEnabled()).willReturn(true);
         List<ProvisioningCriteriaData> provisioningCriterias = List.of(new ProvisioningCriteriaData());
         given(provisioningCriteriaReadPlatformService.retrieveAllProvisioningCriterias()).willReturn(provisioningCriterias);
         given(provisioningEntriesWritePlatformService.createProvisioningEntry(BUSINESS_DATE, true))
@@ -138,6 +139,7 @@ class GenerateLoanlossProvisioningTaskletTest {
     @Test
     public void testExecuteShouldNotFailWhenExceptionIsThrownInProvisioningEntryCreation() throws Exception {
         // given
+        given(configurationDomainService.isLoanLossProvisioningJobAutoPostEnabled()).willReturn(true);
         List<ProvisioningCriteriaData> provisioningCriterias = List.of(new ProvisioningCriteriaData());
         given(provisioningCriteriaReadPlatformService.retrieveAllProvisioningCriterias()).willReturn(provisioningCriterias);
         given(provisioningEntriesWritePlatformService.createProvisioningEntry(BUSINESS_DATE, true)).willThrow(new RuntimeException("Test"));
