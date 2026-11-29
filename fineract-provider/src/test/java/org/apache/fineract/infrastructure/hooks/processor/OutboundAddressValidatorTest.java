@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.List;
+import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -90,7 +91,15 @@ class OutboundAddressValidatorTest {
 
     @Test
     void processorHelperRefusesPrivateTargetsUnlessAllowed() throws Exception {
-        assertThrows(IllegalArgumentException.class, () -> new ProcessorHelper().assertUrlAllowed("http://169.254.169.254/"));
-        assertDoesNotThrow(() -> new ProcessorHelper(true).assertUrlAllowed("http://169.254.169.254/"));
+        assertThrows(IllegalArgumentException.class, () -> processorHelper(false).assertUrlAllowed("http://169.254.169.254/"));
+        assertDoesNotThrow(() -> processorHelper(true).assertUrlAllowed("http://169.254.169.254/"));
+    }
+
+    private static ProcessorHelper processorHelper(final boolean allowPrivateAddresses) throws Exception {
+        final FineractProperties.FineractHooksProperties hooks = new FineractProperties.FineractHooksProperties();
+        hooks.setAllowPrivateAddresses(allowPrivateAddresses);
+        final FineractProperties properties = new FineractProperties();
+        properties.setHooks(hooks);
+        return new ProcessorHelper(properties);
     }
 }

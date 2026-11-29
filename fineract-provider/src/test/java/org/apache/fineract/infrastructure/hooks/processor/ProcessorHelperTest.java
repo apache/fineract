@@ -33,6 +33,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.hooks.data.HookSmsProviderData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class ProcessorHelperTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        processorHelper = new ProcessorHelper();
+        processorHelper = new ProcessorHelper(new FineractProperties());
     }
 
     @Test

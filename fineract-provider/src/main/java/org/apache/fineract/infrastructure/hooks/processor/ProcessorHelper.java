@@ -36,7 +36,6 @@ import okhttp3.OkHttpClient;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -76,18 +75,9 @@ public final class ProcessorHelper {
 
     private final boolean allowPrivateAddresses;
 
-    public ProcessorHelper() throws KeyManagementException, NoSuchAlgorithmException {
-        this(false);
-    }
-
-    @Autowired
     public ProcessorHelper(final FineractProperties fineractProperties) throws KeyManagementException, NoSuchAlgorithmException {
-        this(fineractProperties != null && fineractProperties.getHooks() != null
-                && fineractProperties.getHooks().isAllowPrivateAddresses());
-    }
-
-    public ProcessorHelper(final boolean allowPrivateAddresses) throws KeyManagementException, NoSuchAlgorithmException {
-        this.allowPrivateAddresses = allowPrivateAddresses;
+        this.allowPrivateAddresses = fineractProperties != null && fineractProperties.getHooks() != null
+                && fineractProperties.getHooks().isAllowPrivateAddresses();
         if (insecureHttpClient) {
             insecureSSLContext = createInsecureSSLContext();
         } else {
