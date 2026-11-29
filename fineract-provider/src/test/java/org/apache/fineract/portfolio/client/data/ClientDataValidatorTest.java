@@ -268,7 +268,7 @@ class ClientDataValidatorTest {
                 () -> validator.validateClientBeforeCreating(incorporationDate, validityDate, mock(CodeValue.class)));
 
         assertEquals(1, ex.getErrors().size());
-        assertDateError(ex.getErrors().get(0));
+        assertDateError(ex.getErrors().get(0), validityDate);
     }
 
     @Test
@@ -282,11 +282,14 @@ class ClientDataValidatorTest {
 
     @Test
     void validateClientBeforeCreating_withBothInvalidValues_reportsBothErrorsInOrder() {
+        LocalDate incorporationDate = LocalDate.of(2026, 1, 2);
+        LocalDate validityDate = incorporationDate.minusDays(1);
+
         PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
-                () -> validator.validateClientBeforeCreating(LocalDate.of(2026, 1, 2), LocalDate.of(2026, 1, 1), null));
+                () -> validator.validateClientBeforeCreating(incorporationDate, validityDate, null));
 
         assertEquals(2, ex.getErrors().size());
-        assertDateError(ex.getErrors().get(0));
+        assertDateError(ex.getErrors().get(0), validityDate);
         assertConstitutionError(ex.getErrors().get(1));
     }
 
@@ -300,10 +303,12 @@ class ClientDataValidatorTest {
         assertDoesNotThrow(() -> validator.validateClientBeforeCreating(null, incorporationDate, constitution));
     }
 
-    private static void assertDateError(ApiParameterError error) {
+    private static void assertDateError(ApiParameterError error, LocalDate validityDate) {
         assertEquals("error.msg.clients.incorpValidityTill.after.incorp.date", error.getUserMessageGlobalisationCode());
         assertEquals("incorpvaliditytill date cannot be after the incorporation date", error.getDefaultUserMessage());
         assertEquals(ClientApiConstants.incorpValidityTillParamName, error.getParameterName());
+        assertEquals(1, error.getArgs().size());
+        assertEquals(validityDate.toString(), error.getArgs().get(0).getValue());
     }
 
     private static void assertConstitutionError(ApiParameterError error) {
