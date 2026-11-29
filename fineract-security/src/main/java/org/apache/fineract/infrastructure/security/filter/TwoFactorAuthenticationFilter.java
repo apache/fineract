@@ -71,8 +71,7 @@ public class TwoFactorAuthenticationFilter extends GenericFilterBean {
         }
 
         // Process two-factor only when user is authenticated
-        if (authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof AppUser) {
-            AppUser user = (AppUser) authentication.getPrincipal();
+        if (authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof AppUser user) {
 
             if (user == null) {
                 return;
@@ -112,8 +111,7 @@ public class TwoFactorAuthenticationFilter extends GenericFilterBean {
             UsernamePasswordAuthenticationToken updatedAuthentication = new UsernamePasswordAuthenticationToken(
                     currentAuthentication.getPrincipal(), currentAuthentication.getCredentials(), updatedAuthorities);
             return updatedAuthentication;
-        } else if (currentAuthentication instanceof FineractJwtAuthenticationToken) {
-            FineractJwtAuthenticationToken fineractJwtAuthenticationToken = (FineractJwtAuthenticationToken) currentAuthentication;
+        } else if (currentAuthentication instanceof FineractJwtAuthenticationToken fineractJwtAuthenticationToken) {
             FineractJwtAuthenticationToken updatedAuthentication = new FineractJwtAuthenticationToken(
                     fineractJwtAuthenticationToken.getToken(), updatedAuthorities, (UserDetails) currentAuthentication.getPrincipal());
             return updatedAuthentication;
