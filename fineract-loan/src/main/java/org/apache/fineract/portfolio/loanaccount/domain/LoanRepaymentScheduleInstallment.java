@@ -27,9 +27,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -44,6 +42,7 @@ import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
+import org.apache.fineract.portfolio.loanaccount.calculate.ProratedInterestCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.InterestRecalculationAdditionalDetailData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleModelPeriod;
 import org.apache.fineract.portfolio.loanproduct.domain.AllocationType;
@@ -354,16 +353,8 @@ public class LoanRepaymentScheduleInstallment extends AbstractAuditableWithUTCDa
         if (!interestCharged.isGreaterThanZero()) {
             return interestCharged;
         }
-        final long daysInInstallment = ChronoUnit.DAYS.between(getFromDate(), getDueDate());
-        final long daysTillDate = ChronoUnit.DAYS.between(getFromDate(), date);
-        final MathContext mc = MoneyHelper.getMathContext();
-        // Multiply first, as the product is exact: dividing first rounds the quotient, which can move a half cent to
-        // the wrong side
-        final Money prorated = Money.of(currency,
-                interestCharged.getAmount().multiply(BigDecimal.valueOf(daysTillDate)).divide(BigDecimal.valueOf(daysInInstallment), mc),
-                mc);
         final Money interestSettled = interestCharged.minus(getInterestOutstanding(currency));
-        return prorated.isGreaterThan(interestSettled) ? prorated : interestSettled;
+        return ProratedInterestCalculator.calculate(interestCharged, getFromDate(), getDueDate(), date, interestSettled);
     }
 
     public Money getInterestOutstandingProratedTill(final LocalDate date, final MonetaryCurrency currency) {
