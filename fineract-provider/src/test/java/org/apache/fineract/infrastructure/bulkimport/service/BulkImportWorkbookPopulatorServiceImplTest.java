@@ -34,6 +34,7 @@ import java.util.Map;
 import org.apache.fineract.accounting.glaccount.service.GLAccountReadPlatformService;
 import org.apache.fineract.infrastructure.bulkimport.data.GlobalEntityType;
 import org.apache.fineract.infrastructure.bulkimport.data.LookupMode;
+import org.apache.fineract.infrastructure.bulkimport.importhandler.client.ClientDatatableImportService;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
 import org.apache.fineract.infrastructure.core.domain.ActionContext;
@@ -78,7 +79,7 @@ class BulkImportWorkbookPopulatorServiceImplTest {
             readService(SavingsAccountReadPlatformService.class), readService(CodeValueReadPlatformService.class),
             readService(SavingsProductReadPlatformService.class), readService(ShareProductReadPlatformService.class),
             readService(ChargeReadService.class), readService(DepositProductReadPlatformService.class),
-            readService(RoleReadPlatformService.class));
+            readService(RoleReadPlatformService.class), readService(ClientDatatableImportService.class));
 
     // Every read service answers with no data, and an empty Page where it returns one.
     private static <T> T readService(final Class<T> type) {
