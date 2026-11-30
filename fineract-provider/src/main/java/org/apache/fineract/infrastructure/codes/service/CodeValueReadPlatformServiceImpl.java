@@ -20,8 +20,6 @@ package org.apache.fineract.infrastructure.codes.service;
 
 import com.querydsl.core.Tuple;
 import com.querydsl.sql.SQLQueryFactory;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -35,8 +33,6 @@ import org.apache.fineract.infrastructure.security.service.PlatformSecurityConte
 import org.apache.fineract.query.QMCode;
 import org.apache.fineract.query.QMCodeValue;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,7 +41,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
     private final SQLQueryFactory queryFactory;
     private final PlatformSecurityContext context;
     private final CodeValueRepository codeValueRepository;
@@ -53,27 +48,6 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
 
     private final QMCode code = new QMCode("c");
     private final QMCodeValue cv = new QMCodeValue("cv");
-
-    private static final class CodeValueDataMapper implements RowMapper<CodeValueData> {
-
-        private String schema() {
-            return " cv.id as id, cv.code_value as value, cv.code_id as codeId, cv.code_description as description, cv.order_position as position,"
-                    + " cv.is_active isActive, cv.is_mandatory as mandatory from m_code_value as cv join m_code c on cv.code_id = c.id ";
-        }
-
-        @Override
-        public CodeValueData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final String value = rs.getString("value");
-            final Integer position = rs.getInt("position");
-            final String description = rs.getString("description");
-            final boolean isActive = rs.getBoolean("isActive");
-            final boolean mandatory = rs.getBoolean("mandatory");
-
-            return CodeValueData.instance(id, value, position, description, isActive, mandatory);
-        }
-    }
 
     @Override
     @Cacheable(value = "code_values", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#code+'cv')")
@@ -96,10 +70,12 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
 
         this.context.authenticatedUser();
 
-        final CodeValueDataMapper rm = new CodeValueDataMapper();
-        final String sql = "select " + rm.schema() + "where cv.code_id = ? order by position";
-
-        return this.jdbcTemplate.query(sql, rm, new Object[] { codeId }); // NOSONAR
+        return queryFactory.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory).from(cv)
+                .innerJoin(this.code).on(cv.codeId.eq(this.code.id)).where(this.code.id.eq(codeId.intValue()))
+                .orderBy(cv.orderPosition.asc()).fetch().stream()
+                .map(row -> CodeValueData.instance(row.get(cv.id).longValue(), row.get(cv.codeValue), row.get(cv.orderPosition),
+                        row.get(cv.codeDescription), row.get(cv.isActive), row.get(cv.isMandatory)))
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     @Override
