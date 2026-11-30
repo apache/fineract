@@ -19,16 +19,20 @@
 package org.apache.fineract.infrastructure.documentmanagement.service;
 
 import static java.util.Objects.requireNonNull;
-import static org.springframework.http.MediaType.APPLICATION_OCTET_STREAM_VALUE;
 
+import java.io.BufferedInputStream;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.fineract.infrastructure.contentstore.detector.ContentDetectorContext;
 import org.apache.fineract.infrastructure.contentstore.detector.ContentDetectorManager;
+import org.apache.fineract.infrastructure.contentstore.exception.ContentPolicyException;
 import org.apache.fineract.infrastructure.contentstore.service.ContentStoreService;
 import org.apache.fineract.infrastructure.documentmanagement.adapter.EntityImageIdAdapter;
 import org.apache.fineract.infrastructure.documentmanagement.data.ImageCreateRequest;
@@ -49,7 +53,7 @@ public class ImageWritePlatformServiceImpl implements ImageWritePlatformService 
 
     private static final String STORE_PREFIX = "images";
     private static final String DEFAULT_ENTITY_TYPE = "clients";
-    private static final String DEFAULT_EXTENSION = ".jpg";
+    private static final Set<String> IMAGE_TYPES = Set.of("image/gif", "image/jpeg", "image/png");
 
     @Deprecated
     private final List<EntityImageIdAdapter> imageIdAdapters;
@@ -67,21 +71,26 @@ public class ImageWritePlatformServiceImpl implements ImageWritePlatformService 
             }
             final var imageEntityType = normalizeImageEntityType(request.getEntityType());
 
-            if (StringUtils.isEmpty(request.getFileName())) {
-                // NOTE: defacto limiting the uploads to JPEG files, same behavior as before
-                request.setFileName(UUID.randomUUID() + DEFAULT_EXTENSION);
+            // detect the type from the content: the declared type and file name are optional and untrusted
+            final var stream = new BufferedInputStream(request.getStream());
+            final var detected = contentDetectorManager
+                    .detect(ContentDetectorContext.builder().inputStream(stream).inputStreamEnabled(true).build());
+
+            if (!IMAGE_TYPES.contains(detected.getMimeType())) {
+                throw new ContentPolicyException(String.format("Detected file type (%s) is not an image!", detected.getMimeType()));
+            }
+            if (StringUtils.isNotEmpty(request.getType()) && !Strings.CI.equals(request.getType(), detected.getMimeType())) {
+                throw new ContentPolicyException(String.format("Detected file type (%s), but mime type (%s) was provided. Mismatch!",
+                        detected.getMimeType(), request.getType()));
             }
 
-            if (StringUtils.isEmpty(request.getType())) {
-                final var type = Optional
-                        .of(contentDetectorManager.detect(ContentDetectorContext.builder().fileName(request.getFileName()).build()))
-                        .filter(contentDetectorContext -> StringUtils.isNotEmpty(contentDetectorContext.getMimeType()))
-                        .filter(contentDetectorContext -> !APPLICATION_OCTET_STREAM_VALUE
-                                .equalsIgnoreCase(contentDetectorContext.getMimeType()))
-                        .map(ContentDetectorContext::getMimeType).orElse(APPLICATION_OCTET_STREAM_VALUE);
+            request.setType(detected.getMimeType());
+            request.setStream(stream);
 
-                request.setType(type);
-            }
+            // the read side derives the content type from the file extension, so it must match the content
+            final var fileName = StringUtils.isEmpty(request.getFileName()) ? UUID.randomUUID().toString()
+                    : FilenameUtils.removeExtension(request.getFileName());
+            request.setFileName(fileName + detected.getExtension());
 
             // TODO: make "prefix" configurable?
             var path = getPath(STORE_PREFIX, imageEntityType, request.getEntityId(), request.getFileName(), storeService.getDelimiter());
