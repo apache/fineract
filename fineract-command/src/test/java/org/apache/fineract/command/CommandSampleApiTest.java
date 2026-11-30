@@ -122,17 +122,6 @@ class CommandSampleApiTest {
         assertNotNull(result, "Response should not be null.");
         assertNotNull(result.getContent(), "Response body should not be null.");
         assertEquals(content.toUpperCase(Locale.ROOT), result.getContent(), "Wrong response content.");
-
-        // DummyResponse response = store.getResponseByKey(idempotencyKey, DummyResponse.class);
-        //
-        // assertNotNull(response, "There should be a command entity stored with a response.");
-        // assertNotNull(response, "Response should not be null.");
-        // assertNotNull(response.getContent(), "Response body should not be null.");
-        // assertNotNull(response.getTenantId(), "Tenant ID should not be null.");
-        // assertEquals("dummy", response.getTenantId(), "Unexpected tenant ID.");
-        // assertEquals(content.toUpperCase(Locale.ROOT), response.getContent(), "Wrong response content.");
-        //
-        // log.warn("Command response: {}", response);
     }
 
     @Test
