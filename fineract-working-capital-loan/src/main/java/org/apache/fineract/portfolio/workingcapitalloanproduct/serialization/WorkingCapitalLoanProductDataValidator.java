@@ -333,7 +333,7 @@ public class WorkingCapitalLoanProductDataValidator {
         if (this.fromApiJsonHelper.parameterExists(WorkingCapitalLoanProductConstants.fundIdParamName, element)) {
             final Long fundId = this.fromApiJsonHelper.extractLongNamed(WorkingCapitalLoanProductConstants.fundIdParamName, element);
             baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.fundIdParamName).value(fundId).ignoreIfNull()
-                    .integerGreaterThanZero();
+                    .longGreaterThanZero();
         }
 
         return name;
@@ -393,7 +393,7 @@ public class WorkingCapitalLoanProductDataValidator {
             baseDataValidator
                     .reset().parameter(WorkingCapitalLoanProductConstants.delinquencyBucketIdParamName).value(this.fromApiJsonHelper
                             .extractLongNamed(WorkingCapitalLoanProductConstants.delinquencyBucketIdParamName, element))
-                    .ignoreIfNull().integerGreaterThanZero();
+                    .ignoreIfNull().longGreaterThanZero();
         }
 
         if (this.fromApiJsonHelper.parameterExists(WorkingCapitalLoanProductConstants.breachIdParamName, element)) {
@@ -659,62 +659,62 @@ public class WorkingCapitalLoanProductDataValidator {
                 final Long fundSourceAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.fundSourceAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.fundSourceAccountIdParamName)
-                        .value(fundSourceAccountId).notNull().integerGreaterThanZero();
+                        .value(fundSourceAccountId).notNull().longGreaterThanZero();
 
                 final Long loanPortfolioAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.loanPortfolioAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.loanPortfolioAccountIdParamName)
-                        .value(loanPortfolioAccountId).notNull().integerGreaterThanZero();
+                        .value(loanPortfolioAccountId).notNull().longGreaterThanZero();
 
                 final Long transfersInSuspenseAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.transfersInSuspenseAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.transfersInSuspenseAccountIdParamName)
-                        .value(transfersInSuspenseAccountId).notNull().integerGreaterThanZero();
+                        .value(transfersInSuspenseAccountId).notNull().longGreaterThanZero();
 
                 final Long deferredIncomeLiabilityAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.deferredIncomeLiabilityAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.deferredIncomeLiabilityAccountIdParamName)
-                        .value(deferredIncomeLiabilityAccountId).notNull().integerGreaterThanZero();
+                        .value(deferredIncomeLiabilityAccountId).notNull().longGreaterThanZero();
 
                 final Long incomeFromDiscountFeeAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.incomeFromDiscountFeeAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.incomeFromDiscountFeeAccountIdParamName)
-                        .value(incomeFromDiscountFeeAccountId).notNull().integerGreaterThanZero();
+                        .value(incomeFromDiscountFeeAccountId).notNull().longGreaterThanZero();
 
                 final Long receivableFeeAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.receivableFeeAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.receivableFeeAccountIdParamName)
-                        .value(receivableFeeAccountId).notNull().integerGreaterThanZero();
+                        .value(receivableFeeAccountId).notNull().longGreaterThanZero();
 
                 final Long receivablePenaltyAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.receivablePenaltyAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.receivablePenaltyAccountIdParamName)
-                        .value(receivablePenaltyAccountId).notNull().integerGreaterThanZero();
+                        .value(receivablePenaltyAccountId).notNull().longGreaterThanZero();
 
                 final Long incomeFromFeeAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.incomeFromFeeAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.incomeFromFeeAccountIdParamName)
-                        .value(incomeFromFeeAccountId).notNull().integerGreaterThanZero();
+                        .value(incomeFromFeeAccountId).notNull().longGreaterThanZero();
 
                 final Long incomeFromPenaltyAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.incomeFromPenaltyAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.incomeFromPenaltyAccountIdParamName)
-                        .value(incomeFromPenaltyAccountId).notNull().integerGreaterThanZero();
+                        .value(incomeFromPenaltyAccountId).notNull().longGreaterThanZero();
 
                 final Long incomeFromRecoveryAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.incomeFromRecoveryAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.incomeFromRecoveryAccountIdParamName)
-                        .value(incomeFromRecoveryAccountId).notNull().integerGreaterThanZero();
+                        .value(incomeFromRecoveryAccountId).notNull().longGreaterThanZero();
 
                 final Long writeOffAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.writeOffAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.writeOffAccountIdParamName).value(writeOffAccountId)
-                        .notNull().integerGreaterThanZero();
+                        .notNull().longGreaterThanZero();
 
                 final Long overpaymentLiabilityAccountId = this.fromApiJsonHelper
                         .extractLongNamed(WorkingCapitalLoanProductConstants.overpaymentLiabilityAccountIdParamName, element);
                 baseDataValidator.reset().parameter(WorkingCapitalLoanProductConstants.overpaymentLiabilityAccountIdParamName)
-                        .value(overpaymentLiabilityAccountId).notNull().integerGreaterThanZero();
+                        .value(overpaymentLiabilityAccountId).notNull().longGreaterThanZero();
             }
         }
     }

@@ -429,6 +429,30 @@ class WorkingCapitalLoanApplicationDataValidatorTest {
         assertDoesNotThrow(() -> validator.validateForCreate(jsonCommand(withGraceDaysAndStartTypes(createBaseJsonObject()).toString())));
     }
 
+    /** Ids are longs: one beyond the int range used to fail Integer.parseInt and surface as HTTP 500. */
+    @Test
+    void delinquencyBucketOverride_WithAnIdBeyondTheIntRange_ShouldPassValidation() {
+        stubOverrides(true, false);
+        final JsonObject json = createBaseJsonObject();
+        json.addProperty(WorkingCapitalLoanProductConstants.delinquencyBucketIdParamName, Long.MAX_VALUE);
+        assertDoesNotThrow(() -> validator.validateForCreate(jsonCommand(json.toString())));
+    }
+
+    @Test
+    void delinquencyBucketOverride_WithZero_ShouldReportNotGreaterThanZero() {
+        stubOverrides(true, false);
+        final JsonObject json = createBaseJsonObject();
+        json.addProperty(WorkingCapitalLoanProductConstants.delinquencyBucketIdParamName, 0);
+        assertCreateCodes(json, WCL + WorkingCapitalLoanProductConstants.delinquencyBucketIdParamName + ".not.greater.than.zero");
+    }
+
+    @Test
+    void fundId_WithAnIdBeyondTheIntRange_ShouldPassValidation() {
+        final JsonObject json = createBaseJsonObject();
+        json.addProperty(WorkingCapitalLoanConstants.fundIdParameterName, Long.MAX_VALUE);
+        assertDoesNotThrow(() -> validator.validateForCreate(jsonCommand(json.toString())));
+    }
+
     /** Each switch gates only its own pair: the delinquency switch does not open the breach fields. */
     @Test
     void graceDaysAndStartTypes_WhenOnlyDelinquencyOverrideIsAllowed_ShouldRejectOnlyTheBreachOnes() {

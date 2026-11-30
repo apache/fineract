@@ -112,7 +112,7 @@ public class WorkingCapitalLoanChargeDataValidator {
         final JsonElement element = this.fromJsonHelper.parse(json);
         final Long chargeId = this.fromJsonHelper.extractLongNamed(WorkingCapitalLoanChargeConstants.chargeIdParamName, element);
         baseDataValidator.reset().parameter(WorkingCapitalLoanChargeConstants.chargeIdParamName).value(chargeId).notNull()
-                .integerGreaterThanZero();
+                .longGreaterThanZero();
 
         final BigDecimal amount = this.fromJsonHelper.extractBigDecimalWithLocaleNamed(WorkingCapitalLoanChargeConstants.amountParamName,
                 element);

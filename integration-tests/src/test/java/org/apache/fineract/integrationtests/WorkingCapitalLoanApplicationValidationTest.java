@@ -347,6 +347,29 @@ public class WorkingCapitalLoanApplicationValidationTest {
         productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
+    /**
+     * Ids are longs: one beyond the int range must reach the bucket lookup instead of failing int parsing with a 500.
+     */
+    @Test
+    public void testSubmitWithDelinquencyBucketIdBeyondIntRange() {
+        final Long productId = createProductWithDelinquencyBucketOverride();
+        final Long clientId = createClient();
+        final var json = new WorkingCapitalLoanApplicationTestBuilder() //
+                .withClientId(clientId) //
+                .withProductId(productId) //
+                .withPrincipal(BigDecimal.valueOf(5000)) //
+                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
+                .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
+                .withDelinquencyBucketId(Long.MAX_VALUE) //
+                .buildSubmitRequest();
+
+        final CallFailedRuntimeException ex = applicationHelper.runSubmitExpectingFailure(json);
+        assertEquals(404, ex.getStatus());
+        assertNotNull(ex.getResponseBody());
+        assertTrue(ex.getResponseBody().contains("error.msg.delinquency.bucket.not.found"));
+        productHelper.deleteWorkingCapitalLoanProductById(productId);
+    }
+
     @Test
     public void testSubmitWithSubmittedOnNoteExceedingLength() {
         final Long productId = createProduct();
