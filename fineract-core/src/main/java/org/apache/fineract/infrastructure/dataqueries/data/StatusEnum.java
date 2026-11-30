@@ -59,10 +59,10 @@ public enum StatusEnum {
     }
 
     public static EnumOptionData toEnumOptionData(final Integer id) {
-        return toEnumOptionData(StatusEnum.fromInt(id));
+        return statusTypeToEnumOptionData(StatusEnum.fromInt(id));
     }
 
-    public static EnumOptionData toEnumOptionData(final StatusEnum statusType) {
+    public static EnumOptionData statusTypeToEnumOptionData(final StatusEnum statusType) {
         return statusType == null ? null : statusType.toEnumOptionData();
     }
 

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.organisation.staff.domain;
 
+import com.google.errorprone.annotations.InlineMe;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
@@ -82,12 +83,14 @@ public class Staff extends AbstractPersistableCustom<Long> {
     // TODO: these functions are mistakenly included in an API serialization
 
     @Deprecated(forRemoval = true)
-    public boolean isNotLoanOfficer() {
+    @InlineMe(replacement = "!isLoanOfficer()")
+    public final boolean isNotLoanOfficer() {
         return !isLoanOfficer();
     }
 
     @Deprecated(forRemoval = true)
-    public boolean isNotActive() {
+    @InlineMe(replacement = "!isActive()")
+    public final boolean isNotActive() {
         return !isActive();
     }
 }

@@ -86,10 +86,10 @@ public enum NoteType {
     }
 
     public static EnumOptionData toEnumOptionData(final Integer id) {
-        return toEnumOptionData(NoteType.fromInt(id));
+        return statusTypeToEnumOptionData(NoteType.fromInt(id));
     }
 
-    public static EnumOptionData toEnumOptionData(final NoteType noteType) {
+    public static EnumOptionData statusTypeToEnumOptionData(final NoteType noteType) {
         return noteType == null ? null : noteType.toEnumOptionData();
     }
 
