@@ -33,6 +33,8 @@ import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateI
 import org.apache.fineract.infrastructure.bulkimport.data.Count;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
+import org.apache.fineract.infrastructure.dataqueries.domain.EntityDatatableChecksRepository;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableReadService;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -43,7 +45,8 @@ class ClientPersonImportHandlerSubmittedOnRowTest {
 
     private final PortfolioCommandSourceWritePlatformService commandService = mock(PortfolioCommandSourceWritePlatformService.class);
     private final ExternalIdFactory externalIdFactory = mock(ExternalIdFactory.class);
-    private final ClientPersonImportHandler handler = new ClientPersonImportHandler(commandService, externalIdFactory);
+    private final ClientPersonImportHandler handler = new ClientPersonImportHandler(commandService, externalIdFactory,
+            new ClientDatatableImportService(mock(EntityDatatableChecksRepository.class), mock(DatatableReadService.class)));
 
     @Test
     void aLateSubmittedOnDateFailsOnlyItsRow() throws IOException {
