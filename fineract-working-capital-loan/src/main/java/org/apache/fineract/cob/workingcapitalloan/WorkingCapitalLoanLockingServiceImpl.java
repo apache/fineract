@@ -42,7 +42,8 @@ public class WorkingCapitalLoanLockingServiceImpl extends AbstractLockingService
 
     public WorkingCapitalLoanLockingServiceImpl(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final FineractProperties fineractProperties, final SQLQueryFactory queryFactory) {
-        super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mWcLoanAccountLocks, mWcLoanAccountLocks.loanId);
+        super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mWcLoanAccountLocks, mWcLoanAccountLocks.loanId,
+                mWcLoanAccountLocks.lockOwner);
     }
 
     @Override
