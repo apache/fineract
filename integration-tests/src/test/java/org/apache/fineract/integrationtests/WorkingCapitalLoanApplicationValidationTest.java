@@ -307,6 +307,28 @@ public class WorkingCapitalLoanApplicationValidationTest {
     }
 
     @Test
+    public void testSubmitWithNonExistingDelinquencyBucketId() {
+        final Long productId = createProductWithDelinquencyBucketOverride();
+        final long nonExistingBucketId = Integer.MAX_VALUE;
+        final Long clientId = createClient();
+        final var json = new WorkingCapitalLoanApplicationTestBuilder() //
+                .withClientId(clientId) //
+                .withProductId(productId) //
+                .withPrincipal(BigDecimal.valueOf(5000)) //
+                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
+                .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
+                .withDelinquencyBucketId(nonExistingBucketId) //
+                .buildSubmitRequest();
+
+        final CallFailedRuntimeException ex = applicationHelper.runSubmitExpectingFailure(json);
+        assertEquals(404, ex.getStatus());
+        assertNotNull(ex.getResponseBody());
+        assertTrue(ex.getResponseBody().contains("error.msg.delinquency.bucket.not.found"));
+        assertTrue(ex.getResponseBody().contains("Delinquency bucket with id `" + nonExistingBucketId + "` is not found."));
+        productHelper.deleteWorkingCapitalLoanProductById(productId);
+    }
+
+    @Test
     public void testSubmitWithInvalidBreachId() {
         final Long productId = createProductWithBreachOverride();
         final Long clientId = createClient();
