@@ -1181,7 +1181,8 @@ public final class LoanApplicationTerms {
 
         // DAILY with ACTUAL days in year: 366 days in a leap year, the term split by calendar year like the cumulative
         // declining balance schedule. A term without a leap year gives exactly the result of the former formula below.
-        if (this.interestCalculationPeriodMethod.isDaily() && this.daysInYearType.isActual()) {
+        // A rate entered per day is charged as entered (FINERACT-3201), so it keeps the former formula.
+        if (this.interestCalculationPeriodMethod.isDaily() && this.daysInYearType.isActual() && !isAnnualRateFromDailyRate()) {
             final LocalDate loanStartDate = getFlatInterestLoanTermStartDate();
             // without both dates the former formula below fails the same way as before
             if (loanStartDate != null && this.loanEndDate != null) {
@@ -1198,6 +1199,17 @@ public final class LoanApplicationTerms {
 
         return this.annualNominalInterestRate.divide(loanTermPeriodsInYearBigDecimal, mc).divide(divisor, mc)
                 .multiply(loanTermFrequencyBigDecimal, mc);
+    }
+
+    /**
+     * True where the annual rate was made from a daily rate times the days in the year (AprCalculator): a rate entered
+     * per day, or for the whole term with daily repayments. Dividing it by the same 365 charges the daily rate as
+     * entered.
+     */
+    private boolean isAnnualRateFromDailyRate() {
+        return this.interestRatePeriodFrequencyType == PeriodFrequencyType.DAYS
+                || (this.interestRatePeriodFrequencyType == PeriodFrequencyType.WHOLE_TERM
+                        && this.repaymentPeriodFrequencyType == PeriodFrequencyType.DAYS);
     }
 
     /** The expected disbursement date, or the interest charged from date if that is later. */

@@ -53,6 +53,7 @@ import org.apache.fineract.organisation.monetary.mapper.CurrencyMapper;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDays;
 import org.apache.fineract.portfolio.common.domain.DaysInMonthType;
 import org.apache.fineract.portfolio.common.domain.DaysInYearType;
+import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTermVariationsData;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
@@ -356,6 +357,53 @@ class LoanApplicationTermsLeapYearInterestTest {
         assertThat(sum(interests)).isEqualByComparingTo("1900.01");
     }
 
+    @ParameterizedTest(name = "0.1% a day from {0} to {1} = {2}")
+    @CsvSource({ "2024-01-01, 2024-02-01, 310.00", "2025-01-01, 2025-02-01, 310.00", "2023-12-15, 2024-01-15, 310.00",
+            "2024-01-01, 2025-01-01, 3660.00" })
+    void flatInterestOfARateEnteredPerDayIsChargedAsEntered(String loanStart, String loanEnd, String expectedInterest) {
+        // 0.1% a day is stored as 36.5% a year (0.1 * 365). It is charged as entered on every day, also in a leap year
+        // (FINERACT-3201): 10000 * 0.1% * 31 days = 310.00, not 36.5% / 366 * 31 = 309.15
+        assertThat(flatInterestWithRate(PeriodFrequencyType.DAYS, "0.1", "36.5", MONTHS, loanStart, loanEnd))
+                .isEqualByComparingTo(expectedInterest);
+    }
+
+    @Test
+    void flatInterestOfAWholeTermRateWithDailyRepaymentsIsChargedAsEntered() {
+        // 3% for a term of 30 daily repayments is stored as 0.1% * 365 = 36.5% a year: 10000 * 3% = 300.00 over the 30
+        // days
+        // that include Feb 29, not 36.5% / 366 * 30 = 299.18
+        assertThat(flatInterestWithRate(PeriodFrequencyType.WHOLE_TERM, "3", "36.5", PeriodFrequencyType.DAYS, "2024-02-15", "2024-03-16"))
+                .isEqualByComparingTo("300.00");
+    }
+
+    @Test
+    void flatInterestOfAWholeTermRateWithMonthlyRepaymentsIsLeapYearAware() {
+        // 12% for 12 monthly repayments is stored as 12% a year, an annual rate like any other: 365/366 + 1/365
+        assertThat(flatInterestWithRate(PeriodFrequencyType.WHOLE_TERM, "12", "12", MONTHS, "2024-01-01", "2025-01-01"))
+                .isEqualByComparingTo("1200.01");
+    }
+
+    @Test
+    void generatedFlatScheduleOfARateEnteredPerDayChargesTheRateOnEveryDayOfALeapYear() {
+        // 10000 * 0.1% * 366 days = 3660.00, shared by the 12 installments
+        final List<BigDecimal> interests = flatScheduleInterests(terms(FLAT, DaysInYearType.ACTUAL, DaysInMonthType.ACTUAL,
+                InterestCalculationPeriodMethod.DAILY, TEN_THOUSAND, LocalDate.parse("2024-01-01"), null, null, emptyList(),
+                PeriodFrequencyType.DAYS, new BigDecimal("0.1"), new BigDecimal("36.5"), MONTHS));
+
+        assertThat(interests).hasSize(12);
+        assertThat(interests).allSatisfy(interest -> assertThat(interest).isEqualByComparingTo("305.00"));
+        assertThat(sum(interests)).isEqualByComparingTo("3660.00");
+    }
+
+    private BigDecimal flatInterestWithRate(PeriodFrequencyType interestRatePeriodFrequencyType, String interestRatePerPeriod,
+            String annualRate, PeriodFrequencyType repaymentFrequencyType, String loanStart, String loanEnd) {
+        final LoanApplicationTerms terms = terms(FLAT, DaysInYearType.ACTUAL, DaysInMonthType.ACTUAL, InterestCalculationPeriodMethod.DAILY,
+                TEN_THOUSAND, LocalDate.parse(loanStart), null, null, emptyList(), interestRatePeriodFrequencyType,
+                new BigDecimal(interestRatePerPeriod), new BigDecimal(annualRate), repaymentFrequencyType);
+        terms.updateLoanEndDate(LocalDate.parse(loanEnd));
+        return terms.calculateTotalInterestCharged(new DefaultPaymentPeriodsInOneYearCalculator(), MC).getAmount();
+    }
+
     private List<BigDecimal> flatScheduleInterests(LoanApplicationTerms terms) {
         final CumulativeFlatInterestLoanScheduleGenerator generator = new CumulativeFlatInterestLoanScheduleGenerator(
                 new DefaultScheduledDateGenerator(), new DefaultPaymentPeriodsInOneYearCalculator(),
@@ -426,18 +474,27 @@ class LoanApplicationTermsLeapYearInterestTest {
     private LoanApplicationTerms terms(InterestMethod interestMethod, DaysInYearType daysInYearType, DaysInMonthType daysInMonthType,
             InterestCalculationPeriodMethod interestCalculationPeriodMethod, BigDecimal principal, LocalDate disbursementDate,
             LocalDate interestChargedFromDate, Integer graceOnInterestCharged, List<LoanTermVariationsData> loanTermVariations) {
+        return terms(interestMethod, daysInYearType, daysInMonthType, interestCalculationPeriodMethod, principal, disbursementDate,
+                interestChargedFromDate, graceOnInterestCharged, loanTermVariations, MONTHS, BigDecimal.valueOf(12), BigDecimal.valueOf(12),
+                MONTHS);
+    }
+
+    private LoanApplicationTerms terms(InterestMethod interestMethod, DaysInYearType daysInYearType, DaysInMonthType daysInMonthType,
+            InterestCalculationPeriodMethod interestCalculationPeriodMethod, BigDecimal principal, LocalDate disbursementDate,
+            LocalDate interestChargedFromDate, Integer graceOnInterestCharged, List<LoanTermVariationsData> loanTermVariations,
+            PeriodFrequencyType interestRatePeriodFrequencyType, BigDecimal interestRatePerPeriod, BigDecimal annualRate,
+            PeriodFrequencyType repaymentFrequencyType) {
         HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
                 new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
                 false, false);
         Money principalAmount = Money.of(fromApplicationCurrency(currency), principal);
-        BigDecimal annualRate = BigDecimal.valueOf(12);
-        return LoanApplicationTerms.assembleFrom(currency.toData(), 12, MONTHS, 12, 1, MONTHS, null, null, null, INVALID,
-                EQUAL_INSTALLMENTS, interestMethod, annualRate, MONTHS, annualRate, interestCalculationPeriodMethod, false, principalAmount,
-                disbursementDate, null, disbursementDate.plusMonths(1), null, null, null, graceOnInterestCharged, interestChargedFromDate,
-                Money.of(fromApplicationCurrency(currency), ZERO), false, null, emptyList(), null, null, daysInMonthType, daysInYearType,
-                false, null, null, null, null, null, ZERO, null, NONE, null, ZERO, loanTermVariations, true, 0, false, holidayDetailDTO,
-                false, false, false, null, false, false, null, false, DISBURSEMENT_DATE, disbursementDate, CUMULATIVE,
-                LoanScheduleProcessingType.HORIZONTAL, null, false, null, null, null, false, null, false, null, null, null, false, null,
-                null, null, false, false, null);
+        return LoanApplicationTerms.assembleFrom(currency.toData(), 12, MONTHS, 12, 1, repaymentFrequencyType, null, null, null, INVALID,
+                EQUAL_INSTALLMENTS, interestMethod, interestRatePerPeriod, interestRatePeriodFrequencyType, annualRate,
+                interestCalculationPeriodMethod, false, principalAmount, disbursementDate, null, disbursementDate.plusMonths(1), null, null,
+                null, graceOnInterestCharged, interestChargedFromDate, Money.of(fromApplicationCurrency(currency), ZERO), false, null,
+                emptyList(), null, null, daysInMonthType, daysInYearType, false, null, null, null, null, null, ZERO, null, NONE, null, ZERO,
+                loanTermVariations, true, 0, false, holidayDetailDTO, false, false, false, null, false, false, null, false,
+                DISBURSEMENT_DATE, disbursementDate, CUMULATIVE, LoanScheduleProcessingType.HORIZONTAL, null, false, null, null, null,
+                false, null, false, null, null, null, false, null, null, null, false, false, null);
     }
 }
