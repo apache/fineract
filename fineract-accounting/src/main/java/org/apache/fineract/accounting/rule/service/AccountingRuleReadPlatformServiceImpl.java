@@ -27,15 +27,11 @@ import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.Param;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.accounting.glaccount.data.GLAccountDataForLookup;
 import org.apache.fineract.accounting.glaccount.service.GLAccountReadPlatformService;
 import org.apache.fineract.accounting.journalentry.domain.JournalEntryType;
 import org.apache.fineract.accounting.rule.data.AccountingRuleData;
@@ -43,12 +39,9 @@ import org.apache.fineract.accounting.rule.data.AccountingTagRuleData;
 import org.apache.fineract.accounting.rule.domain.AccountingRuleProjection;
 import org.apache.fineract.accounting.rule.domain.AccountingTagRuleProjection;
 import org.apache.fineract.accounting.rule.exception.AccountingRuleNotFoundException;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.query.QAccGlAccount;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
@@ -60,73 +53,6 @@ public class AccountingRuleReadPlatformServiceImpl implements AccountingRuleRead
     protected final JdbcTemplate jdbcTemplate;
     protected final GLAccountReadPlatformService glAccountReadPlatformService;
     private final SQLQueryFactory queryFactory;
-
-    private final class AccountingRuleDataExtractor implements ResultSetExtractor<Map<Long, AccountingRuleData>> {
-
-        private final String schemaSql;
-
-        AccountingRuleDataExtractor() {
-            final StringBuilder sqlBuilder = new StringBuilder(400);
-            sqlBuilder.append(" rule.id as id,rule.name as name, rule.office_id as officeId,office.name as officeName,").append(
-                    " rule.description as description, rule.system_defined as systemDefined, rule.allow_multiple_debits as allowMultipleDebitEntries, rule.allow_multiple_credits as allowMultipleCreditEntries, ")
-                    .append("debitAccount.id AS debitAccountId, debitAccount.name as debitAccountName, debitAccount.gl_code as debitAccountGLCode, ")
-                    .append("creditAccount.id AS creditAccountId, creditAccount.name as creditAccountName, creditAccount.gl_code as creditAccountGLCode")
-                    .append(" from m_office AS office, acc_accounting_rule AS rule ")
-                    .append(" LEFT JOIN acc_gl_account AS creditAccount ON rule.credit_account_id = creditAccount.id ")
-                    .append(" LEFT JOIN acc_gl_account AS debitAccount ON rule.debit_account_id = debitAccount.id ")
-                    .append("WHERE office.id=rule.office_id ");
-            this.schemaSql = sqlBuilder.toString();
-        }
-
-        private String schema() {
-            return this.schemaSql;
-        }
-
-        @Override
-        public Map<Long, AccountingRuleData> extractData(final ResultSet rs) throws SQLException, DataAccessException {
-            final Map<Long, AccountingRuleData> extractedData = new HashMap<>();
-
-            while (rs.next()) {
-                final Long id = rs.getLong("id");
-                AccountingRuleData accountingRuleData = extractedData.get(id);
-                if (accountingRuleData == null) {
-                    final Long officeId = JdbcSupport.getLong(rs, "officeId");
-                    final String officeName = rs.getString("officeName");
-                    final String name = rs.getString("name");
-                    final String description = rs.getString("description");
-                    final Long accountToDebitId = JdbcSupport.getLong(rs, "debitAccountId");
-                    final Long accountToCreditId = JdbcSupport.getLong(rs, "creditAccountId");
-                    final boolean systemDefined = rs.getBoolean("systemDefined");
-                    final boolean allowMultipleDebitEntries = rs.getBoolean("allowMultipleDebitEntries");
-                    final boolean allowMultipleCreditEntries = rs.getBoolean("allowMultipleCreditEntries");
-                    final String debitAccountName = rs.getString("debitAccountName");
-                    final String creditAccountName = rs.getString("creditAccountName");
-                    final String debitAccountGLCode = rs.getString("debitAccountGLCode");
-                    final String creditAccountGLCode = rs.getString("creditAccountGLCode");
-
-                    accountingRuleData = new AccountingRuleData().setId(id).setOfficeId(officeId).setOfficeName(officeName).setName(name)
-                            .setDescription(description).setSystemDefined(systemDefined)
-                            .setAllowMultipleDebitEntries(allowMultipleDebitEntries)
-                            .setAllowMultipleCreditEntries(allowMultipleCreditEntries);
-                    if (accountToCreditId != null) {
-                        final GLAccountDataForLookup creditAccount = new GLAccountDataForLookup().setId(accountToCreditId)
-                                .setName(creditAccountName).setGlCode(creditAccountGLCode);
-                        accountingRuleData.setCreditAccounts(new ArrayList<>(Arrays.asList(creditAccount)));
-                    }
-                    if (accountToDebitId != null) {
-                        final GLAccountDataForLookup debitAccount = new GLAccountDataForLookup().setId(accountToDebitId)
-                                .setName(debitAccountName).setGlCode(debitAccountGLCode);
-                        accountingRuleData.setDebitAccounts(new ArrayList<>(Arrays.asList(debitAccount)));
-                    }
-                    populateAssociations(accountingRuleData, false);
-                }
-
-                extractedData.put(id, accountingRuleData);
-            }
-            return extractedData;
-        }
-
-    }
 
     @Override
     @Transactional(readOnly = true)
@@ -179,19 +105,25 @@ public class AccountingRuleReadPlatformServiceImpl implements AccountingRuleRead
     @Override
     @Transactional(readOnly = true)
     public AccountingRuleData retrieveAccountingRuleById(final Long accountingRuleId) {
-        try {
-            final AccountingRuleDataExtractor resultSetExtractor = new AccountingRuleDataExtractor();
-            final String sql = "select " + resultSetExtractor.schema() + " and rule.id = ?";
-
-            final Map<Long, AccountingRuleData> extractedData = this.jdbcTemplate.query(sql, resultSetExtractor, // NOSONAR
-                    new Object[] { accountingRuleId });
-            final AccountingRuleData accountingRuleData = extractedData.get(accountingRuleId);
-            if (accountingRuleData == null) {
-                throw new AccountingRuleNotFoundException(accountingRuleId);
-            }
-            return accountingRuleData;
-        } catch (final EmptyResultDataAccessException e) {
-            throw new AccountingRuleNotFoundException(accountingRuleId, e);
+        if (accountingRuleId == null) {
+            throw new AccountingRuleNotFoundException(accountingRuleId);
         }
+
+        final List<AccountingRuleData> rules = this.queryFactory
+                .select(new AccountingRuleProjection(accAccountingRule, mOffice, DEBIT_ACCOUNT, CREDIT_ACCOUNT)).from(accAccountingRule)
+                .innerJoin(mOffice).on(mOffice.id.eq(accAccountingRule.officeId)).leftJoin(CREDIT_ACCOUNT)
+                .on(accAccountingRule.creditAccountId.eq(CREDIT_ACCOUNT.id)).leftJoin(DEBIT_ACCOUNT)
+                .on(accAccountingRule.debitAccountId.eq(DEBIT_ACCOUNT.id)).where(accAccountingRule.id.eq(accountingRuleId)).fetch();
+        final AccountingRuleData accountingRuleData = DataAccessUtils.singleResult(rules);
+        if (accountingRuleData == null) {
+            throw new AccountingRuleNotFoundException(accountingRuleId);
+        }
+        if (accountingRuleData.getCreditAccounts() == null) {
+            accountingRuleData.setCreditTags(getCreditOrDebitTags(accountingRuleId, JournalEntryType.CREDIT.getValue()));
+        }
+        if (accountingRuleData.getDebitAccounts() == null) {
+            accountingRuleData.setDebitTags(getCreditOrDebitTags(accountingRuleId, JournalEntryType.DEBIT.getValue()));
+        }
+        return accountingRuleData;
     }
 }
