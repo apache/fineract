@@ -97,7 +97,8 @@ public class CollateralsApiResource {
     @Path("{collateralId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @PartialResponseParameters({ "id", "type", "value", "description", "allowedCollateralTypes", "currency" })
-    @Operation(summary = "Retrieve a Collateral", description = "Example Requests:\n" + "\n" + "/loans/1/collaterals/1")
+    @Operation(summary = "Retrieve a Collateral", description = "Example Requests:\n" + "\n" + "/loans/1/collaterals/1\n" + "\n" + "\n"
+            + "/loans/1/collaterals/1?fields=value,description")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CollateralsApiResourceSwagger.GetLoansLoanIdCollateralsResponse.class)))
     public CollateralData retrieveCollateralDetails(@Context final UriInfo uriInfo,
             @PathParam("loanId") @Parameter(description = "loanId") final Long loanId,

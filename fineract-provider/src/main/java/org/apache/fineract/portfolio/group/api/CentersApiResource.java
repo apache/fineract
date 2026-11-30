@@ -188,6 +188,10 @@ public class CentersApiResource {
 
 
 
+            centers?fields=name,officeName,activationDate
+
+
+
             centers?offset=10&limit=50
 
 
