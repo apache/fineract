@@ -1044,12 +1044,6 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         final boolean checkOverdraftFee = hasActiveOverdraftFee();
         final boolean wasNotOverdrawn = this.getAccountBalance().compareTo(BigDecimal.ZERO) >= 0;
 
-        if (applyWithdrawFee) {
-            // auto pay withdrawal fee
-            payWithdrawalFee(transactionDTO.getTransactionAmount(), transactionDTO.getTransactionDate(), transactionDTO.getPaymentDetail(),
-                    backdatedTxnsAllowedTill, refNo);
-        }
-
         final Money transactionAmountMoney = Money.of(this.currency, transactionDTO.getTransactionAmount());
         final SavingsAccountTransaction transaction = SavingsAccountTransaction.withdrawal(this, office(),
                 transactionDTO.getPaymentDetail(), transactionDTO.getTransactionDate(), transactionDTO.getTransactionTime(),
@@ -1062,6 +1056,16 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         } else {
             this.accrualsForSavingsReverse(transactionDTO, backdatedTxnsAllowedTill);
             addTransaction(transaction);
+        }
+
+        if (applyWithdrawFee) {
+            // Auto pay the withdrawal fee, after the withdrawal it is charged for. The fee row is inserted after the
+            // withdrawal (SavingsAccountDomainServiceJpa flushes the withdrawal on its own to generate its id) and is
+            // reloaded after it by @OrderBy("dateOf, createdDate, id"), so it has to follow the withdrawal here too:
+            // recalculateDailyBalances walks this list to assign each transaction its running balance, and would
+            // otherwise give the pair each other's balance on the request that creates them. See FINERACT-1957.
+            payWithdrawalFee(transactionDTO.getTransactionAmount(), transactionDTO.getTransactionDate(), transactionDTO.getPaymentDetail(),
+                    backdatedTxnsAllowedTill, refNo);
         }
 
         if (this.sub_status.equals(SavingsAccountSubStatusEnum.INACTIVE.getValue())
