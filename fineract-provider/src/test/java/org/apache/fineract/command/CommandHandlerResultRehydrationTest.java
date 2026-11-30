@@ -88,7 +88,7 @@ class CommandHandlerResultRehydrationTest {
             stored.set(COMMAND_JSON_CLASS_ATTRIBUTE, new StringNode(result.getName()));
 
             try {
-                assertThat((Object) commandJsonMapper.map(stored)).isInstanceOf(result);
+                assertThat(commandJsonMapper.map(stored)).isInstanceOf(result);
             } catch (RuntimeException | AssertionError e) {
                 unreadable.add(handler.getSimpleName() + " -> " + result.getSimpleName() + ": " + rootMessage(e));
             }
