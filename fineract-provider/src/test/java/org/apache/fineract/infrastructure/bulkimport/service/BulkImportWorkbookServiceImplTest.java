@@ -275,7 +275,7 @@ class BulkImportWorkbookServiceImplTest {
         final Workbook workbook = new HSSFWorkbook();
         new ClientPersonWorkbookPopulator(new OfficeSheetPopulator(List.of(OFFICE)),
                 new PersonnelSheetPopulator(new ArrayList<>(), List.of(OFFICE)), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
-                new ArrayList<>(), new ArrayList<>(), new ArrayList<>()).populate(workbook, DATE_FORMAT);
+                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>()).populate(workbook, DATE_FORMAT);
         dataRows(workbook.getSheet(TemplatePopulateImportConstants.CLIENT_PERSON_SHEET_NAME), 0, 2);
         assertThat(workbook.getSheet(TemplatePopulateImportConstants.OFFICE_SHEET_NAME)).isNotNull();
 
@@ -313,10 +313,11 @@ class BulkImportWorkbookServiceImplTest {
         return Stream.of(
                 template(GlobalEntityType.CLIENTS_PERSON,
                         () -> new ClientPersonWorkbookPopulator(officeSheet.get(), staffSheet.get(), new ArrayList<>(), new ArrayList<>(),
-                                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>())),
+                                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>())),
                 template(GlobalEntityType.CLIENTS_ENTITY,
                         () -> new ClientEntityWorkbookPopulator(officeSheet.get(), staffSheet.get(), new ArrayList<>(), new ArrayList<>(),
-                                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>())),
+                                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
+                                new ArrayList<>())),
                 template(GlobalEntityType.CENTERS,
                         () -> new CentersWorkbookPopulator(officeSheet.get(), staffSheet.get(), groupSheet.get())),
                 template(GlobalEntityType.GROUPS,

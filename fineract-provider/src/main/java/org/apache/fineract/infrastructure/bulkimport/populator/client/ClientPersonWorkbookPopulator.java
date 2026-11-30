@@ -25,6 +25,7 @@ import org.apache.fineract.infrastructure.bulkimport.populator.AbstractWorkbookP
 import org.apache.fineract.infrastructure.bulkimport.populator.OfficeSheetPopulator;
 import org.apache.fineract.infrastructure.bulkimport.populator.PersonnelSheetPopulator;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
+import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
 import org.apache.fineract.organisation.office.data.OfficeData;
 import org.apache.poi.hssf.usermodel.HSSFDataValidationHelper;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
@@ -51,11 +52,12 @@ public class ClientPersonWorkbookPopulator extends AbstractWorkbookPopulator {
     private final List<CodeValueData> addressTypesCodeValues;
     private final List<CodeValueData> stateProvinceCodeValues;
     private final List<CodeValueData> countryCodeValues;
+    private final List<DatatableData> datatables;
 
     public ClientPersonWorkbookPopulator(OfficeSheetPopulator officeSheetPopulator, PersonnelSheetPopulator personnelSheetPopulator,
             List<CodeValueData> clientTypeCodeValues, List<CodeValueData> genderCodeValues, List<CodeValueData> clientClassification,
-            List<CodeValueData> addressTypesCodeValues, List<CodeValueData> stateProvinceCodeValues,
-            List<CodeValueData> countryCodeValues) {
+            List<CodeValueData> addressTypesCodeValues, List<CodeValueData> stateProvinceCodeValues, List<CodeValueData> countryCodeValues,
+            List<DatatableData> datatables) {
         this.officeSheetPopulator = officeSheetPopulator;
         this.personnelSheetPopulator = personnelSheetPopulator;
         this.clientTypeCodeValues = clientTypeCodeValues;
@@ -64,6 +66,7 @@ public class ClientPersonWorkbookPopulator extends AbstractWorkbookPopulator {
         this.addressTypesCodeValues = addressTypesCodeValues;
         this.stateProvinceCodeValues = stateProvinceCodeValues;
         this.countryCodeValues = countryCodeValues;
+        this.datatables = datatables;
     }
 
     @Override
@@ -77,6 +80,7 @@ public class ClientPersonWorkbookPopulator extends AbstractWorkbookPopulator {
         setClientDataLookupTable(clientSheet);
         setFormatStyle(workbook, clientSheet);
         setRules(clientSheet, dateFormat);
+        ClientDatatableTemplateWriter.write(clientSheet, ClientPersonConstants.DATATABLE_START_COL, datatables, dateFormat);
     }
 
     private void setFormatStyle(Workbook workbook, Sheet worksheet) {

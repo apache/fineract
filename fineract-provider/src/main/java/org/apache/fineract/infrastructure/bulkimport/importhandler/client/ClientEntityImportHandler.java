@@ -19,10 +19,14 @@
 package org.apache.fineract.infrastructure.bulkimport.importhandler.client;
 
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.AllArgsConstructor;
 import org.apache.fineract.commands.domain.CommandWrapper;
@@ -38,8 +42,10 @@ import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.portfolio.address.data.AddressData;
+import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.data.ClientNonPersonData;
+import org.apache.fineract.portfolio.client.domain.LegalForm;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
@@ -56,26 +62,35 @@ public class ClientEntityImportHandler implements ImportHandler {
     private static final Logger LOG = LoggerFactory.getLogger(ClientEntityImportHandler.class);
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
     private final ExternalIdFactory externalIdFactory;
+    private final ClientDatatableImportService clientDatatableImportService;
 
     @Override
     public Count process(final Workbook workbook, final String locale, final String dateFormat) {
 
         AtomicInteger errorCount = new AtomicInteger();
-        List<ClientData> clients = readExcelFile(workbook, locale, dateFormat, errorCount);
-        return importEntity(workbook, clients, dateFormat, locale, errorCount.get());
+        Map<Integer, JsonArray> datatables = new HashMap<>();
+        List<ClientData> clients = readExcelFile(workbook, locale, dateFormat, errorCount, datatables);
+        return importEntity(workbook, clients, dateFormat, locale, errorCount.get(), datatables);
     }
 
     private List<ClientData> readExcelFile(final Workbook workbook, final String locale, final String dateFormat,
-            final AtomicInteger errorCount) {
+            final AtomicInteger errorCount, final Map<Integer, JsonArray> datatables) {
         List<ClientData> clients = new ArrayList<>();
         Sheet clientSheet = workbook.getSheet(TemplatePopulateImportConstants.CLIENT_ENTITY_SHEET_NAME);
         Integer noOfEntries = ImportHandlerUtils.getNumberOfRows(clientSheet, 0);
+        List<ClientDatatableImportService.Column> datatableColumns = clientDatatableImportService.readHeader(clientSheet,
+                ClientEntityConstants.DATATABLE_START_COL, LegalForm.ENTITY);
         for (int rowIndex = 1; rowIndex <= noOfEntries; rowIndex++) {
             Row row;
             row = clientSheet.getRow(rowIndex);
             if (ImportHandlerUtils.isNotImported(row, ClientEntityConstants.STATUS_COL)) {
                 try {
-                    clients.add(readClient(workbook, row, locale, dateFormat));
+                    ClientData client = readClient(workbook, row, locale, dateFormat);
+                    JsonArray clientDatatables = clientDatatableImportService.readDatatables(row, datatableColumns, dateFormat, locale);
+                    clients.add(client);
+                    if (!clientDatatables.isEmpty()) {
+                        datatables.put(client.getRowIndex(), clientDatatables);
+                    }
                 } catch (RuntimeException re) {
                     ImportHandlerUtils.logReadExcelError(re, clientSheet, rowIndex, ClientEntityConstants.STATUS_COL, errorCount);
                 }
@@ -147,7 +162,7 @@ public class ClientEntityImportHandler implements ImportHandler {
     }
 
     private Count importEntity(final Workbook workbook, final List<ClientData> clients, final String dateFormat, final String locale,
-            final int readErrorCount) {
+            final int readErrorCount, final Map<Integer, JsonArray> datatables) {
         Sheet clientSheet = workbook.getSheet(TemplatePopulateImportConstants.CLIENT_ENTITY_SHEET_NAME);
 
         int successCount = 0;
@@ -159,10 +174,14 @@ public class ClientEntityImportHandler implements ImportHandler {
 
         for (ClientData client : clients) {
             try {
-                String payload = gsonBuilder.create().toJson(client);
+                JsonObject payload = gsonBuilder.create().toJsonTree(client).getAsJsonObject();
+                JsonArray clientDatatables = datatables.get(client.getRowIndex());
+                if (clientDatatables != null) {
+                    payload.add(ClientApiConstants.datatables, clientDatatables);
+                }
                 final CommandWrapper commandRequest = new CommandWrapperBuilder() //
                         .createClient() //
-                        .withJson(payload) //
+                        .withJson(payload.toString()) //
                         .build(); //
                 commandsSourceWritePlatformService.logCommandSource(commandRequest);
                 successCount++;

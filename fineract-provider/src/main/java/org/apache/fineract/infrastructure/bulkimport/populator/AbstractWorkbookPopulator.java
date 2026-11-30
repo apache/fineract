@@ -172,6 +172,10 @@ public abstract class AbstractWorkbookPopulator implements WorkbookPopulator {
      * collision (e.g. "TARGET SAVINGS" and "TARGET-SAVINGS" both sanitise to "TARGET_SAVINGS").
      */
     protected String sanitizeName(String roughName) {
+        return sanitizedName(roughName);
+    }
+
+    public static String sanitizedName(String roughName) {
         return NAME_REGEX.matcher(roughName.trim()).replaceAll("_");
     }
 }
