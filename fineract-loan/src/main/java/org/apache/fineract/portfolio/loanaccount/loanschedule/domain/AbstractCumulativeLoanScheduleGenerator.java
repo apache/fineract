@@ -41,6 +41,7 @@ import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
+import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.organisation.monetary.mapper.CurrencyMapper;
 import org.apache.fineract.organisation.workingdays.data.AdjustedDateDetailsDTO;
 import org.apache.fineract.organisation.workingdays.domain.RepaymentRescheduleType;
@@ -2850,8 +2851,9 @@ public abstract class AbstractCumulativeLoanScheduleGenerator implements LoanSch
         }
         int totalNumberOfDays = DateUtils.getExactDifferenceInDays(startDate, dueDate);
         int daysToBeAccrued = DateUtils.getExactDifferenceInDays(startDate, targetDate);
-        double interestPerDay = interest.doubleValue() / totalNumberOfDays;
-        interestPortion = BigDecimal.valueOf(interestPerDay * daysToBeAccrued);
+        // Multiply before dividing in BigDecimal: dividing first in double can round a half cent the wrong way
+        interestPortion = interest.multiply(BigDecimal.valueOf(daysToBeAccrued)).divide(BigDecimal.valueOf(totalNumberOfDays),
+                MoneyHelper.getMathContext());
         return Money.of(currency, interestPortion);
     }
 }
