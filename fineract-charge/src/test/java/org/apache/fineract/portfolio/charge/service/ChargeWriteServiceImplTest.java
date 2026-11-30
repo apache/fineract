@@ -43,7 +43,7 @@ import org.apache.fineract.accounting.glaccount.domain.GLAccount;
 import org.apache.fineract.accounting.glaccount.domain.GLAccountRepositoryWrapper;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
-import org.apache.fineract.infrastructure.entityaccess.service.FineractEntityAccessUtil;
+import org.apache.fineract.infrastructure.entityaccess.service.FineractEntityVisibilityService;
 import org.apache.fineract.portfolio.charge.data.ChargeCreateRequest;
 import org.apache.fineract.portfolio.charge.data.ChargeUpdateRequest;
 import org.apache.fineract.portfolio.charge.domain.Charge;
@@ -58,8 +58,6 @@ import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.charge.exception.ChargeCannotBeUpdatedException;
 import org.apache.fineract.portfolio.charge.exception.ChargeDueAtDisbursementCannotBePenaltyException;
 import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
-import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
-import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRepository;
 import org.apache.fineract.portfolio.paymenttype.domain.PaymentTypeRepository;
 import org.apache.fineract.portfolio.tax.domain.TaxGroupRepositoryWrapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,9 +82,9 @@ class ChargeWriteServiceImplTest {
     @Mock
     private ChargeRepository chargeRepository;
     @Mock
-    private LoanProductRepository loanProductRepository;
+    private LoanProductChargeUsageChecker loanProductChargeUsageChecker;
     @Mock
-    private FineractEntityAccessUtil fineractEntityAccessUtil;
+    private FineractEntityVisibilityService fineractEntityVisibilityService;
     @Mock
     private GLAccountRepositoryWrapper glAccountRepository;
     @Mock
@@ -377,8 +375,7 @@ class ChargeWriteServiceImplTest {
     @Test
     void changingChargeToDownPaymentIsRejectedWhenAttachedToProductWithoutDownPaymentSupport() {
         givenCharge(charge(ChargeAppliesTo.LOAN, ChargeTimeType.SPECIFIED_DUE_DATE, false, ChargePaymentMode.REGULAR));
-        final List<LoanProduct> products = List.of(product(true), product(false));
-        when(loanProductRepository.retrieveLoanProductsByChargeId(CHARGE_ID)).thenReturn(products);
+        when(loanProductChargeUsageChecker.isChargeAttachedToLoanProductNotSupportingDownPaymentCharges(CHARGE_ID)).thenReturn(true);
 
         assertThrows(ChargeCannotBeUpdatedException.class, () -> update(toDownPayment()));
         verify(chargeRepository, never()).save(any());
@@ -388,8 +385,7 @@ class ChargeWriteServiceImplTest {
     void changingChargeToDownPaymentIsAllowedWhenAllProductsSupportDownPayment() {
         final Charge charge = givenCharge(
                 charge(ChargeAppliesTo.LOAN, ChargeTimeType.SPECIFIED_DUE_DATE, false, ChargePaymentMode.REGULAR));
-        final List<LoanProduct> products = List.of(product(true));
-        when(loanProductRepository.retrieveLoanProductsByChargeId(CHARGE_ID)).thenReturn(products);
+        when(loanProductChargeUsageChecker.isChargeAttachedToLoanProductNotSupportingDownPaymentCharges(CHARGE_ID)).thenReturn(false);
 
         assertDoesNotThrow(() -> update(toDownPayment()));
         verify(chargeRepository).save(charge);
@@ -400,7 +396,7 @@ class ChargeWriteServiceImplTest {
         givenCharge(charge(ChargeAppliesTo.LOAN, ChargeTimeType.SPECIFIED_DUE_DATE, false, ChargePaymentMode.REGULAR));
 
         assertDoesNotThrow(() -> update(updateRequest(r -> r.setChargeTimeType(ChargeTimeType.DISBURSEMENT.getValue()))));
-        verify(loanProductRepository, never()).retrieveLoanProductsByChargeId(any());
+        verify(loanProductChargeUsageChecker, never()).isChargeAttachedToLoanProductNotSupportingDownPaymentCharges(any());
     }
 
     // ------------------------------------------------------------- helpers
@@ -511,11 +507,5 @@ class ChargeWriteServiceImplTest {
             final ChargePaymentMode paymentMode) {
         return new Charge("charge", new BigDecimal("20"), "USD", chargeAppliesTo, chargeTimeType, ChargeCalculationType.FLAT, penalty, true,
                 paymentMode, null, null, null, null, null, false, null, null, null, null, null, false, null);
-    }
-
-    private static LoanProduct product(final boolean supportsDownPaymentCharges) {
-        final LoanProduct product = mock(LoanProduct.class);
-        when(product.supportsDownPaymentCharges()).thenReturn(supportsDownPaymentCharges);
-        return product;
     }
 }
