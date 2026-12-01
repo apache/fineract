@@ -174,6 +174,8 @@ public class SavingsTransactionImportHandler implements ImportHandler {
                 if (rowError != null) {
                     throw new IllegalArgumentException(rowError);
                 }
+                SavingsTransactionClientCheck.requireAccountOfClient(savingsTransactionSheet.getRow(transaction.getRowIndex()),
+                        transaction.getSavingsAccountId(), savingsAccountRepositoryWrapper);
                 JsonObject savingsTransactionJsonob = gsonBuilder.create().toJsonTree(transaction).getAsJsonObject();
                 savingsTransactionJsonob.remove(TRANSACTION_TYPE);
                 savingsTransactionJsonob.remove(REVERSED);

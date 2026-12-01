@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -40,11 +41,12 @@ import org.junit.jupiter.api.Test;
 class SavingsTransactionImportHandlerRowErrorsTest {
 
     private final PortfolioCommandSourceWritePlatformService commandService = mock(PortfolioCommandSourceWritePlatformService.class);
-    private final SavingsTransactionImportHandler handler = new SavingsTransactionImportHandler(commandService,
-            mock(SavingsAccountRepositoryWrapper.class));
+    private final SavingsAccountRepositoryWrapper savingsAccounts = mock(SavingsAccountRepositoryWrapper.class);
+    private final SavingsTransactionImportHandler handler = new SavingsTransactionImportHandler(commandService, savingsAccounts);
 
     @Test
     void anAmountThatIsNotANumberFailsOnlyItsRow() throws IOException {
+        when(savingsAccounts.findClientIdById(1L)).thenReturn(1L);
         try (Workbook workbook = new HSSFWorkbook()) {
             Row paymentType = workbook.createSheet(TemplatePopulateImportConstants.EXTRAS_SHEET_NAME).createRow(0);
             paymentType.createCell(0).setCellValue(1);

@@ -47,6 +47,7 @@ class SavingsTransactionImportHandlerCurrencyDigitsRowTest {
     @Test
     void anAmountWithTooManyDecimalsFailsOnlyItsRow() throws IOException {
         when(savingsAccounts.findCurrencyDigitsById(1L)).thenReturn(2);
+        when(savingsAccounts.findClientIdById(1L)).thenReturn(1L);
         try (Workbook workbook = new HSSFWorkbook()) {
             Row paymentType = workbook.createSheet(TemplatePopulateImportConstants.EXTRAS_SHEET_NAME).createRow(0);
             paymentType.createCell(0).setCellValue(1);
