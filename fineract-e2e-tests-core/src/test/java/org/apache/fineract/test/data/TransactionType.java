@@ -52,6 +52,7 @@ public enum TransactionType {
     DISCOUNT_FEE_AMORTIZATION_ADJUSTMENT("discountFeeAmortizationAdjustment"), //
     CONTRACT_TERMINATION("contractTermination"), //
     LOAN_WITHDRAWAL("loanWithdrawal"), //
+    DEFERRED_CHARGE("deferredCharge"), //
     ;
 
     public final String value;

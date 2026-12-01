@@ -148,7 +148,8 @@ Feature: Charge amortization configuration on the loan charge
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
       | NUMBER_OF_DAYS         | 30               | FLAT                        | INTEREST               |
 
-  Scenario: Verify Deferred Charge is created for an amortized disbursement fee on disbursement
+  @TestRailId:C128016
+  Scenario: Verify Deferred Charge creation - UC1: amortized disbursement fee creates Deferred Charge on disbursement date
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -159,6 +160,7 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
     Then Loan status will be "ACTIVE"
     And Loan Charges tab has the amortized charge with the following data:
@@ -177,12 +179,14 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
     And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "01 January 2026"
+    # --- Repayment ---
     When Customer makes "AUTOPAY" repayment on "01 January 2026" with 1000 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify Deferred Charge is created for an amortized specified due date charge when due is on or before business date
+  @TestRailId:C128017
+  Scenario: Verify Deferred Charge creation - UC2: amortized specified due date charge due on the business date creates Deferred Charge on the due date
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -194,6 +198,7 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Add amortized charge due on the business date ---
     And Admin adds the amortized charge to the loan with due date "01 January 2026"
     Then Loan status will be "ACTIVE"
     And Loan Charges tab has the amortized charge with the following data:
@@ -211,12 +216,14 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
     And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "01 January 2026"
+    # --- Repayment ---
     When Customer makes "AUTOPAY" repayment on "01 January 2026" with 1010 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify Deferred Charge is created per tranche for an amortized tranche disbursement fee
+  @TestRailId:C128018
+  Scenario: Verify Deferred Charge creation - UC3: amortized tranche disbursement fee creates one Deferred Charge per tranche
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "TRANCHE_DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -227,6 +234,7 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product, the amortized charge and two expected tranches on "01 January 2026" and "15 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- First tranche disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
     Then Loan status will be "ACTIVE"
     And Loan Charges tab has the amortized charge with the following data:
@@ -238,6 +246,7 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 500.0        | false    |
     And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "01 January 2026"
+    # --- Second tranche disbursement ---
     When Admin sets the business date to "15 January 2026"
     And Admin successfully disburse the loan on "15 January 2026" with "500" EUR transaction amount
     Then Loan Repayment schedule has 1 periods, with the following data for periods:
@@ -257,6 +266,7 @@ Feature: Charge amortization configuration on the loan charge
       | 15 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 15 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
     And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "15 January 2026"
+    # --- Undo last disbursal ---
     When Admin successfully undo last disbursal
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
@@ -264,7 +274,8 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 500.0        | false    |
 
-  Scenario: Verify Deferred Charge is created for an application-time specified due date charge on disbursement
+  @TestRailId:C128019
+  Scenario: Verify Deferred Charge creation - UC4: amortized specified due date charge from the loan application creates Deferred Charge on disbursement, undo and re-disburse
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -275,26 +286,31 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product and the amortized specified due date charge due on "01 January 2026" submitted on "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
     And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "01 January 2026"
+    # --- Undo disbursement ---
     When Admin successfully undo disbursal
     Then Loan status will be "APPROVED"
     And Loan Transactions tab has none transaction
+    # --- Disbursement again ---
     When Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+    # --- Repayment ---
     When Customer makes "AUTOPAY" repayment on "01 January 2026" with 1010 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify Deferred Charge is not created for a future specified due date amortized charge
+  @TestRailId:C128020
+  Scenario: Verify Deferred Charge creation - UC5: no Deferred Charge is created for an amortized specified due date charge with a future due date
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -306,6 +322,7 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Add amortized charge with a future due date ---
     And Admin adds the amortized charge to the loan with due date "15 January 2026"
     Then Loan status will be "ACTIVE"
     And Loan Charges tab has the amortized charge with the following data:
@@ -321,12 +338,14 @@ Feature: Charge amortization configuration on the loan charge
     And Loan Transactions tab has the following data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+    # --- Repayment ---
     When Customer makes "AUTOPAY" repayment on "01 January 2026" with 1010 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify undo disbursement clears Deferred Charge transactions
+  @TestRailId:C128021
+  Scenario: Verify Deferred Charge creation - UC6: undo disbursement removes the Deferred Charge transactions
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -337,17 +356,20 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    # --- Undo disbursement ---
     When Admin successfully undo disbursal
     Then Loan status will be "APPROVED"
     And Loan Transactions tab has none transaction
 
-  Scenario: Verify a non-amortized charge does not create a Deferred Charge transaction
+  @TestRailId:C128022
+  Scenario: Verify Deferred Charge creation - UC7: non-amortized charge does not create a Deferred Charge
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -358,6 +380,7 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
     Then Loan status will be "ACTIVE"
     And Loan Charges tab has the amortized charge with the following data:
@@ -374,12 +397,14 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    # --- Repayment ---
     When Customer makes "AUTOPAY" repayment on "01 January 2026" with 1000 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify a non-amortized specified due date charge of a cumulative upfront accrual loan is still accrued on disbursement
+  @TestRailId:C128023
+  Scenario: Verify Deferred Charge creation - UC8: non-amortized specified due date charge of a cumulative upfront accrual loan is still accrued on disbursement
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -390,6 +415,7 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product and the amortized specified due date charge due on "15 January 2026" submitted on "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
@@ -399,12 +425,14 @@ Feature: Charge amortization configuration on the loan charge
       | Type   | Account code | Account name            | Debit | Credit |
       | ASSET  | 112603       | Interest/Fee Receivable | 10.0  |        |
       | INCOME | 404007       | Fee Income              |       | 10.0   |
+    # --- Repayment ---
     When Customer makes "AUTOPAY" repayment on "01 January 2026" with 1010 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify undo last disbursal of a same-day tranche reverses only the Deferred Charge of that tranche
+  @TestRailId:C128024
+  Scenario: Verify Deferred Charge creation - UC9: undo last disbursal of a same-day tranche reverses only the Deferred Charge of that tranche
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "TRANCHE_DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -415,7 +443,9 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product, the amortized charge and two expected tranches on "01 January 2026" and "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- First tranche disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
+    # --- Second tranche disbursement on the same day ---
     And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
@@ -425,6 +455,7 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                        | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    # --- Undo last disbursal ---
     When Admin successfully undo last disbursal
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
@@ -432,7 +463,8 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 500.0        | false    |
 
-  Scenario: Verify undo last disbursal keeps the Deferred Charge of a specified due date charge added after the last tranche
+  @TestRailId:C128025
+  Scenario: Verify Deferred Charge creation - UC10: undo last disbursal keeps the Deferred Charge of a specified due date charge added after the last tranche
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "TRANCHE_DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -443,13 +475,17 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product, the amortized charge and two expected tranches on "01 January 2026" and "10 January 2026" with principal "2000"
     And Admin successfully approves the loan on "01 January 2026" with "2000" amount and expected disbursement date on "01 January 2026"
+    # --- First tranche disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Second tranche disbursement ---
     When Admin sets the business date to "10 January 2026"
     And Admin successfully disburse the loan on "10 January 2026" with "1000" EUR transaction amount
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
       | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    # --- Add amortized charge due on the business date ---
     And Admin adds the amortized charge to the loan with due date "10 January 2026"
+    # --- Undo last disbursal ---
     When Admin successfully undo last disbursal
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
@@ -458,7 +494,8 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
       | 10 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
 
-  Scenario: Verify Deferred Charge of a specified due date charge added before disbursement is created on disbursement
+  @TestRailId:C128026
+  Scenario: Verify Deferred Charge creation - UC11: amortized specified due date charge added before disbursement creates Deferred Charge on disbursement
     When Admin sets the business date to "10 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -468,21 +505,25 @@ Feature: Charge amortization configuration on the loan charge
       | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
+    # --- Add amortized charge before disbursement ---
     And Admin adds the amortized charge to the loan with due date "05 January 2026"
     Then Loan Transactions tab has none transaction
     When Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 05 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
     And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "05 January 2026"
+    # --- Repayment ---
     When Customer makes "AUTOPAY" repayment on "10 January 2026" with 1010 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify Deferred Charge is created on the due date for a backdated specified due date charge
+  @TestRailId:C128027
+  Scenario: Verify Deferred Charge creation - UC12: backdated amortized specified due date charge creates Deferred Charge on its due date
     When Admin sets the business date to "10 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -494,18 +535,21 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
     And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Add backdated amortized charge ---
     And Admin adds the amortized charge to the loan with due date "05 January 2026"
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 05 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
     And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "05 January 2026"
+    # --- Repayment ---
     When Customer makes "AUTOPAY" repayment on "10 January 2026" with 1010 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify Deferred Charge is not created for a specified due date charge waived before its due date
+  @TestRailId:C128028
+  Scenario: Verify Deferred Charge creation - UC13: no Deferred Charge is created for an amortized specified due date charge waived before its due date
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "TRANCHE_DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -516,12 +560,16 @@ Feature: Charge amortization configuration on the loan charge
     And Admin creates a client with random data
     And Admin creates a new Loan with charge amortization product, the amortized charge and two expected tranches on "01 January 2026" and "20 January 2026" with principal "2000"
     And Admin successfully approves the loan on "01 January 2026" with "2000" amount and expected disbursement date on "01 January 2026"
+    # --- First tranche disbursement ---
     And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
       | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    # --- Add amortized charge with a future due date ---
     And Admin adds the amortized charge to the loan with due date "15 January 2026"
+    # --- Waive charge before its due date ---
     And Admin waives the added amortized charge
+    # --- Second tranche disbursement ---
     When Admin sets the business date to "20 January 2026"
     And Admin successfully disburse the loan on "20 January 2026" with "1000" EUR transaction amount
     Then Loan Transactions tab has the following data:
@@ -533,3 +581,174 @@ Feature: Charge amortization configuration on the loan charge
       | 20 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 2000.0       | false    |
       | 20 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 20 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 2000.0       | false    |
+
+  @TestRailId:C128029
+  Scenario: Verify Deferred Charge creation - UC14: amortized disbursement fee over a number of days creates Deferred Charge for the full charge amount
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 15               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "01 January 2026"
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "01 January 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128030
+  Scenario: Verify Deferred Charge creation - UC15: two amortized specified due date charges create one Deferred Charge each on their own due dates
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    # --- Add first backdated amortized charge ---
+    And Admin adds the amortized charge to the loan with due date "01 January 2026"
+    # --- Add second backdated amortized charge ---
+    And Admin adds the amortized charge to the loan with due date "02 January 2026"
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+    And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "01 January 2026"
+    And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "02 January 2026"
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "03 January 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128031
+  Scenario: Verify Deferred Charge creation - UC16: amortized disbursement fee on a product without accounting creates Deferred Charge without journal entries
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | NONE           | true                     | false                         | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "01 January 2026"
+    And Loan Transactions tab has a "DEFERRED_CHARGE" transaction with date "01 January 2026" which has no Journal entries
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "01 January 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128032
+  Scenario: Verify Deferred Charge creation - UC17: undo disbursement and disburse on a later date creates the Deferred Charge on the new disbursement date
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    # --- Undo disbursement ---
+    When Admin successfully undo disbursal
+    Then Loan status will be "APPROVED"
+    And Loan Transactions tab has none transaction
+    # --- Disbursement on a later date ---
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Loan
+    And Admin successfully disburse the loan on "05 January 2026" with "1000" EUR transaction amount
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 05 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 05 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 05 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    And LoanDeferredChargeTransactionCreatedBusinessEvent is created on "05 January 2026"
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "05 January 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128033
+  Scenario: Verify Deferred Charge creation - UC18: no future-dated Deferred Charge is created while the business date stays before the due date
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Add amortized charge with a future due date ---
+    And Admin adds the amortized charge to the loan with due date "15 January 2026"
+    When Admin sets the business date to "10 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "10 January 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128034
+  Scenario: Verify undo last disbursal without amortization - UC19: same-day tranche undo keeps the first tranche repayment and reverses the undone tranche repayment
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "TRANCHE_DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      |                        |                  |                             |                        |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge | multiDisburse |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | false                    | false                         | false        | true          |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product, the amortized charge and two expected tranches on "01 January 2026" and "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- First tranche disbursement ---
+    And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
+    # --- Second tranche disbursement on the same day ---
+    And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 500.0        | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 500.0        | false    |
+      | 01 January 2026  | Disbursement                        | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    # --- Undo last disbursal ---
+    When Admin successfully undo last disbursal
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 500.0        | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 500.0        | false    |
