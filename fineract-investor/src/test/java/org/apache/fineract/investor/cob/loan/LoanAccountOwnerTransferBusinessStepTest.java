@@ -320,7 +320,7 @@ public class LoanAccountOwnerTransferBusinessStepTest {
         List<ExternalAssetOwnerTransfer> response = List.of(firstResponseItem);
         when(externalAssetOwnerTransferRepository.findAllByLoanIdAndSettlementDateAndStatusInAndEffectiveDateToGreaterThanEqual(eq(1L),
                 eq(actualDate), any(), eq(FUTURE_DATE_9999_12_31))).thenReturn(response);
-        when(externalAssetOwnerTransferRepository.findOne(any(Specification.class))).thenReturn(Optional.of(secondResponseItem));
+        when(externalAssetOwnerTransferRepository.findOne(anyTransferSpecification())).thenReturn(Optional.of(secondResponseItem));
         ArgumentCaptor<ExternalAssetOwnerTransfer> externalAssetOwnerTransferArgumentCaptor = ArgumentCaptor
                 .forClass(ExternalAssetOwnerTransfer.class);
         when(externalAssetOwnerTransferRepository.save(firstResponseItem)).thenReturn(firstResponseItem);
@@ -491,7 +491,7 @@ public class LoanAccountOwnerTransferBusinessStepTest {
         ExternalAssetOwnerTransfer activeIntermediateTransfer = new ExternalAssetOwnerTransfer();
         activeIntermediateTransfer.setOwner(previousOwner);
         activeIntermediateTransfer.setStatus(ExternalTransferStatus.ACTIVE_INTERMEDIATE);
-        when(externalAssetOwnerTransferRepository.findOne(any(Specification.class))).thenReturn(Optional.of(activeIntermediateTransfer));
+        when(externalAssetOwnerTransferRepository.findOne(anyTransferSpecification())).thenReturn(Optional.of(activeIntermediateTransfer));
 
         ExternalAssetOwnerTransfer pendingTransfer = new ExternalAssetOwnerTransfer();
         pendingTransfer.setStatus(ExternalTransferStatus.PENDING);
@@ -513,7 +513,7 @@ public class LoanAccountOwnerTransferBusinessStepTest {
         verifyNoMoreInteractions(loanTransferabilityService);
         verify(externalAssetOwnerTransferRepository).findAllByLoanIdAndSettlementDateAndStatusInAndEffectiveDateToGreaterThanEqual(eq(1L),
                 eq(actualDate), any(), eq(FUTURE_DATE_9999_12_31));
-        verify(externalAssetOwnerTransferRepository).findOne(any(Specification.class));
+        verify(externalAssetOwnerTransferRepository).findOne(anyTransferSpecification());
 
         ArgumentCaptor<ExternalAssetOwnerTransfer> externalAssetOwnerTransferArgumentCaptor = ArgumentCaptor
                 .forClass(ExternalAssetOwnerTransfer.class);
@@ -556,7 +556,7 @@ public class LoanAccountOwnerTransferBusinessStepTest {
         when(loanForProcessing.getId()).thenReturn(LOAN_ID);
         when(delayedSettlementAttributeService.isSaleUnderDelayedSettlement(any())).thenReturn(true);
 
-        when(externalAssetOwnerTransferRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
+        when(externalAssetOwnerTransferRepository.findOne(anyTransferSpecification())).thenReturn(Optional.empty());
 
         ExternalAssetOwnerTransfer pendingTransfer = new ExternalAssetOwnerTransfer();
         pendingTransfer.setStatus(ExternalTransferStatus.PENDING);
@@ -576,7 +576,7 @@ public class LoanAccountOwnerTransferBusinessStepTest {
         verifyNoInteractions(loanJournalEntryPoster);
         verify(externalAssetOwnerTransferRepository).findAllByLoanIdAndSettlementDateAndStatusInAndEffectiveDateToGreaterThanEqual(eq(1L),
                 eq(actualDate), any(), eq(FUTURE_DATE_9999_12_31));
-        verify(externalAssetOwnerTransferRepository).findOne(any(Specification.class));
+        verify(externalAssetOwnerTransferRepository).findOne(anyTransferSpecification());
         verify(externalAssetOwnerTransferRepository, never()).save(any(ExternalAssetOwnerTransfer.class));
         verifyNoInteractions(externalAssetOwnerTransferLoanMappingRepository);
         verifyBusinessEvents(0);
@@ -624,5 +624,9 @@ public class LoanAccountOwnerTransferBusinessStepTest {
         assertEquals(pendingTransfer.getExternalId(), activeTransfer.getExternalId());
         assertEquals(pendingTransfer.getLoanId(), activeTransfer.getLoanId());
         assertEquals(pendingTransfer.getPurchasePriceRatio(), activeTransfer.getPurchasePriceRatio());
+    }
+
+    private static Specification<ExternalAssetOwnerTransfer> anyTransferSpecification() {
+        return any();
     }
 }
