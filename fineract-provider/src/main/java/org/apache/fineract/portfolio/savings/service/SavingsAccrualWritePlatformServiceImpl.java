@@ -26,6 +26,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +54,10 @@ import org.apache.fineract.portfolio.savings.domain.interest.CompoundInterestVal
 import org.apache.fineract.portfolio.savings.domain.interest.PostingPeriod;
 import org.apache.fineract.portfolio.savings.domain.interest.SavingsAccountTransactionDetailsForPostingPeriod;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
 @Service
@@ -66,12 +70,14 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
     private final SavingsHelper savingsHelper;
     private final ConfigurationDomainService configurationDomainService;
     private final SavingsAccountDomainService savingsAccountDomainService;
+    private final PlatformTransactionManager transactionManager;
 
-    @Transactional
     @Override
     public void addAccrualEntries(LocalDate tillDate) throws JobExecutionException {
         final List<SavingsAccrualData> savingsAccrualData = savingsAccountReadPlatformService.retrievePeriodicAccrualData(tillDate, null);
-        processAccrualData(savingsAccrualData, tillDate);
+        final TransactionTemplate perAccountTransaction = new TransactionTemplate(transactionManager);
+        perAccountTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        processAccrualData(savingsAccrualData, tillDate, accrual -> perAccountTransaction.executeWithoutResult(status -> accrual.run()));
     }
 
     @Transactional
@@ -79,11 +85,11 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
     public void addAccrualEntries(SavingsAccount savingsAccount, LocalDate tillDate) throws JobExecutionException {
         final List<SavingsAccrualData> savingsAccrualData = savingsAccountReadPlatformService.retrievePeriodicAccrualData(tillDate,
                 savingsAccount);
-        processAccrualData(savingsAccrualData, tillDate);
+        processAccrualData(savingsAccrualData, tillDate, Runnable::run);
     }
 
-    private void processAccrualData(final List<SavingsAccrualData> savingsAccrualData, final LocalDate tillDate)
-            throws JobExecutionException {
+    private void processAccrualData(final List<SavingsAccrualData> savingsAccrualData, final LocalDate tillDate,
+            final Consumer<Runnable> accountProcessor) throws JobExecutionException {
         final Integer financialYearBeginningMonth = configurationDomainService.retrieveFinancialYearBeginningMonth();
         final boolean isSavingsInterestPostingAtCurrentPeriodEnd = this.configurationDomainService
                 .isSavingsInterestPostingAtCurrentPeriodEnd();
@@ -91,28 +97,33 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
 
         List<Throwable> errors = new ArrayList<>();
         for (SavingsAccrualData savingsAccrual : savingsAccrualData) {
+            if (savingsAccrual.getDepositType() == DepositAccountType.SAVINGS_DEPOSIT && savingsAccrual.getIsAllowOverdraft()
+                    && !savingsAccrual.getIsTypeInterestReceivable()) {
+                continue;
+            }
             try {
-                if (savingsAccrual.getDepositType() == DepositAccountType.SAVINGS_DEPOSIT && savingsAccrual.getIsAllowOverdraft()) {
-                    if (!savingsAccrual.getIsTypeInterestReceivable()) {
-                        continue;
-                    }
-                }
-                SavingsAccount savingsAccount = savingsAccountAssembler.assembleFrom(savingsAccrual.getId(), false);
-                LocalDate fromDate = savingsAccrual.getAccruedTill();
-                if (fromDate == null) {
-                    fromDate = savingsAccount.getActivationDate();
-                }
-                log.debug("Processing savings account {} from date {} till date {}", savingsAccrual.getAccountNo(), fromDate, tillDate);
-                addAccrualTransactions(savingsAccount, fromDate, tillDate, financialYearBeginningMonth,
-                        isSavingsInterestPostingAtCurrentPeriodEnd, mc, null);
+                accountProcessor.accept(() -> addAccrualEntriesFor(savingsAccrual, tillDate, financialYearBeginningMonth,
+                        isSavingsInterestPostingAtCurrentPeriodEnd, mc));
             } catch (Exception e) {
                 log.error("Failed to add accrual transaction for savings {} : {}", savingsAccrual.getAccountNo(), e.getMessage());
-                errors.add(e.getCause());
+                errors.add(e.getCause() != null ? e.getCause() : e);
             }
         }
         if (!errors.isEmpty()) {
             throw new JobExecutionException(errors);
         }
+    }
+
+    void addAccrualEntriesFor(final SavingsAccrualData savingsAccrual, final LocalDate tillDate, final Integer financialYearBeginningMonth,
+            final boolean isSavingsInterestPostingAtCurrentPeriodEnd, final MathContext mc) {
+        SavingsAccount savingsAccount = savingsAccountAssembler.assembleFrom(savingsAccrual.getId(), false);
+        LocalDate fromDate = savingsAccrual.getAccruedTill();
+        if (fromDate == null) {
+            fromDate = savingsAccount.getActivationDate();
+        }
+        log.debug("Processing savings account {} from date {} till date {}", savingsAccrual.getAccountNo(), fromDate, tillDate);
+        addAccrualTransactions(savingsAccount, fromDate, tillDate, financialYearBeginningMonth, isSavingsInterestPostingAtCurrentPeriodEnd,
+                mc, null);
     }
 
     private void addAccrualTransactions(SavingsAccount savingsAccount, final LocalDate fromDate, final LocalDate tillDate,
