@@ -118,13 +118,15 @@ public class LoanChargeWriteHelper {
         final boolean accrualEnabledForActiveStatus = configurationDomainService.isAllowCashAndNonCashAccrual()
                 ? loan.isNoneOrCashOrUpfrontAccrualAccountingEnabledOnLoanProduct()
                 : loan.isUpfrontAccrualAccountingEnabledOnLoanProduct();
-        if ((loan.getStatus().isActive() && accrualEnabledForActiveStatus) || loan.getStatus().isOverpaid()
-                || loan.getStatus().isClosedObligationsMet()) {
+        // Charge amortization is progressive-only; handleChargeAppliedTransaction returns null for progressive loans,
+        // so the amortized guard below is not reached for those products. Kept for non-progressive / upfront paths.
+        if (!loanCharge.isAmortized() && ((loan.getStatus().isActive() && accrualEnabledForActiveStatus) || loan.getStatus().isOverpaid()
+                || loan.getStatus().isClosedObligationsMet())) {
             final LoanTransaction applyLoanChargeTransaction = loanChargeService.handleChargeAppliedTransaction(loan, loanCharge, null);
             if (applyLoanChargeTransaction != null) {
                 loanAccrualsProcessingService.postChargeAccrual(applyLoanChargeTransaction);
             }
-        } else if (configurationDomainService.isImmediateChargeAccrualPostMaturityEnabled()
+        } else if (!loanCharge.isAmortized() && configurationDomainService.isImmediateChargeAccrualPostMaturityEnabled()
                 && DateUtils.getBusinessLocalDate().isAfter(loan.getMaturityDate())
                 && !loanAccrualsProcessingService.isRealTimeChargeAccrualApplicable(loan)) {
             loanAccrualsProcessingService.postChargeAccrual(loanChargeService.createChargeAppliedTransaction(loan, loanCharge, null));

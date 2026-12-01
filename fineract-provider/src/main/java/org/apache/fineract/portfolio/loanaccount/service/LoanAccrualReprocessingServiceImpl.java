@@ -42,6 +42,7 @@ import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.loanaccount.data.AccrualBalances;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizedChargeAccrualHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargePaidBy;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
@@ -118,7 +119,8 @@ public class LoanAccrualReprocessingServiceImpl implements LoanAccrualReprocessi
             });
             for (LoanRepaymentScheduleInstallment installment : loan.getRepaymentScheduleInstallments()) {
                 BigDecimal maximumAccruableInterest = MathUtil.nullToZero(installment.getInterestCharged());
-                BigDecimal maximumAccruableFee = MathUtil.nullToZero(installment.getFeeChargesCharged());
+                BigDecimal maximumAccruableFee = MathUtil
+                        .nullToZero(LoanAmortizedChargeAccrualHelper.feeChargesForAccrualActivity(loan, installment));
                 BigDecimal maximumAccruablePenalty = MathUtil.nullToZero(installment.getPenaltyCharges());
 
                 if (MathUtil.isLessThanOrEqualTo(maximumAccruableInterest, accrualBalances.getInterestPortion())) {
@@ -150,7 +152,7 @@ public class LoanAccrualReprocessingServiceImpl implements LoanAccrualReprocessi
                 }
             }
             if (realTimeChargeAccrual) {
-                distributeChargeAccrualsByPaidBy(loan.getRepaymentScheduleInstallments(), accrualTransactions, accrualBalances);
+                distributeChargeAccrualsByPaidBy(loan, loan.getRepaymentScheduleInstallments(), accrualTransactions, accrualBalances);
             }
         } else {
             List<LoanRepaymentScheduleInstallment> installments = loan.getRepaymentScheduleInstallments();
@@ -165,13 +167,13 @@ public class LoanAccrualReprocessingServiceImpl implements LoanAccrualReprocessi
         loanAccrualTransactionService.adjustAccrualsAfter(loan, lastDueDate, addEvent);
     }
 
-    private void distributeChargeAccrualsByPaidBy(final List<LoanRepaymentScheduleInstallment> installments,
+    private void distributeChargeAccrualsByPaidBy(final Loan loan, final List<LoanRepaymentScheduleInstallment> installments,
             final List<LoanTransaction> accrualTransactions, final AccrualBalances totals) {
         final Map<Integer, AccrualBalances> mapped = sumChargeAccrualsByInstallment(accrualTransactions);
         final AccrualBalances none = new AccrualBalances();
         final BigDecimal[] fees = distributeByInstallment(installments, totals.getFeePortion(),
                 i -> mapped.getOrDefault(i.getInstallmentNumber(), none).getFeePortion(),
-                LoanRepaymentScheduleInstallment::getFeeChargesCharged);
+                i -> LoanAmortizedChargeAccrualHelper.feeChargesForAccrualActivity(loan, i));
         final BigDecimal[] penalties = distributeByInstallment(installments, totals.getPenaltyPortion(),
                 i -> mapped.getOrDefault(i.getInstallmentNumber(), none).getPenaltyPortion(),
                 LoanRepaymentScheduleInstallment::getPenaltyCharges);

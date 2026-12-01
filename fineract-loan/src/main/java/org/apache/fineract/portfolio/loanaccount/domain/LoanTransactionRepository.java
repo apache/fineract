@@ -29,7 +29,6 @@ import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.portfolio.loanaccount.data.CumulativeIncomeFromIncomePosting;
 import org.apache.fineract.portfolio.loanaccount.data.LoanScheduleDelinquencyData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionOwnerTaggingData;
-import org.apache.fineract.portfolio.loanaccount.data.TransactionPortionsForForeclosure;
 import org.apache.fineract.portfolio.loanaccount.data.UnpaidChargeData;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -156,25 +155,6 @@ public interface LoanTransactionRepository extends JpaRepository<LoanTransaction
             AND lt.reversed = true
             """)
     List<Long> findReversedTransactionIdsByLoan(@Param("loan") Loan loan);
-
-    @Query("""
-            SELECT new org.apache.fineract.portfolio.loanaccount.data.TransactionPortionsForForeclosure(
-                lt.typeOf,
-                lt.interestPortion,
-                lt.feeChargesPortion,
-                lt.penaltyChargesPortion)
-            FROM LoanTransaction lt
-            WHERE lt.loan = :loan
-                AND lt.reversed = false
-                AND lt.dateOf <= :tillDate
-                AND lt.typeOf NOT IN (
-                    org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType.DISBURSEMENT,
-                    org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType.REPAYMENT_AT_DISBURSEMENT
-            )
-            ORDER BY lt.dateOf
-            """)
-    List<TransactionPortionsForForeclosure> findTransactionDataForForeclosureIncome(@Param("loan") Loan loan,
-            @Param("tillDate") LocalDate tillDate);
 
     @Query("""
             SELECT lt
