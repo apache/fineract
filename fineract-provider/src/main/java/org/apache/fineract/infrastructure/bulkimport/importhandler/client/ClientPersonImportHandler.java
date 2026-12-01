@@ -39,6 +39,7 @@ import org.apache.fineract.infrastructure.bulkimport.data.GlobalEntityType;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.BulkImportTemplateLayout;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandler;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandlerUtils;
+import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandlerUtils.MandatoryColumn;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.helper.DateSerializer;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
@@ -100,6 +101,10 @@ public class ClientPersonImportHandler implements ImportHandler {
     }
 
     private ClientData readClient(final Workbook workbook, final Row row, final String locale, final String dateFormat) {
+        ImportHandlerUtils.requireColumns(row, new MandatoryColumn(ClientPersonConstants.FIRST_NAME_COL, "First Name"),
+                new MandatoryColumn(ClientPersonConstants.LAST_NAME_COL, "Last Name"),
+                new MandatoryColumn(ClientPersonConstants.OFFICE_NAME_COL, "Office"),
+                new MandatoryColumn(ClientPersonConstants.ACTIVE_COL, "Active"));
         Long legalFormId = 1L;
         String firstName = ImportHandlerUtils.readAsString(ClientPersonConstants.FIRST_NAME_COL, row);
         String lastName = ImportHandlerUtils.readAsString(ClientPersonConstants.LAST_NAME_COL, row);
@@ -116,7 +121,7 @@ public class ClientPersonImportHandler implements ImportHandler {
         ExternalId externalId = externalIdFactory.create(ImportHandlerUtils.readAsString(ClientPersonConstants.EXTERNAL_ID_COL, row));
         LocalDate submittedOn = ImportHandlerUtils.readAsDate(ClientPersonConstants.SUBMITTED_ON_COL, row, dateFormat, locale);
         LocalDate activationDate = ImportHandlerUtils.readAsDate(ClientPersonConstants.ACTIVATION_DATE_COL, row, dateFormat, locale);
-        Boolean active = ImportHandlerUtils.readAsBoolean(ClientPersonConstants.ACTIVE_COL, row);
+        Boolean active = ImportHandlerUtils.readAsMandatoryBoolean(ClientPersonConstants.ACTIVE_COL, row, "Active");
         if (!active) {
             activationDate = submittedOn;
         } else {
