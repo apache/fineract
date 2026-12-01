@@ -91,7 +91,7 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         try {
             if (!BatchRequestContextHolder.isEnclosingTransaction()) {
                 return retryConfigurationAssembler.getRetryConfigurationForExecuteCommand()
-                        .executeSupplier(() -> executeCommandAttempt(executionContext));
+                        .executeSupplier(() -> executeRecordingFailure(executionContext));
             }
             return executeCommandAttempt(executionContext);
         } catch (RollbackTransactionNotApprovedException e) {
@@ -109,6 +109,15 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         return executeWithRetry(new CommandExecutionContext(wrapper, command, isApprovedByChecker));
     }
 
+    private CommandProcessingResult executeRecordingFailure(CommandExecutionContext executionContext) {
+        try {
+            return executeCommandAttempt(executionContext);
+        } catch (RuntimeException e) {
+            executionContext.setLastAttemptFailure(e.getClass());
+            throw e;
+        }
+    }
+
     private CommandProcessingResult executeCommandAttempt(CommandExecutionContext executionContext) {
         // Do not store the idempotency key because of the exception handling
         setIdempotencyKeyStoreFlag(false);
@@ -116,6 +125,9 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         CommandWrapper wrapper = executionContext.wrapper();
         JsonCommand command = executionContext.command();
         Long commandId = (Long) fineractRequestContextHolder.getAttribute(COMMAND_SOURCE_ID, null);
+        if (commandId == null) {
+            commandId = executionContext.savedCommandSourceId();
+        }
         boolean isRetry = commandId != null;
         boolean isEnclosingTransaction = BatchRequestContextHolder.isEnclosingTransaction();
         executionContext.setEnclosingTransaction(isEnclosingTransaction);
@@ -131,7 +143,7 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         } else {
             idempotencyKey = idempotencyKeyResolver.resolve(wrapper);
         }
-        exceptionWhenTheRequestAlreadyProcessed(wrapper, idempotencyKey, isRetry);
+        exceptionWhenTheRequestAlreadyProcessed(wrapper, idempotencyKey, isRetry, executionContext.lastAttemptFailure());
 
         AppUser user = context.authenticatedUser(wrapper);
         if (commandSource == null) {
@@ -255,7 +267,8 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         }
     }
 
-    private void exceptionWhenTheRequestAlreadyProcessed(CommandWrapper wrapper, String idempotencyKey, boolean retry) {
+    private void exceptionWhenTheRequestAlreadyProcessed(CommandWrapper wrapper, String idempotencyKey, boolean retry,
+            Class<?> lastAttemptFailure) {
         CommandSource command = commandSourceService.findCommandSource(wrapper, idempotencyKey);
         if (command == null) {
             return;
@@ -264,6 +277,9 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         switch (status) {
             case UNDER_PROCESSING -> {
                 Class<?> lastExecutionExceptionClass = retryConfigurationAssembler.getLastException();
+                if (lastExecutionExceptionClass == null) {
+                    lastExecutionExceptionClass = lastAttemptFailure;
+                }
                 if (lastExecutionExceptionClass == null
                         || IdempotentCommandProcessUnderProcessingException.class.isAssignableFrom(lastExecutionExceptionClass)) {
                     throw new IdempotentCommandProcessUnderProcessingException(wrapper, idempotencyKey);
@@ -291,11 +307,24 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         private final boolean approvedByChecker;
         private CommandSource commandSource;
         private boolean enclosingTransaction;
+        private Class<?> lastAttemptFailure;
 
         private CommandExecutionContext(CommandWrapper wrapper, JsonCommand command, boolean approvedByChecker) {
             this.wrapper = wrapper;
             this.command = command;
             this.approvedByChecker = approvedByChecker;
+        }
+
+        Long savedCommandSourceId() {
+            return commandSource == null ? null : commandSource.getId();
+        }
+
+        Class<?> lastAttemptFailure() {
+            return lastAttemptFailure;
+        }
+
+        void setLastAttemptFailure(Class<?> lastAttemptFailure) {
+            this.lastAttemptFailure = lastAttemptFailure;
         }
 
         CommandWrapper wrapper() {

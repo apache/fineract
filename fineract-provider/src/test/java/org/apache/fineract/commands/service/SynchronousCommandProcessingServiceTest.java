@@ -611,6 +611,48 @@ public class SynchronousCommandProcessingServiceTest {
     }
 
     @Test
+    public void testRetryWithoutRequestReusesTheCommandSourceItSaved() {
+        RequestContextHolder.resetRequestAttributes();
+        CommandWrapper commandWrapper = getCommandWrapper();
+        when(commandWrapper.isInterestPauseResource()).thenReturn(false);
+
+        JsonCommand jsonCommand = Mockito.mock(JsonCommand.class);
+        when(jsonCommand.commandId()).thenReturn(null);
+
+        NewCommandSourceHandler commandHandler = Mockito.mock(NewCommandSourceHandler.class);
+        CommandProcessingResult commandProcessingResult = Mockito.mock(CommandProcessingResult.class);
+        when(commandHandler.processCommand(jsonCommand)).thenThrow(new RetryException()).thenReturn(commandProcessingResult);
+        when(commandHandlerProvider.getHandler(Mockito.any(), Mockito.any())).thenReturn(commandHandler);
+
+        when(idempotencyKeyResolver.resolve(commandWrapper)).thenReturn("first-key").thenReturn("second-key");
+
+        long commandId = 77L;
+        CommandSource saved = Mockito.mock(CommandSource.class);
+        when(saved.getId()).thenReturn(commandId);
+        when(saved.getIdempotencyKey()).thenReturn("first-key");
+        when(saved.getStatus()).thenReturn(CommandProcessingResultType.UNDER_PROCESSING.getValue());
+
+        AppUser appUser = Mockito.mock(AppUser.class);
+        when(context.authenticatedUser(Mockito.any(CommandWrapper.class))).thenReturn(appUser);
+        when(commandSourceService.saveInitial(commandWrapper, jsonCommand, appUser, "first-key")).thenReturn(saved);
+        when(commandSourceService.getCommandSource(commandId)).thenReturn(saved);
+        when(commandSourceService.saveResult(saved)).thenReturn(saved);
+        when(commandSourceService.findCommandSource(commandWrapper, "first-key")).thenReturn(null).thenReturn(saved);
+
+        CommandProcessingResult result = underTest.executeCommand(commandWrapper, jsonCommand, false);
+
+        assertEquals(commandProcessingResult, result);
+        verify(commandSourceService, times(1)).saveInitial(any(CommandWrapper.class), any(JsonCommand.class), any(AppUser.class),
+                anyString());
+        verify(idempotencyKeyResolver, times(1)).resolve(commandWrapper);
+        verify(commandSourceService).getCommandSource(commandId);
+        verify(commandSourceService, times(2)).processCommandAndSaveResult(any(NewCommandSourceHandler.class), any(JsonCommand.class),
+                Mockito.eq(saved), any(AppUser.class), Mockito.anyBoolean(),
+                Mockito.<BiConsumer<CommandSource, CommandProcessingResult>>any());
+        verify(commandSourceService, never()).generateErrorInfo(any());
+    }
+
+    @Test
     public void testExecuteCommandWithMaxRetryFailureStoresFinalErrorResult() {
         CommandWrapper commandWrapper = getCommandWrapper();
         when(commandWrapper.isInterestPauseResource()).thenReturn(false);
