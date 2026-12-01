@@ -110,6 +110,7 @@ import org.apache.fineract.portfolio.savings.exception.InsufficientAccountBalanc
 import org.apache.fineract.portfolio.savings.exception.SavingsAccountBlockedException;
 import org.apache.fineract.portfolio.savings.exception.SavingsAccountCreditsBlockedException;
 import org.apache.fineract.portfolio.savings.exception.SavingsAccountDebitsBlockedException;
+import org.apache.fineract.portfolio.savings.exception.SavingsAccountTransactionAlreadyReversedException;
 import org.apache.fineract.portfolio.savings.exception.SavingsAccountTransactionNotFoundException;
 import org.apache.fineract.portfolio.savings.exception.SavingsActivityPriorToClientTransferException;
 import org.apache.fineract.portfolio.savings.exception.SavingsOfficerAssignmentDateException;
@@ -2176,37 +2177,17 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
     }
 
     public void undoTransaction(final Long transactionId) {
-
-        SavingsAccountTransaction transactionToUndo = null;
-        for (final SavingsAccountTransaction transaction : this.transactions) {
-            if (transaction.isIdentifiedBy(transactionId)) {
-                transactionToUndo = transaction;
-            }
-        }
-
-        if (transactionToUndo == null) {
-            throw new SavingsAccountTransactionNotFoundException(this.getId(), transactionId);
-        }
-
-        validateAttemptToUndoTransferRelatedTransactions(transactionToUndo);
-        validateActivityNotBeforeClientOrGroupTransferDate(SavingsEvent.SAVINGS_UNDO_TRANSACTION, transactionToUndo.getTransactionDate());
-        transactionToUndo.reverse();
-        if (!transactionToUndo.isAccrual()) {
-            reverseAccrualsFrom(transactionToUndo.getTransactionDate(), false);
-        }
-        if (transactionToUndo.isChargeTransaction() || transactionToUndo.isWaiveCharge()) {
-            // undo charge
-            final Set<SavingsAccountChargePaidBy> chargesPaidBy = transactionToUndo.getSavingsAccountChargesPaid();
-            for (final SavingsAccountChargePaidBy savingsAccountChargePaidBy : chargesPaidBy) {
-                undoChargeTransaction(transactionToUndo, savingsAccountChargePaidBy.getSavingsAccountCharge());
-            }
-        }
+        undoTransaction(findTransactionToUndo(this.transactions, transactionId), false);
     }
 
     public void undoSavingsTransaction(final Long transactionId) {
+        undoTransaction(findTransactionToUndo(this.savingsAccountTransactions, transactionId), true);
+    }
 
+    private SavingsAccountTransaction findTransactionToUndo(final List<SavingsAccountTransaction> transactionsToSearch,
+            final Long transactionId) {
         SavingsAccountTransaction transactionToUndo = null;
-        for (final SavingsAccountTransaction transaction : this.savingsAccountTransactions) {
+        for (final SavingsAccountTransaction transaction : transactionsToSearch) {
             if (transaction.isIdentifiedBy(transactionId)) {
                 transactionToUndo = transaction;
             }
@@ -2215,26 +2196,17 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         if (transactionToUndo == null) {
             throw new SavingsAccountTransactionNotFoundException(this.getId(), transactionId);
         }
-
-        validateAttemptToUndoTransferRelatedTransactions(transactionToUndo);
-        validateActivityNotBeforeClientOrGroupTransferDate(SavingsEvent.SAVINGS_UNDO_TRANSACTION, transactionToUndo.getTransactionDate());
-        transactionToUndo.reverse();
-        if (!transactionToUndo.isAccrual()) {
-            reverseAccrualsFrom(transactionToUndo.getTransactionDate(), true);
-        }
-        if (transactionToUndo.isChargeTransaction() || transactionToUndo.isWaiveCharge()) {
-            // undo charge
-            final Set<SavingsAccountChargePaidBy> chargesPaidBy = transactionToUndo.getSavingsAccountChargesPaid();
-            for (final SavingsAccountChargePaidBy savingsAccountChargePaidBy : chargesPaidBy) {
-                undoChargeTransaction(transactionToUndo, savingsAccountChargePaidBy.getSavingsAccountCharge());
-            }
-        }
+        return transactionToUndo;
     }
 
     public void undoTransaction(final SavingsAccountTransaction transactionToUndo, final boolean backdatedTxnsAllowedTill) {
 
         if (transactionToUndo.isReversed()) {
-            throw new SavingsAccountTransactionNotFoundException(this.getId(), transactionToUndo.getId());
+            // A back-dated transaction reverses the transactions after it and replaces them with copies that carry new
+            // ids (see recalculateDailyBalances), so the id a client holds can end up pointing at a reversed
+            // transaction. Reversing it again would leave the live copy, and the money, in place while every follow-up
+            // step reran, so the caller is told instead of being answered with a success it did not get.
+            throw new SavingsAccountTransactionAlreadyReversedException(this.getId(), transactionToUndo.getId());
         }
 
         validateAttemptToUndoTransferRelatedTransactions(transactionToUndo);
