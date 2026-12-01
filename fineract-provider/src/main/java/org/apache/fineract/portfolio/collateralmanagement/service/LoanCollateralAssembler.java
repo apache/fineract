@@ -44,6 +44,15 @@ public class LoanCollateralAssembler {
     private final ClientCollateralManagementRepositoryWrapper clientCollateralManagementRepositoryWrapper;
 
     public Set<LoanCollateralManagement> fromParsedJson(final JsonElement element) {
+        return assemble(element, false, null);
+    }
+
+    public Set<LoanCollateralManagement> fromParsedJsonForLoan(final JsonElement element, final Long loanId) {
+        return assemble(element, true, loanId);
+    }
+
+    private Set<LoanCollateralManagement> assemble(final JsonElement element, final boolean adjustClientCollateralQuantity,
+            final Long loanId) {
 
         final Set<LoanCollateralManagement> collateralItems = new HashSet<>();
 
@@ -63,27 +72,36 @@ public class LoanCollateralAssembler {
                 BigDecimal updatedClientQuantity = null;
 
                 if (id == null) {
-                    updatedClientQuantity = clientCollateral.getQuantity().subtract(quantity);
-                    if (BigDecimal.ZERO.compareTo(updatedClientQuantity) > 0) {
-                        throw new InvalidAmountOfCollateralQuantity(quantity);
+                    if (adjustClientCollateralQuantity) {
+                        updatedClientQuantity = clientCollateral.getQuantity().subtract(quantity);
+                        if (BigDecimal.ZERO.compareTo(updatedClientQuantity) > 0) {
+                            throw new InvalidAmountOfCollateralQuantity(quantity);
+                        }
+                        clientCollateral.updateQuantity(updatedClientQuantity);
                     }
-                    clientCollateral.updateQuantity(updatedClientQuantity);
                     collateralItems.add(LoanCollateralManagement.from(clientCollateral, quantity));
                 } else {
                     LoanCollateralManagement loanCollateralManagement = this.loanCollateralRepository.findById(id)
                             .orElseThrow(() -> new LoanCollateralManagementNotFoundException(id));
-
-                    if (loanCollateralManagement.getQuantity().compareTo(quantity) != 0) {
+                    if (adjustClientCollateralQuantity && !belongsToLoan(loanCollateralManagement, loanId)) {
+                        throw new LoanCollateralManagementNotFoundException(id);
+                    }
+                    final ClientCollateralManagement previousClientCollateral = loanCollateralManagement.getClientCollateralManagement();
+                    if (adjustClientCollateralQuantity && !previousClientCollateral.getId().equals(clientCollateral.getId())) {
+                        updatedClientQuantity = clientCollateral.getQuantity().subtract(quantity);
+                        if (BigDecimal.ZERO.compareTo(updatedClientQuantity) > 0) {
+                            throw new InvalidAmountOfCollateralQuantity(quantity);
+                        }
+                        previousClientCollateral.updateQuantityAfterLoanClosed(loanCollateralManagement.getQuantity());
+                        clientCollateral.updateQuantity(updatedClientQuantity);
+                    } else if (adjustClientCollateralQuantity && loanCollateralManagement.getQuantity().compareTo(quantity) != 0) {
                         updatedClientQuantity = clientCollateral.getQuantity().add(loanCollateralManagement.getQuantity())
                                 .subtract(quantity);
                         if (BigDecimal.ZERO.compareTo(updatedClientQuantity) > 0) {
                             throw new InvalidAmountOfCollateralQuantity(quantity);
                         }
-                    } else {
-                        updatedClientQuantity = quantity;
+                        clientCollateral.updateQuantity(updatedClientQuantity);
                     }
-
-                    clientCollateral.updateQuantity(updatedClientQuantity);
                     collateralItems
                             .add(LoanCollateralManagement.fromExisting(clientCollateral, quantity, loanCollateralManagement.getLoanData(),
                                     loanCollateralManagement.getLoanTransaction(), loanCollateralManagement.getId()));
@@ -91,5 +109,9 @@ public class LoanCollateralAssembler {
             }
         }
         return collateralItems;
+    }
+
+    private static boolean belongsToLoan(final LoanCollateralManagement loanCollateral, final Long loanId) {
+        return loanId != null && loanCollateral.getLoanData() != null && loanId.equals(loanCollateral.getLoanData().getId());
     }
 }
