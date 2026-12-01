@@ -19,14 +19,20 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import jakarta.annotation.PostConstruct;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.event.business.BusinessEventListener;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -40,6 +46,9 @@ public class LoanAccrualEventService {
     public void addListeners() {
         businessEventNotifierService.addPostBusinessEventListener(LoanCloseBusinessEvent.class, new LoanCloseListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanBalanceChangedBusinessEvent.class, new LoanBalanceChangedListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanTransactionBusinessEvent.class, new NpaIncomeOnReceiptListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanAdjustTransactionBusinessEvent.class,
+                new NpaIncomeOnReceiptUndoListener());
     }
 
     private final class LoanCloseListener implements BusinessEventListener<LoanCloseBusinessEvent> {
@@ -68,5 +77,54 @@ public class LoanAccrualEventService {
                 loanAccrualActivityProcessingService.processAccrualActivityForLoanClosure(loan);
             }
         }
+    }
+
+    /**
+     * An open NPA loan does not accrue, so the income it receives is recognised on receipt. That happens only when it
+     * actually receives something: a repayment-type transaction (repayment, refunds, goodwill credit, charge payment
+     * and the like). Other balance changes (overdue penalties, charge add or waive, reschedule, recalculation,
+     * disbursement) receive nothing and post nothing.
+     */
+    private final class NpaIncomeOnReceiptListener implements BusinessEventListener<LoanTransactionBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(LoanTransactionBusinessEvent event) {
+            final LoanTransaction transaction = event.get();
+            if (transaction.isNotReversed() && receivesIncome(transaction.getTypeOf())) {
+                // dated on the transaction, so a backdated repayment's income is dated with it
+                recogniseNpaIncomeOnReceipt(transaction.getLoan(), transaction.getTransactionDate());
+            }
+        }
+    }
+
+    /**
+     * Undoing or adjusting a repayment-type transaction changes what was received, so the on-receipt income follows.
+     */
+    private final class NpaIncomeOnReceiptUndoListener implements BusinessEventListener<LoanAdjustTransactionBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(LoanAdjustTransactionBusinessEvent event) {
+            final LoanTransaction adjusted = event.get().getTransactionToAdjust();
+            if (receivesIncome(adjusted.getTypeOf())) {
+                // an adjustment that posts a new transaction receives on its date; income an undo takes back is taken
+                // back on the business date, never in an earlier period
+                final LoanTransaction replacement = event.get().getNewTransactionDetail();
+                final LocalDate receiptDate = replacement != null && replacement.isNotReversed() ? replacement.getTransactionDate()
+                        : DateUtils.getBusinessLocalDate();
+                recogniseNpaIncomeOnReceipt(adjusted.getLoan(), receiptDate);
+            }
+        }
+    }
+
+    private void recogniseNpaIncomeOnReceipt(final Loan loan, final LocalDate receiptDate) {
+        // a closing repayment is handled by the closure accrual of the balance-change listener
+        if (loan.isOpen() && loan.isNpa()) {
+            log.debug("Income received on NPA loan {}", loan.getId());
+            loanAccrualsProcessingService.processAccrualsOnNpaLoanRepayment(loan, receiptDate);
+        }
+    }
+
+    private static boolean receivesIncome(final LoanTransactionType type) {
+        return type.isRepaymentType() || type.isChargePayment();
     }
 }

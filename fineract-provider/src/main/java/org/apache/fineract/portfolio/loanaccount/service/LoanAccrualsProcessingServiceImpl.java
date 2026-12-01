@@ -260,6 +260,11 @@ public class LoanAccrualsProcessingServiceImpl implements LoanAccrualsProcessing
     }
 
     @Override
+    public void processAccrualsOnNpaLoanRepayment(@NonNull final Loan loan, @NonNull final LocalDate receiptDate) {
+        loanPeriodicAccrualService.addNpaIncomeOnReceipt(loan, receiptDate);
+    }
+
+    @Override
     public void addPeriodicAccruals(@NonNull LocalDate tillDate) throws JobExecutionException {
         loanPeriodicAccrualService.addPeriodicAccruals(tillDate);
     }
