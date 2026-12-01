@@ -31,6 +31,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -247,9 +248,46 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
     }
 
     @Override
+    public void addNpaIncomeOnReceipt(@NonNull final Loan loan) {
+        if (!loan.isOpen() || !loan.isNpa()) {
+            return;
+        }
+        final boolean realTimeChargeAccrual = loanAccrualTransactionService.isRealTimeChargeAccrual(loan);
+        final LocalDate businessDate = DateUtils.getBusinessLocalDate();
+        addAccruals(
+                loan, businessDate, true, false, true, loanAccrualTransactionService
+                        .resolveChargeOnDueDate(loanAccrualTransactionService.isChargeOnDueDate(), realTimeChargeAccrual),
+                realTimeChargeAccrual, resolveReceiptDate(loan, businessDate));
+    }
+
+    /**
+     * The date income received by an NPA loan is recognised on: the date of the latest repayment posted, so a backdated
+     * repayment's income is dated with it, never after the business date.
+     */
+    private LocalDate resolveReceiptDate(final Loan loan, final LocalDate businessDate) {
+        return loan.getLoanTransactions().stream()
+                .filter(t -> t.isNotReversed() && t.isRepaymentLikeType() && t.getId() != null && t.getTransactionDate() != null)
+                .max(Comparator.comparing(LoanTransaction::getId)).map(LoanTransaction::getTransactionDate)
+                .filter(date -> DateUtils.isBefore(date, businessDate)).orElse(businessDate);
+    }
+
+    @Override
     public void addAccruals(@NonNull final Loan loan, @NonNull LocalDate tillDate, final boolean periodic, final boolean isFinal,
             final boolean addJournal, final boolean chargeOnDueDate, final boolean realTimeChargeAccrual) {
-        if ((!isFinal && !loan.isOpen()) || loan.isNpa() || loan.isChargedOff()
+        addAccruals(loan, tillDate, periodic, isFinal, addJournal, chargeOnDueDate, realTimeChargeAccrual, null);
+    }
+
+    /**
+     * @param receiptDate
+     *            set only to recognise, on that date, the income an open NPA loan has received but not accrued
+     */
+    private void addAccruals(@NonNull final Loan loan, @NonNull LocalDate tillDate, final boolean periodic, final boolean isFinal,
+            final boolean addJournal, final boolean chargeOnDueDate, final boolean realTimeChargeAccrual, final LocalDate receiptDate) {
+        // An NPA loan stops accruing; only the final accrual on closure still runs. Income it actually receives is
+        // recognised on receipt instead (receiptDate), limited to what was paid and not accrued. Otherwise the
+        // repayment clears more receivable than was ever accrued and that income never reaches the income accounts.
+        final boolean npaIncomeOnReceipt = receiptDate != null && loan.isNpa() && !isFinal;
+        if ((!isFinal && !loan.isOpen()) || (loan.isNpa() && !isFinal && !npaIncomeOnReceipt) || loan.isChargedOff()
                 || !loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()) {
             return;
         }
@@ -266,7 +304,7 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
             loanAccrualTransactionService.adjustAccrualsAfter(loan, lastDueDate, addJournal);
         } else {
             // Cumulative: use reversal — the recalculation uses cached installment fields, then recreates the accrual
-            loanAccrualTransactionService.reverseTransactionsAfter(loan, ACCRUAL_TYPES, lastDueDate, addJournal);
+            loanAccrualTransactionService.reverseAccrualsAttributedByDateAfter(loan, lastDueDate, addJournal);
         }
         loanAccrualTransactionService.ensureAccrualTransactionMappings(loan, chargeOnDueDate);
         if (DateUtils.isAfter(tillDate, lastDueDate)) {
@@ -278,8 +316,8 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
         final LocalDate accrualDate = isFinal
                 ? (progressiveAccrual ? (DateUtils.isBefore(lastDueDate, businessDate) ? lastDueDate : businessDate)
                         : getFinalAccrualTransactionDate(loan))
-                : tillDate;
-        if (progressiveAccrual && accruedTill != null && !DateUtils.isAfter(tillDate, accruedTill)) {
+                : (npaIncomeOnReceipt ? receiptDate : tillDate);
+        if (progressiveAccrual && !npaIncomeOnReceipt && accruedTill != null && !DateUtils.isAfter(tillDate, accruedTill)) {
             if (isFinal) {
                 loanAccrualTransactionService.adjustAccrualsAfter(loan, accrualDate, addJournal);
             } else if (loanTransactionRepository.existsNonReversedByLoanAndTypesAndOnOrAfterDate(loan, ACCRUAL_TYPES, accrualDate)
@@ -290,6 +328,9 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
 
         final AccrualPeriodsData accrualPeriods = calculateAccrualAmounts(loan, tillDate, periodic, isFinal, chargeOnDueDate,
                 realTimeChargeAccrual);
+        if (npaIncomeOnReceipt) {
+            limitAccrualsToReceivedIncome(loan, accrualPeriods, progressiveAccrual);
+        }
         final boolean mergeTransactions = isFinal || progressiveAccrual;
         final MonetaryCurrency currency = loan.getLoanProductRelatedDetail().getCurrency();
         List<LoanTransaction> accrualTransactions = new ArrayList<>();
@@ -321,10 +362,15 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
                 if (!isFinal && DateUtils.isAfter(dueDate, tillDate) && DateUtils.isBefore(tillDate, accruedTill)) {
                     continue;
                 }
-                final LocalDate periodAccrualDate = DateUtils.isBefore(dueDate, accrualDate) ? dueDate : accrualDate;
+                // income recognised on receipt is dated on receipt, never back into an earlier (possibly closed) period
+                final LocalDate periodAccrualDate = !npaIncomeOnReceipt && DateUtils.isBefore(dueDate, accrualDate) ? dueDate : accrualDate;
                 final LoanTransaction accrualTransaction = addAccrualTransaction(loan, periodAccrualDate, period, interestPortion,
                         feePortion, penaltyPortion, false);
                 if (accrualTransaction != null) {
+                    if (npaIncomeOnReceipt) {
+                        // its date no longer says which installment it is for, so record it
+                        accrualTransaction.setAccrualInstallmentNumber(period.getInstallmentNumber());
+                    }
                     accrualTransactions.add(accrualTransaction);
                 }
             }
@@ -344,7 +390,8 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
             return;
         }
 
-        if (!isFinal || progressiveAccrual) {
+        // the unpaid interest of an NPA loan is still unaccrued, so accruedTill must not move past it
+        if (!npaIncomeOnReceipt && (!isFinal || progressiveAccrual)) {
             loan.setAccruedTill(isFinal ? accrualDate : tillDate);
         }
 
@@ -361,6 +408,51 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
                 journalEntryPoster.postJournalEntriesForLoanTransaction(accrualTransaction, false, false);
             }
         }
+    }
+
+    /**
+     * Limits what an NPA loan accrues to the income it received: per period, the interest and each charge are capped at
+     * what was paid on them.
+     *
+     * <p>
+     * The floor is what the loan had accrued, or could have accrued, before it stopped accruing. Cumulative accruals
+     * are never taken below what is already accrued here: an undone repayment's on-receipt accrual is reversed when the
+     * accruals are reprocessed. Progressive accruals are netted in one transaction per run, so here the floor is what
+     * was accruable by {@code accruedTill} (which does not move while the loan is NPA) and anything above it that is no
+     * longer paid is adjusted.
+     */
+    private void limitAccrualsToReceivedIncome(@NonNull final Loan loan, @NonNull final AccrualPeriodsData accrualPeriods,
+            final boolean progressiveAccrual) {
+        final MonetaryCurrency currency = accrualPeriods.getCurrency();
+        final AccruableBeforeNpa accruableBeforeNpa = new AccruableBeforeNpa(loan, loanBalanceService, loanScheduleFactory);
+        for (AccrualPeriodData period : accrualPeriods.getPeriods()) {
+            final LoanRepaymentScheduleInstallment installment = loan.fetchRepaymentScheduleInstallment(period.getInstallmentNumber());
+            final Money interestAccruable = period.getInterestAccruable();
+            if (interestAccruable != null) {
+                final Money received = MathUtil.min(interestAccruable, installment.getInterestPaid(currency), false);
+                final Money floor = progressiveAccrual
+                        ? MathUtil.min(interestAccruable, MathUtil.toMoney(accruableBeforeNpa.interest(installment), currency), false)
+                        : period.getInterestAccrued();
+                period.setInterestAccruable(MathUtil.max(received, floor, true));
+            }
+            for (AccrualChargeData charge : period.getCharges()) {
+                final Money chargeAccruable = charge.getChargeAccruable();
+                final LoanCharge loanCharge = loanChargeService.fetchLoanChargesById(loan, charge.getLoanChargeId());
+                final Money received = MathUtil.min(chargeAccruable, chargePaid(loanCharge, installment, currency), false);
+                final Money floor = progressiveAccrual ? (accruableBeforeNpa.isChargeAccruable(loanCharge, installment) ? chargeAccruable
+                        : MathUtil.toMoney(BigDecimal.ZERO, currency)) : charge.getChargeAccrued();
+                charge.setChargeAccruable(MathUtil.max(received, floor, true));
+            }
+        }
+    }
+
+    private static Money chargePaid(final LoanCharge loanCharge, final LoanRepaymentScheduleInstallment installment,
+            final MonetaryCurrency currency) {
+        if (loanCharge.isInstalmentFee()) {
+            final LoanInstallmentCharge installmentCharge = loanCharge.getInstallmentLoanCharge(installment.getInstallmentNumber());
+            return installmentCharge == null ? Money.zero(currency) : installmentCharge.getAmountPaid(currency);
+        }
+        return loanCharge.getAmountPaid(currency);
     }
 
     private boolean hasNoActiveChargeOnDate(Loan loan, LocalDate accrualDate) {
@@ -496,9 +588,29 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
             BigDecimal accrued = MathUtil.subtractToZero(totalAccrued, prevAccrued);
             // if this is the current-last period, all the remaining accrued amount is added
             return isInPeriod(tillDate, installment, false) ? accrued : MathUtil.min(installment.getInterestAccrued(), accrued, false);
+        } else if (isFullPeriod(tillDate, installment)) {
+            return installment.getInterestAccrued();
         } else {
-            return isFullPeriod(tillDate, installment) ? installment.getInterestAccrued()
-                    : loanTransactionRepository.findAccrualInterestInPeriod(loan, installment.getFromDate(), installment.getDueDate());
+            // The accruals dated in the installment's window, except the ones recognised on receipt for another
+            // installment, plus the ones recognised on receipt for this one, whatever their date
+            final Integer installmentNumber = installment.getInstallmentNumber();
+            final LocalDate fromDate = installment.getFromDate();
+            final LocalDate dueDate = installment.getDueDate();
+            BigDecimal accrued = loanTransactionRepository.findAccrualInterestInPeriod(loan, fromDate, dueDate);
+            for (LoanTransaction transaction : loan.getLoanTransactions()) {
+                final Integer accrualInstallmentNumber = transaction.getAccrualInstallmentNumber();
+                if (accrualInstallmentNumber == null || transaction.isReversed() || !transaction.isAccrual()) {
+                    continue;
+                }
+                final boolean datedInWindow = DateUtils.isAfter(transaction.getTransactionDate(), fromDate)
+                        && !DateUtils.isAfter(transaction.getTransactionDate(), dueDate);
+                if (accrualInstallmentNumber.equals(installmentNumber) && !datedInWindow) {
+                    accrued = accrued.add(MathUtil.nullToZero(transaction.getInterestPortion()));
+                } else if (!accrualInstallmentNumber.equals(installmentNumber) && datedInWindow) {
+                    accrued = accrued.subtract(MathUtil.nullToZero(transaction.getInterestPortion()));
+                }
+            }
+            return MathUtil.negativeToZero(accrued);
         }
     }
 

@@ -200,9 +200,23 @@ public class LoanAccrualTransactionServiceImpl implements LoanAccrualTransaction
     @Override
     public void adjustAccrualsAfter(final Loan loan, final LocalDate lastDueDate, final boolean addEvent) {
         // Only query for ACCRUAL — ACCRUAL_ADJUSTMENT transactions are corrections that must persist
-        loanTransactionRepository.findNonReversedByLoanAndTypesAndAfterDate(loan, Set.of(ACCRUAL), lastDueDate).forEach(transaction -> {
-            createAccrualAdjustment(loan, transaction, addEvent);
-        });
+        // income recognised on receipt records its installment and stays with it, whatever its date
+        loanTransactionRepository.findNonReversedByLoanAndTypesAndAfterDate(loan, Set.of(ACCRUAL), lastDueDate).stream()
+                .filter(transaction -> transaction.getAccrualInstallmentNumber() == null)
+                .forEach(transaction -> createAccrualAdjustment(loan, transaction, addEvent));
+    }
+
+    /**
+     * Reverses the accruals dated after {@code date} that are attributed to an installment by their date. Income
+     * recognised on receipt records its installment instead, and is legitimately dated after the maturity when an NPA
+     * loan is repaid late. Reversing it here would not lower that installment's accrued amounts, so it would never be
+     * posted again.
+     */
+    @Override
+    public void reverseAccrualsAttributedByDateAfter(final Loan loan, final LocalDate date, final boolean addEvent) {
+        loanTransactionRepository.findNonReversedByLoanAndTypesAndAfterDate(loan, Set.of(ACCRUAL, ACCRUAL_ADJUSTMENT), date).stream()
+                .filter(transaction -> transaction.getAccrualInstallmentNumber() == null)
+                .forEach(transaction -> reverseTransaction(transaction, addEvent));
     }
 
     private void createAccrualAdjustment(final Loan loan, final LoanTransaction accrualTransaction, final boolean addEvent) {

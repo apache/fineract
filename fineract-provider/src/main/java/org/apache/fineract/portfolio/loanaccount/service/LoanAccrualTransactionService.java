@@ -52,6 +52,8 @@ public interface LoanAccrualTransactionService {
 
     void adjustAccrualsAfter(Loan loan, LocalDate lastDueDate, boolean addEvent);
 
+    void reverseAccrualsAttributedByDateAfter(Loan loan, LocalDate date, boolean addEvent);
+
     void reverseTransaction(LoanTransaction transaction, boolean addEvent);
 
     boolean isProgressiveAccrual(@NonNull Loan loan);
