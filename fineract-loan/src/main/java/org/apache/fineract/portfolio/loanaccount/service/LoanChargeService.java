@@ -22,12 +22,14 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.configuration.service.TemporaryConfigurationServiceContainer;
@@ -743,12 +745,70 @@ public class LoanChargeService {
             loanCharge.getLoanInstallmentCharge().removeAll(chargesToRemoveFromLoanCharge);
             loanCharge.getLoanInstallmentCharge().addAll(chargesToAddIntoLoanCharge);
         }
+        if (loanCharge.getLoan().isProgressiveSchedule()) {
+            waiveInstallmentChargesAgain(loanCharge, newChargeInstallments);
+        }
 
         Money totalAmount = Money.zero(loanCharge.getLoan().getCurrency());
         for (LoanInstallmentCharge charge : loanCharge.getLoanInstallmentCharge()) {
             totalAmount = totalAmount.plus(charge.getAmount());
         }
         loanCharge.setAmount(totalAmount.getAmount());
+    }
+
+    /**
+     * Waives the installment charges, which were made anew, again as the installment fee waivers on the regular
+     * installments waived them: the waivers are not reprocessed. A waiver made after a re-age was made on an
+     * installment of that re-age, which the transaction processor waives again when it replays the re-age.
+     * <p>
+     * A waiver is waived again on the installment it was made on. When that installment is gone, because the re-age
+     * that made it was undone, or cannot take the whole waiver, the rest is waived on the other installment charges
+     * made anew, from the first, so that the schedule keeps what the loan charge keeps waived.
+     */
+    private static void waiveInstallmentChargesAgain(final LoanCharge loanCharge, final List<LoanInstallmentCharge> newInstallmentCharges) {
+        if (loanCharge.getId() == null) {
+            return;
+        }
+        final List<LoanTransaction> transactions = loanCharge.getLoan().getLoanTransactions();
+        final Optional<LoanTransaction> firstReAge = transactions.stream()
+                .filter(transaction -> transaction.isReAge() && transaction.getId() != null)
+                .min(Comparator.comparing(LoanTransaction::getTransactionDate).thenComparing(LoanTransaction::getId));
+        final Map<Integer, BigDecimal> waivers = new HashMap<>();
+        transactions.stream()
+                .filter(transaction -> transaction.isWaiveCharge() && transaction.isNotReversed()
+                        && firstReAge.map(reAge -> !transaction.isMadeAfter(reAge)).orElse(true))
+                .flatMap(transaction -> transaction.getLoanChargesPaid().stream())
+                .filter(paidBy -> paidBy.getInstallmentNumber() != null && paidBy.getLoanCharge() != null
+                        && loanCharge.getId().equals(paidBy.getLoanCharge().getId()))
+                .forEach(paidBy -> waivers.merge(paidBy.getInstallmentNumber(), paidBy.getAmount(), BigDecimal::add));
+        final List<LoanInstallmentCharge> madeAnew = newInstallmentCharges.stream()
+                .filter(installmentCharge -> installmentCharge.getInstallment() != null
+                        && installmentCharge.getInstallment().getInstallmentNumber() != null)
+                .sorted(Comparator.comparing(installmentCharge -> installmentCharge.getInstallment().getInstallmentNumber())).toList();
+        BigDecimal notWaivedOnItsInstallment = BigDecimal.ZERO;
+        for (final Map.Entry<Integer, BigDecimal> waiver : waivers.entrySet()) {
+            final Optional<LoanInstallmentCharge> onItsInstallment = madeAnew.stream()
+                    .filter(installmentCharge -> waiver.getKey().equals(installmentCharge.getInstallment().getInstallmentNumber()))
+                    .findFirst();
+            if (onItsInstallment.isPresent()) {
+                notWaivedOnItsInstallment = notWaivedOnItsInstallment
+                        .add(waiver.getValue().subtract(onItsInstallment.get().waive(waiver.getValue())));
+            } else if (!hasInstallmentCharge(loanCharge, waiver.getKey())) {
+                // an installment charge that was not made anew keeps its waiver
+                notWaivedOnItsInstallment = notWaivedOnItsInstallment.add(waiver.getValue());
+            }
+        }
+        for (final LoanInstallmentCharge installmentCharge : madeAnew) {
+            if (notWaivedOnItsInstallment.signum() <= 0) {
+                break;
+            }
+            notWaivedOnItsInstallment = notWaivedOnItsInstallment.subtract(installmentCharge.waive(notWaivedOnItsInstallment));
+        }
+    }
+
+    private static boolean hasInstallmentCharge(final LoanCharge loanCharge, final Integer installmentNumber) {
+        return loanCharge.getLoanInstallmentCharge().stream().anyMatch(installmentCharge -> installmentCharge.getInstallment() != null
+                && installmentNumber.equals(installmentCharge.getInstallment().getInstallmentNumber()));
     }
 
     private List<LoanInstallmentCharge> generateInstallmentLoanCharges(final Loan loan, final LoanCharge loanCharge) {
@@ -835,6 +895,9 @@ public class LoanChargeService {
 
             loanCharge.getLoanInstallmentCharge().removeAll(chargesToRemoveFromLoanCharge);
             loanCharge.getLoanInstallmentCharge().addAll(chargesToAddIntoLoanCharge);
+        }
+        if (loanCharge.getLoan().isProgressiveSchedule()) {
+            waiveInstallmentChargesAgain(loanCharge, newChargeInstallments);
         }
 
         Money totalAmount = Money.zero(loanCharge.getLoan().getCurrency());

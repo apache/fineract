@@ -839,6 +839,18 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
         return getTypeOf().isReAge() && isNotReversed();
     }
 
+    /**
+     * Whether this transaction was made after the saved transaction: on a later date, or on the same date and saved
+     * after it. A transaction that is not saved yet is the latest.
+     */
+    public boolean isMadeAfter(final LoanTransaction savedTransaction) {
+        final int byDate = DateUtils.compare(getTransactionDate(), savedTransaction.getTransactionDate());
+        if (byDate != 0) {
+            return byDate > 0;
+        }
+        return getId() == null || getId() > savedTransaction.getId();
+    }
+
     public boolean isReAmortize() {
         return getTypeOf().isReAmortize() && isNotReversed();
     }
