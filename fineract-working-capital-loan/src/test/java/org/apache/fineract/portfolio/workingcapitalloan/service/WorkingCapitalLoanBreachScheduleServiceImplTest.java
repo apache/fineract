@@ -451,8 +451,8 @@ class WorkingCapitalLoanBreachScheduleServiceImplTest {
         final WorkingCapitalLoanBreachSchedule splitPeriod = period(1, LocalDate.of(2026, 5, 25), LocalDate.of(2026, 5, 28), 4);
         splitPeriod.setNearBreach(true);
         final WorkingCapitalLoanBreachSchedule openedPeriod = period(2, LocalDate.of(2026, 5, 29), LocalDate.of(2026, 6, 7), 10);
-        when(repository.findByLoanIdOrderByPeriodNumberAsc(LOAN_ID)).thenReturn(List.of(splitPeriod, openedPeriod),
-                List.of(splitPeriod, openedPeriod), List.of(splitPeriod));
+        when(repository.findByLoanIdOrderByPeriodNumberAsc(LOAN_ID)).thenReturn(List.of(splitPeriod, openedPeriod))
+                .thenReturn(List.of(splitPeriod, openedPeriod)).thenReturn(List.of(splitPeriod));
         when(transactionRepository.fetchTransactionDateAndAmount(anyLong(), any())).thenReturn(List.of());
         givenNearBreachResolvesTo(splitPeriod, Boolean.TRUE);
 
