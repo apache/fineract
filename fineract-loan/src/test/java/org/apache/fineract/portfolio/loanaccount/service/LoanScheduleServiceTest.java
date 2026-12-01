@@ -19,6 +19,9 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,6 +29,7 @@ import static org.mockito.Mockito.when;
 import java.util.Set;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleModel;
 import org.apache.fineract.portfolio.loanaccount.mapper.LoanMapper;
@@ -41,7 +45,8 @@ import org.mockito.quality.Strictness;
 
 /**
  * Which way {@link LoanScheduleService#regenerateScheduleForReprocessing} regenerates the schedule that the
- * transactions are replayed over.
+ * transactions are replayed over, and which charges {@link LoanScheduleService#regenerateRepaymentSchedule}
+ * recalculates for the regenerated installments.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -121,5 +126,46 @@ class LoanScheduleServiceTest {
 
         verify(loanTransactionProcessingService).getRecalculatedSchedule(generatorDTO, loan);
         verify(loanMapper, never()).regenerateScheduleModel(any(), any());
+    }
+
+    /**
+     * A fee settled by payments and waivers counts as waived. The installment charges of an installment fee must still
+     * be made anew for the regenerated installments, or the re-ages replayed over them find no installment fee to take
+     * over.
+     */
+    @Test
+    void waivedInstallmentFeeOfProgressiveLoanIsRecalculated() {
+        LoanCharge installmentFee = waivedCharge(true);
+
+        service.regenerateRepaymentSchedule(loan, generatorDTO);
+
+        verify(loanChargeService).recalculateLoanCharge(eq(loan), eq(installmentFee), anyInt());
+    }
+
+    @Test
+    void waivedChargeOtherThanInstallmentFeeIsNotRecalculated() {
+        waivedCharge(false);
+
+        service.regenerateRepaymentSchedule(loan, generatorDTO);
+
+        verify(loanChargeService, never()).recalculateLoanCharge(any(), any(), anyInt());
+    }
+
+    @Test
+    void waivedInstallmentFeeOfCumulativeLoanIsNotRecalculated() {
+        when(loan.isProgressiveSchedule()).thenReturn(false);
+        waivedCharge(true);
+
+        service.regenerateRepaymentSchedule(loan, generatorDTO);
+
+        verify(loanChargeService, never()).recalculateLoanCharge(any(), any(), anyInt());
+    }
+
+    private LoanCharge waivedCharge(boolean installmentFee) {
+        LoanCharge loanCharge = mock(LoanCharge.class);
+        when(loanCharge.isWaived()).thenReturn(true);
+        when(loanCharge.isInstalmentFee()).thenReturn(installmentFee);
+        when(loan.getActiveCharges()).thenReturn(Set.of(loanCharge));
+        return loanCharge;
     }
 }

@@ -55,10 +55,20 @@ public class LoanScheduleService {
         loanSchedule.updateLoanSchedule(loan, loanScheduleModel);
         final Set<LoanCharge> charges = loan.getActiveCharges();
         for (final LoanCharge loanCharge : charges) {
-            if (!loanCharge.isWaived()) {
+            if (!loanCharge.isWaived() || isInstallmentFeeOfProgressiveLoan(loan, loanCharge)) {
                 loanChargeService.recalculateLoanCharge(loan, loanCharge, scheduleGeneratorDTO.getPenaltyWaitPeriod());
             }
         }
+    }
+
+    /**
+     * An installment fee of a progressive loan is recalculated even when it is waived: a fee settled by payments and
+     * waivers counts as waived, and its installment charges must be made anew for the regenerated installments, or the
+     * installments lose the fee and the replay finds none to take over. The waivers are applied again on the
+     * installment charges made anew, see {@link LoanChargeService#updateInstallmentCharges(LoanCharge)}.
+     */
+    private static boolean isInstallmentFeeOfProgressiveLoan(final Loan loan, final LoanCharge loanCharge) {
+        return loan.isProgressiveSchedule() && loanCharge.isInstalmentFee();
     }
 
     public void regenerateScheduleWithReprocessingTransactions(final Loan loan, final ScheduleGeneratorDTO generatorDTO) {
