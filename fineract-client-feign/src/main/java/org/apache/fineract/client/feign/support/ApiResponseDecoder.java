@@ -20,11 +20,15 @@ package org.apache.fineract.client.feign.support;
 
 import feign.Response;
 import feign.codec.Decoder;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import org.apache.fineract.client.models.ApiResponse;
 
 /**
@@ -45,6 +49,7 @@ import org.apache.fineract.client.models.ApiResponse;
  *
  * Generated methods returning String represent raw response bodies in Fineract's OpenAPI output. They may contain JSON
  * arrays or objects, so they must be read directly instead of being delegated to Jackson as JSON string literals.
+ * Generated methods returning File represent binary responses; their temporary files must be deleted by the caller.
  */
 public final class ApiResponseDecoder implements Decoder {
 
@@ -68,7 +73,28 @@ public final class ApiResponseDecoder implements Decoder {
         if (type == String.class) {
             return decodeStringBody(response);
         }
+        if (type == File.class) {
+            return decodeFileBody(response);
+        }
         return delegate.decode(response, type);
+    }
+
+    private File decodeFileBody(Response response) throws IOException {
+        if (response.body() == null) {
+            return null;
+        }
+        Path file = Files.createTempFile("fineract-download-", ".bin");
+        try (InputStream inputStream = response.body().asInputStream()) {
+            Files.copy(inputStream, file, StandardCopyOption.REPLACE_EXISTING);
+            return file.toFile();
+        } catch (IOException | RuntimeException e) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException cleanupError) {
+                e.addSuppressed(cleanupError);
+            }
+            throw e;
+        }
     }
 
     private Object decodeStringBody(Response response) throws IOException {

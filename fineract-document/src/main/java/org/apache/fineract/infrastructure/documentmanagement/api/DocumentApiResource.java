@@ -136,7 +136,7 @@ public class DocumentApiResource {
             - clients/1/documents/1/attachment
             - loans/1/documents/1/inline
             """)
-    @ApiResponse(responseCode = "200", description = "Not Shown: The corresponding Binary file")
+    @ApiResponse(responseCode = "200", description = "The binary file", content = @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM, schema = @Schema(type = "string", format = "binary")))
     public Response downloadFile(@PathParam(DOCUMENT_API_PARAM_ENTITY_TYPE) final String entityType,
             @PathParam(DOCUMENT_API_PARAM_ENTITY_ID) final Long entityId,
             @PathParam(DOCUMENT_API_PARAM_DOCUMENT_ID) final Long documentId) {
