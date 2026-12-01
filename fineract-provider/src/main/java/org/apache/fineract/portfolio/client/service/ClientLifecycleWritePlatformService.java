@@ -91,7 +91,11 @@ public class ClientLifecycleWritePlatformService {
             this.clientActivationHelper.runEntityDatatableCheck(clientId, client.getLegalForm());
 
             final AppUser currentUser = this.context.authenticatedUser();
-            client.activate(currentUser, fmt, activationDate);
+            fromApiJsonDeserializer.validateClientActivation(fmt, activationDate, client.isActive());
+            client.activate(currentUser, activationDate);
+            fromApiJsonDeserializer.validateClient(client.getFullname(), client.getFirstname(), client.getMiddlename(),
+                    client.getLastname(), client.getSubmittedOnDate(), client.getActivationDate(), client.getReopenedDate(),
+                    client.getOffice());
             CommandProcessingResult result = this.clientActivationHelper.openSavingsAccount(client, fmt);
             clientRepository.saveAndFlush(client);
             businessEventNotifierService.notifyPostBusinessEvent(new ClientActivateBusinessEvent(client));
