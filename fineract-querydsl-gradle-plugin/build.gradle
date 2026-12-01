@@ -23,8 +23,8 @@ plugins {
 description = 'Fineract QueryDSL Gradle Plugin'
 
 dependencies {
-    compileOnly('io.github.openfeign.querydsl:querydsl-sql-codegen:7.7')
-    compileOnly('io.github.openfeign.querydsl:querydsl-sql:7.7')
+    compileOnly('io.github.openfeign.querydsl:querydsl-sql-codegen:7.8')
+    compileOnly('io.github.openfeign.querydsl:querydsl-sql:7.8')
     compileOnly('org.liquibase:liquibase-core:4.33.0')
     compileOnly('org.testcontainers:postgresql:1.21.4')
 }

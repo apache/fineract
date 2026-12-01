@@ -75,6 +75,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargeOffBehaviour;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargePaidBy;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCreditAllocationRule;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanInstallmentCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanInterestRecalculationDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanPaymentAllocationRule;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
@@ -97,6 +98,7 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanChargeService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanMeetingCalendarService;
 import org.apache.fineract.portfolio.loanaccount.service.schedule.LoanScheduleComponent;
 import org.apache.fineract.portfolio.loanproduct.calc.EMICalculator;
+import org.apache.fineract.portfolio.loanproduct.calc.ProgressiveEMICalculator;
 import org.apache.fineract.portfolio.loanproduct.calc.data.PeriodDueDetails;
 import org.apache.fineract.portfolio.loanproduct.calc.data.ProgressiveLoanInterestScheduleModel;
 import org.apache.fineract.portfolio.loanproduct.calc.data.RepaymentPeriod;
@@ -1835,5 +1837,159 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         assertEquals(originalDueDate, installments.get(1).getFromDate());
         assertEquals(newDueDate, installments.get(2).getFromDate());
         assertEquals(3, installments.size());
+    }
+
+    @Test
+    void waivedChargesOfInstallmentsDueFromSumsTheRegularInstallmentsTheReAgeDrops() {
+        final LocalDate reAgeDate = LocalDate.of(2026, 8, 20);
+        final List<LoanRepaymentScheduleInstallment> installments = List.of(
+                waivedInstallment(1, reAgeDate.minusDays(1), false, false, "1", "1"),
+                waivedInstallment(2, reAgeDate, false, false, "2", "1"),
+                waivedInstallment(3, reAgeDate.plusMonths(1), false, false, "3", "0"),
+                waivedInstallment(4, reAgeDate.plusMonths(2), true, false, "5", "5"),
+                waivedInstallment(5, reAgeDate.plusMonths(2), false, true, "7", "7"));
+
+        final AdvancedPaymentScheduleTransactionProcessor.WaivedCharges waived = AdvancedPaymentScheduleTransactionProcessor
+                .waivedChargesOfInstallmentsDueFrom(installments, reAgeDate, MONETARY_CURRENCY);
+
+        assertEquals(0, waived.fee().getAmount().compareTo(BigDecimal.valueOf(5)));
+        assertEquals(0, waived.penalty().getAmount().compareTo(BigDecimal.ONE));
+    }
+
+    @Test
+    void waivedChargesOfSumsTheInstallmentsTheReAgeRemoves() {
+        final LocalDate dueDate = LocalDate.of(2026, 10, 14);
+        final List<LoanRepaymentScheduleInstallment> installments = List.of(waivedInstallment(6, dueDate, false, false, "2", "0"),
+                waivedInstallment(7, dueDate.plusMonths(1), false, false, "1.5", "1"));
+
+        final AdvancedPaymentScheduleTransactionProcessor.WaivedCharges waived = AdvancedPaymentScheduleTransactionProcessor
+                .waivedChargesOf(installments, MONETARY_CURRENCY);
+
+        assertEquals(0, waived.fee().getAmount().compareTo(new BigDecimal("3.5")));
+        assertEquals(0, waived.penalty().getAmount().compareTo(BigDecimal.ONE));
+        assertTrue(AdvancedPaymentScheduleTransactionProcessor.waivedChargesOf(List.of(), MONETARY_CURRENCY).fee().isZero());
+    }
+
+    @Test
+    void keepWaivedChargesKeepsThemChargedAndWaived() {
+        final LoanRepaymentScheduleInstallment installment = waivedInstallment(5, LocalDate.of(2026, 8, 20), false, false, "0", "0");
+        installment.setFeeChargesPaid(BigDecimal.valueOf(2));
+        installment.setPenaltyCharges(BigDecimal.ZERO);
+
+        AdvancedPaymentScheduleTransactionProcessor.keepWaivedCharges(installment,
+                new AdvancedPaymentScheduleTransactionProcessor.WaivedCharges(Money.of(MONETARY_CURRENCY, BigDecimal.valueOf(3)),
+                        Money.of(MONETARY_CURRENCY, BigDecimal.ONE)));
+
+        assertEquals(0, installment.getFeeChargesCharged().compareTo(BigDecimal.valueOf(5)));
+        assertEquals(0, installment.getFeeChargesWaived().compareTo(BigDecimal.valueOf(3)));
+        assertEquals(0, installment.getPenaltyCharges().compareTo(BigDecimal.valueOf(1)));
+        assertEquals(0, installment.getPenaltyChargesWaived().compareTo(BigDecimal.ONE));
+        assertTrue(installment.getFeeChargesOutstanding(MONETARY_CURRENCY).isZero());
+        assertTrue(installment.getPenaltyChargesOutstanding(MONETARY_CURRENCY).isZero());
+    }
+
+    @Test
+    void keepWaivedChargesLeavesTheInstallmentAloneWhenNothingWasWaived() {
+        final LoanRepaymentScheduleInstallment installment = waivedInstallment(5, LocalDate.of(2026, 8, 20), false, false, "0", "0");
+
+        AdvancedPaymentScheduleTransactionProcessor.keepWaivedCharges(installment,
+                AdvancedPaymentScheduleTransactionProcessor.WaivedCharges.none(MONETARY_CURRENCY));
+
+        assertEquals(0, installment.getFeeChargesCharged().compareTo(BigDecimal.valueOf(2)));
+        assertEquals(0, installment.getPenaltyCharges().compareTo(BigDecimal.ONE));
+        assertTrue(installment.getFeeChargesWaived(MONETARY_CURRENCY).isZero());
+        assertTrue(installment.getPenaltyChargesWaived(MONETARY_CURRENCY).isZero());
+    }
+
+    private static LoanRepaymentScheduleInstallment waivedInstallment(final int number, final LocalDate dueDate, final boolean additional,
+            final boolean downPayment, final String feeWaived, final String penaltyWaived) {
+        final LoanRepaymentScheduleInstallment installment = new LoanRepaymentScheduleInstallment(mock(Loan.class), number,
+                dueDate.minusMonths(1), dueDate, BigDecimal.valueOf(100), BigDecimal.ZERO, BigDecimal.valueOf(2), BigDecimal.ONE, null,
+                null, null, null, additional, downPayment, false);
+        installment.setFeeChargesWaived(new BigDecimal(feeWaived));
+        installment.setPenaltyChargesWaived(new BigDecimal(penaltyWaived));
+        return installment;
+    }
+
+    /**
+     * A default re-age drops two installments with an installment fee of 2 each, one paid in full, the other one paid
+     * 0.50. What was paid stays paid on the installment that holds the amounts paid in advance, the 1.50 outstanding is
+     * spread over the three re-aged installments, and the installment charges of the loan charge follow the schedule.
+     */
+    @Test
+    @SuppressWarnings("ReferenceEquality")
+    void moveInstallmentFeesOfDroppedInstallmentsKeepsPaidFeeAndSpreadsOutstandingFeeOnce() {
+        final Loan loan = mock(Loan.class);
+        final LocalDate reAgeDate = LocalDate.of(2026, 8, 20);
+        when(emiCalculator.calculateEqualAmortizationValues(any(Money.class), any(Integer.class), nullable(Integer.class),
+                any(MonetaryCurrency.class)))
+                .thenAnswer(invocation -> new ProgressiveEMICalculator(mock(ScheduledDateGenerator.class))
+                        .calculateEqualAmortizationValues(invocation.getArgument(0), invocation.getArgument(1), null, MONETARY_CURRENCY));
+
+        final LoanRepaymentScheduleInstallment keptInstallment = new LoanRepaymentScheduleInstallment(loan, 1, LocalDate.of(2026, 7, 14),
+                LocalDate.of(2026, 8, 14), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(2), BigDecimal.ZERO, false, null,
+                BigDecimal.ZERO);
+        final LoanRepaymentScheduleInstallment paidDroppedInstallment = new LoanRepaymentScheduleInstallment(loan, 2,
+                LocalDate.of(2026, 8, 14), LocalDate.of(2026, 9, 14), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(2),
+                BigDecimal.ZERO, false, null, BigDecimal.ZERO);
+        final LoanRepaymentScheduleInstallment partlyPaidDroppedInstallment = new LoanRepaymentScheduleInstallment(loan, 3,
+                LocalDate.of(2026, 9, 14), LocalDate.of(2026, 10, 14), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(2),
+                BigDecimal.ZERO, false, null, BigDecimal.ZERO);
+        final LoanRepaymentScheduleInstallment installmentWithMovedPaidAmounts = LoanRepaymentScheduleInstallment
+                .newInstallmentWithMovedPaidAmountDuringReAging(loan, 2, LocalDate.of(2026, 8, 14), reAgeDate, BigDecimal.ZERO,
+                        BigDecimal.ZERO);
+        final List<LoanRepaymentScheduleInstallment> reAgedInstallments = List.of(
+                LoanRepaymentScheduleInstallment.newReAgedInstallment(loan, 3, reAgeDate, LocalDate.of(2026, 9, 20), BigDecimal.TEN, null,
+                        null, null),
+                LoanRepaymentScheduleInstallment.newReAgedInstallment(loan, 4, LocalDate.of(2026, 9, 20), LocalDate.of(2026, 10, 20),
+                        BigDecimal.TEN, null, null, null),
+                LoanRepaymentScheduleInstallment.newReAgedInstallment(loan, 5, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 11, 20),
+                        BigDecimal.TEN, null, null, null));
+        final List<LoanRepaymentScheduleInstallment> installments = new ArrayList<>(
+                List.of(keptInstallment, installmentWithMovedPaidAmounts));
+        installments.addAll(reAgedInstallments);
+
+        final LoanCharge installmentFee = mock(LoanCharge.class);
+        when(installmentFee.isInstalmentFee()).thenReturn(true);
+        final Set<LoanInstallmentCharge> installmentCharges = new LinkedHashSet<>();
+        when(installmentFee.getLoanInstallmentCharge()).thenReturn(installmentCharges);
+        final LoanInstallmentCharge keptCharge = new LoanInstallmentCharge(BigDecimal.valueOf(2), installmentFee, keptInstallment);
+        final LoanInstallmentCharge paidCharge = new LoanInstallmentCharge(BigDecimal.valueOf(2), installmentFee, paidDroppedInstallment);
+        paidCharge.updatePaidAmountBy(Money.of(MONETARY_CURRENCY, BigDecimal.valueOf(2)), Money.zero(MONETARY_CURRENCY));
+        final LoanInstallmentCharge partlyPaidCharge = new LoanInstallmentCharge(BigDecimal.valueOf(2), installmentFee,
+                partlyPaidDroppedInstallment);
+        partlyPaidCharge.updatePaidAmountBy(Money.of(MONETARY_CURRENCY, new BigDecimal("0.5")), Money.zero(MONETARY_CURRENCY));
+        installmentCharges.addAll(List.of(keptCharge, paidCharge, partlyPaidCharge));
+
+        final Map<LoanCharge, List<LoanInstallmentCharge>> droppedInstallmentCharges = AdvancedPaymentScheduleTransactionProcessor
+                .installmentChargesOf(List.of(installmentFee), List.of(paidDroppedInstallment, partlyPaidDroppedInstallment));
+        assertEquals(List.of(paidCharge, partlyPaidCharge), droppedInstallmentCharges.get(installmentFee));
+
+        underTest.moveInstallmentFeesOfDroppedInstallments(droppedInstallmentCharges, installments, installmentWithMovedPaidAmounts,
+                reAgeDate, MONETARY_CURRENCY);
+
+        assertEquals(0, new BigDecimal("2.5").compareTo(installmentWithMovedPaidAmounts.getFeeChargesCharged()));
+        assertEquals(0, new BigDecimal("2.5").compareTo(installmentWithMovedPaidAmounts.getFeeChargesPaid()));
+        assertTrue(installmentWithMovedPaidAmounts.getFeeChargesOutstanding(MONETARY_CURRENCY).isZero());
+        reAgedInstallments.forEach(installment -> assertEquals(0, new BigDecimal("0.5").compareTo(installment.getFeeChargesCharged())));
+        assertEquals(0, BigDecimal.valueOf(2).compareTo(keptInstallment.getFeeChargesCharged()));
+
+        assertTrue(installmentCharges.contains(keptCharge));
+        assertTrue(installmentCharges.stream().noneMatch(charge -> charge == paidCharge || charge == partlyPaidCharge),
+                "The installment charges of the dropped installments leave the loan charge");
+        assertEquals(0,
+                BigDecimal.valueOf(6).compareTo(
+                        installmentCharges.stream().map(LoanInstallmentCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add)),
+                "The installment charges still add up to the loan charge");
+        final LoanInstallmentCharge settledCharge = installmentCharges.stream()
+                .filter(charge -> charge.getInstallment() == installmentWithMovedPaidAmounts).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("2.5").compareTo(settledCharge.getAmountPaid()));
+        assertTrue(settledCharge.isPaid());
+        reAgedInstallments.forEach(installment -> {
+            final LoanInstallmentCharge charge = installmentCharges.stream().filter(c -> c.getInstallment() == installment).findFirst()
+                    .orElseThrow();
+            assertEquals(0, new BigDecimal("0.5").compareTo(charge.getAmountOutstanding()));
+            assertTrue(installment.getInstallmentCharges().contains(charge));
+        });
     }
 }

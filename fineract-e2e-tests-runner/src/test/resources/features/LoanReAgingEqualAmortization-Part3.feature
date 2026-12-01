@@ -3537,7 +3537,7 @@ Feature: LoanReAgingEqualAmortization - Part3
     When Loan Pay-off is made on "22 October 2026"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128000 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC6: chargeback on additional installment is partly repaid
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -3610,7 +3610,7 @@ Feature: LoanReAgingEqualAmortization - Part3
       | ASSET     | 112601       | Loans Receivable          |       | 30.0   |
       | LIABILITY | 145023       | Suspense/Clearing account | 30.0  |        |
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128001 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC7: credit balance refund on additional installment is partly covered by overpayment
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -3699,7 +3699,7 @@ Feature: LoanReAgingEqualAmortization - Part3
       | ASSET     | 112601       | Loans Receivable          |       | 10.0   |
       | LIABILITY | 145023       | Suspense/Clearing account | 10.0  |        |
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128002 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC8: interest of chargeback is not accrued again with default interest handling
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -3794,7 +3794,7 @@ Feature: LoanReAgingEqualAmortization - Part3
       | ASSET     | 112603       | Interest/Fee Receivable   |        | 40.67  |
       | LIABILITY | 145023       | Suspense/Clearing account | 587.74 |        |
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128003 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC9: repaid part of the additional installment stays paid after a due date reschedule
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -3845,7 +3845,7 @@ Feature: LoanReAgingEqualAmortization - Part3
       | Principal disbursed | Principal paid | Principal adjustments | Principal outstanding | Interest charged | Interest paid | Interest outstanding | Fees charged | Fees paid | Fees outstanding | Total outstanding |
       | 600.0               | 650.0          | 50.0                  | 0.0                   | 20.31            | 20.31         | 0.0                  | 0.0          | 0.0       | 0.0              | 0.0               |
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128004 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC10: fee paid on the additional installment stays paid after a due date reschedule
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -3898,7 +3898,7 @@ Feature: LoanReAgingEqualAmortization - Part3
       | Principal disbursed | Principal paid | Principal adjustments | Principal outstanding | Interest charged | Interest paid | Interest outstanding | Fees charged | Fees paid | Fees outstanding | Total outstanding |
       | 600.0               | 1179.69        | 579.69                | 0.0                   | 20.31            | 20.31         | 0.0                  | 10.0         | 10.0      | 0.0              | 0.0               |
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128005 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC11: repaid part of the additional installment stays paid after a due date reschedule with default interest handling
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -3945,7 +3945,7 @@ Feature: LoanReAgingEqualAmortization - Part3
     Then Loan has 650 principal paid and 50 principal adjustments amount
     Then Loan Repayment schedule periods do not overlap
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128006 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC12: waived charge on the additional installment stays waived
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -3973,7 +3973,7 @@ Feature: LoanReAgingEqualAmortization - Part3
     When Loan Pay-off is made on "22 October 2026"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128007 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC13: chargeback after the re-age reaches the re-aged installments when an additional installment is kept
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -4020,7 +4020,7 @@ Feature: LoanReAgingEqualAmortization - Part3
       | 10 | 31   | 22 January 2027   | 23 October 2026 | 0.0             | 10.0          | 0.0      | 0.0  | 0.0       | 10.0   | 10.0   | 10.0       | 0.0    | 0.0         |
     Then Loan has 660 principal paid and 60 principal adjustments amount
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128008 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC14: extending the term after the re-age adds one period when an additional installment is kept
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -4070,7 +4070,7 @@ Feature: LoanReAgingEqualAmortization - Part3
       | 11 | 31   | 22 February 2027  | 23 October 2026 | 0.0             | 6.67          | 0.0      | 0.0  | 0.0       | 6.67   | 6.67   | 6.67       | 0.0    | 0.0         |
     Then Loan has 650 principal paid and 50 principal adjustments amount
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128009 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC15: extending the term after a due date reschedule adds one period when an additional installment is kept
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -4123,7 +4123,7 @@ Feature: LoanReAgingEqualAmortization - Part3
       | 11 | 23   | 22 February 2027  | 24 October 2026 | 0.0             | 6.67          | 0.0      | 0.0  | 0.0       | 6.67   | 6.67   | 6.67       | 0.0    | 0.0         |
     Then Loan has 650 principal paid and 50 principal adjustments amount
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C128010 @AdvancedPaymentAllocation
   Scenario: Verify re-aging after maturity - UC16: second re-age after the first re-aged installment is due when an additional installment is kept
     When Admin sets the business date to "14 April 2026"
     When Admin creates a client with random data
@@ -4169,3 +4169,480 @@ Feature: LoanReAgingEqualAmortization - Part3
       | 11 | 31   | 25 January 2027   | 25 November 2026 | 10.0            | 10.0          | 0.0      | 0.0  | 0.0       | 10.0   | 10.0   | 10.0       | 0.0    | 0.0         |
       | 12 | 31   | 25 February 2027  | 25 November 2026 | 0.0             | 10.0          | 0.0      | 0.0  | 0.0       | 10.0   | 10.0   | 10.0       | 0.0    | 0.0         |
     Then Loan has 650 principal paid and 50 principal adjustments amount
+
+  @TestRailId:C128011 @AdvancedPaymentAllocation
+  Scenario: Verify re-aging after early last installment payment and loan charge - UC17: early repayment reversed after the re-age took over the charge due after maturity (N+1 installment)
+    When Admin sets the business date to "14 April 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                            | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_IR_DAILY_TILL_PRECLOSE_LAST_INSTALLMENT_STRATEGY | 14 April 2026     | 600            | 9.99                   | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "14 April 2026" with "600" amount and expected disbursement date on "14 April 2026"
+    When Admin successfully disburse the loan on "14 April 2026" with "600" EUR transaction amount
+    Then Loan Repayment schedule has 6 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |           | 600.0           |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
+      | 1  | 30   | 14 May 2026       |           | 502.07          | 97.93         | 5.0      | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 2  | 31   | 14 June 2026      |           | 403.32          | 98.75         | 4.18     | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 3  | 30   | 14 July 2026      |           | 303.75          | 99.57         | 3.36     | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 4  | 31   | 14 August 2026    |           | 203.35          | 100.4         | 2.53     | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 5  | 31   | 14 September 2026 |           | 102.11          | 101.24        | 1.69     | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 6  | 30   | 14 October 2026   |           | 0.0             | 102.11        | 0.85     | 0.0  | 0.0       | 102.96 | 0.0  | 0.0        | 0.0  | 102.96      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      | 600.0         | 17.61    | 0.0  | 0.0       | 617.61 | 0.0  | 0.0        | 0.0  | 617.61      |
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 14 April 2026    | Disbursement     | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+#   --- Early repayment allocated to last installment ---
+    When Admin sets the business date to "20 April 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "20 April 2026" with 200 EUR transaction amount
+    Then Loan Repayment schedule has 6 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date     | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |               | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       |               | 500.73          | 99.27         | 3.66     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 2  | 31   | 14 June 2026      |               | 400.3           | 100.43        | 2.5      | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 3  | 30   | 14 July 2026      |               | 299.04          | 101.26        | 1.67     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 4  | 31   | 14 August 2026    |               | 200.0           | 99.04         | 0.82     | 0.0  | 0.0       | 99.86  | 0.0    | 0.0        | 0.0  | 99.86       |
+      | 5  | 31   | 14 September 2026 | 20 April 2026 | 102.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026 | 0.0             | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
+      | 600.0         | 8.65     | 0.0  | 0.0       | 608.65 | 200.0 | 200.0      | 0.0  | 408.65      |
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 14 April 2026    | Disbursement     | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+      | 20 April 2026    | Repayment        | 200.0  | 200.0     | 0.0      | 0.0  | 0.0       | 400.0        | false    | false    |
+#   --- Charge due after maturity (N+1 installment) ---
+    When Admin sets the business date to "20 May 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 June 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 July 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 August 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 September 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 October 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "22 October 2026"
+    And Admin runs inline COB job for Loan
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "20 October 2026" due date and 10 EUR transaction amount
+    Then Loan Repayment schedule has 7 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date     | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |               | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       |               | 500.73          | 99.27         | 3.66     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 2  | 31   | 14 June 2026      |               | 401.13          | 99.6          | 3.33     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 3  | 30   | 14 July 2026      |               | 301.53          | 99.6          | 3.33     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 4  | 31   | 14 August 2026    |               | 200.0           | 101.53        | 9.99     | 0.0  | 0.0       | 111.52 | 0.0    | 0.0        | 0.0  | 111.52      |
+      | 5  | 31   | 14 September 2026 | 20 April 2026 | 102.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026 | 0.0             | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 6    | 20 October 2026   |               | 0.0             | 0.0           | 0.0      | 10.0 | 0.0       | 10.0   | 0.0    | 0.0        | 0.0  | 10.0        |
+#   --- Re-age ---
+    When Admin creates a Loan re-aging transaction by Loan external ID with the following data:
+      | frequencyNumber | frequencyType | startDate         | numberOfInstallments | reAgeInterestHandling               |
+      | 1               | MONTHS        | 22 November 2026  | 3                    | EQUAL_AMORTIZATION_PAYABLE_INTEREST |
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 20 April 2026   | 502.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026   | 400.0           | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 266.66          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 8  | 30   | 22 December 2026  |                 | 133.32          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 133.32        | 6.77     | 3.34 | 0.0       | 143.43 | 0.0    | 0.0        | 0.0  | 143.43      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
+      | 600.0         | 20.31    | 10.0 | 0.0       | 630.31 | 200.0 | 200.0      | 0.0  | 430.31      |
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 14 April 2026    | Disbursement     | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+      | 20 April 2026    | Repayment        | 200.0  | 200.0     | 0.0      | 0.0  | 0.0       | 400.0        | false    | false    |
+      | 22 October 2026  | Re-age           | 430.31 | 400.0     | 20.31    | 10.0 | 0.0       | 0.0          | false    | false    |
+#   --- Reversal of the early repayment rebuilds the schedule ---
+    When Customer undo "1"th "Repayment" transaction made on "20 April 2026"
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 400.0           | 200.0         | 9.99     | 3.33 | 0.0       | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 8  | 30   | 22 December 2026  |                 | 200.0           | 200.0         | 9.99     | 3.33 | 0.0       | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 200.0         | 9.99     | 3.34 | 0.0       | 213.33 | 0.0  | 0.0        | 0.0  | 213.33      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      | 600.0         | 29.97    | 10.0 | 0.0       | 639.97 | 0.0  | 0.0        | 0.0  | 639.97      |
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 14 April 2026    | Disbursement     | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+      | 20 April 2026    | Repayment        | 200.0  | 200.0     | 0.0      | 0.0  | 0.0       | 400.0        | true     | false    |
+      | 22 October 2026  | Re-age           | 639.97 | 600.0     | 29.97    | 10.0 | 0.0       | 0.0          | false    | true     |
+    When Admin runs inline COB job for Loan
+    When Loan Pay-off is made on "22 October 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128012 @AdvancedPaymentAllocation
+  Scenario: Verify re-aging after early last installment payment and penalty charge - UC18: early repayment reversed after the re-age took over the penalty due after maturity (N+1 installment)
+    When Admin sets the business date to "14 April 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                            | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_IR_DAILY_TILL_PRECLOSE_LAST_INSTALLMENT_STRATEGY | 14 April 2026     | 600            | 9.99                   | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "14 April 2026" with "600" amount and expected disbursement date on "14 April 2026"
+    When Admin successfully disburse the loan on "14 April 2026" with "600" EUR transaction amount
+    Then Loan Repayment schedule has 6 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |           | 600.0           |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
+      | 1  | 30   | 14 May 2026       |           | 502.07          | 97.93         | 5.0      | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 2  | 31   | 14 June 2026      |           | 403.32          | 98.75         | 4.18     | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 3  | 30   | 14 July 2026      |           | 303.75          | 99.57         | 3.36     | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 4  | 31   | 14 August 2026    |           | 203.35          | 100.4         | 2.53     | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 5  | 31   | 14 September 2026 |           | 102.11          | 101.24        | 1.69     | 0.0  | 0.0       | 102.93 | 0.0  | 0.0        | 0.0  | 102.93      |
+      | 6  | 30   | 14 October 2026   |           | 0.0             | 102.11        | 0.85     | 0.0  | 0.0       | 102.96 | 0.0  | 0.0        | 0.0  | 102.96      |
+#   --- Early repayment allocated to last installment ---
+    When Admin sets the business date to "20 April 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "20 April 2026" with 200 EUR transaction amount
+    Then Loan Repayment schedule has 6 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date     | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |               | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       |               | 500.73          | 99.27         | 3.66     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 2  | 31   | 14 June 2026      |               | 400.3           | 100.43        | 2.5      | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 3  | 30   | 14 July 2026      |               | 299.04          | 101.26        | 1.67     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 4  | 31   | 14 August 2026    |               | 200.0           | 99.04         | 0.82     | 0.0  | 0.0       | 99.86  | 0.0    | 0.0        | 0.0  | 99.86       |
+      | 5  | 31   | 14 September 2026 | 20 April 2026 | 102.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026 | 0.0             | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+#   --- Penalty due after maturity (N+1 installment) ---
+    When Admin sets the business date to "20 May 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 June 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 July 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 August 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 September 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 October 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "22 October 2026"
+    And Admin runs inline COB job for Loan
+    And Admin adds "LOAN_NSF_FEE" due date charge with "20 October 2026" due date and 10 EUR transaction amount
+    Then Loan Repayment schedule has 7 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date     | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |               | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       |               | 500.73          | 99.27         | 3.66     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 2  | 31   | 14 June 2026      |               | 401.13          | 99.6          | 3.33     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 3  | 30   | 14 July 2026      |               | 301.53          | 99.6          | 3.33     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 4  | 31   | 14 August 2026    |               | 200.0           | 101.53        | 9.99     | 0.0  | 0.0       | 111.52 | 0.0    | 0.0        | 0.0  | 111.52      |
+      | 5  | 31   | 14 September 2026 | 20 April 2026 | 102.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026 | 0.0             | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 6    | 20 October 2026   |               | 0.0             | 0.0           | 0.0      | 0.0  | 10.0      | 10.0   | 0.0    | 0.0        | 0.0  | 10.0        |
+#   --- Re-age ---
+    When Admin creates a Loan re-aging transaction by Loan external ID with the following data:
+      | frequencyNumber | frequencyType | startDate         | numberOfInstallments | reAgeInterestHandling               |
+      | 1               | MONTHS        | 22 November 2026  | 3                    | EQUAL_AMORTIZATION_PAYABLE_INTEREST |
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 20 April 2026   | 502.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026   | 400.0           | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 266.66          | 133.34        | 6.77     | 0.0  | 3.33      | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 8  | 30   | 22 December 2026  |                 | 133.32          | 133.34        | 6.77     | 0.0  | 3.33      | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 133.32        | 6.77     | 0.0  | 3.34      | 143.43 | 0.0    | 0.0        | 0.0  | 143.43      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
+      | 600.0         | 20.31    | 0.0  | 10.0      | 630.31 | 200.0 | 200.0      | 0.0  | 430.31      |
+#   --- Reversal of the early repayment rebuilds the schedule ---
+    When Customer undo "1"th "Repayment" transaction made on "20 April 2026"
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 400.0           | 200.0         | 9.99     | 0.0  | 3.33      | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 8  | 30   | 22 December 2026  |                 | 200.0           | 200.0         | 9.99     | 0.0  | 3.33      | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 200.0         | 9.99     | 0.0  | 3.34      | 213.33 | 0.0  | 0.0        | 0.0  | 213.33      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      | 600.0         | 29.97    | 0.0  | 10.0      | 639.97 | 0.0  | 0.0        | 0.0  | 639.97      |
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 14 April 2026    | Disbursement     | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+      | 20 April 2026    | Repayment        | 200.0  | 200.0     | 0.0      | 0.0  | 0.0       | 400.0        | true     | false    |
+      | 22 October 2026  | Re-age           | 639.97 | 600.0     | 29.97    | 0.0  | 10.0      | 0.0          | false    | true     |
+#   --- Closing the loan ---
+    When Admin runs inline COB job for Loan
+    When Loan Pay-off is made on "22 October 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128013 @AdvancedPaymentAllocation
+  Scenario: Verify re-aging after early last installment payment and loan charge - UC19: two consecutive repayment reversals keep the re-aged schedule intact
+    When Admin sets the business date to "14 April 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                            | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_IR_DAILY_TILL_PRECLOSE_LAST_INSTALLMENT_STRATEGY | 14 April 2026     | 600            | 9.99                   | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "14 April 2026" with "600" amount and expected disbursement date on "14 April 2026"
+    When Admin successfully disburse the loan on "14 April 2026" with "600" EUR transaction amount
+#   --- Early repayment allocated to last installment ---
+    When Admin sets the business date to "20 April 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "20 April 2026" with 200 EUR transaction amount
+#   --- Charge due after maturity (N+1 installment) ---
+    When Admin sets the business date to "20 May 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 June 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 July 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 August 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 September 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 October 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "22 October 2026"
+    And Admin runs inline COB job for Loan
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "20 October 2026" due date and 10 EUR transaction amount
+#   --- Re-age ---
+    When Admin creates a Loan re-aging transaction by Loan external ID with the following data:
+      | frequencyNumber | frequencyType | startDate         | numberOfInstallments | reAgeInterestHandling               |
+      | 1               | MONTHS        | 22 November 2026  | 3                    | EQUAL_AMORTIZATION_PAYABLE_INTEREST |
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 20 April 2026   | 502.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026   | 400.0           | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 266.66          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 8  | 30   | 22 December 2026  |                 | 133.32          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 133.32        | 6.77     | 3.34 | 0.0       | 143.43 | 0.0    | 0.0        | 0.0  | 143.43      |
+#   --- First reversal of the early repayment ---
+    When Customer undo "1"th "Repayment" transaction made on "20 April 2026"
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 400.0           | 200.0         | 9.99     | 3.33 | 0.0       | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 8  | 30   | 22 December 2026  |                 | 200.0           | 200.0         | 9.99     | 3.33 | 0.0       | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 200.0         | 9.99     | 3.34 | 0.0       | 213.33 | 0.0  | 0.0        | 0.0  | 213.33      |
+#   --- Second repayment and second reversal ---
+    And Customer makes "AUTOPAY" repayment on "22 October 2026" with 200 EUR transaction amount
+    When Customer undo "1"th "Repayment" transaction made on "22 October 2026"
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 400.0           | 200.0         | 9.99     | 3.33 | 0.0       | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 8  | 30   | 22 December 2026  |                 | 200.0           | 200.0         | 9.99     | 3.33 | 0.0       | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 200.0         | 9.99     | 3.34 | 0.0       | 213.33 | 0.0  | 0.0        | 0.0  | 213.33      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      | 600.0         | 29.97    | 10.0 | 0.0       | 639.97 | 0.0  | 0.0        | 0.0  | 639.97      |
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 14 April 2026    | Disbursement     | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+      | 20 April 2026    | Repayment        | 200.0  | 200.0     | 0.0      | 0.0  | 0.0       | 400.0        | true     | false    |
+      | 22 October 2026  | Re-age           | 639.97 | 600.0     | 29.97    | 10.0 | 0.0       | 0.0          | false    | true     |
+      | 22 October 2026  | Repayment        | 200.0  | 196.66    | 0.0      | 3.34 | 0.0       | 403.34       | true     | false    |
+#   --- Closing the loan ---
+    When Admin runs inline COB job for Loan
+    When Loan Pay-off is made on "22 October 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128014 @AdvancedPaymentAllocation
+  Scenario: Verify re-aging after early last installment payment and loan charge - UC20: loan reprocess then repayment reversal keeps the re-aged schedule intact
+    When Admin sets the business date to "14 April 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                            | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_IR_DAILY_TILL_PRECLOSE_LAST_INSTALLMENT_STRATEGY | 14 April 2026     | 600            | 9.99                   | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "14 April 2026" with "600" amount and expected disbursement date on "14 April 2026"
+    When Admin successfully disburse the loan on "14 April 2026" with "600" EUR transaction amount
+#   --- Early repayment allocated to last installment ---
+    When Admin sets the business date to "20 April 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "20 April 2026" with 200 EUR transaction amount
+#   --- Charge due after maturity (N+1 installment) ---
+    When Admin sets the business date to "20 May 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 June 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 July 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 August 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 September 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 October 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "22 October 2026"
+    And Admin runs inline COB job for Loan
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "20 October 2026" due date and 10 EUR transaction amount
+#   --- Re-age ---
+    When Admin creates a Loan re-aging transaction by Loan external ID with the following data:
+      | frequencyNumber | frequencyType | startDate         | numberOfInstallments | reAgeInterestHandling               |
+      | 1               | MONTHS        | 22 November 2026  | 3                    | EQUAL_AMORTIZATION_PAYABLE_INTEREST |
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 20 April 2026   | 502.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026   | 400.0           | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 266.66          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 8  | 30   | 22 December 2026  |                 | 133.32          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 133.32        | 6.77     | 3.34 | 0.0       | 143.43 | 0.0    | 0.0        | 0.0  | 143.43      |
+#   --- Reprocess ---
+    When Admin runs loan reprocess for Loan
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 20 April 2026   | 502.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026   | 400.0           | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 266.66          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 8  | 30   | 22 December 2026  |                 | 133.32          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 133.32        | 6.77     | 3.34 | 0.0       | 143.43 | 0.0    | 0.0        | 0.0  | 143.43      |
+#   --- Reversal of the early repayment after reprocess ---
+    When Customer undo "1"th "Repayment" transaction made on "20 April 2026"
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0  | 0.0        | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 400.0           | 200.0         | 9.99     | 3.33 | 0.0       | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 8  | 30   | 22 December 2026  |                 | 200.0           | 200.0         | 9.99     | 3.33 | 0.0       | 213.32 | 0.0  | 0.0        | 0.0  | 213.32      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 200.0         | 9.99     | 3.34 | 0.0       | 213.33 | 0.0  | 0.0        | 0.0  | 213.33      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      | 600.0         | 29.97    | 10.0 | 0.0       | 639.97 | 0.0  | 0.0        | 0.0  | 639.97      |
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 14 April 2026    | Disbursement     | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+      | 20 April 2026    | Repayment        | 200.0  | 200.0     | 0.0      | 0.0  | 0.0       | 400.0        | true     | false    |
+      | 22 October 2026  | Re-age           | 639.97 | 600.0     | 29.97    | 10.0 | 0.0       | 0.0          | false    | true     |
+#   --- Closing the loan ---
+    When Admin runs inline COB job for Loan
+    When Loan Pay-off is made on "22 October 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C128015 @AdvancedPaymentAllocation
+  Scenario: Verify re-aging after early last installment payment and loan charge - UC21: undo re-age restores the schedule with the N+1 charge installment
+    When Admin sets the business date to "14 April 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                            | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_IR_DAILY_TILL_PRECLOSE_LAST_INSTALLMENT_STRATEGY | 14 April 2026     | 600            | 9.99                   | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "14 April 2026" with "600" amount and expected disbursement date on "14 April 2026"
+    When Admin successfully disburse the loan on "14 April 2026" with "600" EUR transaction amount
+#   --- Early repayment allocated to last installment ---
+    When Admin sets the business date to "20 April 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "20 April 2026" with 200 EUR transaction amount
+#   --- Charge due after maturity (N+1 installment) ---
+    When Admin sets the business date to "20 May 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 June 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 July 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 August 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 September 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "20 October 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "22 October 2026"
+    And Admin runs inline COB job for Loan
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "20 October 2026" due date and 10 EUR transaction amount
+    Then Loan Repayment schedule has 7 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date     | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |               | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       |               | 500.73          | 99.27         | 3.66     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 2  | 31   | 14 June 2026      |               | 401.13          | 99.6          | 3.33     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 3  | 30   | 14 July 2026      |               | 301.53          | 99.6          | 3.33     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 4  | 31   | 14 August 2026    |               | 200.0           | 101.53        | 9.99     | 0.0  | 0.0       | 111.52 | 0.0    | 0.0        | 0.0  | 111.52      |
+      | 5  | 31   | 14 September 2026 | 20 April 2026 | 102.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026 | 0.0             | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 6    | 20 October 2026   |               | 0.0             | 0.0           | 0.0      | 10.0 | 0.0       | 10.0   | 0.0    | 0.0        | 0.0  | 10.0        |
+#   --- Re-age ---
+    When Admin creates a Loan re-aging transaction by Loan external ID with the following data:
+      | frequencyNumber | frequencyType | startDate         | numberOfInstallments | reAgeInterestHandling               |
+      | 1               | MONTHS        | 22 November 2026  | 3                    | EQUAL_AMORTIZATION_PAYABLE_INTEREST |
+    Then Loan Repayment schedule has 9 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |                 | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 2  | 31   | 14 June 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 3  | 30   | 14 July 2026      | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 4  | 31   | 14 August 2026    | 22 October 2026 | 600.0           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0    | 0.0    | 0.0        | 0.0  | 0.0         |
+      | 5  | 31   | 14 September 2026 | 20 April 2026   | 502.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026   | 400.0           | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 39   | 22 November 2026  |                 | 266.66          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 8  | 30   | 22 December 2026  |                 | 133.32          | 133.34        | 6.77     | 3.33 | 0.0       | 143.44 | 0.0    | 0.0        | 0.0  | 143.44      |
+      | 9  | 31   | 22 January 2027   |                 | 0.0             | 133.32        | 6.77     | 3.34 | 0.0       | 143.43 | 0.0    | 0.0        | 0.0  | 143.43      |
+#   --- Undo re-age restores the pre-re-age schedule ---
+    And Admin successfully undo Loan re-aging transaction
+    Then Loan Repayment schedule has 7 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date     | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
+      |    |      | 14 April 2026     |               | 600.0           |               |          | 0.0  |           | 0.0    | 0.0    |            |      |             |
+      | 1  | 30   | 14 May 2026       |               | 500.73          | 99.27         | 3.66     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 2  | 31   | 14 June 2026      |               | 401.13          | 99.6          | 3.33     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 3  | 30   | 14 July 2026      |               | 301.53          | 99.6          | 3.33     | 0.0  | 0.0       | 102.93 | 0.0    | 0.0        | 0.0  | 102.93      |
+      | 4  | 31   | 14 August 2026    |               | 200.0           | 101.53        | 9.99     | 0.0  | 0.0       | 111.52 | 0.0    | 0.0        | 0.0  | 111.52      |
+      | 5  | 31   | 14 September 2026 | 20 April 2026 | 102.93          | 97.07         | 0.0      | 0.0  | 0.0       | 97.07  | 97.07  | 97.07      | 0.0  | 0.0         |
+      | 6  | 30   | 14 October 2026   | 20 April 2026 | 0.0             | 102.93        | 0.0      | 0.0  | 0.0       | 102.93 | 102.93 | 102.93     | 0.0  | 0.0         |
+      | 7  | 6    | 20 October 2026   |               | 0.0             | 0.0           | 0.0      | 10.0 | 0.0       | 10.0   | 0.0    | 0.0        | 0.0  | 10.0        |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
+      | 600.0         | 20.31    | 10.0 | 0.0       | 630.31 | 200.0 | 200.0      | 0.0  | 430.31      |
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 14 April 2026    | Disbursement     | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+      | 20 April 2026    | Repayment        | 200.0  | 200.0     | 0.0      | 0.0  | 0.0       | 400.0        | false    | false    |
+      | 22 October 2026  | Re-age           | 430.31 | 400.0     | 20.31    | 10.0 | 0.0       | 0.0          | true     | false    |
+#   --- Closing the loan ---
+    When Admin runs inline COB job for Loan
+    When Loan Pay-off is made on "22 October 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met

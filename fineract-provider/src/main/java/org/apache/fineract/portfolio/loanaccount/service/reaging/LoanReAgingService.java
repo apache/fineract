@@ -178,11 +178,13 @@ public class LoanReAgingService {
         if (reAgeTransaction == null) {
             throw new LoanTransactionNotFoundException("Re-Age transaction for loan was not found");
         }
+        // reversed first, so that the regenerated schedule no longer counts it: the installment fee waivers made on its
+        // installments are then waived again on the regular installments
+        reverseReAgeTransaction(reAgeTransaction, command);
         if (loan.isProgressiveSchedule()) {
             final ScheduleGeneratorDTO scheduleGeneratorDTO = loanUtilService.buildScheduleGeneratorDTO(loan, null);
             loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
         }
-        reverseReAgeTransaction(reAgeTransaction, command);
         loanTransactionRepository.saveAndFlush(reAgeTransaction);
         reprocessLoanTransactionsService.reprocessTransactions(loan);
         loan.updateLoanScheduleDependentDerivedFields();

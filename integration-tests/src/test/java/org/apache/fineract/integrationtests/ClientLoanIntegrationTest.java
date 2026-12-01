@@ -46,6 +46,7 @@ import org.apache.fineract.client.models.AllowAttributeOverrides;
 import org.apache.fineract.client.models.ChargeCreateRequest;
 import org.apache.fineract.client.models.ChargeCreateResponse;
 import org.apache.fineract.client.models.CollateralManagementData;
+import org.apache.fineract.client.models.CommandProcessingResult;
 import org.apache.fineract.client.models.DisbursementDetail;
 import org.apache.fineract.client.models.GetJournalEntriesTransactionIdResponse;
 import org.apache.fineract.client.models.GetLoanProductsProductIdResponse;
@@ -223,6 +224,185 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00", collaterals);
         final List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         verifyLoanRepaymentSchedule(loanSchedule);
+    }
+
+    @Test
+    public void checkClientCollateralQuantityIsDecrementedExactlyOnceOnLoanSubmission() {
+        final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
+        final Long clientID = createClient();
+        verifyClientCreatedOnServer(clientID);
+
+        final Long clientCollateralId = collateralHelper.createClientCollateral(clientID, collateralId).getResourceId();
+        final BigDecimal initialClientCollateralQuantity = getClientCollateralQuantity(clientID, clientCollateralId);
+        assertEquals(0, BigDecimal.valueOf(100).compareTo(initialClientCollateralQuantity));
+
+        final BigDecimal loanCollateralQuantity = BigDecimal.valueOf(10);
+        final List<PostLoansRequestCollateralData> collaterals = List.of(collateral(clientCollateralId, loanCollateralQuantity));
+
+        final Long loanProductID = createLoanProduct(false, NONE);
+        final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00", collaterals);
+        assertNotNull(loanID);
+
+        final BigDecimal remainingClientCollateralQuantity = getClientCollateralQuantity(clientID, clientCollateralId);
+        assertEquals(0, initialClientCollateralQuantity.subtract(loanCollateralQuantity).compareTo(remainingClientCollateralQuantity),
+                "Client collateral quantity should be reduced by the requested amount exactly once, not twice: expected "
+                        + initialClientCollateralQuantity.subtract(loanCollateralQuantity) + " but was "
+                        + remainingClientCollateralQuantity);
+    }
+
+    @Test
+    public void checkModifyLoanApplicationPersistsGenuineCollateralQuantityChange() {
+        final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
+        final Long clientID = createClient();
+        verifyClientCreatedOnServer(clientID);
+        final Long clientCollateralId = collateralHelper.createClientCollateral(clientID, collateralId).getResourceId();
+
+        final List<PostLoansRequestCollateralData> collaterals = List.of(collateral(clientCollateralId, BigDecimal.valueOf(10)));
+        final Long loanProductID = createLoanProduct(false, NONE);
+        final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00", collaterals);
+        final Long loanCollateralId = getLoanDetails(loanID).getCollateral().get(0).getId();
+
+        final PutLoansLoanIdRequest request = updateLoanRequest(clientID, loanProductID, null, null, List.of())
+                .collateral(List.of(existingCollateral(loanCollateralId, clientCollateralId, BigDecimal.valueOf(20))));
+        modifyLoanApplication(loanID, null, request);
+
+        final List<GetLoansLoanIdCollateralData> loanCollateral = getLoanDetails(loanID).getCollateral();
+        assertEquals(1, loanCollateral.size());
+        assertEquals(0, BigDecimal.valueOf(20).compareTo(loanCollateral.get(0).getQuantity()),
+                "The new collateral quantity must actually be persisted against the loan");
+        assertEquals(0, BigDecimal.valueOf(80).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)),
+                "The client collateral must be reduced by the new loan quantity, not the old one");
+    }
+
+    @Test
+    public void checkModifyLoanApplicationWithUnchangedCollateralQuantityStaysConsistent() {
+        final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
+        final Long clientID = createClient();
+        verifyClientCreatedOnServer(clientID);
+        final Long clientCollateralId = collateralHelper.createClientCollateral(clientID, collateralId).getResourceId();
+
+        final BigDecimal loanCollateralQuantity = BigDecimal.valueOf(10);
+        final List<PostLoansRequestCollateralData> collaterals = List.of(collateral(clientCollateralId, loanCollateralQuantity));
+        final Long loanProductID = createLoanProduct(false, NONE);
+        final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00", collaterals);
+        final Long loanCollateralId = getLoanDetails(loanID).getCollateral().get(0).getId();
+
+        final PutLoansLoanIdRequest request = updateLoanRequest(clientID, loanProductID, null, null, List.of())
+                .collateral(List.of(existingCollateral(loanCollateralId, clientCollateralId, loanCollateralQuantity)));
+        modifyLoanApplication(loanID, null, request);
+
+        final List<GetLoansLoanIdCollateralData> loanCollateral = getLoanDetails(loanID).getCollateral();
+        assertEquals(1, loanCollateral.size());
+        assertEquals(0, loanCollateralQuantity.compareTo(loanCollateral.get(0).getQuantity()),
+                "Resubmitting an unchanged collateral quantity must not alter the loan's persisted collateral quantity");
+        assertEquals(0, BigDecimal.valueOf(90).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)),
+                "Resubmitting an unchanged collateral quantity must not alter the client's remaining collateral quantity");
+    }
+
+    @Test
+    public void checkModifyLoanApplicationRemovingCollateralReturnsQuantityToClient() {
+        final Long clientID = createClient();
+        final Long clientCollateralId = collateralHelper
+                .createClientCollateral(clientID, collateralHelper.createCollateralProduct().getResourceId()).getResourceId();
+        final Long loanProductID = createLoanProduct(false, NONE);
+        final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00",
+                List.of(collateral(clientCollateralId, BigDecimal.valueOf(10))));
+        assertEquals(0, BigDecimal.valueOf(90).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)));
+
+        modifyLoanApplication(loanID, null, updateLoanRequest(clientID, loanProductID, null, null, List.of()).collateral(List.of()));
+
+        assertTrue(getLoanDetails(loanID).getCollateral() == null || getLoanDetails(loanID).getCollateral().isEmpty(),
+                "The removed collateral must no longer be attached to the loan");
+        assertEquals(0, BigDecimal.valueOf(100).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)),
+                "The quantity of a removed loan collateral must be returned to the client collateral");
+    }
+
+    @Test
+    public void checkModifyLoanApplicationReplacingCollateralReturnsTheOldQuantity() {
+        final Long clientID = createClient();
+        final Long clientCollateralId = collateralHelper
+                .createClientCollateral(clientID, collateralHelper.createCollateralProduct().getResourceId()).getResourceId();
+        final Long loanProductID = createLoanProduct(false, NONE);
+        final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00",
+                List.of(collateral(clientCollateralId, BigDecimal.valueOf(10))));
+
+        modifyLoanApplication(loanID, null, updateLoanRequest(clientID, loanProductID, null, null, List.of()).collateral(
+                List.of(new PutLoansLoanIdCollateral().clientCollateralId(clientCollateralId).quantity(BigDecimal.valueOf(20)))));
+
+        final List<GetLoansLoanIdCollateralData> loanCollateral = getLoanDetails(loanID).getCollateral();
+        assertEquals(1, loanCollateral.size());
+        assertEquals(0, BigDecimal.valueOf(20).compareTo(loanCollateral.get(0).getQuantity()));
+        assertEquals(0, BigDecimal.valueOf(80).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)),
+                "Replacing a collateral row must return the old quantity and take only the new one");
+    }
+
+    @Test
+    public void checkModifyLoanApplicationMovingCollateralRowToAnotherClientCollateralMovesTheQuantity() {
+        assertCollateralRowMovedToAnotherClientCollateral(BigDecimal.valueOf(10), BigDecimal.valueOf(90));
+    }
+
+    @Test
+    public void checkModifyLoanApplicationMovingCollateralRowWithNewQuantityTakesTheFullNewQuantity() {
+        assertCollateralRowMovedToAnotherClientCollateral(BigDecimal.valueOf(20), BigDecimal.valueOf(80));
+    }
+
+    private void assertCollateralRowMovedToAnotherClientCollateral(final BigDecimal newQuantity,
+            final BigDecimal expectedNewClientQuantity) {
+        final Long clientID = createClient();
+        final Long firstClientCollateralId = collateralHelper
+                .createClientCollateral(clientID, collateralHelper.createCollateralProduct().getResourceId()).getResourceId();
+        final Long secondClientCollateralId = collateralHelper
+                .createClientCollateral(clientID, collateralHelper.createCollateralProduct().getResourceId()).getResourceId();
+        final Long loanProductID = createLoanProduct(false, NONE);
+        final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00",
+                List.of(collateral(firstClientCollateralId, BigDecimal.valueOf(10))));
+        final Long loanCollateralId = getLoanDetails(loanID).getCollateral().get(0).getId();
+        assertEquals(0, BigDecimal.valueOf(90).compareTo(getClientCollateralQuantity(clientID, firstClientCollateralId)));
+        assertEquals(0, BigDecimal.valueOf(100).compareTo(getClientCollateralQuantity(clientID, secondClientCollateralId)));
+
+        final PutLoansLoanIdRequest request = updateLoanRequest(clientID, loanProductID, null, null, List.of())
+                .collateral(List.of(existingCollateral(loanCollateralId, secondClientCollateralId, newQuantity)));
+        modifyLoanApplication(loanID, null, request);
+
+        final List<GetLoansLoanIdCollateralData> loanCollateral = getLoanDetails(loanID).getCollateral();
+        assertEquals(1, loanCollateral.size());
+        assertEquals(loanCollateralId, loanCollateral.get(0).getId());
+        assertEquals(0, newQuantity.compareTo(loanCollateral.get(0).getQuantity()));
+        assertEquals(0, BigDecimal.valueOf(100).compareTo(getClientCollateralQuantity(clientID, firstClientCollateralId)),
+                "The old client collateral must get the row's quantity back");
+        assertEquals(0, expectedNewClientQuantity.compareTo(getClientCollateralQuantity(clientID, secondClientCollateralId)),
+                "The new client collateral must give up the row's full new quantity");
+    }
+
+    @Test
+    public void checkModifyLoanApplicationRejectsCollateralOfAnotherLoan() {
+        final Long clientID = createClient();
+        final Long clientCollateralId = collateralHelper
+                .createClientCollateral(clientID, collateralHelper.createCollateralProduct().getResourceId()).getResourceId();
+        final Long loanProductID = createLoanProduct(false, NONE);
+        final Long firstLoanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00",
+                List.of(collateral(clientCollateralId, BigDecimal.valueOf(10))));
+        final Long secondLoanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00",
+                List.of(collateral(clientCollateralId, BigDecimal.valueOf(5))));
+        final Long firstLoanCollateralId = getLoanDetails(firstLoanID).getCollateral().get(0).getId();
+
+        final PutLoansLoanIdRequest request = updateLoanRequest(clientID, loanProductID, null, null, List.of())
+                .collateral(List.of(existingCollateral(firstLoanCollateralId, clientCollateralId, BigDecimal.valueOf(20))));
+        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+                () -> modifyLoanApplication(secondLoanID, null, request));
+
+        assertEquals(404, exception.getStatus());
+        assertEquals(0, BigDecimal.valueOf(10).compareTo(getLoanDetails(firstLoanID).getCollateral().get(0).getQuantity()));
+        assertEquals(0, BigDecimal.valueOf(85).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)));
+    }
+
+    private BigDecimal getClientCollateralQuantity(final Long clientId, final Long clientCollateralId) {
+        return ok(() -> fineractClient().clientCollateralManagement().getClientCollateralData(clientId, clientCollateralId)).getQuantity();
+    }
+
+    private PutLoansLoanIdCollateral existingCollateral(final Long loanCollateralId, final Long clientCollateralId,
+            final BigDecimal quantity) {
+        return new PutLoansLoanIdCollateral().id(loanCollateralId).clientCollateralId(clientCollateralId).quantity(quantity);
     }
 
     @Test
@@ -3384,7 +3564,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
             Float earlyPayment = Float.parseFloat("3000");
             String accountNo = getLoanDetails(loanID).getAccountNo();
 
-            String loanRepayment = makeRepaymentByAccountNo(accountNo, loanFirstRepaymentDate, earlyPayment);
+            CommandProcessingResult loanRepayment = makeRepaymentByAccountNo(accountNo, loanFirstRepaymentDate, earlyPayment);
             assertNotNull(loanRepayment);
         } finally {
             globalConfigurationHelper.updateGlobalConfiguration(
@@ -7812,7 +7992,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
      * Repays a loan through the interoperation API, which addresses the loan by account number. That endpoint forwards
      * its body straight to the standard loan repayment command, so it takes {@code PostLoansLoanIdTransactionsRequest}.
      */
-    private String makeRepaymentByAccountNo(String accountNo, String transactionDate, Float transactionAmount) {
+    private CommandProcessingResult makeRepaymentByAccountNo(String accountNo, String transactionDate, Float transactionAmount) {
         PostLoansLoanIdTransactionsRequest request = new PostLoansLoanIdTransactionsRequest()//
                 .transactionDate(transactionDate)//
                 .transactionAmount(transactionAmount.doubleValue())//

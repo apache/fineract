@@ -21,7 +21,9 @@ package org.apache.fineract.accounting.journalentry.api;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
+import org.apache.fineract.accounting.journalentry.command.SingleDebitOrCreditEntryCommand;
 import org.apache.fineract.portfolio.note.data.NoteData;
 import org.apache.fineract.portfolio.paymenttype.data.PaymentTypeData;
 
@@ -31,6 +33,32 @@ import org.apache.fineract.portfolio.paymenttype.data.PaymentTypeData;
 final class JournalEntriesApiResourceSwagger {
 
     private JournalEntriesApiResourceSwagger() {}
+
+    @Schema(name = "JournalEntryCommand")
+    public static final class PostJournalEntriesRequest {
+
+        private PostJournalEntriesRequest() {}
+
+        public Long officeId;
+        public String currencyCode;
+        public LocalDate transactionDate;
+        public String comments;
+        public String referenceNumber;
+        @Schema(description = "ID of the accounting rule to apply")
+        public Long accountingRule;
+        public BigDecimal amount;
+        public Long paymentTypeId;
+        public String accountNumber;
+        public String checkNumber;
+        public String receiptNumber;
+        public String bankNumber;
+        public String routingCode;
+        public SingleDebitOrCreditEntryCommand[] credits;
+        public SingleDebitOrCreditEntryCommand[] debits;
+        public String locale;
+        public String dateFormat;
+        public String externalAssetOwner;
+    }
 
     @Schema(description = "PostJournalEntriesResponse")
     public static final class PostJournalEntriesResponse {
@@ -175,8 +203,8 @@ final class JournalEntriesApiResourceSwagger {
         public Long createdByUserId;
         @Schema(example = "mifos")
         public String createdByUserName;
-        @Schema(example = "[2022, 07, 01]")
-        public LocalDate createdDate;
+        @Schema(example = "2011-12-03T10:15:30+01:00")
+        public OffsetDateTime createdDate;
         @Schema(example = "qwerty1234")
         public String externalAssetOwner;
 

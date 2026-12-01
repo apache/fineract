@@ -23,6 +23,7 @@ import static org.apache.fineract.command.core.CommandConstants.COMMAND_JSON_CLA
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -41,15 +42,17 @@ public final class JsonCommandMapper {
             return null;
         }
 
-        var canonicalName = source.get(COMMAND_JSON_CLASS_ATTRIBUTE).asString();
+        var typeName = source.get(COMMAND_JSON_CLASS_ATTRIBUTE).asString();
 
         try {
-            return (T) mapper.convertValue(source, Class.forName(canonicalName));
+            // ClassUtils also resolves the canonical name of a nested type, which is what rows written before the
+            // binary name was recorded carry
+            return (T) mapper.convertValue(source, ClassUtils.forName(typeName, JsonCommandMapper.class.getClassLoader()));
         } catch (Exception e) {
-            log.error("Error while mapping json node", e);
+            // returning null here would answer a repeated request with an empty body rather than with the answer it
+            // was given the first time, and say so only in the log
+            throw new IllegalStateException("Cannot rehydrate a stored command result of type " + typeName, e);
         }
-
-        return null;
     }
 
     public JsonNode map(Object source) {
@@ -59,7 +62,8 @@ public final class JsonCommandMapper {
 
         var json = mapper.convertValue(source, ObjectNode.class);
 
-        json.set(COMMAND_JSON_CLASS_ATTRIBUTE, new StringNode(source.getClass().getCanonicalName()));
+        // the binary name, not the canonical one: for a nested type the two differ, and only the binary name loads
+        json.set(COMMAND_JSON_CLASS_ATTRIBUTE, new StringNode(source.getClass().getName()));
 
         return json;
     }

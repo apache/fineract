@@ -292,6 +292,15 @@ class WorkingCapitalLoanProductDataValidatorTest {
         assertThrows(PlatformApiDataValidationException.class, () -> validator.validateForCreate(jsonObject.toString()));
     }
 
+    /** Ids are longs: one beyond the int range used to fail Integer.parseInt and surface as HTTP 500. */
+    @Test
+    void testValidateForCreate_WithIdsBeyondTheIntRange_ShouldNotThrowException() {
+        final JsonObject jsonObject = createBaseJsonObject();
+        jsonObject.addProperty(WorkingCapitalLoanProductConstants.delinquencyBucketIdParamName, Long.MAX_VALUE);
+        jsonObject.addProperty(WorkingCapitalLoanProductConstants.fundIdParamName, Long.MAX_VALUE);
+        assertDoesNotThrow(() -> validator.validateForCreate(jsonObject.toString()));
+    }
+
     @Test
     void testValidateForUpdate_EchoingAnnualEirStrategyWithoutPairedFields_ShouldNotThrow() {
         // Partial PUT that only re-sends the unchanged strategy must not demand discount / annualEir again

@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.savings.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -36,6 +37,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.MonthDay;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -52,6 +54,7 @@ import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
+import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChecksWritePlatformService;
@@ -67,7 +70,10 @@ import org.apache.fineract.organisation.workingdays.domain.WorkingDaysRepository
 import org.apache.fineract.portfolio.account.domain.StandingInstructionRepository;
 import org.apache.fineract.portfolio.account.service.AccountAssociationsReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatformService;
+import org.apache.fineract.portfolio.charge.domain.Charge;
+import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
+import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.savings.SavingsAccountTransactionType;
@@ -807,5 +813,57 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         assertThat(result).isEqualTo(nextDueDate);
         verify(account, times(1)).payCharge(any(), any(), any(), any(), anyBoolean(), any());
         verify(savingAccountRepositoryWrapper).saveAndFlush(account);
+    }
+
+    @Test
+    void updateSavingsAccountCharge_changedFields_areAppliedAndReportedWithTheirFormatAndLocale() {
+        final SavingsAccountCharge charge = annualFeeCharge();
+
+        final Map<String, Object> changes = service.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
+                {"dueDate": "15 April 2025", "dateFormat": "dd MMMM yyyy", "feeOnMonthDay": "15 April", "monthDayFormat": "dd MMMM",
+                 "amount": 20, "locale": "en"}
+                """));
+
+        assertThat(changes).containsExactly(entry("dueDate", "15 April 2025"), entry("dateFormat", "dd MMMM yyyy"), entry("locale", "en"),
+                entry("feeOnMonthDay", "15 April"), entry("amount", new BigDecimal("20")));
+        assertThat(charge.getDueDate()).isEqualTo(LocalDate.of(2025, 4, 15));
+        assertThat(charge.amount()).isEqualByComparingTo("20");
+    }
+
+    @Test
+    void updateSavingsAccountCharge_amountOnly_reportsAmountAndLocale() {
+        final SavingsAccountCharge charge = annualFeeCharge();
+
+        final Map<String, Object> changes = service.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
+                {"amount": 20, "locale": "en"}
+                """));
+
+        assertThat(changes).containsExactly(entry("amount", new BigDecimal("20")), entry("locale", "en"));
+    }
+
+    @Test
+    void updateSavingsAccountCharge_unchangedValues_reportNoChanges() {
+        final SavingsAccountCharge charge = annualFeeCharge();
+
+        final Map<String, Object> changes = service.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
+                {"feeOnMonthDay": "01 January", "monthDayFormat": "dd MMMM", "amount": 10, "locale": "en"}
+                """));
+
+        assertThat(changes).isEmpty();
+        assertThat(charge.amount()).isEqualByComparingTo("10");
+    }
+
+    private static SavingsAccountCharge annualFeeCharge() {
+        final Charge chargeDefinition = mock(Charge.class);
+        when(chargeDefinition.getChargeTimeType()).thenReturn(ChargeTimeType.ANNUAL_FEE.getValue());
+        when(chargeDefinition.getChargeCalculation()).thenReturn(ChargeCalculationType.FLAT.getValue());
+        return SavingsAccountCharge.createNewWithoutSavingsAccount(chargeDefinition, new BigDecimal("10"), ChargeTimeType.ANNUAL_FEE,
+                ChargeCalculationType.FLAT, null, true, MonthDay.of(1, 1), null);
+    }
+
+    private static JsonCommand chargeUpdateCommand(final String json) {
+        final FromJsonHelper fromJsonHelper = new FromJsonHelper();
+        return JsonCommand.from(json, fromJsonHelper.parse(json), fromJsonHelper, "savingsaccountcharge", 1L, null, null, null, null, 1L,
+                null, null, null, null, null, null, null);
     }
 }
