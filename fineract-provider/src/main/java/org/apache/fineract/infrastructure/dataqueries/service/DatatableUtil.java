@@ -20,6 +20,7 @@ package org.apache.fineract.infrastructure.dataqueries.service;
 
 import static org.apache.fineract.infrastructure.core.serialization.DatatableCommandFromApiJsonDeserializer.DATATABLE_NAME_REGEX_PATTERN;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.API_FIELD_NAME;
+import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.API_PARAM_DATATABLE_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_REGISTERED_TABLE;
 
@@ -33,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
+import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -357,4 +359,36 @@ public class DatatableUtil {
         return count != null && count > 0;
     }
 
+    public void handleDataIntegrityIssues(String dataTableName, Long appTableId, final Throwable realCause, final Exception e) {
+        String msgCode = "error.msg.datatable";
+        String msg = "Unknown data integrity issue with datatable `" + dataTableName + "`";
+        String param = null;
+        Object[] msgArgs;
+        final Throwable cause = e.getCause();
+        if ((realCause != null && realCause.getMessage().contains("Duplicate entry"))
+                || (cause != null && cause.getMessage().contains("Duplicate entry"))) {
+            msgCode += ".entry.duplicate";
+            param = API_PARAM_DATATABLE_NAME;
+            if (appTableId == null) {
+                msg = "Datatable `" + dataTableName + "` is already registered against an application table.";
+                msgArgs = new Object[] { dataTableName, e };
+            } else {
+                msg = "An entry already exists for datatable `" + dataTableName + "` and application table with identifier `" + appTableId
+                        + "`.";
+                msgArgs = new Object[] { dataTableName, appTableId, e };
+            }
+        } else if ((realCause != null && realCause.getMessage().contains("doesn't have a default value"))
+                || (cause != null && cause.getMessage().contains("doesn't have a default value"))) {
+            msgCode += ".no.value.provided.for.required.fields";
+            msg = "No values provided for the datatable `" + dataTableName + "` and application table with identifier `" + appTableId
+                    + "`.";
+            param = API_PARAM_DATATABLE_NAME;
+            msgArgs = new Object[] { dataTableName, appTableId, e };
+        } else {
+            msgCode += ".unknown.data.integrity.issue";
+            msgArgs = new Object[] { dataTableName, e };
+        }
+        log.error("Error occurred.", e);
+        throw ErrorHandler.getMappable(e, msgCode, msg, param, msgArgs);
+    }
 }
