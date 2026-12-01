@@ -59,6 +59,18 @@ public final class LoanAmortizedChargeAccrualHelper {
         return Money.of(currency, feeChargesForAccrualActivity(loan, installment));
     }
 
+    /**
+     * Installment fee paid that accrual may recognise: the fee paid on the installment minus what was paid on its
+     * amortized fees, which recognize their income through the deferred charge amortization.
+     */
+    public static BigDecimal feeChargesPaidForAccrualActivity(final Loan loan, final LoanRepaymentScheduleInstallment installment) {
+        final BigDecimal feePaid = MathUtil.nullToZero(installment.getFeeChargesPaid());
+        if (!hasAmortizedFee(loan)) {
+            return feePaid;
+        }
+        return MathUtil.subtractToZero(feePaid, amortizedFeeChargesPaidForInstallment(loan, installment));
+    }
+
     private static boolean hasAmortizedFee(final Loan loan) {
         for (final LoanCharge charge : loan.getActiveCharges()) {
             if (charge.isFeeCharge() && charge.isAmortized()) {
@@ -113,6 +125,32 @@ public final class LoanAmortizedChargeAccrualHelper {
             }
         }
         return MathUtil.nullToZero(amortized);
+    }
+
+    private static BigDecimal amortizedFeeChargesPaidForInstallment(final Loan loan, final LoanRepaymentScheduleInstallment installment) {
+        BigDecimal paid = BigDecimal.ZERO;
+        final int firstInstallmentNumber = fetchFirstNormalInstallmentNumber(loan.getRepaymentScheduleInstallments());
+        final boolean isFirstPeriod = Objects.equals(installment.getInstallmentNumber(), firstInstallmentNumber);
+        for (final LoanCharge charge : loan.getActiveCharges()) {
+            if (!charge.isAmortized() || !charge.isFeeCharge()) {
+                continue;
+            }
+            final List<LoanInstallmentCharge> installmentCharges = installmentChargesOn(charge, installment);
+            if (!installmentCharges.isEmpty()) {
+                for (final LoanInstallmentCharge installmentCharge : installmentCharges) {
+                    paid = MathUtil.add(paid, installmentCharge.getAmountPaid());
+                }
+                continue;
+            }
+            if (!charge.isDueAtDisbursementOrDownPayment() && holdsUnallocatedAmortizedRemainder(charge, installment, isFirstPeriod)) {
+                BigDecimal paidOnInstallments = BigDecimal.ZERO;
+                for (final LoanInstallmentCharge allocated : charge.installmentCharges()) {
+                    paidOnInstallments = MathUtil.add(paidOnInstallments, allocated.getAmountPaid());
+                }
+                paid = MathUtil.add(paid, MathUtil.subtractToZero(charge.getAmountPaid(), paidOnInstallments));
+            }
+        }
+        return MathUtil.nullToZero(paid);
     }
 
     /**
