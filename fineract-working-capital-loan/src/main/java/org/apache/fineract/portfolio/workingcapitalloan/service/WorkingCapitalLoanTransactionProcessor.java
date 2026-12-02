@@ -90,11 +90,12 @@ public class WorkingCapitalLoanTransactionProcessor {
         // A backdated transaction that can reshuffle later allocations is handed straight to reprocessing, which
         // allocates this transaction as part of the replay. Charges reshuffle across the whole history (full rebuild);
         // charge-free overpayment reshuffles only from the insertion point on (suffix rebuild). A money-mover before an
-        // active charge-off also goes through reprocessing so the charge-off snapshot and routing can be restated.
+        // active charge-off also goes through reprocessing so the charge-off snapshot and routing can be restated, and
+        // so does one before an active chargeback, whose split depends on the overpayment in front of it.
         // Either way, computing an incremental allocation first would only be rewound and redone.
         final boolean affectsChargeOffSnapshot = transactionFinder.isBeforeActiveChargeOff(loan, transaction);
-        final boolean reprocessRebuildsEverything = backdated
-                && (!charges.isEmpty() || isLoanOverpaidWithCurrentTransaction || affectsChargeOffSnapshot);
+        final boolean reprocessRebuildsEverything = backdated && (!charges.isEmpty() || isLoanOverpaidWithCurrentTransaction
+                || affectsChargeOffSnapshot || transactionFinder.isBeforeActiveChargeback(loan, transaction));
 
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification;
         if (reprocessRebuildsEverything) {

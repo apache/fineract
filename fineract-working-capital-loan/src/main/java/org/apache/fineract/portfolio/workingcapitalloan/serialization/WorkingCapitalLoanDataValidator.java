@@ -133,6 +133,10 @@ public class WorkingCapitalLoanDataValidator {
     private static final Set<String> DISCOUNT_TRANSACTION_IN_PATH_SUPPORTED_PARAMETERS = DISCOUNT_TRANSACTION_SUPPORTED_PARAMETERS.stream()
             .filter(parameter -> !RELATED_RESOURCE_PARAMETERS.contains(parameter)).collect(Collectors.toUnmodifiableSet());
     private static final Set<String> CREDIT_BALANCE_REFUND_SUPPORTED_PARAMETERS = new HashSet<>(REPAYMENT_SUPPORTED_PARAMETERS);
+    // A chargeback is booked on the business date, so it takes no transactionDate.
+    private static final Set<String> CHARGEBACK_SUPPORTED_PARAMETERS = new HashSet<>(Arrays.asList("locale", "dateFormat",
+            WorkingCapitalLoanConstants.transactionAmountParamName, WorkingCapitalLoanConstants.noteParamName,
+            WorkingCapitalLoanConstants.paymentDetailsParamName, WorkingCapitalLoanConstants.externalIdParameterName));
     // Incoming write-off parameters follow the progressive-loan shape.
     private static final Set<String> WRITE_OFF_SUPPORTED_PARAMETERS = new HashSet<>(Arrays.asList("locale", "dateFormat",
             WorkingCapitalLoanConstants.transactionDateParamName, WorkingCapitalLoanConstants.writeoffReasonIdParamName,
@@ -1270,6 +1274,71 @@ public class WorkingCapitalLoanDataValidator {
                 baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.classificationIdParamName).failWithCode(
                         "code.value.classification.not.exists",
                         "Code value does not exist in code " + WorkingCapitalLoanConstants.CREDIT_BALANCE_REFUND_CLASSIFICATION_CODE_NAME);
+            }
+        }
+
+        final String note = this.fromApiJsonHelper.extractStringNamed(WorkingCapitalLoanConstants.noteParamName, element);
+        baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.noteParamName).value(note).ignoreIfNull()
+                .notExceedingLengthOf(NOTE_MAX_LENGTH);
+
+        validateTransactionExternalId(baseDataValidator, element, WorkingCapitalLoanConstants.externalIdParameterName);
+
+        validatePaymentDetails(baseDataValidator, element);
+        throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    /**
+     * Validates a chargeback of {@code originalTransaction}: it must be a repayment that is still active, on a loan
+     * that is active, closed (obligations met) or overpaid, and the new amount together with the chargebacks already
+     * booked against it ({@code alreadyChargedBack}) cannot exceed the repayment's amount.
+     */
+    public void validateChargeback(final String json, final WorkingCapitalLoan loan,
+            final WorkingCapitalLoanTransaction originalTransaction, final BigDecimal alreadyChargedBack) {
+        if (StringUtils.isBlank(json)) {
+            throw new InvalidJsonException();
+        }
+        final Type typeOfMap = new TypeToken<Map<String, Object>>() {}.getType();
+        this.fromApiJsonHelper.checkForUnsupportedParameters(typeOfMap, json, CHARGEBACK_SUPPORTED_PARAMETERS);
+
+        final JsonElement element = this.fromApiJsonHelper.parse(json);
+        validatePaymentDetailsParameters(typeOfMap, element);
+
+        if (originalTransaction.isReversed()) {
+            throw new WorkingCapitalLoanTransactionAlreadyUndoneException(originalTransaction.getId());
+        }
+        if (originalTransaction.getTypeOf() != LoanTransactionType.REPAYMENT) {
+            throw new GeneralPlatformDomainRuleException("error.msg.wc.loan.chargeback.transaction.type.not.supported",
+                    "Chargeback is only allowed on a repayment transaction; transaction " + originalTransaction.getId() + " is "
+                            + originalTransaction.getTypeOf().getCode(),
+                    originalTransaction.getId());
+        }
+
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
+                .resource(WorkingCapitalLoanConstants.RESOURCE_NAME);
+
+        // Charged-off loans stay active and take chargebacks; written-off loans are closed and do not.
+        final LoanStatus loanStatus = loan.getLoanStatus();
+        if (!(LoanStatus.ACTIVE.equals(loanStatus) || LoanStatus.CLOSED_OBLIGATIONS_MET.equals(loanStatus)
+                || LoanStatus.OVERPAID.equals(loanStatus))) {
+            baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.loanStatusParamName)
+                    .failWithCode("chargeback.not.allowed.for.loan.status");
+        }
+
+        final BigDecimal transactionAmount = this.fromApiJsonHelper
+                .extractBigDecimalWithLocaleNamed(WorkingCapitalLoanConstants.transactionAmountParamName, element);
+        baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionAmountParamName).value(transactionAmount).notNull()
+                .positiveAmount();
+        WorkingCapitalAmountScaleValidator.validateNotFinerThanCurrency(baseDataValidator,
+                WorkingCapitalLoanConstants.transactionAmountParamName, transactionAmount, currencyDigitsOf(loan));
+        if (transactionAmount != null && transactionAmount.signum() > 0) {
+            final BigDecimal available = MathUtil.nullToZero(originalTransaction.getTransactionAmount())
+                    .subtract(MathUtil.nullToZero(alreadyChargedBack));
+            if (transactionAmount.compareTo(available) > 0) {
+                baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionAmountParamName).value(transactionAmount)
+                        .failWithCodeAndMessage("chargeback.amount.exceeds.transaction.amount",
+                                "The chargeback amount cannot exceed the part of the repayment not yet charged back: " + available,
+                                available);
             }
         }
 

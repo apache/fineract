@@ -800,6 +800,15 @@ public class CommandWrapperBuilder {
         return this;
     }
 
+    public CommandWrapperBuilder chargebackWorkingCapitalLoanTransaction(final Long loanId, final Long transactionId) {
+        this.actionName = ACTION_CHARGEBACK;
+        this.entityName = ENTITY_WORKINGCAPITALLOANTRANSACTION;
+        this.entityId = transactionId;
+        this.loanId = loanId;
+        this.href = "/working-capital-loans/" + loanId + "/transactions/" + transactionId + "?command=chargeback";
+        return this;
+    }
+
     public CommandWrapperBuilder adjustByDeltaWorkingCapitalLoanTransaction(final Long loanId, final Long transactionId) {
         this.actionName = ACTION_ADJUST_BY_DELTA;
         this.entityName = ENTITY_WORKINGCAPITALLOANTRANSACTION;

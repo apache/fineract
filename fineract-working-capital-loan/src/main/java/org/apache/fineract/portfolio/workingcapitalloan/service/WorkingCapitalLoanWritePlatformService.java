@@ -51,6 +51,8 @@ public interface WorkingCapitalLoanWritePlatformService {
 
     CommandProcessingResult creditBalanceRefund(Long loanId, JsonCommand command);
 
+    CommandProcessingResult chargebackTransaction(Long loanId, Long transactionId, JsonCommand command);
+
     CommandProcessingResult makeGoodwillCredit(Long loanId, JsonCommand command);
 
     CommandProcessingResult makePayoutRefund(Long loanId, JsonCommand command);

@@ -31,6 +31,7 @@ import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionEnumData;
+import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionRelationData;
 import org.apache.fineract.portfolio.paymentdetail.data.PaymentDetailData;
 
 @Getter
@@ -61,4 +62,7 @@ public class WorkingCapitalLoanTransactionData implements Serializable {
     private BigDecimal penaltyChargesPortion;
     private BigDecimal overpaymentPortion;
     private List<WorkingCapitalLoanChargePaidByData> chargePaidByList;
+    // Links from this transaction to another transaction or a charge, e.g. a chargeback to the repayment it charges
+    // back.
+    private List<LoanTransactionRelationData> transactionRelations;
 }
