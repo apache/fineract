@@ -43,10 +43,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AdHocWritePlatformServiceJpaRepositoryImpl implements AdHocWritePlatformService {
 
-    private final PlatformSecurityContext context;
-    private final AdHocRepository adHocRepository;
-    private final AdHocDataValidator adHocCommandFromApiJsonDeserializer;
-    private final SqlValidator sqlValidator;
+    protected final PlatformSecurityContext context;
+    protected final AdHocRepository adHocRepository;
+    protected final AdHocDataValidator adHocCommandFromApiJsonDeserializer;
+    protected final SqlValidator sqlValidator;
 
     @Transactional
     @Override

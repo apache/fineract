@@ -49,11 +49,11 @@ import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRepository;
 @RequiredArgsConstructor
 public class ProvisioningCriteriaAssembler {
 
-    private final FromJsonHelper fromApiJsonHelper;
-    private final ProvisioningCategoryRepository provisioningCategoryRepository;
-    private final LoanProductRepository loanProductRepository;
-    private final GLAccountRepository glAccountRepository;
-    private final PlatformSecurityContext platformSecurityContext;
+    protected final FromJsonHelper fromApiJsonHelper;
+    protected final ProvisioningCategoryRepository provisioningCategoryRepository;
+    protected final LoanProductRepository loanProductRepository;
+    protected final GLAccountRepository glAccountRepository;
+    protected final PlatformSecurityContext platformSecurityContext;
 
     public List<LoanProduct> parseLoanProducts(final JsonElement jsonElement) {
         List<LoanProduct> loanProducts = new ArrayList<>();

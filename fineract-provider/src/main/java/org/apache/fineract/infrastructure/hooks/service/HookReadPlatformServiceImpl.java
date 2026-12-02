@@ -72,9 +72,9 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     private static final QMTemplate UGD_TEMPLATE = new QMTemplate("tp");
     private static final QMPermission PERMISSION = new QMPermission("p");
 
-    private final JdbcTemplate jdbcTemplate;
-    private final HookRepository hookRepository;
-    private final SQLQueryFactory queryFactory;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final HookRepository hookRepository;
+    protected final SQLQueryFactory queryFactory;
 
     @Override
     @Transactional(readOnly = true)

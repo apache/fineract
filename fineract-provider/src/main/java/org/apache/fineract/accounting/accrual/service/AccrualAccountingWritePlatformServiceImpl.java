@@ -38,8 +38,8 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanAccrualsProcessingS
 @RequiredArgsConstructor
 public class AccrualAccountingWritePlatformServiceImpl implements AccrualAccountingWritePlatformService {
 
-    private final LoanAccrualsProcessingService loanAccrualsProcessingService;
-    private final AccrualAccountingDataValidator accountingDataValidator;
+    protected final LoanAccrualsProcessingService loanAccrualsProcessingService;
+    protected final AccrualAccountingDataValidator accountingDataValidator;
 
     @Override
     public CommandProcessingResult executeLoansPeriodicAccrual(JsonCommand command) {

@@ -36,7 +36,7 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class WorkingDaysReadPlatformServiceImpl implements WorkingDaysReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
+    protected final JdbcTemplate jdbcTemplate;
 
     private static final class WorkingDaysMapper implements RowMapper<WorkingDaysData> {
 

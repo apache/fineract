@@ -55,11 +55,11 @@ public class RoleWritePlatformServiceJpaRepositoryImpl implements RoleWritePlatf
     private static final String NAME_PARAM_NAME = "name";
     private static final String DESCRIPTION_PARAM_NAME = "description";
 
-    private final PlatformSecurityContext context;
-    private final RoleRepository roleRepository;
-    private final PermissionRepository permissionRepository;
-    private final RoleDataValidator roleCommandFromApiJsonDeserializer;
-    private final PermissionsCommandFromApiJsonDeserializer permissionsFromApiJsonDeserializer;
+    protected final PlatformSecurityContext context;
+    protected final RoleRepository roleRepository;
+    protected final PermissionRepository permissionRepository;
+    protected final RoleDataValidator roleCommandFromApiJsonDeserializer;
+    protected final PermissionsCommandFromApiJsonDeserializer permissionsFromApiJsonDeserializer;
 
     @Transactional
     @Override

@@ -37,9 +37,9 @@ import org.springframework.orm.jpa.JpaSystemException;
 @RequiredArgsConstructor
 public class SpmService {
 
-    private final PlatformSecurityContext securityContext;
-    private final SurveyRepository surveyRepository;
-    private final SurveyValidator surveyValidator;
+    protected final PlatformSecurityContext securityContext;
+    protected final SurveyRepository surveyRepository;
+    protected final SurveyValidator surveyValidator;
 
     public List<Survey> fetchValidSurveys() {
         this.securityContext.authenticatedUser();

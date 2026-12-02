@@ -48,12 +48,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ProvisioningCriteriaReadPlatformServiceImpl implements ProvisioningCriteriaReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService;
-    private final LoanProductReadPlatformService loanProductReadPlatformService;
-    private final GLAccountReadPlatformService glAccountReadPlatformService;
-    private final LoanProductReadPlatformService loanProductReaPlatformService;
-    private final SQLQueryFactory queryFactory;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService;
+    protected final LoanProductReadPlatformService loanProductReadPlatformService;
+    protected final GLAccountReadPlatformService glAccountReadPlatformService;
+    protected final LoanProductReadPlatformService loanProductReaPlatformService;
+    protected final SQLQueryFactory queryFactory;
 
     // acc_gl_account is joined twice, so each join needs its own alias.
     private static final QAccGlAccount LIABILITY_ACCOUNT = new QAccGlAccount("lia");
