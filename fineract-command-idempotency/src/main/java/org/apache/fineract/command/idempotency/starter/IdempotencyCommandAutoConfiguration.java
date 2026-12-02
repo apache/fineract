@@ -36,7 +36,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
-import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,23 +47,47 @@ import tools.jackson.databind.json.JsonMapper;
 public class IdempotencyCommandAutoConfiguration {
 
     /**
+     * The property Spring Boot registers the Spring Security filter at; this module does not depend on Spring Security.
+     */
+    static final String SECURITY_FILTER_ORDER_PROPERTY = "spring.security.filter.order";
+
+    /** Spring Boot's default for {@value #SECURITY_FILTER_ORDER_PROPERTY}. */
+    static final int DEFAULT_SECURITY_FILTER_ORDER = -100;
+
+    /**
      * Fills in what a command could not record about its own answer: the status it was sent with, always, and the body
-     * itself only when the command stored no result of its own - a failure, or an answer that is not JSON. Ordered
-     * early so that it sees the response as the client will, and it steps aside entirely for requests that carry no
-     * key.
+     * itself only when the command stored no result of its own - a failure, or an answer that is not JSON. It steps
+     * aside entirely for requests that carry no key.
+     *
+     * <p>
+     * Ordered right after the Spring Security filter, never before it. The filter records the answer after the rest of
+     * the chain has returned, and the command store it writes to is reached through whatever the request's security
+     * filters set up: in Fineract the tenant filters pick the tenant database and clear it again in a {@code finally}.
+     * Registered ahead of the security filter, the capture ran after that clean-up, wrote to the tenant store database
+     * instead - where there is no command table - and every repeat of a failed command was answered {@code 500} with no
+     * body. Behind it, the filter is invoked from inside the security chain, so the tenant is still set when it
+     * records.
      */
     @Bean
     @ConditionalOnProperty(value = COMMAND_IDEMPOTENCY_PROPERTY_HOOK_CHECK_PRE, havingValue = "true", matchIfMissing = true)
     FilterRegistrationBean<IdempotencyResponseCaptureFilter> idempotencyResponseCaptureFilter(CommandStore store,
-            IdempotencyCommandProperties properties, ObjectProvider<ObjectMapper> objectMapper) {
+            IdempotencyCommandProperties properties, ObjectProvider<ObjectMapper> objectMapper, Environment environment) {
         // any mapper judges whether a body is JSON at all; the application's is preferred because it is the one the
         // command store reads the body back with
         var registration = new FilterRegistrationBean<>(
                 new IdempotencyResponseCaptureFilter(store, properties, objectMapper.getIfAvailable(() -> JsonMapper.builder().build())));
 
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);
+        registration.setOrder(responseCaptureFilterOrder(environment));
 
         return registration;
+    }
+
+    /**
+     * One after the Spring Security filter, read from the same property Spring Boot registers that filter with, so that
+     * moving the security filter moves this one along with it.
+     */
+    static int responseCaptureFilterOrder(Environment environment) {
+        return environment.getProperty(SECURITY_FILTER_ORDER_PROPERTY, Integer.class, DEFAULT_SECURITY_FILTER_ORDER) + 1;
     }
 
     /**
