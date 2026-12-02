@@ -286,7 +286,7 @@ public class SavingsAccountDomainServiceJpa implements SavingsAccountDomainServi
     }
 
     private void saveUpdatedTransactionsOfSavingsAccount(final List<SavingsAccountTransaction> savingsAccountTransactions) {
-        this.savingsAccountTransactionRepository.saveAll(savingsAccountTransactions);
+        this.savingsAccountTransactionRepository.saveAllAndFlush(savingsAccountTransactions);
     }
 
     private void updateTransactionDetailsWithPivotConfig(final SavingsAccount account, Set<Long> existingTransactionIds,
