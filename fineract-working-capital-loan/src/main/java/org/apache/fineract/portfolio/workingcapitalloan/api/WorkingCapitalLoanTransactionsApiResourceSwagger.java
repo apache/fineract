@@ -109,7 +109,6 @@ public final class WorkingCapitalLoanTransactionsApiResourceSwagger {
         public String relationType;
         @Schema(example = "100.00", description = "Amount of the linked transaction")
         public BigDecimal amount;
-        public String paymentType;
     }
 
     @Schema(description = "How much of a transaction settled one specific charge")
