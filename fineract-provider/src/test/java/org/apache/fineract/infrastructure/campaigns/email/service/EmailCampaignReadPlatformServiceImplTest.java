@@ -96,6 +96,9 @@ class EmailCampaignReadPlatformServiceImplTest {
             on ec.stretchy_report_id = sr.id
             where ec.is_visible = ?""";
 
+    private static final String EXPECTED_SCHEDULE_ACTIVE_CAMPAIGN_SQL = EXPECTED_CAMPAIGN_SQL.replace("where ec.is_visible = ?",
+            "where ec.status_enum = ? and ec.campaign_type = ? and ec.is_visible = ?");
+
     private static final ZoneId TENANT_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final Connection connection = mock(Connection.class);
@@ -354,6 +357,45 @@ class EmailCampaignReadPlatformServiceImplTest {
 
         assertTrue(service.retrieveAllCampaign().isEmpty());
         assertEquals(EXPECTED_CAMPAIGN_SQL, executedSql.get(0));
+    }
+
+    @Test
+    void retrieveAllScheduleActiveCampaignGeneratesExpectedSqlAndBindsParametersOnPostgreSQL() throws SQLException {
+        EmailCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), campaignRow());
+
+        Collection<EmailCampaignData> result = service.retrieveAllScheduleActiveCampaign();
+
+        assertEquals(1, result.size());
+        assertEquals("Welcome", result.iterator().next().getCampaignName());
+        assertEquals(1, executedSql.size());
+        assertEquals(EXPECTED_SCHEDULE_ACTIVE_CAMPAIGN_SQL, executedSql.get(0));
+        verifyScheduleActiveParameters();
+    }
+
+    @Test
+    void retrieveAllScheduleActiveCampaignGeneratesExpectedSqlAndBindsParametersOnMySQL() throws SQLException {
+        EmailCampaignReadPlatformServiceImpl service = service(MySQLTemplates.builder().build(), campaignRow());
+
+        Collection<EmailCampaignData> result = service.retrieveAllScheduleActiveCampaign();
+
+        assertEquals(1, result.size());
+        assertEquals(1, executedSql.size());
+        assertEquals(EXPECTED_SCHEDULE_ACTIVE_CAMPAIGN_SQL, executedSql.get(0));
+        verifyScheduleActiveParameters();
+    }
+
+    @Test
+    void retrieveAllScheduleActiveCampaignReturnsEmptyCollectionWhenNoResults() throws SQLException {
+        EmailCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        assertTrue(service.retrieveAllScheduleActiveCampaign().isEmpty());
+        assertEquals(EXPECTED_SCHEDULE_ACTIVE_CAMPAIGN_SQL, executedSql.get(0));
+    }
+
+    private void verifyScheduleActiveParameters() throws SQLException {
+        verify(statement).setInt(1, EmailCampaignStatus.ACTIVE.getValue());
+        verify(statement).setInt(2, EmailCampaignType.SCHEDULE.getValue());
+        verify(statement).setBoolean(3, true);
     }
 
     /**
