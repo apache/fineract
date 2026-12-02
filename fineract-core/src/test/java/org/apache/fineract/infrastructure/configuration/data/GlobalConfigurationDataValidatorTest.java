@@ -58,6 +58,30 @@ class GlobalConfigurationDataValidatorTest {
                 "Did not expect a validation error for parameter 'enabled'");
     }
 
+    /** Text other than true / false used to be read as false and switched the configuration off. */
+    @Test
+    void validateForUpdateRejectsEnabledThatIsNotTrueOrFalse() {
+        for (final String enabled : new String[] { "\"yes please\"", "\"\"", "1", "null", "{}" }) {
+            JsonCommand command = new JsonCommand(1L, fromJsonHelper.parse("{\"enabled\": " + enabled + "}"), fromJsonHelper);
+
+            PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                    () -> validator.validateForUpdate(command), enabled);
+
+            assertEquals(1, ex.getErrors().size(), enabled);
+            assertEquals("validation.msg.globalConfiguration.enabled.must.be.true.or.false",
+                    ex.getErrors().get(0).getUserMessageGlobalisationCode(), enabled);
+        }
+    }
+
+    @Test
+    void validateForUpdateAcceptsEnabledAsBooleanOrAsTrueFalseText() {
+        for (final String enabled : new String[] { "true", "false", "\"true\"", "\"FALSE\"" }) {
+            JsonCommand command = new JsonCommand(1L, fromJsonHelper.parse("{\"enabled\": " + enabled + "}"), fromJsonHelper);
+
+            assertDoesNotThrow(() -> validator.validateForUpdate(command), enabled);
+        }
+    }
+
     @Test
     void validateAllowedValuesRejectsStringValueThatIsNotAllowed() {
         PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
