@@ -28,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -130,7 +129,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWorkingCapitalLoan() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
             final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
@@ -175,7 +174,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithClassificationIdStoredOnTransaction() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final GetCodesResponse code = codeHelper.retrieveCodeByName(WorkingCapitalLoanConstants.DISBURSEMENT_CLASSIFICATION_CODE_NAME);
             final PostCodeValueDataResponse classificationCode = codeHelper.createCodeValue(code.getId(),
@@ -213,7 +212,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithNonExistentClassificationIdFails() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
             final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
@@ -240,7 +239,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithClassificationIdFromWrongCodeBookFails() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final GetCodesResponse loanPurposeCode = codeHelper.retrieveCodeByName("LoanPurpose");
             final PostCodeValueDataResponse wrongBookValue = codeHelper.createCodeValue(loanPurposeCode.getId(),
@@ -270,7 +269,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithAllRequestFieldsAndVerifyResponse() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProductWithDiscountAllowed();
 
@@ -343,7 +342,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testUndoDisburseWorkingCapitalLoan() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -390,7 +389,7 @@ public class WorkingCapitalLoanDisbursementTest {
     public void testDisbursementExternalBusinessEventPublished() {
         externalEventHelper.enableBusinessEvent(WC_DISBURSAL_TXN_EVENT);
         try {
-            final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+            final LocalDate currentDate = Utils.getLocalDateOfTenant();
             runAtBusinessDate(currentDate, () -> {
                 final Long productId = createProduct();
                 final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
@@ -431,7 +430,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
         externalEventHelper.enableBusinessEvent(WC_UNDO_DISBURSAL_TXN_EVENT);
         try {
-            final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+            final LocalDate currentDate = Utils.getLocalDateOfTenant();
             runAtBusinessDate(currentDate, () -> {
                 final Long productId = createProduct();
                 final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
@@ -470,7 +469,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testUndoDisbursalWithNote() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -497,7 +496,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithMissingActualDisbursementDate() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -522,7 +521,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithMissingTransactionAmount() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -549,7 +548,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithTransactionAmountExceedingApproved() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -573,7 +572,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithNegativeTransactionAmount() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -598,7 +597,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithFutureDate() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -623,7 +622,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithDateBeforeApproval() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -651,7 +650,7 @@ public class WorkingCapitalLoanDisbursementTest {
     public void testDisburseWithActualDateBeforeSubmittedDate() {
         final Long productId = createProduct();
 
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
                     .withClientId(createdClientId) //
@@ -677,7 +676,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithNoteExceedingLength() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -704,7 +703,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithDiscountExceedingCreated() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProductWithDiscountAllowed();
 
@@ -732,7 +731,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithDiscountFailsWhenProductDisallowsDiscountOverride() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -758,7 +757,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithDuplicateTransactionExternalId() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -798,7 +797,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWhenLoanNotApproved() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -821,7 +820,7 @@ public class WorkingCapitalLoanDisbursementTest {
     @Test
     public void testDisburseNonExistentLoan() {
         final long nonExistentLoanId = 999_999_999L;
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final var disburseJson = WorkingCapitalLoanDisbursementTestBuilder.buildDisburseRequest(currentDate, BigDecimal.valueOf(5000));
             final CallFailedRuntimeException ex = assertThrows(CallFailedRuntimeException.class,
@@ -833,7 +832,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testUndoDisbursalWhenLoanNotDisbursed() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -867,7 +866,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testUndoDisbursalWithNoteExceedingLength() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -895,7 +894,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testGetTransactionsListAfterDisburse() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -930,7 +929,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testGetTransactionByIdAfterDisburse() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -969,7 +968,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testGetTransactionsListEmptyWhenNotDisbursed() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -992,7 +991,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testGetTransactionByNonExistentIdReturns404() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -1017,7 +1016,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testGetTransactionsByLoanExternalId() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -1047,7 +1046,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testGetTransactionByLoanIdAndTransactionExternalId() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -1074,7 +1073,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testStateTransitionByLoanExternalId_ApproveAndDisburse() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -1103,7 +1102,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testGetTransactionByExternalLoanIdAndTransactionId() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -1132,7 +1131,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testGetTransactionByExternalLoanIdAndTransactionExternalId() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -1160,7 +1159,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithInvalidPaymentTypeId() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -1188,7 +1187,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseWithPaymentDetailsStringExceedingLength() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
 
@@ -1217,7 +1216,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testDisburseGeneratesAmortizationSchedule() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProductWithDiscountAllowed();
             final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
@@ -1247,7 +1246,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     @Test
     public void testUndoDisbursalRegeneratesAmortizationScheduleToExpectedDate() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         runAtBusinessDate(currentDate, () -> {
             final Long productId = createProduct();
             final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
@@ -1301,7 +1300,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     private Long createProduct() {
         final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 4);
+        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
         final Long productId = productHelper
                 .createWorkingCapitalLoanProduct(
                         new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
@@ -1312,7 +1311,7 @@ public class WorkingCapitalLoanDisbursementTest {
 
     private Long createProductWithDiscountAllowed() {
         final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 4);
+        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
         final Long productId = productHelper.createWorkingCapitalLoanProduct(new WorkingCapitalLoanProductTestBuilder() //
                 .withName(uniqueName) //
                 .withShortName(uniqueShortName) //

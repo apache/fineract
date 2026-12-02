@@ -770,9 +770,9 @@ public class LoanTransactionInterestPaymentWaiverTest extends FeignLoanTestBase 
         final Long disburseLoanRequestId = approveLoanRequestId + 1;
         final Long interestPaymentWaiverRequestId = disburseLoanRequestId + 1;
 
-        final String applyAndApproveDate = dateTimeFormatter.format(LocalDate.now(Utils.getZoneIdOfTenant()).minusDays(10));
-        final String disburseDate = dateTimeFormatter.format(LocalDate.now(Utils.getZoneIdOfTenant()).minusDays(8));
-        final String waiverDate = dateTimeFormatter.format(LocalDate.now(Utils.getZoneIdOfTenant()));
+        final String applyAndApproveDate = dateTimeFormatter.format(Utils.getLocalDateOfTenant().minusDays(10));
+        final String disburseDate = dateTimeFormatter.format(Utils.getLocalDateOfTenant().minusDays(8));
+        final String waiverDate = dateTimeFormatter.format(Utils.getLocalDateOfTenant());
 
         // Create a createClient Request
         final BatchRequest br1 = new BatchRequest().requestId(createActiveClientRequestId).relativeUrl("v1/clients").method("POST")
@@ -2014,7 +2014,7 @@ public class LoanTransactionInterestPaymentWaiverTest extends FeignLoanTestBase 
     private Long createLoanProductAccountingAccuralPeriodicWithInterest() {
         LOG.info("------------------------------CREATING NEW LOAN PRODUCT ---------------------------------------");
         String name = Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6);
-        String shortName = Utils.uniqueRandomStringGenerator("", 4);
+        String shortName = Utils.uniqueRandomStringGenerator("", 8);
         return createLoanProduct(new PostLoanProductsRequest().name(name).shortName(shortName).description("Test loan description")
                 .currencyCode("USD").digitsAfterDecimal(2).daysInYearType(1).daysInMonthType(1).interestRecalculationCompoundingMethod(0)
                 .recalculationRestFrequencyType(1).rescheduleStrategyMethod(1).recalculationRestFrequencyInterval(0)

@@ -22,7 +22,7 @@
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.3.xsd">
-    <changeSet author="fineract" id="wcl-0095-chargeback-transaction-permission-1">
+    <changeSet author="fineract" id="wcl-0096-chargeback-transaction-permission-1">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM m_permission WHERE code = 'CHARGEBACK_WORKINGCAPITALLOANTRANSACTION';
@@ -36,7 +36,7 @@
             <column name="can_maker_checker" valueBoolean="false"/>
         </insert>
     </changeSet>
-    <changeSet author="fineract" id="wcl-0095-chargeback-transaction-permission-2">
+    <changeSet author="fineract" id="wcl-0096-chargeback-transaction-permission-2">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM m_permission WHERE code = 'CHARGEBACK_WORKINGCAPITALLOANTRANSACTION_CHECKER';
@@ -50,7 +50,7 @@
             <column name="can_maker_checker" valueBoolean="false"/>
         </insert>
     </changeSet>
-    <changeSet author="fineract" id="wcl-0095-balance-principal-charged-back">
+    <changeSet author="fineract" id="wcl-0096-balance-principal-charged-back">
         <preConditions onFail="MARK_RAN">
             <tableExists tableName="m_wc_loan_balance"/>
             <not>
@@ -63,7 +63,7 @@
             </column>
         </addColumn>
     </changeSet>
-    <changeSet author="fineract" id="wcl-0095-chargeback-transaction-event">
+    <changeSet author="fineract" id="wcl-0096-chargeback-transaction-event">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM m_external_event_configuration WHERE type = 'WorkingCapitalLoanChargebackTransactionBusinessEvent'

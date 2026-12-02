@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
@@ -250,7 +249,7 @@ public class WorkingCapitalLoanApprovalRejectionTest {
     public void testApproveWithDateBeforeSubmittedOnDateFails() {
         final Long productId = createProduct();
         final Long clientId = createClient();
-        final LocalDate submittedOnDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate submittedOnDate = Utils.getLocalDateOfTenant();
 
         final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
                 .withClientId(clientId) //
@@ -450,7 +449,7 @@ public class WorkingCapitalLoanApprovalRejectionTest {
 
     private Long createProduct() {
         final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 4);
+        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
         return productHelper
                 .createWorkingCapitalLoanProduct(
                         new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
@@ -459,7 +458,7 @@ public class WorkingCapitalLoanApprovalRejectionTest {
 
     private Long createProductWithDiscountOverride() {
         final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 4);
+        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
         return productHelper.createWorkingCapitalLoanProduct(new WorkingCapitalLoanProductTestBuilder() //
                 .withName(uniqueName) //
                 .withShortName(uniqueShortName) //

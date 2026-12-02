@@ -57,7 +57,7 @@ public final class BatchRequestBuilders {
     private BatchRequestBuilders() {}
 
     private static String today() {
-        return format(LocalDate.now(Utils.getZoneIdOfTenant()));
+        return format(Utils.getLocalDateOfTenant());
     }
 
     private static String format(final LocalDate date) {
@@ -65,7 +65,7 @@ public final class BatchRequestBuilders {
     }
 
     private static LocalDate daysAgo(final int days) {
-        return LocalDate.now(Utils.getZoneIdOfTenant()).minusDays(days);
+        return Utils.getLocalDateOfTenant().minusDays(days);
     }
 
     private static BatchRequest request(final Long requestId, final Long reference, final String relativeUrl, final String method,
@@ -291,7 +291,7 @@ public final class BatchRequestBuilders {
     public static BatchRequest repayLoanByLoanId(final Long requestId, final Long loanId, final String amount,
             final boolean apiVersionPrefixed) {
         final String relativeUrl = (apiVersionPrefixed ? "v1/loans/" : "loans/") + loanId + "/transactions?command=repayment";
-        final String body = transactionBody(amount, LocalDate.now(Utils.getZoneIdOfTenant()));
+        final String body = transactionBody(amount, Utils.getLocalDateOfTenant());
         return request(requestId, null, relativeUrl, HttpMethod.POST, body);
     }
 

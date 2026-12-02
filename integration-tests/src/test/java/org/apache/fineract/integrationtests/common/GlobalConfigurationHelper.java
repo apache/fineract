@@ -338,7 +338,8 @@ public final class GlobalConfigurationHelper {
         HashMap<String, Object> isBusinessDateEnabled = new HashMap<>();
         isBusinessDateEnabled.put("name", GlobalConfigurationConstants.ENABLE_BUSINESS_DATE);
         isBusinessDateEnabled.put("value", 0L);
-        isBusinessDateEnabled.put("enabled", false);
+        // enabled for the whole run, see BusinessDatePin
+        isBusinessDateEnabled.put("enabled", true);
         isBusinessDateEnabled.put("trapDoor", false);
         defaults.add(isBusinessDateEnabled);
 

@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.util.HashMap;
@@ -50,6 +49,7 @@ import org.apache.fineract.integrationtests.client.feign.modules.DepositTestData
 import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
 import org.apache.fineract.interoperation.domain.InteropInitiatorType;
@@ -120,12 +120,12 @@ public class DateValidationTest {
 
         DateTimeFormatter formatter = new DateTimeFormatterBuilder().appendPattern("dd MMMM yyyy").toFormatter(Locale.US);
 
-        LocalDate todaysDate = LocalDate.now(ZoneId.systemDefault()).minusMonths(3);
+        LocalDate todaysDate = Utils.getLocalDateOfTenant().minusMonths(3);
         final String VALID_FROM = todaysDate.format(formatter);
         todaysDate = todaysDate.plusYears(10);
         final String VALID_TO = todaysDate.format(formatter);
 
-        todaysDate = LocalDate.now(ZoneId.systemDefault()).minusMonths(1);
+        todaysDate = Utils.getLocalDateOfTenant().minusMonths(1);
         final String SUBMITTED_ON_DATE = todaysDate.format(formatter);
 
         Long clientId = clientHelper.createClient(ClientRequestBuilders.defaultClient()).getClientId();

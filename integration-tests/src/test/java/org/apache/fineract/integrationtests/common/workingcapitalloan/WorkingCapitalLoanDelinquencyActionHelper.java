@@ -21,7 +21,6 @@ package org.apache.fineract.integrationtests.common.workingcapitalloan;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +28,7 @@ import org.apache.fineract.client.models.PostWorkingCapitalLoansDelinquencyActio
 import org.apache.fineract.client.models.PostWorkingCapitalLoansDelinquencyActionResponse;
 import org.apache.fineract.client.models.WorkingCapitalLoanDelinquencyActionData;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
+import org.apache.fineract.integrationtests.common.Utils;
 
 @Slf4j
 public final class WorkingCapitalLoanDelinquencyActionHelper {
@@ -59,22 +59,22 @@ public final class WorkingCapitalLoanDelinquencyActionHelper {
 
     public static PostWorkingCapitalLoansDelinquencyActionResponse disableDelinquency(final Long loanId) {
         log.info("Disabling delinquency evaluation for loan {}", loanId);
-        return createDelinquencyAction(loanId, "disable", LocalDate.now(ZoneId.systemDefault()), null);
+        return createDelinquencyAction(loanId, "disable", Utils.getLocalDateOfTenant(), null);
     }
 
     public static PostWorkingCapitalLoansDelinquencyActionResponse enableDelinquency(final Long loanId) {
         log.info("Enabling delinquency evaluation for loan {}", loanId);
-        return createDelinquencyAction(loanId, "enable", LocalDate.now(ZoneId.systemDefault()), null);
+        return createDelinquencyAction(loanId, "enable", Utils.getLocalDateOfTenant(), null);
     }
 
     public static PostWorkingCapitalLoansDelinquencyActionResponse disableDelinquencyByExternalId(final String loanExternalId) {
         log.info("Disabling delinquency evaluation for loan externalId={}", loanExternalId);
-        return createDelinquencyActionByExternalId(loanExternalId, "disable", LocalDate.now(ZoneId.systemDefault()), null);
+        return createDelinquencyActionByExternalId(loanExternalId, "disable", Utils.getLocalDateOfTenant(), null);
     }
 
     public static PostWorkingCapitalLoansDelinquencyActionResponse enableDelinquencyByExternalId(final String loanExternalId) {
         log.info("Enabling delinquency evaluation for loan externalId={}", loanExternalId);
-        return createDelinquencyActionByExternalId(loanExternalId, "enable", LocalDate.now(ZoneId.systemDefault()), null);
+        return createDelinquencyActionByExternalId(loanExternalId, "enable", Utils.getLocalDateOfTenant(), null);
     }
 
     public static PostWorkingCapitalLoansDelinquencyActionResponse createDelinquencyActionByExternalId(final String loanExternalId,

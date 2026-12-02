@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -156,7 +155,7 @@ public class WorkingCapitalLoanWriteOffAccountingTest {
     @Test
     public void testWriteOffPostsLossesWrittenOffJournalEntries() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         final AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(BUSINESS_DATE),
                 () -> loanId.set(createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), currentDate)));
@@ -180,7 +179,7 @@ public class WorkingCapitalLoanWriteOffAccountingTest {
     @Test
     public void testUndoWriteOffReversesJournalEntriesAndReopensLoan() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         final AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(BUSINESS_DATE),
                 () -> loanId.set(createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), currentDate)));
@@ -206,12 +205,12 @@ public class WorkingCapitalLoanWriteOffAccountingTest {
 
     @Test
     public void testWriteOffWithNoAccountingCreatesNoJournalEntries() {
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         final AtomicLong loanId = new AtomicLong(0L);
         final AtomicLong writeOffTxnId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(BUSINESS_DATE), () -> {
             final String uniqueName = "WCL WoNoAcct " + UUID.randomUUID().toString().substring(0, 8);
-            final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 4);
+            final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
             final Long productId = productHelper
                     .createWorkingCapitalLoanProduct(
                             new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
@@ -229,7 +228,7 @@ public class WorkingCapitalLoanWriteOffAccountingTest {
     @Test
     public void testWriteOffRecordsTheProvidedWriteOffReason() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         final Long writeOffReasonId = new FeignCodeHelper(FineractFeignClientHelper.getFineractFeignClient())
                 .createWriteOffCodeValue("wcWoReason " + UUID.randomUUID().toString().substring(0, 8), 1);
 
@@ -250,7 +249,7 @@ public class WorkingCapitalLoanWriteOffAccountingTest {
     @Test
     public void testWriteOffAfterChargeOffReclassifiesLossToLossesWrittenOff() {
         final Long productId = createAccrualWithDeferredRevenueAmortizationProduct();
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         final AtomicLong loanId = new AtomicLong(0L);
         BusinessDateHelper.runAt(currentDate.format(BUSINESS_DATE),
                 () -> loanId.set(createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), currentDate)));
@@ -290,7 +289,7 @@ public class WorkingCapitalLoanWriteOffAccountingTest {
 
     private Long createAccrualWithDeferredRevenueAmortizationProduct() {
         final String uniqueName = "WCL WoAcct " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 4);
+        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
         final Long productId = productHelper
                 .createWorkingCapitalLoanProduct(new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
                         .withShortName(uniqueShortName).withAccountingRule(AccountingRuleEnum.ACC_DEF_REV_AM)

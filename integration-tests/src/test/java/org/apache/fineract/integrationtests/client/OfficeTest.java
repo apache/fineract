@@ -20,8 +20,6 @@ package org.apache.fineract.integrationtests.client;
 
 import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetOfficesResponse;
@@ -47,7 +45,7 @@ public class OfficeTest extends FeignIntegrationTest {
         // TODO requiring dateFormat(..).locale(..) is dumb :( see https://issues.apache.org/jira/browse/FINERACT-1233
         assertThat(ok(() -> fineractClient().offices()
                 .createOffice(new PostOfficesRequest().name(Utils.randomStringGenerator("TestOffice_", 6)).parentId(1L)
-                        .openingDate(LocalDate.now(ZoneId.of("UTC"))).dateFormat("yyyy-MM-dd").locale("en_US")))
+                        .openingDate(Utils.getLocalDateOfTenant()).dateFormat("yyyy-MM-dd").locale("en_US")))
                 .getOfficeId()).isGreaterThan(0);
     }
 

@@ -20,7 +20,6 @@ package org.apache.fineract.integrationtests.common.workingcapitalloan;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +29,7 @@ import org.apache.fineract.client.models.PostWorkingCapitalLoansLoanIdRequest;
 import org.apache.fineract.client.models.PostWorkingCapitalLoansOriginatorData;
 import org.apache.fineract.client.models.PostWorkingCapitalLoansRequest;
 import org.apache.fineract.client.models.PutWorkingCapitalLoansLoanIdRequest;
+import org.apache.fineract.integrationtests.common.Utils;
 
 /**
  * Builds request bodies for Working Capital Loan application API (submit, modify).
@@ -182,7 +182,7 @@ public class WorkingCapitalLoanApplicationTestBuilder {
         return populateSubmitRequest(new PostWorkingCapitalLoansRequest())
                 .totalPaymentVolume(totalPaymentVolume != null ? totalPaymentVolume : principal)
                 .expectedDisbursementDate(expectedDisbursementDate != null ? format(expectedDisbursementDate)
-                        : format(LocalDate.now(ZoneId.systemDefault()).plusDays(7)));
+                        : format(Utils.getLocalDateOfTenant().plusDays(7)));
     }
 
     public PutWorkingCapitalLoansLoanIdRequest buildModifyRequest() {
@@ -316,8 +316,7 @@ public class WorkingCapitalLoanApplicationTestBuilder {
         if (approvedOnDate != null) {
             request.approvedOnDate(format(approvedOnDate));
         }
-        final LocalDate disbursementDate = approvedOnDate != null ? approvedOnDate.plusDays(7)
-                : LocalDate.now(ZoneId.systemDefault()).plusDays(7);
+        final LocalDate disbursementDate = approvedOnDate != null ? approvedOnDate.plusDays(7) : Utils.getLocalDateOfTenant().plusDays(7);
         request.expectedDisbursementDate(format(disbursementDate));
         if (approvedLoanAmount != null) {
             request.approvedLoanAmount(approvedLoanAmount);
