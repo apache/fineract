@@ -1027,6 +1027,9 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
     }
 
     public Boolean isAllowTypeTransactionAtTheTimeOfLastUndo() {
+        // Deferred-charge amortization is intentionally omitted: one combined amortization transaction per loan per day
+        // must not be blanket-reversed on undo last tranche (that would reverse income for charges that stay on the
+        // loan). Undo of amortization / allocation mappings belongs with COB amortization processing.
         return isNotReversed()
                 && (isDisbursement() || isAccrualActivity() || isRepaymentAtDisbursement() || isRepayment() || isDownPayment());
     }

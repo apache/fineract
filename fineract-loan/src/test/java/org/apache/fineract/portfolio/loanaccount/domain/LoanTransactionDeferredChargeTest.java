@@ -178,6 +178,22 @@ class LoanTransactionDeferredChargeTest {
     }
 
     @Test
+    void undoLastDisbursalAllowListDoesNotIncludeDeferredChargeAmortizationTypes() {
+        when(loan.getOffice()).thenReturn(office);
+
+        final LoanTransaction amortization = LoanTransaction.deferredChargeAmortization(loan, TRANSACTION_DATE, new BigDecimal("1.00"),
+                BigDecimal.ZERO, ExternalId.empty());
+        final LoanTransaction adjustment = LoanTransaction.deferredChargeAmortizationAdjustment(loan, TRANSACTION_DATE,
+                new BigDecimal("1.00"), BigDecimal.ZERO, ExternalId.empty());
+        final LoanTransaction deferredCharge = LoanTransaction.deferredCharge(loan, Money.of(CURRENCY, new BigDecimal("1.00")),
+                TRANSACTION_DATE, ExternalId.empty());
+
+        assertFalse(amortization.isAllowTypeTransactionAtTheTimeOfLastUndo());
+        assertFalse(adjustment.isAllowTypeTransactionAtTheTimeOfLastUndo());
+        assertFalse(deferredCharge.isAllowTypeTransactionAtTheTimeOfLastUndo());
+    }
+
+    @Test
     void getLastUserTransactionIgnoresDeferredChargeAndAmortizationTypes() {
         when(loan.getOffice()).thenReturn(office);
         final Loan loanEntity = new Loan();
