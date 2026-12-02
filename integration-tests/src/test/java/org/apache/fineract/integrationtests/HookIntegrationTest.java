@@ -45,7 +45,10 @@ public class HookIntegrationTest extends FeignIntegrationTest {
     private static final Logger LOG = LoggerFactory.getLogger(HookIntegrationTest.class);
 
     private static final String ECHO_WEBHOOK_BASE_URL = "http://echo-webhook.herokuapp.com:80/";
-    private static final String UPDATED_PAYLOAD_URL = "http://localhost";
+    // saving a hook sends an empty request to its URL, so the updated URL must be public and answer; the same host as
+    // the created hook is used
+    private static final String UPDATED_PAYLOAD_URL = ECHO_WEBHOOK_BASE_URL + "updated/";
+    private static final String LOOPBACK_PAYLOAD_URL = "http://localhost/";
     private static final String NOTIFIED_OFFICE_ID_FIELD = "officeId";
     private static final LocalDate OFFICE_OPENING_DATE = LocalDate.of(2012, Month.JANUARY, 1);
 
@@ -96,6 +99,11 @@ public class HookIntegrationTest extends FeignIntegrationTest {
         Assertions.assertEquals(registeredHookId, hookHelper.retrieveHook(registeredHookId).getId());
         Assertions.assertEquals(payloadUrl, hookHelper.retrievePayloadUrl(registeredHookId));
         LOG.info("---------------------SUCCESSFULLY CREATED AND VERIFIED HOOK------------------------- {}", registeredHookId);
+
+        // webhooks may not target loopback or private addresses unless fineract.hooks.allow-private-addresses is set
+        final CallFailedRuntimeException rejected = hookHelper.updateHookExpectingError(registeredHookId, LOOPBACK_PAYLOAD_URL);
+        Assertions.assertEquals(400, rejected.getStatus());
+        Assertions.assertEquals(payloadUrl, hookHelper.retrievePayloadUrl(registeredHookId));
 
         hookHelper.updateHook(registeredHookId, UPDATED_PAYLOAD_URL);
         Assertions.assertEquals(UPDATED_PAYLOAD_URL, hookHelper.retrievePayloadUrl(registeredHookId));
