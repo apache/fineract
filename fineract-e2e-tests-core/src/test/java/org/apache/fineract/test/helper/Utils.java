@@ -19,13 +19,15 @@
 package org.apache.fineract.test.helper;
 
 import java.security.SecureRandom;
-import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 public final class Utils {
+
+    public static final String TENANT_TIME_ZONE = "Asia/Kolkata";
 
     private static final SecureRandom random = new SecureRandom();
     private static final List<String> firstNames = List.of("Adam", "Alex", "Andrew", "Anthony", "Arthur", "Benjamin", "Brian", "Brandon",
@@ -73,8 +75,18 @@ public final class Utils {
         return lastNames.get(random.nextInt(lastNames.size()));
     }
 
+    /**
+     * Today for the tests, in the tenant's time zone (the one the docker test setup gives the default tenant). It is
+     * fixed when first read, so that every "today" a run works out, including the request factories' constants, is the
+     * same date even when the run crosses midnight.
+     */
     public static LocalDate now() {
-        return LocalDate.now(Clock.systemUTC());
+        return TodayHolder.TODAY;
+    }
+
+    private static final class TodayHolder {
+
+        private static final LocalDate TODAY = LocalDate.now(ZoneId.of(TENANT_TIME_ZONE));
     }
 
     /**

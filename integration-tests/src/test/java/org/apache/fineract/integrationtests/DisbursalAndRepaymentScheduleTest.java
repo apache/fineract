@@ -41,6 +41,7 @@ import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.CalendarHelper;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.apache.fineract.integrationtests.common.LoanRescheduleRequestHelper;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
 import org.apache.fineract.integrationtests.common.loans.LoanRescheduleRequestTestBuilder;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
@@ -70,7 +71,7 @@ public class DisbursalAndRepaymentScheduleTest extends FeignLoanTestBase {
         final LocalDate comingMonday = comingMonday();
         final String groupMeetingDate = dateFormatter.format(comingMonday.minusWeeks(3));
         final String disbursalDate = groupMeetingDate; // first meeting date after group creation
-        final String rescheduleSubmittedDate = dateFormatter.format(LocalDate.now(java.time.ZoneId.systemDefault()));
+        final String rescheduleSubmittedDate = dateFormatter.format(Utils.getLocalDateOfTenant());
         final String rescheduleInterestRate = "28.0";
 
         // The new group meeting occasion starts the day after the coming monday, a tuesday.
@@ -146,7 +147,7 @@ public class DisbursalAndRepaymentScheduleTest extends FeignLoanTestBase {
 
     /** The coming monday; when today is a monday, the monday a week from now. */
     private LocalDate comingMonday() {
-        return LocalDate.now(java.time.ZoneId.systemDefault()).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        return Utils.getLocalDateOfTenant().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     }
 
     private DayOfWeek thirdInstallmentDueDate(final Long loanId) {

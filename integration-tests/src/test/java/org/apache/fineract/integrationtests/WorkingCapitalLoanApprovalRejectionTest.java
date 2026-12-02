@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
@@ -250,7 +249,7 @@ public class WorkingCapitalLoanApprovalRejectionTest {
     public void testApproveWithDateBeforeSubmittedOnDateFails() {
         final Long productId = createProduct();
         final Long clientId = createClient();
-        final LocalDate submittedOnDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate submittedOnDate = Utils.getLocalDateOfTenant();
 
         final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
                 .withClientId(clientId) //

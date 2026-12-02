@@ -685,7 +685,7 @@ public class AccountingScenarioIntegrationTest extends FeignLoanTestBase {
 
         final DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.US);
 
-        final LocalDate localDate = LocalDate.now(this.tenantTimeZone.toZoneId());
+        final LocalDate localDate = Utils.getLocalDateOfTenant();
         final ZonedDateTime currentDate = ZonedDateTime.of(localDate, LocalTime.MIDNIGHT, this.tenantTimeZone.toZoneId());
         ZonedDateTime zonedDate = currentDate.minusDays(4);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(zonedDate);
@@ -751,7 +751,7 @@ public class AccountingScenarioIntegrationTest extends FeignLoanTestBase {
 
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
-        Calendar todayDate = Calendar.getInstance(this.tenantTimeZone);
+        Calendar todayDate = Utils.getCalendarOfTenant(this.tenantTimeZone);
 
         todayDate.add(Calendar.DATE, -4);
 
@@ -759,7 +759,7 @@ public class AccountingScenarioIntegrationTest extends FeignLoanTestBase {
 
         todayDate.add(Calendar.MONTH, 2);
 
-        todayDate = Calendar.getInstance(this.tenantTimeZone);
+        todayDate = Utils.getCalendarOfTenant(this.tenantTimeZone);
         todayDate.add(Calendar.DATE, -2);
 
         disburse(loanID, LOAN_DISBURSEMENT_DATE);

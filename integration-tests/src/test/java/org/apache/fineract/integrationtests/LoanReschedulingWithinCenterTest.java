@@ -110,7 +110,7 @@ public class LoanReschedulingWithinCenterTest extends FeignLoanTestBase {
 
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
-        Calendar today = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar today = Utils.getCalendarOfTenant();
         today.add(Calendar.DAY_OF_MONTH, -14);
         final String disbursalDate = dateFormat.format(today.getTime());
         final boolean isMultiTrancheLoan = false;
@@ -143,7 +143,7 @@ public class LoanReschedulingWithinCenterTest extends FeignLoanTestBase {
         verifyLoanStatus(loanId, LoanStatus.ACTIVE);
 
         LOG.info("---------------------------------CHANGING GROUP MEETING DATE ------------------------------------------");
-        Calendar rescheduledDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar rescheduledDate = Utils.getCalendarOfTenant();
         rescheduledDate.add(Calendar.DAY_OF_MONTH, 14);
         String oldMeetingDate = dateFormat.format(rescheduledDate.getTime());
         rescheduledDate.add(Calendar.DAY_OF_MONTH, 1);
@@ -179,7 +179,7 @@ public class LoanReschedulingWithinCenterTest extends FeignLoanTestBase {
 
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
-        Calendar today = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar today = Utils.getCalendarOfTenant();
         today.add(Calendar.DAY_OF_MONTH, -14);
         final String approveDate = dateFormat.format(today.getTime());
         final String expectedDisbursementDate = dateFormat.format(today.getTime());
@@ -192,7 +192,7 @@ public class LoanReschedulingWithinCenterTest extends FeignLoanTestBase {
                 LoanProductTestBuilder.RECALCULATION_FREQUENCY_TYPE_DAILY, "0",
                 LoanProductTestBuilder.INTEREST_APPLICABLE_STRATEGY_ON_PRE_CLOSE_DATE, isMultiTrancheLoan);
 
-        Calendar secondTrancheDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar secondTrancheDate = Utils.getCalendarOfTenant();
         secondTrancheDate.add(Calendar.DAY_OF_MONTH, -7);
         String secondDisbursement = dateFormat.format(secondTrancheDate.getTime());
 
@@ -223,7 +223,7 @@ public class LoanReschedulingWithinCenterTest extends FeignLoanTestBase {
         disburseLoanWithNetDisbursalAmount(loanId, disbursementDate, "5000");
 
         LOG.info("---------------------------------CHANGING GROUP MEETING DATE ------------------------------------------");
-        Calendar rescheduledDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar rescheduledDate = Utils.getCalendarOfTenant();
         rescheduledDate.add(Calendar.DAY_OF_MONTH, 14);
         String oldMeetingDate = dateFormat.format(rescheduledDate.getTime());
         rescheduledDate.add(Calendar.DAY_OF_MONTH, 1);
@@ -284,7 +284,7 @@ public class LoanReschedulingWithinCenterTest extends FeignLoanTestBase {
     private Long createCalendarMeeting(Long centerId) {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
-        Calendar today = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar today = Utils.getCalendarOfTenant();
         final String startDate = dateFormat.format(today.getTime());
         final String frequency = "2";
         final String interval = "2";

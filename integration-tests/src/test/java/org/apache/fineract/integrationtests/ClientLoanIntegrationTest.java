@@ -1176,7 +1176,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     @Test
     public void testLoanCharges_DISBURSEMENT_WITH_INTEREST() {
 
-        Calendar fourMonthsfromNowCalendar = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar fourMonthsfromNowCalendar = Utils.getCalendarOfTenant();
         fourMonthsfromNowCalendar.add(Calendar.MONTH, -4);
         if (fourMonthsfromNowCalendar.get(Calendar.DAY_OF_MONTH) > 27) {
             fourMonthsfromNowCalendar.add(Calendar.DAY_OF_MONTH, 4);
@@ -3234,7 +3234,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
 
@@ -3253,7 +3253,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -3268,7 +3268,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
@@ -3276,7 +3276,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -3284,7 +3284,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -3292,13 +3292,13 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
         Float earlyPayment = Float.parseFloat("4000");
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -5);
         final String LOAN_SECOND_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         makeRepayment(LOAN_SECOND_REPAYMENT_DATE, earlyPayment, loanID);
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "3965.31", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "1771.88", "16.39", "0.0", "0.0");
@@ -3308,7 +3308,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         GetLoansLoanIdTransactionsTemplateResponse prepayDetail = getPrepayAmount(loanID);
         String prepayAmount = String.valueOf(prepayDetail.getAmount());
         validateNumberForEqualWithMsg("verify pre-close amount", "3551.93", prepayAmount);
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         final String loanRepaymentDate = dateFormat.format(todaysDate.getTime());
         makeRepayment(loanRepaymentDate, Float.parseFloat(prepayAmount), loanID);
         verifyLoanAccountIsClosed(loanID);
@@ -3336,7 +3336,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
 
@@ -3359,7 +3359,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "4.62", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "3.47", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "2.32", "0.0");
@@ -3374,7 +3374,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "4.62", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.76", "46.15", "4.62", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "2.32", "0.0");
@@ -3382,7 +3382,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -3390,7 +3390,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "4.62", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "3.47", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "2.32", "0.0");
@@ -3398,13 +3398,13 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
         Float earlyPayment = Float.parseFloat("4000");
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -5);
         final String LOAN_SECOND_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         makeRepayment(LOAN_SECOND_REPAYMENT_DATE, earlyPayment, loanID);
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "4.62", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "3961.84", "34.69", "3.47", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "1773.61", "16.41", "1.64", "0.0");
@@ -3413,7 +3413,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         GetLoansLoanIdTransactionsTemplateResponse prepayDetail = getPrepayAmount(loanID);
         String prepayAmount = String.valueOf(prepayDetail.getAmount());
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         final String loanRepaymentDate = dateFormat.format(todaysDate.getTime());
         makeRepayment(loanRepaymentDate, Float.parseFloat(prepayAmount), loanID);
         verifyLoanAccountIsClosed(loanID);
@@ -3425,7 +3425,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
         Integer dayOfWeek = getDayOfWeek(todaysDate);
@@ -3446,7 +3446,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -3462,7 +3462,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.54", "46.37", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
@@ -3472,14 +3472,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanFutureRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, 0, false, "4965.3", "92.52", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2529.03", "11.67", "0.0", "0.0");
 
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues, 0);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -3487,7 +3487,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -3495,14 +3495,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
         Float earlyPayment = Float.parseFloat("4000");
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -5);
         final String LOAN_SECOND_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         makeRepayment(LOAN_SECOND_REPAYMENT_DATE, earlyPayment, loanID);
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
-        Calendar today = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
+        Calendar today = Utils.getCalendarOfTenant();
         ExpectedInstallment paymentday = new ExpectedInstallment(addDays(today, -5), "3990.09", "9.91", "0", "0");
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         expectedvalues.add(paymentday);
@@ -3512,7 +3512,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         GetLoansLoanIdTransactionsTemplateResponse prepayDetail = getPrepayAmount(loanID);
         String prepayAmount = String.valueOf(prepayDetail.getAmount());
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         final String loanRepaymentDate = dateFormat.format(todaysDate.getTime());
         makeRepayment(loanRepaymentDate, Float.parseFloat(prepayAmount), loanID);
         verifyLoanAccountIsClosed(loanID);
@@ -3527,7 +3527,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
             globalConfigurationHelper.updateGlobalConfiguration(
                     GlobalConfigurationConstants.IS_INTEREST_TO_BE_RECOVERED_FIRST_WHEN_GREATER_THAN_EMI,
                     new PutGlobalConfigurationsRequest().enabled(true));
-            Calendar startDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+            Calendar startDate = Utils.getCalendarOfTenant();
             startDate.add(Calendar.MONTH, -8);
 
             Calendar firstRepaymentDate = (Calendar) startDate.clone();
@@ -3579,7 +3579,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         Integer compoundingDayOfMonth = getDayOfMonth(todaysDate);
         Integer compoundingDayOfWeek = getDayOfWeek(todaysDate);
@@ -3588,7 +3588,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         Integer restDayOfMonth = getDayOfMonth(todaysDate);
         Integer restDayOfWeek = getDayOfWeek(todaysDate);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         todaysDate.add(Calendar.DAY_OF_MONTH, 2);
         final String LOAN_FLAT_CHARGE_DATE = dateFormat.format(todaysDate.getTime());
@@ -3619,7 +3619,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "100.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "200", "0.0");
@@ -3634,7 +3634,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "100.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.08", "46.83", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "200", "0.0");
@@ -3642,7 +3642,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        Calendar repaymentDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar repaymentDate = Utils.getCalendarOfTenant();
         repaymentDate.add(Calendar.DAY_OF_MONTH, -7);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(repaymentDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -3650,7 +3650,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "100.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "200", "0.0");
@@ -3658,14 +3658,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
         Float earlyPayment = Float.parseFloat("5100");
-        repaymentDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        repaymentDate = Utils.getCalendarOfTenant();
         repaymentDate.add(Calendar.DAY_OF_MONTH, -5);
         final String LOAN_SECOND_REPAYMENT_DATE = dateFormat.format(repaymentDate.getTime());
         makeRepayment(LOAN_SECOND_REPAYMENT_DATE, earlyPayment, loanID);
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "100.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "5065.31", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "0", "11.32", "200", "0.0");
@@ -3674,7 +3674,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         GetLoansLoanIdTransactionsTemplateResponse prepayDetail = getPrepayAmount(loanID);
         String prepayAmount = String.valueOf(prepayDetail.getAmount());
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         final String loanRepaymentDate = dateFormat.format(todaysDate.getTime());
         makeRepayment(loanRepaymentDate, Float.parseFloat(prepayAmount), loanID);
         verifyLoanAccountIsClosed(loanID);
@@ -3706,7 +3706,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7 * 3);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
         todaysDate.add(Calendar.DAY_OF_MONTH, -2);
@@ -3733,7 +3733,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -2, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -3748,7 +3748,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
 
         addRepaymentValues(expectedvalues, todaysDate, -2, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.54", "46.37", "0.0", "0.0");
@@ -3762,14 +3762,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -2, false, "2482.76", "46.15", "0.0", "252.89");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2481.38", "47.53", "0.0", "252.89");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2479.99", "48.92", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2555.87", "11.8", "0.0", "0.0");
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        Calendar repaymentDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar repaymentDate = Utils.getCalendarOfTenant();
         repaymentDate.add(Calendar.DAY_OF_MONTH, -7 * 2);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(repaymentDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -3778,14 +3778,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -2, false, "2482.76", "46.15", "0.0", "252.89");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2493.05", "35.86", "0.0", "252.89");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2491.72", "37.19", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2532.47", "11.69", "0.0", "0.0");
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        repaymentDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        repaymentDate = Utils.getCalendarOfTenant();
         repaymentDate.add(Calendar.DAY_OF_MONTH, -3);
         final String LOAN_SECOND_REPAYMENT_DATE = dateFormat.format(repaymentDate.getTime());
         totalDueForCurrentPeriod = loanSchedule.get(2).getTotalDueForPeriod().floatValue();
@@ -3793,7 +3793,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -2, false, "2482.76", "46.15", "0.0", "252.89");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2493.05", "35.86", "0.0", "252.89");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2497.22", "31.69", "0.0", "0.0");
@@ -3813,7 +3813,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         final Account expenseAccount = accountHelper.createExpenseAccount();
         final Account overpaymentAccount = accountHelper.createLiabilityAccount();
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         LOG.info("Disbursal Date Calendar {}", todaysDate.getTime());
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
@@ -3834,7 +3834,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         LOG.info("Date during repayment schedule {}", todaysDate.getTime());
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
@@ -3850,7 +3850,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
@@ -3862,14 +3862,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
                 journalEntry(10000.0f, assetAccount, JournalEntry.TransactionType.CREDIT.name()),
                 journalEntry(10000.0f, assetAccount, JournalEntry.TransactionType.DEBIT.name()), };
         checkJournalEntryForAssetAccount(assetAccount, LOAN_DISBURSEMENT_DATE, assetAccountInitialEntry);
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         String runOndate = dateFormat.format(todaysDate.getTime());
         LOG.info("runOndate : {}", runOndate);
         runPeriodicAccrualAccounting(runOndate);
         checkAccrualTransactionForRepayment(Utils.getLocalDateOfTenant().minusDays(7), 46.15f, 0f, 0f, loanID);
         checkAccrualTransactionForRepayment(Utils.getLocalDateOfTenant(), 46.15f, 0f, 0f, loanID);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -3877,7 +3877,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -3890,7 +3890,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         GetLoansLoanIdTransactionsTemplateResponse prepayDetail = getPrepayAmount(loanID);
         String prepayAmount = String.valueOf(prepayDetail.getAmount());
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         final String loanRepaymentDate = dateFormat.format(todaysDate.getTime());
         makeRepayment(loanRepaymentDate, Float.parseFloat(prepayAmount), loanID);
         verifyLoanAccountIsClosed(loanID);
@@ -3906,7 +3906,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
 
@@ -3927,7 +3927,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -3943,25 +3943,25 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.54", "46.37", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2529.03", "11.67", "0.0", "0.0");
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         GetLoansLoanIdSummary loanSummary = getLoanDetails(loanID).getSummary();
         assertEquals(toLocalDate(todaysDate), loanSummary.getOverdueSinceDate());
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -8);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
         makeRepayment(LOAN_FIRST_REPAYMENT_DATE, totalDueForCurrentPeriod, loanID);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         loanSummary = getLoanDetails(loanID).getSummary();
         assertEquals(toLocalDate(todaysDate), loanSummary.getOverdueSinceDate());
@@ -3974,7 +3974,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         LOG.info("----timeeeeeeeeeeeeee------> {}", dateFormat.format(todaysDate.getTime()));
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
@@ -3997,7 +3997,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -4013,25 +4013,25 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.54", "46.37", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2529.03", "11.67", "0.0", "0.0");
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         GetLoansLoanIdSummary loanSummary = getLoanDetails(loanID).getSummary();
         assertEquals(toLocalDate(todaysDate), loanSummary.getOverdueSinceDate());
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -8);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
         makeRepayment(LOAN_FIRST_REPAYMENT_DATE, totalDueForCurrentPeriod, loanID);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         loanSummary = getLoanDetails(loanID).getSummary();
         Assertions.assertNull(loanSummary.getOverdueSinceDate());
@@ -4056,7 +4056,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     @Test
     public void testLoanRefundByCashCashBasedAccounting() {
 
-        Calendar fourMonthsfromNowCalendar = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar fourMonthsfromNowCalendar = Utils.getCalendarOfTenant();
         fourMonthsfromNowCalendar.add(Calendar.MONTH, -4);
 
         // FINERACT-885: If the loan starts on day 27-31th of month and not all months have that
@@ -4221,7 +4221,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
      */
     @Test
     public void testLoanRefundByCashAccrualBasedAccounting() {
-        Calendar fourMonthsfromNowCalendar = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar fourMonthsfromNowCalendar = Utils.getCalendarOfTenant();
         fourMonthsfromNowCalendar.add(Calendar.MONTH, -4);
 
         // FINERACT-885: If the loan starts on day 27-31th of month and not all months have that
@@ -4382,7 +4382,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     @Test
     public void testLoanRefundByTransferCashBasedAccounting() {
 
-        Calendar fourMonthsfromNowCalendar = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar fourMonthsfromNowCalendar = Utils.getCalendarOfTenant();
         fourMonthsfromNowCalendar.add(Calendar.MONTH, -4);
 
         // FINERACT-885: If the loan starts on day 27-31th of month and not all months have that
@@ -4668,7 +4668,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
         Integer dayOfWeek = getDayOfWeek(todaysDate);
@@ -4689,7 +4689,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -4705,7 +4705,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.54", "46.37", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
@@ -4715,14 +4715,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanFutureRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, 0, false, "4965.3", "92.52", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2529.03", "11.67", "0.0", "0.0");
 
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues, 0);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -4730,7 +4730,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -4738,14 +4738,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
         Float earlyPayment = Float.parseFloat("4000");
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -5);
         final String LOAN_SECOND_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         makeRepayment(LOAN_SECOND_REPAYMENT_DATE, earlyPayment, loanID);
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
-        Calendar today = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
+        Calendar today = Utils.getCalendarOfTenant();
         ExpectedInstallment paymentday = new ExpectedInstallment(addDays(today, -5), "3990.09", "9.91", "0", "0");
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         expectedvalues.add(paymentday);
@@ -4755,7 +4755,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         GetLoansLoanIdTransactionsTemplateResponse prepayDetail = getPrepayAmount(loanID);
         String prepayAmount = String.valueOf(prepayDetail.getAmount());
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         final String loanRepaymentDate = dateFormat.format(todaysDate.getTime());
         makeRepayment(loanRepaymentDate, Float.parseFloat(prepayAmount), loanID);
         verifyLoanAccountIsClosed(loanID);
@@ -4768,7 +4768,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -14);
         final String LOAN_DISBURSEMENT_DATE = dateFormat.format(todaysDate.getTime());
         Integer dayOfWeek = getDayOfWeek(todaysDate);
@@ -4789,7 +4789,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -4805,7 +4805,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.54", "46.37", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
@@ -4815,14 +4815,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanFutureRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, 0, false, "4965.3", "92.52", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.67", "23.24", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2529.03", "11.67", "0.0", "0.0");
 
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues, 0);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -7);
         final String LOAN_FIRST_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         Float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -4830,7 +4830,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -4839,13 +4839,13 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         // early repayment - pay exact due amount 2 days before due date
         Float earlyPayment = Float.parseFloat("2528.91");
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -2);
         final String LOAN_SECOND_REPAYMENT_DATE = dateFormat.format(todaysDate.getTime());
         makeRepayment(LOAN_SECOND_REPAYMENT_DATE, earlyPayment, loanID);
         loanSchedule = getLoanRepaymentSchedule(loanID);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -1, false, "2482.76", "46.15", "0.0", "0.0");
         // early-repayment
         addRepaymentValues(expectedvalues, todaysDate, 5, true, "2504.13", "24.78", "0.0", "0.0");
@@ -4856,7 +4856,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         GetLoansLoanIdTransactionsTemplateResponse prepayDetail = getPrepayAmount(loanID);
         String prepayAmount = String.valueOf(prepayDetail.getAmount());
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         final String loanRepaymentDate = dateFormat.format(todaysDate.getTime());
         makeRepayment(loanRepaymentDate, Float.parseFloat(prepayAmount), loanID);
         verifyLoanAccountIsClosed(loanID);
@@ -4871,8 +4871,8 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
             globalConfigurationHelper.updateGlobalConfiguration(
                     GlobalConfigurationConstants.IS_INTEREST_TO_BE_RECOVERED_FIRST_WHEN_GREATER_THAN_EMI,
                     new PutGlobalConfigurationsRequest().enabled(true));
-            Calendar startDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
-            Calendar currentDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+            Calendar startDate = Utils.getCalendarOfTenant();
+            Calendar currentDate = Utils.getCalendarOfTenant();
             startDate.add(Calendar.MONTH, -8);
 
             Calendar firstRepaymentDate = (Calendar) startDate.clone();
@@ -4929,8 +4929,8 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
             globalConfigurationHelper.updateGlobalConfiguration(
                     GlobalConfigurationConstants.IS_INTEREST_TO_BE_RECOVERED_FIRST_WHEN_GREATER_THAN_EMI,
                     new PutGlobalConfigurationsRequest().enabled(true));
-            Calendar startDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
-            Calendar currentDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+            Calendar startDate = Utils.getCalendarOfTenant();
+            Calendar currentDate = Utils.getCalendarOfTenant();
             startDate.add(Calendar.MONTH, -8);
 
             Calendar firstRepaymentDate = (Calendar) startDate.clone();
@@ -6809,7 +6809,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     @Test
     public void testLoanCharges_DISBURSEMENT_WITH_AMOUNT_AND_INTEREST() {
 
-        Calendar fourMonthsfromNowCalendar = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar fourMonthsfromNowCalendar = Utils.getCalendarOfTenant();
         fourMonthsfromNowCalendar.add(Calendar.MONTH, -4);
         if (fourMonthsfromNowCalendar.get(Calendar.DAY_OF_MONTH) > 27) {
             fourMonthsfromNowCalendar.add(Calendar.DAY_OF_MONTH, 4);
@@ -8031,7 +8031,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     }
 
     private String todayAsString(DateFormat dateFormat) {
-        return dateFormat.format(Calendar.getInstance(Utils.getTimeZoneOfTenant()).getTime());
+        return dateFormat.format(Utils.getCalendarOfTenant().getTime());
     }
 
     private String prepayAmount(Long loanId, String date) {
@@ -8047,7 +8047,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -1);
         final String loanDisbursementDate = dateFormat.format(todaysDate.getTime());
 
@@ -8064,7 +8064,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanId);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -1);
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.76", "0.0", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "80.84", "0.0", "0.0");
@@ -8080,7 +8080,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanId);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -1);
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.76", "0.0", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "80.84", "0.0", "0.0");
@@ -8100,7 +8100,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -16);
         final String loanDisbursementDate = dateFormat.format(todaysDate.getTime());
 
@@ -8117,7 +8117,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanId);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -9, true, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "0.0", "0.0");
@@ -8132,14 +8132,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanId);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -9, true, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2551.72", "11.78", "0.0", "0.0");
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -9);
         final String loanFirstRepaymentDate = dateFormat.format(todaysDate.getTime());
         float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -8147,7 +8147,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanId);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -9, true, "2482.76", "46.15", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
@@ -8166,14 +8166,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
 
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -16);
         final String loanDisbursementDate = dateFormat.format(todaysDate.getTime());
         todaysDate.add(Calendar.DAY_OF_MONTH, -4);
         Integer restDateOfMonth = getDayOfMonth(todaysDate);
         Integer restDateOfWeek = getDayOfWeek(todaysDate);
 
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         todaysDate.add(Calendar.DAY_OF_MONTH, -16);
         todaysDate.add(Calendar.DAY_OF_MONTH, 2);
         final String loanFlatChargeDate = dateFormat.format(todaysDate.getTime());
@@ -8202,7 +8202,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanId);
         List<ExpectedInstallment> expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -9, true, "2482.76", "46.15", "100.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2505.73", "23.18", "200", "0.0");
@@ -8217,14 +8217,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanId);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -9, true, "2482.76", "46.15", "100.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2482.08", "46.83", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2481.87", "47.04", "200", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2553.29", "11.78", "0.0", "0.0");
         verifyLoanRepaymentSchedule(loanSchedule, expectedvalues);
 
-        Calendar repaymentDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar repaymentDate = Utils.getCalendarOfTenant();
         repaymentDate.add(Calendar.DAY_OF_MONTH, -9);
         final String loanFirstRepaymentDate = dateFormat.format(repaymentDate.getTime());
         float totalDueForCurrentPeriod = loanSchedule.get(1).getTotalDueForPeriod().floatValue();
@@ -8232,7 +8232,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         loanSchedule = getLoanRepaymentSchedule(loanId);
         expectedvalues = new ArrayList<>();
-        todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        todaysDate = Utils.getCalendarOfTenant();
         addRepaymentValues(expectedvalues, todaysDate, -9, true, "2482.76", "46.15", "100.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.22", "34.69", "0.0", "0.0");
         addRepaymentValues(expectedvalues, todaysDate, 1, false, "2494.05", "34.86", "200", "0.0");
