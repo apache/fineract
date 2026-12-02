@@ -112,6 +112,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.Loa
 import org.apache.fineract.portfolio.loanaccount.exception.LoanApplicationDateException;
 import org.apache.fineract.portfolio.loanaccount.exception.MinDaysBetweenDisbursalAndFirstRepaymentViolationException;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.AprCalculator;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.DefaultScheduledDateGenerator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanApplicationTerms;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleGenerator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleGeneratorFactory;
@@ -871,6 +872,29 @@ public class LoanScheduleAssembler {
                 loanRepaymentScheduleTransactionProcessor);
     }
 
+    /**
+     * The date a variable schedule is anchored at when the loan has no repayments-starting-from date: the first due
+     * date the schedule is generated from, before any non-working-day or holiday move. Anchoring at installment 1's
+     * stored due date instead re-seeds every later due date from the moved day (a first due date moved from Sunday the
+     * 20th to Monday the 21st put all later installments on the 21st), so editing installment amounts moved due dates
+     * the user never touched. A loan synced with a meeting calendar keeps the stored date, since the calendar decides
+     * its dates.
+     */
+    static LocalDate firstRepaymentAnchor(final Loan loan, final Calendar loanCalendar) {
+        final LocalDate scheduledFirst = loan.fetchRepaymentScheduleInstallment(1).getDueDate();
+        final LoanProductRelatedDetail detail = loan.getLoanRepaymentScheduleDetail();
+        final LocalDate seed = loan.getRepaymentStartDateType() != null && loan.getRepaymentStartDateType().isSubmittedOnDate()
+                ? loan.getSubmittedOnDate()
+                : loan.getExpectedDisbursedOnLocalDate();
+        if (loanCalendar != null || seed == null || detail.getRepaymentPeriodFrequencyType() == null || detail.getRepayEvery() == null) {
+            return scheduledFirst;
+        }
+        final LocalDate natural = new DefaultScheduledDateGenerator().getRepaymentPeriodDate(detail.getRepaymentPeriodFrequencyType(),
+                detail.getRepayEvery(), seed, detail.getMonthEndDueDateStrategy());
+        // only a first date moved off a non-working day or holiday (a few days) is re-anchored; any other one is kept
+        return natural != null && Math.abs(DateUtils.getExactDifferenceInDays(natural, scheduledFirst)) <= 7 ? natural : scheduledFirst;
+    }
+
     public void assempleVariableScheduleFrom(final Loan loan, final String json) {
         this.variableLoanScheduleFromApiJsonValidator.validateSchedule(json, loan);
 
@@ -1041,7 +1065,7 @@ public class LoanScheduleAssembler {
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
         if (loan.getExpectedFirstRepaymentOnDate() == null) {
-            loan.setExpectedFirstRepaymentOnDate(loan.fetchRepaymentScheduleInstallment(1).getDueDate());
+            loan.setExpectedFirstRepaymentOnDate(firstRepaymentAnchor(loan, loanCalendar));
         }
         final LocalDate recalculateFrom = null;
         ScheduleGeneratorDTO scheduleGeneratorDTO = this.loanUtilService.buildScheduleGeneratorDTO(loan, recalculateFrom);
