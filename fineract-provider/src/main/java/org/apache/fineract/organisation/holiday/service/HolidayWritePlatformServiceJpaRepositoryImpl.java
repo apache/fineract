@@ -60,13 +60,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class HolidayWritePlatformServiceJpaRepositoryImpl implements HolidayWritePlatformService {
 
-    private final HolidayDataValidator fromApiJsonDeserializer;
-    private final HolidayRepositoryWrapper holidayRepository;
-    private final WorkingDaysRepositoryWrapper daysRepositoryWrapper;
-    private final PlatformSecurityContext context;
-    private final OfficeRepositoryWrapper officeRepositoryWrapper;
-    private final OfficeRepository officeRepository;
-    private final FromJsonHelper fromApiJsonHelper;
+    protected final HolidayDataValidator fromApiJsonDeserializer;
+    protected final HolidayRepositoryWrapper holidayRepository;
+    protected final WorkingDaysRepositoryWrapper daysRepositoryWrapper;
+    protected final PlatformSecurityContext context;
+    protected final OfficeRepositoryWrapper officeRepositoryWrapper;
+    protected final OfficeRepository officeRepository;
+    protected final FromJsonHelper fromApiJsonHelper;
 
     @Transactional
     @Override

@@ -60,9 +60,9 @@ import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccount;
 @Slf4j
 public class NotificationDomainServiceImpl implements NotificationDomainService {
 
-    private final BusinessEventNotifierService businessEventNotifierService;
-    private final PlatformSecurityContext context;
-    private final UserNotificationService userNotificationService;
+    protected final BusinessEventNotifierService businessEventNotifierService;
+    protected final PlatformSecurityContext context;
+    protected final UserNotificationService userNotificationService;
 
     @PostConstruct
     public void addListeners() {

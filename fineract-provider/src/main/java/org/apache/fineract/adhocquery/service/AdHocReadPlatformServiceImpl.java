@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AdHocReadPlatformServiceImpl implements AdHocReadPlatformService {
 
-    private final SQLQueryFactory queryFactory;
+    protected final SQLQueryFactory queryFactory;
 
     private static AdHocData toAdHocData(final Tuple row, final QMAppuser createdBy) {
 

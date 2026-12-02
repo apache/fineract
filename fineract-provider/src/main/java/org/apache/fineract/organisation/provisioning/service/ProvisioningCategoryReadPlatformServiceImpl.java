@@ -31,8 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProvisioningCategoryReadPlatformServiceImpl implements ProvisioningCategoryReadPlatformService {
 
-    private final SQLQueryFactory queryFactory;
-    private final QMProvisionCategory pc = new QMProvisionCategory("pc");
+    protected final SQLQueryFactory queryFactory;
+    protected final QMProvisionCategory pc = new QMProvisionCategory("pc");
 
     @Override
     public List<ProvisioningCategoryData> retrieveAllProvisionCategories() {

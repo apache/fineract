@@ -98,25 +98,25 @@ import org.springframework.util.CollectionUtils;
 @Slf4j
 public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePlatformService {
 
-    private final GLClosureRepository glClosureRepository;
-    private final GLAccountRepository glAccountRepository;
-    private final JournalEntryRepository glJournalEntryRepository;
-    private final OfficeRepositoryWrapper officeRepositoryWrapper;
-    private final AccountingProcessorForLoanFactory accountingProcessorForLoanFactory;
-    private final AccountingProcessorForSavingsFactory accountingProcessorForSavingsFactory;
-    private final AccountingProcessorForSharesFactory accountingProcessorForSharesFactory;
-    private final AccountingProcessorHelper helper;
-    private final JournalEntryCommandFromApiJsonDeserializer fromApiJsonDeserializer;
-    private final AccountingRuleRepository accountingRuleRepository;
-    private final GLAccountReadPlatformService glAccountReadPlatformService;
-    private final OrganisationCurrencyRepositoryWrapper organisationCurrencyRepository;
-    private final PlatformSecurityContext context;
-    private final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
-    private final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
-    private final CashBasedAccountingProcessorForClientTransactions accountingProcessorForClientTransactions;
-    private final ConfigurationReadPlatformService configurationReadPlatformService;
-    private final AccountingService accountingService;
-    private final ExternalAssetOwnerRepository externalAssetOwnerRepository;
+    protected final GLClosureRepository glClosureRepository;
+    protected final GLAccountRepository glAccountRepository;
+    protected final JournalEntryRepository glJournalEntryRepository;
+    protected final OfficeRepositoryWrapper officeRepositoryWrapper;
+    protected final AccountingProcessorForLoanFactory accountingProcessorForLoanFactory;
+    protected final AccountingProcessorForSavingsFactory accountingProcessorForSavingsFactory;
+    protected final AccountingProcessorForSharesFactory accountingProcessorForSharesFactory;
+    protected final AccountingProcessorHelper helper;
+    protected final JournalEntryCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    protected final AccountingRuleRepository accountingRuleRepository;
+    protected final GLAccountReadPlatformService glAccountReadPlatformService;
+    protected final OrganisationCurrencyRepositoryWrapper organisationCurrencyRepository;
+    protected final PlatformSecurityContext context;
+    protected final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
+    protected final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
+    protected final CashBasedAccountingProcessorForClientTransactions accountingProcessorForClientTransactions;
+    protected final ConfigurationReadPlatformService configurationReadPlatformService;
+    protected final AccountingService accountingService;
+    protected final ExternalAssetOwnerRepository externalAssetOwnerRepository;
 
     @Transactional
     @Override
