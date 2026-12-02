@@ -29,13 +29,13 @@ public class BusinessDateNotFoundException extends AbstractPlatformResourceNotFo
         super(globalisationMessageCode, defaultUserMessage, defaultUserMessageArgs);
     }
 
-    public static BusinessDateNotFoundException notExist(final String type, Throwable... e) {
+    public static BusinessDateNotFoundException notExist(final String type, final Throwable cause) {
         return new BusinessDateNotFoundException("error.msg.businessdate.type.not.exist",
-                "Business date with type `" + type + "` does not exist.", type, e);
+                "Business date with type `" + type + "` does not exist.", type, cause);
     }
 
-    public static BusinessDateNotFoundException notFound(final String type, Throwable... e) {
+    public static BusinessDateNotFoundException notFound(final String type) {
         return new BusinessDateNotFoundException("error.msg.businessdate.not.found", "Business date with type `" + type + "` is not found.",
-                type, e);
+                type);
     }
 }

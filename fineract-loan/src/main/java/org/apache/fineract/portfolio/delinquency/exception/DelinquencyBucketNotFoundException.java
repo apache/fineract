@@ -27,13 +27,13 @@ public class DelinquencyBucketNotFoundException extends AbstractPlatformResource
         super(globalisationMessageCode, defaultUserMessage, defaultUserMessageArgs);
     }
 
-    public static DelinquencyBucketNotFoundException notExist(final Long id, Throwable... e) {
+    public static DelinquencyBucketNotFoundException notExist(final Long id) {
         return new DelinquencyBucketNotFoundException("error.msg.delinquency.bucket.id.not.exist",
-                "Delinquency bucket with id `" + id + "` does not exist.", id, e);
+                "Delinquency bucket with id `" + id + "` does not exist.", id);
     }
 
-    public static DelinquencyBucketNotFoundException notFound(final Long id, Throwable... e) {
+    public static DelinquencyBucketNotFoundException notFound(final Long id) {
         return new DelinquencyBucketNotFoundException("error.msg.delinquency.bucket.not.found",
-                "Delinquency bucket with id `" + id + "` is not found.", id, e);
+                "Delinquency bucket with id `" + id + "` is not found.", id);
     }
 }
