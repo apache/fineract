@@ -22,10 +22,12 @@ import java.time.ZonedDateTime;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonZonedDateTimeEpochFormat;
 
 @Data
 @NoArgsConstructor
 @Accessors(chain = true)
+@JsonZonedDateTimeEpochFormat
 public class AccessTokenData {
 
     private String token;
