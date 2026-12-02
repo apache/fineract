@@ -33,10 +33,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationWritePlatformServiceImpl implements NotificationWritePlatformService {
 
-    private final NotificationGeneratorWritePlatformService notificationGeneratorWritePlatformService;
-    private final NotificationGeneratorReadRepositoryWrapper notificationGeneratorReadRepositoryWrapper;
-    private final AppUserRepository appUserRepository;
-    private final NotificationMapperWritePlatformService notificationMapperWritePlatformService;
+    protected final NotificationGeneratorWritePlatformService notificationGeneratorWritePlatformService;
+    protected final NotificationGeneratorReadRepositoryWrapper notificationGeneratorReadRepositoryWrapper;
+    protected final AppUserRepository appUserRepository;
+    protected final NotificationMapperWritePlatformService notificationMapperWritePlatformService;
 
     private Long insertIntoNotificationGenerator(String objectType, Long objectIdentifier, String action, Long actorId,
             String notificationContent, boolean isSystemGenerated) {

@@ -91,15 +91,15 @@ import org.springframework.util.CollectionUtils;
 @ConditionalOnMissingBean(value = JournalEntryReadPlatformService.class, ignored = JournalEntryReadPlatformServiceImpl.class)
 public class JournalEntryReadPlatformServiceImpl implements JournalEntryReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final GLAccountReadPlatformService glAccountReadPlatformService;
-    private final OfficeReadPlatformService officeReadPlatformService;
-    private final ColumnValidator columnValidator;
-    private final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final GLAccountReadPlatformService glAccountReadPlatformService;
+    protected final OfficeReadPlatformService officeReadPlatformService;
+    protected final ColumnValidator columnValidator;
+    protected final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
 
-    private final PaginationHelper paginationHelper;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final SQLQueryFactory sqlQueryFactory;
+    protected final PaginationHelper paginationHelper;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final SQLQueryFactory sqlQueryFactory;
 
     protected static class GLJournalEntryMapper implements RowMapper<JournalEntryData> {
 

@@ -41,10 +41,10 @@ import org.springframework.orm.jpa.JpaSystemException;
 @RequiredArgsConstructor
 public class ProvisioningCategoryWritePlatformServiceJpaRepositoryImpl implements ProvisioningCategoryWritePlatformService {
 
-    private final ProvisioningCategoryRepository provisioningCategoryRepository;
+    protected final ProvisioningCategoryRepository provisioningCategoryRepository;
 
-    private final ProvisioningCategoryDefinitionJsonDeserializer fromApiJsonDeserializer;
-    private final JdbcTemplate jdbcTemplate;
+    protected final ProvisioningCategoryDefinitionJsonDeserializer fromApiJsonDeserializer;
+    protected final JdbcTemplate jdbcTemplate;
 
     @Override
     public CommandProcessingResult createProvisioningCateogry(JsonCommand command) {

@@ -56,8 +56,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class OfficeWriteServiceImpl implements OfficeWriteService {
 
     @Getter
-    private final PlatformSecurityContext context;
-    private final OfficeRepositoryWrapper officeRepositoryWrapper;
+    protected final PlatformSecurityContext context;
+    protected final OfficeRepositoryWrapper officeRepositoryWrapper;
 
     @Transactional
     @Override

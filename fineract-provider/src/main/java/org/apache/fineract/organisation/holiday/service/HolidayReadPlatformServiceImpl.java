@@ -40,8 +40,8 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class HolidayReadPlatformServiceImpl implements HolidayReadPlatformService {
 
-    private final PlatformSecurityContext context;
-    private final JdbcTemplate jdbcTemplate;
+    protected final PlatformSecurityContext context;
+    protected final JdbcTemplate jdbcTemplate;
 
     private static final class HolidayMapper implements RowMapper<HolidayData> {
 
