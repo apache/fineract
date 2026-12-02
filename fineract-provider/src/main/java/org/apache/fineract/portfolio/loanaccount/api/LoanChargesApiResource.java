@@ -67,7 +67,7 @@ import org.springframework.stereotype.Component;
         + "\n"
         + "Loan Charges are instances of Charges and represent either fees and penalties for loan products. Refer Charges for documentation of the various properties of a charge, Only additional properties ( specific to the context of a Charge being associated with a Loan) are described here")
 @RequiredArgsConstructor
-public class LoanChargesApiResource {
+public class LoanChargesApiResource implements LoanChargesApi {
 
     public static final String COMMAND_PAY = "pay";
     public static final String COMMAND_WAIVE = "waive";
@@ -86,6 +86,7 @@ public class LoanChargesApiResource {
     @Operation(summary = "List Loan Charges", operationId = "retrieveAllLoanCharges", description = "It lists all the Loan Charges specific to a Loan \n\n"
             + "Example Requests:\n" + "\n" + "loans/1/charges")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class))))
+    @Override
     public Collection<LoanChargeData> retrieveAllLoanCharges(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @Context final UriInfo uriInfo) {
 
@@ -99,6 +100,7 @@ public class LoanChargesApiResource {
             + "Example Requests:\n" + "\n" + "loans/external-id/1/charges")
     @AlternativeOperationId("retrieveAllLoanCharges_1")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class))))
+    @Override
     public Collection<LoanChargeData> retrieveAllLoanCharges(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @Context final UriInfo uriInfo) {
@@ -141,6 +143,7 @@ public class LoanChargesApiResource {
             + "Example Requests:\n" + "\n" + "/loans/1/charges/1")
     @AlternativeOperationId("retrieveLoanCharge")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class)))
+    @Override
     public LoanChargeData retrieveLoanCharge(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanChargeId") @Parameter(description = "loanChargeId") final Long loanChargeId, @Context final UriInfo uriInfo) {
 
@@ -154,6 +157,7 @@ public class LoanChargesApiResource {
             + "Example Requests:\n" + "\n" + "/loans/1/charges/external-id/1")
     @AlternativeOperationId("retrieveLoanCharge_1")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class)))
+    @Override
     public LoanChargeData retrieveLoanCharge(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanChargeExternalId") @Parameter(description = "loanChargeExternalId") final String loanChargeExternalId,
             @Context final UriInfo uriInfo) {
@@ -168,6 +172,7 @@ public class LoanChargesApiResource {
             + "Example Requests:\n" + "\n" + "/loans/external-id/1/charges/1")
     @AlternativeOperationId("retrieveLoanCharge_2")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class)))
+    @Override
     public LoanChargeData retrieveLoanCharge(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @PathParam("loanChargeId") @Parameter(description = "loanChargeId") final Long loanChargeId, @Context final UriInfo uriInfo) {
@@ -182,6 +187,7 @@ public class LoanChargesApiResource {
             + "Example Requests:\n" + "\n" + "/loans/external-id/1/charges/external-id/1")
     @AlternativeOperationId("retrieveLoanCharge_3")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class)))
+    @Override
     public LoanChargeData retrieveLoanCharge(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @PathParam("loanChargeExternalId") @Parameter(description = "loanChargeExternalId") final String loanChargeExternalId,
@@ -198,6 +204,7 @@ public class LoanChargesApiResource {
     @AlternativeOperationId("executeLoanCharge")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesResponse.class)))
+    @Override
     public CommandProcessingResult executeLoanCharge(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @QueryParam("command") @Parameter(description = "command") final String commandParam,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
@@ -213,6 +220,7 @@ public class LoanChargesApiResource {
     @AlternativeOperationId("executeLoanCharge_1")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesResponse.class)))
+    @Override
     public CommandProcessingResult executeLoanCharge(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @QueryParam("command") @Parameter(description = "command") final String commandParam,
@@ -229,6 +237,7 @@ public class LoanChargesApiResource {
     @AlternativeOperationId("executeLoanCharge_2")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesChargeIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesChargeIdResponse.class)))
+    @Override
     public CommandProcessingResult executeLoanCharge(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanChargeId") @Parameter(description = "loanChargeId") final Long loanChargeId,
             @QueryParam("command") @Parameter(description = "command") final String commandParam,
@@ -245,6 +254,7 @@ public class LoanChargesApiResource {
     @AlternativeOperationId("executeLoanCharge_3")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesChargeIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesChargeIdResponse.class)))
+    @Override
     public CommandProcessingResult executeLoanCharge(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanChargeExternalId") @Parameter(description = "loanChargeExternalId") final String loanChargeExternalId,
             @QueryParam("command") @Parameter(description = "command") final String commandParam,
@@ -261,6 +271,7 @@ public class LoanChargesApiResource {
     @AlternativeOperationId("executeLoanCharge_4")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesChargeIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesChargeIdResponse.class)))
+    @Override
     public CommandProcessingResult executeLoanCharge(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @PathParam("loanChargeId") @Parameter(description = "loanChargeId") final Long loanChargeId,
@@ -278,6 +289,7 @@ public class LoanChargesApiResource {
     @AlternativeOperationId("executeLoanCharge_5")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesChargeIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.PostLoansLoanIdChargesChargeIdResponse.class)))
+    @Override
     public CommandProcessingResult executeLoanCharge(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @PathParam("loanChargeExternalId") @Parameter(description = "loanChargeExternalId") final String loanChargeExternalId,
