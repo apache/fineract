@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -42,7 +43,6 @@ import org.glassfish.jersey.media.multipart.FormDataContentDisposition;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 class BulkImportWorkbookServiceImplFileSizeTest {
 
@@ -53,7 +53,7 @@ class BulkImportWorkbookServiceImplFileSizeTest {
     private final ImportDocumentRepository importDocumentRepository = mock(ImportDocumentRepository.class);
     private final DocumentWritePlatformService documentWritePlatformService = mock(DocumentWritePlatformService.class);
     private final BulkImportWorkbookServiceImpl service = new BulkImportWorkbookServiceImpl(eventPublisher, securityContext,
-            importDocumentRepository, documentWritePlatformService, mock(JdbcTemplate.class), mock(ContentPipe.class),
+            importDocumentRepository, documentWritePlatformService, mock(SQLQueryFactory.class), mock(ContentPipe.class),
             mock(ImportDocumentMapper.class));
 
     private int originalLimit;

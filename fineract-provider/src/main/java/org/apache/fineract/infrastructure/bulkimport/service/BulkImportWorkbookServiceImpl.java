@@ -18,16 +18,22 @@
  */
 package org.apache.fineract.infrastructure.bulkimport.service;
 
+import static org.apache.fineract.query.QMDocument.mDocument;
+import static org.apache.fineract.query.QMImportDocument.mImportDocument;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,7 +47,6 @@ import org.apache.fineract.infrastructure.bulkimport.domain.ImportDocumentReposi
 import org.apache.fineract.infrastructure.bulkimport.importhandler.BulkImportTemplateLayout;
 import org.apache.fineract.infrastructure.bulkimport.mapping.ImportDocumentMapper;
 import org.apache.fineract.infrastructure.contentstore.util.ContentPipe;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -57,9 +62,8 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.tika.Tika;
 import org.apache.tika.io.TikaInputStream;
 import org.glassfish.jersey.media.multipart.FormDataContentDisposition;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -74,7 +78,7 @@ public class BulkImportWorkbookServiceImpl implements BulkImportWorkbookService 
     private final PlatformSecurityContext securityContext;
     private final ImportDocumentRepository importDocumentRepository;
     private final DocumentWritePlatformService writePlatformService;
-    private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
     private final ContentPipe pipe;
     private final ImportDocumentMapper mapper;
 
@@ -201,13 +205,38 @@ public class BulkImportWorkbookServiceImpl implements BulkImportWorkbookService 
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<ImportData> getImports(GlobalEntityType type) {
         this.securityContext.authenticatedUser();
 
-        final ImportMapper rm = new ImportMapper();
-        final String sql = "select " + rm.schema() + " order by i.id desc";
+        final List<Tuple> rows = this.queryFactory
+                .select(mImportDocument.id, mImportDocument.documentId, mDocument.name, mImportDocument.importTime, mImportDocument.endTime,
+                        mImportDocument.completed, mImportDocument.totalRecords, mImportDocument.successCount, mImportDocument.failureCount,
+                        mImportDocument.createdbyId)
+                .from(mImportDocument).innerJoin(mDocument).on(mImportDocument.documentId.eq(mDocument.id))
+                .where(mImportDocument.entityType.eq(type.getValue())).orderBy(mImportDocument.id.desc()).fetch();
 
-        return this.jdbcTemplate.query(sql, rm, type.getValue());
+        return rows.stream().map(BulkImportWorkbookServiceImpl::toImportData).toList();
+    }
+
+    private static ImportData toImportData(final Tuple row) {
+        return ImportData.instance(row.get(mImportDocument.id), toLong(row.get(mImportDocument.documentId)),
+                toLocalDate(row.get(mImportDocument.importTime)), toLocalDate(row.get(mImportDocument.endTime)),
+                Boolean.TRUE.equals(row.get(mImportDocument.completed)), row.get(mDocument.name),
+                Objects.requireNonNullElse(row.get(mImportDocument.createdbyId), 0L), toInteger(row.get(mImportDocument.totalRecords)),
+                toInteger(row.get(mImportDocument.successCount)), toInteger(row.get(mImportDocument.failureCount)));
+    }
+
+    private static LocalDate toLocalDate(final Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toLocalDateTime().toLocalDate();
+    }
+
+    private static Long toLong(final Integer value) {
+        return value == null ? null : value.longValue();
+    }
+
+    private static Integer toInteger(final Long value) {
+        return value == null ? null : value.intValue();
     }
 
     @Override
@@ -215,34 +244,4 @@ public class BulkImportWorkbookServiceImpl implements BulkImportWorkbookService 
         return importDocumentRepository.findById(id).map(mapper::map).orElse(null);
     }
 
-    private static final class ImportMapper implements RowMapper<ImportData> {
-
-        private static final String IMPORT_SCHEMA = """
-                i.id as id, i.document_id as documentId, d.name as name, i.import_time as importTime, i.end_time as endTime,
-                i.completed as completed, i.total_records as totalRecords, i.success_count as successCount,
-                i.failure_count as failureCount, i.createdby_id as createdBy
-                from m_import_document i inner join m_document d on i.document_id=d.id where i.entity_type= ?\s""";
-
-        private String schema() {
-            return IMPORT_SCHEMA;
-        }
-
-        @Override
-        public ImportData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final Long documentId = rs.getLong("documentId");
-            final String name = rs.getString("name");
-            final LocalDate importTime = JdbcSupport.getLocalDate(rs, "importTime");
-            final LocalDate endTime = JdbcSupport.getLocalDate(rs, "endTime");
-            final Boolean completed = rs.getBoolean("completed");
-            final Integer totalRecords = JdbcSupport.getInteger(rs, "totalRecords");
-            final Integer successCount = JdbcSupport.getInteger(rs, "successCount");
-            final Integer failureCount = JdbcSupport.getInteger(rs, "failureCount");
-            final Long createdBy = rs.getLong("createdBy");
-
-            return ImportData.instance(id, documentId, importTime, endTime, completed, name, createdBy, totalRecords, successCount,
-                    failureCount);
-        }
-    }
 }
