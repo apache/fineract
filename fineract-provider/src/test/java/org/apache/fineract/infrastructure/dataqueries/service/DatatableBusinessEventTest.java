@@ -117,10 +117,16 @@ class DatatableBusinessEventTest {
     private DatatableUtil datatableUtil;
 
     @InjectMocks
+    private DatatableSchemaServiceImpl datatableSchemaService;
+
+    @InjectMocks
+    private DatatableEntryWriteServiceImpl datatableEntryWriteService;
+
     private DatatableWriteServiceImpl underTest;
 
     @BeforeEach
     void setUp() {
+        underTest = new DatatableWriteServiceImpl(datatableSchemaService, datatableEntryWriteService);
         setupThreadLocalContext();
         setupSecurityContext();
         setupEntityTable();

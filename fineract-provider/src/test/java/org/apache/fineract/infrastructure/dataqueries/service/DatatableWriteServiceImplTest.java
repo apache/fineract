@@ -62,6 +62,7 @@ import org.apache.fineract.infrastructure.event.business.service.BusinessEventNo
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.TableColumnReader;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -118,7 +119,17 @@ class DatatableWriteServiceImplTest {
     private TableColumnReader tableColumnReader;
 
     @InjectMocks
+    private DatatableSchemaServiceImpl datatableSchemaService;
+
+    @InjectMocks
+    private DatatableEntryWriteServiceImpl datatableEntryWriteService;
+
     private DatatableWriteServiceImpl underTest;
+
+    @BeforeEach
+    void setUp() {
+        underTest = new DatatableWriteServiceImpl(datatableSchemaService, datatableEntryWriteService);
+    }
 
     @Test
     void testDeregisterDatatableUsesParameterizedQueries() {
@@ -164,7 +175,7 @@ class DatatableWriteServiceImplTest {
     void testRegisterPpiDatatableEvictsTheGlobalConfigurationCache() {
         when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
 
-        ReflectionTestUtils.invokeMethod(underTest, "registerDataTable", "m_client", DATATABLE_NAME, null,
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
                 DataTableApiConstant.CATEGORY_PPI);
 
         verify(namedParameterJdbcTemplate).update(sqlContaining("c_configuration"), anyMap());
@@ -175,7 +186,7 @@ class DatatableWriteServiceImplTest {
     void testRegisterDefaultDatatableDoesNotTouchTheGlobalConfigurationCache() {
         when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
 
-        ReflectionTestUtils.invokeMethod(underTest, "registerDataTable", "m_client", DATATABLE_NAME, null,
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
                 DataTableApiConstant.CATEGORY_DEFAULT);
 
         verify(namedParameterJdbcTemplate, never()).update(sqlContaining("c_configuration"), anyMap());
@@ -192,7 +203,7 @@ class DatatableWriteServiceImplTest {
         columnNames.add("test_column_1");
         columnNames.add("test_column_2");
 
-        ReflectionTestUtils.invokeMethod(underTest, "deleteColumnCodeMapping", columnNames);
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "deleteColumnCodeMapping", columnNames);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate, atLeastOnce()).update(sqlCaptor.capture(), anyString());
@@ -210,7 +221,7 @@ class DatatableWriteServiceImplTest {
 
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(42);
 
-        ReflectionTestUtils.invokeMethod(underTest, "getCodeIdForColumn", dataTableAlias, columnName);
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "getCodeIdForColumn", dataTableAlias, columnName);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> paramCaptor = ArgumentCaptor.forClass(String.class);
@@ -228,7 +239,7 @@ class DatatableWriteServiceImplTest {
     void testIsDatatableAttachedUsesParameterizedQuery() {
         when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), anyString())).thenReturn(0L);
 
-        ReflectionTestUtils.invokeMethod(underTest, "isDatatableAttachedToEntityDatatableCheck", DATATABLE_NAME);
+        ReflectionTestUtils.invokeMethod(datatableEntryWriteService, "isDatatableAttachedToEntityDatatableCheck", DATATABLE_NAME);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> paramCaptor = ArgumentCaptor.forClass(String.class);
@@ -253,7 +264,7 @@ class DatatableWriteServiceImplTest {
         StringBuilder constrainBuilder = new StringBuilder();
         List<String> codeMappings = new ArrayList<>();
 
-        ReflectionTestUtils.invokeMethod(underTest, "parseDatatableColumnForDrop", column, sqlBuilder, DATATABLE_NAME, constrainBuilder,
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "parseDatatableColumnForDrop", column, sqlBuilder, DATATABLE_NAME, constrainBuilder,
                 codeMappings);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
@@ -273,7 +284,7 @@ class DatatableWriteServiceImplTest {
     void testRegisterPermissionsUsesParameterizedQuery() {
         when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
 
-        ReflectionTestUtils.invokeMethod(underTest, "registerPermissions", DATATABLE_NAME, true);
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerPermissions", DATATABLE_NAME, true);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> paramsCaptor = ArgumentCaptor.forClass(Object[].class);
@@ -294,7 +305,7 @@ class DatatableWriteServiceImplTest {
         Map<String, Long> codeMappings = new HashMap<>();
         codeMappings.put("dt_test_status", 10L);
 
-        ReflectionTestUtils.invokeMethod(underTest, "registerColumnCodeMapping", codeMappings);
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerColumnCodeMapping", codeMappings);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate).update(sqlCaptor.capture(), eq("dt_test_status"), eq(10L));
