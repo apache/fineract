@@ -34,8 +34,11 @@ import static org.mockito.Mockito.when;
 
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.Projections;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLBindings;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.SQLTemplates;
 import java.util.Collection;
 import java.util.List;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
@@ -143,6 +146,19 @@ public class CodeValueReadPlatformServiceTest {
     }
 
     @Test
+    void retrieveAllCodeValuesGeneratesExpectedSql() {
+        final SQLQuery<Tuple> query = stubQueryWithTemplates(PostgreSQLTemplates.builder().build());
+
+        service.retrieveAllCodeValues(10L);
+
+        SQLBindings bindings = query.getSQL();
+        assertEquals(
+                "select cv.id, cv.code_value, cv.code_description, cv.order_position, cv.is_active, cv.is_mandatory from m_code_value cv inner join m_code c on cv.code_id = c.id where c.id = ? order by cv.order_position asc",
+                bindings.getSQL().replaceAll("\\s+", " "));
+        assertEquals(List.of(10), bindings.getNullFriendlyBindings());
+    }
+
+    @Test
     void retrieveCodeValuesByCodeMapsEveryRowIntoMutableList() {
         givenRows(row(1, "Passport", "Travel document", 1, true, false), row(2, "Driving License", null, 2, true, true));
 
@@ -176,6 +192,19 @@ public class CodeValueReadPlatformServiceTest {
         verify(query).on(cv.codeId.eq(code.id));
         verify(query).where(code.codeName.like("Customer Identifier"), cv.isActive.isTrue());
         verify(query).orderBy(cv.orderPosition.asc());
+    }
+
+    private SQLQuery<Tuple> stubQueryWithTemplates(final SQLTemplates templates) {
+        final SQLQuery<Tuple> query = new SQLQuery<Tuple>(templates) {
+
+            @Override
+            public List<Tuple> fetch() {
+                return List.of();
+            }
+        };
+        when(queryFactory.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory))
+                .thenReturn(query.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory));
+        return query;
     }
 
     @SuppressWarnings("unchecked")
