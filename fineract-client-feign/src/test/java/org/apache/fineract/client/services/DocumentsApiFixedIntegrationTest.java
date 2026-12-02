@@ -34,6 +34,7 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.apache.fineract.client.feign.FineractFeignClientConfig;
+import org.apache.fineract.client.feign.services.DocumentsApi;
 import org.apache.fineract.client.feign.services.DocumentsApiFixed;
 import org.apache.fineract.client.models.DocumentData;
 import org.junit.jupiter.api.AfterEach;
@@ -139,6 +140,22 @@ class DocumentsApiFixedIntegrationTest {
         assertThat(response.headers()).containsKey("Content-Type");
         assertThat(response.headers().get("Content-Type")).contains("application/pdf");
         assertThat(response.body().asInputStream().readAllBytes()).isEqualTo(docContent);
+    }
+
+    @Test
+    void testGeneratedClientDownloadsDocument() throws IOException {
+        byte[] docContent = "PDF document content here".getBytes(StandardCharsets.UTF_8);
+        wireMockServer.stubFor(get(urlEqualTo("/v1/clients/123/documents/456/attachment"))
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/pdf").withBody(docContent)));
+
+        DocumentsApi api = config.createClient(DocumentsApi.class);
+        File downloadedFile = api.downloadFile("clients", 123L, 456L);
+
+        try {
+            assertThat(Files.readAllBytes(downloadedFile.toPath())).isEqualTo(docContent);
+        } finally {
+            Files.deleteIfExists(downloadedFile.toPath());
+        }
     }
 
     @Test
