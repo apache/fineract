@@ -40,9 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class HolidayReadPlatformServiceImpl implements HolidayReadPlatformService {
 
-    private final PlatformSecurityContext context;
-    private final JdbcTemplate jdbcTemplate;
-    private final SQLQueryFactory queryFactory;
+    protected final PlatformSecurityContext context;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final SQLQueryFactory queryFactory;
 
     @Override
     @Transactional(readOnly = true)

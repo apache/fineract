@@ -39,11 +39,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OfficeWritePlatformServiceJpaRepositoryImpl implements OfficeWritePlatformService {
 
-    private final PlatformSecurityContext context;
-    private final OfficeTransactionCommandFromApiJsonDeserializer moneyTransferCommandFromApiJsonDeserializer;
-    private final OfficeRepositoryWrapper officeRepositoryWrapper;
-    private final OfficeTransactionRepository officeTransactionRepository;
-    private final ApplicationCurrencyRepositoryWrapper applicationCurrencyRepository;
+    protected final PlatformSecurityContext context;
+    protected final OfficeTransactionCommandFromApiJsonDeserializer moneyTransferCommandFromApiJsonDeserializer;
+    protected final OfficeRepositoryWrapper officeRepositoryWrapper;
+    protected final OfficeTransactionRepository officeTransactionRepository;
+    protected final ApplicationCurrencyRepositoryWrapper applicationCurrencyRepository;
 
     @Transactional
     @Override

@@ -184,19 +184,19 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
             Map.entry("submittedSubresourceExternalId", SUBMITTED_SUBRESOURCE_EXTERNAL_ID),
             Map.entry("submittedLoanExternalId", SUBMITTED_LOAN_EXTERNAL_ID));
 
-    private final JdbcTemplate jdbcTemplate;
-    private final PlatformSecurityContext context;
-    private final FromJsonHelper fromApiJsonHelper;
-    private final AppUserReadPlatformService appUserReadPlatformService;
-    private final OfficeReadPlatformService officeReadPlatformService;
-    private final ClientReadPlatformService clientReadPlatformService;
-    private final LoanProductReadPlatformService loanProductReadPlatformService;
-    private final StaffReadService staffReadPlatformService;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final PaginationParametersDataValidator paginationParametersDataValidator;
-    private final SavingsProductReadPlatformService savingsProductReadPlatformService;
-    private final DepositProductReadPlatformService depositProductReadPlatformService;
-    private final SqlValidator sqlValidator;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final PlatformSecurityContext context;
+    protected final FromJsonHelper fromApiJsonHelper;
+    protected final AppUserReadPlatformService appUserReadPlatformService;
+    protected final OfficeReadPlatformService officeReadPlatformService;
+    protected final ClientReadPlatformService clientReadPlatformService;
+    protected final LoanProductReadPlatformService loanProductReadPlatformService;
+    protected final StaffReadService staffReadPlatformService;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final PaginationParametersDataValidator paginationParametersDataValidator;
+    protected final SavingsProductReadPlatformService savingsProductReadPlatformService;
+    protected final DepositProductReadPlatformService depositProductReadPlatformService;
+    protected final SqlValidator sqlValidator;
     protected final SQLQueryFactory queryFactory;
 
     @Override

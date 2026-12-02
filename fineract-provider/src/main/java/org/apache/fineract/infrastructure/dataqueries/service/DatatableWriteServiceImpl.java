@@ -26,8 +26,8 @@ import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
 @RequiredArgsConstructor
 public class DatatableWriteServiceImpl implements DatatableWriteService {
 
-    private final DatatableSchemaService datatableSchemaService;
-    private final DatatableEntryWriteService datatableEntryWriteService;
+    protected final DatatableSchemaService datatableSchemaService;
+    protected final DatatableEntryWriteService datatableEntryWriteService;
 
     // --- DbUtils ---
 

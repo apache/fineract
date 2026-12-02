@@ -34,8 +34,8 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class ScorecardReadPlatformServiceImpl implements ScorecardReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final PlatformSecurityContext context;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final PlatformSecurityContext context;
 
     private static final class ScorecardMapper implements RowMapper<ScorecardData> {
 
