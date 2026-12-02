@@ -257,6 +257,14 @@ public class LoanAccrualsProcessingServiceImpl implements LoanAccrualsProcessing
         loanAccrualTransactionService.postChargeAccrual(chargeAccrual);
     }
 
+    /**
+     * method recognises, on receipt, the interest, fees and penalties an open NPA loan has been paid but never accrued
+     */
+    @Override
+    public void processAccrualsOnNpaLoanRepayment(@NonNull final Loan loan) {
+        loanPeriodicAccrualService.addNpaIncomeOnReceipt(loan);
+    }
+
     @Override
     public void addPeriodicAccruals(@NonNull LocalDate tillDate) throws JobExecutionException {
         loanPeriodicAccrualService.addPeriodicAccruals(tillDate);
