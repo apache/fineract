@@ -24,7 +24,10 @@ import com.querydsl.sql.codegen.MetaDataExporter;
 import com.querydsl.sql.codegen.MetadataExporterConfigImpl;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +60,8 @@ public abstract class QuerydslCodegenAction implements WorkAction<QuerydslCodege
 
         Property<String> getSchema();
 
+        ListProperty<String> getInformationSchemaViews();
+
         Property<String> getPostgresImage();
 
         MapProperty<String, String> getTypeMappings();
@@ -80,6 +85,9 @@ public abstract class QuerydslCodegenAction implements WorkAction<QuerydslCodege
                     statement.execute("drop table if exists databasechangelog, databasechangeloglock");
                 }
                 export(p, connection);
+                for (final String view : p.getInformationSchemaViews().get()) {
+                    exportInformationSchemaView(p, connection.getMetaData(), view);
+                }
             }
         } catch (Exception e) {
             throw new IllegalStateException("QueryDSL SQL code generation failed", e);
@@ -115,6 +123,45 @@ public abstract class QuerydslCodegenAction implements WorkAction<QuerydslCodege
                 }
             });
         }
+    }
+
+    private static void exportInformationSchemaView(final Parameters parameters, final DatabaseMetaData metadata, final String view)
+            throws SQLException {
+        final String schema = "information_schema";
+        final String escape = metadata.getSearchStringEscape();
+        final String schemaPattern = exactMetadataPattern(schema, escape);
+        final String viewPattern = exactMetadataPattern(view, escape);
+        final String systemViewType = "SYSTEM VIEW";
+        try (final ResultSet views = metadata.getTables(null, schemaPattern, viewPattern, new String[] { systemViewType })) {
+            if (!views.next()) {
+                throw new IllegalArgumentException("PostgreSQL information schema view not found: " + schema + "." + view);
+            }
+        }
+        final Configuration configuration = new Configuration(PostgreSQLTemplates.DEFAULT);
+        try (final ResultSet columns = metadata.getColumns(null, schemaPattern, viewPattern, null)) {
+            while (columns.next()) {
+                final int baseType = columns.getInt("SOURCE_DATA_TYPE");
+                if (!columns.wasNull()) {
+                    final String column = columns.getString("COLUMN_NAME");
+                    configuration.register(view, column, configuration.getJavaType(baseType, null, 0, 0, view, column));
+                }
+            }
+        }
+
+        final MetadataExporterConfigImpl config = new MetadataExporterConfigImpl();
+        config.setPackageName(parameters.getPackageName().get() + ".informationschema");
+        config.setTargetFolder(parameters.getOutputDirectory().get().getAsFile());
+        config.setSchemaPattern(schemaPattern);
+        config.setTableNamePattern(viewPattern);
+        config.setTableTypesToExport(systemViewType);
+        config.setNamePrefix("Q");
+        final MetaDataExporter exporter = new MetaDataExporter(config);
+        exporter.setConfiguration(configuration);
+        exporter.export(metadata);
+    }
+
+    private static String exactMetadataPattern(final String name, final String escape) {
+        return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%");
     }
 
     private static void export(Parameters p, Connection connection) throws Exception {
