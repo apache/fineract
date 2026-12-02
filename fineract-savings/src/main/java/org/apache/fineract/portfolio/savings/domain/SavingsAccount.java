@@ -2071,22 +2071,22 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         return this.nominalAnnualInterestRateOverdraft;
     }
 
-    public Map<String, Object> approveApplication(final AppUser currentUser, final JsonCommand command) {
-        final Map<String, Object> actualChanges = new LinkedHashMap<>();
-
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
-                .resource(SAVINGS_ACCOUNT_RESOURCE_NAME + SavingsApiConstants.approvalAction);
-
-        final SavingsAccountStatusType currentStatus = getStatus();
-        if (!SavingsAccountStatusType.SUBMITTED_AND_PENDING_APPROVAL.hasStateOf(currentStatus)) {
-            baseDataValidator.reset().parameter(SavingsApiConstants.approvedOnDateParamName)
+    /**
+     * Fails unless the application is submitted and pending approval, the only state it can be approved, rejected or
+     * withdrawn from.
+     */
+    public void requirePendingApproval(final String action, final String dateParameter) {
+        if (!SavingsAccountStatusType.SUBMITTED_AND_PENDING_APPROVAL.hasStateOf(getStatus())) {
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+            new DataValidatorBuilder(dataValidationErrors).resource(SAVINGS_ACCOUNT_RESOURCE_NAME + action).parameter(dateParameter)
                     .failWithCodeNoParameterAddedToErrorCode("not.in.submittedandpendingapproval.state");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
+            throw new PlatformApiDataValidationException(dataValidationErrors);
         }
+    }
+
+    public Map<String, Object> approveApplication(final AppUser currentUser, final JsonCommand command) {
+        requirePendingApproval(SavingsApiConstants.approvalAction, SavingsApiConstants.approvedOnDateParamName);
+        final Map<String, Object> actualChanges = new LinkedHashMap<>();
 
         this.status = SavingsAccountStatusType.APPROVED.getValue();
         actualChanges.put(SavingsApiConstants.statusParamName, SavingsEnumerations.status(this.status));
@@ -2101,26 +2101,6 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         actualChanges.put(SavingsApiConstants.dateFormatParamName, command.dateFormat());
         actualChanges.put(SavingsApiConstants.approvedOnDateParamName, approvedOnDateChange);
 
-        final LocalDate submittalDate = getSubmittedOnDate();
-        if (DateUtils.isBefore(approvedOn, submittalDate)) {
-            final DateTimeFormatter formatter = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(command.extractLocale());
-            final String submittalDateAsString = formatter.format(submittalDate);
-
-            baseDataValidator.reset().parameter(SavingsApiConstants.approvedOnDateParamName).value(submittalDateAsString)
-                    .failWithCodeNoParameterAddedToErrorCode("cannot.be.before.submittal.date");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
-        if (DateUtils.isAfterBusinessDate(approvedOn)) {
-            baseDataValidator.reset().parameter(SavingsApiConstants.approvedOnDateParamName)
-                    .failWithCodeNoParameterAddedToErrorCode("cannot.be.a.future.date");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
         validateActivityNotBeforeClientOrGroupTransferDate(SavingsEvent.SAVINGS_APPLICATION_APPROVED, approvedOn);
 
         // FIXME - kw - support field officer history for savings accounts
@@ -2349,22 +2329,8 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
     }
 
     public Map<String, Object> rejectApplication(final AppUser currentUser, final JsonCommand command) {
+        requirePendingApproval(SavingsApiConstants.rejectAction, SavingsApiConstants.rejectedOnDateParamName);
         final Map<String, Object> actualChanges = new LinkedHashMap<>();
-
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
-                .resource(SAVINGS_ACCOUNT_RESOURCE_NAME + SavingsApiConstants.rejectAction);
-
-        final SavingsAccountStatusType currentStatus = getStatus();
-        if (!SavingsAccountStatusType.SUBMITTED_AND_PENDING_APPROVAL.hasStateOf(currentStatus)) {
-
-            baseDataValidator.reset().parameter(SavingsApiConstants.rejectedOnDateParamName)
-                    .failWithCodeNoParameterAddedToErrorCode("not.in.submittedandpendingapproval.state");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
 
         this.status = SavingsAccountStatusType.REJECTED.getValue();
         actualChanges.put(SavingsApiConstants.statusParamName, SavingsEnumerations.status(this.status));
@@ -2384,48 +2350,14 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         actualChanges.put(SavingsApiConstants.rejectedOnDateParamName, rejectedOnAsString);
         actualChanges.put(SavingsApiConstants.closedOnDateParamName, rejectedOnAsString);
 
-        final LocalDate submittalDate = getSubmittedOnDate();
-        if (DateUtils.isBefore(rejectedOn, submittalDate)) {
-            final DateTimeFormatter formatter = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(command.extractLocale());
-            final String submittalDateAsString = formatter.format(submittalDate);
-
-            baseDataValidator.reset().parameter(SavingsApiConstants.rejectedOnDateParamName).value(submittalDateAsString)
-                    .failWithCodeNoParameterAddedToErrorCode("cannot.be.before.submittal.date");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
-        if (DateUtils.isAfterBusinessDate(rejectedOn)) {
-            baseDataValidator.reset().parameter(SavingsApiConstants.rejectedOnDateParamName).value(rejectedOn)
-                    .failWithCodeNoParameterAddedToErrorCode("cannot.be.a.future.date");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
         validateActivityNotBeforeClientOrGroupTransferDate(SavingsEvent.SAVINGS_APPLICATION_REJECTED, rejectedOn);
 
         return actualChanges;
     }
 
     public Map<String, Object> applicantWithdrawsFromApplication(final AppUser currentUser, final JsonCommand command) {
+        requirePendingApproval(SavingsApiConstants.withdrawnByApplicantAction, SavingsApiConstants.withdrawnOnDateParamName);
         final Map<String, Object> actualChanges = new LinkedHashMap<>();
-
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
-                .resource(SAVINGS_ACCOUNT_RESOURCE_NAME + SavingsApiConstants.withdrawnByApplicantAction);
-
-        final SavingsAccountStatusType currentStatus = getStatus();
-        if (!SavingsAccountStatusType.SUBMITTED_AND_PENDING_APPROVAL.hasStateOf(currentStatus)) {
-
-            baseDataValidator.reset().parameter(SavingsApiConstants.withdrawnOnDateParamName)
-                    .failWithCodeNoParameterAddedToErrorCode("not.in.submittedandpendingapproval.state");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
 
         this.status = SavingsAccountStatusType.WITHDRAWN_BY_APPLICANT.getValue();
         actualChanges.put(SavingsApiConstants.statusParamName, SavingsEnumerations.status(this.status));
@@ -2445,26 +2377,6 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         actualChanges.put(SavingsApiConstants.withdrawnOnDateParamName, withdrawnOnAsString);
         actualChanges.put(SavingsApiConstants.closedOnDateParamName, withdrawnOnAsString);
 
-        final LocalDate submittalDate = getSubmittedOnDate();
-        if (DateUtils.isBefore(withdrawnOn, submittalDate)) {
-            final DateTimeFormatter formatter = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(command.extractLocale());
-            final String submittalDateAsString = formatter.format(submittalDate);
-
-            baseDataValidator.reset().parameter(SavingsApiConstants.withdrawnOnDateParamName).value(submittalDateAsString)
-                    .failWithCodeNoParameterAddedToErrorCode("cannot.be.before.submittal.date");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
-        if (DateUtils.isAfterBusinessDate(withdrawnOn)) {
-            baseDataValidator.reset().parameter(SavingsApiConstants.withdrawnOnDateParamName).value(withdrawnOn)
-                    .failWithCodeNoParameterAddedToErrorCode("cannot.be.a.future.date");
-
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
         validateActivityNotBeforeClientOrGroupTransferDate(SavingsEvent.SAVINGS_APPLICATION_WITHDRAWAL_BY_CUSTOMER, withdrawnOn);
 
         return actualChanges;
