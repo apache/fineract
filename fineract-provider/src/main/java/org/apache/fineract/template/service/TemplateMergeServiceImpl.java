@@ -18,8 +18,8 @@
  */
 package org.apache.fineract.template.service;
 
-import com.github.mustachejava.DefaultMustacheFactory;
 import com.github.mustachejava.Mustache;
+import com.github.mustachejava.MustacheException;
 import com.github.mustachejava.MustacheFactory;
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,6 +42,7 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.template.data.TemplateData;
 import org.apache.fineract.template.data.TemplateMapperData;
@@ -64,8 +65,8 @@ public class TemplateMergeServiceImpl implements TemplateMergeService {
     public String compile(final TemplateData template, final Map<String, Object> scopes) {
         scopes.put("static", TemplateFunctions.INSTANCE);
 
-        var mf = new DefaultMustacheFactory();
-        var mustache = mf.compile(Reader.of(template.getText()), template.getName());
+        var mf = new NoPartialsMustacheFactory();
+        var mustache = compileTemplateText(mf, template.getText(), template.getName(), "text");
 
         compiledMapFromMappers(asMap(template.getMappers()), scopes);
 
@@ -77,12 +78,30 @@ public class TemplateMergeServiceImpl implements TemplateMergeService {
         return stringWriter.toString();
     }
 
+    /**
+     * Compiles template text, reporting a partial ({@code {{>name}}}) as a validation error of the given parameter.
+     */
+    private static Mustache compileTemplateText(final MustacheFactory mf, final String text, final String name,
+            final String parameterName) {
+        try {
+            return mf.compile(Reader.of(text), name);
+        } catch (final MustacheException e) {
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                if (cause instanceof NoPartialsMustacheFactory.PartialsNotSupportedException) {
+                    throw new PlatformApiDataValidationException("validation.msg.template." + parameterName + ".partials.not.supported",
+                            "Partials ({{>name}}) are not supported in templates", parameterName, e);
+                }
+            }
+            throw e;
+        }
+    }
+
     private void compiledMapFromMappers(final Map<String, String> data, final Map<String, Object> scopes) {
-        final MustacheFactory mf = new DefaultMustacheFactory();
+        final MustacheFactory mf = new NoPartialsMustacheFactory();
 
         if (data != null) {
             for (final Map.Entry<String, String> entry : data.entrySet()) {
-                final Mustache mappersMustache = mf.compile(Reader.of(entry.getValue()), "");
+                final Mustache mappersMustache = compileTemplateText(mf, entry.getValue(), "", "mappers");
                 final StringWriter stringWriter = new StringWriter();
 
                 mappersMustache.execute(stringWriter, scopes);
