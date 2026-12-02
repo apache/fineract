@@ -275,12 +275,8 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
 
     @Override
     public Collection<EmailCampaignData> retrieveAllScheduleActiveCampaign() {
-        final Integer scheduleCampaignType = EmailCampaignType.SCHEDULE.getValue();
-        final Integer statusEnum = EmailCampaignStatus.ACTIVE.getValue();
-        final boolean visible = true;
-        final String sql = "select " + this.emailCampaignMapper.schema()
-                + " where ec.status_enum = ? and ec.campaign_type = ? and ec.is_visible = ?";
-        return this.jdbcTemplate.query(sql, this.emailCampaignMapper, new Object[] { statusEnum, scheduleCampaignType, visible }); // NOSONAR
+        return retrieveCampaigns(CAMPAIGN.statusEnum.eq(EmailCampaignStatus.ACTIVE.getValue()),
+                CAMPAIGN.campaignType.eq(EmailCampaignType.SCHEDULE.getValue()), CAMPAIGN.isVisible.isTrue());
     }
 
 }
