@@ -29,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -118,7 +117,7 @@ public class WorkingCapitalLoanApplicationCRUDTest {
         final BigDecimal principal = BigDecimal.valueOf(5000);
         final BigDecimal periodPaymentRate = WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT;
         final BigDecimal totalPaymentVolume = BigDecimal.valueOf(5500);
-        final LocalDate expectedDisbursementDate = LocalDate.now(ZoneId.systemDefault()).plusDays(7);
+        final LocalDate expectedDisbursementDate = Utils.getLocalDateOfTenant().plusDays(7);
 
         // Submit with only mandatory fields — no repaymentEvery, repaymentFrequencyType,
         // discount, delinquencyBucketId
@@ -260,8 +259,8 @@ public class WorkingCapitalLoanApplicationCRUDTest {
         final BigDecimal periodPaymentRate = WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT;
         final BigDecimal totalPaymentVolume = BigDecimal.valueOf(100000);
         final BigDecimal discount = BigDecimal.valueOf(25);
-        final LocalDate submittedOnDate = LocalDate.now(ZoneId.systemDefault());
-        final LocalDate expectedDisbursementDate = LocalDate.now(ZoneId.systemDefault()).plusDays(7);
+        final LocalDate submittedOnDate = Utils.getLocalDateOfTenant();
+        final LocalDate expectedDisbursementDate = Utils.getLocalDateOfTenant().plusDays(7);
         final Integer repaymentEvery = 30;
         final String repaymentFrequencyType = "DAYS";
         final Integer delinquencyGraceDays = 1;
@@ -402,8 +401,8 @@ public class WorkingCapitalLoanApplicationCRUDTest {
         final BigDecimal periodPaymentRate = WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT;
         final BigDecimal totalPaymentVolume = BigDecimal.valueOf(100000);
         final BigDecimal discount = BigDecimal.ZERO;
-        final LocalDate submittedOnDate = LocalDate.now(ZoneId.systemDefault());
-        final LocalDate expectedDisbursementDate = LocalDate.now(ZoneId.systemDefault()).plusDays(10);
+        final LocalDate submittedOnDate = Utils.getLocalDateOfTenant();
+        final LocalDate expectedDisbursementDate = Utils.getLocalDateOfTenant().plusDays(10);
         final Integer repaymentEvery = 30;
         final String repaymentFrequencyType = "DAYS";
         final Integer delinquencyGraceDays = 1;
@@ -595,8 +594,8 @@ public class WorkingCapitalLoanApplicationCRUDTest {
         final BigDecimal periodPaymentRate = WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT;
         final BigDecimal totalPaymentVolume = BigDecimal.valueOf(100000);
         final BigDecimal discount = BigDecimal.valueOf(100);
-        final LocalDate submittedOnDate = LocalDate.now(ZoneId.systemDefault());
-        final LocalDate expectedDisbursementDate = LocalDate.now(ZoneId.systemDefault()).plusDays(14);
+        final LocalDate submittedOnDate = Utils.getLocalDateOfTenant();
+        final LocalDate expectedDisbursementDate = Utils.getLocalDateOfTenant().plusDays(14);
         final String submittedOnNote = "Modified all fields note";
         final Integer repaymentEvery = 30;
         final String repaymentFrequencyType = "DAYS";
@@ -666,8 +665,8 @@ public class WorkingCapitalLoanApplicationCRUDTest {
         final BigDecimal periodPaymentRate = WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT;
         final BigDecimal totalPaymentVolume = BigDecimal.valueOf(8250);
         final BigDecimal discount = BigDecimal.valueOf(50);
-        final LocalDate submittedOnDate = LocalDate.now(ZoneId.systemDefault());
-        final LocalDate expectedDisbursementDate = LocalDate.now(ZoneId.systemDefault()).plusDays(7);
+        final LocalDate submittedOnDate = Utils.getLocalDateOfTenant();
+        final LocalDate expectedDisbursementDate = Utils.getLocalDateOfTenant().plusDays(7);
         final String submittedOnNote = "Full fields test note";
         final Integer repaymentEvery = 30;
         final String repaymentFrequencyType = "DAYS";
@@ -722,8 +721,8 @@ public class WorkingCapitalLoanApplicationCRUDTest {
         final BigDecimal periodPaymentRate = WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT;
         final BigDecimal totalPaymentVolume = BigDecimal.valueOf(100000);
         final BigDecimal discount = BigDecimal.ZERO;
-        final LocalDate submittedOnDate = LocalDate.now(ZoneId.systemDefault());
-        final LocalDate expectedDisbursementDate = LocalDate.now(ZoneId.systemDefault()).plusDays(7);
+        final LocalDate submittedOnDate = Utils.getLocalDateOfTenant();
+        final LocalDate expectedDisbursementDate = Utils.getLocalDateOfTenant().plusDays(7);
         final Integer repaymentEvery = 30;
         final String repaymentFrequencyType = "DAYS";
         final Integer delinquencyGraceDays = 1;

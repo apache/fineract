@@ -459,7 +459,7 @@ public class ClientLoanChargeRefundIntegrationTest extends FeignLoanTestBase {
     private String getTodaysDate() {
         DateFormat dateFormat = new SimpleDateFormat(LoanTestData.DATETIME_PATTERN, Locale.US);
         dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
-        Calendar todaysDate = Calendar.getInstance(Utils.getTimeZoneOfTenant());
+        Calendar todaysDate = Utils.getCalendarOfTenant();
         return dateFormat.format(todaysDate.getTime());
     }
 }

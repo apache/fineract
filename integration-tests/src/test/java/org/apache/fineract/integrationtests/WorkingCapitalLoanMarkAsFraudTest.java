@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.UUID;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetWorkingCapitalLoansLoanIdResponse;
@@ -132,7 +131,7 @@ public class WorkingCapitalLoanMarkAsFraudTest {
 
     private Long activeLoan(final Long clientId, final Long productId, final String externalId) {
         final Long loanId = submitLoan(clientId, productId, externalId);
-        final LocalDate currentDate = LocalDate.now(ZoneId.systemDefault());
+        final LocalDate currentDate = Utils.getLocalDateOfTenant();
         applicationHelper.approveById(loanId,
                 WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(currentDate, BigDecimal.valueOf(5000), null));
         applicationHelper.disburseById(loanId,

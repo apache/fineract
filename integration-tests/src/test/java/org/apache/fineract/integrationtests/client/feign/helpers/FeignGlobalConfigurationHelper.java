@@ -32,6 +32,8 @@ import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetGlobalConfigurationsResponse;
 import org.apache.fineract.client.models.GlobalConfigurationPropertyData;
 import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
+import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
+import org.apache.fineract.integrationtests.common.BusinessDatePin;
 import org.apache.fineract.integrationtests.common.GlobalConfigurationHelper;
 
 @SuppressWarnings("rawtypes")
@@ -63,8 +65,7 @@ public class FeignGlobalConfigurationHelper {
     }
 
     public void updateConfigurationByName(String configName, boolean enabled) {
-        ok(() -> fineractClient.globalConfiguration().updateConfigurationByName(configName,
-                new PutGlobalConfigurationsRequest().enabled(enabled)));
+        updateGlobalConfiguration(configName, new PutGlobalConfigurationsRequest().enabled(enabled));
     }
 
     public void manageConfigurations(String configName, boolean enabled) {
@@ -73,6 +74,11 @@ public class FeignGlobalConfigurationHelper {
     }
 
     public void updateGlobalConfiguration(String configName, PutGlobalConfigurationsRequest request) {
+        if (GlobalConfigurationConstants.ENABLE_BUSINESS_DATE.equals(configName) && Boolean.FALSE.equals(request.getEnabled())) {
+            // Business date stays pinned for the whole run, so that tests never depend on the wall clock
+            BusinessDatePin.restore();
+            return;
+        }
         ok(() -> fineractClient.globalConfiguration().updateConfigurationByName(configName, request));
     }
 
@@ -140,6 +146,7 @@ public class FeignGlobalConfigurationHelper {
         }
         log.info("--------------------------------- UPDATED GLOBAL CONFIG ENTRY SIZE: {} ---------------------------------------------",
                 changedNo);
+        BusinessDatePin.restore();
     }
 
     /** Fails the test class if any global configuration is left away from its default. */

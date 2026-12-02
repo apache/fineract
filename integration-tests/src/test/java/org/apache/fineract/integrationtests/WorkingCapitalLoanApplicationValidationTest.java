@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -706,8 +705,8 @@ public class WorkingCapitalLoanApplicationValidationTest {
     public void testSubmitWithSubmittedOnDateAfterExpectedDisbursementDate() {
         final Long productId = createProduct();
         final Long clientId = createClient();
-        final LocalDate submittedOn = LocalDate.now(ZoneId.systemDefault()).plusDays(14);
-        final LocalDate expectedDisbursement = LocalDate.now(ZoneId.systemDefault()).plusDays(7);
+        final LocalDate submittedOn = Utils.getLocalDateOfTenant().plusDays(14);
+        final LocalDate expectedDisbursement = Utils.getLocalDateOfTenant().plusDays(7);
         final var json = new WorkingCapitalLoanApplicationTestBuilder() //
                 .withClientId(clientId) //
                 .withProductId(productId) //
@@ -792,8 +791,8 @@ public class WorkingCapitalLoanApplicationValidationTest {
                 .buildSubmitRequest());
 
         final var modifyJson = new WorkingCapitalLoanApplicationTestBuilder() //
-                .withSubmittedOnDate(LocalDate.now(ZoneId.systemDefault()).plusDays(14)) //
-                .withExpectedDisbursementDate(LocalDate.now(ZoneId.systemDefault()).plusDays(7)) //
+                .withSubmittedOnDate(Utils.getLocalDateOfTenant().plusDays(14)) //
+                .withExpectedDisbursementDate(Utils.getLocalDateOfTenant().plusDays(7)) //
                 .buildModifyRequest();
 
         final CallFailedRuntimeException ex = applicationHelper.runModifyExpectingFailure(loanId, modifyJson);

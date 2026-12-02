@@ -296,10 +296,32 @@ public final class Utils {
         return ZoneId.of(TENANT_TIME_ZONE);
     }
 
+    /**
+     * Today for tests: the date the server's business date is pinned to, not the wall clock. See
+     * {@link BusinessDatePin}.
+     */
     public static LocalDate getLocalDateOfTenant() {
-        return LocalDate.now(getZoneIdOfTenant());
+        return BusinessDatePin.today();
     }
 
+    /** {@link #getLocalDateOfTenant()} at noon in the tenant's time zone, for tests that work with {@link Calendar}. */
+    public static Calendar getCalendarOfTenant() {
+        return getCalendarOfTenant(getTimeZoneOfTenant());
+    }
+
+    /**
+     * {@link #getLocalDateOfTenant()} at noon in the given time zone, for tests whose {@link DateFormat} uses that
+     * zone.
+     */
+    public static Calendar getCalendarOfTenant(final TimeZone timeZone) {
+        final LocalDate today = getLocalDateOfTenant();
+        final Calendar calendar = Calendar.getInstance(timeZone);
+        calendar.clear();
+        calendar.set(today.getYear(), today.getMonthValue() - 1, today.getDayOfMonth(), 12, 0, 0);
+        return calendar;
+    }
+
+    /** The tenant's wall-clock date and time, for actions scheduled to run at a real moment. */
     public static LocalDateTime getLocalDateTimeOfTenant() {
         return LocalDateTime.now(getZoneIdOfTenant());
     }

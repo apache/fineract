@@ -26,12 +26,11 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.HashMap;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.models.StaffCreateRequest;
 import org.apache.fineract.client.models.StaffCreateResponse;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -57,7 +56,7 @@ public class FeignImageTest extends FeignIntegrationTest {
         request.setOfficeId(1L);
         request.setFirstname("Feign");
         request.setLastname("ImageTest" + System.currentTimeMillis());
-        request.setJoiningDate(LocalDate.now(ZoneId.of("UTC")).toString());
+        request.setJoiningDate(Utils.getLocalDateOfTenant().toString());
         request.setDateFormat("yyyy-MM-dd");
         request.setLocale("en_US");
 

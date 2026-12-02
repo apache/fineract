@@ -1842,7 +1842,7 @@ public class BatchApiTest extends FeignLoanTestBase {
 
     private static LocalDate today() {
         // Create a repayment Request
-        return LocalDate.now(Utils.getZoneIdOfTenant());
+        return Utils.getLocalDateOfTenant();
     }
 
     private static JsonObject bodyAsObject(final BatchResponse response) {
