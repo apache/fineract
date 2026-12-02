@@ -19,9 +19,12 @@
 package org.apache.fineract.infrastructure.campaigns.email.service;
 
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Collection;
@@ -39,6 +42,9 @@ import org.apache.fineract.infrastructure.campaigns.email.exception.EmailBusines
 import org.apache.fineract.infrastructure.campaigns.email.exception.EmailCampaignNotFound;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
+import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QScheduledEmailCampaign;
 import org.apache.fineract.query.QStretchyParameter;
 import org.apache.fineract.query.QStretchyReport;
 import org.apache.fineract.query.QStretchyReportParameter;
@@ -50,6 +56,12 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPlatformService {
+
+    private static final QScheduledEmailCampaign CAMPAIGN = new QScheduledEmailCampaign("ec");
+    private static final QMAppuser SUBMITTED_BY = new QMAppuser("sbu");
+    private static final QMAppuser ACTIVATED_BY = new QMAppuser("acu");
+    private static final QMAppuser CLOSED_BY = new QMAppuser("clu");
+    private static final QStretchyReport REPORT = new QStretchyReport("sr");
 
     private final JdbcTemplate jdbcTemplate;
     private final SQLQueryFactory sqlQueryFactory;
@@ -131,7 +143,7 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
             final String recurrence = rs.getString("recurrence");
             final ZonedDateTime recurrenceStartDate = JdbcSupport.getDateTime(rs, "recurrenceStartDate");
             final EmailCampaignTimeLine emailCampaignTimeLine = new EmailCampaignTimeLine().setSubmittedOnDate(submittedOnDate)
-                    .setActivatedByUsername(submittedByUsername).setActivatedOnDate(activatedOnDate)
+                    .setSubmittedByUsername(submittedByUsername).setActivatedOnDate(activatedOnDate)
                     .setActivatedByUsername(activatedByUsername).setClosedOnDate(closedOnDate).setClosedByUsername(closedByUsername);
 
             return EmailCampaignData.instance(id, campaignName, campaignType, businessRuleId, paramValue, status, emailSubject,
@@ -211,9 +223,54 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
 
     @Override
     public Collection<EmailCampaignData> retrieveAllCampaign() {
-        final boolean visible = true;
-        final String sql = "select " + this.emailCampaignMapper.schema() + " where ec.is_visible = ?";
-        return this.jdbcTemplate.query(sql, this.emailCampaignMapper, visible); // NOSONAR
+        return retrieveCampaigns(CAMPAIGN.isVisible.isTrue());
+    }
+
+    /**
+     * Retrieves the email campaigns matching the given conditions, together with the users who submitted, activated and
+     * closed them.
+     *
+     * @param conditions
+     *            the conditions the campaigns have to match
+     */
+    private List<EmailCampaignData> retrieveCampaigns(final Predicate... conditions) {
+        return this.sqlQueryFactory
+                .select(CAMPAIGN.id, CAMPAIGN.campaignName, CAMPAIGN.campaignType, CAMPAIGN.businessRuleId, CAMPAIGN.paramValue,
+                        CAMPAIGN.emailSubject, CAMPAIGN.emailMessage, CAMPAIGN.emailAttachmentFileFormat, REPORT.id,
+                        CAMPAIGN.stretchyReportParamMap, CAMPAIGN.statusEnum, CAMPAIGN.nextTriggerDate, CAMPAIGN.lastTriggerDate,
+                        CAMPAIGN.closedonDate, CLOSED_BY.username, CAMPAIGN.submittedonDate, SUBMITTED_BY.username, CAMPAIGN.approvedonDate,
+                        ACTIVATED_BY.username, CAMPAIGN.recurrence, CAMPAIGN.recurrenceStartDate)
+                .from(CAMPAIGN).leftJoin(SUBMITTED_BY).on(SUBMITTED_BY.id.eq(CAMPAIGN.submittedonUserid)).leftJoin(ACTIVATED_BY)
+                .on(ACTIVATED_BY.id.eq(CAMPAIGN.approvedonUserid)).leftJoin(CLOSED_BY).on(CLOSED_BY.id.eq(CAMPAIGN.closedonUserid))
+                .leftJoin(REPORT).on(CAMPAIGN.stretchyReportId.eq(REPORT.id)).where(conditions).fetch().stream()
+                .map(EmailCampaignReadPlatformServiceImpl::toEmailCampaignData).toList();
+    }
+
+    private static EmailCampaignData toEmailCampaignData(final Tuple row) {
+        final Integer businessRuleId = row.get(CAMPAIGN.businessRuleId);
+        final Integer reportId = row.get(REPORT.id);
+        final Integer statusId = row.get(CAMPAIGN.statusEnum);
+        final Timestamp lastTriggerDate = row.get(CAMPAIGN.lastTriggerDate);
+        final EmailCampaignTimeLine timeLine = new EmailCampaignTimeLine()
+                .setSubmittedOnDate(toLocalDate(row.get(CAMPAIGN.submittedonDate))).setSubmittedByUsername(row.get(SUBMITTED_BY.username))
+                .setActivatedOnDate(toLocalDate(row.get(CAMPAIGN.approvedonDate))).setActivatedByUsername(row.get(ACTIVATED_BY.username))
+                .setClosedOnDate(toLocalDate(row.get(CAMPAIGN.closedonDate))).setClosedByUsername(row.get(CLOSED_BY.username));
+
+        return EmailCampaignData.instance(row.get(CAMPAIGN.id), row.get(CAMPAIGN.campaignName), row.get(CAMPAIGN.campaignType),
+                businessRuleId != null ? businessRuleId.longValue() : null, row.get(CAMPAIGN.paramValue),
+                EmailCampaignStatusEnumerations.status(statusId), row.get(CAMPAIGN.emailSubject), row.get(CAMPAIGN.emailMessage),
+                row.get(CAMPAIGN.emailAttachmentFileFormat), reportId != null ? reportId.longValue() : null,
+                row.get(CAMPAIGN.stretchyReportParamMap), toTenantDateTime(row.get(CAMPAIGN.nextTriggerDate)),
+                lastTriggerDate != null ? lastTriggerDate.toLocalDateTime().toLocalDate() : null, timeLine,
+                toTenantDateTime(row.get(CAMPAIGN.recurrenceStartDate)), row.get(CAMPAIGN.recurrence));
+    }
+
+    private static LocalDate toLocalDate(final Date date) {
+        return date != null ? date.toLocalDate() : null;
+    }
+
+    private static ZonedDateTime toTenantDateTime(final Timestamp timestamp) {
+        return timestamp != null ? ZonedDateTime.of(timestamp.toLocalDateTime(), DateUtils.getDateTimeZoneOfTenant()) : null;
     }
 
     @Override
