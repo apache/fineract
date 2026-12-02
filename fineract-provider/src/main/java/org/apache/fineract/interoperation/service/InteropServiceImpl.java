@@ -115,24 +115,24 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class InteropServiceImpl implements InteropService {
 
-    private final PlatformSecurityContext securityContext;
-    private final InteropDataValidator dataValidator;
+    protected final PlatformSecurityContext securityContext;
+    protected final InteropDataValidator dataValidator;
 
-    private final SavingsAccountRepository savingsAccountRepository;
-    private final SavingsAccountTransactionRepository savingsAccountTransactionRepository;
-    private final ApplicationCurrencyRepository currencyRepository;
-    private final NoteRepository noteRepository;
-    private final PaymentTypeRepository paymentTypeRepository;
-    private final InteropIdentifierRepository identifierRepository;
-    private final LoanRepositoryWrapper loanRepositoryWrapper;
+    protected final SavingsAccountRepository savingsAccountRepository;
+    protected final SavingsAccountTransactionRepository savingsAccountTransactionRepository;
+    protected final ApplicationCurrencyRepository currencyRepository;
+    protected final NoteRepository noteRepository;
+    protected final PaymentTypeRepository paymentTypeRepository;
+    protected final InteropIdentifierRepository identifierRepository;
+    protected final LoanRepositoryWrapper loanRepositoryWrapper;
 
-    private final SavingsAccountDomainService savingsAccountService;
+    protected final SavingsAccountDomainService savingsAccountService;
 
-    private final JdbcTemplate jdbcTemplate;
+    protected final JdbcTemplate jdbcTemplate;
 
-    private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
+    protected final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
 
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
 
     private static final class KycMapper implements RowMapper<InteropKycData> {
 

@@ -56,12 +56,12 @@ import org.springframework.orm.jpa.JpaSystemException;
 @RequiredArgsConstructor
 public class ProvisioningCriteriaWritePlatformServiceJpaRepositoryImpl implements ProvisioningCriteriaWritePlatformService {
 
-    private final ProvisioningCriteriaDefinitionJsonDeserializer fromApiJsonDeserializer;
-    private final ProvisioningCriteriaAssembler provisioningCriteriaAssembler;
-    private final ProvisioningCriteriaRepository provisioningCriteriaRepository;
-    private final FromJsonHelper fromApiJsonHelper;
-    private final GLAccountRepository glAccountRepository;
-    private final ProvisioningEntriesReadPlatformService provisioningEntriesReadPlatformService;
+    protected final ProvisioningCriteriaDefinitionJsonDeserializer fromApiJsonDeserializer;
+    protected final ProvisioningCriteriaAssembler provisioningCriteriaAssembler;
+    protected final ProvisioningCriteriaRepository provisioningCriteriaRepository;
+    protected final FromJsonHelper fromApiJsonHelper;
+    protected final GLAccountRepository glAccountRepository;
+    protected final ProvisioningEntriesReadPlatformService provisioningEntriesReadPlatformService;
 
     @Override
     public CommandProcessingResult createProvisioningCriteria(JsonCommand command) {

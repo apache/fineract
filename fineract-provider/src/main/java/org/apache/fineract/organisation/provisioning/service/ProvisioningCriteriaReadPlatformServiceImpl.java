@@ -40,11 +40,11 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class ProvisioningCriteriaReadPlatformServiceImpl implements ProvisioningCriteriaReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService;
-    private final LoanProductReadPlatformService loanProductReadPlatformService;
-    private final GLAccountReadPlatformService glAccountReadPlatformService;
-    private final LoanProductReadPlatformService loanProductReaPlatformService;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService;
+    protected final LoanProductReadPlatformService loanProductReadPlatformService;
+    protected final GLAccountReadPlatformService glAccountReadPlatformService;
+    protected final LoanProductReadPlatformService loanProductReaPlatformService;
 
     @Override
     public ProvisioningCriteriaData retrievePrivisiongCriteriaTemplate() {

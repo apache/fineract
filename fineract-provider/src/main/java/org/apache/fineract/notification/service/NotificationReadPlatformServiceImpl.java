@@ -36,11 +36,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationReadPlatformServiceImpl implements NotificationReadPlatformService {
 
-    private final ConcurrentMap<Long, ConcurrentMap<Long, CacheNotificationResponseHeader>> tenantNotificationResponseHeaderCache = //
+    protected final ConcurrentMap<Long, ConcurrentMap<Long, CacheNotificationResponseHeader>> tenantNotificationResponseHeaderCache = //
             new ConcurrentHashMap<>();
 
-    private final PlatformSecurityContext context;
-    private final NotificationMapperRepository notificationMapperRepository;
+    protected final PlatformSecurityContext context;
+    protected final NotificationMapperRepository notificationMapperRepository;
 
     @Override
     @Transactional(readOnly = true)

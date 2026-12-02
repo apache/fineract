@@ -32,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class RoleReadPlatformServiceImpl implements RoleReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final RoleMapper roleRowMapper;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final RoleMapper roleRowMapper;
 
     public RoleReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;

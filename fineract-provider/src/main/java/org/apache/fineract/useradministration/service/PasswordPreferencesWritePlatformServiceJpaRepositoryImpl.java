@@ -40,8 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PasswordPreferencesWritePlatformServiceJpaRepositoryImpl implements PasswordPreferencesWritePlatformService {
 
-    private final PasswordValidationPolicyRepository validationRepository;
-    private final PasswordPreferencesDataValidator dataValidator;
+    protected final PasswordValidationPolicyRepository validationRepository;
+    protected final PasswordPreferencesDataValidator dataValidator;
 
     @Transactional
     @Override

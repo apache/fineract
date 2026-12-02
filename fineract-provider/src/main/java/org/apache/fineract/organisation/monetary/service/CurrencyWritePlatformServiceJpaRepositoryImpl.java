@@ -36,9 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CurrencyWritePlatformServiceJpaRepositoryImpl implements CurrencyWritePlatformService {
 
-    private final ApplicationCurrencyRepositoryWrapper applicationCurrencyRepository;
-    private final OrganisationCurrencyRepository organisationCurrencyRepository;
-    private final JdbcTemplate jdbcTemplate;
+    protected final ApplicationCurrencyRepositoryWrapper applicationCurrencyRepository;
+    protected final OrganisationCurrencyRepository organisationCurrencyRepository;
+    protected final JdbcTemplate jdbcTemplate;
 
     @Transactional
     @Override
