@@ -41,8 +41,8 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class StaffReadServiceImpl implements StaffReadService {
 
-    private final PlatformSecurityContext context;
-    private final JdbcTemplate jdbcTemplate;
+    protected final PlatformSecurityContext context;
+    protected final JdbcTemplate jdbcTemplate;
 
     private static final StaffLookupMapper LOOKUP_MAPPER = new StaffLookupMapper();
     private static final StaffInOfficeHierarchyMapper STAFF_IN_OFFICE_HIERARCHY_MAPPER = new StaffInOfficeHierarchyMapper();
