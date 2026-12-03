@@ -19,6 +19,8 @@
 package org.apache.fineract.organisation.office.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -33,6 +35,7 @@ import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.security.exception.InputValidationException;
 import org.apache.fineract.infrastructure.security.service.InputValidator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.monetary.service.CurrencyReadPlatformService;
@@ -62,7 +65,9 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 @SpringJUnitConfig(OfficeReadPlatformServiceImplCacheTest.TestConfig.class)
 class OfficeReadPlatformServiceImplCacheTest {
 
+    private static final String TENANT = "default";
     private static final String HIERARCHY = ".branch.";
+    private static final String KEY_PREFIX = TENANT + HIERARCHY;
     private static final String NARROW_SEARCH = HIERARCHY + "%";
     private static final String WIDE_SEARCH = ".%";
 
@@ -112,7 +117,7 @@ class OfficeReadPlatformServiceImplCacheTest {
 
     @BeforeEach
     void setUp() {
-        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, TENANT, "Default", "Asia/Kolkata", null));
         cacheManager.getCache("offices").clear();
         reset(jdbcTemplate, context);
 
@@ -128,18 +133,21 @@ class OfficeReadPlatformServiceImplCacheTest {
         ThreadLocalContextUtil.reset();
     }
 
+    private static RowMapper<OfficeData> anyOfficeRowMapper() {
+        return ArgumentMatchers.any();
+    }
+
     /**
      * Returns the offices the bound hierarchy pattern asks for, so a cached answer that was computed for the other
      * value of {@code includeAllOffices} is visible in the result rather than only in the call count.
      */
     private void stubQueryByHierarchy() {
-        when(jdbcTemplate.query(anyString(), ArgumentMatchers.<RowMapper<OfficeData>> any(), any(Object[].class)))
-                .thenAnswer(invocation -> {
-                    final Object[] arguments = invocation.getArguments();
-                    final Object tail = arguments[arguments.length - 1];
-                    final String search = tail instanceof Object[] array ? (String) array[0] : (String) tail;
-                    return WIDE_SEARCH.equals(search) ? List.of(headOffice, branchOffice) : List.of(branchOffice);
-                });
+        when(jdbcTemplate.query(anyString(), anyOfficeRowMapper(), any(Object[].class))).thenAnswer(invocation -> {
+            final Object[] arguments = invocation.getArguments();
+            final Object tail = arguments[arguments.length - 1];
+            final String search = tail instanceof Object[] array ? (String) array[0] : (String) tail;
+            return WIDE_SEARCH.equals(search) ? List.of(headOffice, branchOffice) : List.of(branchOffice);
+        });
     }
 
     /**
@@ -178,21 +186,26 @@ class OfficeReadPlatformServiceImplCacheTest {
      */
     @Test
     void aDifferentSortOrderIsQueriedRatherThanServedFromCache() {
-        final SearchParameters ascending = mock(SearchParameters.class);
-        when(ascending.hasOrderBy()).thenReturn(true);
-        when(ascending.getOrderBy()).thenReturn("name");
-        when(ascending.hasSortOrder()).thenReturn(true);
-        when(ascending.getSortOrder()).thenReturn("ASC");
-        final SearchParameters descending = mock(SearchParameters.class);
-        when(descending.hasOrderBy()).thenReturn(true);
-        when(descending.getOrderBy()).thenReturn("name");
-        when(descending.hasSortOrder()).thenReturn(true);
-        when(descending.getSortOrder()).thenReturn("DESC");
+        final SearchParameters ascending = SearchParameters.builder().orderBy("name").sortOrder("ASC").build();
+        final SearchParameters descending = SearchParameters.builder().orderBy("name").sortOrder("DESC").build();
 
         officeReadPlatformService.retrieveAllOffices(false, ascending);
         officeReadPlatformService.retrieveAllOffices(false, descending);
 
-        verify(jdbcTemplate, times(2)).query(anyString(), ArgumentMatchers.<RowMapper<OfficeData>>any(), any(Object[].class));
+        verify(jdbcTemplate, times(2)).query(anyString(), anyOfficeRowMapper(), any(Object[].class));
+    }
+
+    /**
+     * {@link SearchParameters#getOrderBy()} validates the value it returns, so an {@code orderBy} that is not a column
+     * name throws. The cache key must not be what raises it: an exception thrown while the key is evaluated is wrapped
+     * by the expression language and leaves the endpoint answering 500 instead of the 403 the caller should see.
+     */
+    @Test
+    void anInvalidOrderByIsRejectedByTheServiceAndNotByTheCacheKey() {
+        final SearchParameters injected = SearchParameters.builder().orderBy("(SELECT 1)").build();
+
+        assertThrows(InputValidationException.class, () -> officeReadPlatformService.retrieveAllOffices(false, injected));
+        assertNull(cacheManager.getCache("offices").get(KEY_PREFIX + "of|false|!"), "the rejected request must not leave an entry behind");
     }
 
     /**
@@ -206,6 +219,6 @@ class OfficeReadPlatformServiceImplCacheTest {
         officeReadPlatformService.retrieveAllOffices(true, null);
         officeReadPlatformService.retrieveAllOffices(true, null);
 
-        verify(jdbcTemplate, times(1)).query(anyString(), ArgumentMatchers.<RowMapper<OfficeData>>any(), any(Object[].class));
+        verify(jdbcTemplate, times(1)).query(anyString(), anyOfficeRowMapper(), any(Object[].class));
     }
 }
