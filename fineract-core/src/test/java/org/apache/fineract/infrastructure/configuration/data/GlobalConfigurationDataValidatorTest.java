@@ -61,7 +61,7 @@ class GlobalConfigurationDataValidatorTest {
     /** Text other than true / false used to be read as false and switched the configuration off. */
     @Test
     void validateForUpdateRejectsEnabledThatIsNotTrueOrFalse() {
-        for (final String enabled : new String[] { "\"yes please\"", "\"\"", "1", "null", "{}" }) {
+        for (final String enabled : new String[] { "\"yes please\"", "\"\"", "\" true \"", "\"true\\n\"", "0", "1", "null", "{}" }) {
             JsonCommand command = new JsonCommand(1L, fromJsonHelper.parse("{\"enabled\": " + enabled + "}"), fromJsonHelper);
 
             PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,

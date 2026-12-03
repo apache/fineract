@@ -101,7 +101,10 @@ public class GlobalConfigurationDataValidator {
 
     }
 
-    /** A JSON boolean, or the text {@code true} / {@code false} in any case, as the boolean extraction accepts it. */
+    /**
+     * A JSON boolean, or the text {@code true} / {@code false} in any case and without padding, exactly what the
+     * boolean extraction reads as true or false ({@code Boolean.parseBoolean} does not trim).
+     */
     static boolean isTrueOrFalse(final JsonElement value) {
         if (value == null || !value.isJsonPrimitive()) {
             return false;
@@ -113,7 +116,7 @@ public class GlobalConfigurationDataValidator {
         if (!primitive.isString()) {
             return false;
         }
-        final String text = primitive.getAsString().trim();
+        final String text = primitive.getAsString();
         return "true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text);
     }
 
