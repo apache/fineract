@@ -216,11 +216,10 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
             HashMap<String, String> queryParamForRunReport = new ObjectMapper().readValue(smsCampaign.getParamValue(),
                     new TypeReference<>() {});
 
-            List<HashMap<String, Object>> runReportObject = getRunReportByServiceImpl(campaignParams.get("reportName"),
-                    queryParamForRunReport);
+            List<Map<String, Object>> runReportObject = getRunReportByServiceImpl(campaignParams.get("reportName"), queryParamForRunReport);
 
             if (runReportObject != null) {
-                for (HashMap<String, Object> entry : runReportObject) {
+                for (Map<String, Object> entry : runReportObject) {
                     String textMessage = compileSmsTemplate(smsCampaign.getMessage(), smsCampaign.getCampaignName(), entry);
                     Integer clientId = (Integer) entry.get("id");
                     Object mobileNo = entry.get("mobileNo");
@@ -273,11 +272,11 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
                 campaignParams.put("clientId", client.getId().toString());
                 queryParamForRunReport.put("clientId", client.getId().toString());
 
-                List<HashMap<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
+                List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
                         queryParamForRunReport);
 
                 if (runReportObject != null && runReportObject.size() > 0) {
-                    for (HashMap<String, Object> entry : runReportObject) {
+                    for (Map<String, Object> entry : runReportObject) {
                         String textMessage = this.compileSmsTemplate(smsCampaign.getMessage(), smsCampaign.getCampaignName(), entry);
                         Object mobileNo = entry.get("mobileNo");
 
@@ -316,11 +315,11 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
             campaignParams.put("clientId", client.getId().toString());
             queryParamForRunReport.put("clientId", client.getId().toString());
 
-            List<HashMap<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
+            List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
                     queryParamForRunReport);
 
             if (runReportObject != null && runReportObject.size() > 0) {
-                for (HashMap<String, Object> entry : runReportObject) {
+                for (Map<String, Object> entry : runReportObject) {
                     String textMessage = this.compileSmsTemplate(smsCampaign.getMessage(), smsCampaign.getCampaignName(), entry);
                     Object mobileNo = entry.get("mobileNo");
 
@@ -357,11 +356,11 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
             queryParamForRunReport.put("savingsId", savingsAccount.getId().toString());
 
             Client client = savingsAccount.getClient();
-            List<HashMap<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
+            List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
                     queryParamForRunReport);
 
             if (runReportObject != null && runReportObject.size() > 0) {
-                for (HashMap<String, Object> entry : runReportObject) {
+                for (Map<String, Object> entry : runReportObject) {
                     String textMessage = this.compileSmsTemplate(smsCampaign.getMessage(), smsCampaign.getCampaignName(), entry);
                     Object mobileNo = entry.get("mobileNo");
 
@@ -468,23 +467,23 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
         return stringWriter.toString();
     }
 
-    private List<HashMap<String, Object>> getRunReportByServiceImpl(final String reportName, final Map<String, String> queryParams) {
+    private List<Map<String, Object>> getRunReportByServiceImpl(final String reportName, final Map<String, String> queryParams) {
         final String reportType = "report";
 
-        List<HashMap<String, Object>> resultList = new ArrayList<>();
+        List<Map<String, Object>> resultList = new ArrayList<>();
         final GenericResultsetData results = this.readReportingService.retrieveGenericResultSetForSmsEmailCampaign(reportName, reportType,
                 queryParams);
 
         try {
             final String response = this.genericDataService.generateJsonFromGenericResultsetData(results);
-            resultList = new ObjectMapper().readValue(response, new TypeReference<List<HashMap<String, Object>>>() {});
+            resultList = new ObjectMapper().readValue(response, new TypeReference<List<Map<String, Object>>>() {});
         } catch (StreamReadException e) {
             log.warn("Conversion of report query results to JSON failed", e);
             return resultList;
         }
         // loop changes array date to string date
-        for (Iterator<HashMap<String, Object>> iter = resultList.iterator(); iter.hasNext();) {
-            HashMap<String, Object> entry = iter.next();
+        for (Iterator<Map<String, Object>> iter = resultList.iterator(); iter.hasNext();) {
+            Map<String, Object> entry = iter.next();
             for (Iterator<Map.Entry<String, Object>> it = entry.entrySet().iterator(); it.hasNext();) {
                 Map.Entry<String, Object> map = it.next();
                 String key = map.getKey();
@@ -513,11 +512,11 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
             HashMap<String, String> campaignParams = new ObjectMapper().readValue(smsParams, new TypeReference<>() {});
             HashMap<String, String> queryParamForRunReport = new ObjectMapper().readValue(smsParams, new TypeReference<>() {});
 
-            List<HashMap<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
+            List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
                     queryParamForRunReport);
 
             if (runReportObject != null && !runReportObject.isEmpty()) {
-                for (HashMap<String, Object> entry : runReportObject) {
+                for (Map<String, Object> entry : runReportObject) {
                     // add string object to campaignParam object
                     String textMessage = this.compileSmsTemplate(textMessageTemplate, "SmsCampaign", entry);
                     if (!textMessage.isEmpty()) {

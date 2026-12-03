@@ -833,9 +833,9 @@ public class LoanChargeOffAccountingTest extends FeignLoanTestBase {
                 .numberOfRepayments(1)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
+                .minInterestRatePerPeriod(0.0)//
                 .interestRatePerPeriod(0.0)//
-                .maxInterestRatePerPeriod((double) 100)//
+                .maxInterestRatePerPeriod(100.0)//
                 .interestRateFrequencyType(2)//
                 .repaymentEvery(30)//
                 .repaymentFrequencyType(0L)//

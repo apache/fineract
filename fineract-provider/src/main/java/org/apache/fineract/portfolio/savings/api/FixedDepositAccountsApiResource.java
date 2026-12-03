@@ -47,6 +47,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -260,7 +261,7 @@ public class FixedDepositAccountsApiResource {
         request.put("principalAmount", principalAmount);
         String apiRequestBodyAsJson = toApiJsonSerializer.serialize(request);
         JsonElement jsonElement = fromJsonHelper.parse(apiRequestBodyAsJson);
-        HashMap<String, Object> result = fixedDepositAccountInterestCalculationService
+        Map<String, Object> result = fixedDepositAccountInterestCalculationService
                 .calculateInterest(new JsonQuery(apiRequestBodyAsJson, jsonElement, fromJsonHelper));
 
         return toApiJsonSerializer.serializeResult(result);

@@ -200,7 +200,7 @@ public class MeetingWriteServiceImpl implements MeetingWriteService {
         return calendarInstance;
     }
 
-    HashSet<MeetingAttendance> getClientsAttendance(Meeting meeting, List<MeetingAttendanceData> attendances) {
+    Set<MeetingAttendance> getClientsAttendance(Meeting meeting, List<MeetingAttendanceData> attendances) {
         var meetingAttendances = new HashSet<MeetingAttendance>();
 
         if (attendances == null) {

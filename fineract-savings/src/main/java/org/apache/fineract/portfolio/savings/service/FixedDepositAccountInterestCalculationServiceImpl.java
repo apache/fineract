@@ -28,6 +28,7 @@ import com.google.gson.JsonElement;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.HashMap;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.api.JsonQuery;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -43,7 +44,7 @@ public class FixedDepositAccountInterestCalculationServiceImpl implements FixedD
     private final FromJsonHelper fromApiJsonHelper;
 
     @Override
-    public HashMap<String, Object> calculateInterest(JsonQuery query) {
+    public Map<String, Object> calculateInterest(JsonQuery query) {
         depositAccountDataValidator.validateFixedDepositForInterestCalculation(query.json());
         JsonElement element = query.parsedJson();
         BigDecimal principalAmount = this.fromApiJsonHelper.extractBigDecimalWithLocaleNamed(principalAmountParamName, element);
