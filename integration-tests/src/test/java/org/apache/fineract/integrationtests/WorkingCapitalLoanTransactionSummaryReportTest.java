@@ -353,8 +353,9 @@ public class WorkingCapitalLoanTransactionSummaryReportTest {
         businessDateHelper.runAt(amortizationCobDate.toString(), () -> wcLoanHelper.executeInlineWCCOB(loanId.get()));
         final Long amortizationId = activeTransactionId(loanId.get(), DISCOUNT_FEE_AMORTIZATION_TYPE_CODE);
         assertReport(repaymentDate, officeId, productName,
-                concat(List.of(allocationRows(DISCOUNT_FEE_AMORTIZATION_TRANSACTION, false,
-                        Map.of(FEES_ALLOCATION, transactionAmount(loanId.get(), amortizationId))),
+                concat(List.of(
+                        allocationRows(DISCOUNT_FEE_AMORTIZATION_TRANSACTION, false,
+                                Map.of(FEES_ALLOCATION, transactionAmount(loanId.get(), amortizationId))),
                         allocationRows(REPAYMENT_TRANSACTION, false, Map.of(PRINCIPAL_ALLOCATION, amount(-50))))));
 
         businessDateHelper.runAt(adjustmentDate.toString(),
@@ -370,9 +371,9 @@ public class WorkingCapitalLoanTransactionSummaryReportTest {
                                 Map.of(FEES_ALLOCATION, amortizationAdjustment.negate())))));
 
         businessDateHelper.runAt(adjustmentReversalDate.toString(), () -> wcLoanHelper.undoTransaction(loanId.get(), adjustmentId.get()));
-        assertReport(adjustmentReversalDate, officeId, productName, concat(
-                List.of(allocationRows(DISCOUNT_FEE_ADJUSTMENT_TRANSACTION, true, Map.of(PRINCIPAL_ALLOCATION, amount(500))),
-                        allocationRows(DISCOUNT_FEE_AMORTIZATION_ADJUSTMENT_TRANSACTION, true, Map.of(FEES_ALLOCATION, amortizationAdjustment)))));
+        assertReport(adjustmentReversalDate, officeId, productName, concat(List.of(
+                allocationRows(DISCOUNT_FEE_ADJUSTMENT_TRANSACTION, true, Map.of(PRINCIPAL_ALLOCATION, amount(500))),
+                allocationRows(DISCOUNT_FEE_AMORTIZATION_ADJUSTMENT_TRANSACTION, true, Map.of(FEES_ALLOCATION, amortizationAdjustment)))));
 
         businessDateHelper.runAt(disbursementReversalDate.toString(), () -> {
             wcLoanHelper.undoTransaction(loanId.get(), repaymentId.get());
@@ -416,7 +417,8 @@ public class WorkingCapitalLoanTransactionSummaryReportTest {
         businessDateHelper.runAt(chargeOffDate.toString(), () -> wcLoanHelper.chargeOff(loanId.get(),
                 WorkingCapitalLoanRequestBuilders.chargeOff(apiDate(chargeOffDate), null).chargeOffReasonId(chargeOffReasonId)));
         assertReport(chargeOffDate, officeId, productName,
-                concat(List.of(allocationRows(CHARGE_OFF_TRANSACTION, null, false, chargeOffReason, Map.of(PRINCIPAL_ALLOCATION, amount(-9950))),
+                concat(List.of(
+                        allocationRows(CHARGE_OFF_TRANSACTION, null, false, chargeOffReason, Map.of(PRINCIPAL_ALLOCATION, amount(-9950))),
                         allocationRows(DISCOUNT_FEE_AMORTIZATION_TRANSACTION, null, false, chargeOffReason,
                                 Map.of(FEES_ALLOCATION, amount(1000))))));
 
@@ -536,13 +538,13 @@ public class WorkingCapitalLoanTransactionSummaryReportTest {
 
         businessDateHelper.runAt(reversalDate.toString(),
                 () -> wcLoanHelper.undoDisbursal(loanId.get(), WorkingCapitalLoanRequestBuilders.undoDisbursal()));
-        assertReport(
-                reversalDate, officeId, productName, concat(
-                        List.of(List.of(new ReportRow(APPLY_CHARGES_TRANSACTION, null, NO_CHARGE_TYPE, true, INTEREST_ALLOCATION, null, amount(0)),
+        assertReport(reversalDate, officeId, productName,
+                concat(List.of(
+                        List.of(new ReportRow(APPLY_CHARGES_TRANSACTION, null, NO_CHARGE_TYPE, true, INTEREST_ALLOCATION, null, amount(0)),
                                 new ReportRow(APPLY_CHARGES_TRANSACTION, null, fee.getName(), true, FEES_ALLOCATION, null, amount(-45)),
                                 new ReportRow(APPLY_CHARGES_TRANSACTION, null, penalty.getName(), true, PENALTY_ALLOCATION, null,
                                         amount(-25))),
-                                allocationRows(DISBURSEMENT_TRANSACTION, true, Map.of(PRINCIPAL_ALLOCATION, amount(-9000))))));
+                        allocationRows(DISBURSEMENT_TRANSACTION, true, Map.of(PRINCIPAL_ALLOCATION, amount(-9000))))));
         assertReport(chargeDueDate, officeId, productName, accrualRows);
     }
 

@@ -31,7 +31,8 @@ public enum TemplateEntity {
     CLIENT(0, "client"), @SerializedName("loan")
     LOAN(1, "loan");
 
-    private static final Map<Integer, TemplateEntity> BY_ID = Arrays.stream(values()).collect(Collectors.toMap(TemplateEntity::getId, v -> v));
+    private static final Map<Integer, TemplateEntity> BY_ID = Arrays.stream(values())
+            .collect(Collectors.toMap(TemplateEntity::getId, v -> v));
 
     private final int id;
     private final String name;
