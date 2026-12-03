@@ -22,9 +22,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -47,10 +51,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.fineract.infrastructure.campaigns.sms.data.SmsCampaignData;
 import org.apache.fineract.infrastructure.campaigns.sms.exception.SmsCampaignNotFound;
 import org.apache.fineract.infrastructure.campaigns.sms.mapper.BusinessRuleMapper;
-import org.apache.fineract.infrastructure.campaigns.sms.mapper.SmsCampaignMapper;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.core.service.Page;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.portfolio.calendar.service.CalendarDropdownReadPlatformService;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -59,7 +62,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class SmsCampaignReadPlatformServiceImplTest {
 
-    private static final String EXPECTED_SQL = """
+    private static final String SELECT_SQL = """
             select sc.id, sc.campaign_name, sc.campaign_type, sc.campaign_trigger_type, sc.report_id, sc.message, \
             sc.param_value, sc.status_enum, sc.recurrence, sc.recurrence_start_date, sc.next_trigger_date, sc.last_trigger_date, \
             sc.submittedon_date, sbu.username, sc.closedon_date, clu.username, acu.username, sc.approvedon_date, \
@@ -73,10 +76,14 @@ class SmsCampaignReadPlatformServiceImplTest {
             on clu.id = sc.closedon_userid
             left join stretchy_report sr
             on sr.id = sc.report_id
-            where sc.id = ? and sc.is_visible = ?""";
+            """;
+    private static final String EXPECTED_SQL = SELECT_SQL + "where sc.id = ? and sc.is_visible = ?";
+    private static final String EXPECTED_ALL_SQL = SELECT_SQL + "where sc.is_visible = ?";
+    private static final String EXPECTED_COUNT_SQL = "select count(*) from sms_campaign sc where sc.is_visible = ?";
 
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);
+    private final PreparedStatement countStatement = mock(PreparedStatement.class);
     private final List<String> executedSql = new ArrayList<>();
 
     @Test
@@ -91,10 +98,7 @@ class SmsCampaignReadPlatformServiceImplTest {
 
     private void assertCampaign(final SQLTemplates templates) throws SQLException {
         final Timestamp nextTrigger = Timestamp.valueOf("2026-11-29 10:30:00");
-        final Object[] row = { 42L, "Reminder", 1, 2, 7, "Payment due", "{}", 100, "FREQ=DAILY", nextTrigger, nextTrigger,
-                Timestamp.valueOf("2026-11-28 10:30:00"), Date.valueOf("2026-11-27"), "maker", null, null, "checker",
-                Date.valueOf("2026-11-28"), "SMS Report", null, null };
-        final SmsCampaignReadPlatformServiceImpl service = service(templates, row);
+        final SmsCampaignReadPlatformServiceImpl service = service(templates, 0L, campaignRow(42L, "Reminder", nextTrigger));
         final ZoneId zone = ZoneId.of("Asia/Kolkata");
 
         try (MockedStatic<DateUtils> dateUtils = mockStatic(DateUtils.class)) {
@@ -120,36 +124,142 @@ class SmsCampaignReadPlatformServiceImplTest {
 
     @Test
     void retrieveOneThrowsWhenNoVisibleCampaignMatches() throws SQLException {
-        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), 0L);
         assertThrows(SmsCampaignNotFound.class, () -> service.retrieveOne(99L));
         assertQuery(99L);
     }
 
     @Test
     void retrieveOneThrowsForNullId() throws SQLException {
-        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), 0L);
         assertThrows(SmsCampaignNotFound.class, () -> service.retrieveOne(null));
         assertEquals(0, executedSql.size());
     }
 
+    @Test
+    void retrieveAllAppliesLimitAndOffsetOnPostgreSQL() throws SQLException {
+        assertPagedCampaigns(PostgreSQLTemplates.builder().build());
+    }
+
+    @Test
+    void retrieveAllAppliesLimitAndOffsetOnMySQL() throws SQLException {
+        assertPagedCampaigns(MySQLTemplates.builder().build());
+    }
+
+    private void assertPagedCampaigns(final SQLTemplates templates) throws SQLException {
+        final Timestamp nextTrigger = Timestamp.valueOf("2026-11-29 10:30:00");
+        final SmsCampaignReadPlatformServiceImpl service = service(templates, 25L, campaignRow(42L, "Reminder", nextTrigger),
+                campaignRow(43L, "Follow up", null));
+
+        final Page<SmsCampaignData> page;
+        try (MockedStatic<DateUtils> dateUtils = mockStatic(DateUtils.class)) {
+            dateUtils.when(DateUtils::getDateTimeZoneOfTenant).thenReturn(ZoneId.of("Asia/Kolkata"));
+            page = service.retrieveAll(SearchParameters.builder().limit(10).offset(20).build());
+        }
+
+        assertEquals(25, page.getTotalFilteredRecords());
+        assertEquals(2, page.getPageItems().size());
+        assertEquals(42L, page.getPageItems().get(0).getId());
+        assertEquals("Reminder", page.getPageItems().get(0).getCampaignName());
+        assertEquals(43L, page.getPageItems().get(1).getId());
+        assertEquals("Follow up", page.getPageItems().get(1).getCampaignName());
+        assertNull(page.getPageItems().get(1).getNextTriggerDate());
+
+        assertEquals(normalize(EXPECTED_ALL_SQL) + " limit ? offset ?", normalize(selectSql()));
+        verify(statement).setBoolean(1, true);
+        verify(statement).setLong(2, 10L);
+        verify(statement).setLong(3, 20L);
+        assertCountQuery();
+    }
+
+    @Test
+    void retrieveAllAppliesLimitWithoutOffset() throws SQLException {
+        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), 1L,
+                campaignRow(42L, "Reminder", null));
+
+        final Page<SmsCampaignData> page = service.retrieveAll(SearchParameters.builder().limit(5).build());
+
+        assertEquals(1, page.getTotalFilteredRecords());
+        assertEquals(1, page.getPageItems().size());
+        assertEquals(normalize(EXPECTED_ALL_SQL) + " limit ?", normalize(selectSql()));
+        verify(statement).setBoolean(1, true);
+        verify(statement).setLong(2, 5L);
+        assertCountQuery();
+    }
+
+    @Test
+    void retrieveAllIgnoresOffsetWithoutLimit() throws SQLException {
+        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), 2L,
+                campaignRow(42L, "Reminder", null), campaignRow(43L, "Follow up", null));
+
+        final Page<SmsCampaignData> page = service.retrieveAll(SearchParameters.builder().limit(0).offset(20).build());
+
+        assertEquals(2, page.getTotalFilteredRecords());
+        assertEquals(2, page.getPageItems().size());
+        assertEquals(normalize(EXPECTED_ALL_SQL), normalize(selectSql()));
+        verify(statement).setBoolean(1, true);
+        verify(statement, never()).setLong(anyInt(), anyLong());
+        assertCountQuery();
+    }
+
+    @Test
+    void retrieveAllReturnsEmptyPage() throws SQLException {
+        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), 0L);
+
+        final Page<SmsCampaignData> page = service.retrieveAll(SearchParameters.builder().limit(10).offset(0).build());
+
+        assertEquals(0, page.getTotalFilteredRecords());
+        assertTrue(page.getPageItems().isEmpty());
+        assertCountQuery();
+    }
+
+    private static Object[] campaignRow(final long id, final String name, final Timestamp nextTrigger) {
+        return new Object[] { id, name, 1, 2, 7, "Payment due", "{}", 100, "FREQ=DAILY", nextTrigger, nextTrigger,
+                Timestamp.valueOf("2026-11-28 10:30:00"), Date.valueOf("2026-11-27"), "maker", null, null, "checker",
+                Date.valueOf("2026-11-28"), "SMS Report", null, null };
+    }
+
     private void assertQuery(final long campaignId) throws SQLException {
         assertEquals(1, executedSql.size());
-        final String sql = executedSql.get(0).replaceAll("\\s+", " ").trim().replaceFirst(" limit (?:2|\\?)$", "");
-        assertEquals(EXPECTED_SQL.replaceAll("\\s+", " "), sql);
+        final String sql = normalize(executedSql.get(0)).replaceFirst(" limit (?:2|\\?)$", "");
+        assertEquals(normalize(EXPECTED_SQL), sql);
         verify(statement).setLong(1, campaignId);
         verify(statement).setBoolean(2, true);
     }
 
-    private SmsCampaignReadPlatformServiceImpl service(final SQLTemplates templates, final Object[]... rows) throws SQLException {
+    private void assertCountQuery() throws SQLException {
+        final List<String> countSql = executedSql.stream().filter(SmsCampaignReadPlatformServiceImplTest::isCountQuery).toList();
+        assertEquals(1, countSql.size());
+        assertEquals(EXPECTED_COUNT_SQL, normalize(countSql.get(0)).replaceFirst(" limit (?:2|\\?)$", ""));
+        verify(countStatement).setBoolean(1, true);
+    }
+
+    private String selectSql() {
+        final List<String> selects = executedSql.stream().filter(sql -> !isCountQuery(sql)).toList();
+        assertEquals(1, selects.size());
+        return selects.get(0);
+    }
+
+    private static boolean isCountQuery(final String sql) {
+        return sql.trim().startsWith("select count(*)");
+    }
+
+    private static String normalize(final String sql) {
+        return sql.replaceAll("\\s+", " ").trim();
+    }
+
+    private SmsCampaignReadPlatformServiceImpl service(final SQLTemplates templates, final long total, final Object[]... rows)
+            throws SQLException {
         when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
-            executedSql.add(invocation.getArgument(0));
-            return statement;
+            final String sql = invocation.getArgument(0);
+            executedSql.add(sql);
+            return isCountQuery(sql) ? countStatement : statement;
         });
         when(statement.executeQuery()).thenReturn(resultSet(rows));
+        when(countStatement.executeQuery()).thenReturn(resultSet(new Object[] { total }));
         final SQLQueryFactory factory = new SQLQueryFactory(new Configuration(templates), () -> connection);
-        return new SmsCampaignReadPlatformServiceImpl(mock(JdbcTemplate.class), mock(DatabaseSpecificSQLGenerator.class),
-                mock(SmsCampaignDropdownReadPlatformService.class), mock(CalendarDropdownReadPlatformService.class),
-                mock(PaginationHelper.class), mock(BusinessRuleMapper.class), mock(SmsCampaignMapper.class), factory);
+        return new SmsCampaignReadPlatformServiceImpl(mock(JdbcTemplate.class), mock(SmsCampaignDropdownReadPlatformService.class),
+                mock(CalendarDropdownReadPlatformService.class), mock(BusinessRuleMapper.class), factory);
     }
 
     private static ResultSet resultSet(final Object[]... rows) {

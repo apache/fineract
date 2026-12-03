@@ -20,11 +20,17 @@ package org.apache.fineract.integrationtests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import java.time.format.DateTimeFormatter;
+import java.util.stream.StreamSupport;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSmsCampaignHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
+import org.apache.fineract.integrationtests.common.BusinessDateHelper;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,7 +42,7 @@ import org.mockserver.model.HttpResponse;
 import org.mockserver.model.MediaType;
 
 /**
- * Integration tests for SMS Campaign duplicate name validation.
+ * Integration tests for creating and listing SMS campaigns.
  */
 @ExtendWith(MockServerExtension.class)
 @MockServerSettings(ports = { 9191 })
@@ -90,5 +96,52 @@ public class SmsCampaignIntegrationTest extends FeignIntegrationTest {
         // Verify both campaigns exist
         assertEquals(firstCampaignId, campaignsHelper.retrieveCampaign(firstCampaignId).getId(), "ERROR IN CREATING THE CAMPAIGN");
         assertEquals(secondCampaignId, campaignsHelper.retrieveCampaign(secondCampaignId).getId(), "ERROR IN CREATING THE CAMPAIGN");
+    }
+
+    @Test
+    public void testRetrieveAllCampaignsReturnsCreatedCampaignsWithPaging() {
+        String reportName = "Prospective Clients";
+        long triggerType = 1L;
+        String namePrefix = "List_Campaign_" + System.currentTimeMillis();
+        Long firstCampaignId = campaignsHelper.createCampaign(reportName, triggerType, namePrefix + "_1");
+        Long secondCampaignId = campaignsHelper.createCampaign(reportName, triggerType, namePrefix + "_2");
+
+        // Without a limit, every visible campaign is returned and the total matches the number of items
+        JsonNode allCampaigns = campaignsHelper.retrieveCampaigns();
+        int total = allCampaigns.path("totalFilteredRecords").asInt();
+        assertEquals(total, allCampaigns.path("pageItems").size(), "Total should match the number of campaigns returned");
+        assertEquals(namePrefix + "_1", campaignName(allCampaigns, firstCampaignId), "First campaign should be listed");
+        assertEquals(namePrefix + "_2", campaignName(allCampaigns, secondCampaignId), "Second campaign should be listed");
+
+        // A limit restricts the page but not the total
+        JsonNode firstPage = campaignsHelper.retrieveCampaigns(0, 1);
+        assertEquals(1, firstPage.path("pageItems").size(), "Page should hold one campaign");
+        assertEquals(total, firstPage.path("totalFilteredRecords").asInt(), "Total should not depend on the limit");
+
+        // An offset past the last campaign gives an empty page with the same total
+        JsonNode pastLastPage = campaignsHelper.retrieveCampaigns(total, 1);
+        assertEquals(0, pastLastPage.path("pageItems").size(), "Page past the last campaign should be empty");
+        assertEquals(total, pastLastPage.path("totalFilteredRecords").asInt(), "Total should not depend on the offset");
+    }
+
+    @Test
+    public void testRetrieveAllCampaignsExcludesDeletedCampaigns() {
+        String businessDate = DateTimeFormatter.ofPattern(FeignSmsCampaignHelper.DATE_FORMAT).format(Utils.getLocalDateOfTenant());
+        BusinessDateHelper.runAt(businessDate, () -> {
+            String name = "Deleted_Campaign_" + System.currentTimeMillis();
+            Long campaignId = campaignsHelper.createCampaign("Prospective Clients", 1L, name);
+            assertEquals(name, campaignName(campaignsHelper.retrieveCampaigns(), campaignId), "New campaign should be listed");
+
+            // Deleting a campaign only hides it (is_visible = false), so it must drop out of the list
+            campaignsHelper.performAction(campaignId, "activate");
+            campaignsHelper.performAction(campaignId, "close");
+            campaignsHelper.deleteCampaign(campaignId);
+            assertNull(campaignName(campaignsHelper.retrieveCampaigns(), campaignId), "Deleted campaign should not be listed");
+        });
+    }
+
+    private static String campaignName(JsonNode page, Long campaignId) {
+        return StreamSupport.stream(page.path("pageItems").spliterator(), false).filter(item -> item.path("id").asLong() == campaignId)
+                .map(item -> item.path("campaignName").asText()).findFirst().orElse(null);
     }
 }
