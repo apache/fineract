@@ -23,11 +23,35 @@ import java.time.LocalDate;
 import java.util.List;
 import org.apache.fineract.organisation.workingdays.data.AdjustedDateDetailsDTO;
 import org.apache.fineract.portfolio.calendar.domain.Calendar;
+import org.apache.fineract.portfolio.calendar.service.CalendarUtils;
 import org.apache.fineract.portfolio.common.domain.MonthEndDueDateStrategy;
 import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
 
 public interface ScheduledDateGenerator {
+
+    /**
+     * The first interest recalculation rest date after {@code startDate}.
+     */
+    default LocalDate getNextRestScheduleDate(LocalDate startDate, LoanApplicationTerms loanApplicationTerms,
+            HolidayDetailDTO holidayDetailDTO) {
+        if (loanApplicationTerms.getRecalculationFrequencyType().isSameAsRepayment()) {
+            return generateNextScheduleDateStartingFromDisburseDateOrRescheduleDate(startDate, loanApplicationTerms, holidayDetailDTO);
+        }
+        return CalendarUtils.getNextScheduleDate(loanApplicationTerms.getRestCalendarInstance().getCalendar(), startDate);
+    }
+
+    /**
+     * The date until which interest is charged when the loan is fully repaid on {@code onDate}, according to the
+     * configured pre-closure interest calculation strategy.
+     */
+    default LocalDate getPrepaymentInterestCalculationDate(LocalDate onDate, LoanApplicationTerms loanApplicationTerms,
+            HolidayDetailDTO holidayDetailDTO) {
+        if (loanApplicationTerms.getPreClosureInterestCalculationStrategy().calculateTillRestFrequencyEnabled()) {
+            return getNextRestScheduleDate(onDate.minusDays(1), loanApplicationTerms, holidayDetailDTO);
+        }
+        return onDate;
+    }
 
     List<LoanScheduleModelRepaymentPeriod> generateRepaymentPeriods(MathContext mc, LocalDate scheduledDueDate,
             LoanApplicationTerms loanApplicationTerms, HolidayDetailDTO holidayDetailDTO);
