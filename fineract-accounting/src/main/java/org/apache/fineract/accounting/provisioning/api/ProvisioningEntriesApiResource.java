@@ -146,8 +146,8 @@ public class ProvisioningEntriesApiResource {
     private CommandProcessingResult getResultByCommandParam(String commandParam, Long entryId, String apiRequestBodyAsJson) {
         final CommandWrapperBuilder commandWrapperBuilder = new CommandWrapperBuilder().withJson(apiRequestBodyAsJson);
         return switch (commandParam) {
-            case CREATE_JOURNAL_ENTRY ->
-                commandsSourceWritePlatformService.logCommandSource(commandWrapperBuilder.createProvisioningJournalEntries(entryId).build());
+            case CREATE_JOURNAL_ENTRY -> commandsSourceWritePlatformService
+                    .logCommandSource(commandWrapperBuilder.createProvisioningJournalEntries(entryId).build());
             case RECREATE_PROVISION_IN_ENTRY ->
                 commandsSourceWritePlatformService.logCommandSource(commandWrapperBuilder.reCreateProvisioningEntries(entryId).build());
             default -> throw new UnrecognizedQueryParamException("command", commandParam);
