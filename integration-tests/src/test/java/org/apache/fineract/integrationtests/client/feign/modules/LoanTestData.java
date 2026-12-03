@@ -202,6 +202,7 @@ public final class LoanTestData {
 
         public static final String ADVANCED_PAYMENT_ALLOCATION_STRATEGY = "advanced-payment-allocation-strategy";
         public static final String MIFOS_STANDARD_STRATEGY = "mifos-standard-strategy";
+        public static final String DUE_PENALTY_FEE_INTEREST_PRINCIPAL_IN_ADVANCE_PRINCIPAL_PENALTY_FEE_INTEREST_STRATEGY = "due-penalty-fee-interest-principal-in-advance-principal-penalty-fee-interest-strategy";
 
         private TransactionProcessingStrategyCode() {}
     }
