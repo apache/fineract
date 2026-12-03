@@ -26,8 +26,9 @@ import static org.mockito.Mockito.mock;
 import org.apache.fineract.command.core.CommandStore;
 import org.apache.fineract.command.idempotency.IdempotencyCommandProperties;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.env.MockEnvironment;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The response capture filter records the answer after the rest of the chain has returned, through whatever the
@@ -38,10 +39,12 @@ import org.springframework.mock.env.MockEnvironment;
 class IdempotencyCommandAutoConfigurationTest {
 
     @Test
-    @SuppressWarnings("unchecked")
     void theCaptureFilterIsRegisteredBehindTheDefaultSecurityFilter() {
+        // an application without a mapper of its own: the filter falls back to the module's own JsonMapper
+        var noApplicationMapper = new DefaultListableBeanFactory().getBeanProvider(ObjectMapper.class);
+
         var registration = new IdempotencyCommandAutoConfiguration().idempotencyResponseCaptureFilter(mock(CommandStore.class),
-                IdempotencyCommandProperties.builder().build(), mock(ObjectProvider.class), new MockEnvironment());
+                IdempotencyCommandProperties.builder().build(), noApplicationMapper, new MockEnvironment());
 
         assertThat(registration.getOrder()).as("It must run inside the security filter, so its order has to be greater.")
                 .isGreaterThan(DEFAULT_SECURITY_FILTER_ORDER);
