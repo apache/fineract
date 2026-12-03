@@ -74,13 +74,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final FromJsonHelper fromJsonHelper;
-    private final GenericDataService genericDataService;
-    private final SearchUtil searchUtil;
-    private final BusinessEventNotifierService businessEventNotifierService;
-    private final DatatableUtil datatableUtil;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final FromJsonHelper fromJsonHelper;
+    protected final GenericDataService genericDataService;
+    protected final SearchUtil searchUtil;
+    protected final BusinessEventNotifierService businessEventNotifierService;
+    protected final DatatableUtil datatableUtil;
 
     @Transactional
     @Override
