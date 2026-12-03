@@ -63,7 +63,7 @@ public class LoanPointInTimeServiceImpl implements LoanPointInTimeService {
         // Note: since everything is running in a readOnly transaction
         // whatever we modify on the loan is not going to be propagated to the DB
         // Note2: Interest is always calculated against the current date of the system so we need to roll time back
-        HashMap<BusinessDateType, LocalDate> originalBDs = ThreadLocalContextUtil.getBusinessDates();
+        Map<BusinessDateType, LocalDate> originalBDs = ThreadLocalContextUtil.getBusinessDates();
         try {
             ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, date)));
 

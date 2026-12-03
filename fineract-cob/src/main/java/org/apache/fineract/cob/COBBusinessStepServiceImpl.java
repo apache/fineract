@@ -23,7 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.SortedMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.cob.data.BusinessStepNameAndOrder;
@@ -70,7 +70,7 @@ public class COBBusinessStepServiceImpl implements COBBusinessStepService {
     // thread with no transaction at all. Do not open a new transaction here either: it would commit the business
     // steps independently of the loan being marked COB'd, and the next pass would re-run them over it (FINERACT-2684).
     @Transactional
-    public <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> S run(TreeMap<Long, String> executionMap, S item) {
+    public <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> S run(SortedMap<Long, String> executionMap, S item) {
         if (executionMap == null || executionMap.isEmpty()) {
             throw new BusinessStepException("Execution map is empty! COB Business step execution skipped!");
         }
@@ -83,7 +83,7 @@ public class COBBusinessStepServiceImpl implements COBBusinessStepService {
     }
 
     @SuppressWarnings({ "unchecked" })
-    private <S extends AbstractPersistableCustom<Long>> S executeBusinessSteps(TreeMap<Long, String> executionMap, S item) {
+    private <S extends AbstractPersistableCustom<Long>> S executeBusinessSteps(SortedMap<Long, String> executionMap, S item) {
         for (String businessStep : executionMap.values()) {
             try {
                 ThreadLocalContextUtil.setActionContext(ActionContext.COB);
