@@ -21,9 +21,14 @@ package org.apache.fineract.commands.service;
 import com.google.common.reflect.TypeToken;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Expression;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import java.lang.reflect.Type;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -46,6 +51,7 @@ import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
@@ -68,12 +74,21 @@ import org.apache.fineract.portfolio.savings.data.SavingsProductData;
 import org.apache.fineract.portfolio.savings.service.DepositProductReadPlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsEnumerations;
 import org.apache.fineract.portfolio.savings.service.SavingsProductReadPlatformService;
+import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QMClient;
+import org.apache.fineract.query.QMGroup;
+import org.apache.fineract.query.QMGroupLevel;
+import org.apache.fineract.query.QMLoan;
+import org.apache.fineract.query.QMOffice;
+import org.apache.fineract.query.QMPortfolioCommandSource;
+import org.apache.fineract.query.QMSavingsAccount;
+import org.apache.fineract.query.QREnumValue;
 import org.apache.fineract.useradministration.data.AppUserData;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.apache.fineract.useradministration.service.AppUserReadPlatformService;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -86,6 +101,45 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
                     "subresourceExternalId", "loanExternalId", "submittedOfficeId", "submittedGroupId", "submittedClientId",
                     "submittedLoanId", "submittedSavingsAccountId", "submittedProductId", "submittedTransactionId", "submittedResourceId",
                     "submittedResourceExternalId", "submittedSubresourceId", "submittedSubresourceExternalId", "submittedLoanExternalId"));
+
+    private static final QMPortfolioCommandSource AUD = new QMPortfolioCommandSource("aud");
+    private static final QMAppuser MAKER = new QMAppuser("mk");
+    private static final QMAppuser CHECKER = new QMAppuser("ck");
+    private static final QMOffice OFFICE = new QMOffice("o");
+    private static final QMGroup GROUP = new QMGroup("g");
+    private static final QMGroupLevel GROUP_LEVEL = new QMGroupLevel("gl");
+    private static final QMClient CLIENT = new QMClient("c");
+    private static final QMLoan LOAN = new QMLoan("l");
+    private static final QMSavingsAccount SAVINGS_ACCOUNT = new QMSavingsAccount("s");
+    private static final QREnumValue PROCESSING_RESULT = new QREnumValue("ev");
+    private static final QMOffice SCOPE_OFFICE = new QMOffice("o2");
+
+    private static final Expression<Long> RESOURCE_ID = AuditColumns.returned(AUD, AUD.resultResourceId, AUD.resourceId);
+    private static final Expression<Long> SUBRESOURCE_ID = AuditColumns.returned(AUD, AUD.resultSubresourceId, AUD.subresourceId);
+    private static final Expression<Long> CLIENT_ID = AuditColumns.returned(AUD, AUD.resultClientId, AUD.clientId);
+    private static final Expression<Long> LOAN_ID = AuditColumns.returned(AUD, AUD.resultLoanId, AUD.loanId);
+    private static final Expression<Long> OFFICE_ID = AuditColumns.returned(AUD, AUD.resultOfficeId, AUD.officeId);
+    private static final Expression<Long> GROUP_ID = AuditColumns.returned(AUD, AUD.resultGroupId, AUD.groupId);
+    private static final Expression<Long> SAVINGS_ACCOUNT_ID = AuditColumns.returned(AUD, AUD.resultSavingsAccountId, AUD.savingsAccountId);
+    private static final Expression<Long> PRODUCT_ID = AuditColumns.returned(AUD, AUD.resultProductId, AUD.productId);
+    private static final Expression<String> TRANSACTION_ID = AuditColumns.returned(AUD, AUD.resultTransactionId, AUD.transactionId);
+    private static final Expression<String> RESOURCE_EXTERNAL_ID = AuditColumns.returned(AUD, AUD.resultResourceExternalId,
+            AUD.resourceExternalId);
+    private static final Expression<String> SUBRESOURCE_EXTERNAL_ID = AuditColumns.returned(AUD, AUD.resultSubresourceExternalId,
+            AUD.subresourceExternalId);
+    private static final Expression<String> LOAN_EXTERNAL_ID = AuditColumns.returned(AUD, AUD.resultLoanExternalId, AUD.loanExternalId);
+    private static final Expression<Long> SUBMITTED_OFFICE_ID = AuditColumns.submitted(AUD, AUD.officeId);
+    private static final Expression<Long> SUBMITTED_GROUP_ID = AuditColumns.submitted(AUD, AUD.groupId);
+    private static final Expression<Long> SUBMITTED_CLIENT_ID = AuditColumns.submitted(AUD, AUD.clientId);
+    private static final Expression<Long> SUBMITTED_LOAN_ID = AuditColumns.submitted(AUD, AUD.loanId);
+    private static final Expression<Long> SUBMITTED_SAVINGS_ACCOUNT_ID = AuditColumns.submitted(AUD, AUD.savingsAccountId);
+    private static final Expression<Long> SUBMITTED_PRODUCT_ID = AuditColumns.submitted(AUD, AUD.productId);
+    private static final Expression<String> SUBMITTED_TRANSACTION_ID = AuditColumns.submitted(AUD, AUD.transactionId);
+    private static final Expression<Long> SUBMITTED_RESOURCE_ID = AuditColumns.submitted(AUD, AUD.resourceId);
+    private static final Expression<String> SUBMITTED_RESOURCE_EXTERNAL_ID = AuditColumns.submitted(AUD, AUD.resourceExternalId);
+    private static final Expression<Long> SUBMITTED_SUBRESOURCE_ID = AuditColumns.submitted(AUD, AUD.subresourceId);
+    private static final Expression<String> SUBMITTED_SUBRESOURCE_EXTERNAL_ID = AuditColumns.submitted(AUD, AUD.subresourceExternalId);
+    private static final Expression<String> SUBMITTED_LOAN_EXTERNAL_ID = AuditColumns.submitted(AUD, AUD.loanExternalId);
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
@@ -102,6 +156,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     private final DepositProductReadPlatformService depositProductReadPlatformService;
     private final ColumnValidator columnValidator;
     private final SqlValidator sqlValidator;
+    protected final SQLQueryFactory queryFactory;
 
     private static final class AuditMapper implements RowMapper<AuditData> {
 
@@ -298,20 +353,95 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public AuditData retrieveAuditEntry(final Long auditId) {
 
         final AppUser currentUser = this.context.authenticatedUser();
         final String hierarchy = currentUser.getOffice().getHierarchy();
 
-        final AuditMapper rm = new AuditMapper();
+        final SQLQuery<Tuple> query = this.queryFactory
+                .select(AUD.id, AUD.actionName, AUD.entityName, RESOURCE_ID, SUBRESOURCE_ID, CLIENT_ID, LOAN_ID, MAKER.username,
+                        AUD.madeOnDate, AUD.madeOnDateUtc, AUD.apiGetUrl, CHECKER.username, AUD.checkedOnDate, AUD.checkedOnDateUtc,
+                        PROCESSING_RESULT.enumValue, AUD.commandAsJson, OFFICE.name, GROUP_LEVEL.levelName, GROUP.displayName,
+                        CLIENT.displayName, LOAN.accountNo, SAVINGS_ACCOUNT.accountNo, AUD.clientIp, OFFICE_ID, GROUP_ID,
+                        SAVINGS_ACCOUNT_ID, PRODUCT_ID, TRANSACTION_ID, RESOURCE_EXTERNAL_ID, SUBRESOURCE_EXTERNAL_ID, LOAN_EXTERNAL_ID,
+                        SUBMITTED_OFFICE_ID, SUBMITTED_GROUP_ID, SUBMITTED_CLIENT_ID, SUBMITTED_LOAN_ID, SUBMITTED_SAVINGS_ACCOUNT_ID,
+                        SUBMITTED_PRODUCT_ID, SUBMITTED_TRANSACTION_ID, SUBMITTED_RESOURCE_ID, SUBMITTED_RESOURCE_EXTERNAL_ID,
+                        SUBMITTED_SUBRESOURCE_ID, SUBMITTED_SUBRESOURCE_EXTERNAL_ID, SUBMITTED_LOAN_EXTERNAL_ID)
+                .from(AUD).leftJoin(MAKER).on(MAKER.id.eq(AUD.makerId)).leftJoin(CHECKER).on(CHECKER.id.eq(AUD.checkerId)).leftJoin(OFFICE)
+                .on(OFFICE.id.eq(OFFICE_ID)).leftJoin(GROUP).on(GROUP.id.eq(GROUP_ID)).leftJoin(GROUP_LEVEL)
+                .on(GROUP_LEVEL.id.eq(GROUP.levelId)).leftJoin(CLIENT).on(CLIENT.id.eq(CLIENT_ID)).leftJoin(LOAN).on(LOAN.id.eq(LOAN_ID))
+                .leftJoin(SAVINGS_ACCOUNT).on(SAVINGS_ACCOUNT.id.eq(SAVINGS_ACCOUNT_ID)).leftJoin(PROCESSING_RESULT)
+                .on(PROCESSING_RESULT.enumName.eq("processing_result_enum").and(PROCESSING_RESULT.enumId.eq(AUD.status)));
 
-        final String sql = "select " + rm.schema(true, hierarchy) + " where aud.id = ? ";
-
-        try {
-            return replaceIdsOnAuditData(this.jdbcTemplate.queryForObject(sql, rm, auditId)); // NOSONAR
-        } catch (final EmptyResultDataAccessException e) {
-            throw new CommandNotFoundException(auditId, e);
+        // data scoping: head office (hierarchy = ".") can see all audit entries
+        if (!hierarchy.equals(".")) {
+            query.join(SCOPE_OFFICE).on(SCOPE_OFFICE.id.eq(OFFICE_ID).and(SCOPE_OFFICE.hierarchy.like(hierarchy + "%")));
         }
+
+        final Tuple row = query.where(AUD.id.eq(auditId)).fetchOne();
+        if (row == null) {
+            throw new CommandNotFoundException(auditId);
+        }
+        return replaceIdsOnAuditData(toAuditData(row));
+    }
+
+    private static AuditData toAuditData(final Tuple row) {
+        final OffsetDateTime madeOnDateUtc = toOffsetDateTime(row.get(AUD.madeOnDateUtc));
+        final OffsetDateTime checkedOnDateUtc = toOffsetDateTime(row.get(AUD.checkedOnDateUtc));
+        final ZonedDateTime madeOnDate = madeOnDateUtc != null ? madeOnDateUtc.toZonedDateTime()
+                : toTenantDateTime(row.get(AUD.madeOnDate));
+        final ZonedDateTime checkedOnDate = checkedOnDateUtc != null ? checkedOnDateUtc.toZonedDateTime()
+                : toTenantDateTime(row.get(AUD.checkedOnDate));
+
+        return AuditData.builder().id(row.get(AUD.id)).actionName(row.get(AUD.actionName)).entityName(row.get(AUD.entityName))
+                .resourceId(row.get(RESOURCE_ID)).subresourceId(row.get(SUBRESOURCE_ID)).maker(row.get(MAKER.username))
+                .madeOnDate(madeOnDate).checker(row.get(CHECKER.username)).checkedOnDate(checkedOnDate)
+                .processingResult(row.get(PROCESSING_RESULT.enumValue)).commandAsJson(row.get(AUD.commandAsJson))
+                .officeName(row.get(OFFICE.name)).groupLevelName(row.get(GROUP_LEVEL.levelName)).groupName(row.get(GROUP.displayName))
+                .clientName(row.get(CLIENT.displayName)).loanAccountNo(row.get(LOAN.accountNo))
+                .savingsAccountNo(row.get(SAVINGS_ACCOUNT.accountNo)).clientId(row.get(CLIENT_ID)).loanId(row.get(LOAN_ID))
+                .url(row.get(AUD.apiGetUrl)).ip(row.get(AUD.clientIp)) //
+                .officeId(row.get(OFFICE_ID)) //
+                .groupId(row.get(GROUP_ID)) //
+                .savingsAccountId(row.get(SAVINGS_ACCOUNT_ID)) //
+                .productId(row.get(PRODUCT_ID)) //
+                .transactionId(row.get(TRANSACTION_ID)) //
+                .resourceExternalId(row.get(RESOURCE_EXTERNAL_ID)) //
+                .subresourceExternalId(row.get(SUBRESOURCE_EXTERNAL_ID)) //
+                .loanExternalId(row.get(LOAN_EXTERNAL_ID)) //
+                .submittedOfficeId(row.get(SUBMITTED_OFFICE_ID)) //
+                .submittedGroupId(row.get(SUBMITTED_GROUP_ID)) //
+                .submittedClientId(row.get(SUBMITTED_CLIENT_ID)) //
+                .submittedLoanId(row.get(SUBMITTED_LOAN_ID)) //
+                .submittedSavingsAccountId(row.get(SUBMITTED_SAVINGS_ACCOUNT_ID)) //
+                .submittedProductId(row.get(SUBMITTED_PRODUCT_ID)) //
+                .submittedTransactionId(row.get(SUBMITTED_TRANSACTION_ID)) //
+                .submittedResourceId(row.get(SUBMITTED_RESOURCE_ID)) //
+                .submittedResourceExternalId(row.get(SUBMITTED_RESOURCE_EXTERNAL_ID)) //
+                .submittedSubresourceId(row.get(SUBMITTED_SUBRESOURCE_ID)) //
+                .submittedSubresourceExternalId(row.get(SUBMITTED_SUBRESOURCE_EXTERNAL_ID)) //
+                .submittedLoanExternalId(row.get(SUBMITTED_LOAN_EXTERNAL_ID)) //
+                .build();
+    }
+
+    /**
+     * Same conversion as {@link JdbcSupport#getDateTime}: a timestamp stored in the tenant's time zone.
+     */
+    private static ZonedDateTime toTenantDateTime(final Timestamp timestamp) {
+        return timestamp != null ? ZonedDateTime.of(timestamp.toLocalDateTime(), DateUtils.getDateTimeZoneOfTenant()) : null;
+    }
+
+    /**
+     * Same conversion as {@link JdbcSupport#getOffsetDateTime}: a UTC timestamp shown at the tenant's offset.
+     */
+    private static OffsetDateTime toOffsetDateTime(final Timestamp timestamp) {
+        if (timestamp == null) {
+            return null;
+        }
+        final OffsetDateTime atUtc = OffsetDateTime.of(timestamp.toLocalDateTime(),
+                DateUtils.getSystemZoneId().getRules().getOffset(timestamp.toLocalDateTime()));
+        return atUtc.withOffsetSameInstant(DateUtils.getDateTimeZoneOfTenant().getRules().getOffset(atUtc.toInstant()));
     }
 
     private AuditData replaceIdsOnAuditData(final AuditData auditResult) {
