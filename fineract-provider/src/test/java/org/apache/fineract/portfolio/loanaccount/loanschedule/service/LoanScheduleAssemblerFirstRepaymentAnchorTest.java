@@ -27,6 +27,8 @@ import org.apache.fineract.portfolio.calendar.domain.Calendar;
 import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.DefaultScheduledDateGenerator;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.ScheduledDateGenerator;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.apache.fineract.portfolio.loanproduct.domain.RepaymentStartDateType;
 import org.junit.jupiter.api.Test;
@@ -37,33 +39,43 @@ import org.junit.jupiter.api.Test;
  */
 class LoanScheduleAssemblerFirstRepaymentAnchorTest {
 
+    private static final ScheduledDateGenerator DATES = new DefaultScheduledDateGenerator();
+
     @Test
     void aFirstDueDateMovedOffAWeekendIsAnchoredAtTheDateItWasMovedFrom() {
         // disbursed 20 Nov, monthly: the first due date 20 Dec (Sunday) was stored as Monday 21 Dec
         final Loan loan = loan("2026-11-20", "2026-12-21", PeriodFrequencyType.MONTHS, 1);
 
-        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, null)).isEqualTo(LocalDate.parse("2026-12-20"));
+        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, null, DATES)).isEqualTo(LocalDate.parse("2026-12-20"));
     }
 
     @Test
     void aQuarterlyFirstDueDateOnAWorkingDayIsKept() {
         final Loan loan = loan("2026-11-22", "2027-02-22", PeriodFrequencyType.MONTHS, 3);
 
-        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, null)).isEqualTo(LocalDate.parse("2027-02-22"));
+        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, null, DATES)).isEqualTo(LocalDate.parse("2027-02-22"));
     }
 
     @Test
     void aFirstDueDateFarFromTheNaturalOneIsKeptAsSet() {
         final Loan loan = loan("2026-11-20", "2027-01-15", PeriodFrequencyType.MONTHS, 1);
 
-        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, null)).isEqualTo(LocalDate.parse("2027-01-15"));
+        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, null, DATES)).isEqualTo(LocalDate.parse("2027-01-15"));
     }
 
     @Test
     void aCalendarLoanKeepsItsStoredFirstDueDate() {
         final Loan loan = loan("2026-11-20", "2026-12-21", PeriodFrequencyType.MONTHS, 1);
 
-        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, mock(Calendar.class))).isEqualTo(LocalDate.parse("2026-12-21"));
+        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, mock(Calendar.class), DATES)).isEqualTo(LocalDate.parse("2026-12-21"));
+    }
+
+    @Test
+    void aSemiMonthlyLoanKeepsItsStoredFirstDueDate() {
+        // semi-monthly due dates are fixed days of the month, and a period length cannot derive one
+        final Loan loan = loan("2026-11-20", "2026-12-01", PeriodFrequencyType.SEMI_MONTHLY, 1);
+
+        assertThat(LoanScheduleAssembler.firstRepaymentAnchor(loan, null, DATES)).isEqualTo(LocalDate.parse("2026-12-01"));
     }
 
     private static Loan loan(final String disbursement, final String firstDue, final PeriodFrequencyType frequency, final int every) {
