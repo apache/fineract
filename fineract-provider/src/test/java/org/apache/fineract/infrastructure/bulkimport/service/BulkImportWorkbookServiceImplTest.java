@@ -25,6 +25,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -114,7 +115,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -135,7 +135,7 @@ class BulkImportWorkbookServiceImplTest {
     @Mock
     private DocumentWritePlatformService writePlatformService;
     @Mock
-    private JdbcTemplate jdbcTemplate;
+    private SQLQueryFactory queryFactory;
     @Mock
     private ContentPipe pipe;
     @Mock
@@ -150,7 +150,7 @@ class BulkImportWorkbookServiceImplTest {
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "UTC", null));
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 11, 6))));
         service = new BulkImportWorkbookServiceImpl(eventPublisher, securityContext, importDocumentRepository, writePlatformService,
-                jdbcTemplate, pipe, mapper);
+                queryFactory, pipe, mapper);
         when(securityContext.authenticatedUser()).thenReturn(user);
         when(user.getId()).thenReturn(1L);
         when(writePlatformService.createDocument(any())).thenReturn(DocumentCreateResponse.builder().resourceId(10L).build());
