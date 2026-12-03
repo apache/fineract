@@ -1553,8 +1553,10 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 processTransaction = transaction.copyTransactionPropertiesAndMappings();
                 ctx.getChangedTransactionDetail().addTransactionChange(new TransactionChangeData(transaction, processTransaction));
             }
-            processTransaction.setOverPayments(overpayment = MathUtil.minus(overpayment, processAmount));
-            overpaymentHolder.setMoneyObject(ctxOverpayment = MathUtil.minus(ctxOverpayment, processAmount));
+            overpayment = MathUtil.minus(overpayment, processAmount);
+            processTransaction.setOverPayments(overpayment);
+            ctxOverpayment = MathUtil.minus(ctxOverpayment, processAmount);
+            overpaymentHolder.setMoneyObject(ctxOverpayment);
 
             List<LoanTransactionToRepaymentScheduleMapping> transactionMappings = new ArrayList<>();
             Balances balances = new Balances(zero, zero, zero, zero);

@@ -66,7 +66,7 @@ class ShareProductDividendAssemblerTest {
     @BeforeEach
     void setUp() {
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "dividend-test", "Dividend Test", "UTC", null));
-        MoneyHelper.initializeTenantRoundingMode("dividend-test", RoundingMode.HALF_UP.ordinal());
+        MoneyHelper.initializeTenantRoundingMode("dividend-test", 4);
     }
 
     @AfterEach

@@ -1294,7 +1294,7 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
             method.setAccessible(true);
             return (List<ChangeOperation>) method.invoke(underTest, changeOperations);
         } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException e) {
-            throw new AssertionError(e);
+            throw new LinkageError("Failed to invoke method via reflection", e);
         }
     }
 
@@ -1307,7 +1307,7 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
             method.setAccessible(true);
             return (List<ChangeOperation>) method.invoke(underTest, loanTermVariations, loanTransactions, charges);
         } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException e) {
-            throw new AssertionError(e);
+            throw new LinkageError("Failed to invoke method via reflection", e);
         }
     }
 
