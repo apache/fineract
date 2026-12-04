@@ -42,7 +42,8 @@ public class LoanLockingServiceImpl extends AbstractLockingService {
 
     public LoanLockingServiceImpl(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final FineractProperties fineractProperties, final SQLQueryFactory queryFactory) {
-        super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mLoanAccountLocks, mLoanAccountLocks.loanId);
+        super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mLoanAccountLocks, mLoanAccountLocks.loanId,
+                mLoanAccountLocks.lockOwner);
     }
 
     @Override
