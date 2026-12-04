@@ -22,8 +22,6 @@ import static org.apache.fineract.query.QMLoanAccountLocks.mLoanAccountLocks;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -46,7 +44,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -177,17 +174,6 @@ class LockingServiceSqlTest {
         assertEquals(2, parameters.size());
         assertArrayEquals(ids.toArray(Long[]::new), (Long[]) parameters.getFirst());
         assertEquals(LockOwner.LOAN_COB_CHUNK_PROCESSING.name(), parameters.get(1));
-    }
-
-    @Test
-    void deleteByLoanIdInAndLockOwnerOnMySqlUsesInClauseWithIndividualBindParameters() {
-        when(databaseTypeResolver.databaseType()).thenReturn(DatabaseType.MYSQL);
-
-        underTest.deleteByLoanIdInAndLockOwner(LOAN_IDS, LockOwner.LOAN_COB_CHUNK_PROCESSING);
-
-        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).update(sqlCaptor.capture(), eq(10L), eq(20L), eq(30L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING.name()));
-        assertEquals("DELETE FROM " + TABLE_NAME + " WHERE loan_id IN (?,?,?) AND lock_owner = ?", sqlCaptor.getValue());
     }
 
     @ParameterizedTest

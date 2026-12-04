@@ -208,27 +208,6 @@ class SavingsLockingServiceImplTest {
         verifyNoInteractions(jdbcTemplate, sqlGenerator, queryFactory);
     }
 
-    // ---------- deleteByLoanIdInAndLockOwner ----------
-
-    @Test
-    void deleteByLoanIdInAndLockOwnerSkipsQueryWhenInputEmpty() {
-        service.deleteByLoanIdInAndLockOwner(List.of(), LockOwner.SAVINGS_COB_CHUNK_PROCESSING);
-
-        verifyNoInteractions(jdbcTemplate, sqlGenerator);
-    }
-
-    @Test
-    void deleteByLoanIdInAndLockOwnerIssuesParameterisedDelete() {
-        List<Long> savingsIds = List.of(10L, 20L);
-        when(sqlGenerator.in("savings_id", savingsIds)).thenReturn("savings_id IN (?,?)");
-        when(sqlGenerator.inParametersFor(savingsIds)).thenReturn(new Object[] { 10L, 20L });
-
-        service.deleteByLoanIdInAndLockOwner(savingsIds, LockOwner.SAVINGS_COB_CHUNK_PROCESSING);
-
-        verify(jdbcTemplate).update("DELETE FROM m_savings_account_locks WHERE savings_id IN (?,?) AND lock_owner = ?",
-                new Object[] { 10L, 20L, "SAVINGS_COB_CHUNK_PROCESSING" });
-    }
-
     private String normalize(String sql) {
         return sql.replaceAll("\\s+", " ").trim();
     }

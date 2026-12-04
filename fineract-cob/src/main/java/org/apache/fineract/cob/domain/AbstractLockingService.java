@@ -27,7 +27,6 @@ import com.querydsl.sql.RelationalPath;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.PreparedStatement;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -126,13 +125,11 @@ public abstract class AbstractLockingService implements LockingService {
     }
 
     @Override
-    public void deleteByLoanIdInAndLockOwner(List<Long> loanIds, LockOwner lockOwner) {
+    public void deleteByLoanIdInAndLockOwner(final List<Long> loanIds, final LockOwner lockOwner) {
         if (loanIds.isEmpty()) {
             return;
         }
-        final String sql = "DELETE FROM " + getTableName() + " WHERE " + sqlGenerator.in(getIdColumnName(), loanIds)
-                + " AND lock_owner = ?";
-        jdbcTemplate.update(sql, paramsWithLockOwner(loanIds, lockOwner));
+        queryFactory.delete(lockTable).where(loanIdPredicate(loanIds), lockOwnerPath.eq(lockOwner.name())).execute();
     }
 
     @Override
@@ -142,13 +139,6 @@ public abstract class AbstractLockingService implements LockingService {
         if (updated == 0) {
             log.warn("No lock found to update error for loan id: {} with owner: {}", loanId, lockOwner);
         }
-    }
-
-    private Object[] paramsWithLockOwner(final List<Long> loanIds, final LockOwner lockOwner) {
-        final List<Object> params = new ArrayList<>();
-        Collections.addAll(params, sqlGenerator.inParametersFor(loanIds));
-        params.add(lockOwner.name());
-        return params.toArray();
     }
 
     private int getInClauseParameterSizeLimit() {
