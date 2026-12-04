@@ -20,9 +20,12 @@ package org.apache.fineract.portfolio.delinquency.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
@@ -71,6 +74,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class DelinquencyReadPlatformServiceImpl implements DelinquencyReadPlatformService {
+
+    private static final int CURRENT_TAG_BATCH_SIZE = 1000;
 
     protected final DelinquencyRangeRepository repositoryRange;
     protected final DelinquencyBucketRepository repositoryBucket;
@@ -142,6 +147,22 @@ public class DelinquencyReadPlatformServiceImpl implements DelinquencyReadPlatfo
                 .findByLoanAndLiftedOnDateIsNull(loan);
         return optLoanDelinquencyTag.map(loanDelinquencyTagHistory -> mapperRange.map(loanDelinquencyTagHistory.getDelinquencyRange()))
                 .orElse(null);
+    }
+
+    @Override
+    public Map<Long, DelinquencyRangeData> retrieveCurrentDelinquencyTags(final Collection<Long> loanIds) {
+        final Map<Long, DelinquencyRangeData> tags = new HashMap<>();
+        if (loanIds == null || loanIds.isEmpty()) {
+            return tags;
+        }
+        final List<Long> ids = new ArrayList<>(loanIds);
+        for (int from = 0; from < ids.size(); from += CURRENT_TAG_BATCH_SIZE) {
+            final List<Long> batch = ids.subList(from, Math.min(from + CURRENT_TAG_BATCH_SIZE, ids.size()));
+            for (final Object[] row : this.repositoryLoanDelinquencyTagHistory.findOpenDelinquencyRangesByLoanIds(batch)) {
+                tags.putIfAbsent((Long) row[0], mapperRange.map((DelinquencyRange) row[1]));
+            }
+        }
+        return tags;
     }
 
     @Override

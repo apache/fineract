@@ -62,10 +62,17 @@ final class LoanAccountDataMapper implements RowMapper<LoanAccountData> {
 
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final DelinquencyReadPlatformService delinquencyReadPlatformService;
+    private final boolean readDelinquencyTagPerRow;
 
     LoanAccountDataMapper(DatabaseSpecificSQLGenerator sqlGenerator, DelinquencyReadPlatformService delinquencyReadPlatformService) {
+        this(sqlGenerator, delinquencyReadPlatformService, true);
+    }
+
+    LoanAccountDataMapper(DatabaseSpecificSQLGenerator sqlGenerator, DelinquencyReadPlatformService delinquencyReadPlatformService,
+            boolean readDelinquencyTagPerRow) {
         this.sqlGenerator = sqlGenerator;
         this.delinquencyReadPlatformService = delinquencyReadPlatformService;
+        this.readDelinquencyTagPerRow = readDelinquencyTagPerRow;
     }
 
     public String loanSchema() {
@@ -513,7 +520,9 @@ final class LoanAccountDataMapper implements RowMapper<LoanAccountData> {
         final BigDecimal topupAmount = rs.getBigDecimal("topupAmount");
         final boolean disallowExpectedDisbursements = rs.getBoolean("disallowExpectedDisbursements");
         // Current Delinquency Range Data
-        DelinquencyRangeData delinquencyRange = this.delinquencyReadPlatformService.retrieveCurrentDelinquencyTag(id);
+        DelinquencyRangeData delinquencyRange = this.readDelinquencyTagPerRow
+                ? this.delinquencyReadPlatformService.retrieveCurrentDelinquencyTag(id)
+                : null;
 
         final boolean isFraud = rs.getBoolean("isFraud");
         final LocalDate lastClosedBusinessDate = JdbcSupport.getLocalDate(rs, "lastClosedBusinessDate");
