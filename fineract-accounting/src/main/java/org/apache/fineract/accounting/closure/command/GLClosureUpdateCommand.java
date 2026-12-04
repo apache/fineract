@@ -22,11 +22,10 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.apache.fineract.accounting.closure.data.GLClosureUpdateRequest;
 import org.apache.fineract.command.core.Command;
-import org.apache.fineract.command.core.HookableCommand;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class GLClosureUpdateCommand extends Command<GLClosureUpdateRequest> implements HookableCommand {
+public class GLClosureUpdateCommand extends Command<GLClosureUpdateRequest> {
 
     @Override
     public String entityName() {
