@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
@@ -36,6 +37,8 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
 
 @EnabledIf("dockerAvailable")
@@ -95,6 +98,37 @@ public class QuerydslCodegenPluginFunctionalTest {
                 .contains("NumberPath<Integer> accountUsage"); // int2 -> Integer mapping
         assertThat(projectDir.resolve(GENERATED + "QDatabasechangelog.java")).doesNotExist();
         assertThat(projectDir.resolve(GENERATED + "QDatabasechangeloglock.java")).doesNotExist();
+    }
+
+    @Test
+    void generatesOnlyTheConfiguredInformationSchemaViews() throws IOException {
+        buildFile("informationSchemaViews = ['columns']");
+        final BuildResult result = run("compileJava");
+        assertThat(outcome(result)).isEqualTo(SUCCESS);
+        assertThat(result.task(":compileJava").getOutcome()).isEqualTo(SUCCESS);
+
+        final Path catalog = projectDir.resolve(GENERATED + "informationschema");
+        try (final Stream<Path> files = Files.list(catalog)) {
+            assertThat(files.map(Path::getFileName).map(Path::toString)).containsExactly("QColumns.java");
+        }
+        assertThat(read(GENERATED + "informationschema/QColumns.java")).contains("StringPath tableCatalog", "StringPath tableSchema",
+                "StringPath tableName", "StringPath columnName", "StringPath isNullable", "StringPath dataType",
+                "NumberPath<Integer> characterMaximumLength", "NumberPath<Integer> numericPrecision",
+                "NumberPath<Integer> datetimePrecision", "NumberPath<Integer> ordinalPosition");
+
+        buildFile("");
+        assertThat(outcome(run(TASK))).isEqualTo(SUCCESS);
+        assertThat(catalog).doesNotExist();
+        assertThat(projectDir.resolve(GENERATED + "QAccGlAccount.java")).exists();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "col_mns", "col%" })
+    void rejectsUnknownInformationSchemaViews(final String view) throws IOException {
+        buildFile("informationSchemaViews = ['" + view + "']");
+        final BuildResult result = runner(TASK).buildAndFail();
+        assertThat(outcome(result)).isEqualTo(TaskOutcome.FAILED);
+        assertThat(result.getOutput()).contains("PostgreSQL information schema view not found: information_schema." + view);
     }
 
     @Test
@@ -299,15 +333,18 @@ public class QuerydslCodegenPluginFunctionalTest {
                 """.formatted(extraConfiguration));
     }
 
-    private BuildResult run(String... args) {
-        List<String> arguments = new ArrayList<>(List.of(args));
+    private BuildResult run(final String... args) {
+        return runner(args).build();
+    }
+
+    private GradleRunner runner(final String... args) {
+        final List<String> arguments = new ArrayList<>(List.of(args));
         arguments.add("--stacktrace");
         return GradleRunner.create()
                 .withProjectDir(projectDir.toFile())
                 .withPluginClasspath()
                 .withArguments(arguments)
-                .forwardOutput()
-                .build();
+                .forwardOutput();
     }
 
     private static TaskOutcome outcome(BuildResult result) {
