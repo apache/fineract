@@ -50,6 +50,9 @@ class WorkingCapitalLoanAdjustTransactionBusinessEventSerializerTest {
     @Mock
     private WorkingCapitalLoanTransactionDataMapper mapper;
 
+    @Mock
+    private ExternalEventCustomDataSerializer<WorkingCapitalLoanAdjustTransactionBusinessEvent> customDataSerializer;
+
     private WorkingCapitalLoanAdjustTransactionBusinessEventSerializer serializer;
 
     @BeforeEach
@@ -90,10 +93,7 @@ class WorkingCapitalLoanAdjustTransactionBusinessEventSerializerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void customDataFromRegisteredSerializersIsSetOnTheAdjustmentRecord() {
-        final ExternalEventCustomDataSerializer<WorkingCapitalLoanAdjustTransactionBusinessEvent> customDataSerializer = mock(
-                ExternalEventCustomDataSerializer.class);
         final WorkingCapitalLoanTransactionData reversedTransaction = transaction(1L);
         when(mapper.map(reversedTransaction)).thenReturn(avroTransaction(1L));
         final ByteBuffer metadata = ByteBuffer.wrap("{\"creditAccountId\":\"CR-1\"}".getBytes(StandardCharsets.UTF_8));
