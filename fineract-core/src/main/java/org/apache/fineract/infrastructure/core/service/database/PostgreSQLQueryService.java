@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.core.service.database;
 
 import static org.apache.fineract.query.informationschema.QColumns.columns;
+import static org.apache.fineract.query.pgcatalog.QPgIndexes.pgIndexes;
 
 import com.querydsl.core.types.dsl.Coalesce;
 import com.querydsl.core.types.dsl.Expressions;
@@ -27,8 +28,10 @@ import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.SQLBindings;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLTemplates;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -78,14 +81,20 @@ public class PostgreSQLQueryService implements DatabaseQueryService {
     }
 
     @Override
-    public List<IndexDetail> getTableIndexes(DataSource dataSource, String tableName) {
-        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-        String sql = "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ?";
-        final SqlRowSet indexDefinitions = jdbcTemplate.queryForRowSet(sql, tableName); // NOSONAR
-        if (indexDefinitions.next()) {
-            return DatabaseIndexMapper.getIndexDetails(indexDefinitions);
-        } else {
+    public List<IndexDetail> getTableIndexes(final DataSource dataSource, final String tableName) {
+        final SQLBindings bindings = tableIndexesQuery(tableName);
+        final JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        final List<String> indexNames = jdbcTemplate.queryForList(bindings.getSQL(), String.class,
+                bindings.getNullFriendlyBindings().toArray());
+        if (indexNames.isEmpty()) {
             throw new IllegalArgumentException("Table " + tableName + " is not found");
         }
+        return indexNames.stream().map(IndexDetail::new).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    static SQLBindings tableIndexesQuery(final String tableName) {
+        return new SQLQuery<Void>(CATALOG_TEMPLATES).select(pgIndexes.indexname).from(pgIndexes)
+                .where(pgIndexes.schemaname.eq(Expressions.stringTemplate("current_schema()")), pgIndexes.tablename.eq(TABLE_NAME))
+                .set(TABLE_NAME, tableName).getSQL();
     }
 }
