@@ -34,6 +34,7 @@ import org.apache.fineract.organisation.workingdays.service.WorkingDaysUtil;
 import org.apache.fineract.portfolio.calendar.data.CalendarHistoryDataWrapper;
 import org.apache.fineract.portfolio.calendar.domain.Calendar;
 import org.apache.fineract.portfolio.calendar.domain.CalendarHistory;
+import org.apache.fineract.portfolio.calendar.domain.CalendarInstance;
 import org.apache.fineract.portfolio.calendar.service.CalendarUtils;
 import org.apache.fineract.portfolio.common.domain.MonthEndDueDateStrategy;
 import org.apache.fineract.portfolio.common.domain.MonthlyDueDateResolver;
@@ -43,6 +44,25 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class DefaultScheduledDateGenerator implements ScheduledDateGenerator {
+
+    @Override
+    public LocalDate getNextRestScheduleDate(LocalDate startDate, LoanApplicationTerms loanApplicationTerms,
+            HolidayDetailDTO holidayDetailDTO) {
+        if (loanApplicationTerms.getRecalculationFrequencyType().isSameAsRepayment()) {
+            return generateNextScheduleDateStartingFromDisburseDateOrRescheduleDate(startDate, loanApplicationTerms, holidayDetailDTO);
+        }
+        CalendarInstance calendarInstance = loanApplicationTerms.getRestCalendarInstance();
+        return CalendarUtils.getNextScheduleDate(calendarInstance.getCalendar(), startDate);
+    }
+
+    @Override
+    public LocalDate getPrepaymentInterestCalculationDate(LocalDate onDate, LoanApplicationTerms loanApplicationTerms,
+            HolidayDetailDTO holidayDetailDTO) {
+        if (loanApplicationTerms.getPreClosureInterestCalculationStrategy().calculateTillRestFrequencyEnabled()) {
+            return getNextRestScheduleDate(onDate.minusDays(1), loanApplicationTerms, holidayDetailDTO);
+        }
+        return onDate;
+    }
 
     @Override
     public List<LoanScheduleModelRepaymentPeriod> generateRepaymentPeriods(final MathContext mc, final LocalDate scheduleStartDate,
