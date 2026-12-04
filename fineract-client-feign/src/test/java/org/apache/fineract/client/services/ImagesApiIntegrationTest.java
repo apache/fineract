@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.apache.fineract.client.feign.FineractFeignClientConfig;
 import org.apache.fineract.client.feign.FineractMultipartEncoder.MultipartData;
+import org.apache.fineract.client.feign.services.DefaultApi;
 import org.apache.fineract.client.feign.services.ImagesApi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -189,6 +190,38 @@ class ImagesApiIntegrationTest {
         assertThat(response.status()).isEqualTo(200);
         assertThat(response.headers().get(CONTENT_TYPE)).contains("image/png");
         assertThat(response.body().asInputStream().readAllBytes()).isEqualTo(pngImage);
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void generatedClientRetrievesBinaryImage() throws IOException {
+        byte[] pngImage = new byte[] { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A };
+        wireMockServer.stubFor(get(urlPathEqualTo("/v1/clients/123/images")).withQueryParam("output", equalTo("octet"))
+                .willReturn(aResponse().withStatus(200).withHeader(CONTENT_TYPE, "image/png").withBody(pngImage)));
+
+        DefaultApi api = config.createClient(DefaultApi.class);
+        File image = api.retrieveImage("clients", 123L, null, null, "octet", "application/octet-stream");
+        try {
+            assertThat(Files.readAllBytes(image.toPath())).isEqualTo(pngImage);
+        } finally {
+            Files.deleteIfExists(image.toPath());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void generatedClientRetrievesDataUrl() throws IOException {
+        String dataUrl = "data:image/png;base64,iVBORw0KGgo=";
+        wireMockServer.stubFor(get(urlPathEqualTo("/v1/clients/123/images"))
+                .willReturn(aResponse().withStatus(200).withHeader(CONTENT_TYPE, "text/plain").withBody(dataUrl)));
+
+        DefaultApi api = config.createClient(DefaultApi.class);
+        File image = api.retrieveImage("clients", 123L, null, null, null, "text/plain");
+        try {
+            assertThat(Files.readString(image.toPath())).isEqualTo(dataUrl);
+        } finally {
+            Files.deleteIfExists(image.toPath());
+        }
     }
 
     @Test
