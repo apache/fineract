@@ -156,9 +156,11 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
             this.fromApiJsonDeserializer.validateForChangePassword(command.json(),
                     this.context.authenticatedUser(new CommandWrapperBuilder().changeUserPassword(userId).build()));
             final AppUser userToUpdate = this.appUserRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
-            final AppUserPreviousPassword currentPasswordToSaveAsPreview = getCurrentPasswordToSaveAsPreview(userToUpdate, command);
+            final String encodedPassword = getEncodedPassword(userToUpdate, command);
+            final AppUserPreviousPassword currentPasswordToSaveAsPreview = getCurrentPasswordToSaveAsPreview(userToUpdate, command,
+                    encodedPassword);
             final Map<String, Object> changes = new LinkedHashMap<>(1);
-            applyPasswordChange(userToUpdate, command, changes);
+            applyPasswordChange(userToUpdate, command, encodedPassword, changes);
             if (changes.isEmpty() && command.hasParameter(AppUserConstants.PASSWORD)) {
                 throw new PasswordMustBeDifferentException();
             }
@@ -194,9 +196,11 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
 
             final AppUser userToUpdate = this.appUserRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
 
-            final AppUserPreviousPassword currentPasswordToSaveAsPreview = getCurrentPasswordToSaveAsPreview(userToUpdate, command);
+            final String encodedPassword = getEncodedPassword(userToUpdate, command);
+            final AppUserPreviousPassword currentPasswordToSaveAsPreview = getCurrentPasswordToSaveAsPreview(userToUpdate, command,
+                    encodedPassword);
 
-            final Map<String, Object> changes = applyChanges(userToUpdate, command);
+            final Map<String, Object> changes = applyChanges(userToUpdate, command, encodedPassword);
 
             // A user's own update is not subject to maker-checker, so it must not widen the user's own access
             if (userId.equals(currentUser.getId()) && (changes.containsKey("roles") || changes.containsKey("officeId"))
@@ -270,8 +274,8 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
      * with {@code equals}. Stored hashes are salted, so such a value is practically never matched and reuse is not
      * detected on that path.
      */
-    private AppUserPreviousPassword getCurrentPasswordToSaveAsPreview(final AppUser user, final JsonCommand command) {
-        final String passWordEncodedValue = getEncodedPassword(user, command);
+    private AppUserPreviousPassword getCurrentPasswordToSaveAsPreview(final AppUser user, final JsonCommand command,
+            final String passWordEncodedValue) {
 
         AppUserPreviousPassword currentPasswordToSaveAsPreview = null;
 
@@ -353,11 +357,11 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
      * Applies the changes of {@code PUT /users/{userId}}, in the order of the former {@code AppUser.update}. The
      * office, staff and roles are only reported here; {@link #updateUser} looks them up and applies them.
      */
-    private Map<String, Object> applyChanges(final AppUser user, final JsonCommand command) {
+    private Map<String, Object> applyChanges(final AppUser user, final JsonCommand command, final String encodedPassword) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>(7);
 
         // unencoded password provided
-        applyPasswordChange(user, command, actualChanges);
+        applyPasswordChange(user, command, encodedPassword, actualChanges);
         final String officeIdParamName = "officeId";
         if (command.isChangeInLongParameterNamed(officeIdParamName, user.getOffice().getId())) {
             final Long newValue = command.longValueOfParameterNamed(officeIdParamName);
@@ -436,14 +440,12 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
         return actualChanges;
     }
 
-    private void applyPasswordChange(final AppUser user, final JsonCommand command, final Map<String, Object> actualChanges) {
+    private void applyPasswordChange(final AppUser user, final JsonCommand command, final String encodedPassword,
+            final Map<String, Object> actualChanges) {
         final String passwordParamName = AppUserConstants.PASSWORD;
-        if (command.hasParameter(passwordParamName)
-                && command.isChangeInPasswordParameterNamed(passwordParamName, user.getPassword(), this.platformPasswordEncoder)) {
-            final String passwordEncodedValue = command.passwordValueOfParameterNamed(passwordParamName, this.platformPasswordEncoder,
-                    user.getId());
+        if (command.hasParameter(passwordParamName) && encodedPassword != null) {
             actualChanges.put(passwordParamName, true);
-            user.updatePassword(passwordEncodedValue);
+            user.updatePassword(encodedPassword);
         }
     }
 
