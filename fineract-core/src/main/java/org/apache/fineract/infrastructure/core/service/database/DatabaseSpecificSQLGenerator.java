@@ -44,7 +44,6 @@ public class DatabaseSpecificSQLGenerator {
 
     private final DatabaseTypeResolver databaseTypeResolver;
     private final RoutingDataSource dataSource;
-    public static final String SELECT_CLAUSE = "SELECT %s";
     public static final int IN_CLAUSE_MAX_PARAMS = 10_000;
 
     public DatabaseType getDialect() {
