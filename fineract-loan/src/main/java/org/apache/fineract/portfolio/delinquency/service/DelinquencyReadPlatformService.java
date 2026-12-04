@@ -20,7 +20,9 @@ package org.apache.fineract.portfolio.delinquency.service;
 
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.portfolio.delinquency.data.DelinquencyBucketData;
 import org.apache.fineract.portfolio.delinquency.data.DelinquencyRangeData;
 import org.apache.fineract.portfolio.delinquency.data.LoanDelinquencyTagHistoryData;
@@ -44,6 +46,17 @@ public interface DelinquencyReadPlatformService {
     DelinquencyBucketData retrieveDelinquencyBucket(Long delinquencyBucketId);
 
     DelinquencyRangeData retrieveCurrentDelinquencyTag(Long loanId);
+
+    default Map<Long, DelinquencyRangeData> retrieveCurrentDelinquencyTags(Collection<Long> loanIds) {
+        final Map<Long, DelinquencyRangeData> tags = new HashMap<>();
+        for (final Long loanId : loanIds) {
+            final DelinquencyRangeData tag = retrieveCurrentDelinquencyTag(loanId);
+            if (tag != null) {
+                tags.put(loanId, tag);
+            }
+        }
+        return tags;
+    }
 
     Collection<LoanDelinquencyTagHistoryData> retrieveDelinquencyRangeHistory(Long loanId);
 
