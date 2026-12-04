@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
@@ -50,6 +51,7 @@ public class ChargeAmortizationStepDef extends AbstractStepDef {
 
     static final String CHARGE_ID = "chargeAmortizationChargeId";
     static final String CHARGE_NAME = "chargeAmortizationChargeName";
+    static final String CHARGE_NAMES = "chargeAmortizationChargeNames";
     private static final String CURRENCY_CODE = "EUR";
     private static final String LOCALE_EN = "en";
     private static final String PERIOD_TYPE = "amortizationPeriodType";
@@ -68,6 +70,12 @@ public class ChargeAmortizationStepDef extends AbstractStepDef {
         final Long chargeId = ok(() -> fineractClient.charges().createCharge(request)).getResourceId();
         testContext().set(CHARGE_ID, chargeId);
         testContext().set(CHARGE_NAME, chargeName);
+        List<String> chargeNames = testContext().get(CHARGE_NAMES);
+        if (chargeNames == null) {
+            chargeNames = new ArrayList<>();
+            testContext().set(CHARGE_NAMES, chargeNames);
+        }
+        chargeNames.add(chargeName);
     }
 
     @When("Admin updates the amortization configuration of the charge to:")

@@ -90,6 +90,7 @@ import org.apache.fineract.portfolio.loanaccount.mapper.LoanMapper;
 import org.apache.fineract.portfolio.loanaccount.mapper.LoanTransactionMapper;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanBuyDownFeeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.domain.LoanTermVariationsRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationTransitionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationValidator;
@@ -155,6 +156,8 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanClosureWritePlatfor
 import org.apache.fineract.portfolio.loanaccount.service.LoanClosureWritePlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanCounterService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanCounterServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDetailsAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementService;
@@ -675,7 +678,8 @@ public class LoanAccountConfiguration {
             LoanChargeService loanChargeService, LoanDownPaymentFeeEventNotifier loanDownPaymentFeeEventNotifier,
             LoanAccountService loanAccountService, LoanWriteServiceHelper loanWriteServiceHelper, LoanCounterService loanCounterService,
             LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService,
-            StandingInstructionRepository standingInstructionRepository) {
+            StandingInstructionRepository standingInstructionRepository,
+            LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService) {
         return new LoanDisbursementWritePlatformServiceImpl(loanTransactionValidator, loanAccountDomainService, loanTransactionRepository,
                 loanAssembler, calendarInstanceRepository, paymentDetailWritePlatformService, configurationDomainService,
                 accountTransfersWritePlatformService, accountAssociationsReadPlatformService, loanReadPlatformService, fromApiJsonHelper,
@@ -685,7 +689,8 @@ public class LoanAccountConfiguration {
                 loanDownPaymentHandlerService, loanAccrualsProcessingService, loanDownPaymentTransactionValidator, loanDisbursementService,
                 loanScheduleService, loanChargeValidator, reprocessLoanTransactionsService, journalEntryPoster, loanBalanceService,
                 loanOriginatorLinkingService, loanChargeService, loanDownPaymentFeeEventNotifier, loanAccountService,
-                loanWriteServiceHelper, loanCounterService, loanDeferredChargeWritePlatformService, standingInstructionRepository);
+                loanWriteServiceHelper, loanCounterService, loanDeferredChargeWritePlatformService, standingInstructionRepository,
+                loanDeferredChargeAmortizationProcessingService);
     }
 
     @Bean
@@ -835,6 +840,17 @@ public class LoanAccountConfiguration {
             final BusinessEventNotifierService businessEventNotifierService, final LoanJournalEntryPoster journalEntryPoster,
             final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService) {
         return new LoanBuyDownFeeAmortizationProcessingServiceImpl(loanTransactionRepository, loanBuyDownFeeBalanceRepository,
+                businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanDeferredChargeAmortizationProcessingService.class)
+    public LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService(
+            final LoanTransactionRepository loanTransactionRepository,
+            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
+            final BusinessEventNotifierService businessEventNotifierService, final LoanJournalEntryPoster journalEntryPoster,
+            final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService) {
+        return new LoanDeferredChargeAmortizationProcessingServiceImpl(loanTransactionRepository, loanDeferredChargeBalanceRepository,
                 businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService);
     }
 
