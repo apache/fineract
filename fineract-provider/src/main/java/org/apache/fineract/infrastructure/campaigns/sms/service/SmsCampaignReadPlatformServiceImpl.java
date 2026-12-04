@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.campaigns.sms.service;
 
+import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.Wildcard;
@@ -28,7 +29,11 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.campaigns.constants.CampaignType;
@@ -115,14 +120,28 @@ public class SmsCampaignReadPlatformServiceImpl implements SmsCampaignReadPlatfo
 
     @Override
     public SmsCampaignData retrieveTemplate(final String reportType) {
-        final StringBuilder sqlBuilder = new StringBuilder();
-        sqlBuilder.append("select ").append(this.businessRuleMapper.schema());
+        SQLQuery<Tuple> query = sqlQueryFactory
+                .select(report.id, report.reportName, report.reportType, report.reportSubtype, report.description, sp.parameterVariable,
+                        sp.parameterFormatType, sp.parameterLabel, sp.parameterName)
+                .from(report).leftJoin(srp).on(srp.reportId.eq(report.id)).leftJoin(sp).on(sp.id.eq(srp.parameterId));
+
+        BooleanBuilder where = new BooleanBuilder();
         if (StringUtils.isNotBlank(reportType)) {
-            sqlBuilder.append(" where sr.report_type = ?");
+            where.and(report.reportType.eq(reportType));
         }
-        final Collection<SmsBusinessRulesData> businessRulesOptions = this.jdbcTemplate.query(sqlBuilder.toString(),
-                this.businessRuleMapper, // NOSONAR
-                reportType);
+        query.where(where);
+
+        final Map<Long, SmsBusinessRulesData> byReport = new LinkedHashMap<>();
+        for (final Tuple row : query.fetch()) {
+            final Long id = row.get(report.id).longValue();
+
+            byReport.computeIfAbsent(id,
+                            k -> SmsBusinessRulesData.instance(k, row.get(report.reportName), row.get(report.reportType),
+                                    row.get(report.reportSubtype), new HashMap<>(), row.get(report.description)))
+                    .reportParamName().put(row.get(sp.parameterLabel), row.get(sp.parameterName));
+        }
+
+        final Collection<SmsBusinessRulesData> businessRulesOptions = byReport.values();
         final Collection<SmsProviderData> smsProviderOptions = this.smsCampaignDropdownReadPlatformService.retrieveSmsProviders();
         final Collection<EnumOptionData> campaignTypeOptions = this.smsCampaignDropdownReadPlatformService.retrieveCampaignTypes();
         final Collection<EnumOptionData> campaignTriggerTypeOptions = this.smsCampaignDropdownReadPlatformService
