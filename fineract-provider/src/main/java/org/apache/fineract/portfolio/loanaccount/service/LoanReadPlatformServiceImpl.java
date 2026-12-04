@@ -32,7 +32,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -116,6 +115,7 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     private final LoanAccountDataReadService loanAccountDataReadService;
     private final LoanTemplateReadPlatformService loanTemplateReadPlatformService;
     private final LoanIdentifierResolverService loanIdentifierResolverService;
+    private final LoanDisbursementDataReadService loanDisbursementDataReadService;
     private final LoanTransactionDataReadService loanTransactionDataReadService;
 
     @Override
@@ -568,23 +568,17 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     @Override
     public Collection<DisbursementData> retrieveLoanDisbursementDetails(final Long loanId) {
-        return retrieveLoanDisbursementDetails(List.of(loanId)).getOrDefault(loanId, Collections.emptyList());
+        return loanDisbursementDataReadService.retrieveLoanDisbursementDetails(loanId);
     }
 
     @Override
     public Map<Long, List<DisbursementData>> retrieveLoanDisbursementDetails(final List<Long> loanIds) {
-        Object[] parameters = sqlGenerator.inParametersFor(loanIds);
-        final LoanDisbursementDetailMapper rm = new LoanDisbursementDetailMapper(sqlGenerator);
-        final String sql = "select " + rm.schema() + " where " + sqlGenerator.in("dd.loan_id", loanIds)
-                + " and dd.is_reversed=false group by dd.id, lc.amount_waived_derived order by dd.expected_disburse_date,dd.disbursedon_date,dd.id";
-        return this.jdbcTemplate.query(sql, rm, parameters).stream().collect(Collectors.groupingBy(DisbursementData::getLoanId)); // NOSONAR
+        return loanDisbursementDataReadService.retrieveLoanDisbursementDetails(loanIds);
     }
 
     @Override
     public DisbursementData retrieveLoanDisbursementDetail(Long loanId, Long disbursementId) {
-        final LoanDisbursementDetailMapper rm = new LoanDisbursementDetailMapper(sqlGenerator);
-        final String sql = "select " + rm.schema() + " where dd.loan_id=? and dd.id=? group by dd.id, lc.amount_waived_derived";
-        return this.jdbcTemplate.queryForObject(sql, rm, loanId, disbursementId); // NOSONAR
+        return loanDisbursementDataReadService.retrieveLoanDisbursementDetail(loanId, disbursementId);
     }
 
     @Override
