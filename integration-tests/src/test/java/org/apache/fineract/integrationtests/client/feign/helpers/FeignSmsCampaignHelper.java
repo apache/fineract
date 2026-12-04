@@ -21,6 +21,10 @@ package org.apache.fineract.integrationtests.client.feign.helpers;
 import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import feign.Headers;
+import feign.Param;
+import feign.RequestLine;
 import java.time.format.DateTimeFormatter;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
@@ -39,6 +43,20 @@ public class FeignSmsCampaignHelper {
     private static final String DATE_TIME_FORMAT = "dd MMMM yyyy HH:mm:ss";
     private static final long SCHEDULED_TRIGGER_TYPE = 2L;
     private static final String MESSAGE = "Hi, this is from integtration tests runner";
+
+    // The generated client declares SmsCampaignData as the response of retrieveAllSmsCampaigns, but the endpoint
+    // returns a page
+    // (totalFilteredRecords and pageItems), so the list is read as JSON.
+    interface SmsCampaignListApi {
+
+        @RequestLine("GET /v1/smscampaigns")
+        @Headers("Accept: application/json")
+        JsonNode retrieveAll();
+
+        @RequestLine("GET /v1/smscampaigns?offset={offset}&limit={limit}")
+        @Headers("Accept: application/json")
+        JsonNode retrieveAll(@Param("offset") int offset, @Param("limit") int limit);
+    }
 
     private final FineractFeignClient fineractClient;
 
@@ -62,6 +80,14 @@ public class FeignSmsCampaignHelper {
 
     public SmsCampaignData retrieveCampaign(Long campaignId) {
         return ok(() -> fineractClient.defaultApi().retrieveOneSmsCampaign(campaignId));
+    }
+
+    public JsonNode retrieveCampaigns() {
+        return ok(() -> fineractClient.create(SmsCampaignListApi.class).retrieveAll());
+    }
+
+    public JsonNode retrieveCampaigns(int offset, int limit) {
+        return ok(() -> fineractClient.create(SmsCampaignListApi.class).retrieveAll(offset, limit));
     }
 
     public Long updateCampaign(Long campaignId, String reportName, long triggerType) {
