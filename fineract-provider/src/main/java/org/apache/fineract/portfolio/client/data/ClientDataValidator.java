@@ -932,8 +932,8 @@ public final class ClientDataValidator {
         return legalForm != null ? legalForm.getLabel().toUpperCase(Locale.ROOT) : null;
     }
 
-    public void validateClientBeforeCreating(final LocalDate dateOfBirth, final LocalDate incorpValidityTill,
-            final CodeValue constitution) {
+    public void validateClientNonPersonForCreate(final LocalDate dateOfBirth, final LocalDate incorpValidityTill,
+                                                 final CodeValue constitution) {
 
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
 

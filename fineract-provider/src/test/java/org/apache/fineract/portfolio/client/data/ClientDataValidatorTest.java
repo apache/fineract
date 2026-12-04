@@ -260,33 +260,33 @@ class ClientDataValidatorTest {
     }
 
     @Test
-    void validateClientBeforeCreating_withValidityDateBeforeIncorporationDate_reportsDateError() {
+    void validateClientNonPersonForCreate_withValidityDateBeforeIncorporationDate_reportsDateError() {
         LocalDate incorporationDate = LocalDate.of(2026, 1, 2);
         LocalDate validityDate = incorporationDate.minusDays(1);
 
         PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
-                () -> validator.validateClientBeforeCreating(incorporationDate, validityDate, mock(CodeValue.class)));
+                () -> validator.validateClientNonPersonForCreate(incorporationDate, validityDate, mock(CodeValue.class)));
 
         assertEquals(1, ex.getErrors().size());
         assertDateError(ex.getErrors().get(0), validityDate);
     }
 
     @Test
-    void validateClientBeforeCreating_withoutConstitution_reportsConstitutionError() {
+    void validateClientNonPersonForCreate_withoutConstitution_reportsConstitutionError() {
         PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
-                () -> validator.validateClientBeforeCreating(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), null));
+                () -> validator.validateClientNonPersonForCreate(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), null));
 
         assertEquals(1, ex.getErrors().size());
         assertConstitutionError(ex.getErrors().get(0));
     }
 
     @Test
-    void validateClientBeforeCreating_withBothInvalidValues_reportsBothErrorsInOrder() {
+    void validateClientNonPersonForCreate_withBothInvalidValues_reportsBothErrorsInOrder() {
         LocalDate incorporationDate = LocalDate.of(2026, 1, 2);
         LocalDate validityDate = incorporationDate.minusDays(1);
 
         PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
-                () -> validator.validateClientBeforeCreating(incorporationDate, validityDate, null));
+                () -> validator.validateClientNonPersonForCreate(incorporationDate, validityDate, null));
 
         assertEquals(2, ex.getErrors().size());
         assertDateError(ex.getErrors().get(0), validityDate);
@@ -294,13 +294,13 @@ class ClientDataValidatorTest {
     }
 
     @Test
-    void validateClientBeforeCreating_withValidDates_andConstitution_doesNotThrow() {
+    void validateClientNonPersonForCreate_withValidDates_andConstitution_doesNotThrow() {
         CodeValue constitution = mock(CodeValue.class);
         LocalDate incorporationDate = LocalDate.of(2026, 1, 1);
 
-        assertDoesNotThrow(() -> validator.validateClientBeforeCreating(incorporationDate, incorporationDate, constitution));
-        assertDoesNotThrow(() -> validator.validateClientBeforeCreating(incorporationDate, null, constitution));
-        assertDoesNotThrow(() -> validator.validateClientBeforeCreating(null, incorporationDate, constitution));
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(incorporationDate, incorporationDate, constitution));
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(incorporationDate, null, constitution));
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(null, incorporationDate, constitution));
     }
 
     private static void assertDateError(ApiParameterError error, LocalDate validityDate) {
