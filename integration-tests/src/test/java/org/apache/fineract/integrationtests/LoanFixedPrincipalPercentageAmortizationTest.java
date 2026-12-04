@@ -152,10 +152,10 @@ public class LoanFixedPrincipalPercentageAmortizationTest extends FeignLoanTestB
     }
 
     private void verifyLoanRepaymentScheduleForEqualPrincipalAndFlatInterest(final List<GetLoansLoanIdRepaymentPeriod> loanSchedule) {
-        verifyPeriod(loanSchedule, 1, LocalDate.of(2011, 10, 20), "5000", "2002.95", "1st Month");
-        verifyPeriod(loanSchedule, 2, LocalDate.of(2011, 11, 20), "5000", "2002.95", "2nd Month");
-        verifyPeriod(loanSchedule, 3, LocalDate.of(2011, 12, 20), "5000", "2002.95", "3rd Month");
-        verifyPeriod(loanSchedule, 12, LocalDate.of(2012, 9, 20), "5000", "2002.95", "12th Month");
-        verifyPeriod(loanSchedule, 13, LocalDate.of(2012, 10, 20), "40000", "2002.96", "13th Month - Last EMI");
+        verifyPeriod(loanSchedule, 1, LocalDate.of(2011, 10, 20), "5000", "1998.89", "1st Month");
+        verifyPeriod(loanSchedule, 2, LocalDate.of(2011, 11, 20), "5000", "1998.89", "2nd Month");
+        verifyPeriod(loanSchedule, 3, LocalDate.of(2011, 12, 20), "5000", "1998.89", "3rd Month");
+        verifyPeriod(loanSchedule, 12, LocalDate.of(2012, 9, 20), "5000", "1998.89", "12th Month");
+        verifyPeriod(loanSchedule, 13, LocalDate.of(2012, 10, 20), "40000", "1998.86", "13th Month - Last EMI");
     }
 }

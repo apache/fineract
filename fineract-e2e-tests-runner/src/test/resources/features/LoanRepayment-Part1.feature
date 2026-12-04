@@ -464,6 +464,87 @@ Feature: LoanRepayment - Part1
       | 10000         | 349.11   | 0    | 0         | 10349.11 | 0    | 0          | 0    | 10349.11    |
 
 
+  # Hand check: 10000 * 12% * (365/366 + 1/365) = 1200.01 (365 days a year would be 1203.29). A day takes the year it ends in,
+  # so the day ending on 1 Jan 2025 is charged at 1/365. The total is shared equally over the 12 installments.
+  # The product rounds the installment amount to whole units, so only the interest is the point of this scenario.
+  Scenario: RS03d - Cumulative Flat Daily Actual, one year from 1 Jan 2024: 365 days at 1/366 and the last day at 1/365
+    When Admin sets the business date to "1 January 2024"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct       | submitted on date | with Principal | ANNUAL interest rate % | interest type | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy                        |
+      | LP1_INTEREST_FLAT | 1 January 2024    | 10000          | 12                     | FLAT          | DAILY                       | EQUAL_INSTALLMENTS | 12                | MONTHS                | 1              | MONTHS                 | 12                 | 0                       | 0                      | 0                    | PENALTIES_FEES_INTEREST_PRINCIPAL_ORDER |
+    Then Loan Repayment schedule has 12 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due     | Paid | In advance | Late | Outstanding |
+      |    |      | 01 January 2024   |           | 10000.0         |               |          | 0.0  |           | 0.0     |      |            |      | 0.0         |
+      | 1  | 31   | 01 February 2024  |           | 9167.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 2  | 29   | 01 March 2024     |           | 8334.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 3  | 31   | 01 April 2024     |           | 7501.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 4  | 30   | 01 May 2024       |           | 6668.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 5  | 31   | 01 June 2024      |           | 5835.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 6  | 30   | 01 July 2024      |           | 5002.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 7  | 31   | 01 August 2024    |           | 4169.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 8  | 31   | 01 September 2024 |           | 3336.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 9  | 30   | 01 October 2024   |           | 2503.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 10 | 31   | 01 November 2024  |           | 1670.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 11 | 30   | 01 December 2024  |           | 837.0           | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 12 | 31   | 01 January 2025   |           | 0.0             | 837.0         | 100.01   | 0.0  | 0.0       | 937.01  | 0.0  | 0.0        | 0.0  | 937.01      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due      | Paid | In advance | Late | Outstanding |
+      | 10000         | 1200.01  | 0    | 0         | 11200.01 | 0    | 0          | 0    | 11200.01    |
+
+  # Hand check: 10000 * 12% * (16/365 + 350/366) = 1200.14 (365 days a year would be 1203.29).
+  Scenario: RS03e - Cumulative Flat Daily Actual, one year across Dec 31 into a leap year: 16 days at 1/365 and 350 days at 1/366
+    When Admin sets the business date to "15 December 2023"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct       | submitted on date | with Principal | ANNUAL interest rate % | interest type | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy                        |
+      | LP1_INTEREST_FLAT | 15 December 2023  | 10000          | 12                     | FLAT          | DAILY                       | EQUAL_INSTALLMENTS | 12                | MONTHS                | 1              | MONTHS                 | 12                 | 0                       | 0                      | 0                    | PENALTIES_FEES_INTEREST_PRINCIPAL_ORDER |
+    Then Loan Repayment schedule has 12 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due     | Paid | In advance | Late | Outstanding |
+      |    |      | 15 December 2023  |           | 10000.0         |               |          | 0.0  |           | 0.0     |      |            |      | 0.0         |
+      | 1  | 31   | 15 January 2024   |           | 9167.01         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 2  | 31   | 15 February 2024  |           | 8334.02         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 3  | 29   | 15 March 2024     |           | 7501.03         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 4  | 31   | 15 April 2024     |           | 6668.04         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 5  | 30   | 15 May 2024       |           | 5835.05         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 6  | 31   | 15 June 2024      |           | 5002.06         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 7  | 30   | 15 July 2024      |           | 4169.07         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 8  | 31   | 15 August 2024    |           | 3336.08         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 9  | 31   | 15 September 2024 |           | 2503.09         | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 10 | 30   | 15 October 2024   |           | 1670.1          | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 11 | 31   | 15 November 2024  |           | 837.11          | 832.99        | 100.01   | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 12 | 30   | 15 December 2024  |           | 0.0             | 837.11        | 100.03   | 0.0  | 0.0       | 937.14  | 0.0  | 0.0        | 0.0  | 937.14      |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due      | Paid | In advance | Late | Outstanding |
+      | 10000         | 1200.14  | 0    | 0         | 11200.14 | 0    | 0          | 0    | 11200.14    |
+
+  # Hand check: 10000 * 12% * 365/365 = 1200.00. No 366 day year, so the result equals the former behaviour.
+  Scenario: RS03f - Cumulative Flat Daily Actual, non-leap year 2025 control: 365 days at 1/365 as before
+    When Admin sets the business date to "1 January 2025"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct       | submitted on date | with Principal | ANNUAL interest rate % | interest type | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy                        |
+      | LP1_INTEREST_FLAT | 1 January 2025    | 10000          | 12                     | FLAT          | DAILY                       | EQUAL_INSTALLMENTS | 12                | MONTHS                | 1              | MONTHS                 | 12                 | 0                       | 0                      | 0                    | PENALTIES_FEES_INTEREST_PRINCIPAL_ORDER |
+    Then Loan Repayment schedule has 12 periods, with the following data for periods:
+      | Nr | Days | Date              | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due     | Paid | In advance | Late | Outstanding |
+      |    |      | 01 January 2025   |           | 10000.0         |               |          | 0.0  |           | 0.0     |      |            |      | 0.0         |
+      | 1  | 31   | 01 February 2025  |           | 9167.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 2  | 28   | 01 March 2025     |           | 8334.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 3  | 31   | 01 April 2025     |           | 7501.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 4  | 30   | 01 May 2025       |           | 6668.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 5  | 31   | 01 June 2025      |           | 5835.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 6  | 30   | 01 July 2025      |           | 5002.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 7  | 31   | 01 August 2025    |           | 4169.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 8  | 31   | 01 September 2025 |           | 3336.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 9  | 30   | 01 October 2025   |           | 2503.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 10 | 31   | 01 November 2025  |           | 1670.0          | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 11 | 30   | 01 December 2025  |           | 837.0           | 833.0         | 100.0    | 0.0  | 0.0       | 933.0   | 0.0  | 0.0        | 0.0  | 933.0       |
+      | 12 | 31   | 01 January 2026   |           | 0.0             | 837.0         | 100.0    | 0.0  | 0.0       | 937.0   | 0.0  | 0.0        | 0.0  | 937.0       |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due      | Paid | In advance | Late | Outstanding |
+      | 10000         | 1200.0   | 0    | 0         | 11200.0  | 0    | 0          | 0    | 11200.0     |
+
+
   @TestRailId:C2494
   Scenario: RS04 - Repayment Schedule with interest type: Declining Balance, interest period: Same as payment period, amortization type: Equal principal payments
     When Admin sets the business date to "1 November 2022"
