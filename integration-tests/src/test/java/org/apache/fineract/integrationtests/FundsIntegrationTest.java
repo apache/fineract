@@ -208,7 +208,7 @@ public class FundsIntegrationTest extends FeignIntegrationTest {
         final Long fundID = createFund(fund);
         Assertions.assertNotNull(fundID);
 
-        // Nothing changed, so the response has no changes object
+        // a no-op update reports no change set
         Assertions.assertNull(fundHelper.updateFund(fundID, new FundRequest()).getChanges());
 
         // assert that there was no change in
