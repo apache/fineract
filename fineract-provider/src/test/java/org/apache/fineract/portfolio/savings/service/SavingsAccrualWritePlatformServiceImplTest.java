@@ -32,7 +32,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,7 +67,7 @@ class SavingsAccrualWritePlatformServiceImplTest {
     @BeforeEach
     void setUp() {
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "UTC", null));
-        MoneyHelper.initializeTenantRoundingMode("default", RoundingMode.HALF_EVEN.ordinal());
+        MoneyHelper.initializeTenantRoundingMode("default", 6);
         when(configurationDomainService.retrieveFinancialYearBeginningMonth()).thenReturn(1);
         when(transactionManager.getTransaction(any())).thenAnswer(invocation -> {
             transactionLog.add("begin");

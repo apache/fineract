@@ -56,7 +56,7 @@ public class WorkingCapitalLoanModelCheckerHelper extends COBFilterApiMatcher im
 
     private final WorkingCapitalLoanRepository loanRepository;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper jackson2ObjectMapper = new ObjectMapper();
 
     private static final List<HttpMethod> HTTP_METHODS = List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE);
 
@@ -103,7 +103,7 @@ public class WorkingCapitalLoanModelCheckerHelper extends COBFilterApiMatcher im
     private Long getTopLevelLoanIdFromBatchRequest(final BatchRequest batchRequest) throws JsonProcessingException {
         final String body = batchRequest.getBody();
         if (StringUtils.isNotBlank(body)) {
-            final JsonNode jsonNode = objectMapper.readTree(body);
+            final JsonNode jsonNode = jackson2ObjectMapper.readTree(body);
             if (jsonNode.has("loanId")) {
                 return jsonNode.get("loanId").asLong();
             }
@@ -131,7 +131,7 @@ public class WorkingCapitalLoanModelCheckerHelper extends COBFilterApiMatcher im
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        objectMapper.configure(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS.mappedFeature(), true);
+        jackson2ObjectMapper.configure(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS.mappedFeature(), true);
     }
 
     @Override

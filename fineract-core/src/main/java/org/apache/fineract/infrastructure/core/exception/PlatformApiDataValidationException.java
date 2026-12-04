@@ -73,6 +73,8 @@ public class PlatformApiDataValidationException extends AbstractPlatformExceptio
     }
 
     @Override
+    @SuppressWarnings("OverrideThrowableToString") // Preserves failing parameter details in WARN logs via
+                                                   // Throwable.toString()
     public String toString() {
         return "PlatformApiDataValidationException{" + "errors=" + errors + '}';
     }
