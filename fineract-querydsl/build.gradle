@@ -32,6 +32,7 @@ components.java.withVariantsFromConfiguration(configurations.testFixturesRuntime
 querydslCodegen {
     packageName = 'org.apache.fineract.query'
     informationSchemaViews = ['columns']
+    pgCatalogViews = ['pg_indexes']
 
     resourceRoots.setFrom([
             'fineract-provider',

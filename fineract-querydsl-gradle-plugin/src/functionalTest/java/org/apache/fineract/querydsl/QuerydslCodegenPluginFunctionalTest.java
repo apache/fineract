@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.testcontainers.DockerClientFactory;
 
 @EnabledIf("dockerAvailable")
@@ -101,14 +101,17 @@ public class QuerydslCodegenPluginFunctionalTest {
     }
 
     @Test
-    void generatesOnlyTheConfiguredInformationSchemaViews() throws IOException {
-        buildFile("informationSchemaViews = ['columns']");
+    void generatesOnlyTheConfiguredSystemViews() throws IOException {
+        buildFile("""
+                informationSchemaViews = ['columns']
+                pgCatalogViews = ['pg_indexes']
+                """);
         final BuildResult result = run("compileJava");
         assertThat(outcome(result)).isEqualTo(SUCCESS);
         assertThat(result.task(":compileJava").getOutcome()).isEqualTo(SUCCESS);
 
-        final Path catalog = projectDir.resolve(GENERATED + "informationschema");
-        try (final Stream<Path> files = Files.list(catalog)) {
+        final Path informationSchema = projectDir.resolve(GENERATED + "informationschema");
+        try (Stream<Path> files = Files.list(informationSchema)) {
             assertThat(files.map(Path::getFileName).map(Path::toString)).containsExactly("QColumns.java");
         }
         assertThat(read(GENERATED + "informationschema/QColumns.java")).contains("StringPath tableCatalog", "StringPath tableSchema",
@@ -116,19 +119,33 @@ public class QuerydslCodegenPluginFunctionalTest {
                 "NumberPath<Integer> characterMaximumLength", "NumberPath<Integer> numericPrecision",
                 "NumberPath<Integer> datetimePrecision", "NumberPath<Integer> ordinalPosition");
 
+        final Path pgCatalog = projectDir.resolve(GENERATED + "pgcatalog");
+        try (Stream<Path> files = Files.list(pgCatalog)) {
+            assertThat(files.map(Path::getFileName).map(Path::toString)).containsExactly("QPgIndexes.java");
+        }
+        assertThat(read(GENERATED + "pgcatalog/QPgIndexes.java")).contains("StringPath schemaname", "StringPath tablename",
+                "StringPath indexname", "\"pg_catalog\", \"pg_indexes\"");
+
+        buildFile("informationSchemaViews = ['columns']");
+        assertThat(outcome(run(TASK))).isEqualTo(SUCCESS);
+        assertThat(pgCatalog).doesNotExist();
+        assertThat(informationSchema.resolve("QColumns.java")).exists();
+        assertThat(projectDir.resolve(GENERATED + "QAccGlAccount.java")).exists();
+
         buildFile("");
         assertThat(outcome(run(TASK))).isEqualTo(SUCCESS);
-        assertThat(catalog).doesNotExist();
+        assertThat(informationSchema).doesNotExist();
         assertThat(projectDir.resolve(GENERATED + "QAccGlAccount.java")).exists();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "col_mns", "col%" })
-    void rejectsUnknownInformationSchemaViews(final String view) throws IOException {
-        buildFile("informationSchemaViews = ['" + view + "']");
+    @CsvSource({ "informationSchemaViews, information_schema, col_mns", "informationSchemaViews, information_schema, col%",
+            "pgCatalogViews, pg_catalog, pg_indexe%", "pgCatalogViews, pg_catalog, missing_view", "pgCatalogViews, pg_catalog, pg_class" })
+    void rejectsUnknownSystemViews(final String property, final String schema, final String view) throws IOException {
+        buildFile(property + " = ['" + view + "']");
         final BuildResult result = runner(TASK).buildAndFail();
         assertThat(outcome(result)).isEqualTo(TaskOutcome.FAILED);
-        assertThat(result.getOutput()).contains("PostgreSQL information schema view not found: information_schema." + view);
+        assertThat(result.getOutput()).contains("PostgreSQL system view not found: " + schema + "." + view);
     }
 
     @Test
