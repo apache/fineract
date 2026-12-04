@@ -42,6 +42,7 @@ import org.apache.fineract.infrastructure.codes.serialization.CodeValueCommandFr
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.dataqueries.service.GenericDataService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,13 +67,15 @@ class CodeValueWritePlatformServiceJpaRepositoryImplTest {
     private CodeValueRepository codeValueRepository;
     @Mock
     private CodeValueCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    @Mock
+    private GenericDataService genericDataService;
 
     private CodeValueWritePlatformServiceJpaRepositoryImpl service;
 
     @BeforeEach
     void setUp() {
         service = new CodeValueWritePlatformServiceJpaRepositoryImpl(context, codeRepository, codeValueRepositoryWrapper,
-                codeValueRepository, fromApiJsonDeserializer);
+                codeValueRepository, fromApiJsonDeserializer, genericDataService);
     }
 
     @Test
@@ -91,6 +94,7 @@ class CodeValueWritePlatformServiceJpaRepositoryImplTest {
         assertEquals(3, saved.getPosition());
         assertFalse(saved.isActive());
         assertTrue(saved.isMandatory());
+        verify(genericDataService).evictAll();
     }
 
     @Test

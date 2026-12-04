@@ -91,6 +91,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -162,6 +164,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     @Transactional
     @Override
     public void deregisterDatatable(final String datatable) {
+        evictColumnHeaders(datatable);
         datatableUtil.validateDatatableRegistered(datatable);
         final Object[] permissionCodes = { "CREATE_" + datatable, "CREATE_" + datatable + "_CHECKER", "READ_" + datatable,
                 "UPDATE_" + datatable, "UPDATE_" + datatable + "_CHECKER", "DELETE_" + datatable, "DELETE_" + datatable + "_CHECKER" };
@@ -300,6 +303,8 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     @Transactional
     @Override
     public void updateDatatable(final String datatableName, final JsonCommand command) {
+        // read the current headers, not cached ones, before deciding the DDL
+        evictColumnHeaders(datatableName);
         try {
             this.context.authenticatedUser();
             this.fromApiJsonDeserializer.validateForUpdate(command.json());
@@ -511,6 +516,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     @Transactional
     @Override
     public void deleteDatatable(final String datatableName) {
+        evictColumnHeaders(datatableName);
         try {
             this.context.authenticatedUser();
             datatableUtil.validateDatatableName(datatableName);
@@ -542,6 +548,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
 
     private void registerDataTable(final String entityName, final String dataTableName, final String entitySubType,
             final Integer category) {
+        evictColumnHeaders(dataTableName);
         datatableUtil.resolveEntity(entityName);
         datatableUtil.validateDatatableName(dataTableName);
         validateDataTableExists(dataTableName);
@@ -1088,6 +1095,23 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
 
     private static boolean equalsIgnoreCase(String left, String right) {
         return left == null ? right == null : left.equalsIgnoreCase(right);
+    }
+
+    /**
+     * Drops the table's cached column headers now, and again once the transaction has finished: a read on another
+     * thread while this DDL is uncommitted still sees the old columns and could cache them.
+     */
+    private void evictColumnHeaders(final String datatableName) {
+        genericDataService.evictColumnHeaders(datatableName);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+                @Override
+                public void afterCompletion(final int status) {
+                    genericDataService.evictColumnHeaders(datatableName);
+                }
+            });
+        }
     }
 
     private String datatableColumnNameToCodeValueName(final String columnName, final String code) {

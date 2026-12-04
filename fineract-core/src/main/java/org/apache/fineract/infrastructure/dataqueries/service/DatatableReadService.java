@@ -35,6 +35,12 @@ public interface DatatableReadService {
 
     DatatableData retrieveDatatable(String datatable);
 
+    /**
+     * Same as {@link #retrieveDatatable(String)}, but its column headers may come from the short-lived display cache.
+     * For read-only display such as entity templates; never for writes or validation.
+     */
+    DatatableData retrieveDatatableForDisplay(String datatable);
+
     List<JsonObject> queryDataTable(@NonNull String datatable, @NonNull String columnName, String columnValue,
             @NonNull String resultColumns);
 
