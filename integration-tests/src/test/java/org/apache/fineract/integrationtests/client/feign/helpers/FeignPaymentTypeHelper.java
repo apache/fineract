@@ -22,14 +22,17 @@ import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
+import org.apache.fineract.client.models.ApiResponse;
 import org.apache.fineract.client.models.PaymentTypeCreateRequest;
 import org.apache.fineract.client.models.PaymentTypeCreateResponse;
 import org.apache.fineract.client.models.PaymentTypeData;
 import org.apache.fineract.client.models.PaymentTypeDeleteResponse;
 import org.apache.fineract.client.models.PaymentTypeUpdateRequest;
 import org.apache.fineract.client.models.PaymentTypeUpdateResponse;
+import org.apache.fineract.integrationtests.common.IdempotencyHelper;
 
 public class FeignPaymentTypeHelper {
 
@@ -61,5 +64,16 @@ public class FeignPaymentTypeHelper {
 
     public PaymentTypeDeleteResponse deletePaymentType(Long paymentTypeId) {
         return ok(() -> fineractClient.paymentType().deleteCodePaymentType(paymentTypeId));
+    }
+
+    public ApiResponse<PaymentTypeCreateResponse> createPaymentTypeWithIdempotencyKey(PaymentTypeCreateRequest request,
+            String idempotencyKey) {
+        return ok(() -> fineractClient.paymentType().createPaymentTypeWithHttpInfo(request,
+                Map.of(IdempotencyHelper.IDEMPOTENCY_KEY_HEADER, idempotencyKey)));
+    }
+
+    public ApiResponse<PaymentTypeDeleteResponse> deletePaymentTypeWithIdempotencyKey(Long paymentTypeId, String idempotencyKey) {
+        return ok(() -> fineractClient.paymentType().deleteCodePaymentTypeWithHttpInfo(paymentTypeId,
+                Map.of(IdempotencyHelper.IDEMPOTENCY_KEY_HEADER, idempotencyKey)));
     }
 }
