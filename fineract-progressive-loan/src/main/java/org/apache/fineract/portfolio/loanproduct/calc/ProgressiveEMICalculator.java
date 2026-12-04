@@ -2121,7 +2121,18 @@ public final class ProgressiveEMICalculator implements EMICalculator {
      * factor calculation.
      */
     private void scaleFixedInterestTillDate(ProgressiveLoanInterestScheduleModel scheduleModelCopy, LocalDate targetDate) {
+        scaleFixedInterestTillDate(scheduleModelCopy, targetDate, rp -> true);
+    }
+
+    /**
+     * Same as {@link #scaleFixedInterestTillDate(ProgressiveLoanInterestScheduleModel, LocalDate)}, but restricted to
+     * periods matching {@code periodFilter} - e.g. only re-aged periods, when the fixed interest of other periods (such
+     * as the equal interest split of a re-amortization) must not be bounded by {@code targetDate}.
+     */
+    private void scaleFixedInterestTillDate(ProgressiveLoanInterestScheduleModel scheduleModelCopy, LocalDate targetDate,
+            Predicate<RepaymentPeriod> periodFilter) {
         scheduleModelCopy.repaymentPeriods().stream() //
+                .filter(periodFilter) //
                 .filter(rp -> rp.getFixedInterest().isGreaterThanZero()) //
                 .forEach(rp -> rp.setFixedInterest(rp.calculateFixedInterestTillDate(targetDate)));
     }
@@ -2333,7 +2344,15 @@ public final class ProgressiveEMICalculator implements EMICalculator {
     }
 
     /**
-     * Calculates the sum of due interests on interest periods.
+     * Calculates the sum of due interests on interest periods, as an "accrued as of {@code subjectDate}" view (see
+     * {@link #scaleFixedInterestTillDate(ProgressiveLoanInterestScheduleModel, LocalDate)}): the fixed interest pinned
+     * onto re-aged periods (both {@code EQUAL_AMORTIZATION_FULL_INTEREST} and
+     * {@code EQUAL_AMORTIZATION_PAYABLE_INTEREST}) is bounded by {@code subjectDate} the same way rate-factor-based
+     * interest is, instead of being reported in full regardless of the target date (FINERACT-3310). This keeps the
+     * before/after interest refund comparison in
+     * {@code AdvancedPaymentScheduleTransactionProcessor#handleInterestRefund} and
+     * {@code ProgressiveLoanInterestRefundServiceImpl} from giving back interest attributable to periods after the
+     * refund date.
      *
      * @param scheduleModel
      *            schedule model
@@ -2343,11 +2362,16 @@ public final class ProgressiveEMICalculator implements EMICalculator {
      */
     @Override
     public Money getSumOfDueInterestsOnDate(ProgressiveLoanInterestScheduleModel scheduleModel, LocalDate subjectDate) {
-        return scheduleModel.repaymentPeriods().stream() //
-                .map(repaymentPeriod -> getDueAmounts(scheduleModel, repaymentPeriod.getFromDate(), repaymentPeriod.getDueDate(),
+        final ProgressiveLoanInterestScheduleModel scheduleModelCopy = scheduleModel.deepCopy(scheduleModel.mc());
+        // Scaled before the recalculation below, unlike getOutstandingAmountsTillDate which scales after its EMI
+        // pass: getDueAmounts re-derives the model from this copy, so the bound has to be in place before it runs.
+        // Safe here because only due interest is read back from the result.
+        scaleFixedInterestTillDate(scheduleModelCopy, subjectDate, RepaymentPeriod::isReAged);
+        return scheduleModelCopy.repaymentPeriods().stream() //
+                .map(repaymentPeriod -> getDueAmounts(scheduleModelCopy, repaymentPeriod.getFromDate(), repaymentPeriod.getDueDate(),
                         subjectDate) //
                         .getDueInterest()) //
-                .reduce(scheduleModel.zero(), Money::add); //
+                .reduce(scheduleModelCopy.zero(), Money::add); //
     }
 
     @Override
