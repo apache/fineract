@@ -46,6 +46,7 @@ import org.apache.fineract.portfolio.loanaccount.data.TransactionChangeData;
 import org.apache.fineract.portfolio.loanaccount.domain.ChangedTransactionDetail;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountService;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizedChargeAccrualHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
@@ -213,7 +214,8 @@ public class LoanAccrualActivityProcessingServiceImpl implements LoanAccrualActi
         // Calculate total portions from all installments
         for (LoanRepaymentScheduleInstallment installment : loan.getRepaymentScheduleInstallments()) {
             if (!installment.isDownPayment()) { // Exclude downpayment installments
-                feeChargesPortion = MathUtil.add(feeChargesPortion, installment.getFeeChargesCharged());
+                feeChargesPortion = MathUtil.add(feeChargesPortion,
+                        LoanAmortizedChargeAccrualHelper.feeChargesForAccrualActivity(loan, installment));
                 penaltyChargesPortion = MathUtil.add(penaltyChargesPortion, installment.getPenaltyCharges());
                 interestPortion = MathUtil.add(interestPortion,
                         MathUtil.subtractToZero(installment.getInterestCharged(), installment.getCreditedInterest()));
@@ -238,7 +240,7 @@ public class LoanAccrualActivityProcessingServiceImpl implements LoanAccrualActi
                     // Reverse and recreate if inconsistent or duplicate
                     installmentAccruals.forEach(this::reverseAccrualActivityTransaction);
                     makeAccrualActivityTransaction(loan, installment, installment.getDueDate());
-                } else if (!validateActivityTransaction(installment, installmentAccruals.getFirst())) {
+                } else if (!validateActivityTransaction(loan, installment, installmentAccruals.getFirst())) {
                     reverseReplayAccrualActivityTransaction(loan, installmentAccruals.getFirst(), installment, installment.getDueDate());
                 }
             }
@@ -330,11 +332,11 @@ public class LoanAccrualActivityProcessingServiceImpl implements LoanAccrualActi
                 }
                 final Money principalPortion = Money.zero(currency);
                 Money interestPortion = currentInstallment.getInterestCharged(currency).minus(currentInstallment.getCreditedInterest());
-                Money feeChargesPortion = currentInstallment.getFeeChargesCharged(currency);
+                final Loan loan = loanTransaction.getLoan();
+                Money feeChargesPortion = LoanAmortizedChargeAccrualHelper.feeChargesForAccrualActivity(loan, currentInstallment, currency);
                 Money penaltyChargesPortion = currentInstallment.getPenaltyChargesCharged(currency);
 
                 loanTransaction.updateComponentsAndTotal(principalPortion, interestPortion, feeChargesPortion, penaltyChargesPortion);
-                final Loan loan = loanTransaction.getLoan();
                 if ((loan.isClosedObligationsMet() || loanBalanceService.isOverPaid(loan)) && currentInstallment.isObligationsMet()
                         && currentInstallment.isTransactionDateWithinPeriod(currentInstallment.getObligationsMetOnDate())) {
                     loanTransaction.updateTransactionDate(currentInstallment.getObligationsMetOnDate());
@@ -375,7 +377,7 @@ public class LoanAccrualActivityProcessingServiceImpl implements LoanAccrualActi
 
     private void reverseReplayAccrualActivityTransaction(final @NonNull Loan loan, final @NonNull LoanTransaction loanTransaction,
             final @NonNull LoanRepaymentScheduleInstallment installment, final @NonNull LocalDate transactionDate) {
-        if (validateActivityTransaction(installment, loanTransaction)) {
+        if (validateActivityTransaction(loan, installment, loanTransaction)) {
             return;
         }
 
@@ -408,12 +410,13 @@ public class LoanAccrualActivityProcessingServiceImpl implements LoanAccrualActi
         businessEventNotifierService.notifyPostBusinessEvent(new LoanAdjustTransactionBusinessEvent(data));
     }
 
-    private boolean validateActivityTransaction(final @NonNull LoanRepaymentScheduleInstallment installment,
+    private boolean validateActivityTransaction(final @NonNull Loan loan, final @NonNull LoanRepaymentScheduleInstallment installment,
             final @NonNull LoanTransaction transaction) {
         return DateUtils.isEqual(installment.getDueDate(), transaction.getDateOf())
                 && MathUtil.isEqualTo(transaction.getInterestPortion(),
                         MathUtil.subtractToZero(installment.getInterestCharged(), installment.getCreditedInterest()))
-                && MathUtil.isEqualTo(transaction.getFeeChargesPortion(), installment.getFeeChargesCharged())
+                && MathUtil.isEqualTo(transaction.getFeeChargesPortion(),
+                        LoanAmortizedChargeAccrualHelper.feeChargesForAccrualActivity(loan, installment))
                 && MathUtil.isEqualTo(transaction.getPenaltyChargesPortion(), installment.getPenaltyCharges());
     }
 

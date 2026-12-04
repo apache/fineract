@@ -241,7 +241,7 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
     }
 
     private boolean isRealTimeAccruable(final Loan loan, final LoanCharge loanCharge) {
-        return loanCharge.isActive() && !loanCharge.isDueAtDisbursement() && !loanCharge.isInstalmentFee()
+        return loanCharge.isActive() && !loanCharge.isAmortized() && !loanCharge.isDueAtDisbursement() && !loanCharge.isInstalmentFee()
                 && loanCharge.getAmount(loan.getCurrency()).isGreaterThanZero()
                 && !MathUtil.isGreaterThanZero(loanTransactionRepository.findChargeAccrualAmount(loanCharge));
     }
@@ -364,7 +364,7 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
     }
 
     private boolean hasNoActiveChargeOnDate(Loan loan, LocalDate accrualDate) {
-        return loan.getLoanCharges(t -> t.isActive() && DateUtils.isEqual(t.getDueDate(), accrualDate)).isEmpty();
+        return loan.getLoanCharges(t -> t.isActive() && !t.isAmortized() && DateUtils.isEqual(t.getDueDate(), accrualDate)).isEmpty();
     }
 
     private AccrualPeriodsData calculateAccrualAmounts(@NonNull final Loan loan, @NonNull final LocalDate tillDate, final boolean periodic,
@@ -514,8 +514,8 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
                     : DownPaymentFees.ofPeriod(loan.getLoanCharges(), installment, loan.getRepaymentScheduleInstallments());
         } else {
             // Exclude DOWN_PAYMENT fees here — they are accrued via the down payment installment above.
-            loanCharges = loan.getLoanCharges(
-                    lc -> !lc.isDueAtDisbursementOrDownPayment() && (lc.isInstalmentFee() ? !DateUtils.isBefore(tillDate, dueDate)
+            loanCharges = loan.getLoanCharges(lc -> !lc.isAmortized() && !lc.isDueAtDisbursementOrDownPayment()
+                    && (lc.isInstalmentFee() ? !DateUtils.isBefore(tillDate, dueDate)
                             : isChargeDue(lc, tillDate, chargeOnDueDate, realTimeChargeAccrual, installment, period.isFirstPeriod())));
         }
         for (LoanCharge loanCharge : loanCharges) {
