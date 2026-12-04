@@ -92,13 +92,12 @@ public class ClientLifecycleWritePlatformServiceTest {
         JsonCommand command = activationCommand(activationDate);
 
         when(clientRepositoryWrapper.findOneInUserScope(clientId, true)).thenReturn(client);
-        when(client.isActive()).thenReturn(true);
-        doThrow(new PlatformApiDataValidationException(List.of())).when(fromApiJsonDeserializer)
-                .validateClientActivation(any(DateTimeFormatter.class), eq(activationDate), eq(true));
+        doThrow(new PlatformApiDataValidationException(List.of())).when(client).requireNotActive(any(DateTimeFormatter.class),
+                eq(activationDate));
 
         assertThrows(PlatformApiDataValidationException.class, () -> clientLifecycleWritePlatformService.activateClient(clientId, command));
 
-        verify(client, never()).activate(any(), any());
+        verify(client, never()).activate(any(), any(), any());
         verify(fromApiJsonDeserializer, never()).validateClient(any(), any(), any(), any(), any(), any(), any(), any());
         verifyActivationSideEffectsSkipped();
     }
@@ -111,12 +110,12 @@ public class ClientLifecycleWritePlatformServiceTest {
         JsonCommand command = activationCommand(activationDate);
 
         when(clientRepositoryWrapper.findOneInUserScope(clientId, true)).thenReturn(client);
-        when(client.getActivationDate()).thenReturn(activationDate);
         doThrow(new PlatformApiDataValidationException(List.of())).when(fromApiJsonDeserializer).validateClient(null, null, null, null,
                 null, activationDate, null, null);
 
         assertThrows(PlatformApiDataValidationException.class, () -> clientLifecycleWritePlatformService.activateClient(clientId, command));
 
+        verify(client, never()).activate(any(), any(), any());
         verifyActivationSideEffectsSkipped();
     }
 

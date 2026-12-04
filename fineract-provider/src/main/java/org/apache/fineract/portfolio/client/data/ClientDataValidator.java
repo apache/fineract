@@ -23,7 +23,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -987,19 +986,6 @@ public final class ClientDataValidator {
                         ClientApiConstants.activationDateParamName, activationDate);
                 dataValidationErrors.add(error);
             }
-        }
-    }
-
-    public void validateClientActivation(final DateTimeFormatter formatter, final LocalDate activationLocalDate, boolean isActive) {
-        if (isActive) {
-            final String defaultUserMessage = "Cannot activate client. Client is already active.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.clients.already.active", defaultUserMessage,
-                    ClientApiConstants.activationDateParamName, activationLocalDate.format(formatter));
-
-            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-            dataValidationErrors.add(error);
-
-            throw new PlatformApiDataValidationException(dataValidationErrors);
         }
     }
 

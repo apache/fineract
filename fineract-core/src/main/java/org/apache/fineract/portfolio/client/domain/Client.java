@@ -30,18 +30,23 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.AbstractAuditableWithUTCDateTimeCustom;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.security.service.RandomPasswordGenerator;
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.organisation.staff.domain.Staff;
+import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.useradministration.domain.AppUser;
 
@@ -291,7 +296,18 @@ public class Client extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         this.accountNumber = accountIdentifier;
     }
 
-    public void activate(final AppUser currentUser, final LocalDate activationLocalDate) {
+    public void requireNotActive(final DateTimeFormatter formatter, final LocalDate activationDate) {
+        if (isActive()) {
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.clients.already.active",
+                    "Cannot activate client. Client is already active.", ClientApiConstants.activationDateParamName,
+                    activationDate.format(formatter));
+            throw new PlatformApiDataValidationException(List.of(error));
+        }
+    }
+
+    public void activate(final AppUser currentUser, final DateTimeFormatter formatter, final LocalDate activationLocalDate) {
+        requireNotActive(formatter, activationLocalDate);
+
         this.activationDate = activationLocalDate;
         this.activatedBy = currentUser;
         this.officeJoiningDate = this.activationDate;

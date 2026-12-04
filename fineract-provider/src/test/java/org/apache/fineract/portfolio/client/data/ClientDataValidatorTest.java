@@ -28,7 +28,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -187,24 +186,6 @@ class ClientDataValidatorTest {
                 () -> validator.validateUpdate(LocalDate.of(2026, 1, 8), activationDate, null, office));
 
         assertSingleError(exception, "activationDate", "error.msg.clients.activationDate.cannot.be.before.office.activation.date");
-    }
-
-    @Test
-    void validateClientActivationRejectsAlreadyActiveClient() {
-        LocalDate activationDate = LocalDate.of(2026, 1, 9);
-
-        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
-                () -> validator.validateClientActivation(DateTimeFormatter.ISO_LOCAL_DATE, activationDate, true));
-
-        assertEquals(1, exception.getErrors().size());
-        assertEquals("error.msg.clients.already.active", exception.getErrors().get(0).getUserMessageGlobalisationCode());
-    }
-
-    @Test
-    void validateClientActivationAllowsInactiveClient() {
-        LocalDate activationDate = LocalDate.of(2026, 1, 9);
-
-        assertDoesNotThrow(() -> validator.validateClientActivation(DateTimeFormatter.ISO_LOCAL_DATE, activationDate, false));
     }
 
     private static void assertSingleError(PlatformApiDataValidationException exception, String parameter, String code) {
