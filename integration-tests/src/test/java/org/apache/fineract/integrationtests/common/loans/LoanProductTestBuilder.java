@@ -180,16 +180,16 @@ public class LoanProductTestBuilder {
     private Boolean merchantBuyDownFee = false;
 
     public String build() {
-        final HashMap<String, Object> map = build(null, null);
+        final Map<String, Object> map = build(null, null);
         return new Gson().toJson(map);
     }
 
     public String build(final String chargeId) {
-        final HashMap<String, Object> map = build(chargeId, null);
+        final Map<String, Object> map = build(chargeId, null);
         return new Gson().toJson(map);
     }
 
-    public HashMap<String, Object> build(final String chargeId, final Long delinquencyBucketId) {
+    public Map<String, Object> build(final String chargeId, final Long delinquencyBucketId) {
         final HashMap<String, Object> map = new HashMap<>();
 
         if (chargeId != null) {

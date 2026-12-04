@@ -66,8 +66,8 @@ public class WorkingDaysWritePlatformServiceJpaRepositoryImpl implements Working
         }
     }
 
-    public HashMap<String, Object> update(WorkingDays workingDays, WorkingDaysUpdateRequest request) {
-        HashMap<String, Object> changes = new HashMap<>();
+    public Map<String, Object> update(WorkingDays workingDays, WorkingDaysUpdateRequest request) {
+        Map<String, Object> changes = new HashMap<>();
 
         if (!Objects.equals(request.getRecurrence(), workingDays.getRecurrence())) {
             workingDays.setRecurrence(request.getRecurrence());

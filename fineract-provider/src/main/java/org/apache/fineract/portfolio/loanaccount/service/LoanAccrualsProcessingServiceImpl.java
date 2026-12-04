@@ -176,7 +176,7 @@ public class LoanAccrualsProcessingServiceImpl implements LoanAccrualsProcessing
                     .findLastNonReversedTransactionDateByLoanAndTypes(loan, ACCRUAL_TYPES) //
                     .orElse(loan.getDisbursementDate());
 
-            HashMap<String, Object> feeDetails = new HashMap<>();
+            Map<String, Object> feeDetails = new HashMap<>();
             loanAccrualTransactionService.determineFeeDetails(loan, lastAccruedDate, closedDate, feeDetails);
             if (isExternalIdAutoGenerationEnabled) {
                 externalId = ExternalId.generate();

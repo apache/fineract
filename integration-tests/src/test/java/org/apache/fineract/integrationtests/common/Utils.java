@@ -41,10 +41,10 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
@@ -407,7 +407,7 @@ public final class Utils {
         return stringBuilder.toString();
     }
 
-    public static String convertToJson(HashMap<String, Object> map) {
+    public static String convertToJson(Map<String, Object> map) {
         return new Gson().toJson(map);
     }
 

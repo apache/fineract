@@ -224,7 +224,7 @@ public class ClientLoanCreditBalanceRefundandRepaymentTypeIntegrationTest extend
 
             assertErrorGlobalisationCode(exception, "error.msg.transactionAmount.invalid.must.be.>zero.and<=overpaidamount");
 
-            final Float negativeRefund = (float) -1.00;
+            final Float negativeRefund = -1.00f;
             exception = assertThrows(CallFailedRuntimeException.class, () -> makeCreditBalanceRefund(disbursedLoanID,
                     creditBalanceRefundRequest(creditBalanceRefundDate, negativeRefund, null)));
             assertErrorGlobalisationCode(exception, "validation.msg.loan.transaction.transactionAmount.not.greater.than.zero");

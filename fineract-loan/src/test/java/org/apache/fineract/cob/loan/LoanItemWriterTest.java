@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import org.apache.fineract.cob.COBBusinessStepService;
 import org.apache.fineract.cob.COBConstant;
@@ -62,7 +63,7 @@ import org.springframework.batch.infrastructure.item.ExecutionContext;
 class LoanItemWriterTest {
 
     private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 10, 6);
-    private static final TreeMap<Long, String> BUSINESS_STEP_MAP = new TreeMap<>(Map.of(1L, "firstStep"));
+    private static final SortedMap<Long, String> BUSINESS_STEP_MAP = new TreeMap<>(Map.of(1L, "firstStep"));
 
     @Mock
     private COBBusinessStepService cobBusinessStepService;
