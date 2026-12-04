@@ -18,13 +18,19 @@
  */
 package org.apache.fineract.infrastructure.campaigns.sms.service;
 
+import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.campaigns.constants.CampaignType;
@@ -46,13 +52,16 @@ import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecific
 import org.apache.fineract.portfolio.calendar.service.CalendarDropdownReadPlatformService;
 import org.apache.fineract.query.QMAppuser;
 import org.apache.fineract.query.QSmsCampaign;
+import org.apache.fineract.query.QStretchyParameter;
 import org.apache.fineract.query.QStretchyReport;
+import org.apache.fineract.query.QStretchyReportParameter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class SmsCampaignReadPlatformServiceImpl implements SmsCampaignReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
@@ -64,8 +73,11 @@ public class SmsCampaignReadPlatformServiceImpl implements SmsCampaignReadPlatfo
     private final SmsCampaignMapper smsCampaignMapper;
     private final SQLQueryFactory sqlQueryFactory;
 
+    final QStretchyReport report = new QStretchyReport("sr");
+    final QStretchyReportParameter srp = new QStretchyReportParameter("srp");
+    final QStretchyParameter sp = new QStretchyParameter("sp");
+
     @Override
-    @Transactional(readOnly = true)
     public SmsCampaignData retrieveOne(final Long campaignId) {
         if (campaignId == null) {
             throw new SmsCampaignNotFound(campaignId);
@@ -75,7 +87,6 @@ public class SmsCampaignReadPlatformServiceImpl implements SmsCampaignReadPlatfo
         final QMAppuser submittedBy = new QMAppuser("sbu");
         final QMAppuser approvedBy = new QMAppuser("acu");
         final QMAppuser closedBy = new QMAppuser("clu");
-        final QStretchyReport report = new QStretchyReport("sr");
 
         final Tuple row = this.sqlQueryFactory
                 .select(campaign.id, campaign.campaignName, campaign.campaignType, campaign.campaignTriggerType, campaign.reportId,
@@ -138,14 +149,28 @@ public class SmsCampaignReadPlatformServiceImpl implements SmsCampaignReadPlatfo
 
     @Override
     public SmsCampaignData retrieveTemplate(final String reportType) {
-        final StringBuilder sqlBuilder = new StringBuilder();
-        sqlBuilder.append("select ").append(this.businessRuleMapper.schema());
+        SQLQuery<Tuple> query = sqlQueryFactory
+                .select(report.id, report.reportName, report.reportType, report.reportSubtype, report.description, sp.parameterVariable,
+                        sp.parameterFormatType, sp.parameterLabel, sp.parameterName)
+                .from(report).leftJoin(srp).on(srp.reportId.eq(report.id)).leftJoin(sp).on(sp.id.eq(srp.parameterId));
+
+        BooleanBuilder where = new BooleanBuilder();
         if (StringUtils.isNotBlank(reportType)) {
-            sqlBuilder.append(" where sr.report_type = ?");
+            where.and(report.reportType.eq(reportType));
         }
-        final Collection<SmsBusinessRulesData> businessRulesOptions = this.jdbcTemplate.query(sqlBuilder.toString(),
-                this.businessRuleMapper, // NOSONAR
-                reportType);
+        query.where(where);
+
+        final Map<Long, SmsBusinessRulesData> byReport = new LinkedHashMap<>();
+        for (final Tuple row : query.fetch()) {
+            final Long id = row.get(report.id).longValue();
+
+            byReport.computeIfAbsent(id,
+                    k -> SmsBusinessRulesData.instance(k, row.get(report.reportName), row.get(report.reportType),
+                            row.get(report.reportSubtype), new HashMap<>(), row.get(report.description)))
+                    .reportParamName().put(row.get(sp.parameterLabel), row.get(sp.parameterName));
+        }
+
+        final Collection<SmsBusinessRulesData> businessRulesOptions = byReport.values();
         final Collection<SmsProviderData> smsProviderOptions = this.smsCampaignDropdownReadPlatformService.retrieveSmsProviders();
         final Collection<EnumOptionData> campaignTypeOptions = this.smsCampaignDropdownReadPlatformService.retrieveCampaignTypes();
         final Collection<EnumOptionData> campaignTriggerTypeOptions = this.smsCampaignDropdownReadPlatformService

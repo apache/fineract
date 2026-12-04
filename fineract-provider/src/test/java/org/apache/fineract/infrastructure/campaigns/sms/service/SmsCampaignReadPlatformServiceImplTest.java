@@ -22,9 +22,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,7 +47,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.fineract.infrastructure.campaigns.sms.data.SmsBusinessRulesData;
 import org.apache.fineract.infrastructure.campaigns.sms.data.SmsCampaignData;
 import org.apache.fineract.infrastructure.campaigns.sms.exception.SmsCampaignNotFound;
 import org.apache.fineract.infrastructure.campaigns.sms.mapper.BusinessRuleMapper;
@@ -130,6 +136,49 @@ class SmsCampaignReadPlatformServiceImplTest {
         final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
         assertThrows(SmsCampaignNotFound.class, () -> service.retrieveOne(null));
         assertEquals(0, executedSql.size());
+    }
+
+    @Test
+    void retrieveTemplateMapsAllRules() throws SQLException {
+        final Object[] row1 = { 166, "Active Clients", "SMS", "NonTriggered", "All clients with the status Active", "officeId", "number",
+                "Office", "OfficeIdSelectOne" };
+        final Object[] row2 = { 166, "Active Clients", "SMS", "NonTriggered", "All clients with the status Active", "loanOfficerId",
+                "number", "Loan Officer", "loanOfficerIdSelectAll" };
+        final Object[] row3 = { 1, "Client Listing", "SMS", null, "Individual Client Report", "officeId", "number", "Office",
+                "OfficeIdSelectOne" };
+
+        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), row1, row2, row3);
+        SmsCampaignData smsData = service.retrieveTemplate("SMS");
+
+        List<SmsBusinessRulesData> rules = new ArrayList<>(smsData.getBusinessRulesOptions());
+
+        assertEquals(2, rules.size());
+        SmsBusinessRulesData rule = rules.get(0);
+        assertEquals(166L, rule.reportId());
+        assertEquals("Active Clients", rule.reportName());
+        assertEquals("SMS", rule.reportType());
+        assertEquals("NonTriggered", rule.reportSubType());
+        assertEquals("All clients with the status Active", rule.reportDescription());
+        assertEquals(Map.of("Office", "OfficeIdSelectOne", "Loan Officer", "loanOfficerIdSelectAll"), rule.reportParamName());
+
+    }
+
+    @Test
+    void retrieveTemplateFiltersByReportType() throws SQLException {
+        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+        service.retrieveTemplate("SMS");
+
+        assertTrue(executedSql.get(0).contains("where sr.report_type = ?"));
+        verify(statement).setString(1, "SMS");
+    }
+
+    @Test
+    void retrieveTemplateReturnsAllReportsForNullReportType() throws SQLException {
+        final SmsCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+        service.retrieveTemplate(null);
+
+        assertFalse(executedSql.get(0).contains("where"));
+        verify(statement, never()).setString(anyInt(), any());
     }
 
     private void assertQuery(final long campaignId) throws SQLException {
