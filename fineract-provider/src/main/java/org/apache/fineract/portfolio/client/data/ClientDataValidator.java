@@ -933,7 +933,7 @@ public final class ClientDataValidator {
     }
 
     public void validateClientNonPersonForCreate(final LocalDate dateOfBirth, final LocalDate incorpValidityTill,
-                                                 final CodeValue constitution) {
+            final CodeValue constitution) {
 
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
 

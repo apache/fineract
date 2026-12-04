@@ -75,8 +75,7 @@ class ClientCreateUpdateWritePlatformServiceTest {
         when(fromApiJsonHelper.extractLongNamed(ClientApiConstants.mainBusinessLineIdParamName, details)).thenReturn(null);
 
         var validationError = new PlatformApiDataValidationException(List.of());
-        doThrow(validationError).when(fromApiJsonDeserializer)
-                .validateClientNonPersonForCreate(incorporationDate, null, null);
+        doThrow(validationError).when(fromApiJsonDeserializer).validateClientNonPersonForCreate(incorporationDate, null, null);
 
         try (MockedStatic<ClientNonPerson> factory = mockStatic(ClientNonPerson.class)) {
             var thrown = assertThrows(PlatformApiDataValidationException.class,
