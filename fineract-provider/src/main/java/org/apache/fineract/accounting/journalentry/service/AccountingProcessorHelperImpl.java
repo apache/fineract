@@ -102,16 +102,16 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
     public static final String SHARE_TRANSACTION_IDENTIFIER = "SH";
     public static final String WORKING_CAPITAL_LOAN_TRANSACTION_IDENTIFIER = "WC";
 
-    private final JournalEntryRepository glJournalEntryRepository;
-    private final ProductToGLAccountMappingRepository accountMappingRepository;
-    private final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepository;
-    private final GLClosureRepository closureRepository;
-    private final GLAccountRepository glAccountRepository;
-    private final OfficeRepository officeRepository;
-    private final AccountTransfersReadPlatformService accountTransfersReadPlatformService;
-    private final ChargeRepositoryWrapper chargeRepositoryWrapper;
-    private final BusinessEventNotifierService businessEventNotifierService;
-    private final FlushModeHandler flushModeHandler;
+    protected final JournalEntryRepository glJournalEntryRepository;
+    protected final ProductToGLAccountMappingRepository accountMappingRepository;
+    protected final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepository;
+    protected final GLClosureRepository closureRepository;
+    protected final GLAccountRepository glAccountRepository;
+    protected final OfficeRepository officeRepository;
+    protected final AccountTransfersReadPlatformService accountTransfersReadPlatformService;
+    protected final ChargeRepositoryWrapper chargeRepositoryWrapper;
+    protected final BusinessEventNotifierService businessEventNotifierService;
+    protected final FlushModeHandler flushModeHandler;
 
     @Override
     public LoanDTO populateLoanDtoFromDTO(final AccountingBridgeDataDTO accountingBridgeData) {

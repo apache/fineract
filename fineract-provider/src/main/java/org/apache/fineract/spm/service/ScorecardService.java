@@ -29,8 +29,8 @@ import org.apache.fineract.spm.domain.Survey;
 @RequiredArgsConstructor
 public class ScorecardService {
 
-    private final PlatformSecurityContext securityContext;
-    private final ScorecardRepository scorecardRepository;
+    protected final PlatformSecurityContext securityContext;
+    protected final ScorecardRepository scorecardRepository;
 
     public List<Scorecard> createScorecard(final List<Scorecard> scorecards) {
         this.securityContext.authenticatedUser();

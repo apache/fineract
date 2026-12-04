@@ -59,7 +59,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnMissingBean(value = TemplateMergeService.class, ignored = TemplateMergeServiceImpl.class)
 public class TemplateMergeServiceImpl implements TemplateMergeService {
 
-    private final FineractProperties fineractProperties;
+    protected final FineractProperties fineractProperties;
 
     @Override
     public String compile(final TemplateData template, final Map<String, Object> scopes) {

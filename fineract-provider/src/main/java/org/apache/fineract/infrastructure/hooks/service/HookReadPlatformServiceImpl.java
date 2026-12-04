@@ -49,8 +49,8 @@ import org.springframework.stereotype.Service;
 @ConditionalOnMissingBean(value = HookReadPlatformService.class, ignored = HookReadPlatformServiceImpl.class)
 public class HookReadPlatformServiceImpl implements HookReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final HookRepository hookRepository;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final HookRepository hookRepository;
 
     @Override
     public Collection<HookData> retrieveAllHooks() {

@@ -30,8 +30,8 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class ProvisioningCategoryReadPlatformServiceImpl implements ProvisioningCategoryReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final ProvisioningCategoryRowMapper provisionCategoryRowMapper = new ProvisioningCategoryRowMapper();
+    protected final JdbcTemplate jdbcTemplate;
+    protected final ProvisioningCategoryRowMapper provisionCategoryRowMapper = new ProvisioningCategoryRowMapper();
 
     @Override
     public List<ProvisioningCategoryData> retrieveAllProvisionCategories() {

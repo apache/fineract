@@ -57,14 +57,14 @@ public class DatatableReadServiceImpl implements DatatableReadService {
 
     private static final String APPLICATION_TABLE_NAME = "application_table_name";
 
-    private final JdbcTemplate jdbcTemplate;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final PlatformSecurityContext context;
-    private final GenericDataService genericDataService;
-    private final DataTableValidator dataTableValidator;
-    private final SqlValidator sqlValidator;
-    private final SearchUtil searchUtil;
-    private final DatatableUtil datatableUtil;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final PlatformSecurityContext context;
+    protected final GenericDataService genericDataService;
+    protected final DataTableValidator dataTableValidator;
+    protected final SqlValidator sqlValidator;
+    protected final SearchUtil searchUtil;
+    protected final DatatableUtil datatableUtil;
 
     @Override
     public List<DatatableData> retrieveDatatableNames(final String appTable) {
