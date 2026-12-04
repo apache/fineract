@@ -21,6 +21,7 @@ package org.apache.fineract.infrastructure.dataqueries.data;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import lombok.Getter;
@@ -71,7 +72,8 @@ public final class ResultsetColumnHeaderData implements Serializable {
         this.columnLength = columnLength;
         this.isColumnNullable = columnNullable;
         this.isColumnPrimaryKey = columnIsPrimaryKey;
-        this.columnValues = columnValues;
+        // headers are cached for display and shared between requests, so their values cannot be changed
+        this.columnValues = columnValues == null ? null : Collections.unmodifiableList(new ArrayList<>(columnValues));
         this.columnCode = columnCode;
         this.isColumnUnique = columnIsUnique;
         this.isColumnIndexed = columnIsIndexed;

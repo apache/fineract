@@ -123,6 +123,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     private final DatatableUtil datatableUtil;
     private final GlobalConfigurationRepositoryWrapper globalConfigurationRepository;
     private final TableColumnReader tableColumnReader;
+    private final DatatableColumnHeaderCache columnHeaderCache;
 
     @Transactional
     @Override
@@ -162,6 +163,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     @Transactional
     @Override
     public void deregisterDatatable(final String datatable) {
+        columnHeaderCache.evict(datatable);
         datatableUtil.validateDatatableRegistered(datatable);
         final Object[] permissionCodes = { "CREATE_" + datatable, "CREATE_" + datatable + "_CHECKER", "READ_" + datatable,
                 "UPDATE_" + datatable, "UPDATE_" + datatable + "_CHECKER", "DELETE_" + datatable, "DELETE_" + datatable + "_CHECKER" };
@@ -300,6 +302,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     @Transactional
     @Override
     public void updateDatatable(final String datatableName, final JsonCommand command) {
+        columnHeaderCache.evict(datatableName);
         try {
             this.context.authenticatedUser();
             this.fromApiJsonDeserializer.validateForUpdate(command.json());
@@ -542,6 +545,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
 
     private void registerDataTable(final String entityName, final String dataTableName, final String entitySubType,
             final Integer category) {
+        columnHeaderCache.evict(dataTableName);
         datatableUtil.resolveEntity(entityName);
         datatableUtil.validateDatatableName(dataTableName);
         validateDataTableExists(dataTableName);
