@@ -1506,6 +1506,13 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
                 .findOneWithNotFoundDetection(savingsAccountChargeId, savingsAccountId);
         this.context.validateAccessRights(savingsAccountCharge.savingsAccount().office().getHierarchy());
 
+        // Paying a charge posts a PAY_CHARGE transaction, which is a debit, so the account's blocked sub-status has to
+        // be honoured here the same way handleWithdrawal honours it. Only the caller-driven command is guarded: the
+        // batch that pays due charges goes through payCharge(SavingsAccountCharge, ..) directly. See FINERACT-3350.
+        final SavingsAccount accountToDebit = savingsAccountCharge.savingsAccount();
+        accountToDebit.validateForAccountBlock();
+        accountToDebit.validateForDebitBlock();
+
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
         final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
                 .resource(SAVINGS_ACCOUNT_RESOURCE_NAME);
