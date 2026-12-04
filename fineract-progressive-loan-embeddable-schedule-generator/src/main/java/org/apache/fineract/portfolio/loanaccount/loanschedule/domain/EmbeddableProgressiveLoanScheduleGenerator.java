@@ -85,6 +85,11 @@ public class EmbeddableProgressiveLoanScheduleGenerator {
         }
 
         @Override
+        public Optional<ProgressiveLoanInterestScheduleModel> readSavedModel(Loan loan, LocalDate businessDate) {
+            return Optional.empty();
+        }
+
+        @Override
         public Long removeByLoanId(Long loanId) {
             return 0L;
         }
