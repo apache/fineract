@@ -23,9 +23,11 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.fineract.infrastructure.bulkimport.constants.LoanRepaymentConstants;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
 import org.apache.fineract.infrastructure.bulkimport.populator.AbstractWorkbookPopulator;
@@ -125,6 +127,9 @@ public final class LoanRepaymentWorkbookPopulator extends AbstractWorkbookPopula
     }
 
     private void setDefaults(Sheet worksheet, String dateFormat) {
+        Workbook workbook = worksheet.getWorkbook();
+        CellStyle dateCellStyle = workbook.createCellStyle();
+        dateCellStyle.setDataFormat(workbook.createDataFormat().getFormat(dateFormat));
         for (Integer rowNo = 1; rowNo < 3000; rowNo++) {
             Row row = worksheet.getRow(rowNo);
             if (row == null) {
@@ -146,10 +151,6 @@ public final class LoanRepaymentWorkbookPopulator extends AbstractWorkbookPopula
             writeFormula(LoanRepaymentConstants.LOAN_DISBURSEMENT_DATE_COL, row,
                     "IF(ISERROR(VLOOKUP($D" + (rowNo + 1) + ",$T$2:$X$" + (allloans.size() + 1) + ",5,FALSE)),\"\",VLOOKUP($D" + (rowNo + 1)
                             + ",$T$2:$X$" + (allloans.size() + 1) + ",5,FALSE))");
-            Workbook workbook = worksheet.getWorkbook();
-            CellStyle dateCellStyle = workbook.createCellStyle();
-            short df = workbook.createDataFormat().getFormat(dateFormat);
-            dateCellStyle.setDataFormat(df);
             row.getCell(LoanRepaymentConstants.LOAN_DISBURSEMENT_DATE_COL).setCellStyle(dateCellStyle);
         }
     }
@@ -214,6 +215,7 @@ public final class LoanRepaymentWorkbookPopulator extends AbstractWorkbookPopula
         // cells
         HashMap<String, Integer[]> clientNameToBeginEndIndexes = new HashMap<>();
         ArrayList<String> clientsWithActiveLoans = new ArrayList<>();
+        Set<String> clientsWithActiveLoansSeen = new HashSet<>();
         ArrayList<String> clientIdsWithActiveLoans = new ArrayList<>();
         int startIndex = 1;
         int endIndex = 1;
@@ -226,7 +228,7 @@ public final class LoanRepaymentWorkbookPopulator extends AbstractWorkbookPopula
                 startIndex = i + 2;
                 clientName = allloans.get(i).getClientName();
                 clientId = String.valueOf(allloans.get(i).getClientId());
-                if (!clientsWithActiveLoans.contains(clientName)) {
+                if (clientsWithActiveLoansSeen.add(clientName)) {
                     clientsWithActiveLoans.add(clientName);
                     clientIdsWithActiveLoans.add(clientId);
                 }
