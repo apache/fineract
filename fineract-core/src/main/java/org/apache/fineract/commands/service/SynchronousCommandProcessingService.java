@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.fineract.batch.exception.ErrorInfo;
 import org.apache.fineract.commands.configuration.RetryConfigurationAssembler;
 import org.apache.fineract.commands.domain.CommandProcessingResultType;
@@ -59,6 +60,7 @@ import org.apache.fineract.infrastructure.hooks.event.HookEventSource;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.springframework.context.ApplicationContext;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -119,6 +121,7 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
     }
 
     private CommandProcessingResult executeCommandAttempt(CommandExecutionContext executionContext) {
+        executionContext.setProcessedResult(null);
         // Do not store the idempotency key because of the exception handling
         setIdempotencyKeyStoreFlag(false);
 
@@ -170,7 +173,10 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         final CommandSourceService.CommandExecutionResult commandExecutionResult;
         try {
             commandExecutionResult = commandSourceService.processCommandAndSaveResult(findCommandHandler(executionContext.wrapper()),
-                    executionContext.command(), commandSource, user, executionContext.approvedByChecker(), this::updateSuccessfulResult);
+                    executionContext.command(), commandSource, user, executionContext.approvedByChecker(), (source, result) -> {
+                        updateSuccessfulResult(source, result);
+                        keepResultOnceCommitting(executionContext, result);
+                    });
         } catch (RollbackTransactionNotApprovedException e) {
             ErrorInfo errorInfo = commandSourceService.generateErrorInfo(e);
             commandSource.setResultStatusCode(errorInfo.getStatusCode());
@@ -215,17 +221,49 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         commandSource.setStatus(PROCESSED);
     }
 
+    /**
+     * Keeps the result for {@link #throwIfCommitted} only once the transaction reaches its COMMIT, that is, after the
+     * command row was flushed with this request's version. A transaction that fails before then is rolled back, and its
+     * result must never be published: another request may have processed the row meanwhile. A transaction that reaches
+     * its COMMIT holds the lock on the command row until the commit ends, so when that commit fails and the row turns
+     * out processed, it is this transaction's commit that processed it.
+     */
+    private static void keepResultOnceCommitting(CommandExecutionContext executionContext, CommandProcessingResult result) {
+        // Inside an enclosing transaction nothing is stored on failure, so the result is never needed
+        if (executionContext.enclosingTransaction() || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void beforeCommit(boolean readOnly) {
+                executionContext.setProcessedResult(result);
+            }
+        });
+    }
+
     private void persistFinalErrorResult(CommandExecutionContext executionContext, RuntimeException mappable) {
         CommandSource commandSource = executionContext.commandSource();
         if (commandSource == null) {
             return;
         }
         ErrorInfo errorInfo = commandSourceService.generateErrorInfo(mappable);
-        publishHookErrorEvent(executionContext.wrapper(), executionContext.command(), errorInfo);
-        if (executionContext.enclosingTransaction()) {
-            return;
+        if (!executionContext.enclosingTransaction()) {
+            try {
+                storeErrorResult(executionContext, mappable, errorInfo);
+            } catch (RuntimeException e) {
+                if (!isOptimisticLockFailure(e)) {
+                    publishHookErrorEvent(executionContext.wrapper(), executionContext.command(), errorInfo);
+                    throw e;
+                }
+                throwIfCommitted(executionContext, e);
+            }
         }
+        publishHookErrorEvent(executionContext.wrapper(), executionContext.command(), errorInfo);
+    }
 
+    private void storeErrorResult(CommandExecutionContext executionContext, RuntimeException mappable, ErrorInfo errorInfo) {
+        CommandSource commandSource = executionContext.commandSource();
         Integer statusCode = errorInfo.getStatusCode();
         commandSource.setResultStatusCode(statusCode);
         commandSource.setResult(errorInfo.getMessage());
@@ -237,6 +275,31 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         }
     }
 
+    /**
+     * The command row is versioned, and the failure is stored with the version this request read. A version conflict
+     * means the row was written since: when the commit of the command's transaction failed, the transaction may have
+     * committed anyway (for example, the acknowledgement of a successful COMMIT was lost with the connection). If the
+     * row is processed, the command did run: answer with its stored result, as a retry with the same idempotency key
+     * would, instead of reporting a failure.
+     */
+    private void throwIfCommitted(CommandExecutionContext executionContext, RuntimeException conflict) {
+        CommandSource current = commandSourceService.getCommandSource(executionContext.commandSource().getId());
+        if (!current.isProcessed()) {
+            log.warn("Command source {} changed while its failure was being stored, leaving it as {}", current.getId(),
+                    current.getStatusEnum(), conflict);
+            return;
+        }
+        log.warn("Command source {} was committed although its transaction reported a failure, returning its stored result",
+                current.getId(), conflict);
+        CommandProcessingResult processedResult = executionContext.processedResult();
+        if (processedResult != null) {
+            processedResult.setRollbackTransaction(null);
+            publishHookEvent(executionContext.wrapper().entityName(), executionContext.wrapper().actionName(), executionContext.command(),
+                    processedResult);
+        }
+        throw new IdempotentCommandProcessSucceedException(executionContext.wrapper(), current.getIdempotencyKey(), current);
+    }
+
     private boolean saveAsRecoverableError(CommandExecutionContext executionContext, RuntimeException mappable) {
         CommandSource commandSource = executionContext.commandSource();
         try {
@@ -245,10 +308,19 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
                 return true;
             }
         } catch (RuntimeException e) {
+            if (isOptimisticLockFailure(e)) {
+                throw e;
+            }
             log.warn("Could not free idempotency key {} after a recoverable error, storing the failure under the original key",
                     commandSource.getIdempotencyKey(), e);
         }
         return false;
+    }
+
+    private static boolean isOptimisticLockFailure(Throwable throwable) {
+        return ExceptionUtils.getThrowableList(throwable).stream()
+                .anyMatch(t -> t instanceof OptimisticLockingFailureException || t instanceof jakarta.persistence.OptimisticLockException
+                        || t instanceof org.eclipse.persistence.exceptions.OptimisticLockException);
     }
 
     private void storeCommandIdInContext(CommandSource savedCommandSource) {
@@ -308,6 +380,7 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
         private CommandSource commandSource;
         private boolean enclosingTransaction;
         private Class<?> lastAttemptFailure;
+        private CommandProcessingResult processedResult;
 
         private CommandExecutionContext(CommandWrapper wrapper, JsonCommand command, boolean approvedByChecker) {
             this.wrapper = wrapper;
@@ -325,6 +398,18 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
 
         void setLastAttemptFailure(Class<?> lastAttemptFailure) {
             this.lastAttemptFailure = lastAttemptFailure;
+        }
+
+        /**
+         * The result of the current attempt, set once its transaction reaches its COMMIT. It is published if that
+         * commit failed and the transaction turns out to have committed anyway.
+         */
+        CommandProcessingResult processedResult() {
+            return processedResult;
+        }
+
+        void setProcessedResult(CommandProcessingResult processedResult) {
+            this.processedResult = processedResult;
         }
 
         CommandWrapper wrapper() {
