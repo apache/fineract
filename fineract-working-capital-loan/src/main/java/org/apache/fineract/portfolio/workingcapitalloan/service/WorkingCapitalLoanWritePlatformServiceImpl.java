@@ -56,6 +56,7 @@ import org.apache.fineract.infrastructure.event.business.domain.workingcapitallo
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanUndoApprovalBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanUndoDisbursalBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanAccrualAdjustmentTransactionBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanChargebackTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanDisbursalTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanDiscountFeeAdjustmentTransactionBusinessEvent;
@@ -825,8 +826,10 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         final WorkingCapitalLoan loan = loanRepository.findById(loanId).orElseThrow(() -> new WorkingCapitalLoanNotFoundException(loanId));
         context.validateAccessRights(loan.getOffice().getHierarchy());
         final WorkingCapitalLoanTransaction transaction = findTransactionToReverse(loanId, transactionId, command);
+        assertNoActiveChargeback(transaction);
         return switch (transaction.getTypeOf()) {
             case DISCOUNT_FEE_ADJUSTMENT -> undoDiscountFeeAdjustment(loan, transaction, command);
+            case CHARGEBACK -> undoChargeback(loan, transaction, command);
             // A recovery payment never entered the balance, so the generic undo (which rewinds an allocation and
             // replays the schedule) does not apply: it has its own reversal, allowed while the loan is written off.
             case RECOVERY_REPAYMENT -> recoveryPaymentWriteService.undoRecoveryPayment(loan, transaction, command);
@@ -865,6 +868,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         final WorkingCapitalLoan loan = loanRepository.findById(loanId).orElseThrow(() -> new WorkingCapitalLoanNotFoundException(loanId));
         context.validateAccessRights(loan.getOffice().getHierarchy());
         final WorkingCapitalLoanTransaction transaction = findTransactionToReverse(loanId, transactionId, command);
+        assertNoActiveChargeback(transaction);
 
         return switch (transaction.getTypeOf()) {
             case REPAYMENT, GOODWILL_CREDIT, CHARGE_ADJUSTMENT, PAYOUT_REFUND ->
@@ -959,6 +963,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         final WorkingCapitalLoan loan = loanRepository.findById(loanId).orElseThrow(() -> new WorkingCapitalLoanNotFoundException(loanId));
         context.validateAccessRights(loan.getOffice().getHierarchy());
         final WorkingCapitalLoanTransaction transaction = findTransactionToReverse(loanId, transactionId, command);
+        assertNoActiveChargeback(transaction);
 
         return switch (transaction.getTypeOf()) {
             case REPAYMENT, GOODWILL_CREDIT, CHARGE_ADJUSTMENT, PAYOUT_REFUND ->
@@ -1425,6 +1430,177 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
                 .withLoanExternalId(loan.getExternalId()) //
                 .with(changes) //
                 .build();
+    }
+
+    @Override
+    public CommandProcessingResult chargebackTransaction(final Long loanId, final Long transactionId, final JsonCommand command) {
+        final WorkingCapitalLoan loan = this.loanRepository.findById(loanId)
+                .orElseThrow(() -> new WorkingCapitalLoanNotFoundException(loanId));
+        context.validateAccessRights(loan.getOffice().getHierarchy());
+        final WorkingCapitalLoanTransaction originalTransaction = transactionRepository.findByIdAndWcLoan_Id(transactionId, loanId)
+                .orElseThrow(() -> new WorkingCapitalLoanTransactionNotFoundException(transactionId, loanId));
+        final BigDecimal alreadyChargedBack = relationRepository.sumActiveTransactionAmountLinkedTo(originalTransaction,
+                LoanTransactionType.CHARGEBACK);
+        this.validator.validateChargeback(command.json(), loan, originalTransaction, alreadyChargedBack);
+
+        final LoanStatus oldStatus = loan.getLoanStatus();
+        final LocalDate transactionDate = DateUtils.getBusinessLocalDate();
+        final BigDecimal transactionAmount = this.fromApiJsonHelper
+                .extractBigDecimalWithLocaleNamed(WorkingCapitalLoanConstants.transactionAmountParamName, command.parsedJson());
+
+        final Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put(WorkingCapitalLoanConstants.transactionDateParamName, transactionDate);
+        changes.put(WorkingCapitalLoanConstants.transactionAmountParamName, transactionAmount);
+        final PaymentDetail paymentDetail = createAndPersistPaymentDetailFromCommand(command, changes);
+        final ExternalId txnExternalId = this.externalIdFactory.createFromCommand(command,
+                WorkingCapitalLoanConstants.externalIdParameterName);
+
+        final WorkingCapitalLoanTransaction chargeback = WorkingCapitalLoanTransaction.chargeback(loan, transactionAmount, paymentDetail,
+                transactionDate, txnExternalId);
+        this.transactionRepository.saveAndFlush(chargeback);
+        saveNewTransactionRelation(chargeback, originalTransaction, LoanTransactionRelationTypeEnum.CHARGEBACK);
+
+        // The overpayment pays the chargeback back as far as it reaches; the rest is principal owed again. The paid
+        // columns are left alone: the charged-back repayment still counts as paid on its own date.
+        final WorkingCapitalLoanBalance balance = this.balanceRepository.findByWcLoan_Id(loan.getId())
+                .orElseThrow(() -> new GeneralPlatformDomainRuleException("error.msg.wc.loan.balance.not.found",
+                        "No balance found for Working Capital Loan " + loan.getId(), loan.getId()));
+        final BigDecimal overpaymentPortion = balance.applyChargeback(transactionAmount);
+        final BigDecimal principalPortion = transactionAmount.subtract(overpaymentPortion);
+        final WorkingCapitalLoanTransactionAllocation allocation = WorkingCapitalLoanTransactionAllocation.forChargeback(chargeback,
+                principalPortion, overpaymentPortion);
+        this.allocationRepository.saveAndFlush(allocation);
+        this.balanceRepository.saveAndFlush(balance);
+
+        // Until the amortization model treats a chargeback as a negative payment (PS-3560), the principal owed again is
+        // recorded the way an over-refunding credit balance refund records it: as a principal adjustment on its date.
+        amortizationScheduleWriteService.applyPrincipalAdjustment(loan, transactionDate, principalPortion);
+
+        stateMachine.determineAndTransition(loan, transactionDate);
+        final boolean reopened = loan.getLoanStatus() != oldStatus && loan.getLoanStatus() == LoanStatus.ACTIVE;
+        if (reopened) {
+            // A closed or overpaid loan stopped its delinquency and breach periods at closure; the reopened loan needs
+            // them up to the business date again, as when a charge reopens it.
+            generateDelinquencyAndBreachPeriodsUpTo(loan, transactionDate);
+        }
+        final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
+                .reprocessSchedulePeriods(loan);
+        breachScheduleService.recalculatePastDueAmount(loan);
+        breachScheduleService.rederiveNearBreachIfReopened(loan, oldStatus);
+        transactionProcessor.recalculateOverpaidOnDate(loan, chargeback);
+        transactionProcessor.recalculateSettlementDates(loan);
+
+        changes.put("status", loan.getLoanStatus());
+        changes.put(WorkingCapitalLoanConstants.relatedResourceIdParamName, originalTransaction.getId());
+        handleNote(loan, command, changes);
+        this.loanRepository.saveAndFlush(loan);
+
+        accountingProcessor.postJournalEntries(loan, chargeback, allocation,
+                transactionFinder.isAfterActiveChargeOffForAccountingRouting(loan, chargeback));
+        delinquencyClassificationService.classifyDelinquencyOnFinalState(loan,
+                loan.getLoanStatus() != oldStatus ? WorkingCapitalLoanDelinquencyClassificationMode.ALWAYS : delinquencyClassification);
+
+        businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanChargebackTransactionBusinessEvent(chargeback, loanId));
+        notifyBalanceChanged(loan);
+        notifyStatusChanged(loan, oldStatus);
+
+        return new CommandProcessingResultBuilder() //
+                .withCommandId(command.commandId()) //
+                .withEntityId(chargeback.getId()) //
+                .withEntityExternalId(chargeback.getExternalId()) //
+                .withSubEntityId(originalTransaction.getId()) //
+                .withSubEntityExternalId(originalTransaction.getExternalId()) //
+                .withOfficeId(loan.getOfficeId()) //
+                .withClientId(loan.getClientId()) //
+                .withLoanId(loanId) //
+                .withLoanExternalId(loan.getExternalId()) //
+                .with(changes) //
+                .build();
+    }
+
+    /**
+     * Undoes a chargeback. When nothing monetary follows it and no charge competes for the money, its stored allocation
+     * is its whole effect and is taken back in place; otherwise the history is replayed without it.
+     */
+    private CommandProcessingResult undoChargeback(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction chargeback,
+            final JsonCommand command) {
+        validator.validateUndoTransaction(command, loan, chargeback);
+
+        final LoanStatus oldStatus = loan.getLoanStatus();
+        final ExternalId reversalExternalId = externalIdFactory
+                .create(command.stringValueOfParameterNamedAllowingNull(WorkingCapitalLoanConstants.reversalExternalIdParamName));
+        final boolean undoInPlace = transactionProcessor.isLastMonetaryAction(chargeback) && !isChargesInvolved(loan);
+        reverseTransaction(chargeback, reversalExternalId);
+
+        if (undoInPlace) {
+            final WorkingCapitalLoanTransactionAllocation allocation = chargeback.getAllocation();
+            final WorkingCapitalLoanBalance balance = balanceRepository.findByWcLoan_Id(loan.getId())
+                    .orElseThrow(() -> new GeneralPlatformDomainRuleException("error.msg.wc.loan.balance.not.found",
+                            "No balance found for Working Capital Loan " + loan.getId(), loan.getId()));
+            amortizationScheduleWriteService.undoPrincipalAdjustment(loan, chargeback.getTransactionDate(),
+                    MathUtil.nullToZero(allocation.getPrincipalPortion()));
+            balance.undoChargeback(allocation.getPrincipalPortion(), allocation.getOverpaymentPortion());
+            balanceRepository.saveAndFlush(balance);
+        } else {
+            transactionReprocessingService.reprocessTransactions(loan);
+        }
+
+        final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
+                .reprocessSchedulePeriods(loan);
+        breachScheduleService.recalculatePastDueAmount(loan);
+        accountingProcessor.postReversalJournalEntries(loan, chargeback);
+
+        final LocalDate reversedOnDate = chargeback.getReversedOnDate();
+        stateMachine.determineAndTransition(loan, reversedOnDate);
+        breachScheduleService.rederiveNearBreachIfReopened(loan, oldStatus);
+        transactionProcessor.recalculateOverpaidOnDate(loan, chargeback);
+        transactionProcessor.recalculateSettlementDates(loan);
+
+        final Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("reversed", true);
+        changes.put(WorkingCapitalLoanConstants.reversalExternalIdParamName, reversalExternalId);
+        changes.put("reversedOnDate", reversedOnDate);
+        changes.put("status", loan.getLoanStatus());
+        handleNote(loan, command, changes);
+        loanRepository.saveAndFlush(loan);
+
+        delinquencyClassificationService.classifyDelinquencyOnFinalState(loan,
+                loan.getLoanStatus() != oldStatus ? WorkingCapitalLoanDelinquencyClassificationMode.ALWAYS : delinquencyClassification);
+        adjustTransactionEventPublisher.publishReversal(loan.getId(), chargeback);
+        notifyBalanceChanged(loan);
+        notifyStatusChanged(loan, oldStatus);
+
+        return new CommandProcessingResultBuilder().withCommandId(command.commandId()).withEntityId(chargeback.getId())
+                .withEntityExternalId(chargeback.getExternalId()).withOfficeId(loan.getOfficeId()).withClientId(loan.getClientId())
+                .withLoanId(loan.getId()).withLoanExternalId(loan.getExternalId()).with(changes).build();
+    }
+
+    /**
+     * A repayment that has been charged back cannot be undone or adjusted while the chargeback stands: the chargeback
+     * would be left pointing at money that was never paid. Undo the chargeback first.
+     */
+    private void assertNoActiveChargeback(final WorkingCapitalLoanTransaction transaction) {
+        if (transaction.getTypeOf() != LoanTransactionType.REPAYMENT) {
+            return;
+        }
+        final BigDecimal chargedBack = relationRepository.sumActiveTransactionAmountLinkedTo(transaction, LoanTransactionType.CHARGEBACK);
+        if (MathUtil.isGreaterThanZero(chargedBack)) {
+            throw new GeneralPlatformDomainRuleException("error.msg.wc.loan.transaction.has.active.chargeback",
+                    "Transaction " + transaction.getId() + " has an active chargeback; undo the chargeback first", transaction.getId());
+        }
+    }
+
+    private void generateDelinquencyAndBreachPeriodsUpTo(final WorkingCapitalLoan loan, final LocalDate businessDate) {
+        if (delinquencyRangeScheduleService.hasSchedule(loan.getId())) {
+            delinquencyRangeScheduleService.generateNextPeriodIfNeeded(loan, businessDate);
+        } else {
+            delinquencyRangeScheduleService.generateInitialPeriod(loan);
+        }
+        if (breachScheduleService.hasSchedule(loan.getId())) {
+            breachScheduleService.generateNextPeriodIfNeeded(loan, businessDate);
+        } else {
+            breachScheduleService.generateInitialPeriod(loan);
+        }
     }
 
     @Override

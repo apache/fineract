@@ -44,6 +44,17 @@ public interface WorkingCapitalLoanTransactionRelationRepository
     List<WorkingCapitalLoanTransactionRelation> findAllByToTransactionAndFromTransactionTransactionType(
             WorkingCapitalLoanTransaction toTransaction, LoanTransactionType transactionType);
 
+    /** The amount of the non-reversed transactions of the given type linked to {@code toTransaction}. */
+    @Query("""
+            SELECT COALESCE(SUM(r.fromTransaction.transactionAmount), 0)
+            FROM WorkingCapitalLoanTransactionRelation r
+            WHERE r.toTransaction = :toTransaction
+            AND r.fromTransaction.reversed = FALSE
+            AND r.fromTransaction.transactionType = :transactionType
+            """)
+    BigDecimal sumActiveTransactionAmountLinkedTo(@Param("toTransaction") WorkingCapitalLoanTransaction toTransaction,
+            @Param("transactionType") LoanTransactionType transactionType);
+
     List<WorkingCapitalLoanTransactionRelation> findAllByToChargeAndFromTransactionReversedAndFromTransactionTransactionType(
             WorkingCapitalLoanCharge toCharge, boolean reversed, LoanTransactionType transactionType);
 
