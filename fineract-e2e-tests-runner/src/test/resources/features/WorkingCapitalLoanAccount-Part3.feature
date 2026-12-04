@@ -706,3 +706,29 @@ Feature: WorkingCapitalLoanAccount - Part3
     Then Updating the working capital loan account number to the stored explicit account number is rejected because the account number is already used
     When Admin updates the working capital loan account number to a new unique value
     Then Working capital loan account has the stored explicit account number
+
+  @TestRailId:C128054
+  Scenario: Create Working Capital Loan account rejects non-existing delinquency bucket with 404
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    Then Creating a working capital loan with the following data is rejected with HTTP 404 and error "error.msg.delinquency.bucket.not.found":
+      | LoanProduct | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount | delinquencyBucketId |
+      | WCLP        | 01 January 2026 | 01 January 2026          | 100.0           | 100.0              | 1.0               | 0.0      | 99999999            |
+
+  @TestRailId:C128055
+  Scenario: Create Working Capital Loan account with delinquencyBucketId beyond int range returns 404
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    Then Creating a working capital loan with the following data is rejected with HTTP 404 and error "error.msg.delinquency.bucket.not.found":
+      | LoanProduct | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount | delinquencyBucketId |
+      | WCLP        | 01 January 2026 | 01 January 2026          | 100.0           | 100.0              | 1.0               | 0.0      | 9223372036854775807 |
+
+  @TestRailId:C128056
+  Scenario: Modify Working Capital Loan account rejects non-existing delinquency bucket with 404
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a working capital loan with the following data:
+      | LoanProduct | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount |
+      | WCLP        | 01 January 2026 | 01 January 2026          | 100.0           | 100.0              | 1.0               | 0.0      |
+    Then Working capital loan creation was successful
+    Then Admin failed to modify working capital loan with delinquencyBucketId "99999999" and got HTTP 404 error "error.msg.delinquency.bucket.not.found"
