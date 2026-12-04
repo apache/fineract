@@ -42,5 +42,11 @@ public interface InterestScheduleModelRepositoryWrapper {
 
     Optional<ProgressiveLoanInterestScheduleModel> getSavedModel(Loan loan, LocalDate businessDate);
 
+    /**
+     * Same as {@link #getSavedModel(Loan, LocalDate)}, but leaves the loan's installments as they are. Use it where the
+     * model is only read, for example to report amounts.
+     */
+    Optional<ProgressiveLoanInterestScheduleModel> readSavedModel(Loan loan, LocalDate businessDate);
+
     Long removeByLoanId(Long loanId);
 }
