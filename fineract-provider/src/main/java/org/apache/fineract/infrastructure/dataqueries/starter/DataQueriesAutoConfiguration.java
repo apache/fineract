@@ -26,6 +26,7 @@ import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
 import org.apache.fineract.infrastructure.dataqueries.data.DataTableValidator;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableColumnHeaderCache;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableEntryWriteService;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableEntryWriteServiceImpl;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableKeywordGenerator;
@@ -55,9 +56,10 @@ public class DataQueriesAutoConfiguration {
     @ConditionalOnMissingBean
     public DatatableReadService datatableReadService(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final PlatformSecurityContext context, final GenericDataService genericDataService, final DataTableValidator dataTableValidator,
-            final SqlValidator sqlValidator, final SearchUtil searchUtil, final DatatableUtil datatableUtil) {
+            final SqlValidator sqlValidator, final SearchUtil searchUtil, final DatatableUtil datatableUtil,
+            final DatatableColumnHeaderCache datatableColumnHeaderCache) {
         return new DatatableReadServiceImpl(jdbcTemplate, sqlGenerator, context, genericDataService, dataTableValidator, sqlValidator,
-                searchUtil, datatableUtil);
+                searchUtil, datatableUtil, datatableColumnHeaderCache);
     }
 
     @Bean
@@ -69,11 +71,12 @@ public class DataQueriesAutoConfiguration {
             final DataTableValidator dataTableValidator, final NamedParameterJdbcTemplate namedParameterJdbcTemplate,
             final DatatableKeywordGenerator datatableKeywordGenerator, final SearchUtil searchUtil,
             final DatatableReadService datatableReadService, final DatatableUtil datatableUtil,
-            final GlobalConfigurationRepositoryWrapper globalConfigurationRepository, final TableColumnReader tableColumnReader) {
+            final GlobalConfigurationRepositoryWrapper globalConfigurationRepository, final TableColumnReader tableColumnReader,
+            final DatatableColumnHeaderCache datatableColumnHeaderCache) {
         return new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver, sqlGenerator, context, fromJsonHelper, genericDataService,
                 fromApiJsonDeserializer, configurationDomainService, codeReadPlatformService, dataTableValidator,
                 namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil, datatableReadService, datatableUtil,
-                globalConfigurationRepository, tableColumnReader);
+                globalConfigurationRepository, tableColumnReader, datatableColumnHeaderCache);
     }
 
     @Bean

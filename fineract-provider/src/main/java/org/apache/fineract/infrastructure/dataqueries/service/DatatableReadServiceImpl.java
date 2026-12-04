@@ -65,6 +65,7 @@ public class DatatableReadServiceImpl implements DatatableReadService {
     private final SqlValidator sqlValidator;
     private final SearchUtil searchUtil;
     private final DatatableUtil datatableUtil;
+    private final DatatableColumnHeaderCache columnHeaderCache;
 
     @Override
     public List<DatatableData> retrieveDatatableNames(final String appTable) {
@@ -91,7 +92,9 @@ public class DatatableReadServiceImpl implements DatatableReadService {
             final String appTableName = rowSet.getString(APPLICATION_TABLE_NAME);
             final String registeredDatatableName = rowSet.getString("registered_table_name");
             final String entitySubType = rowSet.getString("entity_subtype");
-            final List<ResultsetColumnHeaderData> columnHeaderData = genericDataService.fillResultsetColumnHeaders(registeredDatatableName);
+            // the listing is display-only, so it may use the cached headers
+            final List<ResultsetColumnHeaderData> columnHeaderData = new ArrayList<>(
+                    columnHeaderCache.readColumnHeaders(registeredDatatableName));
 
             datatables.add(DatatableData.create(appTableName, registeredDatatableName, entitySubType, columnHeaderData));
         }
@@ -101,6 +104,15 @@ public class DatatableReadServiceImpl implements DatatableReadService {
 
     @Override
     public DatatableData retrieveDatatable(final String datatable) {
+        return retrieveDatatable(datatable, false);
+    }
+
+    @Override
+    public DatatableData retrieveDatatableForDisplay(final String datatable) {
+        return retrieveDatatable(datatable, true);
+    }
+
+    private DatatableData retrieveDatatable(final String datatable, final boolean forDisplay) {
         // PERMITTED datatables
         sqlValidator.validate(datatable);
         final String sql = "select application_table_name, registered_table_name, entity_subtype from x_registered_table "
@@ -117,8 +129,9 @@ public class DatatableReadServiceImpl implements DatatableReadService {
             final String appTableName = rowSet.getString(APPLICATION_TABLE_NAME);
             final String registeredDatatableName = rowSet.getString("registered_table_name");
             final String entitySubType = rowSet.getString("entity_subtype");
-            final List<ResultsetColumnHeaderData> columnHeaderData = this.genericDataService
-                    .fillResultsetColumnHeaders(registeredDatatableName);
+            final List<ResultsetColumnHeaderData> columnHeaderData = forDisplay
+                    ? new ArrayList<>(this.columnHeaderCache.readColumnHeaders(registeredDatatableName))
+                    : this.genericDataService.fillResultsetColumnHeaders(registeredDatatableName);
 
             datatableData = DatatableData.create(appTableName, registeredDatatableName, entitySubType, columnHeaderData);
         }

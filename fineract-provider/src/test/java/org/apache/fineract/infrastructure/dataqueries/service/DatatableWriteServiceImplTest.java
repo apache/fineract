@@ -68,6 +68,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -117,6 +118,8 @@ class DatatableWriteServiceImplTest {
     private GlobalConfigurationRepositoryWrapper globalConfigurationRepository;
     @Mock
     private TableColumnReader tableColumnReader;
+    @Mock
+    private DatatableColumnHeaderCache columnHeaderCache;
 
     @InjectMocks
     private DatatableSchemaServiceImpl datatableSchemaService;
@@ -191,6 +194,47 @@ class DatatableWriteServiceImplTest {
 
         verify(namedParameterJdbcTemplate, never()).update(sqlContaining("c_configuration"), anyMap());
         verify(globalConfigurationRepository, never()).removeFromCache();
+    }
+
+    @Test
+    void testDeregisterDatatableEvictsTheCachedColumnHeaders() {
+        underTest.deregisterDatatable(DATATABLE_NAME);
+
+        verify(columnHeaderCache).evict(DATATABLE_NAME);
+    }
+
+    @Test
+    void testRegisterDatatableEvictsTheCachedColumnHeaders() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
+
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
+                DataTableApiConstant.CATEGORY_DEFAULT);
+
+        verify(columnHeaderCache).evict(DATATABLE_NAME);
+    }
+
+    @Test
+    void testUpdateDatatableEvictsTheCachedColumnHeaders() {
+        final JsonCommand command = Mockito.mock(JsonCommand.class);
+        // the eviction comes first, so it happens whatever the update itself does with the mocks
+        ignoreFailure(() -> underTest.updateDatatable(DATATABLE_NAME, command));
+
+        verify(columnHeaderCache).evict(DATATABLE_NAME);
+    }
+
+    @Test
+    void testDeleteDatatableEvictsTheCachedColumnHeaders() {
+        ignoreFailure(() -> underTest.deleteDatatable(DATATABLE_NAME));
+
+        verify(columnHeaderCache).evict(DATATABLE_NAME);
+    }
+
+    private static void ignoreFailure(final Runnable call) {
+        try {
+            call.run();
+        } catch (RuntimeException ignored) {
+            // only the eviction is under test
+        }
     }
 
     private static String sqlContaining(final String fragment) {
