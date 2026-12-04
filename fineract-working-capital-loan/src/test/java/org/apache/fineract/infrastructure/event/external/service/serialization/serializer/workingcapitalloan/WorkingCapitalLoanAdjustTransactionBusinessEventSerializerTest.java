@@ -24,17 +24,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanTransactionAdjustmentDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanTransactionDataV1;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanAdjustTransactionBusinessEvent.Data;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanRepaymentTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.external.service.serialization.mapper.workingcapitalloan.WorkingCapitalLoanTransactionDataMapper;
+import org.apache.fineract.infrastructure.event.external.service.serialization.serializer.ExternalEventCustomDataSerializer;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanTransactionData;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -46,8 +50,15 @@ class WorkingCapitalLoanAdjustTransactionBusinessEventSerializerTest {
     @Mock
     private WorkingCapitalLoanTransactionDataMapper mapper;
 
-    @InjectMocks
+    @Mock
+    private ExternalEventCustomDataSerializer<WorkingCapitalLoanAdjustTransactionBusinessEvent> customDataSerializer;
+
     private WorkingCapitalLoanAdjustTransactionBusinessEventSerializer serializer;
+
+    @BeforeEach
+    void setUp() {
+        serializer = new WorkingCapitalLoanAdjustTransactionBusinessEventSerializer(mapper, List.of());
+    }
 
     @Test
     void canSerializeAdjustTransactionEvent() {
@@ -76,8 +87,26 @@ class WorkingCapitalLoanAdjustTransactionBusinessEventSerializerTest {
 
         assertThat(result.getTransactionToAdjust()).isSameAs(mappedTransaction);
         assertThat(result.getNewTransactionDetail()).isNull();
+        assertThat(result.getCustomData()).isEmpty();
         verify(mapper).map(reversedTransaction);
         verifyNoMoreInteractions(mapper);
+    }
+
+    @Test
+    void customDataFromRegisteredSerializersIsSetOnTheAdjustmentRecord() {
+        final WorkingCapitalLoanTransactionData reversedTransaction = transaction(1L);
+        when(mapper.map(reversedTransaction)).thenReturn(avroTransaction(1L));
+        final ByteBuffer metadata = ByteBuffer.wrap("{\"creditAccountId\":\"CR-1\"}".getBytes(StandardCharsets.UTF_8));
+        final WorkingCapitalLoanAdjustTransactionBusinessEvent event = new WorkingCapitalLoanAdjustTransactionBusinessEvent(
+                Data.reversal(reversedTransaction), LOAN_ID);
+        when(customDataSerializer.serialize(event)).thenReturn(metadata);
+        when(customDataSerializer.key()).thenReturn("loanMetaData");
+        serializer = new WorkingCapitalLoanAdjustTransactionBusinessEventSerializer(mapper, List.of(customDataSerializer));
+
+        final WorkingCapitalLoanTransactionAdjustmentDataV1 result = (WorkingCapitalLoanTransactionAdjustmentDataV1) serializer
+                .toAvroDTO(event);
+
+        assertThat(result.getCustomData()).containsEntry("loanMetaData", metadata);
     }
 
     @Test
