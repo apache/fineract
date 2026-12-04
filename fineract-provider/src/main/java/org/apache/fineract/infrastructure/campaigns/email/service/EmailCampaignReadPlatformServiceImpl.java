@@ -184,8 +184,8 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
 
         // QueryDSL ignores a null predicate, so the id condition is only added when a report id is given
         final List<Tuple> rows = this.sqlQueryFactory
-                .select(report.id, report.reportName, report.reportType, report.reportSubtype, report.description,
-                        parameter.parameterVariable, parameter.parameterFormatType, parameter.parameterLabel, parameter.parameterName)
+                .select(report.id, report.reportName, report.reportType, report.reportSubtype, report.description, parameter.parameterLabel,
+                        parameter.parameterName)
                 .from(report).leftJoin(reportParameter).on(reportParameter.reportId.eq(report.id)).leftJoin(parameter)
                 .on(parameter.id.eq(reportParameter.parameterId))
                 .where(report.reportType.eq(searchType), reportId != null ? report.id.eq(reportId.intValue()) : null).fetch();
