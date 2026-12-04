@@ -33,6 +33,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
+import org.apache.fineract.infrastructure.dataqueries.service.GenericDataService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,6 +44,8 @@ import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValueWritePlatformService {
@@ -54,11 +57,13 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
     private final CodeValueRepository codeValueRepository;
     private final CodeRepository codeRepository;
     private final CodeValueCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    private final GenericDataService genericDataService;
 
     @Autowired
     public CodeValueWritePlatformServiceJpaRepositoryImpl(final PlatformSecurityContext context, final CodeRepository codeRepository,
             final CodeValueRepositoryWrapper codeValueRepositoryWrapper, final CodeValueRepository codeValueRepository,
-            final CodeValueCommandFromApiJsonDeserializer fromApiJsonDeserializer) {
+            final CodeValueCommandFromApiJsonDeserializer fromApiJsonDeserializer, final GenericDataService genericDataService) {
+        this.genericDataService = genericDataService;
         this.context = context;
         this.codeRepository = codeRepository;
         this.codeValueRepositoryWrapper = codeValueRepositoryWrapper;
@@ -70,6 +75,7 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
     @Override
     @CacheEvict(value = "code_values", allEntries = true)
     public CommandProcessingResult createCodeValue(final JsonCommand command) {
+        evictDatatableColumnHeaders();
 
         try {
             this.context.authenticatedUser();
@@ -159,6 +165,7 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
     @Override
     @CacheEvict(value = "code_values", allEntries = true)
     public CommandProcessingResult updateCodeValue(final Long codeValueId, final JsonCommand command) {
+        evictDatatableColumnHeaders();
 
         try {
             this.context.authenticatedUser();
@@ -191,6 +198,7 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
     @Override
     @CacheEvict(value = "code_values", allEntries = true)
     public CommandProcessingResult deleteCodeValue(final Long codeId, final Long codeValueId) {
+        evictDatatableColumnHeaders();
 
         try {
             this.context.authenticatedUser();
@@ -216,6 +224,23 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
             }
             throw ErrorHandler.getMappable(dve, "error.msg.code.value.unknown.data.integrity.issue",
                     "Unknown data integrity issue with resource: " + realCause.getMessage());
+        }
+    }
+
+    /**
+     * Datatable column headers carry the code values of their {@code _cd} columns (GenericDataService caches them), so
+     * a code value change drops them, now and again once the transaction has finished.
+     */
+    private void evictDatatableColumnHeaders() {
+        genericDataService.evictAll();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+                @Override
+                public void afterCompletion(final int status) {
+                    genericDataService.evictAll();
+                }
+            });
         }
     }
 }
