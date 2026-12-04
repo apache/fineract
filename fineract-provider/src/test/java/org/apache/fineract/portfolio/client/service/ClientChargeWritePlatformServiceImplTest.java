@@ -26,6 +26,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.portfolio.client.api.ClientApiConstants;
+import org.apache.fineract.portfolio.client.contract.ClientChargeSavingsFundingService;
 import org.apache.fineract.portfolio.client.data.ClientChargeDataValidator;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.domain.ClientCharge;
@@ -56,6 +58,9 @@ public class ClientChargeWritePlatformServiceImplTest {
     @Mock
     private ClientTransactionRepository clientTransactionRepository;
 
+    @Mock
+    private ClientChargeSavingsFundingService savingsFundingService;
+
     @InjectMocks
     private ClientChargeWritePlatformServiceImpl underTest;
 
@@ -67,12 +72,13 @@ public class ClientChargeWritePlatformServiceImplTest {
         when(otherClient.getId()).thenReturn(OTHER_CLIENT_ID);
         ClientCharge charge = mock(ClientCharge.class);
         when(charge.getClient()).thenReturn(otherClient);
-        when(clientChargeRepository.findOneWithNotFoundDetection(CHARGE_ID)).thenReturn(charge);
+        when(clientChargeRepository.findOneForUpdate(CHARGE_ID)).thenReturn(charge);
     }
 
     @Test
     void payChargeRejectsChargeOfAnotherClient() {
         JsonCommand command = mock(JsonCommand.class);
+        when(command.longValueOfParameterNamed(ClientApiConstants.savingsAccountIdParamName)).thenReturn(null);
         assertThrows(ClientChargeNotFoundException.class, () -> underTest.payCharge(CLIENT_ID, CHARGE_ID, command));
         verify(clientTransactionRepository, never()).saveAndFlush(any());
     }

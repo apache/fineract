@@ -96,6 +96,7 @@ public class ClientApiConstants {
     public static final String submittedOnDateParamName = "submittedOnDate";
     public static final String savingsProductIdParamName = "savingsProductId";
     public static final String savingsAccountIdParamName = "savingsAccountId";
+    public static final String savingsTransactionIdParamName = "savingsTransactionId";
     public static final String dateOfBirthParamName = "dateOfBirth";
     public static final String genderIdParamName = "genderId";
     public static final String clientTypeIdParamName = "clientTypeId";

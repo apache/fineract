@@ -44,6 +44,10 @@ public class ClientChargeRepositoryWrapper {
         this.repository.save(clientCharge);
     }
 
+    public ClientCharge findOneForUpdate(final Long id) {
+        return repository.findByIdForUpdate(id).orElseThrow(() -> new ChargeNotFoundException(id));
+    }
+
     public void saveAndFlush(final ClientCharge clientCharge) {
         this.repository.saveAndFlush(clientCharge);
     }
