@@ -53,6 +53,7 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPlatformService {
@@ -153,11 +154,13 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
     }
 
     @Override
+    @Transactional(transactionManager = "jdbcTransactionManager", readOnly = true)
     public Collection<EmailBusinessRulesData> retrieveAll() {
         return retrieveBusinessRules(null);
     }
 
     @Override
+    @Transactional(transactionManager = "jdbcTransactionManager", readOnly = true)
     public EmailBusinessRulesData retrieveOneTemplate(final Long resourceId) {
         if (resourceId == null) {
             throw new EmailBusinessRuleNotFound(resourceId);

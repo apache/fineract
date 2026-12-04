@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.campaigns.email.service;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -33,6 +34,7 @@ import com.querydsl.sql.MySQLTemplates;
 import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
+import com.querydsl.sql.spring.SpringConnectionProvider;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -47,6 +49,8 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import javax.sql.DataSource;
 import org.apache.fineract.infrastructure.campaigns.email.data.EmailBusinessRulesData;
 import org.apache.fineract.infrastructure.campaigns.email.data.EmailCampaignData;
 import org.apache.fineract.infrastructure.campaigns.email.data.EmailCampaignTimeLine;
@@ -60,7 +64,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 /**
  * Runs the QueryDSL queries of {@link EmailCampaignReadPlatformServiceImpl} through a real {@link SQLQueryFactory} on
@@ -271,6 +279,28 @@ class EmailCampaignReadPlatformServiceImplTest {
     }
 
     @Test
+    void templateLookupsUseATransactionalConnection() throws SQLException {
+        final DataSource dataSource = mock(DataSource.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        final var implementation = service(PostgreSQLTemplates.builder().build(), new SpringConnectionProvider(dataSource));
+
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.register(TemplateTransactionConfiguration.class);
+            context.registerBean("jdbcTransactionManager", PlatformTransactionManager.class,
+                    () -> new DataSourceTransactionManager(dataSource));
+            context.registerBean(EmailCampaignReadPlatformServiceImpl.class, () -> implementation);
+            context.refresh();
+            final var service = context.getBean(EmailCampaignReadPlatformService.class);
+
+            assertAll(() -> assertTrue(service.retrieveAll().isEmpty()),
+                    () -> assertThrows(EmailBusinessRuleNotFound.class, () -> service.retrieveOneTemplate(99L)));
+        }
+    }
+
+    @EnableTransactionManagement
+    static class TemplateTransactionConfiguration {}
+
+    @Test
     void retrieveAllCampaignGeneratesExpectedSqlAndBindsParameterOnPostgreSQL() throws SQLException {
         EmailCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), campaignRow());
 
@@ -404,14 +434,18 @@ class EmailCampaignReadPlatformServiceImplTest {
     }
 
     private EmailCampaignReadPlatformServiceImpl service(SQLTemplates templates, Object[]... rows) throws SQLException {
+        return service(templates, () -> connection, rows);
+    }
+
+    private EmailCampaignReadPlatformServiceImpl service(SQLTemplates templates, Supplier<Connection> connectionProvider, Object[]... rows)
+            throws SQLException {
         when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
             executedSql.add(invocation.getArgument(0));
             return statement;
         });
         when(statement.executeQuery()).thenReturn(resultSet(rows));
 
-        return new EmailCampaignReadPlatformServiceImpl(jdbcTemplate,
-                new SQLQueryFactory(new Configuration(templates), () -> connection));
+        return new EmailCampaignReadPlatformServiceImpl(jdbcTemplate, new SQLQueryFactory(new Configuration(templates), connectionProvider));
     }
 
     /**
