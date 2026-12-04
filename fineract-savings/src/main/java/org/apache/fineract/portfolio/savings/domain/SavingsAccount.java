@@ -1255,7 +1255,7 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
 
             // deal with potential minRequiredBalance and
             // enforceMinRequiredBalance
-            if (!isException && transaction.canProcessBalanceCheck() && !isOverdraft()) {
+            if (!isException && transaction.canProcessBalanceCheck() && isBalanceCheckedOnTransactionDate(transaction)) {
                 if (violatesMinRequiredBalance(runningBalance, minRequiredBalance) && !isForceWithdrawalAllowed(transaction,
                         isForceWithdrawal, runningBalance, forceWithdrawalEnabled, forceWithdrawalLimit)) {
                     throw new InsufficientAccountBalanceException("transactionAmount", getAccountBalance(), withdrawalFee,
@@ -1286,6 +1286,15 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
 
     private boolean violatesMinRequiredBalance(Money runningBalance, Money minRequiredBalance) {
         return runningBalance.minus(minRequiredBalance).isLessThanZero();
+    }
+
+    /**
+     * Whether a debit must keep the balance within the minimum required balance on its own date. With overdraft, posted
+     * overdraft interest, withheld tax and charges may take the balance past the overdraft limit, so only withdrawals
+     * are checked on their date; the balance after all transactions is checked in every case.
+     */
+    private boolean isBalanceCheckedOnTransactionDate(final SavingsAccountTransaction transaction) {
+        return !isOverdraft() || (transaction.isWithdrawal() && transaction.isNotReversed() && !transaction.isReversalTransaction());
     }
 
     private Money applyOnHoldAdjustments(Money minRequiredBalance, List<DepositAccountOnHoldTransaction> depositAccountOnHoldTransactions,
@@ -1390,6 +1399,10 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
                             .resource(depositAccountType().resourceName() + transactionAction);
                     if (!this.allowOverdraft) {
                         baseDataValidator.reset().failWithCodeNoParameterAddedToErrorCode("results.in.balance.going.negative");
+                    } else if (isBalanceCheckedOnTransactionDate(transaction) && !transaction.isForceTransaction()) {
+                        // a force withdrawal may have gone past the overdraft limit when it was made, within the force
+                        // withdrawal limit, so it is not checked again here
+                        throw new InsufficientAccountBalanceException("transactionAmount", getAccountBalance(), null, transactionAmount);
                     }
                     if (!dataValidationErrors.isEmpty()) {
                         throw new PlatformApiDataValidationException(dataValidationErrors);
