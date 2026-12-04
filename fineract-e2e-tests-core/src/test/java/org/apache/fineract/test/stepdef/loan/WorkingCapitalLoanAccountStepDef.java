@@ -935,6 +935,12 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
 
     @Then("Creating a working capital loan with the following data will result an error {string}:")
     public void creatingWorkingCapitalLoanWithDataWillResultAnError(final String errorMessage, final DataTable table) {
+        creatingWorkingCapitalLoanWithDataIsRejectedWithHttpAndError(400, errorMessage, table);
+    }
+
+    @Then("Creating a working capital loan with the following data is rejected with HTTP {int} and error {string}:")
+    public void creatingWorkingCapitalLoanWithDataIsRejectedWithHttpAndError(final int expectedStatus, final String errorMessage,
+            final DataTable table) {
         final Map<String, String> rawData = table.asMaps().getFirst();
         final Long clientId = extractClientId();
         final Long loanProductId = resolveLoanProductId(rawData.get("LoanProduct"));
@@ -954,7 +960,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         final CallFailedRuntimeException exception = fail(
                 () -> fineractClient.workingCapitalLoans().submitWorkingCapitalLoanApplication(loansRequest));
         testContext().set(TestContextKey.LOAN_CREATE_RESPONSE, exception);
-        assertHttpStatus(exception, 400);
+        assertHttpStatus(exception, expectedStatus);
         assertValidationError(exception, errorMessage);
     }
 
@@ -1366,12 +1372,18 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
 
     @Then("Admin failed to modify working capital loan with delinquencyBucketId {string} and got an error {string}")
     public void adminFailedToModifyWorkingCapitalLoanWithDelinquencyBucketId(final String delinquencyBucketId, final String expectedError) {
+        adminFailedToModifyWorkingCapitalLoanWithDelinquencyBucketIdAndStatus(delinquencyBucketId, 400, expectedError);
+    }
+
+    @Then("Admin failed to modify working capital loan with delinquencyBucketId {string} and got HTTP {int} error {string}")
+    public void adminFailedToModifyWorkingCapitalLoanWithDelinquencyBucketIdAndStatus(final String delinquencyBucketId,
+            final int expectedStatus, final String expectedError) {
         final PutWorkingCapitalLoansLoanIdRequest modifyRequest = workingCapitalLoanRequestFactory.defaultModifyWorkingCapitalLoansRequest()
                 .delinquencyBucketId(delinquencyBucketResolver.resolveBucketId(delinquencyBucketId));
         final CallFailedRuntimeException exception = fail(
                 () -> fineractClient.workingCapitalLoans().modifyWorkingCapitalLoanApplicationById(getCreatedLoanId(), modifyRequest, ""));
         testContext().set(TestContextKey.LOAN_MODIFY_RESPONSE, exception);
-        assertHttpStatus(exception, 400);
+        assertHttpStatus(exception, expectedStatus);
         assertValidationError(exception, expectedError);
     }
 
