@@ -52,7 +52,9 @@ import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.portfolio.calendar.service.CalendarDropdownReadPlatformService;
 import org.apache.fineract.query.QMAppuser;
 import org.apache.fineract.query.QSmsCampaign;
+import org.apache.fineract.query.QStretchyParameter;
 import org.apache.fineract.query.QStretchyReport;
+import org.apache.fineract.query.QStretchyReportParameter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -119,7 +121,12 @@ public class SmsCampaignReadPlatformServiceImpl implements SmsCampaignReadPlatfo
     }
 
     @Override
+    @Transactional(readOnly = true)
     public SmsCampaignData retrieveTemplate(final String reportType) {
+        final QStretchyReport report = new QStretchyReport("sr");
+        final QStretchyParameter sp = new QStretchyParameter("sp");
+        final QStretchyReportParameter srp = new QStretchyReportParameter("srp");
+
         SQLQuery<Tuple> query = sqlQueryFactory
                 .select(report.id, report.reportName, report.reportType, report.reportSubtype, report.description, sp.parameterVariable,
                         sp.parameterFormatType, sp.parameterLabel, sp.parameterName)
