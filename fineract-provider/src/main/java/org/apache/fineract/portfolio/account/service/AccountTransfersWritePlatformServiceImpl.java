@@ -33,6 +33,7 @@ import java.time.OffsetTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -273,6 +274,22 @@ public class AccountTransfersWritePlatformServiceImpl implements AccountTransfer
             partitions.forEach(partition -> accountTransfers.addAll(this.accountTransferRepository.findByFromLoanTransactions(partition)));
         }
         if (!accountTransfers.isEmpty()) {
+            undoTransactions(accountTransfers);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void reverseTransfersWithLoanTransactions(final Collection<Long> loanTransactionIds) {
+        if (loanTransactionIds == null || loanTransactionIds.isEmpty()) {
+            return;
+        }
+        List<AccountTransferTransaction> accountTransfers = new ArrayList<>();
+        List<List<Long>> partitions = Lists.partition(loanTransactionIds.stream().toList(),
+                fineractProperties.getQuery().getInClauseParameterSizeLimit());
+        partitions.forEach(partition -> accountTransfers.addAll(this.accountTransferRepository.findAllByLoanTransactions(partition)));
+        if (!accountTransfers.isEmpty()) {
+            accountTransfers.sort(Comparator.comparing(AccountTransferTransaction::getId).reversed());
             undoTransactions(accountTransfers);
         }
     }

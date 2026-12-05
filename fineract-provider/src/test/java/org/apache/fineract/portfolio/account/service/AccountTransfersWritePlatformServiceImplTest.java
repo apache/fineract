@@ -18,24 +18,30 @@
  */
 package org.apache.fineract.portfolio.account.service;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
@@ -64,6 +70,7 @@ import org.apache.fineract.portfolio.savings.service.SavingsAccountDomainService
 import org.apache.fineract.portfolio.savings.service.SavingsAccountWritePlatformService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -104,6 +111,8 @@ class AccountTransfersWritePlatformServiceImplTest {
     private PaymentDetailWritePlatformService paymentDetailWritePlatformService;
     @Mock
     private LoanReadPlatformService loanReadPlatformService;
+    @Mock
+    private FineractProperties fineractProperties;
 
     @Test
     void givenLoanToSavingsRefund_whenUndo_thenSavingsUndoneLoanAdjustedAndTransferReversed() {
@@ -375,6 +384,106 @@ class AccountTransfersWritePlatformServiceImplTest {
         when(toLoanAccount.getCurrency()).thenReturn(usd);
 
         assertThrows(DifferentCurrenciesException.class, () -> underTest.create(command));
+    }
+
+    @Test
+    void givenTransfersAcrossPartitions_whenReverseTransfersWithLoanTransactions_thenUndoesWithdrawalBeforeDeposit() {
+        FineractProperties.FineractQueryProperties queryProperties = mock(FineractProperties.FineractQueryProperties.class);
+        AccountTransferTransaction disbursalTransfer = mock(AccountTransferTransaction.class);
+        AccountTransferTransaction downPaymentTransfer = mock(AccountTransferTransaction.class);
+        AccountTransferDetails disbursalDetails = mock(AccountTransferDetails.class);
+        AccountTransferDetails downPaymentDetails = mock(AccountTransferDetails.class);
+        LoanTransaction disbursalLoanTxn = mock(LoanTransaction.class);
+        LoanTransaction downPaymentLoanTxn = mock(LoanTransaction.class);
+        SavingsAccount savingsAccount = mock(SavingsAccount.class);
+        SavingsAccountTransaction savingsDeposit = mock(SavingsAccountTransaction.class);
+        SavingsAccountTransaction savingsWithdrawal = mock(SavingsAccountTransaction.class);
+
+        when(fineractProperties.getQuery()).thenReturn(queryProperties);
+        when(queryProperties.getInClauseParameterSizeLimit()).thenReturn(1);
+        when(accountTransferRepository.findAllByLoanTransactions(List.of(1002L))).thenReturn(List.of(disbursalTransfer));
+        when(accountTransferRepository.findAllByLoanTransactions(List.of(1003L))).thenReturn(List.of(downPaymentTransfer));
+        when(disbursalTransfer.getId()).thenReturn(4001L);
+        when(downPaymentTransfer.getId()).thenReturn(4002L);
+
+        when(downPaymentTransfer.getToLoanTransaction()).thenReturn(downPaymentLoanTxn);
+        when(downPaymentTransfer.getFromTransaction()).thenReturn(savingsWithdrawal);
+        when(downPaymentTransfer.accountTransferDetails()).thenReturn(downPaymentDetails);
+        when(downPaymentDetails.fromSavingsAccount()).thenReturn(savingsAccount);
+        when(savingsAccount.getId()).thenReturn(201L);
+        when(savingsWithdrawal.getId()).thenReturn(2003L);
+
+        when(disbursalTransfer.getFromLoanTransaction()).thenReturn(disbursalLoanTxn);
+        when(disbursalTransfer.getToSavingsTransaction()).thenReturn(savingsDeposit);
+        when(disbursalTransfer.accountTransferDetails()).thenReturn(disbursalDetails);
+        when(disbursalDetails.toSavingsAccount()).thenReturn(savingsAccount);
+        when(savingsDeposit.getId()).thenReturn(2002L);
+
+        underTest.reverseTransfersWithLoanTransactions(List.of(1002L, 1003L));
+
+        InOrder order = inOrder(loanAccountDomainService, savingsAccountWritePlatformService, downPaymentTransfer, disbursalTransfer,
+                accountTransferRepository);
+        order.verify(loanAccountDomainService).reverseTransfer(downPaymentLoanTxn);
+        order.verify(savingsAccountWritePlatformService).undoTransaction(201L, 2003L, true);
+        order.verify(downPaymentTransfer).reverse();
+        order.verify(accountTransferRepository).save(downPaymentTransfer);
+        order.verify(loanAccountDomainService).reverseTransfer(disbursalLoanTxn);
+        order.verify(savingsAccountWritePlatformService).undoTransaction(201L, 2002L, true);
+        order.verify(disbursalTransfer).reverse();
+        order.verify(accountTransferRepository).save(disbursalTransfer);
+    }
+
+    @Test
+    void givenInsufficientSavingsBalance_whenReverseTransfersWithLoanTransactions_thenDoesNotReverseTransfer() {
+        FineractProperties.FineractQueryProperties queryProperties = mock(FineractProperties.FineractQueryProperties.class);
+        AccountTransferTransaction transfer = mock(AccountTransferTransaction.class);
+        AccountTransferDetails details = mock(AccountTransferDetails.class);
+        LoanTransaction fromLoanTransaction = mock(LoanTransaction.class);
+        SavingsAccount toSavingsAccount = mock(SavingsAccount.class);
+        SavingsAccountTransaction toSavingsDeposit = mock(SavingsAccountTransaction.class);
+        PlatformApiDataValidationException balanceFailure = new PlatformApiDataValidationException(
+                "validation.msg.savingsaccount.undotransaction.results.in.balance.going.negative",
+                "Undoing the deposit would make the savings balance negative.", "transactionId");
+
+        when(fineractProperties.getQuery()).thenReturn(queryProperties);
+        when(queryProperties.getInClauseParameterSizeLimit()).thenReturn(1000);
+        when(accountTransferRepository.findAllByLoanTransactions(List.of(1002L))).thenReturn(List.of(transfer));
+        when(transfer.getFromLoanTransaction()).thenReturn(fromLoanTransaction);
+        when(transfer.getToSavingsTransaction()).thenReturn(toSavingsDeposit);
+        when(transfer.accountTransferDetails()).thenReturn(details);
+        when(details.toSavingsAccount()).thenReturn(toSavingsAccount);
+        when(toSavingsAccount.getId()).thenReturn(201L);
+        when(toSavingsDeposit.getId()).thenReturn(2002L);
+        when(savingsAccountWritePlatformService.undoTransaction(201L, 2002L, true)).thenThrow(balanceFailure);
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> underTest.reverseTransfersWithLoanTransactions(List.of(1002L)));
+
+        assertSame(balanceFailure, exception);
+        verify(transfer, never()).reverse();
+        verify(accountTransferRepository, never()).save(any(AccountTransferTransaction.class));
+    }
+
+    @Test
+    void givenLoanTransactionsWithoutLinkedTransfers_whenReverseTransfersWithLoanTransactions_thenSkipsSavingsAndSave() {
+        FineractProperties.FineractQueryProperties queryProperties = mock(FineractProperties.FineractQueryProperties.class);
+
+        when(fineractProperties.getQuery()).thenReturn(queryProperties);
+        when(queryProperties.getInClauseParameterSizeLimit()).thenReturn(1000);
+        when(accountTransferRepository.findAllByLoanTransactions(List.of(1002L))).thenReturn(List.of());
+
+        underTest.reverseTransfersWithLoanTransactions(List.of(1002L));
+
+        verify(accountTransferRepository).findAllByLoanTransactions(List.of(1002L));
+        verify(accountTransferRepository, never()).save(any(AccountTransferTransaction.class));
+        verifyNoInteractions(loanAccountDomainService, savingsAccountWritePlatformService);
+    }
+
+    @Test
+    void givenEmptyLoanTransactions_whenReverseTransfersWithLoanTransactions_thenSkipsRepositoryAndSavings() {
+        underTest.reverseTransfersWithLoanTransactions(List.of());
+
+        verifyNoInteractions(accountTransferRepository, savingsAccountWritePlatformService);
     }
 
     private static void givenAccountsInOffice(final Loan loan, final SavingsAccount savingsAccount) {
