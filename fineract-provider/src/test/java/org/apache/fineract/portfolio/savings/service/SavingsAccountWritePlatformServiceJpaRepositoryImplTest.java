@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.savings.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -92,6 +93,9 @@ import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepositoryWrap
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountTransaction;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountTransactionRepository;
 import org.apache.fineract.portfolio.savings.exception.InsufficientAccountBalanceException;
+import org.apache.fineract.portfolio.savings.exception.SavingsAccountBlockedException;
+import org.apache.fineract.portfolio.savings.exception.SavingsAccountCreditsBlockedException;
+import org.apache.fineract.portfolio.savings.exception.SavingsAccountDebitsBlockedException;
 import org.apache.fineract.portfolio.savings.exception.SavingsAccountTransactionNotFoundException;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.apache.fineract.useradministration.domain.AppUserRepositoryWrapper;
@@ -865,5 +869,97 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         final FromJsonHelper fromJsonHelper = new FromJsonHelper();
         return JsonCommand.from(json, fromJsonHelper.parse(json), fromJsonHelper, "savingsaccountcharge", 1L, null, null, null, null, 1L,
                 null, null, null, null, null, null, null);
+    }
+
+    /**
+     * Adjusting a withdrawal writes a new withdrawal, so a debit-blocked account must be refused before the original
+     * transaction is undone. The status checks on that path read the status, and the block is a sub-status, so a
+     * blocked account is still active and still passes them. See FINERACT-3350.
+     */
+    @Test
+    void adjustSavingsTransaction_withdrawalOnADebitBlockedAccount_isRefusedBeforeAnythingIsUndone() {
+        final SavingsAccount account = accountUnderAdjustment(false);
+        doThrow(new SavingsAccountDebitsBlockedException(1L)).when(account).validateForDebitBlock();
+
+        assertThatThrownBy(() -> service.adjustSavingsTransaction(1L, 2L, mock(JsonCommand.class)))
+                .isInstanceOf(SavingsAccountDebitsBlockedException.class);
+
+        verify(account, never()).undoTransaction(anyLong());
+        verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+    }
+
+    /**
+     * The credit side of the same gap: adjusting a deposit writes a new deposit, which a credit-blocked account must
+     * not receive.
+     */
+    @Test
+    void adjustSavingsTransaction_depositOnACreditBlockedAccount_isRefusedBeforeAnythingIsUndone() {
+        final SavingsAccount account = accountUnderAdjustment(true);
+        doThrow(new SavingsAccountCreditsBlockedException(1L)).when(account).validateForCreditBlock();
+
+        assertThatThrownBy(() -> service.adjustSavingsTransaction(1L, 2L, mock(JsonCommand.class)))
+                .isInstanceOf(SavingsAccountCreditsBlockedException.class);
+
+        verify(account, never()).undoTransaction(anyLong());
+        verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void adjustSavingsTransaction_fullyBlockedAccount_isRefusedBeforeAnythingIsUndone() {
+        final SavingsAccount account = accountUnderAdjustment(false);
+        doThrow(new SavingsAccountBlockedException(1L)).when(account).validateForAccountBlock();
+
+        assertThatThrownBy(() -> service.adjustSavingsTransaction(1L, 2L, mock(JsonCommand.class)))
+                .isInstanceOf(SavingsAccountBlockedException.class);
+
+        verify(account, never()).undoTransaction(anyLong());
+        verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+    }
+
+    /**
+     * Only the direction being written is checked, so a block on the other direction does not refuse the adjustment.
+     * The call is allowed to fail further on — what is pinned here is which guards it consulted.
+     */
+    @Test
+    void adjustSavingsTransaction_checksTheWithdrawalAgainstTheDebitBlockOnly() {
+        final SavingsAccount account = accountUnderAdjustment(false);
+
+        catchThrowable(() -> service.adjustSavingsTransaction(1L, 2L, mock(JsonCommand.class)));
+
+        verify(account).validateForAccountBlock();
+        verify(account).validateForDebitBlock();
+        verify(account, never()).validateForCreditBlock();
+    }
+
+    @Test
+    void adjustSavingsTransaction_checksTheDepositAgainstTheCreditBlockOnly() {
+        final SavingsAccount account = accountUnderAdjustment(true);
+
+        catchThrowable(() -> service.adjustSavingsTransaction(1L, 2L, mock(JsonCommand.class)));
+
+        verify(account).validateForAccountBlock();
+        verify(account).validateForCreditBlock();
+        verify(account, never()).validateForDebitBlock();
+    }
+
+    /**
+     * An active account whose transaction 2 is adjustable: everything adjustSavingsTransaction reads before it reaches
+     * the blocked sub-status, and no more.
+     */
+    private SavingsAccount accountUnderAdjustment(final boolean deposit) {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
+        ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2024, 2, 2))));
+
+        final SavingsAccountTransaction transaction = mock(SavingsAccountTransaction.class);
+        when(transaction.isDeposit()).thenReturn(deposit);
+        when(transaction.isWithdrawal()).thenReturn(!deposit);
+        when(savingsAccountTransactionRepository.findOneByIdAndSavingsAccountId(2L, 1L)).thenReturn(transaction);
+
+        final SavingsAccount account = mock(SavingsAccount.class);
+        when(account.isNotActive()).thenReturn(false);
+        when(account.allowModify()).thenReturn(true);
+        when(savingAccountAssembler.assembleFromInUserScope(1L, false)).thenReturn(account);
+        return account;
     }
 }
