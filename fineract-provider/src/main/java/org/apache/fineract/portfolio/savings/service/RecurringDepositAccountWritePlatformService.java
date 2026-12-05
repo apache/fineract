@@ -377,6 +377,16 @@ public class RecurringDepositAccountWritePlatformService {
         if (account.isNotActive()) {
             this.depositAccountWriteHelper.throwValidationForActiveStatus(SavingsApiConstants.adjustTransactionAction);
         }
+
+        // Adjusting a transaction replaces it with a new one of the same type, so the account's blocked sub-status has
+        // to be honoured here the same way handleWithdrawal and handleDeposit honour it: the status checks above read
+        // the status, and the block is a sub-status, so a blocked account is still active. See FINERACT-3388.
+        account.validateForAccountBlock();
+        if (savingsAccountTransaction.isDeposit()) {
+            account.validateForCreditBlock();
+        } else {
+            account.validateForDebitBlock();
+        }
         final Set<Long> existingTransactionIds = new HashSet<>();
         final Set<Long> existingReversedTransactionIds = new HashSet<>();
         this.depositAccountWriteHelper.updateExistingTransactionsDetails(account, existingTransactionIds, existingReversedTransactionIds);
