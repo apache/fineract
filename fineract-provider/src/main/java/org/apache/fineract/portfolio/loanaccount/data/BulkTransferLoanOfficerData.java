@@ -20,27 +20,23 @@ package org.apache.fineract.portfolio.loanaccount.data;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import lombok.Getter;
 import org.apache.fineract.organisation.office.data.OfficeData;
 import org.apache.fineract.organisation.staff.data.StaffData;
 
 /**
  * Immutable data object returned for loan-officer bulk transfer screens.
  */
+@Getter
 public final class BulkTransferLoanOfficerData {
 
-    @SuppressWarnings("unused")
     private final Long officeId;
-    @SuppressWarnings("unused")
     private final Long fromLoanOfficerId;
-    @SuppressWarnings("unused")
     private final LocalDate assignmentDate;
 
     // template
-    @SuppressWarnings("unused")
     private final Collection<OfficeData> officeOptions;
-    @SuppressWarnings("unused")
     private final Collection<StaffData> loanOfficerOptions;
-    @SuppressWarnings("unused")
     private final StaffAccountSummaryCollectionData accountSummaryCollection;
 
     public static BulkTransferLoanOfficerData templateForBulk(final Long officeId, final Long fromLoanOfficerId,
