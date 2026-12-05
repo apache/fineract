@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -55,6 +56,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
@@ -76,6 +78,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanEvent;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
@@ -86,6 +89,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
+import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementService.DownPaymentFeesPreparation;
 import org.apache.fineract.portfolio.loanorigination.exception.LoanOriginatorNotActiveException;
@@ -94,7 +99,9 @@ import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.apache.fineract.portfolio.loanproduct.exception.LinkedAccountRequiredException;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -122,6 +129,12 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
     @Mock
     private LoanTransactionValidator loanTransactionValidator;
+
+    @Mock
+    private LoanDownPaymentTransactionValidator loanDownPaymentTransactionValidator;
+
+    @Mock
+    private LoanChargeValidator loanChargeValidator;
 
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
@@ -192,6 +205,8 @@ public class LoanDisbursementWritePlatformServiceImplTest {
     private Loan loan;
     private JsonCommand command;
     private static final Long LOAN_ID = 1L;
+    private static final Long LAST_DISBURSAL_TRANSACTION_ID = 1002L;
+    private static final Long DOWN_PAYMENT_TRANSACTION_ID = 1003L;
 
     @BeforeEach
     public void setUp() {
@@ -236,6 +251,87 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         assertEquals("error.msg.loan.is.charged.off", exception.getGlobalisationMessageCode());
         verifyNoInteractions(standingInstructionRepository, businessEventNotifierService);
+    }
+
+    @Nested
+    class UndoLastDisbursement {
+
+        @AfterEach
+        void tearDown() {
+            ThreadLocalContextUtil.reset();
+        }
+
+        @Test
+        void undoLastLoanDisbursal_withSameDayTranches_shouldKeepFirstTrancheAndReverseLastTrancheTransfers() {
+            final PreparedUndo prepared = prepareLastDisbursementUndo(true);
+
+            final CommandProcessingResult result = loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID,
+                    mock(JsonCommand.class));
+
+            verify(prepared.firstDisbursal(), never()).reverse();
+            final InOrder order = inOrder(loanAccountService, accountTransfersWritePlatformService);
+            order.verify(loanAccountService).saveAndFlushLoanAndInstallmentsWithDataIntegrityViolationChecks(prepared.loan());
+            order.verify(accountTransfersWritePlatformService)
+                    .reverseTransfersWithLoanTransactions(List.of(LAST_DISBURSAL_TRANSACTION_ID, DOWN_PAYMENT_TRANSACTION_ID));
+            assertEquals("true", result.getChanges().get("undolastdisbursal"));
+        }
+
+        @Test
+        void undoLastLoanDisbursal_withInsufficientSavingsBalance_shouldPropagateFailureWithoutPostEvents() {
+            final Loan loan = prepareLastDisbursementUndo(false).loan();
+            final PlatformApiDataValidationException balanceFailure = new PlatformApiDataValidationException(
+                    "validation.msg.savingsaccount.undotransaction.results.in.balance.going.negative",
+                    "Undoing the deposit would make the savings balance negative.", "transactionId");
+            doThrow(balanceFailure).when(accountTransfersWritePlatformService)
+                    .reverseTransfersWithLoanTransactions(List.of(LAST_DISBURSAL_TRANSACTION_ID));
+
+            final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                    () -> loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class)));
+
+            assertSame(balanceFailure, exception);
+            verify(loanAccountService).saveAndFlushLoanAndInstallmentsWithDataIntegrityViolationChecks(loan);
+            verify(businessEventNotifierService, never()).notifyPostBusinessEvent(any());
+        }
+
+        private PreparedUndo prepareLastDisbursementUndo(final boolean includeDownPayment) {
+            final Loan loan = mock(Loan.class);
+            final LocalDate sameDisbursalDate = LocalDate.of(2025, 5, 20);
+            final BigDecimal lastAmount = BigDecimal.valueOf(400);
+            final LoanDisbursementDetails firstTranche = mock(LoanDisbursementDetails.class);
+            final LoanDisbursementDetails lastTranche = mock(LoanDisbursementDetails.class);
+            final LoanTransaction firstDisbursal = mock(LoanTransaction.class);
+            final LoanTransaction lastDisbursal = mock(LoanTransaction.class);
+            final List<LoanTransaction> allTransactions = new ArrayList<>(List.of(firstDisbursal, lastDisbursal));
+
+            when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
+            when(loan.isMultiDisburmentLoan()).thenReturn(true);
+            when(firstTranche.actualDisbursementDate()).thenReturn(sameDisbursalDate);
+            when(lastTranche.actualDisbursementDate()).thenReturn(sameDisbursalDate);
+            when(loan.getDisbursementDetails()).thenReturn(List.of(firstTranche, lastTranche));
+            when(loan.getDisbursementDetails(sameDisbursalDate, lastAmount)).thenReturn(lastTranche);
+            when(firstDisbursal.getId()).thenReturn(1001L);
+            when(firstDisbursal.getTransactionDate()).thenReturn(sameDisbursalDate);
+            when(lastDisbursal.getId()).thenReturn(LAST_DISBURSAL_TRANSACTION_ID);
+            when(lastDisbursal.getTransactionDate()).thenReturn(sameDisbursalDate);
+            when(lastDisbursal.getAmount()).thenReturn(lastAmount);
+            when(lastDisbursal.isAllowTypeTransactionAtTheTimeOfLastUndo()).thenReturn(true);
+            if (includeDownPayment) {
+                final LoanTransaction downPayment = mock(LoanTransaction.class);
+                when(downPayment.getId()).thenReturn(DOWN_PAYMENT_TRANSACTION_ID);
+                when(downPayment.getTransactionDate()).thenReturn(sameDisbursalDate);
+                when(downPayment.isAllowTypeTransactionAtTheTimeOfLastUndo()).thenReturn(true);
+                allTransactions.add(downPayment);
+            }
+            when(loan.retrieveListOfTransactionsByType(LoanTransactionType.DISBURSEMENT))
+                    .thenReturn(new ArrayList<>(List.of(lastDisbursal, firstDisbursal)));
+            when(loanTransactionRepository.findNonReversedMonetaryTransactionsByLoan(loan)).thenReturn(new ArrayList<>(allTransactions));
+            when(loan.getLoanTransactions()).thenReturn(allTransactions);
+            when(loan.getLoanTermVariations()).thenReturn(new ArrayList<>());
+            return new PreparedUndo(loan, firstDisbursal);
+        }
+
+        private record PreparedUndo(Loan loan, LoanTransaction firstDisbursal) {
+        }
     }
 
     private void setupMoneyHelper() {
