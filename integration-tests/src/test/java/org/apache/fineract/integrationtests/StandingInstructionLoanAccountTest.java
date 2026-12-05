@@ -157,6 +157,62 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
         });
     }
 
+    @Test
+    public void secondTrancheOfLoanWithStandingInstructionIsDisbursed() {
+        Long[] ids = new Long[1];
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            ids[0] = createDisbursedLoanWithStandingInstruction(clientId, 600);
+
+            disburseLoan(ids[0], BigDecimal.valueOf(400), "10 March 2023");
+
+            assertEquals(0, BigDecimal.valueOf(1000).compareTo(getLoanDetails(ids[0]).getSummary().getPrincipalDisbursed()));
+            List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, ids[0]);
+            assertEquals(1, instructions.size());
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), instructions.get(0).getStatus().getId());
+        });
+
+        runAt("31 March 2023", () -> {
+            SchedulerJobHelper.executeAndAwaitJob("Execute Standing Instruction");
+
+            assertTrue(getLoanDetails(ids[0]).getStatus().getClosedObligationsMet(), "The instruction should repay both tranches");
+        });
+    }
+
+    @Test
+    public void secondTrancheLeavesADisabledStandingInstructionDisabled() {
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            Long loanId = createDisbursedLoanWithStandingInstruction(clientId, 600);
+            Long instructionId = listStandingInstructions(null, clientId, loanId).get(0).getId();
+            ok(() -> client.standingInstructions().updateStandingInstruction(instructionId, "update",
+                    new StandingInstructionUpdateRequest().status(StandingInstructionStatus.DISABLED.getValue())));
+
+            disburseLoan(loanId, BigDecimal.valueOf(400), "10 March 2023");
+
+            List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, loanId);
+            assertEquals(1, instructions.size());
+            assertEquals(StandingInstructionStatus.DISABLED.getValue(), instructions.get(0).getStatus().getId());
+        });
+    }
+
+    @Test
+    public void secondTrancheAfterDeletingTheStandingInstructionCreatesANewOne() {
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            Long loanId = createDisbursedLoanWithStandingInstruction(clientId, 600);
+            Long instructionId = listStandingInstructions(null, clientId, loanId).get(0).getId();
+            ok(() -> client.standingInstructions().updateStandingInstruction(instructionId, "delete",
+                    new StandingInstructionUpdateRequest()));
+
+            disburseLoan(loanId, BigDecimal.valueOf(400), "10 March 2023");
+
+            List<GetPageItemsStandingInstructionSwagger> active = listStandingInstructions(null, clientId, loanId).stream()
+                    .filter(instruction -> StandingInstructionStatus.ACTIVE.getValue().equals(instruction.getStatus().getId())).toList();
+            assertEquals(1, active.size());
+        });
+    }
+
     private void assertUndoDisbursalRejected(Long loanId) {
         CallFailedRuntimeException failure = fail(
                 () -> client.loans().handleCommandsLoan(loanId, new PostLoansLoanIdRequest(), Map.of("command", "undoDisbursal")));
@@ -170,6 +226,10 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
     }
 
     private Long createDisbursedLoanWithStandingInstruction(Long clientId) {
+        return createDisbursedLoanWithStandingInstruction(clientId, 1000);
+    }
+
+    private Long createDisbursedLoanWithStandingInstruction(Long clientId, int disbursedAmount) {
         Long savingsProductId = savingsProductHelper.createSavingsProduct(SavingsRequestBuilders.defaultSavingsProduct()).getResourceId();
         Long savingsId = savingsHelper.createApproveActivateSavings(clientId, savingsProductId, "01 March 2023");
         savingsTransactionHelper.deposit(savingsId, "5000", "01 March 2023");
@@ -179,7 +239,7 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
         Long loanId = applyForLoan(applyLoanRequest(clientId, loanProductId, "01 March 2023", 1000.0, 1)
                 .createStandingInstructionAtDisbursement(true).linkAccountId(savingsId));
         approveLoan(loanId, approveLoanRequest(1000.0, "01 March 2023"));
-        disburseLoan(loanId, BigDecimal.valueOf(1000), "01 March 2023");
+        disburseLoan(loanId, BigDecimal.valueOf(disbursedAmount), "01 March 2023");
         return loanId;
     }
 
