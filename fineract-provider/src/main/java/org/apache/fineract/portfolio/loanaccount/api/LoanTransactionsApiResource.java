@@ -41,7 +41,6 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -53,6 +52,7 @@ import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.CommandWrapperBuilder;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.api.DateParam;
 import org.apache.fineract.infrastructure.core.api.jersey.Pagination;
@@ -60,6 +60,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.DateFormat;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.UnrecognizedQueryParamException;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
 import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.service.CommandParameterUtil;
@@ -101,9 +102,9 @@ public class LoanTransactionsApiResource {
     public static final String CAPITALIZED_INCOME = "capitalizedIncome";
     public static final String INTEREST_REFUND_COMMAND_VALUE = "interest-refund";
     public static final String FEE_REFUND_COMMAND_VALUE = "fee-refund";
-    private final Set<String> responseDataParameters = new HashSet<>(Arrays.asList("id", "type", "date", "currency", "amount", "externalId",
+    public static final Set<String> RESPONSE_DATA_PARAMETERS = Set.of("id", "type", "date", "currency", "amount", "externalId",
             LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME, LoanApiConstants.REVERSED_ON_DATE_PARAMNAME, "classification",
-            "numberOfFutureInstallments", "numberOfPastInstallments", "nextInstallmentDueDate", "calculatedStartDate"));
+            "numberOfFutureInstallments", "numberOfPastInstallments", "nextInstallmentDueDate", "calculatedStartDate");
 
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "LOAN";
 
@@ -136,8 +137,13 @@ public class LoanTransactionsApiResource {
     @AlternativeOperationId("retrieveTransactionTemplate")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanTransactionsApiResourceSwagger.GetLoansLoanIdTransactionsTemplateResponse.class))) })
-    public String retrieveTransactionTemplate(@PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId,
-            @QueryParam("command") @Parameter(description = "command") final String commandParam, @Context final UriInfo uriInfo,
+    @PartialResponseParameters({ "id", "type", "date", "currency", "amount", "externalId", LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME,
+            LoanApiConstants.REVERSED_ON_DATE_PARAMNAME, "classification", "numberOfFutureInstallments", "numberOfPastInstallments",
+            "nextInstallmentDueDate", "calculatedStartDate" })
+    @JsonLocalDateArrayFormat
+    public LoanTransactionData retrieveTransactionTemplate(
+            @PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId,
+            @QueryParam("command") @Parameter(description = "command") final String commandParam,
             @QueryParam("dateFormat") @Parameter(description = "dateFormat") final String rawDateFormat,
             @QueryParam("transactionDate") @Parameter(description = "transactionDate") final DateParam transactionDateParam,
             @QueryParam("locale") @Parameter(description = "locale") final String locale,
@@ -145,7 +151,7 @@ public class LoanTransactionsApiResource {
 
         final DateFormat dateFormat = StringUtils.isBlank(rawDateFormat) ? null : new DateFormat(rawDateFormat);
 
-        return retrieveTransactionTemplate(loanId, null, commandParam, uriInfo, dateFormat, transactionDateParam, locale, transactionId);
+        return retrieveTransactionTemplate(loanId, null, commandParam, dateFormat, transactionDateParam, locale, transactionId);
     }
 
     @GET
@@ -167,9 +173,13 @@ public class LoanTransactionsApiResource {
     @AlternativeOperationId("retrieveTransactionTemplate_1")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanTransactionsApiResourceSwagger.GetLoansLoanIdTransactionsTemplateResponse.class))) })
-    public String retrieveTransactionTemplate(
+    @PartialResponseParameters({ "id", "type", "date", "currency", "amount", "externalId", LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME,
+            LoanApiConstants.REVERSED_ON_DATE_PARAMNAME, "classification", "numberOfFutureInstallments", "numberOfPastInstallments",
+            "nextInstallmentDueDate", "calculatedStartDate" })
+    @JsonLocalDateArrayFormat
+    public LoanTransactionData retrieveTransactionTemplate(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId", required = true) final String loanExternalId,
-            @QueryParam("command") @Parameter(description = "command") final String commandParam, @Context final UriInfo uriInfo,
+            @QueryParam("command") @Parameter(description = "command") final String commandParam,
             @QueryParam("dateFormat") @Parameter(description = "dateFormat") final String rawDateFormat,
             @QueryParam("transactionDate") @Parameter(description = "transactionDate") final DateParam transactionDateParam,
             @QueryParam("locale") @Parameter(description = "locale") final String locale,
@@ -177,8 +187,7 @@ public class LoanTransactionsApiResource {
 
         final DateFormat dateFormat = StringUtils.isBlank(rawDateFormat) ? null : new DateFormat(rawDateFormat);
 
-        return retrieveTransactionTemplate(null, loanExternalId, commandParam, uriInfo, dateFormat, transactionDateParam, locale,
-                transactionId);
+        return retrieveTransactionTemplate(null, loanExternalId, commandParam, dateFormat, transactionDateParam, locale, transactionId);
     }
 
     @GET
@@ -189,7 +198,12 @@ public class LoanTransactionsApiResource {
     @AlternativeOperationId("retrieveTransaction")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanTransactionsApiResourceSwagger.GetLoansLoanIdTransactionsTransactionIdResponse.class))) })
-    public String retrieveTransaction(@PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId,
+    @PartialResponseParameters({ "id", "type", "date", "currency", "amount", "externalId", LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME,
+            LoanApiConstants.REVERSED_ON_DATE_PARAMNAME, "classification", "numberOfFutureInstallments", "numberOfPastInstallments",
+            "nextInstallmentDueDate", "calculatedStartDate" })
+    @JsonLocalDateArrayFormat
+    public LoanTransactionData retrieveTransaction(
+            @PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId,
             @PathParam("transactionId") @Parameter(description = "transactionId", required = true) final Long transactionId,
             @QueryParam("fields") @Parameter(in = ParameterIn.QUERY, name = "fields", description = "Optional Loan Transaction attribute list to be in the response", required = false, example = "id,date,amount") final String fields,
             @Context final UriInfo uriInfo) {
@@ -205,7 +219,11 @@ public class LoanTransactionsApiResource {
     @AlternativeOperationId("retrieveTransactionByTransactionExternalId")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanTransactionsApiResourceSwagger.GetLoansLoanIdTransactionsTransactionIdResponse.class))) })
-    public String retrieveTransactionByTransactionExternalId(
+    @PartialResponseParameters({ "id", "type", "date", "currency", "amount", "externalId", LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME,
+            LoanApiConstants.REVERSED_ON_DATE_PARAMNAME, "classification", "numberOfFutureInstallments", "numberOfPastInstallments",
+            "nextInstallmentDueDate", "calculatedStartDate" })
+    @JsonLocalDateArrayFormat
+    public LoanTransactionData retrieveTransactionByTransactionExternalId(
             @PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId,
             @PathParam("externalTransactionId") @Parameter(description = "externalTransactionId", required = true) final String externalTransactionId,
             @QueryParam("fields") @Parameter(in = ParameterIn.QUERY, name = "fields", description = "Optional Loan Transaction attribute list to be in the response", required = false, example = "id,date,amount") final String fields,
@@ -222,7 +240,11 @@ public class LoanTransactionsApiResource {
     @AlternativeOperationId("retrieveTransactionByLoanExternalIdAndTransactionId")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanTransactionsApiResourceSwagger.GetLoansLoanIdTransactionsTransactionIdResponse.class))) })
-    public String retrieveTransactionByLoanExternalIdAndTransactionId(
+    @PartialResponseParameters({ "id", "type", "date", "currency", "amount", "externalId", LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME,
+            LoanApiConstants.REVERSED_ON_DATE_PARAMNAME, "classification", "numberOfFutureInstallments", "numberOfPastInstallments",
+            "nextInstallmentDueDate", "calculatedStartDate" })
+    @JsonLocalDateArrayFormat
+    public LoanTransactionData retrieveTransactionByLoanExternalIdAndTransactionId(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId", required = true) final String loanExternalId,
             @PathParam("transactionId") @Parameter(description = "transactionId", required = true) final Long transactionId,
             @QueryParam("fields") @Parameter(in = ParameterIn.QUERY, name = "fields", description = "Optional Loan Transaction attribute list to be in the response", required = false, example = "id,date,amount") final String fields,
@@ -240,7 +262,11 @@ public class LoanTransactionsApiResource {
     @AlternativeOperationId("retrieveTransactionByLoanExternalIdAndTransactionExternalId")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanTransactionsApiResourceSwagger.GetLoansLoanIdTransactionsTransactionIdResponse.class))) })
-    public String retrieveTransactionByLoanExternalIdAndTransactionExternalId(
+    @PartialResponseParameters({ "id", "type", "date", "currency", "amount", "externalId", LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME,
+            LoanApiConstants.REVERSED_ON_DATE_PARAMNAME, "classification", "numberOfFutureInstallments", "numberOfPastInstallments",
+            "nextInstallmentDueDate", "calculatedStartDate" })
+    @JsonLocalDateArrayFormat
+    public LoanTransactionData retrieveTransactionByLoanExternalIdAndTransactionExternalId(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId", required = true) final String loanExternalId,
             @PathParam("externalTransactionId") @Parameter(description = "externalTransactionId", required = true) final String externalTransactionId,
             @QueryParam("fields") @Parameter(in = ParameterIn.QUERY, name = "fields", description = "Optional Loan Transaction attribute list to be in the response", required = false, example = "id,date,amount") final String fields,
@@ -484,7 +510,7 @@ public class LoanTransactionsApiResource {
         return undoWaiveCharge(null, loanExternalId, null, transactionExternalId);
     }
 
-    private String retrieveTransaction(final Long loanId, final String loanExternalIdStr, final Long transactionId,
+    private LoanTransactionData retrieveTransaction(final Long loanId, final String loanExternalIdStr, final Long transactionId,
             final String transactionExternalIdStr, final UriInfo uriInfo) {
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
@@ -504,7 +530,7 @@ public class LoanTransactionsApiResource {
             transactionData = LoanTransactionData.templateOnTop(transactionData, paymentTypeOptions);
         }
 
-        return this.toApiJsonSerializer.serialize(settings, transactionData, this.responseDataParameters);
+        return transactionData;
     }
 
     private Page<LoanTransactionData> retrieveTransactions(final Long loanId, final String loanExternalIdStr,
@@ -640,7 +666,7 @@ public class LoanTransactionsApiResource {
         return this.toApiJsonSerializer.serialize(result);
     }
 
-    private String retrieveTransactionTemplate(Long loanId, String loanExternalIdStr, String commandParam, UriInfo uriInfo,
+    private LoanTransactionData retrieveTransactionTemplate(Long loanId, String loanExternalIdStr, String commandParam,
             DateFormat dateFormat, DateParam transactionDateParam, String locale, Long transactionId) {
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
@@ -741,8 +767,7 @@ public class LoanTransactionsApiResource {
             throw new UnrecognizedQueryParamException("command", commandParam);
         }
 
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, transactionData, this.responseDataParameters);
+        return transactionData;
     }
 
     private String adjustTransaction(final Long loanId, final String loanExternalIdStr, final Long transactionId,
