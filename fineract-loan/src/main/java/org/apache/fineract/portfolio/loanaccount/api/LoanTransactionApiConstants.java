@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.loanaccount.api;
 
+import java.util.Set;
+
 public interface LoanTransactionApiConstants {
 
     enum TransactionType {
@@ -69,4 +71,13 @@ public interface LoanTransactionApiConstants {
     String TRANSACTION_CLASSIFICATIONID_PARAMNAME = "classificationId";
     String CAPITALIZED_INCOME_CLASSIFICATION_CODE = "capitalized_income_transaction_classification";
     String BUY_DOWN_FEE_CLASSIFICATION_CODE = "buydown_fee_transaction_classification";
+
+    /**
+     * Fields a loan transaction response may be restricted to with the {@code fields} query parameter. The transaction
+     * reads of {@code LoanTransactionsApiResource} declare the same names in {@code @PartialResponseParameters}, and
+     * the Batch API strategies serialize with this set.
+     */
+    Set<String> LOAN_TRANSACTION_RESPONSE_DATA_PARAMETERS = Set.of("id", "type", "date", "currency", "amount", "externalId",
+            LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME, LoanApiConstants.REVERSED_ON_DATE_PARAMNAME, "classification",
+            "numberOfFutureInstallments", "numberOfPastInstallments", "nextInstallmentDueDate", "calculatedStartDate");
 }

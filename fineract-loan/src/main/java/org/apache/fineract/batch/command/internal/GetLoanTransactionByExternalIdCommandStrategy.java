@@ -31,8 +31,13 @@ import org.apache.fineract.batch.command.CommandStrategy;
 import org.apache.fineract.batch.command.CommandStrategyUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.api.MutableUriInfo;
+import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.portfolio.loanaccount.api.LoanTransactionApiConstants;
 import org.apache.fineract.portfolio.loanaccount.api.LoanTransactionsApi;
+import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionData;
 import org.apache.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -53,6 +58,8 @@ public class GetLoanTransactionByExternalIdCommandStrategy implements CommandStr
      * Loan transactions api resource {@link LoanTransactionsApi}.
      */
     private final LoanTransactionsApi loanTransactionsApiResource;
+    private final DefaultToApiJsonSerializer<LoanTransactionData> toApiJsonSerializer;
+    private final ApiRequestParameterHelper apiRequestParameterHelper;
 
     @Override
     public BatchResponse execute(final BatchRequest request, final UriInfo uriInfo) {
@@ -92,9 +99,15 @@ public class GetLoanTransactionByExternalIdCommandStrategy implements CommandStr
             }
         }
 
-        // Calls 'retrieveTransaction' function from 'loanTransactionsApiResource' using external id
-        responseBody = loanTransactionsApiResource.retrieveTransactionByLoanExternalIdAndTransactionExternalId(loanExternalId,
-                transactionExternalId, fields, uriInfo);
+        // Calls 'retrieveTransaction' function from 'loanTransactionsApiResource' using external id. The resource used
+        // to apply these settings itself, taken from the batch request's UriInfo rather than from the relative URL, so
+        // the body stays as it was.
+        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
+        responseBody = toApiJsonSerializer
+                .serialize(settings,
+                        loanTransactionsApiResource.retrieveTransactionByLoanExternalIdAndTransactionExternalId(loanExternalId,
+                                transactionExternalId, fields, uriInfo),
+                        LoanTransactionApiConstants.LOAN_TRANSACTION_RESPONSE_DATA_PARAMETERS);
 
         response.setStatusCode(HttpStatus.SC_OK);
 
