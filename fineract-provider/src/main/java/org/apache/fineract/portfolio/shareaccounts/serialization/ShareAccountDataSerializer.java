@@ -978,13 +978,13 @@ public class ShareAccountDataSerializer {
         for (ShareAccountTransaction transaction : transactions) {
             if (transaction.isActive() && !transaction.isChargeTransaction()) {
                 LocalDate purchaseDate = transaction.getPurchasedDate();
-                LocalDate lockinDate = deriveLockinPeriodDuration(lockinPeriod, periodType, purchaseDate);
-                if (!DateUtils.isAfter(lockinDate, redeemDate)) {
-                    if (transaction.isPurchasTransaction()) {
+                if (transaction.isPurchasTransaction()) {
+                    LocalDate lockinDate = deriveLockinPeriodDuration(lockinPeriod, periodType, purchaseDate);
+                    if (!DateUtils.isAfter(lockinDate, redeemDate)) {
                         totalSharesCanBeRedeemed += transaction.getTotalShares();
-                    } else if (transaction.isRedeemTransaction()) {
-                        totalSharesCanBeRedeemed -= transaction.getTotalShares();
                     }
+                } else if (transaction.isRedeemTransaction() && !DateUtils.isAfter(purchaseDate, redeemDate)) {
+                    totalSharesCanBeRedeemed -= transaction.getTotalShares();
                 }
 
                 if (!DateUtils.isAfter(purchaseDate, redeemDate)) {
