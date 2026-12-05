@@ -114,6 +114,37 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
         });
     }
 
+    /**
+     * The accruals don't depend on the posting period or the interest calculation type: with the same balance, an
+     * account with anniversary posting and one with average daily balance accrue the same days and amounts as one with
+     * monthly posting and daily balance (FINERACT-3374). The job runs once, ten days after the deposit, so the days it
+     * didn't run have to be caught up.
+     */
+    @Test
+    public void testAccrualsDontDependOnThePostingPeriodOrTheCalculationType() {
+        runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+            final Long monthlyDailyBalance = createActiveSavingsAccountWithDeposit(accounts,
+                    SavingsTestData.InterestPostingPeriodType.MONTHLY, SavingsTestData.InterestCalculationType.DAILY_BALANCE);
+            final Long anniversaryMonthly = createActiveSavingsAccountWithDeposit(accounts,
+                    SavingsTestData.InterestPostingPeriodType.ANNIVERSARY_MONTHLY, SavingsTestData.InterestCalculationType.DAILY_BALANCE);
+            final Long averageDailyBalance = createActiveSavingsAccountWithDeposit(accounts,
+                    SavingsTestData.InterestPostingPeriodType.MONTHLY, SavingsTestData.InterestCalculationType.AVERAGE_DAILY_BALANCE);
+
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+
+            final List<SavingsAccountTransactionData> expectedAccruals = savingsTransactionHelper
+                    .getAccrualTransactions(monthlyDailyBalance);
+            // one accrual per day, from the deposit date to the business date
+            assertEquals(DAYS_TO_SUBTRACT + 1, expectedAccruals.size(), "one accrual per day since the deposit");
+            verifyEveryAccrualIsOneDayOfInterest(expectedAccruals, INTEREST_RATE);
+            assertEquals(datesAndAmounts(expectedAccruals),
+                    datesAndAmounts(savingsTransactionHelper.getAccrualTransactions(anniversaryMonthly)), "anniversary monthly posting");
+            assertEquals(datesAndAmounts(expectedAccruals),
+                    datesAndAmounts(savingsTransactionHelper.getAccrualTransactions(averageDailyBalance)), "average daily balance");
+        });
+    }
+
     @Test
     public void testNegativeAccrualPostsCorrectJournalEntries() {
         runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
@@ -579,6 +610,23 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
         assertFalse(postings.isEmpty(), "The Post Interest job did not post interest.");
         // the API lists the newest transaction first
         return postings.stream().min(Comparator.comparing(SavingsAccountTransactionData::getId)).orElseThrow();
+    }
+
+    private Long createActiveSavingsAccountWithDeposit(final AccrualAccounts accounts, final int interestPostingPeriodType,
+            final int interestCalculationType) {
+        final PostSavingsProductsRequest product = withMappings(SavingsRequestBuilders
+                .savingsProduct(SavingsTestData.InterestCompoundingPeriodType.MONTHLY, interestPostingPeriodType, interestCalculationType)
+                .nominalAnnualInterestRate(INTEREST_RATE)//
+                .accountingRule(SavingsTestData.AccountingRule.ACCRUAL_PERIODIC), accounts);
+        final Long savingsAccountId = createActiveSavingsAccount(savingsProductHelper.createSavingsProduct(product).getResourceId());
+        deposit(savingsAccountId, AMOUNT, startDateString());
+        return savingsAccountId;
+    }
+
+    private static List<String> datesAndAmounts(final List<SavingsAccountTransactionData> accruals) {
+        return accruals.stream().filter(accrual -> !Boolean.TRUE.equals(accrual.getReversed()))
+                .sorted(Comparator.comparing(SavingsAccountTransactionData::getDate))
+                .map(accrual -> accrual.getDate() + " " + accrual.getAmount().stripTrailingZeros().toPlainString()).toList();
     }
 
     private void verifyEveryAccrualIsOneDayOfInterest(final List<SavingsAccountTransactionData> accrualTransactions,
