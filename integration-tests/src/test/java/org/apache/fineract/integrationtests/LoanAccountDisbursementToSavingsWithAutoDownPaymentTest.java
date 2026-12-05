@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,12 +30,15 @@ import com.google.gson.JsonParser;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.fineract.accounting.common.AccountingConstants;
 import org.apache.fineract.client.feign.FineractFeignClient;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.DeleteFinancialActivityAccountsResponse;
 import org.apache.fineract.client.models.GetFinancialActivityAccountsResponse;
+import org.apache.fineract.client.models.GetPageItemsStandingInstructionSwagger;
 import org.apache.fineract.client.models.PostFinancialActivityAccountsRequest;
 import org.apache.fineract.client.models.PostFinancialActivityAccountsResponse;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
@@ -43,6 +47,7 @@ import org.apache.fineract.client.models.PostLoansLoanIdResponse;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.SavingsAccountData;
 import org.apache.fineract.client.models.SavingsAccountTransactionData;
+import org.apache.fineract.client.models.StandingInstructionUpdateRequest;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.infrastructure.event.external.data.ExternalEventResponse;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
@@ -50,10 +55,12 @@ import org.apache.fineract.integrationtests.client.feign.helpers.FeignFinancialA
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignRawHttpHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsProductHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsTransactionHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestBuilders;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
+import org.apache.fineract.portfolio.account.PortfolioAccountType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -66,6 +73,7 @@ public class LoanAccountDisbursementToSavingsWithAutoDownPaymentTest extends Fei
 
     private static FeignSavingsHelper savingsHelper;
     private static FeignSavingsProductHelper savingsProductHelper;
+    private static FeignSavingsTransactionHelper savingsTransactionHelper;
     private static FeignFinancialActivityAccountHelper financialActivityAccountHelper;
 
     @BeforeAll
@@ -73,6 +81,7 @@ public class LoanAccountDisbursementToSavingsWithAutoDownPaymentTest extends Fei
         FineractFeignClient client = FineractFeignClientHelper.getFineractFeignClient();
         savingsHelper = new FeignSavingsHelper(client);
         savingsProductHelper = new FeignSavingsProductHelper(client);
+        savingsTransactionHelper = new FeignSavingsTransactionHelper(client);
         financialActivityAccountHelper = new FeignFinancialActivityAccountHelper(FineractFeignClientHelper.getFineractFeignClient());
     }
 
@@ -141,6 +150,92 @@ public class LoanAccountDisbursementToSavingsWithAutoDownPaymentTest extends Fei
             verifyBusinessEvent();
             externalEventHelper.disableBusinessEvent(LOAN_BALANCE_CHANGED_EVENT);
         });
+    }
+
+    @Test
+    public void undoLastDisbursalToSavingsWithAutoDownPaymentRevertsBothTransfersOfTheTranche() {
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            Long savingsAccountId = createApproveActivateSavingsAccountDailyPosting(clientId, "01 March 2023");
+            Long loanId = createLoanWithTwoTranchesDisbursedToSavings(clientId, savingsAccountId);
+            assertSavingsBalance(750, savingsAccountId);
+
+            undoLastDisbursement(loanId);
+
+            verifyTransactions(loanId, //
+                    transaction(600.0, "Disbursement", "01 March 2023"), //
+                    transaction(150.0, "Down Payment", "01 March 2023") //
+            );
+            verifyRepaymentSchedule(loanId, //
+                    installment(600.0, null, "01 March 2023"), //
+                    installment(150.0, true, "01 March 2023"), //
+                    installment(150.0, false, "16 March 2023"), //
+                    installment(150.0, false, "31 March 2023"), //
+                    installment(150.0, false, "15 April 2023") //
+            );
+            assertSavingsBalance(450, savingsAccountId);
+        });
+    }
+
+    @Test
+    public void undoLastDisbursalToSavingsIsRefusedWhenTheSavingsBalanceIsTooLow() {
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            Long savingsAccountId = createApproveActivateSavingsAccountDailyPosting(clientId, "01 March 2023");
+            Long loanId = createLoanWithTwoTranchesDisbursedToSavings(clientId, savingsAccountId);
+            savingsTransactionHelper.withdraw(savingsAccountId, "700", "10 March 2023");
+
+            CallFailedRuntimeException failure = fail(() -> FineractFeignClientHelper.getFineractFeignClient().loans()
+                    .handleCommandsLoan(loanId, new PostLoansLoanIdRequest(), Map.of("command", "undolastdisbursal")));
+
+            assertEquals(400, failure.getStatus());
+            assertErrorGlobalisationCode(failure, "validation.msg.savingsaccount.undotransaction.results.in.balance.going.negative");
+            verifyTransactions(loanId, //
+                    transaction(600.0, "Disbursement", "01 March 2023"), //
+                    transaction(150.0, "Down Payment", "01 March 2023"), //
+                    transaction(400.0, "Disbursement", "10 March 2023"), //
+                    transaction(100.0, "Down Payment", "10 March 2023") //
+            );
+            assertSavingsBalance(50, savingsAccountId);
+        });
+    }
+
+    private Long createLoanWithTwoTranchesDisbursedToSavings(final Long clientId, final Long savingsAccountId) {
+        Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment();
+        mapLiabilityTransferFinancialActivity(loanProductId);
+        Long loanId = applyForLoan(applyLoanRequest(clientId, loanProductId, "01 March 2023", 1000.0, 3, request -> request//
+                .repaymentEvery(15)//
+                .loanTermFrequency(45)//
+                .amortizationType(LoanTestData.AmortizationType.EQUAL_PRINCIPAL)//
+                .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.MIFOS_STANDARD_STRATEGY)//
+                .createStandingInstructionAtDisbursement(true)//
+                .linkAccountId(savingsAccountId)));
+        approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, "01 March 2023"));
+        disburseTrancheToSavings(loanId, "600", "01 March 2023");
+        // each disbursement creates a standing instruction under the same unique name
+        deleteStandingInstructions(clientId, loanId);
+        disburseTrancheToSavings(loanId, "400", "10 March 2023");
+        return loanId;
+    }
+
+    private void disburseTrancheToSavings(final Long loanId, final String amount, final String date) {
+        disburseToSavings(loanId, new PostLoansLoanIdRequest().actualDisbursementDate(date).transactionAmount(new BigDecimal(amount))
+                .netDisbursalAmount(new BigDecimal(amount)).locale("en").dateFormat("dd MMMM yyyy"));
+    }
+
+    private void deleteStandingInstructions(final Long clientId, final Long loanId) {
+        FineractFeignClient client = FineractFeignClientHelper.getFineractFeignClient();
+        List<GetPageItemsStandingInstructionSwagger> instructions = List
+                .copyOf(ok(() -> client.standingInstructions().retrieveAllStandingInstructions(null, null, null, null, null, null, null,
+                        clientId, loanId, PortfolioAccountType.LOAN.getValue())).getPageItems());
+        assertEquals(1, instructions.size());
+        ok(() -> client.standingInstructions().updateStandingInstruction(instructions.get(0).getId(), "delete",
+                new StandingInstructionUpdateRequest()));
+    }
+
+    private void assertSavingsBalance(final long expected, final Long savingsId) {
+        BigDecimal actual = savingsHelper.getSavingsSummary(savingsId).getAccountBalance();
+        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(expected), actual), "Savings balance " + actual + ", expected " + expected);
     }
 
     private void verifySavingsTransactions(final Long savingsId) {
