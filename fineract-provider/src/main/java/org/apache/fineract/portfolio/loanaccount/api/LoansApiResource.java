@@ -80,6 +80,7 @@ import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.data.UploadRequest;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.UnrecognizedQueryParamException;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
 import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -308,7 +309,6 @@ public class LoansApiResource {
     private final DefaultToApiJsonSerializer<GlimRepaymentTemplate> glimTemplateToApiJsonSerializer;
     private final GLIMAccountInfoReadPlatformService glimAccountInfoReadPlatformService;
     private final LoanCollateralManagementReadService loanCollateralManagementReadService;
-    private final DefaultToApiJsonSerializer<LoanDelinquencyTagHistoryData> jsonSerializerTagHistory;
     private final DelinquencyReadPlatformService delinquencyReadPlatformService;
     private final SqlValidator sqlValidator;
     private final LoanSummaryBalancesRepository loanSummaryBalancesRepository;
@@ -753,9 +753,10 @@ public class LoansApiResource {
     @AlternativeOperationId("getDelinquencyTagHistory")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = DelinquencyApiResourceSwagger.GetDelinquencyTagHistoryResponse.class)))) })
-    public String getDelinquencyTagHistory(@PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId,
-            @Context final UriInfo uriInfo) {
-        return getDelinquencyTagHistory(loanId, null, uriInfo);
+    @JsonLocalDateArrayFormat
+    public Collection<LoanDelinquencyTagHistoryData> getDelinquencyTagHistory(
+            @PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId) {
+        return getDelinquencyTagHistory(loanId, null);
     }
 
     // External id related APIs
@@ -861,10 +862,10 @@ public class LoansApiResource {
     @AlternativeOperationId("getDelinquencyTagHistory_1")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = DelinquencyApiResourceSwagger.GetDelinquencyTagHistoryResponse.class)))) })
-    public String getDelinquencyTagHistory(
-            @PathParam("loanExternalId") @Parameter(description = "loanExternalId", required = true) final String loanExternalId,
-            @Context final UriInfo uriInfo) {
-        return getDelinquencyTagHistory(null, loanExternalId, uriInfo);
+    @JsonLocalDateArrayFormat
+    public Collection<LoanDelinquencyTagHistoryData> getDelinquencyTagHistory(
+            @PathParam("loanExternalId") @Parameter(description = "loanExternalId", required = true) final String loanExternalId) {
+        return getDelinquencyTagHistory(null, loanExternalId);
     }
 
     @GET
@@ -874,9 +875,10 @@ public class LoansApiResource {
     @AlternativeOperationId("getLoanDelinquencyActions")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = DelinquencyApiResourceSwagger.GetDelinquencyActionsResponse.class)))) })
-    public String getLoanDelinquencyActions(@PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId,
-            @Context final UriInfo uriInfo) {
-        return getLoanDelinquencyActions(loanId, null, uriInfo);
+    @JsonLocalDateArrayFormat
+    public List<LoanDelinquencyActionData> getLoanDelinquencyActions(
+            @PathParam("loanId") @Parameter(description = "loanId", required = true) final Long loanId) {
+        return getLoanDelinquencyActions(loanId, null);
     }
 
     @GET
@@ -886,10 +888,10 @@ public class LoansApiResource {
     @AlternativeOperationId("getLoanDelinquencyActions_1")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = DelinquencyApiResourceSwagger.GetDelinquencyActionsResponse.class)))) })
-    public String getLoanDelinquencyActions(
-            @PathParam("loanExternalId") @Parameter(description = "loanExternalId", required = true) final String loanExternalId,
-            @Context final UriInfo uriInfo) {
-        return getLoanDelinquencyActions(null, loanExternalId, uriInfo);
+    @JsonLocalDateArrayFormat
+    public List<LoanDelinquencyActionData> getLoanDelinquencyActions(
+            @PathParam("loanExternalId") @Parameter(description = "loanExternalId", required = true) final String loanExternalId) {
+        return getLoanDelinquencyActions(null, loanExternalId);
     }
 
     @POST
@@ -1407,24 +1409,21 @@ public class LoansApiResource {
         return this.toApiJsonSerializer.serialize(result);
     }
 
-    private String getDelinquencyTagHistory(final Long loanId, final String loanExternalIdStr, final UriInfo uriInfo) {
+    private Collection<LoanDelinquencyTagHistoryData> getDelinquencyTagHistory(final Long loanId, final String loanExternalIdStr) {
         context.authenticatedUser().validateHasReadPermission("DELINQUENCY_TAGS");
         ExternalId loanExternalId = ExternalIdFactory.produce(loanExternalIdStr);
         Long resolvedLoanId = loanId == null ? loanReadPlatformService.getResolvedLoanId(loanExternalId) : loanId;
-        final Collection<LoanDelinquencyTagHistoryData> loanDelinquencyTagHistoryData = this.delinquencyReadPlatformService
-                .retrieveDelinquencyRangeHistory(resolvedLoanId);
-        return this.jsonSerializerTagHistory.serialize(loanDelinquencyTagHistoryData);
+        return this.delinquencyReadPlatformService.retrieveDelinquencyRangeHistory(resolvedLoanId);
     }
 
-    private String getLoanDelinquencyActions(final Long loanId, final String loanExternalIdStr, final UriInfo uriInfo) {
+    private List<LoanDelinquencyActionData> getLoanDelinquencyActions(final Long loanId, final String loanExternalIdStr) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
         ExternalId loanExternalId = ExternalIdFactory.produce(loanExternalIdStr);
         Long resolvedLoanId = loanId == null ? loanReadPlatformService.getResolvedLoanId(loanExternalId) : loanId;
 
         final Collection<LoanDelinquencyAction> delinquencyActions = this.delinquencyReadPlatformService
                 .retrieveLoanDelinquencyActions(resolvedLoanId);
-        List<LoanDelinquencyActionData> result = delinquencyActions.stream().map(LoanDelinquencyActionData::new).toList();
-        return this.jsonSerializerTagHistory.serialize(result);
+        return delinquencyActions.stream().map(LoanDelinquencyActionData::new).toList();
     }
 
     private String createLoanDelinquencyAction(Long loanId, ExternalId loanExternalId, String apiRequestBodyAsJson) {
