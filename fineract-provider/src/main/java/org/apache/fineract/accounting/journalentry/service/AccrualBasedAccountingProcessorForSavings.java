@@ -259,9 +259,19 @@ public class AccrualBasedAccountingProcessorForSavings implements AccountingProc
 
             // overdraft
             else if (savingsTransactionDTO.getTransactionType().isOverdraftInterest()) {
-                this.helper.createCashBasedJournalEntriesAndReversalsForSavings(office, currencyCode,
-                        AccrualAccountsForSavings.SAVINGS_REFERENCE.getValue(), AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
-                        savingsProductId, paymentTypeId, savingsId, transactionId, transactionDate, amount, false);
+                // the client owes the overdrawn part, anything above zero comes out of the balance
+                final BigDecimal overdrawn = savingsTransactionDTO.isOverdraftTransaction() ? overdraftAmount : BigDecimal.ZERO;
+                if (overdrawn.compareTo(BigDecimal.ZERO) > 0) {
+                    this.helper.createCashBasedJournalEntriesAndReversalsForSavings(office, currencyCode,
+                            AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL.getValue(),
+                            AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(), savingsProductId, paymentTypeId, savingsId,
+                            transactionId, transactionDate, overdrawn, false);
+                }
+                if (amount.compareTo(overdrawn) > 0) {
+                    this.helper.createCashBasedJournalEntriesAndReversalsForSavings(office, currencyCode,
+                            AccrualAccountsForSavings.SAVINGS_CONTROL.getValue(), AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
+                            savingsProductId, paymentTypeId, savingsId, transactionId, transactionDate, amount.subtract(overdrawn), false);
+                }
             } else if (savingsTransactionDTO.getTransactionType().isWrittenoff()) {
                 this.helper.createCashBasedJournalEntriesAndReversalsForSavings(office, currencyCode,
                         AccrualAccountsForSavings.LOSSES_WRITTEN_OFF.getValue(),
