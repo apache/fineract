@@ -331,7 +331,8 @@ public class FixedDepositAccountWritePlatformService {
         } else {
             final SavingsAccountTransactionDTO transactionDTO = new SavingsAccountTransactionDTO(fmt, transactionDate, transactionAmount,
                     paymentDetail, null, accountType);
-            transaction = account.withdraw(transactionDTO, true, false, relaxingDaysConfigForPivotDate, refNo.toString());
+            transaction = account.withdraw(transactionDTO, true, false, relaxingDaysConfigForPivotDate, refNo.toString(),
+                    savingsAccountTransaction.isForceTransaction());
         }
         final Long newtransactionId = this.depositAccountWriteHelper.saveTransactionToGenerateTransactionId(transaction);
         boolean isInterestTransfer = false;
