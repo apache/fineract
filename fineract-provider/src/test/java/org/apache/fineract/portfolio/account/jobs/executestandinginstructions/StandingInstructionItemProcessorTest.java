@@ -113,8 +113,9 @@ class StandingInstructionItemProcessorTest {
     }
 
     /**
-     * Whether a loan instalment is due is judged against the tenant's own date rather than the business date, which is
-     * why these cases are stated relative to {@link DateUtils#getLocalDateOfTenant()}.
+     * Whether a loan instalment is due is judged against the business date: it is the date the dues query filters on
+     * and the date the resulting transfer is posted under, which is why these cases are stated relative to
+     * {@link DateUtils#getBusinessLocalDate()}.
      */
     @Test
     void aDuesRecurrenceIsPayableOnceTheLoanInstalmentIsDue() {
@@ -122,7 +123,7 @@ class StandingInstructionItemProcessorTest {
         when(data.getRecurrenceTypeEnum()).thenReturn(AccountTransferRecurrenceType.AS_PER_DUES);
         when(data.getToAccountTypeEnum()).thenReturn(PortfolioAccountType.LOAN);
         when(readService.retriveLoanDuesData(data.getToAccount().getId()))
-                .thenReturn(new StandingInstructionDuesData(DateUtils.getLocalDateOfTenant().minusDays(2), new BigDecimal("10")));
+                .thenReturn(new StandingInstructionDuesData(BUSINESS_DATE.minusDays(2), new BigDecimal("10")));
 
         assertThat(processor.process(data)).isNotNull();
     }
@@ -133,20 +134,42 @@ class StandingInstructionItemProcessorTest {
         when(data.getRecurrenceTypeEnum()).thenReturn(AccountTransferRecurrenceType.AS_PER_DUES);
         when(data.getToAccountTypeEnum()).thenReturn(PortfolioAccountType.LOAN);
         when(readService.retriveLoanDuesData(data.getToAccount().getId()))
-                .thenReturn(new StandingInstructionDuesData(DateUtils.getLocalDateOfTenant().plusDays(2), new BigDecimal("10")));
+                .thenReturn(new StandingInstructionDuesData(BUSINESS_DATE.plusDays(2), new BigDecimal("10")));
 
         assertThat(processor.process(data)).isNull();
     }
 
     @Test
     void anInstalmentDueEarlierIsStillAccepted() {
-        assertThat(
-                processor.isDueForTransfer(new StandingInstructionDuesData(DateUtils.getLocalDateOfTenant().minusDays(2), BigDecimal.ONE)))
-                .isTrue();
+        assertThat(processor.isDueForTransfer(new StandingInstructionDuesData(BUSINESS_DATE.minusDays(2), BigDecimal.ONE))).isTrue();
     }
 
     @Test
     void anInstalmentDueTodayIsAccepted() {
-        assertThat(processor.isDueForTransfer(new StandingInstructionDuesData(DateUtils.getLocalDateOfTenant(), BigDecimal.ONE))).isTrue();
+        assertThat(processor.isDueForTransfer(new StandingInstructionDuesData(BUSINESS_DATE, BigDecimal.ONE))).isTrue();
+    }
+
+    /**
+     * The dues query selects the instalments of the loan whose due date is on or before the business date and returns
+     * the latest of them, so an instalment it returns is overdue on the business date by construction. Judging that
+     * date against the tenant's system date instead drops the whole transfer whenever the business date is ahead of the
+     * system date, and because the query aggregates with {@code max(duedate)} a single instalment inside that gap also
+     * withholds payment of every older instalment the same instruction owes.
+     */
+    @Test
+    void aDuesRecurrenceIsPayableWhenTheInstalmentIsDueOnTheBusinessDate() {
+        final LocalDate businessDate = DateUtils.getLocalDateOfTenant().plusDays(2);
+        ThreadLocalContextUtil.setBusinessDates(
+                new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, businessDate, BusinessDateType.COB_DATE, businessDate.minusDays(1))));
+        final StandingInstructionData data = dueFixedSavingsToSavings(1L);
+        when(data.getRecurrenceTypeEnum()).thenReturn(AccountTransferRecurrenceType.AS_PER_DUES);
+        when(data.getToAccountTypeEnum()).thenReturn(PortfolioAccountType.LOAN);
+        when(readService.retriveLoanDuesData(data.getToAccount().getId()))
+                .thenReturn(new StandingInstructionDuesData(businessDate.minusDays(1), new BigDecimal("10")));
+
+        final DueStandingInstruction due = processor.process(data);
+
+        assertThat(due).isNotNull();
+        assertThat(due.transactionDate()).isEqualTo(businessDate);
     }
 }

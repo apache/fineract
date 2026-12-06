@@ -107,6 +107,6 @@ public class StandingInstructionItemProcessor implements ItemProcessor<StandingI
 
     public boolean isDueForTransfer(final StandingInstructionDuesData standingInstructionDuesData) {
         return standingInstructionDuesData.dueDate() != null
-                && !DateUtils.isAfter(standingInstructionDuesData.dueDate(), DateUtils.getLocalDateOfTenant());
+                && !DateUtils.isAfter(standingInstructionDuesData.dueDate(), DateUtils.getBusinessLocalDate());
     }
 }
