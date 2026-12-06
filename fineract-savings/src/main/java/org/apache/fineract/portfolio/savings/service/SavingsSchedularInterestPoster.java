@@ -121,7 +121,7 @@ public class SavingsSchedularInterestPoster {
     }
 
     private void batchUpdateJournalEntries(final List<SavingsAccountData> savingsAccountDataList,
-            final HashMap<String, SavingsAccountTransactionData> savingsAccountTransactionDataHashMap)
+            final Map<String, SavingsAccountTransactionData> savingsAccountTransactionDataHashMap)
             throws DataAccessException, NullPointerException {
         Long userId = platformSecurityContext.authenticatedUser().getId();
         String queryForJGLUpdate = batchQueryForJournalEntries();
@@ -393,7 +393,7 @@ public class SavingsSchedularInterestPoster {
     }
 
     private void batchInsertTaxDetails(final List<SavingsAccountData> savingsAccountDataList,
-            final HashMap<String, SavingsAccountTransactionData> savingsAccountTransactionDataHashMap) throws DataAccessException {
+            final Map<String, SavingsAccountTransactionData> savingsAccountTransactionDataHashMap) throws DataAccessException {
         final String queryForTaxDetailsInsertion = batchQueryForTaxDetailsInsertion();
         final List<Object[]> paramsForTaxDetailsInsertion = new ArrayList<>();
         for (final SavingsAccountData savingsAccountData : savingsAccountDataList) {

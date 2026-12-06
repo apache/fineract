@@ -49,9 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.scope.context.JobSynchronizationManager;
-import org.springframework.batch.infrastructure.item.ExecutionContext;
 
 @ExtendWith(MockitoExtension.class)
 public class JournalEntryAggregationJobReaderTest {
@@ -60,10 +58,6 @@ public class JournalEntryAggregationJobReaderTest {
     private FineractPlatformTenantConnection fineractPlatformTenantConnection;
     @Mock
     private TenantDataSourceFactory tenantDataSourceFactory;
-    @Mock
-    private JobExecution jobExecution;
-    @Mock
-    private ExecutionContext executionContext;
     @Mock
     private DatabaseTypeResolver databaseTypeResolver;
     @Mock

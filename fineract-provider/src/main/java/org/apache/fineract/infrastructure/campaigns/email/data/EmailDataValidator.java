@@ -169,13 +169,13 @@ public final class EmailDataValidator {
      *            -- json string to be validated
      * @return if string is valid or empty, a HashMap object, else null
      **/
-    public HashMap<String, String> validateStretchyReportParamMap(String stretchyReportParamMap) {
-        HashMap<String, String> stretchyReportParamHashMap = new HashMap<>();
+    public Map<String, String> validateStretchyReportParamMap(String stretchyReportParamMap) {
+        Map<String, String> stretchyReportParamHashMap = new HashMap<>();
 
         if (!StringUtils.isEmpty(stretchyReportParamMap)) {
             try {
                 stretchyReportParamHashMap = new ObjectMapper().readValue(stretchyReportParamMap,
-                        new TypeReference<HashMap<String, String>>() {});
+                        new TypeReference<Map<String, String>>() {});
             }
 
             catch (Exception e) {

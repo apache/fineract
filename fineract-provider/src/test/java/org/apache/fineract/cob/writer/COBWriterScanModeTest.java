@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.SortedMap;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -360,7 +360,8 @@ class COBWriterScanModeTest {
         }
 
         @Override
-        public <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> S run(TreeMap<Long, String> executionMap, S item) {
+        public <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> S run(SortedMap<Long, String> executionMap,
+                S item) {
             return participating.execute(status -> {
                 CobProbeAccount account = (CobProbeAccount) item;
                 beforeRun.accept(account);

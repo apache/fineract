@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.infrastructure.campaigns.email.service;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.fineract.infrastructure.campaigns.email.data.PreviewCampaignMessage;
@@ -43,10 +42,10 @@ public interface EmailCampaignWritePlatformService {
     CommandProcessingResult reactivateEmailCampaign(Long campaignId, JsonCommand command);
 
     @SuppressWarnings({ "unused", "rawtypes" })
-    List<HashMap<String, Object>> getRunReportByServiceImpl(String reportName, Map<String, String> queryParams);
+    List<Map<String, Object>> getRunReportByServiceImpl(String reportName, Map<String, String> queryParams);
 
     PreviewCampaignMessage previewMessage(JsonQuery query);
 
-    void insertDirectCampaignIntoEmailOutboundTable(Loan loan, EmailCampaign emailCampaign, HashMap<String, String> campaignParams);
+    void insertDirectCampaignIntoEmailOutboundTable(Loan loan, EmailCampaign emailCampaign, Map<String, String> campaignParams);
 
 }

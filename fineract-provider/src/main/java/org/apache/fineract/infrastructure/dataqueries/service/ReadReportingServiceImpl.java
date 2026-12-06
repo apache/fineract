@@ -467,7 +467,7 @@ public class ReadReportingServiceImpl implements ReadReportingService {
         Boolean useReport = null;
         String reportSql = null;
 
-        Long prevReportId = (long) -1234;
+        Long prevReportId = -1234L;
         Boolean firstReport = true;
         for (final ReportParameterJoinData rpJoin : rpJoins) {
 

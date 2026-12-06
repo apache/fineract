@@ -23,7 +23,7 @@ import static org.apache.fineract.cob.data.BusinessStepNameAndOrder.getBusinessS
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.SortedMap;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -91,7 +91,7 @@ public abstract class AbstractCOBItemWriter<I extends AbstractPersistableCustom<
         if (accountIds.isEmpty()) {
             return;
         }
-        TreeMap<Long, String> businessStepMap = getBusinessStepMap(getBusinessSteps());
+        SortedMap<Long, String> businessStepMap = getBusinessStepMap(getBusinessSteps());
         List<Long> ids = List.copyOf(accountIds.getItems());
         try {
             prefetch(ids);
@@ -129,7 +129,7 @@ public abstract class AbstractCOBItemWriter<I extends AbstractPersistableCustom<
         return ids.size() == 1 ? new COBAccountFailedException(ids.getFirst(), e) : e;
     }
 
-    private void runBusinessSteps(TreeMap<Long, String> businessStepMap, Long accountId) throws Exception {
+    private void runBusinessSteps(SortedMap<Long, String> businessStepMap, Long accountId) throws Exception {
         I current = beforeBusinessSteps(load(accountId));
         I processed = cobBusinessStepService.run(businessStepMap, current);
         setLastRun(processed);

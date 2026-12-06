@@ -22,10 +22,8 @@ import static java.util.Collections.emptyList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonObject;
@@ -33,9 +31,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.apache.fineract.TestConfiguration;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
 import org.apache.fineract.infrastructure.dataqueries.exception.DatatableNotFoundException;
 import org.junit.jupiter.api.Test;
@@ -43,7 +39,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -65,12 +60,6 @@ public class DatatableReadServiceImplTest {
 
     @Autowired
     private GenericDataService genericDataService;
-
-    @Mock
-    private DatabaseTypeResolver databaseTypeResolver;
-
-    @Mock
-    private DatabaseSpecificSQLGenerator sqlGenerator;
 
     @Autowired
     private DatatableReadService underTest;
@@ -102,12 +91,6 @@ public class DatatableReadServiceImplTest {
                 .thenReturn(sqlRS);
         when(sqlRS.next()).thenReturn(true).thenReturn(false);
         when(sqlRS.getObject(anyString())).thenReturn("value1").thenReturn("value2");
-        when(sqlGenerator.buildSelect(anyCollection(), nullable(String.class), eq(false))).thenReturn("SELECT \"rc1\", \"rc2\"");
-        when(sqlGenerator.buildFrom(anyString(), nullable(String.class), eq(false))).thenReturn("FROM \"table\"");
-        when(sqlGenerator.escape(anyString())).thenReturn("\"cf1\"");
-        when(sqlGenerator.alias(anyString(), nullable(String.class))).thenReturn("\"cf1\"");
-        when(databaseTypeResolver.isPostgreSQL()).thenReturn(true);
-        when(databaseTypeResolver.databaseType()).thenReturn(DatabaseType.POSTGRESQL);
         DatabaseType dialect = DatabaseType.POSTGRESQL;
 
         ResultsetColumnHeaderData cf1 = ResultsetColumnHeaderData.detailed("cf1", "text", 10L, false, false, emptyList(), null, false,
@@ -144,7 +127,6 @@ public class DatatableReadServiceImplTest {
     @MethodSource("provideParameters")
     public void testQueryDataTableInvalidParameterError(String columnType, String errorMessage) {
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(1);
-        when(databaseTypeResolver.databaseType()).thenReturn(DatabaseType.POSTGRESQL);
 
         DatabaseType dialect = DatabaseType.POSTGRESQL;
         ResultsetColumnHeaderData cf1 = ResultsetColumnHeaderData.detailed("cf1", columnType, 10L, false, false, emptyList(), null, false,

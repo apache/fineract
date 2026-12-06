@@ -49,9 +49,6 @@ class KafkaExternalEventProducerTest {
     @Mock
     private SendResult<Long, byte[]> sendResult2;
 
-    @Mock
-    private SendResult<Long, byte[]> sendResult3;
-
     private static final byte[] FIRST = "first".getBytes(Charset.defaultCharset());
     private static final byte[] SECOND = "second".getBytes(Charset.defaultCharset());
     private static final byte[] THIRD = "third".getBytes(Charset.defaultCharset());

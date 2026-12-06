@@ -1301,7 +1301,7 @@ public class LoanProductGlobalInitializerStep implements FineractGlobalInitializ
                     .interestRecalculationCompoundingMethod(0)//
                     .recalculationRestFrequencyType(2)//
                     .recalculationRestFrequencyInterval(1)//
-                    .interestRatePerPeriod((double) 4)//
+                    .interestRatePerPeriod(4.0)//
                     .interestRateFrequencyType(INTEREST_RATE_FREQUENCY_TYPE_WHOLE_TERM)//
                     .paymentAllocation(List.of(//
                             createPaymentAllocation("DEFAULT", "NEXT_INSTALLMENT"), //

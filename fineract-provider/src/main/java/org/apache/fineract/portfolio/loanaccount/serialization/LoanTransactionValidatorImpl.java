@@ -378,7 +378,7 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
     }
 
-    protected HashSet<String> getTransactionParametersForEdit() {
+    protected Set<String> getTransactionParametersForEdit() {
         return new HashSet<>(Arrays.asList("transactionDate", "transactionAmount", "externalId", "note", "locale", "dateFormat",
                 "paymentTypeId", "accountNumber", "checkNumber", "routingCode", "receiptNumber", "bankNumber",
                 LoanApiConstants.REVERSAL_EXTERNAL_ID_PARAMNAME));
