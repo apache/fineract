@@ -26,15 +26,11 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
-import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 
 @Entity
 @Getter
@@ -123,47 +119,9 @@ public class ClientNonPerson extends AbstractPersistableCustom<Long> {
         this.mainBusinessLine = mainBusinessLine;
     }
 
-    public Map<String, Object> update(final JsonCommand command) {
-
-        final Map<String, Object> actualChanges = new LinkedHashMap<>(9);
-
-        if (command.isChangeInStringParameterNamed(ClientApiConstants.incorpNumberParamName, this.incorpNumber)) {
-            final String newValue = command.stringValueOfParameterNamed(ClientApiConstants.incorpNumberParamName);
-            actualChanges.put(ClientApiConstants.incorpNumberParamName, newValue);
-            this.incorpNumber = StringUtils.defaultIfEmpty(newValue, null);
-        }
-
-        if (command.isChangeInStringParameterNamed(ClientApiConstants.remarksParamName, this.remarks)) {
-            final String newValue = command.stringValueOfParameterNamed(ClientApiConstants.remarksParamName);
-            actualChanges.put(ClientApiConstants.remarksParamName, newValue);
-            this.remarks = StringUtils.defaultIfEmpty(newValue, null);
-        }
-
-        final String dateFormatAsInput = command.dateFormat();
-        final String localeAsInput = command.locale();
-
-        if (command.isChangeInLocalDateParameterNamed(ClientApiConstants.incorpValidityTillParamName, getIncorpValidityTillLocalDate())) {
-            final String valueAsInput = command.stringValueOfParameterNamed(ClientApiConstants.incorpValidityTillParamName);
-            actualChanges.put(ClientApiConstants.incorpValidityTillParamName, valueAsInput);
-            actualChanges.put(ClientApiConstants.dateFormatParamName, dateFormatAsInput);
-            actualChanges.put(ClientApiConstants.localeParamName, localeAsInput);
-
-            this.incorpValidityTill = command.localDateValueOfParameterNamed(ClientApiConstants.incorpValidityTillParamName);
-        }
-
-        if (command.isChangeInLongParameterNamed(ClientApiConstants.constitutionIdParamName, constitutionId())) {
-            final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.constitutionIdParamName);
-            actualChanges.put(ClientApiConstants.constitutionIdParamName, newValue);
-        }
-
-        if (command.isChangeInLongParameterNamed(ClientApiConstants.mainBusinessLineIdParamName, mainBusinessLineId())) {
-            final Long newValue = command.longValueOfParameterNamed(ClientApiConstants.mainBusinessLineIdParamName);
-            actualChanges.put(ClientApiConstants.mainBusinessLineIdParamName, newValue);
-        }
-
-        // validate();
-
-        return actualChanges;
-
+    public void update(final String incorpNumber, final LocalDate incorpValidityTill, final String remarks) {
+        this.incorpNumber = incorpNumber;
+        this.remarks = remarks;
+        this.incorpValidityTill = incorpValidityTill;
     }
 }

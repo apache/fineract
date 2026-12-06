@@ -210,6 +210,27 @@ class ClientDataValidatorTest {
     }
 
     @Test
+    void validateClientNonPersonReportsBothErrorsInOrder() {
+        final LocalDate incorporationDate = LocalDate.of(2020, 1, 2);
+        final LocalDate validityDate = LocalDate.of(2020, 1, 1);
+
+        final var exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClientNonPerson(incorporationDate, validityDate, null));
+
+        assertEquals(List.of(ClientApiConstants.incorpValidityTillParamName, ClientApiConstants.constitutionIdParamName),
+                exception.getErrors().stream().map(ApiParameterError::getParameterName).toList());
+    }
+
+    @Test
+    void validateClientNonPersonAllowsEqualOrOmittedDates() {
+        final LocalDate date = LocalDate.of(2020, 1, 1);
+
+        assertDoesNotThrow(() -> validator.validateClientNonPerson(date, date, 1L));
+        assertDoesNotThrow(() -> validator.validateClientNonPerson(date, null, 1L));
+        assertDoesNotThrow(() -> validator.validateClientNonPerson(null, date, 1L));
+    }
+
+    @Test
     void validateForCreate_withInvalidDateFormat_throwsPlatformApiDataValidationException() {
         String json = validMinimalCreateJson("02 February 2026");
 

@@ -18,11 +18,13 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -30,6 +32,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonObject;
@@ -39,9 +42,11 @@ import java.util.List;
 import java.util.Map;
 import org.apache.fineract.infrastructure.accountnumberformat.service.AccountNumberGeneratorService;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
+import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -75,17 +80,28 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class ClientCreateUpdateWritePlatformServiceTest {
 
     private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 1, 12);
+    private static final Long CLIENT_ID = 1L;
+    private static final Long CONSTITUTION_ID = 2L;
+    private static final Long MAIN_BUSINESS_LINE_ID = 3L;
+    private static final LocalDate STORED_INCORPORATION_DATE = LocalDate.of(2020, 1, 1);
+    private static final LocalDate STORED_VALIDITY_DATE = LocalDate.of(2021, 1, 1);
+    private static final String VALIDITY_DATE_ERROR = "error.msg.clients.incorpValidityTill.after.incorp.date";
+
     @Spy
-    private FromJsonHelper fromApiJsonHelper;
+    private FromJsonHelper fromApiJsonHelper = new FromJsonHelper();
+
+    @Spy
+    private ClientDataValidator fromApiJsonDeserializer = new ClientDataValidator(new FromJsonHelper(), null, null, null);
 
     @Mock
-    private PlatformSecurityContext context;
-    @Mock
     private ClientRepositoryWrapper clientRepository;
+
     @Mock
-    private ClientDataValidator fromApiJsonDeserializer;
+    private ClientNonPersonRepositoryWrapper clientNonPersonRepository;
+
     @Mock
-    private ExternalIdFactory externalIdFactory;
+    private CodeValueRepositoryWrapper codeValueRepository;
+
     @Mock
     private OfficeRepositoryWrapper officeRepositoryWrapper;
     @Mock
@@ -95,11 +111,6 @@ class ClientCreateUpdateWritePlatformServiceTest {
     @Mock
     private ClientActivationHelper clientActivationHelper;
     @Mock
-    private CodeValueRepositoryWrapper codeValueRepository;
-
-    @Mock
-    private ClientNonPersonRepositoryWrapper clientNonPersonRepository;
-    @Mock
     private AddressDomainService addressDomainService;
     @Mock
     private ClientFamilyMembersWritePlatformService clientFamilyMembersWritePlatformService;
@@ -107,6 +118,15 @@ class ClientCreateUpdateWritePlatformServiceTest {
     private EntityDatatableChecksWritePlatformService entityDatatableChecksWritePlatformService;
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
+
+    @Mock
+    private PlatformSecurityContext context;
+
+    @Mock
+    private ExternalIdFactory externalIdFactory;
+
+    @Mock
+    private Client client;
 
     @InjectMocks
     private ClientCreateUpdateWritePlatformService service;
@@ -130,6 +150,7 @@ class ClientCreateUpdateWritePlatformServiceTest {
                 .thenAnswer(invocation -> ClientApiConstants.officeIdParamName.equals(invocation.getArgument(0)) ? officeId : null);
         when(officeRepositoryWrapper.findOneWithNotFoundDetection(officeId)).thenReturn(office);
         when(externalIdFactory.createFromCommand(command, ClientApiConstants.externalIdParamName)).thenReturn(ExternalId.empty());
+        doNothing().when(fromApiJsonDeserializer).validateForCreate(null);
         doThrow(new PlatformApiDataValidationException(List.of())).when(fromApiJsonDeserializer).validateClient(null, null, null, null,
                 BUSINESS_DATE, null, null, office);
 
@@ -159,6 +180,7 @@ class ClientCreateUpdateWritePlatformServiceTest {
                         && originalSubmittedOnDate.equals(invocation.getArgument(1)));
         when(command.localDateValueOfParameterNamed(ClientApiConstants.submittedOnDateParamName)).thenReturn(newSubmittedOnDate);
 
+        doNothing().when(fromApiJsonDeserializer).validateForUpdate(null);
         doThrow(new PlatformApiDataValidationException(List.of())).when(fromApiJsonDeserializer).validateUpdate(newSubmittedOnDate,
                 activationDate, null, office);
 
@@ -166,7 +188,8 @@ class ClientCreateUpdateWritePlatformServiceTest {
 
         verify(client, never()).deriveDisplayName();
         verify(clientRepository, never()).saveAndFlush(any(Client.class));
-        verifyNoInteractions(clientNonPersonRepository);
+        verify(clientNonPersonRepository).findOneByClientId(clientId);
+        verifyNoMoreInteractions(clientNonPersonRepository);
     }
 
     @Test
@@ -192,5 +215,118 @@ class ClientCreateUpdateWritePlatformServiceTest {
             factory.verifyNoInteractions();
             verifyNoInteractions(codeValueRepository, clientNonPersonRepository);
         }
+    }
+
+    @Test
+    void updateRejectsIncorporationDateAfterStoredValidityDateBeforeEitherSave() {
+        existingNonPerson();
+
+        final ApiParameterError error = assertInvalidUpdate("""
+                {"dateOfBirth":"2022-01-01","dateFormat":"yyyy-MM-dd","locale":"en"}
+                """, ClientApiConstants.incorpValidityTillParamName);
+
+        assertEquals(VALIDITY_DATE_ERROR, error.getUserMessageGlobalisationCode());
+        assertEquals(STORED_VALIDITY_DATE.toString(), error.getArgs().getFirst().getValue());
+        verify(client, never()).setDateOfBirth(any());
+    }
+
+    @Test
+    void updateRejectsValidityDateBeforeStoredIncorporationDateBeforeEitherSave() {
+        existingNonPerson();
+        when(client.dateOfBirthLocalDate()).thenReturn(STORED_INCORPORATION_DATE);
+
+        final ApiParameterError error = assertInvalidUpdate("""
+                {"clientNonPersonDetails":{"incorpValidityTillDate":"2019-01-01","dateFormat":"yyyy-MM-dd","locale":"en"}}
+                """, ClientApiConstants.incorpValidityTillParamName);
+
+        assertEquals(VALIDITY_DATE_ERROR, error.getUserMessageGlobalisationCode());
+        assertEquals("2019-01-01", error.getArgs().getFirst().getValue());
+    }
+
+    @Test
+    void updateAcceptsBothProposedDatesAndRetainsOmittedConstitution() {
+        final ClientNonPerson nonPerson = existingNonPerson();
+        when(client.getExternalId()).thenReturn(ExternalId.empty());
+        when(client.getDateOfBirth()).thenReturn(STORED_INCORPORATION_DATE);
+
+        final var result = service.updateClient(CLIENT_ID, command("""
+                {
+                  "dateOfBirth":"2022-01-01","dateFormat":"yyyy-MM-dd","locale":"en",
+                  "clientNonPersonDetails":{"incorpValidityTillDate":"2023-01-01","dateFormat":"yyyy-MM-dd","locale":"en"}
+                }
+                """));
+
+        verify(client).setDateOfBirth(LocalDate.of(2022, 1, 1));
+        verify(clientRepository).saveAndFlush(client);
+        verify(clientNonPersonRepository).saveAndFlush(nonPerson);
+        assertEquals(LocalDate.of(2023, 1, 1), nonPerson.getIncorpValidityTillLocalDate());
+        assertEquals(CONSTITUTION_ID, nonPerson.constitutionId());
+        assertEquals("2023-01-01", result.getChanges().get(ClientApiConstants.incorpValidityTillParamName));
+    }
+
+    @Test
+    void updateStillAppliesMainBusinessLineWithoutChangingOtherDetails() {
+        final ClientNonPerson nonPerson = existingNonPerson();
+        when(client.getExternalId()).thenReturn(ExternalId.empty());
+        final CodeValue mainBusinessLine = mock(CodeValue.class);
+        when(codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.CLIENT_NON_PERSON_MAIN_BUSINESS_LINE,
+                MAIN_BUSINESS_LINE_ID)).thenReturn(mainBusinessLine);
+
+        final var result = service.updateClient(CLIENT_ID, command("""
+                {"clientNonPersonDetails":{"mainBusinessLineId":3}}
+                """));
+
+        assertEquals(mainBusinessLine, nonPerson.getMainBusinessLine());
+        assertEquals(STORED_VALIDITY_DATE, nonPerson.getIncorpValidityTillLocalDate());
+        assertEquals(Map.of(ClientApiConstants.mainBusinessLineIdParamName, MAIN_BUSINESS_LINE_ID), result.getChanges());
+        verify(clientRepository, never()).saveAndFlush(any());
+        verify(clientNonPersonRepository).saveAndFlush(nonPerson);
+    }
+
+    @Test
+    void updateRejectsExplicitNullConstitutionBeforeFindingOrSavingRecords() {
+        assertInvalidUpdate("""
+                {"clientNonPersonDetails":{"constitutionId":null}}
+                """, ClientApiConstants.constitutionIdParamName);
+
+        verifyNoInteractions(clientRepository, clientNonPersonRepository, codeValueRepository);
+    }
+
+    @Test
+    void creationRejectsMissingConstitutionBeforeLookingUpCodesOrSaving() {
+        final JsonCommand request = command("""
+                {"clientNonPersonDetails":{"mainBusinessLineId":3}}
+                """);
+
+        final var exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> service.extractAndCreateClientNonPerson(client, request));
+
+        assertEquals("error.msg.clients.constitutionid.is.null", exception.getErrors().getFirst().getUserMessageGlobalisationCode());
+        verifyNoInteractions(codeValueRepository, clientNonPersonRepository);
+    }
+
+    private ClientNonPerson existingNonPerson() {
+        final CodeValue constitution = mock(CodeValue.class);
+        when(constitution.getId()).thenReturn(CONSTITUTION_ID);
+        final ClientNonPerson nonPerson = ClientNonPerson.createNew(client, constitution, null, "R-123", STORED_VALIDITY_DATE, "Original");
+        when(client.getOffice()).thenReturn(mock(Office.class));
+        when(clientRepository.findOneWithNotFoundDetection(CLIENT_ID)).thenReturn(client);
+        when(clientNonPersonRepository.findOneByClientId(CLIENT_ID)).thenReturn(nonPerson);
+        return nonPerson;
+    }
+
+    private ApiParameterError assertInvalidUpdate(final String json, final String parameter) {
+        final var exception = assertThrows(PlatformApiDataValidationException.class, () -> service.updateClient(CLIENT_ID, command(json)));
+        assertEquals(1, exception.getErrors().size());
+        final ApiParameterError error = exception.getErrors().getFirst();
+        assertEquals(parameter, error.getParameterName());
+        verify(clientRepository, never()).saveAndFlush(any());
+        verify(clientNonPersonRepository, never()).saveAndFlush(any());
+        return error;
+    }
+
+    private JsonCommand command(final String json) {
+        return JsonCommand.from(json, fromApiJsonHelper.parse(json), fromApiJsonHelper, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null);
     }
 }
