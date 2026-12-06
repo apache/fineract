@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.savings.data;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Collection;
@@ -38,81 +39,101 @@ import org.apache.fineract.portfolio.tax.data.TaxGroupData;
 /**
  * Immutable data object represent a savings product.
  */
+@Getter
 public final class SavingsProductData implements Serializable {
 
-    @Getter
     private final Long id;
-    @Getter
     private final String name;
+    // The fields hidden from the OpenAPI schema were only written by the Gson serialization. The schema stays as it
+    // was:
+    // the option and mapping types they lead to make the generated client too large to build
+    @Schema(hidden = true)
     private final String shortName;
+    @Schema(hidden = true)
     private final String description;
-    @Getter
     private final CurrencyData currency;
-    @Getter
     private final BigDecimal nominalAnnualInterestRate;
-    @Getter
     private final EnumOptionData interestCompoundingPeriodType;
-    @Getter
     private final EnumOptionData interestPostingPeriodType;
-    @Getter
     private final EnumOptionData interestCalculationType;
-    @Getter
     private final EnumOptionData interestCalculationDaysInYearType;
-    @Getter
     private final BigDecimal minRequiredOpeningBalance;
-    @Getter
     private final Integer lockinPeriodFrequency;
-    @Getter
     private final EnumOptionData lockinPeriodFrequencyType;
-    @Getter
     private final boolean withdrawalFeeForTransfers;
-    @Getter
     private final boolean allowOverdraft;
-    @Getter
     private final BigDecimal overdraftLimit;
-    @Getter
     private final BigDecimal minRequiredBalance;
+    @Schema(hidden = true)
     private final boolean enforceMinRequiredBalance;
-    @Getter
     private final BigDecimal maxAllowedLienLimit;
+    @Schema(hidden = true)
     private final boolean lienAllowed;
+    @Schema(hidden = true)
     private final BigDecimal minBalanceForInterestCalculation;
+    @Schema(hidden = true)
     private final BigDecimal nominalAnnualInterestRateOverdraft;
+    @Schema(hidden = true)
     private final BigDecimal minOverdraftForInterestCalculation;
+    @Schema(hidden = true)
     private final boolean withHoldTax;
+    @Schema(hidden = true)
     private final TaxGroupData taxGroup;
     @Setter
-    @Getter
     private String depositAccountType = null;
+    @Schema(hidden = true)
     private final String accountMappingForPayment;
 
     // accounting
+    @Schema(hidden = true)
     private final EnumOptionData accountingRule;
+    @Schema(hidden = true)
     private final Map<String, Object> accountingMappings;
+    @Schema(hidden = true)
     private final Collection<PaymentTypeToGLAccountMapper> paymentChannelToFundSourceMappings;
+    @Schema(hidden = true)
     private final Collection<ChargeToGLAccountMapper> feeToIncomeAccountMappings;
+    @Schema(hidden = true)
     private final Collection<ChargeToGLAccountMapper> penaltyToIncomeAccountMappings;
 
     // charges
+    @Schema(hidden = true)
     private final Collection<ChargeData> charges;
 
     // template
+    @Schema(hidden = true)
     private final Collection<CurrencyData> currencyOptions;
+    @Schema(hidden = true)
     private final Collection<EnumOptionData> interestCompoundingPeriodTypeOptions;
+    @Schema(hidden = true)
     private final Collection<EnumOptionData> interestPostingPeriodTypeOptions;
+    @Schema(hidden = true)
     private final Collection<EnumOptionData> interestCalculationTypeOptions;
+    @Schema(hidden = true)
     private final Collection<EnumOptionData> interestCalculationDaysInYearTypeOptions;
+    @Schema(hidden = true)
     private final Collection<EnumOptionData> lockinPeriodFrequencyTypeOptions;
+    @Schema(hidden = true)
     private final Collection<EnumOptionData> withdrawalFeeTypeOptions;
+    @Schema(hidden = true)
     private final Collection<PaymentTypeData> paymentTypeOptions;
+    @Schema(hidden = true)
     private final Collection<EnumOptionData> accountingRuleOptions;
+    @Schema(hidden = true)
     private final Map<String, List<GLAccountData>> accountingMappingOptions;
+    @Schema(hidden = true)
     private final Collection<ChargeData> chargeOptions;
+    @Schema(hidden = true)
     private final Collection<ChargeData> penaltyOptions;
+    @Schema(hidden = true)
     private final Collection<TaxGroupData> taxGroupOptions;
+    @Schema(hidden = true)
     private final Boolean isDormancyTrackingActive;
+    @Schema(hidden = true)
     private final Long daysToInactive;
+    @Schema(hidden = true)
     private final Long daysToDormancy;
+    @Schema(hidden = true)
     private final Long daysToEscheat;
 
     public static SavingsProductData template(final CurrencyData currency, final EnumOptionData interestCompoundingPeriodType,

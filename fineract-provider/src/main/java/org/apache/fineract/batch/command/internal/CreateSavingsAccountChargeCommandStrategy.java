@@ -27,6 +27,8 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.batch.command.CommandStrategy;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.savings.api.SavingsAccountChargesApiResource;
 import org.apache.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -46,13 +48,12 @@ import org.springframework.stereotype.Component;
 public class CreateSavingsAccountChargeCommandStrategy implements CommandStrategy {
 
     private final SavingsAccountChargesApiResource savingsAccountChargesApiResource;
+    private final DefaultToApiJsonSerializer<CommandProcessingResult> toApiJsonSerializer;
 
     @Override
     public BatchResponse execute(BatchRequest request, @SuppressWarnings("unused") UriInfo uriInfo) {
 
         final BatchResponse response = new BatchResponse();
-        final String responseBody;
-
         response.setRequestId(request.getRequestId());
         response.setHeaders(request.getHeaders());
 
@@ -60,11 +61,12 @@ public class CreateSavingsAccountChargeCommandStrategy implements CommandStrateg
         final Long savingsAccountId = Long.parseLong(pathParameters.get(1));
 
         // Create a new charge for a savings account
-        responseBody = savingsAccountChargesApiResource.addSavingsAccountCharge(savingsAccountId, request.getBody());
+        final CommandProcessingResult result = savingsAccountChargesApiResource.addSavingsAccountCharge(savingsAccountId,
+                request.getBody());
 
         response.setStatusCode(HttpStatus.SC_OK);
         // Set the body of the response after Charge has been successfully created
-        response.setBody(responseBody);
+        response.setBody(toApiJsonSerializer.serialize(result));
 
         return response;
     }

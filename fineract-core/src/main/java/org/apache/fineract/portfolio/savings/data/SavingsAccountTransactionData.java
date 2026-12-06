@@ -381,7 +381,7 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isInterestPostingAndNotReversed() {
-        return this.transactionType.isInterestPosting() && isNotReversed();
+        return this.transactionType != null && this.transactionType.isInterestPosting() && isNotReversed();
     }
 
     public void setTaxDetails(final TaxDetailsData taxDetails) {
@@ -389,23 +389,23 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isOverdraftInterestAndNotReversed() {
-        return this.transactionType.isIncomeFromInterest() && isNotReversed();
+        return this.transactionType != null && this.transactionType.isIncomeFromInterest() && isNotReversed();
     }
 
     public boolean isCredit() {
-        return transactionType.isCredit() && isNotReversed() && !isReversalTransaction();
+        return this.transactionType != null && this.transactionType.isCredit() && isNotReversed() && !isReversalTransaction();
     }
 
     public boolean isDebit() {
-        return transactionType.isDebit() && isNotReversed() && !isReversalTransaction();
+        return this.transactionType != null && this.transactionType.isDebit() && isNotReversed() && !isReversalTransaction();
     }
 
     public boolean isWithdrawalFeeAndNotReversed() {
-        return transactionType.isFeeDeduction() && isNotReversed();
+        return this.transactionType != null && this.transactionType.isFeeDeduction() && isNotReversed();
     }
 
     public boolean isPayCharge() {
-        return this.transactionType.isPayCharge();
+        return this.transactionType != null && this.transactionType.isPayCharge();
     }
 
     public void updateRunningBalance(final Money balance) {
@@ -417,7 +417,7 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isAmountOnHold() {
-        return this.transactionType.isAmountHold();
+        return this.transactionType != null && this.transactionType.isAmountHold();
     }
 
     public boolean isAnnualFeeAndNotReversed() {
@@ -425,7 +425,7 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isAnnualFee() {
-        return this.transactionType.isAnnualFee();
+        return this.transactionType != null && this.transactionType.isAnnualFee();
     }
 
     public Money getRunningBalance(final CurrencyData currency) {
@@ -437,11 +437,11 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isDepositAndNotReversed() {
-        return this.transactionType.isDeposit() && isNotReversed();
+        return this.transactionType != null && this.transactionType.isDeposit() && isNotReversed();
     }
 
     public boolean isDividendPayoutAndNotReversed() {
-        return this.transactionType.isDividendPayout() && isNotReversed();
+        return this.transactionType != null && this.transactionType.isDividendPayout() && isNotReversed();
     }
 
     public void setForceTransaction(final boolean forceTransaction) {
@@ -483,7 +483,7 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isChargeTransactionAndNotReversed() {
-        return this.transactionType.isChargeTransaction() && isNotReversed();
+        return this.transactionType != null && this.transactionType.isChargeTransaction() && isNotReversed();
     }
 
     public boolean occursOn(final LocalDate occursOnDate) {
@@ -549,15 +549,15 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isAmountRelease() {
-        return this.transactionType.isAmountRelease();
+        return this.transactionType != null && this.transactionType.isAmountRelease();
     }
 
     public boolean isDeposit() {
-        return this.transactionType.isDeposit();
+        return this.transactionType != null && this.transactionType.isDeposit();
     }
 
     public boolean isChargeTransaction() {
-        return this.transactionType.isChargeTransaction();
+        return this.transactionType != null && this.transactionType.isChargeTransaction();
     }
 
     public Set<SavingsAccountChargesPaidByData> getSavingsAccountChargesPaid() {
@@ -618,7 +618,8 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isWaiveCharge() {
-        return SavingsAccountTransactionType.fromInt(this.transactionType.getId().intValue()).isWaiveCharge();
+        return this.transactionType != null
+                && SavingsAccountTransactionType.fromInt(this.transactionType.getId().intValue()).isWaiveCharge();
     }
 
     public boolean isWaivePenaltyChargeAndNotReversed() {
@@ -702,23 +703,26 @@ public class SavingsAccountTransactionData implements Serializable {
     }
 
     public boolean isWithdrawal() {
-        return this.transactionType.isWithdrawal();
+        return this.transactionType != null && this.transactionType.isWithdrawal();
     }
 
     public boolean isInterestPosting() {
-        return this.transactionType.isInterestPosting() || this.transactionType.isOverDraftInterestPosting();
+        return this.transactionType != null
+                && (this.transactionType.isInterestPosting() || this.transactionType.isOverDraftInterestPosting());
     }
 
     public boolean isWithHoldTaxAndNotReversed() {
-        return SavingsAccountTransactionType.fromInt(this.transactionType.getId().intValue()).isWithHoldTax() && isNotReversed();
+        return this.transactionType != null
+                && SavingsAccountTransactionType.fromInt(this.transactionType.getId().intValue()).isWithHoldTax() && isNotReversed();
     }
 
     public boolean isWithHoldTaxAndReversed() {
-        return SavingsAccountTransactionType.fromInt(this.transactionType.getId().intValue()).isWithHoldTax() && isReversed();
+        return this.transactionType != null
+                && SavingsAccountTransactionType.fromInt(this.transactionType.getId().intValue()).isWithHoldTax() && isReversed();
     }
 
     public boolean isAccrual() {
-        return SavingsAccountTransactionType.fromInt(this.transactionType.getId().intValue()).isAccrual();
+        return this.transactionType != null && SavingsAccountTransactionType.fromInt(this.transactionType.getId().intValue()).isAccrual();
     }
 
     public boolean isNotReversed() {
