@@ -623,8 +623,15 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             case CHARGEBACK -> handleChargeback(loanTransaction, ctx);
             case CREDIT_BALANCE_REFUND -> handleCreditBalanceRefund(loanTransaction, ctx);
             case REPAYMENT, MERCHANT_ISSUED_REFUND, PAYOUT_REFUND, GOODWILL_CREDIT, CHARGE_REFUND, CHARGE_ADJUSTMENT, DOWN_PAYMENT,
-                    WAIVE_INTEREST, RECOVERY_REPAYMENT, INTEREST_PAYMENT_WAIVER, CAPITALIZED_INCOME_ADJUSTMENT ->
+                    WAIVE_INTEREST, RECOVERY_REPAYMENT, INTEREST_PAYMENT_WAIVER, CAPITALIZED_INCOME_ADJUSTMENT -> {
+                if (loanTransaction.isForeclosure() && loanTransaction.isNotReversed()) {
+                    // A foreclosure ends the loan on its date like a contract termination, then pays off what is due.
+                    // Foreclosure is only allowed without interest recalculation.
+                    handleAccelerateMaturityDate(loanTransaction, ctx);
+                    recalculateInstallmentFeeCharges(loanTransaction, true);
+                }
                 handleRepayment(loanTransaction, ctx);
+            }
             case INTEREST_REFUND -> handleInterestRefund(loanTransaction, ctx);
             case FEE_REFUND -> handleFeeRefund(loanTransaction, ctx);
             case CHARGE_OFF -> handleChargeOff(loanTransaction, ctx);
@@ -668,7 +675,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             }
 
             if (!loanTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
-                recalculateInstallmentFeeCharges(loanTransaction);
+                recalculateInstallmentFeeCharges(loanTransaction, true);
             }
 
             loanTransaction.resetDerivedComponents();
@@ -1756,10 +1763,26 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         }
     }
 
+    // LoanTransactionProcessingService.fetchEarlyTerminationDetail computes the result of this for the contract
+    // termination and foreclosure templates without running it: keep the two in sync
     private void recalculateInstallmentFeeCharges(final LoanTransaction loanTransaction) {
+        recalculateInstallmentFeeCharges(loanTransaction, false);
+    }
+
+    /**
+     * @param keepOtherFees
+     *            whether the installments already hold their other fees, such as a charge due within them, as they do
+     *            after an acceleration: only the installment fees are replaced then
+     */
+    private void recalculateInstallmentFeeCharges(final LoanTransaction loanTransaction, final boolean keepOtherFees) {
         final Loan loan = loanTransaction.getLoan();
         final List<LoanCharge> loanInstallmentFeeCharges = loan.getActiveCharges().stream()
                 .filter(c -> c.isInstalmentFee() && c.getSubmittedOnDate().isBefore(loanTransaction.getTransactionDate())).toList();
+        final Map<Integer, BigDecimal> otherFees = new HashMap<>();
+        if (keepOtherFees) {
+            loan.getRepaymentScheduleInstallments().forEach(installment -> otherFees.put(installment.getInstallmentNumber(),
+                    MathUtil.nullToZero(installment.getFeeChargesCharged()).subtract(installmentChargesOf(installment))));
+        }
         loanChargeService.recalculateParticularChargesAfterTransactionOccurs(loan, loanInstallmentFeeCharges,
                 loanTransaction.getTransactionDate());
         if (!loanInstallmentFeeCharges.isEmpty()) {
@@ -1769,8 +1792,8 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 if (installment.isDownPayment()) {
                     continue;
                 }
-                final BigDecimal newFee = installment.getInstallmentCharges().stream().map(LoanInstallmentCharge::getAmount).reduce(ZERO,
-                        BigDecimal::add);
+                final BigDecimal newFee = installmentChargesOf(installment)
+                        .add(otherFees.getOrDefault(installment.getInstallmentNumber(), ZERO));
                 if (newFee.compareTo(ZERO) != 0) {
                     installment.setFeeChargesCharged(newFee);
                 }
@@ -2333,6 +2356,19 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         return Arrays.stream(components).allMatch(Money::isZero);
     }
 
+    private static BigDecimal installmentChargesOf(final LoanRepaymentScheduleInstallment installment) {
+        return installment.getInstallmentCharges().stream().map(LoanInstallmentCharge::getAmount).filter(Objects::nonNull).reduce(ZERO,
+                BigDecimal::add);
+    }
+
+    private static BigDecimal activeInstallmentChargesOf(final LoanRepaymentScheduleInstallment installment, final boolean penalty) {
+        return installment.getInstallmentCharges().stream()
+                .filter(charge -> charge.getLoanCharge().isActive() && charge.getLoanCharge().isPenaltyCharge() == penalty)
+                .map(LoanInstallmentCharge::getAmount).filter(Objects::nonNull).reduce(ZERO, BigDecimal::add);
+    }
+
+    // LoanTransactionProcessingService.fetchEarlyTerminationDetail computes the result of this for the contract
+    // termination and foreclosure templates without running it: keep the two in sync
     private void handleAccelerateMaturityDate(final LoanTransaction loanTransaction, final TransactionCtx transactionCtx) {
         final LocalDate transactionDate = loanTransaction.getTransactionDate();
         final List<LoanRepaymentScheduleInstallment> installments = transactionCtx.getInstallments();
@@ -2370,11 +2406,15 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             final BigDecimal futurePrincipal = futureInstallments.stream().map(LoanRepaymentScheduleInstallment::getPrincipal)
                     .filter(Objects::nonNull).reduce(ZERO, BigDecimal::add);
 
-            final BigDecimal futureFee = futureInstallments.stream().map(LoanRepaymentScheduleInstallment::getFeeChargesCharged)
-                    .filter(Objects::nonNull).reduce(ZERO, BigDecimal::add);
+            // The installment fees and penalties of the removed installments end with them; only the charges with a due
+            // date are carried over
+            final BigDecimal futureFee = futureInstallments.stream().map(installment -> MathUtil
+                    .nullToZero(installment.getFeeChargesCharged()).subtract(activeInstallmentChargesOf(installment, false)).max(ZERO))
+                    .reduce(ZERO, BigDecimal::add);
 
-            final BigDecimal futurePenalty = futureInstallments.stream().map(LoanRepaymentScheduleInstallment::getPenaltyCharges)
-                    .filter(Objects::nonNull).reduce(ZERO, BigDecimal::add);
+            final BigDecimal futurePenalty = futureInstallments.stream().map(installment -> MathUtil
+                    .nullToZero(installment.getPenaltyCharges()).subtract(activeInstallmentChargesOf(installment, true)).max(ZERO))
+                    .reduce(ZERO, BigDecimal::add);
 
             currentInstallment.updatePrincipal(MathUtil.nullToZero(currentInstallment.getPrincipal()).add(futurePrincipal));
 
