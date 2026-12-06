@@ -36,8 +36,9 @@ public class ExternalOwnerJournalEntryWriteServiceImpl implements ExternalOwnerJ
     private final AccountingService accountingService;
 
     @Override
-    public void createJournalEntriesForExternalOwnerTransfer(final Loan loan, final ExternalAssetOwnerTransfer externalAssetOwnerTransfer,
-            final ExternalAssetOwner previousOwner) {
+    public void createJournalEntriesForExternalOwnerTransfer(final Loan loan, final Object transfer, final Object prevOwner) {
+        final ExternalAssetOwnerTransfer externalAssetOwnerTransfer = (ExternalAssetOwnerTransfer) transfer;
+        final ExternalAssetOwner previousOwner = (ExternalAssetOwner) prevOwner;
         final boolean isBuyback = externalAssetOwnerTransfer.getStatus().name().contains("BUYBACK");
 
         if (isBuyback) {
