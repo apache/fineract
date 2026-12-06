@@ -19,7 +19,7 @@
 package org.apache.fineract.infrastructure.jobs.service;
 
 import java.time.LocalDate;
-import java.util.HashMap;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
@@ -45,7 +45,7 @@ public class SchedulerVetoer {
     // @Retry on processJobDetailForExecution re-run each attempt in a fresh transaction.
     public boolean veto(Trigger trigger, JobExecutionContext context) {
         String tenantIdentifier = trigger.getJobDataMap().getString(SchedulerServiceConstants.TENANT_IDENTIFIER);
-        HashMap<BusinessDateType, LocalDate> businessDates = businessDateReadPlatformService.getBusinessDates();
+        Map<BusinessDateType, LocalDate> businessDates = businessDateReadPlatformService.getBusinessDates();
         ThreadLocalContextUtil.setBusinessDates(businessDates);
         JobKey key = trigger.getJobKey();
         String jobKey = key.getName() + SchedulerServiceConstants.JOB_KEY_SEPERATOR + key.getGroup();

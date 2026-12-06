@@ -29,6 +29,7 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import org.apache.fineract.cob.COBBusinessStep;
 import org.apache.fineract.cob.COBBusinessStepServiceImpl;
@@ -248,7 +249,7 @@ class NestedExternalEventRecordingWindowTest {
         };
     }
 
-    private TreeMap<Long, String> executionMap() {
+    private SortedMap<Long, String> executionMap() {
         TreeMap<Long, String> executionMap = new TreeMap<>();
         executionMap.put(1L, STEP_BEFORE);
         executionMap.put(2L, STEP_INNER_WINDOW);

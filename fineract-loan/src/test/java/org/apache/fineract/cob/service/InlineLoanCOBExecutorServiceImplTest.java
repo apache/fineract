@@ -44,6 +44,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -265,7 +266,7 @@ class InlineLoanCOBExecutorServiceImplTest {
             assertEquals(expectedBusinessDates, ThreadLocalContextUtil.getBusinessDates());
             assertEquals(ActionContext.DEFAULT, ThreadLocalContextUtil.getActionContext());
             lockErrorsAtLaunch.add(storedLock.get() == null ? null : storedLock.get().getError());
-            HashMap<BusinessDateType, LocalDate> mutatedBusinessDates = ThreadLocalContextUtil.getBusinessDates();
+            Map<BusinessDateType, LocalDate> mutatedBusinessDates = ThreadLocalContextUtil.getBusinessDates();
             mutatedBusinessDates.put(BusinessDateType.COB_DATE, executionDates.getLast());
             mutatedBusinessDates.put(BusinessDateType.BUSINESS_DATE, executionDates.getLast().plusDays(1));
             ThreadLocalContextUtil.setActionContext(ActionContext.COB);
