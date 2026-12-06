@@ -23,8 +23,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.time.OffsetDateTime;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -200,6 +202,16 @@ public class CommandSource extends AbstractPersistableCustom<Long> {
      */
     @Column(name = "submitted_ids_kept", nullable = false)
     private boolean submittedIdsKept;
+
+    /*
+     * Makes every update conditional on the version this request read. When the commit of a command's transaction
+     * fails, the transaction may have committed anyway, and storing the failure must not overwrite the row it
+     * committed.
+     */
+    @Version
+    @Setter(AccessLevel.NONE)
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     public String getPermissionCode() {
         return this.actionName + "_" + this.entityName;
