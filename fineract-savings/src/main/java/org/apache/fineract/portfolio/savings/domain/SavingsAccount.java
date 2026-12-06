@@ -982,11 +982,6 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
     }
 
     public SavingsAccountTransaction withdraw(final SavingsAccountTransactionDTO transactionDTO, final boolean applyWithdrawFee,
-            final boolean backdatedTxnsAllowedTill, final Long relaxingDaysConfigForPivotDate, String refNo) {
-        return withdraw(transactionDTO, applyWithdrawFee, backdatedTxnsAllowedTill, relaxingDaysConfigForPivotDate, refNo, false);
-    }
-
-    public SavingsAccountTransaction withdraw(final SavingsAccountTransactionDTO transactionDTO, final boolean applyWithdrawFee,
             final boolean backdatedTxnsAllowedTill, final Long relaxingDaysConfigForPivotDate, String refNo,
             final boolean isForceWithdrawal) {
         if (!isTransactionsAllowed()) {
@@ -1368,6 +1363,17 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
 
     public void validateAccountBalanceConstraints(final String transactionAction,
             final List<DepositAccountOnHoldTransaction> depositAccountOnHoldTransactions, final boolean backdatedTxnsAllowedTill) {
+        validateAccountBalanceConstraints(transactionAction, depositAccountOnHoldTransactions, backdatedTxnsAllowedTill, false, null);
+    }
+
+    /**
+     * Re-validates the balance after an undo, adjust, waive charge or pay charge. A transaction flagged as a force
+     * withdrawal is allowed to keep the balance below the minimum required balance, as long as the balance stays within
+     * the force withdrawal limit, the same rule applied when the withdrawal was made.
+     */
+    public void validateAccountBalanceConstraints(final String transactionAction,
+            final List<DepositAccountOnHoldTransaction> depositAccountOnHoldTransactions, final boolean backdatedTxnsAllowedTill,
+            final boolean forceWithdrawalEnabled, final Long forceWithdrawalLimit) {
 
         List<SavingsAccountTransaction> transactionsSortedByDate = backdatedTxnsAllowedTill ? retrieveSortedTransactions()
                 : retrieveListOfTransactions();
@@ -1396,7 +1402,8 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
 
             // enforceMinRequiredBalance
             if (transaction.canProcessBalanceCheck()) {
-                if (violatesMinRequiredBalance(runningBalance, minRequiredBalance)) {
+                if (violatesMinRequiredBalance(runningBalance, minRequiredBalance)
+                        && !isForceWithdrawalAllowed(transaction, false, runningBalance, forceWithdrawalEnabled, forceWithdrawalLimit)) {
                     final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
                     final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
                             .resource(depositAccountType().resourceName() + transactionAction);
@@ -1417,7 +1424,10 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
 
         BigDecimal withdrawalFee = null;
         if (isOverdraft()) {
-            if (violatesMinRequiredBalance(runningBalance, minRequiredBalance)) {
+            final SavingsAccountTransaction lastTransaction = transactionsSortedByDate.isEmpty() ? null
+                    : transactionsSortedByDate.get(transactionsSortedByDate.size() - 1);
+            if (violatesMinRequiredBalance(runningBalance, minRequiredBalance)
+                    && !isForceWithdrawalAllowed(lastTransaction, false, runningBalance, forceWithdrawalEnabled, forceWithdrawalLimit)) {
                 throw new InsufficientAccountBalanceException("transactionAmount", getAccountBalance(), withdrawalFee, transactionAmount);
             }
         }
