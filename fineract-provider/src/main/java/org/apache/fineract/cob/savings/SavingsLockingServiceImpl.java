@@ -37,14 +37,10 @@ public class SavingsLockingServiceImpl extends AbstractLockingService {
                 INSERT INTO m_savings_account_locks (savings_id, version, lock_owner, lock_placed_on, lock_placed_on_cob_business_date) VALUES (?,?,?,?,?)
             """;
 
-    private static final String BATCH_SAVINGS_LOCK_UPGRADE = """
-                UPDATE m_savings_account_locks SET version = version + 1, lock_owner = ?, lock_placed_on = ? WHERE savings_id = ?
-            """;
-
     public SavingsLockingServiceImpl(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final FineractProperties fineractProperties, final SQLQueryFactory queryFactory) {
         super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mSavingsAccountLocks, mSavingsAccountLocks.savingsId,
-                mSavingsAccountLocks.lockOwner);
+                mSavingsAccountLocks.lockOwner, mSavingsAccountLocks.version, mSavingsAccountLocks.lockPlacedOn);
     }
 
     @Override
@@ -60,10 +56,5 @@ public class SavingsLockingServiceImpl extends AbstractLockingService {
     @Override
     protected String getBatchLoanLockInsert() {
         return BATCH_SAVINGS_LOCK_INSERT;
-    }
-
-    @Override
-    protected String getBatchLoanLockUpgrade() {
-        return BATCH_SAVINGS_LOCK_UPGRADE;
     }
 }

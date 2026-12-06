@@ -20,12 +20,15 @@ package org.apache.fineract.cob.domain;
 
 import com.querydsl.core.types.Ops;
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.DateTimePath;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.NumberPath;
 import com.querydsl.core.types.dsl.StringPath;
 import com.querydsl.sql.RelationalPath;
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.dml.SQLUpdateClause;
 import java.sql.PreparedStatement;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
@@ -48,10 +51,13 @@ public abstract class AbstractLockingService implements LockingService {
     private final RelationalPath<?> lockTable;
     private final NumberPath<Long> loanId;
     private final StringPath lockOwnerPath;
+    private final NumberPath<Long> versionPath;
+    private final DateTimePath<Timestamp> lockPlacedOnPath;
 
     protected AbstractLockingService(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final FineractProperties fineractProperties, final SQLQueryFactory queryFactory, final RelationalPath<?> lockTable,
-            final NumberPath<Long> loanId, final StringPath lockOwnerPath) {
+            final NumberPath<Long> loanId, final StringPath lockOwnerPath, final NumberPath<Long> versionPath,
+            final DateTimePath<Timestamp> lockPlacedOnPath) {
         this.jdbcTemplate = jdbcTemplate;
         this.sqlGenerator = sqlGenerator;
         this.fineractProperties = fineractProperties;
@@ -59,13 +65,13 @@ public abstract class AbstractLockingService implements LockingService {
         this.lockTable = lockTable;
         this.loanId = loanId;
         this.lockOwnerPath = lockOwnerPath;
+        this.versionPath = versionPath;
+        this.lockPlacedOnPath = lockPlacedOnPath;
     }
 
     protected abstract String getTableName();
 
     protected abstract String getBatchLoanLockInsert();
-
-    protected abstract String getBatchLoanLockUpgrade();
 
     /**
      * Name of the account-id column in the lock table. Defaults to {@code loan_id} for backwards compatibility; account
@@ -76,12 +82,22 @@ public abstract class AbstractLockingService implements LockingService {
     }
 
     @Override
-    public void upgradeLock(List<Long> accountsToLock, LockOwner lockOwner) {
-        jdbcTemplate.batchUpdate(getBatchLoanLockUpgrade(), accountsToLock, getInClauseParameterSizeLimit(), (ps, id) -> {
-            ps.setString(1, lockOwner.name());
-            ps.setObject(2, DateUtils.getAuditOffsetDateTime());
-            ps.setLong(3, id);
-        });
+    public void upgradeLock(final List<Long> accountsToLock, final LockOwner lockOwner) {
+        if (accountsToLock.isEmpty()) {
+            return;
+        }
+        final int configuredBatchSize = getInClauseParameterSizeLimit();
+        final int batchSize = configuredBatchSize > 0 ? configuredBatchSize : accountsToLock.size();
+        for (int start = 0; start < accountsToLock.size(); start += batchSize) {
+            final int end = Math.min(start + batchSize, accountsToLock.size());
+            final SQLUpdateClause update = queryFactory.update(lockTable);
+            for (final Long id : accountsToLock.subList(start, end)) {
+                update.set(versionPath, versionPath.add(1L)).set(lockOwnerPath, lockOwner.name())
+                        .set(lockPlacedOnPath, Timestamp.from(DateUtils.getAuditOffsetDateTime().toInstant())).where(loanId.eq(id))
+                        .addBatch();
+            }
+            update.execute();
+        }
     }
 
     @Override
