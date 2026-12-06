@@ -58,8 +58,6 @@ import org.springframework.stereotype.Component;
 @Component
 @Tag(name = "Reports", description = "Non-core reports can be added, updated and deleted.")
 @RequiredArgsConstructor
-@PartialResponseParameters({ "id", "reportName", "reportType", "reportSubType", "reportCategory", "description", "reportSql", "coreReport",
-        "useReport", "reportParameters" })
 public class ReportsApiResource {
 
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "REPORT";
@@ -75,6 +73,8 @@ public class ReportsApiResource {
     @Operation(summary = "List Reports", operationId = "retrieveAllReports", description = "Lists all reports and their parameters.\n"
             + "\n" + "Example Request:\n" + "\n" + "reports")
     @AlternativeOperationId("retrieveReportList")
+    @PartialResponseParameters({ "id", "reportName", "reportType", "reportSubType", "reportCategory", "description", "reportSql",
+            "coreReport", "useReport", "reportParameters" })
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = ReportsApiResourceSwagger.GetReportsResponse.class))))
     public Collection<ReportData> retrieveReportList(@Context final UriInfo uriInfo) {
 
@@ -91,6 +91,8 @@ public class ReportsApiResource {
     @Operation(summary = "Retrieve a Report\n", operationId = "retrieveOneReport", description = "Example Requests:\n" + "\n"
             + "reports/1\n" + "\n" + "\n" + "reports/1?template=true")
     @AlternativeOperationId("retrieveReport")
+    @PartialResponseParameters({ "id", "reportName", "reportType", "reportSubType", "reportCategory", "description", "reportSql",
+            "coreReport", "useReport", "reportParameters" })
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ReportsApiResourceSwagger.GetReportsResponse.class)))
     public ReportData retrieveReport(@PathParam("id") @Parameter(description = "id") final Long id, @Context final UriInfo uriInfo) {
 
@@ -113,6 +115,8 @@ public class ReportsApiResource {
     @Operation(summary = "Retrieve Report Template", operationId = "retrieveTemplateReport", description = "This is a convenience resource. It can be useful when building maintenance user interface screens for client applications. The template data returned consists of any or all of:\n"
             + "\n" + "Field Defaults\n" + "Allowed description Lists\n" + "\n" + "Example Request : \n" + "\n" + "reports/template")
     @AlternativeOperationId("retrieveOfficeTemplate")
+    @PartialResponseParameters({ "id", "reportName", "reportType", "reportSubType", "reportCategory", "description", "reportSql",
+            "coreReport", "useReport", "reportParameters" })
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ReportsApiResourceSwagger.GetReportsTemplateResponse.class)))
     public ReportData retrieveOfficeTemplate(@Context final UriInfo uriInfo) {
 
