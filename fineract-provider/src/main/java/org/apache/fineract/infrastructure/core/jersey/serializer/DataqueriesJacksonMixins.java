@@ -22,19 +22,22 @@ import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import java.util.Map;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
+import org.apache.fineract.infrastructure.dataqueries.data.ReportParameterData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnValueData;
 
 /**
- * Jackson mixins that make the datatable data classes serialize their fields, as Gson did. They are registered on the
- * application mapper only. Annotating the classes themselves would change the generated OpenAPI spec and client models.
+ * Jackson mixins that make the datatable and report parameter data classes serialize their fields, as Gson did. They
+ * are registered on the application mapper only. Annotating the classes themselves would change the generated OpenAPI
+ * spec and client models.
  */
 public final class DataqueriesJacksonMixins {
 
     public static final Map<Class<?>, Class<?>> MIXINS = Map.of(//
             DatatableData.class, DatatableDataMixin.class, //
             ResultsetColumnHeaderData.class, ResultsetColumnHeaderDataMixin.class, //
-            ResultsetColumnValueData.class, ResultsetColumnValueDataMixin.class);
+            ResultsetColumnValueData.class, ResultsetColumnValueDataMixin.class, //
+            ReportParameterData.class, ReportParameterDataMixin.class);
 
     private DataqueriesJacksonMixins() {}
 
@@ -46,4 +49,7 @@ public final class DataqueriesJacksonMixins {
 
     @JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE)
     abstract static class ResultsetColumnValueDataMixin {}
+
+    @JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE)
+    abstract static class ReportParameterDataMixin {}
 }
