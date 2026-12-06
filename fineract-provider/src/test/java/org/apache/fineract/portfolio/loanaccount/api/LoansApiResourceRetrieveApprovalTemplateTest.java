@@ -137,9 +137,8 @@ class LoansApiResourceRetrieveApprovalTemplateTest {
                 mock(BulkImportWorkbookService.class), mock(BulkImportWorkbookPopulatorService.class), mock(RateReadService.class),
                 mock(ConfigurationDomainService.class), mock(DefaultToApiJsonSerializer.class),
                 mock(GLIMAccountInfoReadPlatformService.class), mock(LoanCollateralManagementReadService.class),
-                mock(DefaultToApiJsonSerializer.class), mock(DelinquencyReadPlatformService.class), mock(SqlValidator.class),
-                mock(LoanSummaryBalancesRepository.class), mock(ClientReadPlatformService.class), mock(LoanTermVariationsRepository.class),
-                mock(LoanSummaryProviderDelegate.class), mock(LoanCapitalizedIncomeBalanceRepository.class),
-                mock(LoanApprovedAmountHistoryRepository.class), Optional.empty());
+                mock(DelinquencyReadPlatformService.class), mock(SqlValidator.class), mock(LoanSummaryBalancesRepository.class),
+                mock(ClientReadPlatformService.class), mock(LoanTermVariationsRepository.class), mock(LoanSummaryProviderDelegate.class),
+                mock(LoanCapitalizedIncomeBalanceRepository.class), mock(LoanApprovedAmountHistoryRepository.class), Optional.empty());
     }
 }
