@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.3.xsd">
+
+    <!--
+        Seeded reports that returned different results on PostgreSQL than on MySQL/MariaDB for the same data
+        (FINERACT-3378). Small fixes replace only the part that differs, so a report a bank has edited is left as it is
+        when the text no longer matches.
+    -->
+
+    <!-- FINERACT-3396: coalesce(laa.loan_id, l.id, NULL) is l.id for every loan without an arrears row, so every active
+         loan counted as in arrears. The MySQL version is if(laa.loan_id is not null, l.id, null). Two column labels
+         also had runs of spaces in them. -->
+    <changeSet author="fineract" id="postgresql-active-loans-summary-arrears-count" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = regexp_replace(regexp_replace(
+                    REPLACE(report_sql, 'coalesce(laa.loan_id, l.id, NULL)', 'CASE WHEN laa.loan_id IS NOT NULL THEN l.id END'),
+                    '"No\. Active\s+Loans"', '"No. Active Loans"', 'g'),
+                '"No\. of Loans in\s+Arrears"', '"No. of Loans in Arrears"', 'g')
+            WHERE report_name = 'Active Loans - Summary'
+        </sql>
+    </changeSet>
+
+    <!-- FINERACT-3397: grouping by the repayment schedule and guarantor rows returned one row per installment instead of
+         one per loan. The due date is the last installment's (MySQL picked whichever schedule row it read first, which
+         also fails under MySQL 8's ONLY_FULL_GROUP_BY). -->
+    <changeSet author="fineract" id="postgresql-loan-fully-repaid-one-row-per-loan" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(REPLACE(report_sql,
+                    'gua.lastname AS guarantorLastName', 'MIN(gua.lastname) AS guarantorLastName'),
+                    'ls.duedate AS dueDate', 'MAX(ls.duedate) AS dueDate'),
+                    'GROUP BY l.id, c.id, o.id, gua.id, ls.id,laa.loan_id, gp.id, ounder.id', 'GROUP BY l.id, c.id, o.id, ounder.id, laa.loan_id, gp.id')
+            WHERE report_name = 'Loan fully repaid'
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="mysql-loan-fully-repaid-deterministic-columns" context="mysql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(report_sql,
+                    'gua.lastname AS "guarantorLastName"', 'MIN(gua.lastname) AS "guarantorLastName"'),
+                    'ls.duedate AS "dueDate"', 'MAX(ls.duedate) AS "dueDate"')
+            WHERE report_name = 'Loan fully repaid'
+        </sql>
+    </changeSet>
+
+    <!-- FINERACT-3398: DATE_PART('MONTH', AGE(...)) is only the months part of the age (0 to 11); MySQL's
+         TIMESTAMPDIFF(MONTH, ...) counts all months. -->
+    <changeSet author="fineract" id="postgresql-dormant-prospects-all-months" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(report_sql, 'DATE_PART(''MONTH'', AGE(CURRENT_DATE, c.activation_date))',
+                'CAST(EXTRACT(YEAR FROM AGE(CURRENT_DATE, c.activation_date)) * 12 + EXTRACT(MONTH FROM AGE(CURRENT_DATE, c.activation_date)) AS INTEGER)')
+            WHERE report_name = 'Dormant Prospects'
+        </sql>
+    </changeSet>
+
+    <!-- FINERACT-3399: the outer SELECT left out account_name, and system entries got 'system' where MySQL gives
+         '0system'. -->
+    <changeSet author="fineract" id="postgresql-general-ledger-report-account-name" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(report_sql,
+                    'select details.edate entry_date, sum(details.debit_amount) debit_amount',
+                    'select details.edate entry_date, details.account_name account_name, sum(details.debit_amount) debit_amount'),
+                    'else cast(''system'' as text) end transtype', 'else cast(''0system'' as text) end transtype')
+            WHERE report_name = 'GeneralLedgerReport Table'
+        </sql>
+    </changeSet>
+
+    <!-- FINERACT-3400: the Amount column was missing, and Outstanding Principal, Interest Income and Principal Write Off
+         were each transaction's own amounts instead of running totals from the opening balance. They are now window
+         sums in transaction date and id order, added to the opening balance. -->
+    <changeSet author="fineract" id="postgresql-txn-running-balances-running-totals" context="postgresql">
+        <update tableName="stretchy_report">
+            <column name="report_sql" value="WITH opening AS (
+ SELECT COALESCE(round(sum(CASE WHEN txn.transaction_type_enum = 1 THEN COALESCE(txn.amount, 0.00) ELSE -1 * COALESCE(txn.principal_portion_derived, 0.00) END), 2), 0.00) AS principal,
+ COALESCE(round(sum(CASE WHEN txn.transaction_type_enum IN (2, 5, 8) THEN COALESCE(txn.interest_portion_derived, 0.00) ELSE 0 END), 2), 0.00) AS interest,
+ COALESCE(round(sum(CASE WHEN txn.transaction_type_enum = 6 THEN COALESCE(txn.principal_portion_derived, 0.00) ELSE 0 END), 2), 0.00) AS write_off
+ FROM m_office o JOIN m_office ounder ON ounder.hierarchy LIKE CONCAT(o.hierarchy, '%') AND ounder.hierarchy LIKE CONCAT('${currentUserHierarchy}', '%') JOIN m_client c ON c.office_id = ounder.id JOIN m_loan l ON l.client_id = c.id JOIN m_product_loan lp ON lp.id = l.product_id JOIN m_loan_transaction txn ON txn.loan_id = l.id LEFT JOIN m_currency cur ON cur.code = l.currency_code WHERE txn.is_reversed = false AND txn.transaction_type_enum NOT IN (10, 11) AND o.id = ${officeId} AND txn.transaction_date &lt; CAST(${startDate} AS DATE)
+), period AS (
+ SELECT txn.id AS txn_id, txn.transaction_type_enum, txn.transaction_date,
+ CAST(COALESCE(re.enum_message_property, CONCAT('Unknown Transaction Type Value: ', txn.transaction_type_enum)) AS VARCHAR) AS transaction_type,
+ ounder.name AS office, lo.display_name AS loan_officer, l.account_no AS loan_account_no, lp.name AS loan_product,
+ COALESCE(cur.display_symbol, l.currency_code) AS currency, c.account_no AS client_account_no, c.display_name AS client,
+ COALESCE(txn.amount, 0.00) AS amount, COALESCE(txn.principal_portion_derived, 0.00) AS principal, COALESCE(txn.interest_portion_derived, 0.00) AS interest
+ FROM m_office o JOIN m_office ounder ON ounder.hierarchy LIKE CONCAT(o.hierarchy, '%') AND ounder.hierarchy LIKE CONCAT('${currentUserHierarchy}', '%') JOIN m_client c ON c.office_id = ounder.id JOIN m_loan l ON l.client_id = c.id LEFT JOIN m_staff lo ON lo.id = l.loan_officer_id JOIN m_product_loan lp ON lp.id = l.product_id JOIN m_loan_transaction txn ON txn.loan_id = l.id LEFT JOIN m_currency cur ON cur.code = l.currency_code LEFT JOIN r_enum_value re ON re.enum_name = 'transaction_type_enum' AND re.enum_id = txn.transaction_type_enum WHERE txn.is_reversed = false AND txn.transaction_type_enum NOT IN (10, 11) AND (COALESCE(l.loan_officer_id, -10) = ${loanOfficerId} OR -1 = ${loanOfficerId}) AND o.id = ${officeId} AND txn.transaction_date &gt;= CAST(${startDate} AS DATE) AND txn.transaction_date &lt;= CAST(${endDate} AS DATE)
+)
+SELECT u.&quot;Transaction Date&quot;, u.&quot;Transaction Type&quot;, u.&quot;Office&quot;, u.&quot;Loan Officer&quot;, u.&quot;Loan Account No&quot;, u.&quot;Loan Product&quot;, u.&quot;Currency&quot;,
+ u.&quot;Client Account No&quot;, u.&quot;Client&quot;, u.&quot;Amount&quot;, u.&quot;Principal&quot;, u.&quot;Interest&quot;, u.&quot;Outstanding Principal&quot;, u.&quot;Interest Income&quot;, u.&quot;Principal Write Off&quot;
+FROM (
+ SELECT 0 AS sort_group, CAST(NULL AS BIGINT) AS sort_id, CAST(${startDate} AS DATE) AS &quot;Transaction Date&quot;, CAST('Opening Balance' AS VARCHAR) AS &quot;Transaction Type&quot;,
+ NULL AS &quot;Office&quot;, NULL AS &quot;Loan Officer&quot;, NULL AS &quot;Loan Account No&quot;, NULL AS &quot;Loan Product&quot;, NULL AS &quot;Currency&quot;, NULL AS &quot;Client Account No&quot;, NULL AS &quot;Client&quot;,
+ CAST(NULL AS DECIMAL(19, 6)) AS &quot;Amount&quot;, CAST(NULL AS DECIMAL(19, 6)) AS &quot;Principal&quot;, CAST(NULL AS DECIMAL(19, 6)) AS &quot;Interest&quot;,
+ opening.principal AS &quot;Outstanding Principal&quot;, opening.interest AS &quot;Interest Income&quot;, opening.write_off AS &quot;Principal Write Off&quot;
+ FROM opening
+ UNION ALL
+ SELECT 1, p.txn_id, p.transaction_date, p.transaction_type, p.office, p.loan_officer, p.loan_account_no, p.loan_product, p.currency,
+ p.client_account_no, p.client, p.amount, p.principal, p.interest,
+ CAST(round(opening.principal + sum(CASE WHEN p.transaction_type_enum = 1 THEN p.amount ELSE -1 * p.principal END) OVER w, 2) AS DECIMAL(19, 2)),
+ CAST(round(opening.interest + sum(CASE WHEN p.transaction_type_enum IN (2, 5, 8) THEN p.interest ELSE 0 END) OVER w, 2) AS DECIMAL(19, 2)),
+ CAST(round(opening.write_off + sum(CASE WHEN p.transaction_type_enum = 6 THEN p.principal ELSE 0 END) OVER w, 2) AS DECIMAL(19, 2))
+ FROM period p CROSS JOIN opening
+ WINDOW w AS (ORDER BY p.transaction_date, p.txn_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+) u
+ORDER BY u.sort_group, u.&quot;Transaction Date&quot;, u.sort_id"/>
+            <where>report_name = 'TxnRunningBalances'</where>
+        </update>
+    </changeSet>
+
+    <!-- FINERACT-3401: DATE_TRUNC('day', x) is a timestamp on PostgreSQL, so these date columns came back as
+         timestamps; MySQL's date(x) is a date. -->
+    <changeSet author="fineract" id="postgresql-reports-dates-not-timestamps" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = regexp_replace(report_sql, 'DATE_TRUNC\(''day'',\s*([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)\s*\)', 'CAST(\1 AS DATE)', 'gi')
+            WHERE report_name IN ('Client Loans Listing', 'Loans Awaiting Disbursal', 'Active Loans - Details',
+                'Obligation Met Loans Details', 'Active Loans Passed Final Maturity', 'Active Loans in last installment',
+                'Active Loans in last installment Summary', 'Active Loans by Disbursal Period')
+        </sql>
+    </changeSet>
+
+    <!-- FINERACT-3402: MySQL's WEEK(x) counts weeks from Sunday, PostgreSQL's EXTRACT(WEEK FROM x) is the ISO week. Both
+         now use ISO weeks (MySQL WEEK(x, 3)), and both sort by week, which neither did. -->
+    <changeSet author="fineract" id="mysql-weekly-trends-iso-weeks" context="mysql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = CONCAT(REPLACE(REPLACE(report_sql, 'WEEK(cl.activation_date)', 'WEEK(cl.activation_date, 3)'),
+                    'WEEK(ln.disbursedon_date)', 'WEEK(ln.disbursedon_date, 3)'), '\nORDER BY Weeks')
+            WHERE report_name IN ('ClientTrendsByWeek', 'LoanTrendsByWeek') AND report_sql NOT LIKE '%ORDER BY%'
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="postgresql-weekly-trends-order-by-week" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = report_sql || ' ORDER BY Weeks'
+            WHERE report_name IN ('ClientTrendsByWeek', 'LoanTrendsByWeek') AND report_sql NOT ILIKE '%ORDER BY%'
+        </sql>
+    </changeSet>
+</databaseChangeLog>

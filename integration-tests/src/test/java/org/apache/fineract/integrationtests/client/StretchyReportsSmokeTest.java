@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.integrationtests.client;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,7 @@ import org.apache.fineract.client.models.RunReportsResponse;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignClientHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignLoanHelper;
 import org.apache.fineract.integrationtests.common.Utils;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -121,6 +123,75 @@ public class StretchyReportsSmokeTest extends FeignIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(200);
         // SMS campaigns read the recipient from the "mobileNo" column
         assertThat(columnIndex(response.getData(), "mobileNo")).isNotNegative();
+    }
+
+    /** PostgreSQL counted every active loan as in arrears; the loan disbursed today in setup() can't be in arrears. */
+    @Test
+    void activeLoansSummaryCountsOnlyLoansInArrears() {
+        RunReportsResponse result = runReport("Active Loans - Summary", parametersOf("Active Loans - Summary")).getData();
+        int active = columnIndex(result, "No. Active Loans");
+        int inArrears = columnIndex(result, "No. of Loans in Arrears");
+        assertThat(active).as("column No. Active Loans").isNotNegative();
+        assertThat(inArrears).as("column No. of Loans in Arrears").isNotNegative();
+        long activeCount = 0;
+        long inArrearsCount = 0;
+        for (ResultsetRowData row : result.getData()) {
+            activeCount += new BigDecimal(String.valueOf(row.getRow().get(active))).longValueExact();
+            inArrearsCount += new BigDecimal(String.valueOf(Objects.requireNonNullElse(row.getRow().get(inArrears), 0))).longValueExact();
+        }
+        assertThat(inArrearsCount).as("loans in arrears against active loans").isLessThan(activeCount);
+    }
+
+    @Test
+    void generalLedgerReportHasAccountName() {
+        RunReportsResponse result = runReport("GeneralLedgerReport Table", parametersOf("GeneralLedgerReport Table")).getData();
+        assertThat(columnIndex(result, "account_name")).isNotNegative();
+    }
+
+    /** The PostgreSQL version had no Amount column. */
+    @Test
+    void txnRunningBalancesHasTheSameColumnsOnEveryDatabase() {
+        RunReportsResponse result = runReport("TxnRunningBalances", parametersOf("TxnRunningBalances")).getData();
+        List<String> columns = result.getColumnHeaders().stream().map(ResultsetColumnHeaderData::getColumnName).toList();
+        Assertions.assertThat(columns).containsExactly("Transaction Date", "Transaction Type", "Office", "Loan Officer", "Loan Account No",
+                "Loan Product", "Currency", "Client Account No", "Client", "Amount", "Principal", "Interest", "Outstanding Principal",
+                "Interest Income", "Principal Write Off");
+    }
+
+    /** DATE_TRUNC('day', x) made these columns timestamps on PostgreSQL; they are dates on every database. */
+    @Test
+    void clientLoansListingReturnsDates() {
+        RunReportsResponse result = runReport("Client Loans Listing", parametersOf("Client Loans Listing")).getData();
+        int disbursed = columnIndex(result, "Disbursed");
+        if (disbursed < 0) {
+            disbursed = columnIndex(result, "disbursed");
+        }
+        assertThat(disbursed).as("column Disbursed").isNotNegative();
+        assertThat(result.getData()).isNotEmpty();
+        for (ResultsetRowData row : result.getData()) {
+            Object value = row.getRow().get(disbursed);
+            if (value != null) {
+                assertThat(value.toString()).as("Disbursed is a date, not a timestamp").doesNotContain("T");
+            }
+        }
+    }
+
+    /** Both databases count ISO weeks (MySQL WEEK(x) started weeks on Sunday) and return them in week order. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "ClientTrendsByWeek", "LoanTrendsByWeek" })
+    void weeklyTrendsUseIsoWeeksInOrder(String reportName) {
+        RunReportsResponse result = runReport(reportName, Map.of("R_officeId", "1")).getData();
+        int weeks = columnIndex(result, "Weeks");
+        if (weeks < 0) {
+            weeks = columnIndex(result, "weeks");
+        }
+        assertThat(weeks).as("column Weeks").isNotNegative();
+        int previous = 0;
+        for (ResultsetRowData row : result.getData()) {
+            int week = new BigDecimal(String.valueOf(row.getRow().get(weeks))).intValueExact();
+            assertThat(week).isBetween(1, 53).isGreaterThan(previous);
+            previous = week;
+        }
     }
 
     private ApiResponse<RunReportsResponse> runReport(String reportName, Map<String, String> parameters) {
