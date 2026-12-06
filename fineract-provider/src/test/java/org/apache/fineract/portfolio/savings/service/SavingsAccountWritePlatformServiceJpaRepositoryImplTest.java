@@ -94,6 +94,8 @@ import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepositoryWrap
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountTransaction;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountTransactionRepository;
 import org.apache.fineract.portfolio.savings.exception.InsufficientAccountBalanceException;
+import org.apache.fineract.portfolio.savings.exception.SavingsAccountBlockedException;
+import org.apache.fineract.portfolio.savings.exception.SavingsAccountDebitsBlockedException;
 import org.apache.fineract.portfolio.savings.exception.SavingsAccountTransactionNotFoundException;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.apache.fineract.useradministration.domain.AppUserRepositoryWrapper;
@@ -659,6 +661,56 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
 
         // Then
         assertThat(result.getTransactionId()).isEqualTo(expectedTransactionId.toString());
+        verify(savingsAccount).validateForAccountBlock();
+        verify(savingsAccount).validateForDebitBlock();
+    }
+
+    @Test
+    void payCharge_debitBlockedAccount_isRefusedBeforeAnythingIsPaid() {
+        final SavingsAccount savingsAccount = accountRefusingPayCharge();
+        doThrow(new SavingsAccountDebitsBlockedException(1L)).when(savingsAccount).validateForDebitBlock();
+
+        assertThatThrownBy(() -> service.payCharge(1L, 2L, payChargeCommand())).isInstanceOf(SavingsAccountDebitsBlockedException.class);
+
+        verify(savingsAccount, never()).payCharge(any(), any(), any(), any(), anyBoolean(), any());
+        verify(savingsAccountTransactionRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void payCharge_fullyBlockedAccount_isRefusedBeforeAnythingIsPaid() {
+        final SavingsAccount savingsAccount = accountRefusingPayCharge();
+        doThrow(new SavingsAccountBlockedException(1L)).when(savingsAccount).validateForAccountBlock();
+
+        assertThatThrownBy(() -> service.payCharge(1L, 2L, payChargeCommand())).isInstanceOf(SavingsAccountBlockedException.class);
+
+        verify(savingsAccount, never()).payCharge(any(), any(), any(), any(), anyBoolean(), any());
+        verify(savingsAccountTransactionRepository, never()).saveAndFlush(any());
+    }
+
+    /**
+     * The blocked sub-status is checked before the balance is read, so only what payCharge touches up to that point
+     * needs stubbing. See FINERACT-3350.
+     */
+    private SavingsAccount accountRefusingPayCharge() {
+        final SavingsAccount savingsAccount = mock(SavingsAccount.class);
+        final Office office = mock(Office.class);
+        when(office.getHierarchy()).thenReturn(".");
+        when(savingsAccount.office()).thenReturn(office);
+
+        final SavingsAccountCharge savingsAccountCharge = mock(SavingsAccountCharge.class);
+        when(savingsAccountCharge.savingsAccount()).thenReturn(savingsAccount);
+        when(savingsAccountChargeRepository.findOneWithNotFoundDetection(2L, 1L)).thenReturn(savingsAccountCharge);
+        return savingsAccount;
+    }
+
+    private JsonCommand payChargeCommand() {
+        final JsonCommand command = mock(JsonCommand.class);
+        when(command.json()).thenReturn("{}");
+        when(command.extractLocale()).thenReturn(java.util.Locale.ENGLISH);
+        when(command.dateFormat()).thenReturn("dd MMMM yyyy");
+        when(command.bigDecimalValueOfParameterNamed("amount")).thenReturn(BigDecimal.TEN);
+        when(command.localDateValueOfParameterNamed("dueAsOfDate")).thenReturn(LocalDate.of(2024, 3, 15));
+        return command;
     }
 
     @Test
