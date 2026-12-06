@@ -42,8 +42,6 @@ import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlat
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
-import org.apache.fineract.investor.domain.ExternalAssetOwner;
-import org.apache.fineract.investor.domain.ExternalAssetOwnerTransfer;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationIncomeType;
@@ -98,10 +96,8 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
     @Override
     public void postJournalEntriesForExternalOwnerTransfer(final Loan loan, final Object externalAssetOwnerTransfer,
             final Object previousOwner) {
-        // Cast to proper types
-        final ExternalAssetOwnerTransfer transfer = (ExternalAssetOwnerTransfer) externalAssetOwnerTransfer;
-        final ExternalAssetOwner prevOwner = (ExternalAssetOwner) previousOwner;
-        this.externalOwnerJournalEntryWriteService.createJournalEntriesForExternalOwnerTransfer(loan, transfer, prevOwner);
+        this.externalOwnerJournalEntryWriteService.createJournalEntriesForExternalOwnerTransfer(loan, externalAssetOwnerTransfer,
+                previousOwner);
     }
 
     /**
