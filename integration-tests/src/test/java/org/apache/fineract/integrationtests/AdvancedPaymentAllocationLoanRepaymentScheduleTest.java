@@ -5278,7 +5278,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
         runAt("23 March 2024", () -> {
             final Integer rescheduleStrategyMethod = 4; // Adjust last, unpaid period
             PostLoanProductsRequest loanProduct = createOnePeriod30DaysPeriodicAccrualProductWithAdvancedPaymentAllocationAndInterestRecalculation(
-                    (double) 80.0, rescheduleStrategyMethod);
+                    80.0, rescheduleStrategyMethod);
 
             final PostLoanProductsResponse loanProductResponse = loanHelper.createLoanProduct(loanProduct);
             assertNotNull(loanProductResponse);
@@ -5301,7 +5301,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
         runAt("23 March 2024", () -> {
             final Integer rescheduleStrategyMethod = 3; // Reduce EMI amount
             PostLoanProductsRequest loanProduct = createOnePeriod30DaysPeriodicAccrualProductWithAdvancedPaymentAllocationAndInterestRecalculation(
-                    (double) 80.0, rescheduleStrategyMethod);
+                    80.0, rescheduleStrategyMethod);
 
             CallFailedRuntimeException callFailedRuntimeException = Assertions.assertThrows(CallFailedRuntimeException.class,
                     () -> loanHelper.createLoanProduct(loanProduct));
@@ -5320,7 +5320,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
         runAt("23 March 2024", () -> {
             final Integer rescheduleStrategyMethod = 4; // Adjust last, unpaid period
             PostLoanProductsRequest loanProduct = createOnePeriod30DaysPeriodicAccrualProductWithAdvancedPaymentAllocationAndInterestRecalculation(
-                    (double) 80.0, rescheduleStrategyMethod).transactionProcessingStrategyCode(LoanProductTestBuilder.DEFAULT_STRATEGY)//
+                    80.0, rescheduleStrategyMethod).transactionProcessingStrategyCode(LoanProductTestBuilder.DEFAULT_STRATEGY)//
                     .loanScheduleType(LoanScheduleType.CUMULATIVE.toString());
 
             CallFailedRuntimeException callFailedRuntimeException = Assertions.assertThrows(CallFailedRuntimeException.class,
@@ -5693,7 +5693,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
 
             final Integer rescheduleStrategyMethod = 4; // Adjust last, unpaid period
             PostLoanProductsRequest loanProduct = createOnePeriod30DaysPeriodicAccrualProductWithAdvancedPaymentAllocationAndInterestRecalculation(
-                    (double) 80.0, rescheduleStrategyMethod);
+                    80.0, rescheduleStrategyMethod);
             final PostLoanProductsResponse loanProductResponse = loanHelper.createLoanProduct(loanProduct);
             assertNotNull(loanProductResponse);
 
