@@ -40,6 +40,8 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuild
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.serialization.JsonParserHelper;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
+import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.calendar.command.CalendarCreateCommand;
 import org.apache.fineract.portfolio.calendar.data.CalendarCreateRequest;
 import org.apache.fineract.portfolio.calendar.data.CalendarCreateResponse;
@@ -48,6 +50,7 @@ import org.apache.fineract.portfolio.calendar.domain.CalendarEntityType;
 import org.apache.fineract.portfolio.group.command.CenterCreateCommand;
 import org.apache.fineract.portfolio.group.data.CenterCreateRequest;
 import org.apache.fineract.portfolio.group.data.GroupCreateResponse;
+import org.apache.fineract.useradministration.domain.AppUser;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
@@ -63,21 +66,34 @@ public class CenterImportHandler implements ImportHandler {
 
     public static final String EMPTY_STR = "";
     private static final Logger LOG = LoggerFactory.getLogger(CenterImportHandler.class);
+    static final String NO_AUTHORITY_TO_CREATE_CENTERS = "User has no authority to create centers";
+    static final String NO_AUTHORITY_TO_CREATE_CALENDARS = "User has no authority to create calendars";
     private final CommandDispatcher dispatcher;
+    private final PlatformSecurityContext context;
 
     @Autowired
-    public CenterImportHandler(final CommandDispatcher dispatcher) {
+    public CenterImportHandler(final CommandDispatcher dispatcher, final PlatformSecurityContext context) {
         this.dispatcher = dispatcher;
+        this.context = context;
     }
 
     @Override
     public Count process(final Workbook workbook, final String locale, final String dateFormat) {
+        final AppUser user = this.context.authenticatedUser();
+        if (user.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CREATE_CENTER")) {
+            final Sheet centerSheet = workbook.getSheet(TemplatePopulateImportConstants.CENTER_SHEET_NAME);
+            final Count count = ImportHandlerUtils.rejectUnauthorizedRows(centerSheet, CenterConstants.STATUS_COL,
+                    CenterConstants.FAILURE_COL, NO_AUTHORITY_TO_CREATE_CENTERS, GlobalEntityType.CENTERS);
+            setReportHeaders(centerSheet);
+            return count;
+        }
+        final boolean canCreateMeetings = !user.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CREATE_CALENDAR");
         List<CenterRow> centers = new ArrayList<>();
         List<CalendarData> meetings = new ArrayList<>();
         List<String> statuses = new ArrayList<>();
         AtomicInteger errorCount = new AtomicInteger();
         readExcelFile(workbook, centers, meetings, statuses, locale, dateFormat, errorCount);
-        return importEntity(workbook, centers, meetings, statuses, dateFormat, errorCount.get());
+        return importEntity(workbook, centers, meetings, statuses, dateFormat, errorCount.get(), canCreateMeetings);
     }
 
     private void readExcelFile(final Workbook workbook, final List<CenterRow> centers, final List<CalendarData> meetings,
@@ -171,7 +187,7 @@ public class CenterImportHandler implements ImportHandler {
     }
 
     private Count importEntity(final Workbook workbook, final List<CenterRow> centers, final List<CalendarData> meetings,
-            final List<String> statuses, final String dateFormat, final int readErrorCount) {
+            final List<String> statuses, final String dateFormat, final int readErrorCount, final boolean canCreateMeetings) {
         int errorCount = readErrorCount;
         Sheet centerSheet = workbook.getSheet(TemplatePopulateImportConstants.CENTER_SHEET_NAME);
         int progressLevel = 0;
@@ -198,6 +214,9 @@ public class CenterImportHandler implements ImportHandler {
                 }
 
                 if (meetings.get(i) != null) {
+                    if (!canCreateMeetings) {
+                        throw new NoAuthorizationException(NO_AUTHORITY_TO_CREATE_CALENDARS);
+                    }
                     progressLevel = importCenterMeeting(meetings, Objects.requireNonNull(result), i, dateFormat);
                 }
                 successCount++;

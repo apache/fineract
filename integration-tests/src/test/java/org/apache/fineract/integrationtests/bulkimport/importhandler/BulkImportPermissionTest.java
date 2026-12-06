@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import feign.FeignException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -36,12 +37,17 @@ import org.apache.fineract.client.models.GetOfficesResponse;
 import org.apache.fineract.client.models.PostRolesRequest;
 import org.apache.fineract.client.models.PostUsersRequest;
 import org.apache.fineract.client.models.PutRolesRoleIdPermissionsRequest;
+import org.apache.fineract.infrastructure.bulkimport.constants.CenterConstants;
+import org.apache.fineract.infrastructure.bulkimport.constants.GroupConstants;
 import org.apache.fineract.infrastructure.bulkimport.constants.OfficeConstants;
 import org.apache.fineract.infrastructure.bulkimport.constants.StaffConstants;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignBulkImportHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignCenterHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignGroupHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignOfficeHelper;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
+import org.apache.fineract.integrationtests.common.OfficeHelper;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -50,20 +56,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Verifies that bulk import of offices and staff is only possible for users holding the respective
- * {@code CREATE_OFFICE} / {@code CREATE_STAFF} permission.
+ * Verifies that bulk import of offices, staff, groups and centers is only possible for users holding the respective
+ * {@code CREATE_OFFICE} / {@code CREATE_STAFF} / {@code CREATE_GROUP} / {@code CREATE_CENTER} permission.
  *
  * <p>
  * Office imports are processed asynchronously row by row, so the no-permission user's upload is accepted but every row
  * is rejected in the output workbook by {@code OfficeImportHandler} and no office is created; granting
  * {@code CREATE_OFFICE} lets the same user import successfully. Staff imports are blocked at the URL level by the
- * {@code CREATE_STAFF} rule on the staff upload endpoint, so the upload itself fails with 403.
+ * {@code CREATE_STAFF} rule on the staff upload endpoint, so the upload itself fails with 403. Group and center
+ * uploads, like office uploads, are accepted and authorized per row by their import handlers.
  */
 public class BulkImportPermissionTest {
 
     private static final String TEST_USER_PASSWORD = "AKleRbDhK421$";
     private static final Long HEAD_OFFICE_ID = 1L;
     private static final long IMPORT_WAIT_MILLIS = 60_000L;
+    private static final String DATE_FORMAT = "dd MMMM yyyy";
 
     private FineractFeignClient adminClient;
     private FineractFeignClient limitedClient;
@@ -149,6 +157,110 @@ public class BulkImportPermissionTest {
                     () -> limitedBulkImportHelper.uploadTemplate("staff", Map.of(), workbook, "Staff.xls", "en", "dd MMMM yyyy"));
             assertEquals(403, exception.status());
         }
+    }
+
+    @Test
+    public void testGroupImportRequiresCreateGroupPermission() throws Exception {
+        FeignBulkImportHelper adminBulkImportHelper = new FeignBulkImportHelper(adminClient);
+        FeignBulkImportHelper limitedBulkImportHelper = new FeignBulkImportHelper(limitedClient);
+        FeignGroupHelper groupHelper = new FeignGroupHelper(adminClient);
+
+        // a new office, so its name occurs once in the template's office sheet and it has no groups yet
+        OfficeHelper officeHelper = new OfficeHelper();
+        Long officeId = officeHelper.createOffice(LocalDate.of(2000, 5, 2)).getResourceId();
+        String officeName = officeHelper.retrieveOffice(officeId).getName();
+        String groupName = Utils.uniqueRandomStringGenerator("Imported_Group_", 6);
+
+        try (Workbook workbook = adminBulkImportHelper.downloadTemplate("groups", Map.of("dateFormat", DATE_FORMAT))) {
+            Row row = firstDataRow(workbook.getSheet(TemplatePopulateImportConstants.GROUP_SHEET_NAME));
+            row.createCell(GroupConstants.NAME_COL).setCellValue(groupName);
+            row.createCell(GroupConstants.OFFICE_NAME_COL).setCellValue(officeName);
+            row.createCell(GroupConstants.ACTIVE_COL).setCellValue(false);
+            row.createCell(GroupConstants.SUBMITTED_ON_DATE_COL)
+                    .setCellValue(new SimpleDateFormat(DATE_FORMAT, Locale.US).parse("04 March 2011"));
+
+            Long deniedImportId = limitedBulkImportHelper.uploadTemplate("groups", Map.of(), workbook, "Group.xls", "en", DATE_FORMAT);
+            try (Workbook outputWorkbook = BulkImportOutputTemplateHelper.waitForWorkbook(
+                    () -> adminBulkImportHelper.downloadOutputTemplate(deniedImportId), TemplatePopulateImportConstants.GROUP_SHEET_NAME, 1,
+                    GroupConstants.STATUS_COL, IMPORT_WAIT_MILLIS)) {
+                Row outputRow = outputWorkbook.getSheet(TemplatePopulateImportConstants.GROUP_SHEET_NAME).getRow(1);
+                assertEquals(TemplatePopulateImportConstants.STATUS_CREATION_FAILED,
+                        outputRow.getCell(GroupConstants.STATUS_COL).getStringCellValue());
+                assertEquals("User has no authority to create groups", outputRow.getCell(GroupConstants.FAILURE_COL).getStringCellValue());
+            }
+            assertTrue(groupHelper.retrieveOrphanGroups(officeId).stream().noneMatch(group -> groupName.equals(group.getName())),
+                    "group was created although the user lacks CREATE_GROUP");
+
+            adminClient.roles().updateRolePermissions(roleId,
+                    new PutRolesRoleIdPermissionsRequest().putPermissionsItem("CREATE_GROUP", true));
+
+            Long allowedImportId = limitedBulkImportHelper.uploadTemplate("groups", Map.of(), workbook, "Group.xls", "en", DATE_FORMAT);
+            try (Workbook outputWorkbook = BulkImportOutputTemplateHelper.waitForWorkbook(
+                    () -> adminBulkImportHelper.downloadOutputTemplate(allowedImportId), TemplatePopulateImportConstants.GROUP_SHEET_NAME,
+                    1, GroupConstants.STATUS_COL, IMPORT_WAIT_MILLIS)) {
+                Row outputRow = outputWorkbook.getSheet(TemplatePopulateImportConstants.GROUP_SHEET_NAME).getRow(1);
+                assertEquals(TemplatePopulateImportConstants.STATUS_CELL_IMPORTED,
+                        outputRow.getCell(GroupConstants.STATUS_COL).getStringCellValue(), failure(outputRow, GroupConstants.FAILURE_COL));
+            }
+            assertEquals(1, groupHelper.retrieveOrphanGroups(officeId).stream().filter(group -> groupName.equals(group.getName())).count());
+        }
+    }
+
+    @Test
+    public void testCenterImportRequiresCreateCenterPermission() throws Exception {
+        FeignBulkImportHelper adminBulkImportHelper = new FeignBulkImportHelper(adminClient);
+        FeignBulkImportHelper limitedBulkImportHelper = new FeignBulkImportHelper(limitedClient);
+        FeignCenterHelper centerHelper = new FeignCenterHelper(adminClient);
+
+        // a new office, so its name occurs once in the template's office sheet
+        OfficeHelper officeHelper = new OfficeHelper();
+        Long officeId = officeHelper.createOffice(LocalDate.of(2000, 5, 2)).getResourceId();
+        String officeName = officeHelper.retrieveOffice(officeId).getName();
+        String centerName = Utils.uniqueRandomStringGenerator("Imported_Center_", 6);
+
+        try (Workbook workbook = adminBulkImportHelper.downloadTemplate("centers", Map.of("dateFormat", DATE_FORMAT))) {
+            Row row = firstDataRow(workbook.getSheet(TemplatePopulateImportConstants.CENTER_SHEET_NAME));
+            row.createCell(CenterConstants.CENTER_NAME_COL).setCellValue(centerName);
+            row.createCell(CenterConstants.OFFICE_NAME_COL).setCellValue(officeName);
+            row.createCell(CenterConstants.ACTIVE_COL).setCellValue(false);
+            row.createCell(CenterConstants.SUBMITTED_ON_DATE_COL)
+                    .setCellValue(new SimpleDateFormat(DATE_FORMAT, Locale.US).parse("04 March 2011"));
+
+            Long deniedImportId = limitedBulkImportHelper.uploadTemplate("centers", Map.of(), workbook, "Center.xls", "en", DATE_FORMAT);
+            try (Workbook outputWorkbook = BulkImportOutputTemplateHelper.waitForWorkbook(
+                    () -> adminBulkImportHelper.downloadOutputTemplate(deniedImportId), TemplatePopulateImportConstants.CENTER_SHEET_NAME,
+                    1, CenterConstants.STATUS_COL, IMPORT_WAIT_MILLIS)) {
+                Row outputRow = outputWorkbook.getSheet(TemplatePopulateImportConstants.CENTER_SHEET_NAME).getRow(1);
+                assertEquals(TemplatePopulateImportConstants.STATUS_CREATION_FAILED,
+                        outputRow.getCell(CenterConstants.STATUS_COL).getStringCellValue());
+                assertEquals("User has no authority to create centers",
+                        outputRow.getCell(CenterConstants.FAILURE_COL).getStringCellValue());
+            }
+            assertTrue(centerHelper.listCenters().stream().noneMatch(center -> centerName.equals(center.getName())),
+                    "center was created although the user lacks CREATE_CENTER");
+
+            adminClient.roles().updateRolePermissions(roleId,
+                    new PutRolesRoleIdPermissionsRequest().putPermissionsItem("CREATE_CENTER", true));
+
+            Long allowedImportId = limitedBulkImportHelper.uploadTemplate("centers", Map.of(), workbook, "Center.xls", "en", DATE_FORMAT);
+            try (Workbook outputWorkbook = BulkImportOutputTemplateHelper.waitForWorkbook(
+                    () -> adminBulkImportHelper.downloadOutputTemplate(allowedImportId), TemplatePopulateImportConstants.CENTER_SHEET_NAME,
+                    1, CenterConstants.STATUS_COL, IMPORT_WAIT_MILLIS)) {
+                Row outputRow = outputWorkbook.getSheet(TemplatePopulateImportConstants.CENTER_SHEET_NAME).getRow(1);
+                assertEquals(TemplatePopulateImportConstants.STATUS_CELL_IMPORTED,
+                        outputRow.getCell(CenterConstants.STATUS_COL).getStringCellValue(),
+                        failure(outputRow, CenterConstants.FAILURE_COL));
+            }
+            assertEquals(1, centerHelper.listCenters().stream().filter(center -> centerName.equals(center.getName())).count());
+        }
+    }
+
+    private static Row firstDataRow(Sheet sheet) {
+        return sheet.getRow(1) == null ? sheet.createRow(1) : sheet.getRow(1);
+    }
+
+    private static String failure(Row row, int failureColumn) {
+        return row.getCell(failureColumn) == null ? "" : row.getCell(failureColumn).getStringCellValue();
     }
 
     private static void fillOfficeRow(Workbook workbook, String officeName) throws ParseException {
