@@ -31,6 +31,20 @@ public interface GenericDataService {
 
     List<ResultsetColumnHeaderData> fillResultsetColumnHeaders(String tableName);
 
+    /**
+     * Same headers as {@link #fillResultsetColumnHeaders(String)}, possibly served from a short-lived per-node cache.
+     * For read-only display (datatable listings, entity templates) only: never use it to validate input or build SQL.
+     */
+    List<ResultsetColumnHeaderData> fillResultsetColumnHeadersForDisplay(String tableName);
+
+    /**
+     * Drops the cached column headers of one table, for every tenant. Call after any DDL or registration change on it.
+     */
+    void evictColumnHeaders(String tableName);
+
+    /** Drops every cached column header list, for example after a code value change. */
+    void evictAll();
+
     List<ResultsetRowData> fillResultsetRowData(String sql, List<ResultsetColumnHeaderData> columnHeaders);
 
     List<ResultsetRowData> fillResultsetRowData(String sql, List<ResultsetColumnHeaderData> columnHeaders, Object... args);

@@ -34,9 +34,16 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseIndependentQueryService;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
@@ -65,6 +72,32 @@ public class GenericDataServiceImpl implements GenericDataService {
     private final DatabaseIndependentQueryService databaseIndependentQueryService;
     private final DatatableKeywordGenerator datatableKeywordGenerator;
     private final DatabaseTypeResolver databaseTypeResolver;
+
+    /**
+     * Column headers read from information_schema, pg_indexes and the code tables, per tenant and table, for DISPLAY
+     * only (the datatable listing and the entity templates, once per datatable). Write, validation and SQL-building
+     * paths call {@link #fillResultsetColumnHeaders} and always read fresh. Datatable DDL and code value changes evict
+     * on the node that made them; the platform has no cross-node cache invalidation, so the TTL bounds how stale
+     * another node's display can be.
+     */
+    static final long COLUMN_HEADER_TTL_NANOS = TimeUnit.MINUTES.toNanos(5);
+    static final int COLUMN_HEADER_CACHE_MAX_ENTRIES = 2000;
+
+    private final ConcurrentMap<ColumnHeaderKey, CachedColumnHeaders> columnHeaderCache = new ConcurrentHashMap<>();
+    // Bumped by every eviction. Each entry keeps the generation its read started in and is served only while that is
+    // still
+    // the current one, so an entry put after an eviction it overlapped is never returned, whatever order the put lands
+    // in.
+    private final AtomicLong columnHeaderGeneration = new AtomicLong();
+
+    // Package-private for tests: the clock the TTL is measured with.
+    LongSupplier nanoClock = System::nanoTime;
+
+    private record ColumnHeaderKey(Long tenantId, String tableName) {
+    }
+
+    private record CachedColumnHeaders(List<ResultsetColumnHeaderData> headers, long loadedAtNanos, long generation) {
+    }
 
     @Override
     public GenericResultsetData fillGenericResultSet(final String sql) {
@@ -120,6 +153,54 @@ public class GenericDataServiceImpl implements GenericDataService {
 
     @Override
     public List<ResultsetColumnHeaderData> fillResultsetColumnHeaders(final String tableName) {
+        return readResultsetColumnHeaders(tableName);
+    }
+
+    @Override
+    public List<ResultsetColumnHeaderData> fillResultsetColumnHeadersForDisplay(final String tableName) {
+        final FineractPlatformTenant tenant = ThreadLocalContextUtil.getTenant();
+        if (tenant == null || tableName == null) {
+            return readResultsetColumnHeaders(tableName);
+        }
+        final ColumnHeaderKey key = new ColumnHeaderKey(tenant.getId(), tableName);
+        final long now = nanoClock.getAsLong();
+        final CachedColumnHeaders cached = columnHeaderCache.get(key);
+        if (cached != null && cached.generation() == columnHeaderGeneration.get()
+                && now - cached.loadedAtNanos() < COLUMN_HEADER_TTL_NANOS) {
+            // callers add to and remove from the list they get, so each one gets its own copy
+            return new ArrayList<>(cached.headers());
+        }
+        final long generation = columnHeaderGeneration.get();
+        final List<ResultsetColumnHeaderData> headers = readResultsetColumnHeaders(tableName);
+        if (columnHeaderCache.size() >= COLUMN_HEADER_CACHE_MAX_ENTRIES) {
+            final long current = columnHeaderGeneration.get();
+            columnHeaderCache.values()
+                    .removeIf(entry -> entry.generation() != current || now - entry.loadedAtNanos() >= COLUMN_HEADER_TTL_NANOS);
+            if (columnHeaderCache.size() >= COLUMN_HEADER_CACHE_MAX_ENTRIES) {
+                columnHeaderCache.clear();
+            }
+        }
+        // Even if an eviction lands between the read and this put, the entry carries the older generation and is never
+        // served.
+        columnHeaderCache.put(key, new CachedColumnHeaders(List.copyOf(headers), now, generation));
+        return new ArrayList<>(headers);
+    }
+
+    @Override
+    public void evictColumnHeaders(final String tableName) {
+        if (tableName != null) {
+            columnHeaderGeneration.incrementAndGet();
+            columnHeaderCache.keySet().removeIf(key -> key.tableName().equalsIgnoreCase(tableName));
+        }
+    }
+
+    @Override
+    public void evictAll() {
+        columnHeaderGeneration.incrementAndGet();
+        columnHeaderCache.clear();
+    }
+
+    private List<ResultsetColumnHeaderData> readResultsetColumnHeaders(final String tableName) {
         final SqlRowSet columnDefinitions = getTableMetaData(tableName);
         final List<IndexDetail> indexDefinitions = getDatatableIndexData(tableName);
 
