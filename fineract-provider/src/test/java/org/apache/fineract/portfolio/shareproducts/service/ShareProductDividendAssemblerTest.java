@@ -19,14 +19,18 @@
 package org.apache.fineract.portfolio.shareproducts.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
@@ -34,6 +38,7 @@ import org.apache.fineract.portfolio.products.service.ShareProductReadPlatformSe
 import org.apache.fineract.portfolio.shareaccounts.data.ShareAccountData;
 import org.apache.fineract.portfolio.shareaccounts.data.ShareAccountTransactionData;
 import org.apache.fineract.portfolio.shareaccounts.domain.PurchasedSharesStatusType;
+import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountDividendDetails;
 import org.apache.fineract.portfolio.shareaccounts.service.ShareAccountReadPlatformService;
 import org.apache.fineract.portfolio.shareproducts.data.ShareProductData;
 import org.apache.fineract.portfolio.shareproducts.domain.ShareProductDividendPayOutDetails;
@@ -42,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
@@ -128,15 +134,92 @@ class ShareProductDividendAssemblerTest {
         assertAllocations(calculate(), "60.78", "39.22");
     }
 
+    @ParameterizedTest(name = "{0} accounts, {1} decimals, multiples of {2}, declared {3}")
+    @CsvSource({ //
+            "7, 2, 0, 100.00", // rounding each account on its own gives 7 x 14.29 = 100.03
+            "6, 2, 0, 1.00", // 6 x 0.17 = 1.02
+            "3, 2, 0, 1000.00", // 3 x 333.33 = 999.99
+            "3, 0, 50, 1000", // 3 x 350 = 1050
+            "7, 0, 100, 10000" // 7 x 1400 = 9800
+    })
+    void allocationsAddUpToDeclaredAmountForEqualHoldings(int accounts, int decimals, int inMultiplesOf, String declared) {
+        CurrencyData currency = new CurrencyData("USD", decimals, inMultiplesOf);
+        List<ShareAccountData> holders = new ArrayList<>();
+        for (long id = 1; id <= accounts; id++) {
+            holders.add(account(id, currency, purchase(START.minusDays(100), 10)));
+        }
+        givenAccounts(currency, null, holders.toArray(ShareAccountData[]::new));
+
+        ShareProductDividendPayOutDetails payout = calculate(declared);
+
+        assertThat(payout).isNotNull();
+        assertThat(payout.getAccountDividendDetails()).hasSize(accounts);
+        assertThat(sumOfAllocations(payout)).isEqualByComparingTo(declared);
+    }
+
+    @Test
+    void leftoverUnitGoesToLowerAccountIdOnTie() {
+        // ids chosen so that neither list order nor HashMap order (32, 17, 3) puts the lowest id first
+        givenAccounts(null, account(32L, purchase(START.minusDays(100), 10)), account(17L, purchase(START.minusDays(100), 10)),
+                account(3L, purchase(START.minusDays(100), 10)));
+
+        assertAllocations(calculate(), "33.33", "33.33", "33.34");
+    }
+
+    @Test
+    void leftoverUnitGoesToLargestRemainderNotLargestHolding() {
+        // exact shares 14.29%, 28.57%, 57.14% of 1.00: cut-off remainders are 2/7, 4/7 and 1/7 of a cent
+        givenAccounts(null, account(1L, purchase(START.minusDays(100), 1)), account(2L, purchase(START.minusDays(100), 2)),
+                account(3L, purchase(START.minusDays(100), 4)));
+
+        assertAllocations(calculate("1.00"), "0.14", "0.29", "0.57");
+    }
+
+    @Test
+    void allocationsAddUpWhenAnAccountHasNegativeShareDays() {
+        // accounts 2 and 3 redeem shares whose purchase is too recent to count, so each ends up with -30 share-days;
+        // rounding those towards zero instead of down would hand out one unit more than the total
+        givenAccounts(10, account(1L, purchase(START.minusDays(100), 100)),
+                account(2L, purchase(END.minusDays(5), 10), redemption(END.minusDays(3), 10)),
+                account(3L, purchase(END.minusDays(5), 10), redemption(END.minusDays(3), 10)));
+
+        ShareProductDividendPayOutDetails payout = calculate();
+
+        assertThat(payout.getAccountDividendDetails()).hasSize(3);
+        assertThat(sumOfAllocations(payout)).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void declaredAmountNotInMultiplesOfCurrencyIsRejected() {
+        givenProduct(new CurrencyData("USD", 0, 50), null);
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class, () -> calculate("1020"));
+
+        assertThat(exception.getErrors()).extracting(ApiParameterError::getUserMessageGlobalisationCode)
+                .containsExactly("validation.msg.sharesproduct.dividend.processing.dividendAmount.not.in.multiples.of");
+    }
+
     private void givenAccounts(Integer minimumActivePeriod, ShareAccountData... accounts) {
-        ShareProductData product = ShareProductData.data(PRODUCT_ID, "Shares", "SHR", null, null, CURRENCY, 10000L, 10000L, BigDecimal.ONE,
-                BigDecimal.valueOf(10000), 1L, 100L, 10000L, List.of(), List.of(), false, null, null, minimumActivePeriod, null, null);
-        when(productReadService.retrieveOne(PRODUCT_ID, false)).thenReturn(product);
+        givenAccounts(CURRENCY, minimumActivePeriod, accounts);
+    }
+
+    private void givenAccounts(CurrencyData currency, Integer minimumActivePeriod, ShareAccountData... accounts) {
+        givenProduct(currency, minimumActivePeriod);
         when(accountReadService.retrieveAllShareAccountDataForDividends(PRODUCT_ID, false, START)).thenReturn(List.of(accounts));
     }
 
+    private void givenProduct(CurrencyData currency, Integer minimumActivePeriod) {
+        ShareProductData product = ShareProductData.data(PRODUCT_ID, "Shares", "SHR", null, null, currency, 10000L, 10000L, BigDecimal.ONE,
+                BigDecimal.valueOf(10000), 1L, 100L, 10000L, List.of(), List.of(), false, null, null, minimumActivePeriod, null, null);
+        when(productReadService.retrieveOne(PRODUCT_ID, false)).thenReturn(product);
+    }
+
     private ShareProductDividendPayOutDetails calculate() {
-        return assembler.calculateDividends(PRODUCT_ID, new BigDecimal("100.00"), START, END);
+        return calculate("100.00");
+    }
+
+    private ShareProductDividendPayOutDetails calculate(String amount) {
+        return assembler.calculateDividends(PRODUCT_ID, new BigDecimal(amount), START, END);
     }
 
     private static void assertAllocations(ShareProductDividendPayOutDetails payout, String... amounts) {
@@ -147,14 +230,30 @@ class ShareProductDividendAssemblerTest {
         }
     }
 
+    private static BigDecimal sumOfAllocations(ShareProductDividendPayOutDetails payout) {
+        return payout.getAccountDividendDetails().stream().map(ShareAccountDividendDetails::getAmount).reduce(BigDecimal.ZERO,
+                BigDecimal::add);
+    }
+
     private static ShareAccountData account(Long id, ShareAccountTransactionData... transactions) {
-        return new ShareAccountData(id, "SHARE-" + id, null, null, null, null, null, PRODUCT_ID, "Shares", null, null, CURRENCY, null,
+        return account(id, CURRENCY, transactions);
+    }
+
+    private static ShareAccountData account(Long id, CurrencyData currency, ShareAccountTransactionData... transactions) {
+        return new ShareAccountData(id, "SHARE-" + id, null, null, null, null, null, PRODUCT_ID, "Shares", null, null, currency, null,
                 List.of(), List.of(transactions), null, null, null, null, false);
     }
 
     private static ShareAccountTransactionData purchase(LocalDate date, long shares) {
+        return transaction(date, shares, PurchasedSharesStatusType.PURCHASED);
+    }
+
+    private static ShareAccountTransactionData redemption(LocalDate date, long shares) {
+        return transaction(date, shares, PurchasedSharesStatusType.REDEEMED);
+    }
+
+    private static ShareAccountTransactionData transaction(LocalDate date, long shares, PurchasedSharesStatusType type) {
         PurchasedSharesStatusType status = PurchasedSharesStatusType.APPROVED;
-        PurchasedSharesStatusType type = PurchasedSharesStatusType.PURCHASED;
         return new ShareAccountTransactionData(1L, 1L, date, shares, BigDecimal.ONE,
                 new EnumOptionData(status.getValue().longValue(), status.getCode(), status.name()),
                 new EnumOptionData(type.getValue().longValue(), type.getCode(), type.name()), BigDecimal.valueOf(shares), BigDecimal.ZERO,
