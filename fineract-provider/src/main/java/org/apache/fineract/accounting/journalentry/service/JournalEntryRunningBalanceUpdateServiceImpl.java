@@ -18,7 +18,9 @@
  */
 package org.apache.fineract.accounting.journalentry.service;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -44,6 +46,7 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.domain.OfficeRepositoryWrapper;
+import org.apache.fineract.query.QAccGlJournalEntry;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -55,6 +58,8 @@ import org.springframework.stereotype.Service;
 public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntryRunningBalanceUpdateService {
 
     private final JdbcTemplate jdbcTemplate;
+
+    private final SQLQueryFactory queryFactory;
 
     private final OfficeRepositoryWrapper officeRepositoryWrapper;
 
@@ -69,14 +74,10 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
 
     @Override
     public void updateRunningBalance() {
-        String dateFinder = "select MIN(je.entry_date) as entityDate from acc_gl_journal_entry  je "
-                + "where je.is_running_balance_calculated=false ";
-        try {
-            LocalDate entityDate = this.jdbcTemplate.queryForObject(dateFinder, LocalDate.class);
-            updateOrganizationRunningBalance(entityDate);
-        } catch (EmptyResultDataAccessException e) {
-            log.debug("No results found for updation of running balance ");
-        }
+        final QAccGlJournalEntry je = new QAccGlJournalEntry("je");
+        final Date entityDate = this.queryFactory.select(je.entryDate.min()).from(je).where(je.isRunningBalanceCalculated.isFalse())
+                .fetchOne();
+        updateOrganizationRunningBalance(entityDate == null ? null : entityDate.toLocalDate());
     }
 
     @Override
