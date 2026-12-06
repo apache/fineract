@@ -35,28 +35,34 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.notification.domain.NotificationMapperRepository;
+import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class NotificationReadPlatformServiceImplTest {
 
     private static final FineractPlatformTenant TENANT = new FineractPlatformTenant(1L, "default", "Default", "UTC", null);
 
     private NotificationMapperRepository repository;
+    private PlatformSecurityContext context;
     private NotificationReadPlatformServiceImpl service;
 
     @BeforeEach
     void setUp() {
         ThreadLocalContextUtil.setTenant(TENANT);
         repository = mock(NotificationMapperRepository.class);
-        service = new NotificationReadPlatformServiceImpl(mock(PlatformSecurityContext.class), repository);
+        context = mock(PlatformSecurityContext.class);
+        service = new NotificationReadPlatformServiceImpl(context, repository);
     }
 
     @AfterEach
@@ -83,6 +89,111 @@ class NotificationReadPlatformServiceImplTest {
         assertThat(service.hasUnreadNotifications(5L)).isTrue();
 
         verify(repository, times(1)).hasUnreadNotifications(5L);
+    }
+
+    @Test
+    void answerIsReusedWithinTheThirtySecondWindow() {
+        when(repository.hasUnreadNotifications(5L)).thenReturn(true);
+
+        assertThat(NotificationReadPlatformServiceImpl.UNREAD_CHECK_CACHE_SECONDS).isEqualTo(30L);
+        for (int i = 0; i < 5; i++) {
+            assertThat(service.hasUnreadNotifications(5L)).isTrue();
+        }
+
+        verify(repository, times(1)).hasUnreadNotifications(5L);
+    }
+
+    @Test
+    void markingNotificationsReadEvictsTheUsersCachedAnswer() {
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(5L);
+        when(context.authenticatedUser()).thenReturn(user);
+        when(repository.hasUnreadNotifications(5L)).thenReturn(true, false);
+        when(repository.hasUnreadNotifications(6L)).thenReturn(true);
+
+        assertThat(service.hasUnreadNotifications(5L)).isTrue();
+        assertThat(service.hasUnreadNotifications(6L)).isTrue();
+        service.updateNotificationReadStatus();
+
+        assertThat(service.hasUnreadNotifications(5L)).isFalse();
+        assertThat(service.hasUnreadNotifications(6L)).isTrue();
+        verify(repository).markUnreadNotificationsAsRead(5L);
+        verify(repository, times(2)).hasUnreadNotifications(5L);
+        verify(repository, times(1)).hasUnreadNotifications(6L);
+    }
+
+    @Test
+    void aPollThatQueriedBeforeTheMarkReadCannotCacheItsStaleAnswer() {
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(5L);
+        when(context.authenticatedUser()).thenReturn(user);
+        // The poll's query reads "unread"; while it runs, the user marks everything read, then the poll stores its
+        // answer.
+        final AtomicBoolean markReadDuringQuery = new AtomicBoolean(true);
+        when(repository.hasUnreadNotifications(5L)).thenAnswer(inv -> {
+            if (markReadDuringQuery.getAndSet(false)) {
+                service.updateNotificationReadStatus();
+                return true;
+            }
+            return false;
+        });
+
+        assertThat(service.hasUnreadNotifications(5L)).isTrue();
+
+        assertThat(service.hasUnreadNotifications(5L)).isFalse();
+        verify(repository, times(2)).hasUnreadNotifications(5L);
+    }
+
+    @Test
+    void markReadInsideATransaction_invalidatesAgainAfterCommit() {
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(5L);
+        when(context.authenticatedUser()).thenReturn(user);
+        // until the commit, the update is not visible: a poll in between still reads "unread"
+        when(repository.hasUnreadNotifications(5L)).thenReturn(true, false);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.updateNotificationReadStatus();
+            assertThat(service.hasUnreadNotifications(5L)).isTrue();
+
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCommit();
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertThat(service.hasUnreadNotifications(5L)).isFalse();
+        verify(repository, times(2)).hasUnreadNotifications(5L);
+    }
+
+    @Test
+    void markReadInOneTenantDoesNotEvictTheSameUserIdInAnother() {
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(5L);
+        when(context.authenticatedUser()).thenReturn(user);
+        when(repository.hasUnreadNotifications(5L)).thenReturn(true);
+
+        service.hasUnreadNotifications(5L);
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(77L, "other", "Other", "UTC", null));
+        service.updateNotificationReadStatus();
+        ThreadLocalContextUtil.setTenant(TENANT);
+        service.hasUnreadNotifications(5L);
+
+        verify(repository, times(1)).hasUnreadNotifications(5L);
+    }
+
+    @Test
+    void markingReadBeforeAnyCheckDoesNotFail() {
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(9L);
+        when(context.authenticatedUser()).thenReturn(user);
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(77L, "other", "Other", "UTC", null));
+
+        service.updateNotificationReadStatus();
+
+        verify(repository).markUnreadNotificationsAsRead(9L);
     }
 
     @Test

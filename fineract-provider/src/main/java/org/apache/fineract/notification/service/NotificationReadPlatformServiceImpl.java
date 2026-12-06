@@ -25,36 +25,54 @@ import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
-import org.apache.fineract.notification.cache.CacheNotificationResponseHeader;
 import org.apache.fineract.notification.data.NotificationData;
 import org.apache.fineract.notification.domain.NotificationMapperRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @RequiredArgsConstructor
 public class NotificationReadPlatformServiceImpl implements NotificationReadPlatformService {
 
-    private final ConcurrentMap<Long, ConcurrentMap<Long, CacheNotificationResponseHeader>> tenantNotificationResponseHeaderCache = //
-            new ConcurrentHashMap<>();
+    /**
+     * How long one user's answer is reused. The basic-auth filter asks on every request, so a short window still means
+     * one query per user per window; 30 seconds keeps the header fresh enough for a polling client while the user's own
+     * mark-read clears it at once (see {@link #updateNotificationReadStatus()}).
+     */
+    static final long UNREAD_CHECK_CACHE_SECONDS = 30L;
+
+    // Shared by every request thread (the basic-auth filter calls hasUnreadNotifications on each request), so both
+    // maps are concurrent: concurrent puts into a plain HashMap can corrupt it.
+    private final ConcurrentMap<UserKey, CachedUnreadCheck> unreadCheckCache = new ConcurrentHashMap<>();
+    // Per user, bumped by every mark-read (at once and again after its commit). An answer is cached with the generation
+    // its query started in and served only while that is still the user's generation, so a poll that queried before the
+    // mark-read committed can never put a stale "unread" back, whatever order its put lands in.
+    private final ConcurrentMap<UserKey, Long> unreadCheckGenerations = new ConcurrentHashMap<>();
 
     private final PlatformSecurityContext context;
     private final NotificationMapperRepository notificationMapperRepository;
 
+    private record UserKey(Long tenantId, Long appUserId) {
+    }
+
+    private record CachedUnreadCheck(boolean hasNotifications, long fetchedAtSeconds, long generation) {
+    }
+
     @Override
     @Transactional(readOnly = true)
     public boolean hasUnreadNotifications(Long appUserId) {
-        final Long tenantId = ThreadLocalContextUtil.getTenant().getId();
+        final UserKey key = new UserKey(ThreadLocalContextUtil.getTenant().getId(), appUserId);
         final long now = System.currentTimeMillis() / 1000L;
-        final ConcurrentMap<Long, CacheNotificationResponseHeader> notificationResponseHeaderCache = this.tenantNotificationResponseHeaderCache
-                .computeIfAbsent(tenantId, id -> new ConcurrentHashMap<>());
-        final CacheNotificationResponseHeader cached = notificationResponseHeaderCache.get(appUserId);
-        if (cached != null && (now - cached.getLastFetch()) <= 1) {
+        final long generation = unreadCheckGenerations.getOrDefault(key, 0L);
+        final CachedUnreadCheck cached = unreadCheckCache.get(key);
+        if (cached != null && cached.generation() == generation && (now - cached.fetchedAtSeconds()) < UNREAD_CHECK_CACHE_SECONDS) {
             return cached.hasNotifications();
         }
         final boolean hasNotifications = checkForUnreadNotifications(appUserId);
-        notificationResponseHeaderCache.put(appUserId, new CacheNotificationResponseHeader(hasNotifications, now));
+        unreadCheckCache.put(key, new CachedUnreadCheck(hasNotifications, now, generation));
         return hasNotifications;
     }
 
@@ -66,6 +84,25 @@ public class NotificationReadPlatformServiceImpl implements NotificationReadPlat
     public void updateNotificationReadStatus() {
         final Long appUserId = context.authenticatedUser().getId();
         this.notificationMapperRepository.markUnreadNotificationsAsRead(appUserId);
+        // The user has just read everything: the next request asks the database again.
+        final UserKey key = new UserKey(ThreadLocalContextUtil.getTenant().getId(), appUserId);
+        invalidateUnreadCheck(key);
+        // If a surrounding transaction holds the update, a poll in between still sees the unread rows; invalidate again
+        // once they are committed.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+                @Override
+                public void afterCommit() {
+                    invalidateUnreadCheck(key);
+                }
+            });
+        }
+    }
+
+    private void invalidateUnreadCheck(final UserKey key) {
+        unreadCheckGenerations.merge(key, 1L, Long::sum);
+        unreadCheckCache.remove(key);
     }
 
     @Override
