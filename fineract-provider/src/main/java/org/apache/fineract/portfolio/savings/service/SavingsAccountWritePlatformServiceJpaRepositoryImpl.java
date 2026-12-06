@@ -277,14 +277,87 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
     @Transactional
     @Override
     public CommandProcessingResult gsimDeposit(final Long gsimId, final JsonCommand command) {
-        JsonArray savingsArray = command.arrayOfParameterNamed("savingsArray");
+        final JsonArray savingsArray = extractSavingsArray(command);
+        validateGsimDeposit(savingsArray);
 
         CommandProcessingResult result = null;
         for (JsonElement element : savingsArray) {
-            result = deposit(element.getAsJsonObject().get("childAccountId").getAsLong(),
+            result = deposit(element.getAsJsonObject().get(SavingsApiConstants.childAccountIdParamName).getAsLong(),
                     JsonCommand.fromExistingCommand(command, element));
         }
         return result;
+    }
+
+    /**
+     * {@link JsonCommand#arrayOfParameterNamed} calls getAsJsonArray() on whatever member it finds, so an explicit null
+     * or a value that is not an array would throw an IllegalStateException before validateGsimDeposit could report it.
+     * The member is therefore read from the parsed body and type-checked first.
+     */
+    JsonArray extractSavingsArray(final JsonCommand command) {
+        final JsonElement parsedCommand = command.parsedJson();
+        if (parsedCommand == null || !parsedCommand.isJsonObject()) {
+            return null;
+        }
+        final JsonElement savingsArray = parsedCommand.getAsJsonObject().get(SavingsApiConstants.savingsArrayParamName);
+        if (savingsArray == null || savingsArray.isJsonNull()) {
+            return null;
+        }
+        if (!savingsArray.isJsonArray()) {
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+            new DataValidatorBuilder(dataValidationErrors).resource(SAVINGS_ACCOUNT_RESOURCE_NAME).reset()
+                    .parameter(SavingsApiConstants.savingsArrayParamName).failWithCode("must.be.an.array");
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+        return savingsArray.getAsJsonArray();
+    }
+
+    /**
+     * The GSIM deposit body is read straight out of the JSON instead of going through a validator, so every malformed
+     * shape used to leave the platform with an HTTP 500: a missing savingsArray arrived as null and failed the loop, an
+     * entry without a numeric childAccountId failed on getAsLong(), and an empty array left the handler returning a
+     * null result. Each of those is a client error, so they are reported as validation errors instead.
+     */
+    void validateGsimDeposit(final JsonArray savingsArray) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
+                .resource(SAVINGS_ACCOUNT_RESOURCE_NAME);
+
+        if (savingsArray == null || savingsArray.isEmpty()) {
+            baseDataValidator.reset().parameter(SavingsApiConstants.savingsArrayParamName).failWithCode("cannot.be.blank");
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+
+        for (int i = 0; i < savingsArray.size(); i++) {
+            final JsonElement element = savingsArray.get(i);
+            if (element == null || !element.isJsonObject()) {
+                baseDataValidator.reset().parameter(SavingsApiConstants.savingsArrayParamName).failWithCode("must.contain.objects", i);
+                continue;
+            }
+            final JsonElement childAccountId = element.getAsJsonObject().get(SavingsApiConstants.childAccountIdParamName);
+            if (childAccountId == null || childAccountId.isJsonNull()) {
+                baseDataValidator.reset().parameter(SavingsApiConstants.childAccountIdParamName).failWithCode("cannot.be.blank", i);
+            } else if (!isReadableAsLong(childAccountId)) {
+                baseDataValidator.reset().parameter(SavingsApiConstants.childAccountIdParamName).failWithCode("must.be.a.number", i);
+            }
+        }
+
+        if (!dataValidationErrors.isEmpty()) {
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+    }
+
+    // Whatever getAsLong() already accepts is left alone, numeric strings included, so only the shapes that used to
+    // throw become validation errors.
+    private static boolean isReadableAsLong(final JsonElement element) {
+        if (!element.isJsonPrimitive()) {
+            return false;
+        }
+        try {
+            element.getAsLong();
+            return true;
+        } catch (final NumberFormatException e) {
+            return false;
+        }
     }
 
     @Transactional
