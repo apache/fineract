@@ -2,7 +2,7 @@
 
 Thank you to everyone who has contributed to Apache Fineract!
 
-The committers and PMC members, who review and merge pull requests, are listed on the [Apache Fineract committee page](https://projects.apache.org/committee.html?fineract).
+The committers and PMC members, who approve and merge pull requests, are listed on the [Apache Fineract committee page](https://projects.apache.org/committee.html?fineract).
 
 This list follows the [All Contributors](https://allcontributors.org) specification. It shows everyone with at least 5 commits in this repository, as GitHub counts them, leaving out automated accounts. Commits whose author email isn't linked to a GitHub account can't be counted here, but they remain in the git history.
 
@@ -189,6 +189,14 @@ Anyone can update it with a pull request: add people who reach 5 commits to `.al
       <td align="center" valign="top" width="14.29%"><a href="https://github.com/myrle-krantz"><img src="https://avatars.githubusercontent.com/u/16136960?v=4?s=64" width="64px;" alt="Myrle Krantz"/><br /><sub><b>Myrle Krantz</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=myrle-krantz" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.29%"><a href="https://github.com/Mk9894"><img src="https://avatars.githubusercontent.com/u/108410289?v=4?s=64" width="64px;" alt="Mk9894"/><br /><sub><b>Mk9894</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=Mk9894" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.29%"><a href="https://github.com/Dpk376"><img src="https://avatars.githubusercontent.com/u/78901685?v=4?s=64" width="64px;" alt="Deepak"/><br /><sub><b>Deepak</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=Dpk376" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/jefische"><img src="https://avatars.githubusercontent.com/u/12883010?v=4?s=64" width="64px;" alt="Jeremy Fischer"/><br /><sub><b>Jeremy Fischer</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=jefische" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/IphieTalk"><img src="https://avatars.githubusercontent.com/u/78422065?v=4?s=64" width="64px;" alt="Iphie Jide-Ebeogu"/><br /><sub><b>Iphie Jide-Ebeogu</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=IphieTalk" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/sanvinaik"><img src="https://avatars.githubusercontent.com/u/217440177?v=4?s=64" width="64px;" alt="Sanvi Naik"/><br /><sub><b>Sanvi Naik</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=sanvinaik" title="Code">💻</a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/anzinmhd"><img src="https://avatars.githubusercontent.com/u/209207464?v=4?s=64" width="64px;" alt="Anzin Mohammed"/><br /><sub><b>Anzin Mohammed</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=anzinmhd" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/urvagandhi"><img src="https://avatars.githubusercontent.com/u/161921384?v=4?s=64" width="64px;" alt="Urva Gandhi"/><br /><sub><b>Urva Gandhi</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=urvagandhi" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.29%"><a href="https://github.com/JingmingYangJimmy"><img src="https://avatars.githubusercontent.com/u/123596780?v=4?s=64" width="64px;" alt="Jingming Yang"/><br /><sub><b>Jingming Yang</b></sub></a><br /><a href="https://github.com/apache/fineract/commits?author=JingmingYangJimmy" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
