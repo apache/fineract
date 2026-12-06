@@ -58,6 +58,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleIns
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.LoanRepaymentScheduleTransactionProcessor;
+import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.FineractStyleLoanRepaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.InterestRecalculationAdditionalDetailData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleDTO;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleModelDownPaymentPeriod;
@@ -884,7 +885,18 @@ public abstract class AbstractCumulativeLoanScheduleGenerator implements LoanSch
                     } else if (scheduleParams.getLoanRepaymentScheduleTransactionProcessor() != null) {
                         LocalDate applicableDate = getNextRestScheduleDate(transactionDate.minusDays(1), loanApplicationTerms,
                                 holidayDetailDTO);
-                        if (DateUtils.isBefore(applicableDate, scheduledDueDate)) {
+                        // On the disbursement date there is no installment yet. For the standard strategy,
+                        // let the first installment be created before allocating the repayment. Otherwise
+                        // the entire amount is incorrectly treated as principal at the first rest date.
+                        boolean repaymentOnDisbursementDate = scheduleParams.isFirstPeriod()
+                                && DateUtils.isEqual(transactionDate, scheduleParams.getPeriodStartDate())
+                                && DateUtils.isEqual(transactionDate, loanApplicationTerms.getExpectedDisbursementDate())
+                                && detail.getTransaction().isRepayment();
+                        boolean standardStrategy = FineractStyleLoanRepaymentScheduleTransactionProcessor.STRATEGY_CODE
+                                .equals(scheduleParams.getLoanRepaymentScheduleTransactionProcessor().getCode());
+                        boolean restFrequencyUsesRepaymentPeriod = loanApplicationTerms.getRecalculationFrequencyType().isSameAsRepayment();
+                        if (DateUtils.isBefore(applicableDate, scheduledDueDate)
+                                && !(repaymentOnDisbursementDate && standardStrategy && restFrequencyUsesRepaymentPeriod)) {
                             List<LoanTransaction> currentTransactions = createCurrentTransactionList(detail);
                             Money unprocessed = scheduleParams.getLoanRepaymentScheduleTransactionProcessor()
                                     .handleRepaymentSchedule(currentTransactions, currency, scheduleParams.getInstallments(), loanCharges);
