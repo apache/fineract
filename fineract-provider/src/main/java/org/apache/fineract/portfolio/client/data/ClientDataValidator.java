@@ -930,4 +930,22 @@ public final class ClientDataValidator {
         final LegalForm legalForm = LegalForm.fromInt(legalFormId);
         return legalForm != null ? legalForm.getLabel().toUpperCase(Locale.ROOT) : null;
     }
+
+    public void validateClientNonPersonForCreate(final LocalDate dateOfBirth, final LocalDate incorpValidityTill,
+            final Long constitutionId) {
+        final DataValidatorBuilder validator = new DataValidatorBuilder();
+
+        if (incorpValidityTill != null && dateOfBirth != null && DateUtils.isAfter(dateOfBirth, incorpValidityTill)) {
+            validator.parameter(ClientApiConstants.incorpValidityTillParamName).failWithExactCodeAndMessage(
+                    "error.msg.clients.incorpValidityTill.after.incorp.date",
+                    "incorpvaliditytill date cannot be after the incorporation date", incorpValidityTill);
+        }
+
+        if (constitutionId == null) {
+            validator.parameter(ClientApiConstants.constitutionIdParamName)
+                    .failWithExactCodeAndMessage("error.msg.clients.constitutionid.is.null", "Constitution ID may not be null");
+        }
+
+        throwExceptionIfValidationWarningsExist(validator.getDataValidationErrors());
+    }
 }
