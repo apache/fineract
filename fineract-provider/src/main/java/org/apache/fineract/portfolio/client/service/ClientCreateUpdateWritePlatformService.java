@@ -340,9 +340,12 @@ public class ClientCreateUpdateWritePlatformService {
             final LocalDate incorpValidityTill = this.fromApiJsonHelper
                     .extractLocalDateNamed(ClientApiConstants.incorpValidityTillParamName, clientNonPersonElement);
 
-            CodeValue clientNonPersonConstitution = null;
             final Long clientNonPersonConstitutionId = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.constitutionIdParamName,
                     clientNonPersonElement);
+
+            fromApiJsonDeserializer.validateClientNonPersonForCreate(client.getDateOfBirth(), incorpValidityTill,
+                    clientNonPersonConstitutionId);
+            CodeValue clientNonPersonConstitution = null;
             if (clientNonPersonConstitutionId != null) {
                 clientNonPersonConstitution = this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(
                         ClientApiConstants.CLIENT_NON_PERSON_CONSTITUTION, clientNonPersonConstitutionId);
@@ -355,9 +358,6 @@ public class ClientCreateUpdateWritePlatformService {
                 clientNonPersonMainBusinessLine = this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(
                         ClientApiConstants.CLIENT_NON_PERSON_MAIN_BUSINESS_LINE, clientNonPersonMainBusinessLineId);
             }
-
-            fromApiJsonDeserializer.validateClientNonPersonForCreate(client.getDateOfBirth(), incorpValidityTill,
-                    clientNonPersonConstitution);
 
             final ClientNonPerson newClientNonPerson = ClientNonPerson.createNew(client, clientNonPersonConstitution,
                     clientNonPersonMainBusinessLine, incorpNumber, incorpValidityTill, remarks);

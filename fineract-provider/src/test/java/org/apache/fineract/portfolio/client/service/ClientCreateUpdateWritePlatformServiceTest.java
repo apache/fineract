@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 import com.google.gson.JsonObject;
 import java.time.LocalDate;
 import java.util.List;
+import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -42,16 +43,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class ClientCreateUpdateWritePlatformServiceTest {
 
-    @Mock
-    private FromJsonHelper fromApiJsonHelper;
+    @Spy
+    private FromJsonHelper fromApiJsonHelper = new FromJsonHelper();
 
     @Mock
     private ClientDataValidator fromApiJsonDeserializer;
+
+    @Mock
+    private CodeValueRepositoryWrapper codeValueRepository;
 
     @Mock
     private ClientNonPersonRepositoryWrapper clientNonPersonRepository;
@@ -60,19 +65,16 @@ class ClientCreateUpdateWritePlatformServiceTest {
     private ClientCreateUpdateWritePlatformService service;
 
     @Test
-    void extractAndCreateClientNonPersonSkipsCreationAndSaveWhenValidationFails() {
+    void extractAndCreateClientNonPersonSkipsLookupsAndCreationWhenValidationFails() {
         LocalDate incorporationDate = LocalDate.of(2026, 1, 2);
         JsonObject details = new JsonObject();
-        details.addProperty(ClientApiConstants.incorpNumberParamName, "12345");
+        details.addProperty(ClientApiConstants.mainBusinessLineIdParamName, 12345L);
         String detailsJson = details.toString();
 
         Client client = mock(Client.class);
         JsonCommand command = mock(JsonCommand.class);
         when(client.getDateOfBirth()).thenReturn(incorporationDate);
         when(command.jsonFragment(ClientApiConstants.clientNonPersonDetailsParamName)).thenReturn(detailsJson);
-        when(fromApiJsonHelper.parse(detailsJson)).thenReturn(details);
-        when(fromApiJsonHelper.extractLongNamed(ClientApiConstants.constitutionIdParamName, details)).thenReturn(null);
-        when(fromApiJsonHelper.extractLongNamed(ClientApiConstants.mainBusinessLineIdParamName, details)).thenReturn(null);
 
         var validationError = new PlatformApiDataValidationException(List.of());
         doThrow(validationError).when(fromApiJsonDeserializer).validateClientNonPersonForCreate(incorporationDate, null, null);
@@ -83,7 +85,7 @@ class ClientCreateUpdateWritePlatformServiceTest {
 
             assertSame(validationError, thrown);
             factory.verifyNoInteractions();
-            verifyNoInteractions(clientNonPersonRepository);
+            verifyNoInteractions(codeValueRepository, clientNonPersonRepository);
         }
     }
 }

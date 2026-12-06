@@ -24,11 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
-import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.configuration.data.GlobalConfigurationPropertyData;
 import org.apache.fineract.infrastructure.configuration.service.ConfigurationReadPlatformService;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
@@ -265,7 +263,7 @@ class ClientDataValidatorTest {
         LocalDate validityDate = incorporationDate.minusDays(1);
 
         PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
-                () -> validator.validateClientNonPersonForCreate(incorporationDate, validityDate, mock(CodeValue.class)));
+                () -> validator.validateClientNonPersonForCreate(incorporationDate, validityDate, 1L));
 
         assertEquals(1, ex.getErrors().size());
         assertDateError(ex.getErrors().get(0), validityDate);
@@ -295,12 +293,12 @@ class ClientDataValidatorTest {
 
     @Test
     void validateClientNonPersonForCreate_withValidDates_andConstitution_doesNotThrow() {
-        CodeValue constitution = mock(CodeValue.class);
+        Long constitutionId = 1L;
         LocalDate incorporationDate = LocalDate.of(2026, 1, 1);
 
-        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(incorporationDate, incorporationDate, constitution));
-        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(incorporationDate, null, constitution));
-        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(null, incorporationDate, constitution));
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(incorporationDate, incorporationDate, constitutionId));
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(incorporationDate, null, constitutionId));
+        assertDoesNotThrow(() -> validator.validateClientNonPersonForCreate(null, incorporationDate, constitutionId));
     }
 
     private static void assertDateError(ApiParameterError error, LocalDate validityDate) {

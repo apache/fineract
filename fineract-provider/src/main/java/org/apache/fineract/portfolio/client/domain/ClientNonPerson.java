@@ -28,6 +28,8 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
@@ -76,9 +78,7 @@ public class ClientNonPerson extends AbstractPersistableCustom<Long> {
             this.client = client;
         }
 
-        if (constitution != null) {
-            this.constitution = constitution;
-        }
+        this.constitution = Objects.requireNonNull(constitution, "Constitution is required");
 
         if (mainBusinessLine != null) {
             this.mainBusinessLine = mainBusinessLine;
