@@ -20,6 +20,7 @@ package org.apache.fineract.accounting.journalentry.service;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -82,6 +83,51 @@ class CashBasedAccountingProcessorForSavingsTest {
                 any(), any(), any());
     }
 
+    @Test
+    void interestChargedOnAnOverdrawnAccountIsDebitedToTheOverdraftPortfolio() {
+        when(helper.getOfficeById(OFFICE_ID)).thenReturn(office);
+
+        processor.createJournalEntriesForSavings(savingsWith(overdraftInterest(BigDecimal.TEN, BigDecimal.TEN)));
+
+        verify(helper).createCashBasedJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE,
+                CashAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL.getValue(), CashAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
+                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, BigDecimal.TEN, false);
+        verifyNoMoreEntries(1);
+    }
+
+    @Test
+    void interestThatTakesAnAccountIntoOverdraftIsSplitBetweenTheBalanceAndTheOverdraftPortfolio() {
+        when(helper.getOfficeById(OFFICE_ID)).thenReturn(office);
+
+        // 10 of interest on a balance of 4: 4 comes out of the balance and 6 is overdrawn
+        processor.createJournalEntriesForSavings(savingsWith(overdraftInterest(BigDecimal.TEN, new BigDecimal("6"))));
+
+        verify(helper).createCashBasedJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE,
+                CashAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL.getValue(), CashAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
+                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, new BigDecimal("6"), false);
+        verify(helper).createCashBasedJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE,
+                CashAccountsForSavings.SAVINGS_CONTROL.getValue(), CashAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
+                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, new BigDecimal("4"), false);
+        verifyNoMoreEntries(2);
+    }
+
+    @Test
+    void overdraftInterestCoveredByTheBalanceIsDebitedToSavingsControl() {
+        when(helper.getOfficeById(OFFICE_ID)).thenReturn(office);
+
+        processor.createJournalEntriesForSavings(savingsWith(overdraftInterest(BigDecimal.TEN, BigDecimal.ZERO)));
+
+        verify(helper).createCashBasedJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE,
+                CashAccountsForSavings.SAVINGS_CONTROL.getValue(), CashAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
+                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, BigDecimal.TEN, false);
+        verifyNoMoreEntries(1);
+    }
+
+    private void verifyNoMoreEntries(final int expected) {
+        verify(helper, times(expected)).createCashBasedJournalEntriesAndReversalsForSavings(any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any());
+    }
+
     private static SavingsDTO savingsWith(final SavingsTransactionDTO transaction) {
         return new SavingsDTO(SAVINGS_ID, SAVINGS_PRODUCT_ID, OFFICE_ID, CURRENCY_CODE, true, false, List.of(transaction));
     }
@@ -90,6 +136,12 @@ class CashBasedAccountingProcessorForSavingsTest {
             final boolean reversed) {
         return new SavingsTransactionDTO(OFFICE_ID, null, TRANSACTION_ID, POSTING_DATE,
                 SavingsEnumerations.transactionType(SavingsAccountTransactionType.INTEREST_POSTING), amount, reversed, List.of(), List.of(),
+                overdraftAmount, false, List.of());
+    }
+
+    private static SavingsTransactionDTO overdraftInterest(final BigDecimal amount, final BigDecimal overdraftAmount) {
+        return new SavingsTransactionDTO(OFFICE_ID, null, TRANSACTION_ID, POSTING_DATE,
+                SavingsEnumerations.transactionType(SavingsAccountTransactionType.OVERDRAFT_INTEREST), amount, false, List.of(), List.of(),
                 overdraftAmount, false, List.of());
     }
 }
