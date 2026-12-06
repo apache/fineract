@@ -36,16 +36,12 @@ public class LoanLockingServiceImpl extends AbstractLockingService {
 
     private static final String TABLE_NAME = "m_loan_account_locks";
 
-    private static final String BATCH_LOAN_LOCK_UPGRADE = """
-                UPDATE m_loan_account_locks SET version= version + 1, lock_owner = ?, lock_placed_on = ? WHERE loan_id = ?
-            """;
-
     private final String batchLoanLockInsert;
 
     public LoanLockingServiceImpl(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final FineractProperties fineractProperties, final SQLQueryFactory queryFactory) {
         super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mLoanAccountLocks, mLoanAccountLocks.loanId,
-                mLoanAccountLocks.lockOwner);
+                mLoanAccountLocks.lockOwner, mLoanAccountLocks.version, mLoanAccountLocks.lockPlacedOn);
         final NumberExpression<Long> longParameter = Expressions.numberTemplate(Long.class, "?");
         batchLoanLockInsert = queryFactory.insert(mLoanAccountLocks).set(mLoanAccountLocks.loanId, longParameter)
                 .set(mLoanAccountLocks.version, longParameter).set(mLoanAccountLocks.lockOwner, Expressions.stringTemplate("?"))
@@ -56,11 +52,6 @@ public class LoanLockingServiceImpl extends AbstractLockingService {
     @Override
     protected String getTableName() {
         return TABLE_NAME;
-    }
-
-    @Override
-    protected String getBatchLoanLockUpgrade() {
-        return BATCH_LOAN_LOCK_UPGRADE;
     }
 
     @Override
