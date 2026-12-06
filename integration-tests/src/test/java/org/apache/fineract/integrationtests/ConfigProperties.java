@@ -35,6 +35,13 @@ public class ConfigProperties {
         public static final String HOST = getValueFromEnvOrDefault("FINERACT_TEST_EXTERNAL_HOST", "localhost");
     }
 
+    public static class Hooks {
+
+        /** Whether the Fineract under test was started with the same variable, so that it calls private addresses. */
+        public static final boolean ALLOW_PRIVATE_ADDRESSES = Boolean
+                .parseBoolean(getValueFromEnvOrDefault("FINERACT_HOOKS_ALLOW_PRIVATE_ADDRESSES", "false"));
+    }
+
     private static String getValueFromEnvOrDefault(final String key, final String defaultValue) {
         return System.getenv(key) == null ? defaultValue : System.getenv(key);
     }
