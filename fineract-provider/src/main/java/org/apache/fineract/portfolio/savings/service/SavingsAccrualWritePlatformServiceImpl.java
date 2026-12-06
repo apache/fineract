@@ -136,11 +136,12 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
         existingReversedTransactionIds.addAll(savingsAccount.findExistingReversedTransactionIds());
 
         List<LocalDate> postedAsOnTransactionDates = savingsAccount.getManualPostingDates();
-        final SavingsPostingInterestPeriodType postingPeriodType = SavingsPostingInterestPeriodType
-                .fromInt(savingsAccount.getInterestCalculationType());
+        // Accruals are booked one day at a time, whatever the account's posting period, so a day the job didn't run is
+        // caught up on the next run
+        final SavingsPostingInterestPeriodType postingPeriodType = SavingsPostingInterestPeriodType.DAILY;
 
         final SavingsCompoundingInterestPeriodType compoundingPeriodType = SavingsCompoundingInterestPeriodType
-                .fromInt(savingsAccount.getInterestPostingPeriodType());
+                .fromInt(savingsAccount.getInterestCompoundingPeriodType());
 
         final SavingsInterestCalculationDaysInYearType daysInYearType = SavingsInterestCalculationDaysInYearType
                 .fromInt(savingsAccount.getInterestCalculationDaysInYearType());
