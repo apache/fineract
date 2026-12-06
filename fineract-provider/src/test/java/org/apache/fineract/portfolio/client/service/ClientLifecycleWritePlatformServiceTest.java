@@ -18,16 +18,25 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChecksWritePlatformService;
 import org.apache.fineract.infrastructure.event.business.domain.client.ClientCloseBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.client.ClientReactivateBusinessEvent;
@@ -70,8 +79,59 @@ public class ClientLifecycleWritePlatformServiceTest {
     private BusinessEventNotifierService businessEventNotifierService;
     @Mock
     private EntityDatatableChecksWritePlatformService entityDatatableChecksWritePlatformService;
+    @Mock
+    private ClientActivationHelper clientActivationHelper;
     @InjectMocks
     private ClientLifecycleWritePlatformService clientLifecycleWritePlatformService;
+
+    @Test
+    void activateClientSkipsStateChangeWhenActivationGuardFails() {
+        Long clientId = 1L;
+        LocalDate activationDate = LocalDate.of(2026, 1, 13);
+        Client client = mock(Client.class);
+        JsonCommand command = activationCommand(activationDate);
+
+        when(clientRepositoryWrapper.findOneInUserScope(clientId, true)).thenReturn(client);
+        doThrow(new PlatformApiDataValidationException(List.of())).when(client).requireNotActive(any(DateTimeFormatter.class),
+                eq(activationDate));
+
+        assertThrows(PlatformApiDataValidationException.class, () -> clientLifecycleWritePlatformService.activateClient(clientId, command));
+
+        verify(client, never()).activate(any(), any(), any());
+        verify(fromApiJsonDeserializer, never()).validateClient(any(), any(), any(), any(), any(), any(), any(), any());
+        verifyActivationSideEffectsSkipped();
+    }
+
+    @Test
+    void activateClientSkipsWritesWhenClientValidationFails() {
+        Long clientId = 1L;
+        LocalDate activationDate = LocalDate.of(2026, 1, 13);
+        Client client = mock(Client.class);
+        JsonCommand command = activationCommand(activationDate);
+
+        when(clientRepositoryWrapper.findOneInUserScope(clientId, true)).thenReturn(client);
+        doThrow(new PlatformApiDataValidationException(List.of())).when(fromApiJsonDeserializer).validateClient(null, null, null, null,
+                null, activationDate, null, null);
+
+        assertThrows(PlatformApiDataValidationException.class, () -> clientLifecycleWritePlatformService.activateClient(clientId, command));
+
+        verify(client, never()).activate(any(), any(), any());
+        verifyActivationSideEffectsSkipped();
+    }
+
+    private static JsonCommand activationCommand(LocalDate activationDate) {
+        JsonCommand command = mock(JsonCommand.class);
+        when(command.extractLocale()).thenReturn(Locale.ENGLISH);
+        when(command.dateFormat()).thenReturn("dd/MM/yyyy");
+        when(command.localDateValueOfParameterNamed(ClientApiConstants.activationDateParamName)).thenReturn(activationDate);
+        return command;
+    }
+
+    private void verifyActivationSideEffectsSkipped() {
+        verify(clientActivationHelper, never()).openSavingsAccount(any(), any());
+        verify(clientRepositoryWrapper, never()).saveAndFlush(any(Client.class));
+        verifyNoInteractions(businessEventNotifierService);
+    }
 
     @Test
     void shouldPublishClientCloseBusinessEventWhenClientIsClosed() {

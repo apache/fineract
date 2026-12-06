@@ -252,6 +252,9 @@ public class ClientCreateUpdateWritePlatformService {
                     lastname, fullname, activationDate, officeJoiningDate, externalId, mobileNo, emailAddress, staff, submittedOnDate,
                     savingsProductId, savingsAccountId, dataOfBirth, gender, clientType, clientClassification, legalForm.getValue(),
                     isStaff);
+            fromApiJsonDeserializer.validateClient(newClient.getFullname(), newClient.getFirstname(), newClient.getMiddlename(),
+                    newClient.getLastname(), newClient.getSubmittedOnDate(), newClient.getActivationDate(), newClient.getReopenedDate(),
+                    newClient.getOffice());
 
             // Account Number generation
             this.clientRepository.saveAndFlush(newClient);
@@ -512,7 +515,8 @@ public class ClientCreateUpdateWritePlatformService {
                 clientForUpdate.setSubmittedOnDate(command.localDateValueOfParameterNamed(ClientApiConstants.submittedOnDateParamName));
             }
 
-            clientForUpdate.validateUpdate();
+            fromApiJsonDeserializer.validateUpdate(clientForUpdate.getSubmittedOnDate(), clientForUpdate.getActivationDate(),
+                    clientForUpdate.getReopenedDate(), clientForUpdate.getOffice());
 
             clientForUpdate.deriveDisplayName();
 

@@ -44,6 +44,7 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.validator.PhoneNumberValidationService;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
 import org.apache.fineract.infrastructure.dataqueries.data.StatusEnum;
+import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.client.contract.ClientDatatableChecksReadService;
 import org.apache.fineract.portfolio.client.domain.LegalForm;
@@ -902,6 +903,90 @@ public final class ClientDataValidator {
 
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
 
+    }
+
+    public void validateClient(final String fullname, final String firstname, final String middlename, final String lastname,
+            final LocalDate submittedOnDate, final LocalDate activationDate, final LocalDate reopenedDate, final Office office) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        validateNameParts(fullname, firstname, middlename, lastname, dataValidationErrors);
+        validateActivationDate(submittedOnDate, activationDate, reopenedDate, office, dataValidationErrors);
+
+        if (!dataValidationErrors.isEmpty()) {
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+    }
+
+    public void validateUpdate(final LocalDate submittedOnDate, final LocalDate activationDate, final LocalDate reopenedDate,
+            final Office office) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        // Name fields may coexist when switching between individual and organization.
+        validateActivationDate(submittedOnDate, activationDate, reopenedDate, office, dataValidationErrors);
+
+        if (!dataValidationErrors.isEmpty()) {
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+    }
+
+    private void validateNameParts(final String fullname, final String firstname, final String middlename, final String lastname,
+            final List<ApiParameterError> dataValidationErrors) {
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource("client");
+
+        if (StringUtils.isNotBlank(fullname)) {
+            baseDataValidator.reset().parameter(ClientApiConstants.firstnameParamName).value(firstname)
+                    .mustBeBlankWhenParameterProvided(ClientApiConstants.fullnameParamName, fullname);
+
+            baseDataValidator.reset().parameter(ClientApiConstants.middlenameParamName).value(middlename)
+                    .mustBeBlankWhenParameterProvided(ClientApiConstants.fullnameParamName, fullname);
+
+            baseDataValidator.reset().parameter(ClientApiConstants.lastnameParamName).value(lastname)
+                    .mustBeBlankWhenParameterProvided(ClientApiConstants.fullnameParamName, fullname);
+        } else {
+            baseDataValidator.reset().parameter(ClientApiConstants.firstnameParamName).value(firstname).notBlank().notExceedingLengthOf(50);
+            baseDataValidator.reset().parameter(ClientApiConstants.middlenameParamName).value(middlename).ignoreIfNull()
+                    .notExceedingLengthOf(50);
+            baseDataValidator.reset().parameter(ClientApiConstants.lastnameParamName).value(lastname).notBlank().notExceedingLengthOf(50);
+        }
+    }
+
+    private void validateActivationDate(final LocalDate submittedOnDate, final LocalDate activationDate, final LocalDate reopenedDate,
+            final Office office, final List<ApiParameterError> dataValidationErrors) {
+        if (submittedOnDate != null && DateUtils.isDateInTheFuture(submittedOnDate)) {
+            final String defaultUserMessage = "submitted date cannot be in the future.";
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.clients.submittedOnDate.in.the.future",
+                    defaultUserMessage, ClientApiConstants.submittedOnDateParamName, submittedOnDate);
+
+            dataValidationErrors.add(error);
+        }
+        if (activationDate != null && DateUtils.isAfter(submittedOnDate, activationDate)) {
+            final String defaultUserMessage = "submitted date cannot be after the activation date";
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.clients.submittedOnDate.after.activation.date",
+                    defaultUserMessage, ClientApiConstants.submittedOnDateParamName, submittedOnDate);
+
+            dataValidationErrors.add(error);
+        }
+        if (activationDate != null && DateUtils.isAfter(reopenedDate, activationDate)) {
+            final String defaultUserMessage = "reopened date cannot be after the submittedon date";
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.clients.submittedOnDate.after.reopened.date",
+                    defaultUserMessage, ClientApiConstants.reopenedDateParamName, reopenedDate);
+
+            dataValidationErrors.add(error);
+        }
+        if (DateUtils.isDateInTheFuture(activationDate)) {
+            final String defaultUserMessage = "Activation date cannot be in the future.";
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.clients.activationDate.in.the.future",
+                    defaultUserMessage, ClientApiConstants.activationDateParamName, activationDate);
+
+            dataValidationErrors.add(error);
+        }
+        if (activationDate != null) {
+            if (office.isOpeningDateAfter(activationDate)) {
+                final String defaultUserMessage = "Client activation date cannot be a date before the office opening date.";
+                final ApiParameterError error = ApiParameterError.parameterError(
+                        "error.msg.clients.activationDate.cannot.be.before.office.activation.date", defaultUserMessage,
+                        ClientApiConstants.activationDateParamName, activationDate);
+                dataValidationErrors.add(error);
+            }
+        }
     }
 
     /**

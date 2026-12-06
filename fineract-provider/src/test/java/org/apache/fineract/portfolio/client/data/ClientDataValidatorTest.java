@@ -19,19 +19,30 @@
 package org.apache.fineract.portfolio.client.data;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.data.GlobalConfigurationPropertyData;
 import org.apache.fineract.infrastructure.configuration.service.ConfigurationReadPlatformService;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.validator.PhoneNumberValidationService;
+import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.client.contract.ClientDatatableChecksReadService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,12 +68,131 @@ class ClientDataValidatorTest {
 
     @BeforeEach
     void setUp() {
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 1, 12))));
         FromJsonHelper fromApiJsonHelper = new FromJsonHelper();
         when(configurationReadPlatformService.retrieveGlobalConfiguration(anyString()))
                 .thenReturn(new GlobalConfigurationPropertyData().setEnabled(false));
         when(phoneNumberValidationService.getRegex()).thenReturn("^\\+?[0-9]{7,15}$");
         validator = new ClientDataValidator(fromApiJsonHelper, configurationReadPlatformService, clientDatatableChecksReadService,
                 phoneNumberValidationService);
+    }
+
+    @AfterEach
+    void clearBusinessDate() {
+        ThreadLocalContextUtil.reset();
+    }
+
+    @Test
+    void validateClientReportsNameErrorBeforeDateError() {
+        LocalDate submittedOnDate = LocalDate.of(2026, 1, 10);
+        LocalDate activationDate = LocalDate.of(2026, 1, 9);
+        Office office = mock(Office.class);
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClient(null, null, null, "Doe", submittedOnDate, activationDate, null, office));
+
+        assertEquals(2, exception.getErrors().size());
+        assertEquals("validation.msg.client.firstname.cannot.be.blank", exception.getErrors().get(0).getUserMessageGlobalisationCode());
+        assertEquals("error.msg.clients.submittedOnDate.after.activation.date",
+                exception.getErrors().get(1).getUserMessageGlobalisationCode());
+    }
+
+    @Test
+    void validateClientRejectsNamePartsWhenFullNameIsProvided() {
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClient("John Q Doe", "John", "Q", "Doe", null, null, null, mock(Office.class)));
+
+        assertEquals(List.of("firstname", "middlename", "lastname"),
+                exception.getErrors().stream().map(ApiParameterError::getParameterName).toList());
+        assertEquals(
+                List.of("validation.msg.client.firstname.cannot.also.be.provided.when.fullname.is.populated",
+                        "validation.msg.client.middlename.cannot.also.be.provided.when.fullname.is.populated",
+                        "validation.msg.client.lastname.cannot.also.be.provided.when.fullname.is.populated"),
+                exception.getErrors().stream().map(ApiParameterError::getUserMessageGlobalisationCode).toList());
+    }
+
+    @Test
+    void validateClientRequiresFirstAndLastNamesWithoutFullName() {
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClient(null, null, null, null, null, null, null, mock(Office.class)));
+
+        assertEquals(List.of("firstname", "lastname"), exception.getErrors().stream().map(ApiParameterError::getParameterName).toList());
+        assertEquals(List.of("validation.msg.client.firstname.cannot.be.blank", "validation.msg.client.lastname.cannot.be.blank"),
+                exception.getErrors().stream().map(ApiParameterError::getUserMessageGlobalisationCode).toList());
+    }
+
+    @Test
+    void validateClientRejectsOverlongNameParts() {
+        String overlongName = "x".repeat(51);
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClient(null, overlongName, overlongName, overlongName, null, null, null, mock(Office.class)));
+
+        assertEquals(List.of("firstname", "middlename", "lastname"),
+                exception.getErrors().stream().map(ApiParameterError::getParameterName).toList());
+        assertEquals(
+                List.of("validation.msg.client.firstname.exceeds.max.length", "validation.msg.client.middlename.exceeds.max.length",
+                        "validation.msg.client.lastname.exceeds.max.length"),
+                exception.getErrors().stream().map(ApiParameterError::getUserMessageGlobalisationCode).toList());
+    }
+
+    @Test
+    void validateUpdateRejectsFutureSubmissionDate() {
+        Office office = mock(Office.class);
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateUpdate(LocalDate.of(2026, 1, 13), null, null, office));
+
+        assertSingleError(exception, "submittedOnDate", "error.msg.clients.submittedOnDate.in.the.future");
+    }
+
+    @Test
+    void validateUpdateRejectsSubmissionAfterActivation() {
+        Office office = mock(Office.class);
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateUpdate(LocalDate.of(2026, 1, 10), LocalDate.of(2026, 1, 9), null, office));
+
+        assertSingleError(exception, "submittedOnDate", "error.msg.clients.submittedOnDate.after.activation.date");
+    }
+
+    @Test
+    void validateUpdateRejectsReopeningAfterActivation() {
+        Office office = mock(Office.class);
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateUpdate(LocalDate.of(2026, 1, 8), LocalDate.of(2026, 1, 9), LocalDate.of(2026, 1, 10), office));
+
+        // Preserve the current API error code for this rule.
+        assertSingleError(exception, "reopenedDate", "error.msg.clients.submittedOnDate.after.reopened.date");
+    }
+
+    @Test
+    void validateUpdateRejectsFutureActivationDate() {
+        Office office = mock(Office.class);
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateUpdate(LocalDate.of(2026, 1, 8), LocalDate.of(2026, 1, 13), null, office));
+
+        assertSingleError(exception, "activationDate", "error.msg.clients.activationDate.in.the.future");
+    }
+
+    @Test
+    void validateUpdateRejectsActivationBeforeOfficeOpening() {
+        Office office = mock(Office.class);
+        LocalDate activationDate = LocalDate.of(2026, 1, 9);
+        when(office.isOpeningDateAfter(activationDate)).thenReturn(true);
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateUpdate(LocalDate.of(2026, 1, 8), activationDate, null, office));
+
+        assertSingleError(exception, "activationDate", "error.msg.clients.activationDate.cannot.be.before.office.activation.date");
+    }
+
+    private static void assertSingleError(PlatformApiDataValidationException exception, String parameter, String code) {
+        assertEquals(1, exception.getErrors().size());
+        ApiParameterError error = exception.getErrors().get(0);
+        assertEquals(parameter, error.getParameterName());
+        assertEquals(code, error.getUserMessageGlobalisationCode());
     }
 
     private static String validMinimalCreateJson(String dateFormat) {
