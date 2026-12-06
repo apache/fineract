@@ -18,11 +18,15 @@
  */
 package org.apache.fineract.portfolio.workingcapitalloan.mapper;
 
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.core.config.MapstructMapperConfig;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionEnumData;
+import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionRelationData;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.apache.fineract.portfolio.paymentdetail.data.PaymentDetailData;
@@ -32,6 +36,7 @@ import org.apache.fineract.portfolio.paymenttype.domain.PaymentType;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanTransactionData;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionRelation;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
@@ -51,7 +56,25 @@ public interface WorkingCapitalLoanTransactionMapper {
     @Mapping(target = "overpaymentPortion", source = "allocation.overpaymentPortion")
     @Mapping(target = "currency", source = "wcLoan", qualifiedByName = "currencyData")
     @Mapping(target = "chargePaidByList", ignore = true)
+    @Mapping(target = "transactionRelations", source = "loanTransactionRelations", qualifiedByName = "relationsToData")
     WorkingCapitalLoanTransactionData toData(WorkingCapitalLoanTransaction transaction);
+
+    @Named("relationsToData")
+    default List<LoanTransactionRelationData> relationsToData(final Set<WorkingCapitalLoanTransactionRelation> relations) {
+        if (relations == null || relations.isEmpty()) {
+            return List.of();
+        }
+        return relations.stream()
+                .sorted(Comparator.comparing(WorkingCapitalLoanTransactionRelation::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(this::relationToData).toList();
+    }
+
+    default LoanTransactionRelationData relationToData(final WorkingCapitalLoanTransactionRelation relation) {
+        final WorkingCapitalLoanTransaction to = relation.getToTransaction();
+        return new LoanTransactionRelationData(relation.getFromTransaction().getId(), to == null ? null : to.getId(),
+                relation.getToCharge() == null ? null : relation.getToCharge().getId(), relation.getRelationType(),
+                to == null ? null : to.getTransactionAmount(), null);
+    }
 
     @Named("loanTransactionTypeToEnumData")
     default LoanTransactionEnumData loanTransactionTypeToEnumData(final LoanTransactionType type) {

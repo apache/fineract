@@ -4937,6 +4937,59 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         validateRepaymentResponse(response, transactionAmount, transactionDate, loanId);
     }
 
+    @When("Customer makes chargeback with {double} transaction amount on the {string}th {string} transaction made on {string} on Working Capital loan")
+    public void makeWorkingCapitalLoanChargeback(final double transactionAmount, final String nthItemStr, final String transactionType,
+            final String transactionDate) {
+        final Long loanId = getCreatedLoanId();
+        final GetWorkingCapitalLoanTransactionIdResponse original = findNthActiveTransaction(loanId, nthItemStr, transactionType,
+                transactionDate);
+        final ExecuteWorkingCapitalLoanTransactionCommandResponse response = ok(
+                () -> fineractClient.workingCapitalLoanTransactions().executeWorkingCapitalLoanTransactionCommandByLoanIdTransactionId(
+                        loanId, original.getId(), "chargeback", buildChargebackRequest(transactionAmount)));
+        assertNotNull(response.getResourceId(), "Chargeback response should carry the id of the chargeback transaction");
+        assertThat(response.getSubResourceId()).as("chargeback response subResourceId").isEqualTo(original.getId());
+    }
+
+    @Then("Initiating a chargeback with {double} transaction amount on the {string}th {string} transaction made on {string} on Working Capital loan results an error with the following data:")
+    public void initiateWorkingCapitalLoanChargebackResultsAnError(final double transactionAmount, final String nthItemStr,
+            final String transactionType, final String transactionDate, final DataTable table) {
+        final Long loanId = getCreatedLoanId();
+        final GetWorkingCapitalLoanTransactionIdResponse original = findNthActiveTransaction(loanId, nthItemStr, transactionType,
+                transactionDate);
+        final ExecuteWorkingCapitalLoanTransactionCommandRequest request = buildChargebackRequest(transactionAmount);
+        final CallFailedRuntimeException exception = fail(() -> fineractClient.workingCapitalLoanTransactions()
+                .executeWorkingCapitalLoanTransactionCommandByLoanIdTransactionId(loanId, original.getId(), "chargeback", request));
+        verifyErrorResponse(exception, table);
+    }
+
+    @Then("Working Capital loan {string}th chargeback made on {string} is linked to the {string}th {string} transaction made on {string} with {string} amount")
+    public void workingCapitalLoanChargebackIsLinkedToOriginal(final String nthChargeback, final String chargebackDate,
+            final String nthOriginal, final String originalType, final String originalDate, final String amount) {
+        final Long loanId = getCreatedLoanId();
+        final GetWorkingCapitalLoanTransactionIdResponse chargeback = findNthActiveTransaction(loanId, nthChargeback, "CHARGEBACK",
+                chargebackDate);
+        final GetWorkingCapitalLoanTransactionIdResponse original = findNthActiveTransaction(loanId, nthOriginal, originalType,
+                originalDate);
+        final GetWorkingCapitalLoanTransactionIdResponse details = ok(() -> fineractClient.workingCapitalLoanTransactions()
+                .retrieveWorkingCapitalLoanTransactionById(loanId, chargeback.getId()));
+        assertThat(details.getTransactionRelations()).as("chargeback transaction relations").singleElement().satisfies(relation -> {
+            assertThat(relation.getRelationType()).as("relation type").isEqualTo("CHARGEBACK");
+            assertThat(relation.getFromLoanTransaction()).as("relation from transaction").isEqualTo(chargeback.getId());
+            assertThat(relation.getToLoanTransaction()).as("relation to transaction").isEqualTo(original.getId());
+            assertThat(relation.getAmount()).as("relation amount").isEqualByComparingTo(amount);
+        });
+    }
+
+    @Then("a Working Capital Loan Chargeback transaction business event is raised with {string} amount")
+    public void workingCapitalLoanChargebackTransactionEventRaised(final String amount) {
+        eventCheckHelper.workingCapitalLoanChargebackTransactionEventCheck(getCreatedLoanId(), new BigDecimal(amount));
+    }
+
+    private ExecuteWorkingCapitalLoanTransactionCommandRequest buildChargebackRequest(final double transactionAmount) {
+        return new ExecuteWorkingCapitalLoanTransactionCommandRequest().transactionAmount(BigDecimal.valueOf(transactionAmount))
+                .locale(WorkingCapitalLoanRequestFactory.DEFAULT_LOCALE);
+    }
+
     @Then("Customer makes {string} transaction on {string} with {double} transaction amount on Working Capital loan with the following payment details:")
     public void makeWorkingCapitalLoanTransactionLikeWithPaymentDetails(final String transactionTypeInput, final String transactionDate,
             final double transactionAmount, final DataTable table) {
@@ -5453,6 +5506,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
             case "writtenOffOutstanding" -> balance.getWrittenOffOutstanding();
             case "feeWaived" -> balance.getFeeWaived();
             case "penaltyWaived" -> balance.getPenaltyWaived();
+            case "principalChargedBack" -> balance.getPrincipalChargedBack();
             default -> throw new IllegalArgumentException("Unknown balance field: " + field);
         };
         assertNotNull(actual, "Balance field " + field + " should not be null");
