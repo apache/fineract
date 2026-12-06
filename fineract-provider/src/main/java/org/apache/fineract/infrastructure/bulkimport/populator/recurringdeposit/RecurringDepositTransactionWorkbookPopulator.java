@@ -21,7 +21,9 @@ package org.apache.fineract.infrastructure.bulkimport.populator.recurringdeposit
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
 import org.apache.fineract.infrastructure.bulkimport.constants.TransactionConstants;
 import org.apache.fineract.infrastructure.bulkimport.populator.AbstractWorkbookPopulator;
@@ -182,6 +184,7 @@ public class RecurringDepositTransactionWorkbookPopulator extends AbstractWorkbo
         // of cells for naming
         HashMap<String, Integer[]> clientNameToBeginEndIndexes = new HashMap<>();
         ArrayList<String> clientsWithActiveSavings = new ArrayList<>();
+        Set<String> clientsWithActiveSavingsSeen = new HashSet<>();
         ArrayList<Long> clientIdsWithActiveSavings = new ArrayList<>();
         int startIndex = 1;
         int endIndex = 1;
@@ -196,7 +199,7 @@ public class RecurringDepositTransactionWorkbookPopulator extends AbstractWorkbo
                 clientId = savingsAccounts.get(i).getClientId();
                 // Guard against a duplicate Account_<client>_<id>_ defined name when a client name recurs (e.g. a
                 // client with more than one account) — mirrors LoanRepaymentWorkbookPopulator.setNames.
-                if (!clientsWithActiveSavings.contains(clientName)) {
+                if (clientsWithActiveSavingsSeen.add(clientName)) {
                     clientsWithActiveSavings.add(clientName);
                     clientIdsWithActiveSavings.add(clientId);
                 }
