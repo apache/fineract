@@ -19,14 +19,18 @@
 package org.apache.fineract.portfolio.client.data;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
+import java.util.List;
 import org.apache.fineract.infrastructure.configuration.data.GlobalConfigurationPropertyData;
 import org.apache.fineract.infrastructure.configuration.service.ConfigurationReadPlatformService;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.validator.PhoneNumberValidationService;
@@ -77,6 +81,27 @@ class ClientDataValidatorTest {
                   "dateFormat": "%s"
                 }
                 """.formatted(dateFormat);
+    }
+
+    @Test
+    void validateClientNonPersonReportsBothErrorsInOrder() {
+        final LocalDate incorporationDate = LocalDate.of(2020, 1, 2);
+        final LocalDate validityDate = LocalDate.of(2020, 1, 1);
+
+        final var exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClientNonPerson(incorporationDate, validityDate, null));
+
+        assertEquals(List.of(ClientApiConstants.incorpValidityTillParamName, ClientApiConstants.constitutionIdParamName),
+                exception.getErrors().stream().map(ApiParameterError::getParameterName).toList());
+    }
+
+    @Test
+    void validateClientNonPersonAllowsEqualOrOmittedDates() {
+        final LocalDate date = LocalDate.of(2020, 1, 1);
+
+        assertDoesNotThrow(() -> validator.validateClientNonPerson(date, date, 1L));
+        assertDoesNotThrow(() -> validator.validateClientNonPerson(date, null, 1L));
+        assertDoesNotThrow(() -> validator.validateClientNonPerson(null, date, 1L));
     }
 
     @Test
