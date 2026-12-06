@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -148,8 +149,33 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
         }
     }
 
+    /**
+     * The part of the "offices" cache key that the request parameters contribute. Both of them change the result:
+     * {@code includeAllOffices} widens the query from the caller's own office subtree to every office in the tenant,
+     * and the {@code orderBy} and {@code sortOrder} are appended to the SQL.
+     *
+     * <p>
+     * Ordering input that fails validation is given one constant key instead of being allowed to raise here.
+     * {@link SearchParameters#getOrderBy()} validates the value it returns, and a validation error thrown while the
+     * cache key is being evaluated is wrapped by the expression language and reaches the caller as a 500 rather than as
+     * the 403 the endpoint answers with. Nothing is ever stored under the constant key, because
+     * {@link #retrieveAllOffices} rejects the same input before it returns a value to cache.
+     */
+    public String officesCacheKey(final boolean includeAllOffices, final SearchParameters searchParameters) {
+        final StringBuilder key = new StringBuilder("of|").append(includeAllOffices).append('|');
+        if (searchParameters == null) {
+            return key.append('|').toString();
+        }
+        try {
+            return key.append(StringUtils.defaultString(searchParameters.getOrderBy())).append('|')
+                    .append(StringUtils.defaultString(searchParameters.getSortOrder())).toString();
+        } catch (final InputValidationException e) {
+            return key.append('!').toString();
+        }
+    }
+
     @Override
-    @Cacheable(value = "offices", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'of')")
+    @Cacheable(value = "offices", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()).concat(#root.target.officesCacheKey(#includeAllOffices, #searchParameters))")
     public Collection<OfficeData> retrieveAllOffices(final boolean includeAllOffices, final SearchParameters searchParameters) {
         final AppUser currentUser = this.context.authenticatedUser();
         final String hierarchy = currentUser.getOffice().getHierarchy();
