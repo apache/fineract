@@ -84,7 +84,7 @@ class SavingsAccountWithdrawalFeeOrderTest {
     void withdraw_addsTheWithdrawalBeforeItsWithdrawalFee() {
         final SavingsAccount account = activeAccountWithPercentageWithdrawalFee();
 
-        account.withdraw(withdrawalDto(), true, false, null, "ref-1");
+        account.withdraw(withdrawalDto(), true, false, null, "ref-1", false);
 
         final List<SavingsAccountTransaction> transactions = account.getTransactions();
         assertThat(transactions).hasSize(2);
@@ -96,7 +96,7 @@ class SavingsAccountWithdrawalFeeOrderTest {
     @Test
     void recalculateDailyBalances_givesTheLatestTransactionTheAccountBalance() {
         final SavingsAccount account = activeAccountWithPercentageWithdrawalFee();
-        account.withdraw(withdrawalDto(), true, false, null, "ref-1");
+        account.withdraw(withdrawalDto(), true, false, null, "ref-1", false);
 
         account.recalculateDailyBalances(Money.of(CURRENCY, OPENING_BALANCE), TRANSACTION_DATE, false, false);
 

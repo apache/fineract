@@ -68,7 +68,8 @@ class SavingsAccountTransactionDateErrorTest {
 
     @Test
     void futureWithdrawalReportsTheDateMessageNotTheParameterName() {
-        ApiParameterError error = error(() -> account(SavingsAccountStatusType.ACTIVE).withdraw(dto(FUTURE_DATE), false, false, 0L, null));
+        ApiParameterError error = error(
+                () -> account(SavingsAccountStatusType.ACTIVE).withdraw(dto(FUTURE_DATE), false, false, 0L, null, false));
 
         assertThat(error.getDefaultUserMessage()).isEqualTo("Transaction date cannot be in the future.");
         assertThat(error.getParameterName()).isEqualTo("transactionDate");
