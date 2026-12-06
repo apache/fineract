@@ -1054,8 +1054,13 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
         // Deferred-charge amortization is intentionally omitted: one combined amortization transaction per loan per day
         // must not be blanket-reversed on undo last tranche (that would reverse income for charges that stay on the
         // loan). Undo of amortization / allocation mappings belongs with COB amortization processing.
-        return isNotReversed()
-                && (isDisbursement() || isAccrualActivity() || isRepaymentAtDisbursement() || isRepayment() || isDownPayment());
+        return isNotReversed() && (isDisbursement() || isAccrualActivity() || isRepaymentAtDisbursement() || isDownPayment());
+    }
+
+    /** A waiver or charge payment of a tranche disbursement charge or down payment fee of the tranche. */
+    public boolean isWaiverOrPaymentOfChargeOfTranche(final LoanDisbursementDetails tranche) {
+        return (isChargesWaiver() || isChargePayment()) && getLoanChargesPaid().stream().map(LoanChargePaidBy::getLoanCharge)
+                .anyMatch(charge -> charge.isTrancheDisbursementChargeOf(tranche) || charge.isDownPaymentFeeOf(tranche));
     }
 
     public Money getOutstandingLoanBalanceMoney(final MonetaryCurrency currency) {

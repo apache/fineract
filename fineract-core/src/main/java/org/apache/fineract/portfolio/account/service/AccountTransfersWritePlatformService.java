@@ -38,6 +38,8 @@ public interface AccountTransfersWritePlatformService {
 
     void reverseTransfersWithFromAccountTransactions(Collection<Long> fromTransactionIds, PortfolioAccountType accountTypeId);
 
+    void reverseTransfersWithToAccountTransactions(Collection<Long> toTransactionIds, PortfolioAccountType accountTypeId);
+
     /**
      * Disburses the top-up loan and repays the loan it closes with that money.
      *
