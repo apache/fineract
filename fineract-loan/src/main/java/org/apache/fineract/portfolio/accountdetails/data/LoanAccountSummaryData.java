@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.accountdetails.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.math.BigDecimal;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,8 @@ public class LoanAccountSummaryData {
     private final CurrencyData currency;
     private final EnumOptionData loanType;
     private final Integer loanCycle;
+    // getDisbursementDate() is computed and has no field, so the legacy Gson response never contained it
+    @JsonIgnoreProperties("disbursementDate")
     private final LoanApplicationTimelineData timeline;
     private final Boolean inArrears;
     private final BigDecimal originalLoan;
