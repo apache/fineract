@@ -22,7 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.LinkedHashMap;
 import java.util.List;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.data.StringEnumOptionData;
 import org.apache.fineract.infrastructure.core.jersey.JerseyJacksonConverterConfig;
@@ -142,5 +144,11 @@ class DataqueriesGsonEquivalenceTest {
     void reportParameterWritesOnlyTheGsonFields() throws Exception {
         JsonNode p = viaJackson(new ReportParameterData(1L, 10L, "startDate", "Start Date"));
         assertThat(p.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "parameterId", "parameterName", "reportParameterName");
+    }
+
+    @Test
+    void emptyChangesAreOmittedByJacksonAndWrittenAsEmptyObjectByGson() throws Exception {
+        CommandProcessingResult r = CommandProcessingResult.withChanges(7L, new LinkedHashMap<>());
+        assertThat(viaJackson(r).has("changes")).isFalse();
     }
 }
