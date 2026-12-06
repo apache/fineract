@@ -29,6 +29,11 @@ import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
 
 public interface ScheduledDateGenerator {
 
+    LocalDate getNextRestScheduleDate(LocalDate startDate, LoanApplicationTerms loanApplicationTerms, HolidayDetailDTO holidayDetailDTO);
+
+    LocalDate getPrepaymentInterestCalculationDate(LocalDate onDate, LoanApplicationTerms loanApplicationTerms,
+            HolidayDetailDTO holidayDetailDTO);
+
     List<LoanScheduleModelRepaymentPeriod> generateRepaymentPeriods(MathContext mc, LocalDate scheduledDueDate,
             LoanApplicationTerms loanApplicationTerms, HolidayDetailDTO holidayDetailDTO);
 
