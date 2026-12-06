@@ -45,7 +45,7 @@ public class LoanForeclosureDetailService {
 
     private final LoanBalanceService loanBalanceService;
     private final LoanTransactionProcessingService loanTransactionProcessingService;
-    private final LoanUtilService loanUtilService;
+    private final ILoanUtilService loanUtilService;
 
     public LoanRepaymentScheduleInstallment fetchForeclosureDetail(final Loan loan, final LocalDate foreclosureDate) {
         if (!loan.isProgressiveSchedule()) {

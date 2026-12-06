@@ -48,8 +48,6 @@ import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
-import org.apache.fineract.investor.domain.ExternalAssetOwner;
-import org.apache.fineract.investor.domain.ExternalAssetOwnerTransfer;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationIncomeType;
@@ -69,6 +67,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationT
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
+import org.apache.fineract.portfolio.loanaccount.util.ChargeOffOrderUtil;
 import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationStrategy;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.springframework.stereotype.Component;
@@ -139,10 +138,8 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
     @Override
     public void postJournalEntriesForExternalOwnerTransfer(final Loan loan, final Object externalAssetOwnerTransfer,
             final Object previousOwner) {
-        // Cast to proper types
-        final ExternalAssetOwnerTransfer transfer = (ExternalAssetOwnerTransfer) externalAssetOwnerTransfer;
-        final ExternalAssetOwner prevOwner = (ExternalAssetOwner) previousOwner;
-        this.externalOwnerJournalEntryWriteService.createJournalEntriesForExternalOwnerTransfer(loan, transfer, prevOwner);
+        this.externalOwnerJournalEntryWriteService.createJournalEntriesForExternalOwnerTransfer(loan, externalAssetOwnerTransfer,
+                previousOwner);
     }
 
     /**
@@ -209,8 +206,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
             return false;
         }
         final LoanTransaction chargeOffTransaction = loanTransaction.getLoan().findChargedOffTransaction();
-        return chargeOffTransaction != null
-                && LoanDeferredChargeAmortizationProcessingServiceImpl.isAdjustedBeforeChargeOff(loanTransaction, chargeOffTransaction);
+        return chargeOffTransaction != null && ChargeOffOrderUtil.isAdjustedBeforeChargeOff(loanTransaction, chargeOffTransaction);
     }
 
     private static boolean isDeferredChargeCatchUpAmortization(final LoanTransaction loanTransaction) {
