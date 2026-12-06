@@ -114,6 +114,7 @@ class ClientCreateUpdateWritePlatformServiceTest {
 
         assertEquals(VALIDITY_DATE_ERROR, error.getUserMessageGlobalisationCode());
         assertEquals(STORED_VALIDITY_DATE.toString(), error.getArgs().getFirst().getValue());
+        verify(fromApiJsonDeserializer).validateClientNonPerson(LocalDate.of(2022, 1, 1), STORED_VALIDITY_DATE, CONSTITUTION_ID);
         verify(client, never()).setDateOfBirth(any());
     }
 
