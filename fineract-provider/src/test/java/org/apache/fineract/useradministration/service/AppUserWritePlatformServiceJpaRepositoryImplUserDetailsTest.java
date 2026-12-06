@@ -27,10 +27,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -397,6 +400,44 @@ class AppUserWritePlatformServiceJpaRepositoryImplUserDetailsTest {
         assertEquals(OFFICE_ID, result.getOfficeId());
         verify(appUserRepository).saveAndFlush(user);
         verify(appUserPreviousPasswordRepository).save(any());
+    }
+
+    @Test
+    void updateOfThePasswordHashesTheNewPasswordOnce() {
+        final PlatformPasswordEncoder countingEncoder = serviceWithCountingEncoder();
+        final AppUser user = existingUser("jdoe");
+        final String newPassword = "Zx7#vB2!nM5@q";
+
+        final CommandProcessingResult result = underTest.updateUser(USER_ID,
+                command("{\"password\": \"" + newPassword + "\", \"repeatPassword\": \"" + newPassword + "\"}"));
+
+        assertEquals(Map.of("password", true), result.getChanges());
+        assertTrue(PASSWORD_ENCODER.matches(newPassword, user.getPassword()));
+        verify(countingEncoder, times(1)).encode(any());
+        verify(countingEncoder, times(1)).matches(anyString(), anyString());
+    }
+
+    @Test
+    void changePasswordHashesTheNewPasswordOnce() {
+        final PlatformPasswordEncoder countingEncoder = serviceWithCountingEncoder();
+        final AppUser user = existingUser("jdoe");
+        final String newPassword = "Zx7#vB2!nM5@q";
+
+        final CommandProcessingResult result = underTest.changeUserPassword(USER_ID,
+                command("{\"password\": \"" + newPassword + "\", \"repeatPassword\": \"" + newPassword + "\"}"));
+
+        assertEquals(Map.of("password", true), result.getChanges());
+        assertTrue(PASSWORD_ENCODER.matches(newPassword, user.getPassword()));
+        verify(countingEncoder, times(1)).encode(any());
+        verify(countingEncoder, times(1)).matches(anyString(), anyString());
+    }
+
+    private PlatformPasswordEncoder serviceWithCountingEncoder() {
+        final PlatformPasswordEncoder countingEncoder = spy(platformPasswordEncoder);
+        underTest = new AppUserWritePlatformServiceJpaRepositoryImpl(context, userDomainService, countingEncoder, appUserRepository,
+                officeRepositoryWrapper, roleRepository, userDataValidator, appUserPreviousPasswordRepository, staffRepository,
+                configurationDomainService);
+        return countingEncoder;
     }
 
     private AppUser create(final String json, final boolean sendPasswordToEmail) {
