@@ -20,6 +20,7 @@ package org.apache.fineract.infrastructure.accountnumberformat.service;
 
 import static org.apache.fineract.query.QCAccountNumberFormat.cAccountNumberFormat;
 
+import com.querydsl.core.Tuple;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -39,7 +40,6 @@ import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -106,15 +106,19 @@ public class AccountNumberFormatReadPlatformServiceImpl implements AccountNumber
 
     @Override
     public AccountNumberFormatData getAccountNumberFormat(Long id) {
-        try {
-            final String sql = "select " + this.accountNumberFormatMapper.schema() + " where anf.id = ?";
+        final Tuple row = this.queryFactory
+                .select(cAccountNumberFormat.id, cAccountNumberFormat.accountTypeEnum, cAccountNumberFormat.prefixTypeEnum,
+                        cAccountNumberFormat.prefixCharacter) //
+                .from(cAccountNumberFormat) //
+                .where(cAccountNumberFormat.id.eq(id)) //
+                .fetchOne();
 
-            final AccountNumberFormatData accountNumberFormatData = this.jdbcTemplate.queryForObject(sql, this.accountNumberFormatMapper, // NOSONAR
-                    new Object[] { id });
-            return accountNumberFormatData;
-        } catch (final EmptyResultDataAccessException e) {
-            throw new AccountNumberFormatNotFoundException(id, e);
+        if (row == null) {
+            throw new AccountNumberFormatNotFoundException(id);
         }
+
+        return toData(row.get(cAccountNumberFormat.id), row.get(cAccountNumberFormat.accountTypeEnum),
+                row.get(cAccountNumberFormat.prefixTypeEnum), row.get(cAccountNumberFormat.prefixCharacter));
     }
 
     @Override
