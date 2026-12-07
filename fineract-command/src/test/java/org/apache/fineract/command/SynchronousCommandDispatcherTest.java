@@ -50,6 +50,7 @@ class SynchronousCommandDispatcherTest {
     private final CommandHandlerManager handler = new CommandHandlerManager() {
 
         @Override
+        @SuppressWarnings("TypeParameterUnusedInFormals") // The command handler determines the response type at runtime.
         public <Q, S> S handle(Command<Q> command) {
             handled.incrementAndGet();
             return (S) "handled";
@@ -106,6 +107,7 @@ class SynchronousCommandDispatcherTest {
     }
 
     @Test
+    @SuppressWarnings("ReturnValueIgnored") // Both calls exercise context creation. The assertions inspect the hook observations.
     void everyCallOfTheSupplierStartsFromAFreshContext() {
         List<Object> seen = new ArrayList<>();
         CommandHookBefore recording = ctx -> {

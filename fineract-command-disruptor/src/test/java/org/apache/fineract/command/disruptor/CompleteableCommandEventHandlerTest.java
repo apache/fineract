@@ -53,6 +53,7 @@ class CompleteableCommandEventHandlerTest {
     private final CommandHandlerManager handler = new CommandHandlerManager() {
 
         @Override
+        @SuppressWarnings("TypeParameterUnusedInFormals") // The command handler determines the response type at runtime.
         public <Q, S> S handle(Command<Q> command) {
             handled.incrementAndGet();
             return (S) "handled";

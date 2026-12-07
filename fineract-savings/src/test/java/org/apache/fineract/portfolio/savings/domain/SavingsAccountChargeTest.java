@@ -164,27 +164,26 @@ class SavingsAccountChargeTest {
     }
 
     private static BigDecimal percentage(final SavingsAccountCharge charge) {
-        return getField(charge, "percentage");
+        return (BigDecimal) getField(charge, "percentage");
     }
 
     private static BigDecimal amountPercentageAppliedTo(final SavingsAccountCharge charge) {
-        return getField(charge, "amountPercentageAppliedTo");
+        return (BigDecimal) getField(charge, "amountPercentageAppliedTo");
     }
 
     private static BigDecimal amount(final SavingsAccountCharge charge) {
-        return getField(charge, "amount");
+        return (BigDecimal) getField(charge, "amount");
     }
 
     private static BigDecimal amountOutstanding(final SavingsAccountCharge charge) {
-        return getField(charge, "amountOutstanding");
+        return (BigDecimal) getField(charge, "amountOutstanding");
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> T getField(final Object target, final String fieldName) {
+    private static Object getField(final Object target, final String fieldName) {
         try {
             final Field field = SavingsAccountCharge.class.getDeclaredField(fieldName);
             field.setAccessible(true);
-            return (T) field.get(target);
+            return field.get(target);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Unable to read field " + fieldName, e);
         }

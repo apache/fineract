@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.command.core.CommandDispatcher;
 import org.apache.fineract.infrastructure.bulkimport.constants.CenterConstants;
@@ -59,6 +60,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
+@Slf4j
 public class CenterImportHandler implements ImportHandler {
 
     public static final String EMPTY_STR = "";
@@ -274,7 +276,8 @@ public class CenterImportHandler implements ImportHandler {
         final CalendarCreateCommand command = new CalendarCreateCommand();
         command.setPayload(
                 ImportHandlerUtils.toCalendarCreateRequest(calendarData, CalendarEntityType.CENTERS, result.getGroupId(), dateFormat));
-        dispatcher.<CalendarCreateRequest, CalendarCreateResponse>dispatch(command).get();
+        final CalendarCreateResponse response = dispatcher.<CalendarCreateRequest, CalendarCreateResponse>dispatch(command).get();
+        log.debug("Imported calendar {}", response.getResourceId());
         return 2;
     }
 
