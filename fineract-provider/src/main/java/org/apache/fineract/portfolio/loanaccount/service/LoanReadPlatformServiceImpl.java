@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +54,7 @@ import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
+import org.apache.fineract.portfolio.delinquency.data.DelinquencyRangeData;
 import org.apache.fineract.portfolio.delinquency.service.DelinquencyReadPlatformService;
 import org.apache.fineract.portfolio.floatingrates.data.InterestRatePeriodData;
 import org.apache.fineract.portfolio.floatingrates.service.FloatingRatesReadService;
@@ -297,7 +299,7 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
         final AppUser currentUser = this.context.authenticatedUser();
         final String hierarchy = currentUser.getOffice().getHierarchy();
         final String hierarchySearchString = hierarchy + "%";
-        final LoanAccountDataMapper loanMapper = new LoanAccountDataMapper(sqlGenerator, delinquencyReadPlatformService);
+        final LoanAccountDataMapper loanMapper = new LoanAccountDataMapper(sqlGenerator, delinquencyReadPlatformService, false);
 
         final StringBuilder sqlBuilder = new StringBuilder(200);
         sqlBuilder.append("select " + sqlGenerator.calcFoundRows() + " ");
@@ -369,7 +371,21 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
         }
         final Object[] objectArray = extraCriterias.toArray();
         final Object[] finalObjectArray = Arrays.copyOf(objectArray, arrayPos);
-        return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), finalObjectArray, loanMapper);
+        final Page<LoanAccountData> page = this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), finalObjectArray,
+                loanMapper);
+        enrichCurrentDelinquencyTags(page.getPageItems());
+        return page;
+    }
+
+    private void enrichCurrentDelinquencyTags(final List<LoanAccountData> loans) {
+        if (loans == null || loans.isEmpty()) {
+            return;
+        }
+        final List<Long> loanIds = loans.stream().map(LoanAccountData::getId).filter(Objects::nonNull).distinct().toList();
+        final Map<Long, DelinquencyRangeData> tags = this.delinquencyReadPlatformService.retrieveCurrentDelinquencyTags(loanIds);
+        for (final LoanAccountData loan : loans) {
+            loan.setDelinquencyRange(loan.getId() == null ? null : tags.get(loan.getId()));
+        }
     }
 
     @Override
