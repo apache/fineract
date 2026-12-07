@@ -45,6 +45,7 @@ import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.CommandWrapperBuilder;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.UnrecognizedQueryParamException;
@@ -84,8 +85,11 @@ public class LoanChargesApiResource {
     @Path("{loanId}/charges")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "List Loan Charges", operationId = "retrieveAllLoanCharges", description = "It lists all the Loan Charges specific to a Loan \n\n"
-            + "Example Requests:\n" + "\n" + "loans/1/charges")
+            + "Example Requests:\n" + "\n" + "loans/1/charges\n" + "\n" + "\n" + "loans/1/charges?fields=name,amountOrPercentage")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class))))
+    @PartialResponseParameters({ "id", "chargeId", "name", "penalty", "chargeTimeType", "dueAsOfDate", "chargeCalculationType",
+            "percentage", "amountPercentageAppliedTo", "currency", "amountWaived", "amountWrittenOff", "amountOutstanding",
+            "amountOrPercentage", "amount", "amountPaid", "chargeOptions", "installmentChargeData", "externalId" })
     public Collection<LoanChargeData> retrieveAllLoanCharges(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @Context final UriInfo uriInfo) {
 
@@ -96,9 +100,13 @@ public class LoanChargesApiResource {
     @Path("external-id/{loanExternalId}/charges")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "List Loan Charges", operationId = "retrieveAllLoanChargesByLoanExternalId", description = "It lists all the Loan Charges specific to a Loan \n\n"
-            + "Example Requests:\n" + "\n" + "loans/external-id/1/charges")
+            + "Example Requests:\n" + "\n" + "loans/external-id/1/charges\n" + "\n" + "\n"
+            + "loans/external-id/1/charges?fields=name,amountOrPercentage")
     @AlternativeOperationId("retrieveAllLoanCharges_1")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class))))
+    @PartialResponseParameters({ "id", "chargeId", "name", "penalty", "chargeTimeType", "dueAsOfDate", "chargeCalculationType",
+            "percentage", "amountPercentageAppliedTo", "currency", "amountWaived", "amountWrittenOff", "amountOutstanding",
+            "amountOrPercentage", "amount", "amountPaid", "chargeOptions", "installmentChargeData", "externalId" })
     public Collection<LoanChargeData> retrieveAllLoanCharges(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @Context final UriInfo uriInfo) {
@@ -113,6 +121,9 @@ public class LoanChargesApiResource {
             + "\n" + "Field Defaults\n" + "Allowed description Lists\n" + "Example Request:\n" + "\n" + "loans/1/charges/template\n" + "\n")
     @AlternativeOperationId("retrieveTemplate_8")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesTemplateResponse.class)))
+    @PartialResponseParameters({ "id", "chargeId", "name", "penalty", "chargeTimeType", "dueAsOfDate", "chargeCalculationType",
+            "percentage", "amountPercentageAppliedTo", "currency", "amountWaived", "amountWrittenOff", "amountOutstanding",
+            "amountOrPercentage", "amount", "amountPaid", "chargeOptions", "installmentChargeData", "externalId" })
     public LoanChargeData retrieveTemplate(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @Context final UriInfo uriInfo) {
 
@@ -127,6 +138,9 @@ public class LoanChargesApiResource {
             + "loans/external-id/1/charges/template\n" + "\n")
     @AlternativeOperationId("retrieveTemplate_9")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesTemplateResponse.class)))
+    @PartialResponseParameters({ "id", "chargeId", "name", "penalty", "chargeTimeType", "dueAsOfDate", "chargeCalculationType",
+            "percentage", "amountPercentageAppliedTo", "currency", "amountWaived", "amountWrittenOff", "amountOutstanding",
+            "amountOrPercentage", "amount", "amountPaid", "chargeOptions", "installmentChargeData", "externalId" })
     public LoanChargeData retrieveTemplate(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @Context final UriInfo uriInfo) {
@@ -138,9 +152,12 @@ public class LoanChargesApiResource {
     @Path("{loanId}/charges/{loanChargeId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a Loan Charge", operationId = "retrieveOneLoanCharge", description = "Retrieves Loan Charge according to the Loan ID and Loan Charge ID"
-            + "Example Requests:\n" + "\n" + "/loans/1/charges/1")
+            + "Example Requests:\n" + "\n" + "/loans/1/charges/1\n" + "\n" + "\n" + "/loans/1/charges/1?fields=name,amountOrPercentage")
     @AlternativeOperationId("retrieveLoanCharge")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class)))
+    @PartialResponseParameters({ "id", "chargeId", "name", "penalty", "chargeTimeType", "dueAsOfDate", "chargeCalculationType",
+            "percentage", "amountPercentageAppliedTo", "currency", "amountWaived", "amountWrittenOff", "amountOutstanding",
+            "amountOrPercentage", "amount", "amountPaid", "chargeOptions", "installmentChargeData", "externalId" })
     public LoanChargeData retrieveLoanCharge(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanChargeId") @Parameter(description = "loanChargeId") final Long loanChargeId, @Context final UriInfo uriInfo) {
 
@@ -151,9 +168,13 @@ public class LoanChargesApiResource {
     @Path("{loanId}/charges/external-id/{loanChargeExternalId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a Loan Charge", operationId = "retrieveOneLoanChargeByChargeExternalId", description = "Retrieves Loan Charge according to the Loan ID and Loan Charge External ID"
-            + "Example Requests:\n" + "\n" + "/loans/1/charges/external-id/1")
+            + "Example Requests:\n" + "\n" + "/loans/1/charges/external-id/1\n" + "\n" + "\n"
+            + "/loans/1/charges/external-id/1?fields=name,amountOrPercentage")
     @AlternativeOperationId("retrieveLoanCharge_1")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class)))
+    @PartialResponseParameters({ "id", "chargeId", "name", "penalty", "chargeTimeType", "dueAsOfDate", "chargeCalculationType",
+            "percentage", "amountPercentageAppliedTo", "currency", "amountWaived", "amountWrittenOff", "amountOutstanding",
+            "amountOrPercentage", "amount", "amountPaid", "chargeOptions", "installmentChargeData", "externalId" })
     public LoanChargeData retrieveLoanCharge(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanChargeExternalId") @Parameter(description = "loanChargeExternalId") final String loanChargeExternalId,
             @Context final UriInfo uriInfo) {
@@ -165,9 +186,13 @@ public class LoanChargesApiResource {
     @Path("external-id/{loanExternalId}/charges/{loanChargeId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a Loan Charge", operationId = "retrieveOneLoanChargeByLoanExternalId", description = "Retrieves Loan Charge according to the Loan external ID and Loan Charge ID"
-            + "Example Requests:\n" + "\n" + "/loans/external-id/1/charges/1")
+            + "Example Requests:\n" + "\n" + "/loans/external-id/1/charges/1\n" + "\n" + "\n"
+            + "/loans/external-id/1/charges/1?fields=name,amountOrPercentage")
     @AlternativeOperationId("retrieveLoanCharge_2")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class)))
+    @PartialResponseParameters({ "id", "chargeId", "name", "penalty", "chargeTimeType", "dueAsOfDate", "chargeCalculationType",
+            "percentage", "amountPercentageAppliedTo", "currency", "amountWaived", "amountWrittenOff", "amountOutstanding",
+            "amountOrPercentage", "amount", "amountPaid", "chargeOptions", "installmentChargeData", "externalId" })
     public LoanChargeData retrieveLoanCharge(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @PathParam("loanChargeId") @Parameter(description = "loanChargeId") final Long loanChargeId, @Context final UriInfo uriInfo) {
@@ -179,9 +204,13 @@ public class LoanChargesApiResource {
     @Path("external-id/{loanExternalId}/charges/external-id/{loanChargeExternalId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a Loan Charge", operationId = "retrieveOneLoanChargeByLoanAndChargeExternalId", description = "Retrieves Loan Charge according to the Loan External ID and Loan Charge External ID"
-            + "Example Requests:\n" + "\n" + "/loans/external-id/1/charges/external-id/1")
+            + "Example Requests:\n" + "\n" + "/loans/external-id/1/charges/external-id/1\n" + "\n" + "\n"
+            + "/loans/external-id/1/charges/external-id/1?fields=name,amountOrPercentage")
     @AlternativeOperationId("retrieveLoanCharge_3")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanChargesApiResourceSwagger.GetLoansLoanIdChargesChargeIdResponse.class)))
+    @PartialResponseParameters({ "id", "chargeId", "name", "penalty", "chargeTimeType", "dueAsOfDate", "chargeCalculationType",
+            "percentage", "amountPercentageAppliedTo", "currency", "amountWaived", "amountWrittenOff", "amountOutstanding",
+            "amountOrPercentage", "amount", "amountPaid", "chargeOptions", "installmentChargeData", "externalId" })
     public LoanChargeData retrieveLoanCharge(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @PathParam("loanChargeExternalId") @Parameter(description = "loanChargeExternalId") final String loanChargeExternalId,

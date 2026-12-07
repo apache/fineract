@@ -23,8 +23,9 @@ import java.util.Set;
 public final class LoanChargesApiConstants {
 
     /**
-     * Fields a loan charge response may be restricted to with the {@code fields} query parameter. The Batch API still
-     * applies this filter, see the loan charge command strategies.
+     * Fields a loan charge response may be restricted to with the {@code fields} query parameter. The reads of
+     * {@link LoanChargesApiResource} declare the same names in {@code @PartialResponseParameters}, and the Batch API
+     * strategies serialize with this set.
      */
     public static final Set<String> LOAN_CHARGE_RESPONSE_DATA_PARAMETERS = Set.of("id", "chargeId", "name", "penalty", "chargeTimeType",
             "dueAsOfDate", "chargeCalculationType", "percentage", "amountPercentageAppliedTo", "currency", "amountWaived",
