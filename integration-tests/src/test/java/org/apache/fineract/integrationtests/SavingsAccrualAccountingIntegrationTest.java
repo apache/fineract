@@ -932,8 +932,7 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
 
     private PostSavingsProductsRequest accrualProduct(final int interestCompoundingPeriodType, final int interestPostingPeriodType,
             final int interestCalculationType, final Double nominalAnnualInterestRate) {
-        return SavingsRequestBuilders
-                .savingsProduct(interestCompoundingPeriodType, interestPostingPeriodType, interestCalculationType)
+        return SavingsRequestBuilders.savingsProduct(interestCompoundingPeriodType, interestPostingPeriodType, interestCalculationType)
                 .nominalAnnualInterestRate(nominalAnnualInterestRate)//
                 .accountingRule(SavingsTestData.AccountingRule.ACCRUAL_PERIODIC);
     }
@@ -970,8 +969,7 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
 
     private List<String> accrualDatesAndAmounts(final List<SavingsAccountTransactionData> accrualTransactions) {
         return accrualTransactions.stream()
-                .map(accrual -> accrual.getDate() + "=" + accrual.getAmount().stripTrailingZeros().toPlainString())
-                .sorted()
+                .map(accrual -> accrual.getDate() + "=" + accrual.getAmount().stripTrailingZeros().toPlainString()).sorted()
                 .collect(Collectors.toList());
     }
 }
