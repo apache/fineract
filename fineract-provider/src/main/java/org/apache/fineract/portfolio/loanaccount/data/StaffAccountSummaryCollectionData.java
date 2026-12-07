@@ -20,16 +20,16 @@ package org.apache.fineract.portfolio.loanaccount.data;
 
 import java.util.Collection;
 import java.util.List;
+import lombok.Getter;
 import org.apache.fineract.portfolio.accountdetails.data.LoanAccountSummaryData;
 
 /**
  *
  */
+@Getter
 public class StaffAccountSummaryCollectionData {
 
-    @SuppressWarnings("unused")
     private final List<LoanAccountSummary> clients;
-    @SuppressWarnings("unused")
     private final List<LoanAccountSummary> groups;
 
     public StaffAccountSummaryCollectionData(final List<LoanAccountSummary> clients, final List<LoanAccountSummary> groups) {
