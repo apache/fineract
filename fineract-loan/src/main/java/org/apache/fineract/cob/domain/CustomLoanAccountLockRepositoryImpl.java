@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.query.QMLoan;
 import org.apache.fineract.query.QMLoanAccountLocks;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
@@ -35,6 +36,7 @@ public class CustomLoanAccountLockRepositoryImpl implements CustomLoanAccountLoc
     private final SQLQueryFactory sqlQueryFactory;
 
     @Override
+    @Transactional
     public void updateLoanFromAccountLocks() {
         sqlQueryFactory.update(loan)
                 .set(loan.lastClosedBusinessDate,

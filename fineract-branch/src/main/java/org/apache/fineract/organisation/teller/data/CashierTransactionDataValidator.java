@@ -50,6 +50,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class CashierTransactionDataValidator {
@@ -80,6 +81,7 @@ public class CashierTransactionDataValidator {
         validateSettleCashAndCashOutTransactions(cashierId, currencyCode, transactionAmount);
     }
 
+    @Transactional(readOnly = true)
     public void validateCashierAllowedDateAndTime(final Cashier cashier, final Teller teller) {
         Long staffId = cashier.getStaff().getId();
         final LocalDate fromDate = cashier.getStartDate();
@@ -116,6 +118,7 @@ public class CashierTransactionDataValidator {
         }
     }
 
+    @Transactional(readOnly = true)
     public void validateOnLoanDisbursal(AppUser user, String currencyCode, BigDecimal transactionAmount) {
         if (user.getStaff() != null) {
             final Long staffId = user.getStaff().getId();
