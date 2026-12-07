@@ -20,6 +20,7 @@ package org.apache.fineract.batch.command.internal;
 
 import static org.apache.fineract.batch.command.CommandStrategyUtils.relativeUrlWithoutVersion;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,11 @@ public class GetDatatableEntryByQueryCommandStrategy implements CommandStrategy 
      * Data table api resource {@link DatatablesApiResource}.
      */
     private final DatatablesApiResource dataTablesApiResource;
+
+    /**
+     * The mapper that writes the REST responses, so a batch body matches the body of the single call.
+     */
+    private final ObjectMapper objectMapper;
 
     @Override
     public BatchResponse execute(final BatchRequest request, @SuppressWarnings("unused") UriInfo uriInfo) {
@@ -92,7 +98,8 @@ public class GetDatatableEntryByQueryCommandStrategy implements CommandStrategy 
 
         // Calls 'queryValues' function from 'DatatablesApiResource' to
         // get the datatable details based on the filters
-        responseBody = dataTablesApiResource.queryValues(dataTableName, columnFilter, valueFilter, resultColumns, parameterizedUriInfo);
+        responseBody = BatchJsonBody.write(objectMapper,
+                dataTablesApiResource.queryValues(dataTableName, columnFilter, valueFilter, resultColumns, parameterizedUriInfo));
 
         response.setStatusCode(HttpStatus.SC_OK);
 
