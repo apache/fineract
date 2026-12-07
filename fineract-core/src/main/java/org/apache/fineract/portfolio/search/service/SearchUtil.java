@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -95,22 +96,13 @@ public class SearchUtil {
             Object rowValue = rowSet.getObject(selectColumns.get(i));
             if (rowValue != null) {
                 String rCol = resultColumns.get(i);
-                if (rowValue instanceof Character) {
-                    json.addProperty(rCol, (Character) rowValue);
-                } else if (rowValue instanceof Number) {
-                    json.addProperty(rCol, new BigDecimal(rowValue.toString()));
-                } else if (rowValue instanceof Boolean) {
-                    json.addProperty(rCol, (Boolean) rowValue);
-                } else if (rowValue instanceof LocalDateTime) {
-                    json.addProperty(rCol, DateUtils.format((LocalDateTime) rowValue));
-                } else if (rowValue instanceof Timestamp) {
-                    json.addProperty(rCol, DateUtils.format(((Timestamp) rowValue).toLocalDateTime()));
-                } else if (rowValue instanceof LocalDate) {
-                    json.addProperty(rCol, DateUtils.format((LocalDate) rowValue));
-                } else if (rowValue instanceof Date) {
-                    json.addProperty(rCol, DateUtils.format(((Date) rowValue).toLocalDate()));
+                Object value = toResultValue(rowValue);
+                if (value instanceof Number) {
+                    json.addProperty(rCol, (Number) value);
+                } else if (value instanceof Boolean) {
+                    json.addProperty(rCol, (Boolean) value);
                 } else {
-                    json.addProperty(rCol, rowValue.toString());
+                    json.addProperty(rCol, (String) value);
                 }
             }
         }
@@ -118,6 +110,45 @@ public class SearchUtil {
         if (json.size() > 0) {
             results.add(json);
         }
+    }
+
+    /**
+     * Same rows as {@link #extractJsonResult}, as plain maps: null values are omitted and a row without any value is
+     * dropped.
+     */
+    public void extractMapResult(@NonNull SqlRowSet rowSet, @NonNull List<String> selectColumns, @NonNull List<String> resultColumns,
+            @NonNull List<Map<String, Object>> results) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        for (int i = 0; i < selectColumns.size(); i++) {
+            Object rowValue = rowSet.getObject(selectColumns.get(i));
+            if (rowValue != null) {
+                row.put(resultColumns.get(i), toResultValue(rowValue));
+            }
+        }
+
+        if (!row.isEmpty()) {
+            results.add(row);
+        }
+    }
+
+    /** The one value conversion of both extract methods: a BigDecimal, a Boolean or a String. */
+    private static Object toResultValue(@NonNull Object rowValue) {
+        if (rowValue instanceof Character) {
+            return rowValue.toString();
+        } else if (rowValue instanceof Number) {
+            return new BigDecimal(rowValue.toString());
+        } else if (rowValue instanceof Boolean) {
+            return rowValue;
+        } else if (rowValue instanceof LocalDateTime) {
+            return DateUtils.format((LocalDateTime) rowValue);
+        } else if (rowValue instanceof Timestamp) {
+            return DateUtils.format(((Timestamp) rowValue).toLocalDateTime());
+        } else if (rowValue instanceof LocalDate) {
+            return DateUtils.format((LocalDate) rowValue);
+        } else if (rowValue instanceof Date) {
+            return DateUtils.format(((Date) rowValue).toLocalDate());
+        }
+        return rowValue.toString();
     }
 
     @NonNull
