@@ -100,6 +100,32 @@ public final class ImportHandlerUtils {
         return Count.instance(0, errorCount);
     }
 
+    /**
+     * Like {@link #rejectUnauthorizedRows(Sheet, int, String, GlobalEntityType)}, for the templates that write the
+     * progress of a row to {@code statusCol} and its error to {@code failureCol} (groups and centers). A row whose
+     * entity an earlier run already created ({@value TemplatePopulateImportConstants#STATUS_MEETING_FAILED}) keeps that
+     * status, so a later run by a user with the permission does not create the entity again.
+     */
+    public static Count rejectUnauthorizedRows(final Sheet sheet, final int statusCol, final int failureCol,
+            final String authorizationMessage, final GlobalEntityType entityType) {
+        final int noOfEntries = BulkImportTemplateLayout.of(entityType).countRows(sheet);
+        int errorCount = 0;
+        for (int rowIndex = 1; rowIndex <= noOfEntries; rowIndex++) {
+            final Row row = sheet.getRow(rowIndex);
+            if (isNotImported(row, statusCol)) {
+                errorCount++;
+                final String status = TemplatePopulateImportConstants.STATUS_MEETING_FAILED.equals(readAsString(statusCol, row))
+                        ? TemplatePopulateImportConstants.STATUS_MEETING_FAILED
+                        : TemplatePopulateImportConstants.STATUS_CREATION_FAILED;
+                final Cell statusCell = row.createCell(statusCol);
+                statusCell.setCellValue(status);
+                statusCell.setCellStyle(getCellStyle(sheet.getWorkbook(), IndexedColors.RED));
+                row.createCell(failureCol).setCellValue(authorizationMessage);
+            }
+        }
+        return Count.instance(0, errorCount);
+    }
+
     public static Integer getNumberOfRows(Sheet sheet, int primaryColumn) {
         Integer noOfEntries = 0;
         // getLastRowNum and getPhysicalNumberOfRows showing false values
