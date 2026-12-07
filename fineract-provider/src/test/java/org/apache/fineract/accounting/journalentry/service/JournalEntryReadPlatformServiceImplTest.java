@@ -18,20 +18,31 @@
  */
 package org.apache.fineract.accounting.journalentry.service;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.Configuration;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.SQLTemplates;
 import java.util.Arrays;
+import java.util.List;
 import org.apache.fineract.accounting.financialactivityaccount.domain.FinancialActivityAccountRepositoryWrapper;
 import org.apache.fineract.accounting.glaccount.service.GLAccountReadPlatformService;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryAssociationParametersData;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryData;
 import org.apache.fineract.accounting.journalentry.exception.JournalEntriesNotFoundException;
+import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
@@ -74,8 +85,14 @@ class JournalEntryReadPlatformServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new JournalEntryReadPlatformServiceImpl(jdbcTemplate, glAccountReadPlatformService, officeReadPlatformService,
-                columnValidator, financialActivityAccountRepositoryWrapper, paginationHelper, sqlGenerator);
+        service = service(PostgreSQLTemplates.builder().build());
+    }
+
+    // getSQL() only renders the query, so the factory never needs a connection
+    private JournalEntryReadPlatformServiceImpl service(final SQLTemplates templates) {
+        return new JournalEntryReadPlatformServiceImpl(jdbcTemplate, glAccountReadPlatformService, officeReadPlatformService,
+                columnValidator, financialActivityAccountRepositoryWrapper, paginationHelper, sqlGenerator,
+                new SQLQueryFactory(new Configuration(templates), () -> null));
     }
 
     @Test
@@ -133,5 +150,61 @@ class JournalEntryReadPlatformServiceImplTest {
         service.retrieveGLJournalEntryById(ENTRY_ID, new JournalEntryAssociationParametersData(), null);
 
         assertFalse(sqlCaptor.getValue().contains("office.hierarchy"));
+    }
+
+    @Test
+    void retrieveJournalEntriesByEntityIdBuildsQueryOnPostgreSQL() {
+        assertEntityIdQuery(service);
+    }
+
+    @Test
+    void retrieveJournalEntriesByEntityIdBuildsQueryOnMySQL() {
+        assertEntityIdQuery(service(MySQLTemplates.builder().build()));
+    }
+
+    @Test
+    void retrieveJournalEntriesByEntityIdReturnsEmptyPageForNullArguments() {
+        assertEmptyPage(service.retrieveJournalEntriesByEntityId(null, 42L, 1));
+        assertEmptyPage(service.retrieveJournalEntriesByEntityId("L42", null, 1));
+        assertEmptyPage(service.retrieveJournalEntriesByEntityId("L42", 42L, null));
+        verify(paginationHelper, never()).fetchPage(any(), anyString(), any(), any());
+    }
+
+    @Test
+    void retrieveJournalEntriesByEntityIdKeepsTheNotFoundException() {
+        when(paginationHelper.fetchPage(eq(jdbcTemplate), anyString(), any(), any())).thenThrow(new EmptyResultDataAccessException(1));
+
+        assertThrows(JournalEntriesNotFoundException.class, () -> service.retrieveJournalEntriesByEntityId("L42", 42L, 1));
+    }
+
+    private void assertEntityIdQuery(final JournalEntryReadPlatformServiceImpl target) {
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
+        final Page<JournalEntryData> page = new Page<>(List.of(), 0);
+        when(paginationHelper.fetchPage(eq(jdbcTemplate), sqlCaptor.capture(), argsCaptor.capture(),
+                ArgumentMatchers.<RowMapper<JournalEntryData>>any())).thenReturn(page);
+
+        assertEquals(page, target.retrieveJournalEntriesByEntityId("L42", 42L, 1));
+
+        // quotes and parentheses are stripped so the check does not depend on how a dialect quotes or groups
+        final String sql = sqlCaptor.getValue().replaceAll("\\s+", " ").replace("\"", "").replace("`", "").replace("(", "").replace(")", "")
+                .trim();
+        assertTrue(sql.startsWith("select journalEntry.id as id, glAccount.classification_enum as classification"), sql);
+        assertTrue(sql.contains("from acc_gl_journal_entry journalEntry"), sql);
+        assertTrue(sql.contains("inner join m_currency currency on currency.code = journalEntry.currency_code"), sql);
+        assertTrue(sql.contains("left join m_payment_detail paymentDetail on paymentDetail.id = loanTransaction.payment_detail_id"
+                + " or paymentDetail.id = savingsTransaction.payment_detail_id or paymentDetail.id = journalEntry.payment_details_id"),
+                sql);
+        assertTrue(sql.contains("left join m_note note on note.loan_transaction_id = loanTransaction.id"
+                + " or note.savings_account_transaction_id = savingsTransaction.id"), sql);
+        assertTrue(
+                sql.endsWith("where journalEntry.transaction_id = ? and journalEntry.entity_id = ? and journalEntry.entity_type_enum = ?"),
+                sql);
+        assertArrayEquals(new Object[] { "L42", 42L, 1 }, argsCaptor.getValue());
+    }
+
+    private static void assertEmptyPage(final Page<JournalEntryData> page) {
+        assertTrue(page.getPageItems().isEmpty());
+        assertEquals(0, page.getTotalFilteredRecords());
     }
 }
