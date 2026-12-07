@@ -133,7 +133,7 @@ dependencyManagement {
         dependency 'org.glassfish.jaxb:jaxb-runtime:2.3.6' // Swagger needs exactly this version
         dependency 'joda-time:joda-time:2.14.2'
 
-        dependency 'io.github.classgraph:classgraph:4.8.184'
+        dependency 'io.github.classgraph:classgraph:6.0.3'
         dependency 'com.github.spotbugs:spotbugs-annotations:4.9.8'
         dependency 'javax.cache:cache-api:1.1.1'
         dependency 'org.mock-server:mockserver-junit-jupiter:5.14.0'
