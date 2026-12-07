@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -488,6 +489,32 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
     }
 
     @Override
+    public void applyPrincipalAdjustment(final WorkingCapitalLoan loan, final LocalDate date, final BigDecimal amount) {
+        updateStoredModel(loan, date, amount, model -> model.applyPrincipalAdjustment(date, amount));
+    }
+
+    @Override
+    public void undoPrincipalAdjustment(final WorkingCapitalLoan loan, final LocalDate date, final BigDecimal amount) {
+        updateStoredModel(loan, date, amount, model -> model.undoPrincipalAdjustment(date, amount));
+    }
+
+    private void updateStoredModel(final WorkingCapitalLoan loan, final LocalDate date, final BigDecimal amount,
+            final Consumer<ProjectedAmortizationScheduleModel> change) {
+        Validate.notNull(loan, "loan must not be null");
+        Validate.notNull(date, "date must not be null");
+        Validate.notNull(amount, "amount must not be null");
+        if (amount.signum() == 0) {
+            return;
+        }
+        final MathContext mc = MoneyHelper.getMathContext();
+        final ProjectedAmortizationScheduleModel model = scheduleRepositoryWrapper
+                .readModel(loan.getId(), mc, WorkingCapitalLoanCurrencyResolver.resolveCurrency(loan))
+                .orElseThrow(() -> new IllegalStateException("Projected amortization schedule is not found for loan " + loan.getId()));
+        change.accept(model);
+        scheduleRepositoryWrapper.writeModel(loan, model);
+    }
+
+    @Override
     public void acknowledgeElapsedPeriods(final WorkingCapitalLoan loan, final LocalDate businessDate) {
         Validate.notNull(loan, "loan must not be null");
         Validate.notNull(businessDate, "businessDate must not be null");
@@ -548,9 +575,10 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
      * <p>
      * Which transactions contribute, and as what, follows the transaction replay in
      * {@code WorkingCapitalLoanTransactionReprocessingServiceImpl}: a charge-off moves no principal and contributes
-     * nothing; a credit balance refund contributes the part of itself no overpayment was backing, as a principal
-     * adjustment on its own date; every other repayment-like transaction contributes the principal its allocation
-     * records. A transaction never allocated has nothing to say about principal and is skipped.
+     * nothing; a credit balance refund contributes the part of itself no overpayment was backing, and a chargeback the
+     * principal it charged back, each as a principal adjustment on its own date; every other repayment-like transaction
+     * contributes the principal its allocation records. A transaction never allocated has nothing to say about
+     * principal and is skipped.
      */
     private void collectPrincipalHistory(final WorkingCapitalLoan loan, final List<PrincipalPayment> payments,
             final List<PrincipalAdjustment> adjustments) {
@@ -564,7 +592,8 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
                 continue;
             }
             final BigDecimal principalPortion = MathUtil.nullToZero(allocation.getPrincipalPortion());
-            if (transaction.getTypeOf() == LoanTransactionType.CREDIT_BALANCE_REFUND) {
+            if (transaction.getTypeOf() == LoanTransactionType.CREDIT_BALANCE_REFUND
+                    || transaction.getTypeOf() == LoanTransactionType.CHARGEBACK) {
                 adjustments.add(new PrincipalAdjustment(transaction.getTransactionDate(), principalPortion));
             } else if (transaction.getTransactionType().isRepaymentType()) {
                 payments.add(new PrincipalPayment(transaction.getTransactionDate(), principalPortion,

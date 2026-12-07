@@ -169,6 +169,17 @@ public class WorkingCapitalLoanTransaction extends AbstractAuditableWithUTCDateT
         return txn;
     }
 
+    /**
+     * A chargeback takes back a repayment the payment network returned. It is dated on the business date it is posted
+     * on and linked to the original repayment, which stays in place: both events show on their own dates.
+     */
+    public static WorkingCapitalLoanTransaction chargeback(final WorkingCapitalLoan loan, final BigDecimal amount,
+            final PaymentDetail paymentDetail, final LocalDate transactionDate, final ExternalId externalId) {
+        final WorkingCapitalLoanTransaction txn = new WorkingCapitalLoanTransaction();
+        txn.initialize(loan, LoanTransactionType.CHARGEBACK, transactionDate, amount, paymentDetail, null, externalId);
+        return txn;
+    }
+
     public static WorkingCapitalLoanTransaction discountFeeAmortization(final WorkingCapitalLoan loan, final BigDecimal amount,
             final LocalDate transactionDate, final ExternalId externalId) {
         final WorkingCapitalLoanTransaction txn = new WorkingCapitalLoanTransaction();

@@ -371,6 +371,33 @@
                 "null",
                 "bigdecimal"
             ]
+        },
+        {
+            "default": null,
+            "name": "principalChargedBack",
+            "doc": "Principal owed again because of chargebacks: the part of the chargebacks the overpayment did not pay back. Included in principal.",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
+        },
+        {
+            "default": null,
+            "name": "totalChargeback",
+            "doc": "Sum of non-reversed CHARGEBACK transaction amounts.",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
+        },
+        {
+            "default": null,
+            "name": "totalChargebackReversed",
+            "doc": "Sum of reversed CHARGEBACK transaction amounts.",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
         }
     ]
 }

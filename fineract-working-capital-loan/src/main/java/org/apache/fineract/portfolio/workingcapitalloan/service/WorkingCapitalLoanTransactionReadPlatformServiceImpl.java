@@ -21,7 +21,6 @@ package org.apache.fineract.portfolio.workingcapitalloan.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
@@ -33,7 +32,6 @@ import org.apache.fineract.portfolio.paymenttype.service.PaymentTypeReadService;
 import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanCommandParameterUtil;
 import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanConstants;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAsOfBalanceData;
-import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanChargePaidByData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanCommandTemplateData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanTransactionData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanTransactionTemplateData;
@@ -41,7 +39,6 @@ import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoa
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanNotFoundException;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanTransactionNotFoundException;
-import org.apache.fineract.portfolio.workingcapitalloan.mapper.WorkingCapitalLoanTransactionMapper;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionRepository;
 import org.springframework.data.domain.Page;
@@ -59,8 +56,7 @@ public class WorkingCapitalLoanTransactionReadPlatformServiceImpl implements Wor
     private final WorkingCapitalLoanRepository workingCapitalLoanRepository;
     private final PaymentTypeReadService paymentTypeReadPlatformService;
     private final CodeValueReadPlatformService codeValueReadPlatformService;
-    private final WorkingCapitalLoanTransactionMapper transactionMapper;
-    private final WorkingCapitalLoanChargePaidByReadService chargePaidByReadService;
+    private final WorkingCapitalLoanTransactionDataFactory transactionDataFactory;
     private final WorkingCapitalLoanAsOfBalanceReadService asOfBalanceReadService;
 
     @Override
@@ -176,13 +172,8 @@ public class WorkingCapitalLoanTransactionReadPlatformServiceImpl implements Wor
         ensureLoanExists(loanId);
         final Page<WorkingCapitalLoanTransaction> page = this.transactionRepository.findByWcLoan_IdOrderByTransactionDateAscIdAsc(loanId,
                 pageable);
-        final List<WorkingCapitalLoanTransactionData> content = page.getContent().stream().map(this.transactionMapper::toData).toList();
-
-        // One query for the whole page rather than one per transaction.
-        final Map<Long, List<WorkingCapitalLoanChargePaidByData>> chargePaidByByTxnId = this.chargePaidByReadService
-                .fetchByTransactionIdsGrouped(content.stream().map(WorkingCapitalLoanTransactionData::getId).toList());
-        content.forEach(txn -> txn.setChargePaidByList(chargePaidByByTxnId.getOrDefault(txn.getId(), List.of())));
-
+        // The factory reads the charge-paid-by rows and the relations of the whole page in one query each.
+        final List<WorkingCapitalLoanTransactionData> content = this.transactionDataFactory.create(page.getContent());
         return new PageImpl<>(content, page.getPageable(), page.getTotalElements());
     }
 
@@ -221,9 +212,7 @@ public class WorkingCapitalLoanTransactionReadPlatformServiceImpl implements Wor
     }
 
     private WorkingCapitalLoanTransactionData toDataWithChargePaidBy(final WorkingCapitalLoanTransaction transaction) {
-        final WorkingCapitalLoanTransactionData data = this.transactionMapper.toData(transaction);
-        data.setChargePaidByList(this.chargePaidByReadService.fetchByTransactionId(transaction.getId()));
-        return data;
+        return this.transactionDataFactory.create(transaction);
     }
 
     @Override

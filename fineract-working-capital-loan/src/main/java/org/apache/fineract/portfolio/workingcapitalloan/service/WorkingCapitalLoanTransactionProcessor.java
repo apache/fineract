@@ -22,26 +22,26 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.workingcapitalloan.accounting.WorkingCapitalLoanAccountingProcessor;
-import org.apache.fineract.portfolio.workingcapitalloan.data.TransactionDateAndAmountHolder;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBalance;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanCharge;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionAllocation;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionComparator;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionFinder;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanBalanceRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanChargePaidByRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanChargeRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionAllocationRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionRepository;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -90,11 +90,12 @@ public class WorkingCapitalLoanTransactionProcessor {
         // A backdated transaction that can reshuffle later allocations is handed straight to reprocessing, which
         // allocates this transaction as part of the replay. Charges reshuffle across the whole history (full rebuild);
         // charge-free overpayment reshuffles only from the insertion point on (suffix rebuild). A money-mover before an
-        // active charge-off also goes through reprocessing so the charge-off snapshot and routing can be restated.
+        // active charge-off also goes through reprocessing so the charge-off snapshot and routing can be restated, and
+        // so does one before an active chargeback, whose split depends on the overpayment in front of it.
         // Either way, computing an incremental allocation first would only be rewound and redone.
         final boolean affectsChargeOffSnapshot = transactionFinder.isBeforeActiveChargeOff(loan, transaction);
-        final boolean reprocessRebuildsEverything = backdated
-                && (!charges.isEmpty() || isLoanOverpaidWithCurrentTransaction || affectsChargeOffSnapshot);
+        final boolean reprocessRebuildsEverything = backdated && (!charges.isEmpty() || isLoanOverpaidWithCurrentTransaction
+                || affectsChargeOffSnapshot || transactionFinder.isBeforeActiveChargeback(loan, transaction));
 
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification;
         if (reprocessRebuildsEverything) {
@@ -185,8 +186,8 @@ public class WorkingCapitalLoanTransactionProcessor {
      * Re-derives {@code overpaidOnDate}, correcting the optimistic value the lifecycle state machine stamps when a loan
      * first becomes overpaid.
      * <p>
-     * The rule is: the date of the earliest non-reversed repayment-like transaction whose allocation carries an
-     * overpayment portion -- the first day money was actually on the loan in excess of what was due. That is not the
+     * The rule is: the first day of the current overpaid period, as {@link #findStartOfCurrentOverpayment} finds it --
+     * the first day money was actually on the loan in excess of what was due, and stayed on it since. That is not the
      * same as the date of whichever transaction triggered the transition, which is all the state machine knows. Two
      * cases make them differ:
      * <ul>
@@ -203,6 +204,10 @@ public class WorkingCapitalLoanTransactionProcessor {
      * clamp in {@code WorkingCapitalLoanWritePlatformServiceImpl.updateBalanceForDiscountChange}, before that path
      * reprocessed allocations, has no transaction carrying an overpayment portion at all -- its date is left as the
      * backfill found it, which for those rows is null.
+     * <p>
+     * A transaction after the stored date cannot move the start of the current overpaid period either: a repayment only
+     * adds to an overpayment that already exists, and a refund or a chargeback that ends the overpayment leaves the
+     * loan not overpaid, which returns before the guard.
      */
     public void recalculateOverpaidOnDate(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction transaction) {
         // Mirrors determineAndTransition's own tolerance of a not-yet-established status: it returns without
@@ -217,11 +222,65 @@ public class WorkingCapitalLoanTransactionProcessor {
         if (!storedDateMayBeStale) {
             return;
         }
-        final List<TransactionDateAndAmountHolder> firstOverpayingTransaction = transactionRepository
-                .findFirstActiveTransactionDateAndAmountByLoanIdWithOverpaidPortion(loan.getId(),
-                        LoanTransactionType.getRepaymentLikeTransactionTypes(), Pageable.ofSize(1));
-        firstOverpayingTransaction.stream().findFirst().map(TransactionDateAndAmountHolder::transactionDate)
-                .ifPresent(loan::setOverpaidOnDate);
+        rederiveOverpaidOnDate(loan);
+    }
+
+    /**
+     * Sets the overpaid-on date of an overpaid loan to the first day of its current overpaid period. This method does
+     * not use the guard of {@link #recalculateOverpaidOnDate(WorkingCapitalLoan, WorkingCapitalLoanTransaction)}. Use
+     * it when the state machine can have set the business date on a loan that was overpaid before, for example after
+     * the undo of a chargeback. When the history shows no overpaid period, the date does not change.
+     */
+    public void rederiveOverpaidOnDate(final WorkingCapitalLoan loan) {
+        if (loan.getLoanStatus() == null || !loan.getLoanStatus().isOverpaid()) {
+            return;
+        }
+        final List<WorkingCapitalLoanTransaction> transactions = transactionRepository
+                .findByWcLoan_IdOrderByTransactionDateAscIdAsc(loan.getId());
+        findStartOfCurrentOverpayment(transactions).ifPresent(loan::setOverpaidOnDate);
+    }
+
+    /**
+     * Finds the first day of the current overpaid period from the stored allocations.
+     * <p>
+     * The method reads the active transactions in replay order and keeps a running overpayment. The overpayment portion
+     * of a repayment-like transaction adds to it. The overpayment portion of a credit balance refund or a chargeback is
+     * the overpayment that the transaction used, so it subtracts from it. Each time the running overpayment goes from
+     * zero to more than zero, a new overpaid period starts on the date of that transaction. Each time it goes back to
+     * zero, the period stops.
+     * <p>
+     * The first repayment with an overpayment portion is not always the start of the current period. A refund or a
+     * chargeback can use all of its overpayment, and a later repayment can then make the loan overpaid again.
+     *
+     * @return the start date of the overpaid period that is open at the end of the history, or empty when the running
+     *         overpayment is zero at the end
+     */
+    static Optional<LocalDate> findStartOfCurrentOverpayment(final List<WorkingCapitalLoanTransaction> transactions) {
+        BigDecimal runningOverpayment = BigDecimal.ZERO;
+        LocalDate overpaidSince = null;
+        final List<WorkingCapitalLoanTransaction> activeTransactions = transactions.stream()
+                .filter(txn -> !txn.isReversed() && txn.getAllocation() != null)
+                .sorted(WorkingCapitalLoanTransactionComparator.TRANSACTION_ORDER).toList();
+        for (final WorkingCapitalLoanTransaction txn : activeTransactions) {
+            final BigDecimal overpaymentPortion = MathUtil.nullToZero(txn.getAllocation().getOverpaymentPortion());
+            if (!MathUtil.isGreaterThanZero(overpaymentPortion)) {
+                continue;
+            }
+            final LoanTransactionType type = txn.getTypeOf();
+            if (type.isRepaymentType()) {
+                if (!MathUtil.isGreaterThanZero(runningOverpayment)) {
+                    overpaidSince = txn.getTransactionDate();
+                }
+                runningOverpayment = runningOverpayment.add(overpaymentPortion);
+            } else if (type == LoanTransactionType.CREDIT_BALANCE_REFUND || type == LoanTransactionType.CHARGEBACK) {
+                runningOverpayment = runningOverpayment.subtract(overpaymentPortion);
+                if (!MathUtil.isGreaterThanZero(runningOverpayment)) {
+                    runningOverpayment = BigDecimal.ZERO;
+                    overpaidSince = null;
+                }
+            }
+        }
+        return Optional.ofNullable(overpaidSince);
     }
 
     /**

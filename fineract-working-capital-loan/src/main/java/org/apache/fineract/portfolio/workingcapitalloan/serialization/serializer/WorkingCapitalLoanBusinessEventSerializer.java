@@ -61,7 +61,8 @@ public class WorkingCapitalLoanBusinessEventSerializer
         extends AbstractBusinessEventWithCustomDataSerializer<WorkingCapitalLoanBusinessEvent> implements BusinessEventSerializer {
 
     private static final List<LoanTransactionType> SUMMARY_TOTAL_TRANSACTION_TYPES = Stream
-            .concat(WorkingCapitalLoanTransactionFinder.PAYMENT_TYPES.stream(), Stream.of(LoanTransactionType.CREDIT_BALANCE_REFUND))
+            .concat(WorkingCapitalLoanTransactionFinder.PAYMENT_TYPES.stream(),
+                    Stream.of(LoanTransactionType.CREDIT_BALANCE_REFUND, LoanTransactionType.CHARGEBACK))
             .toList();
 
     private final WorkingCapitalLoanApplicationReadPlatformService readPlatformService;
@@ -138,6 +139,8 @@ public class WorkingCapitalLoanBusinessEventSerializer
         summary.setTotalChargeAdjustmentReversed(totalOf(totals, LoanTransactionType.CHARGE_ADJUSTMENT, true));
         summary.setTotalCreditBalanceRefund(totalOf(totals, LoanTransactionType.CREDIT_BALANCE_REFUND, false));
         summary.setTotalCreditBalanceRefundReversed(totalOf(totals, LoanTransactionType.CREDIT_BALANCE_REFUND, true));
+        summary.setTotalChargeback(totalOf(totals, LoanTransactionType.CHARGEBACK, false));
+        summary.setTotalChargebackReversed(totalOf(totals, LoanTransactionType.CHARGEBACK, true));
         summary.setTotalRepaymentTransaction(totalOf(totals, LoanTransactionType.REPAYMENT, false));
         summary.setTotalRepaymentTransactionReversed(totalOf(totals, LoanTransactionType.REPAYMENT, true));
         summary.setTotalPaymentReversed(sumOf(totals, WorkingCapitalLoanTransactionFinder.PAYMENT_TYPES, true));
