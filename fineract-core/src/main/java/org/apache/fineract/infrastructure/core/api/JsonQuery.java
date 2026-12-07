@@ -19,12 +19,9 @@
 package org.apache.fineract.infrastructure.core.api;
 
 import com.google.gson.JsonElement;
-import com.google.gson.reflect.TypeToken;
-import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -141,16 +138,6 @@ public final class JsonQuery {
 
     public String locale() {
         return stringValueOfParameterNamed("locale");
-    }
-
-    public Map<String, Boolean> mapValueOfParameterNamed(final String parameterName) {
-        final Type typeOfMap = new TypeToken<Map<String, Boolean>>() {}.getType();
-
-        if (this.parsedQuery.getAsJsonObject().has(parameterName)) {
-            this.parsedQuery.getAsJsonObject().get(parameterName);
-        }
-
-        return this.fromApiJsonHelper.extractMap(typeOfMap, this.jsonQuery);
     }
 
     public boolean isChangeInLongParameterNamed(final String parameterName, final Long existingValue) {
