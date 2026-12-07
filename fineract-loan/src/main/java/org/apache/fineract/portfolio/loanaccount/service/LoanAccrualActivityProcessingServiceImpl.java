@@ -67,7 +67,7 @@ public class LoanAccrualActivityProcessingServiceImpl implements LoanAccrualActi
     private final LoanRepositoryWrapper loanRepositoryWrapper;
     private final ExternalIdFactory externalIdFactory;
     private final BusinessEventNotifierService businessEventNotifierService;
-    private final LoanTransactionAssembler loanTransactionAssembler;
+    private final LoanAccrualActivityTransactionAssembler loanTransactionAssembler;
     private final LoanAccountService loanAccountService;
     private final LoanBalanceService loanBalanceService;
     private final LoanTransactionRepository loanTransactionRepository;

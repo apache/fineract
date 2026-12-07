@@ -38,7 +38,7 @@ import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePla
 import org.jspecify.annotations.NonNull;
 
 @RequiredArgsConstructor
-public class LoanTransactionAssembler {
+public class LoanTransactionAssembler implements LoanAccrualActivityTransactionAssembler {
 
     private final ExternalIdFactory externalIdFactory;
     private final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
@@ -69,6 +69,7 @@ public class LoanTransactionAssembler {
                 txnExternalId, null);
     }
 
+    @Override
     public LoanTransaction assembleAccrualActivityTransaction(@NonNull Loan loan, @NonNull LoanRepaymentScheduleInstallment installment,
             @NonNull LocalDate transactionDate) {
         ExternalId externalId = externalIdFactory.create();

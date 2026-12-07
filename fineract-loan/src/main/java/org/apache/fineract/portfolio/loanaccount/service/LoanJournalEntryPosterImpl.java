@@ -37,12 +37,9 @@ import org.apache.fineract.accounting.journalentry.data.AdvancedMappingtDTO;
 import org.apache.fineract.accounting.journalentry.data.ChargeTaxDetailDTO;
 import org.apache.fineract.accounting.journalentry.data.LoanChargeDTO;
 import org.apache.fineract.accounting.journalentry.data.LoanChargePaidByDTO;
-import org.apache.fineract.accounting.journalentry.service.ExternalOwnerJournalEntryWriteService;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
-import org.apache.fineract.investor.domain.ExternalAssetOwner;
-import org.apache.fineract.investor.domain.ExternalAssetOwnerTransfer;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.AmortizationType;
@@ -78,7 +75,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
             LoanTransactionType.ACCRUAL_ADJUSTMENT);
 
     private final JournalEntryWritePlatformService journalEntryWritePlatformService;
-    private final ExternalOwnerJournalEntryWriteService externalOwnerJournalEntryWriteService;
+    private final ExternalOwnerJournalEntryPoster externalOwnerJournalEntryPoster;
     private final LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository;
     private final LoanTransactionRepository loanTransactionRepository;
 
@@ -93,10 +90,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
     @Override
     public void postJournalEntriesForExternalOwnerTransfer(final Loan loan, final Object externalAssetOwnerTransfer,
             final Object previousOwner) {
-        // Cast to proper types
-        final ExternalAssetOwnerTransfer transfer = (ExternalAssetOwnerTransfer) externalAssetOwnerTransfer;
-        final ExternalAssetOwner prevOwner = (ExternalAssetOwner) previousOwner;
-        this.externalOwnerJournalEntryWriteService.createJournalEntriesForExternalOwnerTransfer(loan, transfer, prevOwner);
+        this.externalOwnerJournalEntryPoster.createJournalEntriesForExternalOwnerTransfer(loan, externalAssetOwnerTransfer, previousOwner);
     }
 
     /**

@@ -59,7 +59,7 @@ public class LoanAccrualActivityProcessingServiceImplTest {
     private LoanAccountService loanAccountService;
 
     @Mock
-    private LoanTransactionAssembler loanTransactionAssembler;
+    private LoanAccrualActivityTransactionAssembler loanTransactionAssembler;
 
     @Test
     void addPeriodicAccruals_ShouldNotProceed_WhenLoanIsNotOpen() {

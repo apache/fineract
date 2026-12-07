@@ -24,6 +24,7 @@ import org.apache.fineract.investor.domain.ExternalAssetOwner;
 import org.apache.fineract.investor.domain.ExternalAssetOwnerTransfer;
 import org.apache.fineract.investor.service.AccountingService;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.service.ExternalOwnerJournalEntryPoster;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Service;
 
@@ -31,9 +32,16 @@ import org.springframework.stereotype.Service;
 @ConditionalOnMissingBean(value = ExternalOwnerJournalEntryWriteService.class, ignored = ExternalOwnerJournalEntryWriteServiceImpl.class)
 @RequiredArgsConstructor
 @Slf4j
-public class ExternalOwnerJournalEntryWriteServiceImpl implements ExternalOwnerJournalEntryWriteService {
+public class ExternalOwnerJournalEntryWriteServiceImpl implements ExternalOwnerJournalEntryWriteService, ExternalOwnerJournalEntryPoster {
 
     private final AccountingService accountingService;
+
+    @Override
+    public void createJournalEntriesForExternalOwnerTransfer(final Loan loan, final Object externalAssetOwnerTransfer,
+            final Object previousOwner) {
+        createJournalEntriesForExternalOwnerTransfer(loan, (ExternalAssetOwnerTransfer) externalAssetOwnerTransfer,
+                (ExternalAssetOwner) previousOwner);
+    }
 
     @Override
     public void createJournalEntriesForExternalOwnerTransfer(final Loan loan, final ExternalAssetOwnerTransfer externalAssetOwnerTransfer,

@@ -42,7 +42,6 @@ import java.util.Set;
 import org.apache.fineract.accounting.journalentry.data.AccountingBridgeDataDTO;
 import org.apache.fineract.accounting.journalentry.data.ChargeTaxDetailDTO;
 import org.apache.fineract.accounting.journalentry.data.LoanChargePaidByDTO;
-import org.apache.fineract.accounting.journalentry.service.ExternalOwnerJournalEntryWriteService;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionEnumData;
@@ -78,7 +77,7 @@ class LoanJournalEntryPosterImplTest {
     @Mock
     private JournalEntryWritePlatformService journalEntryWritePlatformService;
     @Mock
-    private ExternalOwnerJournalEntryWriteService externalOwnerJournalEntryWriteService;
+    private ExternalOwnerJournalEntryPoster externalOwnerJournalEntryPoster;
     @Mock
     private LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository;
     @Mock
@@ -92,7 +91,7 @@ class LoanJournalEntryPosterImplTest {
     void setUp() {
         moneyHelper = mockStatic(MoneyHelper.class);
         moneyHelper.when(MoneyHelper::getRoundingMode).thenReturn(RoundingMode.HALF_EVEN);
-        underTest = new LoanJournalEntryPosterImpl(journalEntryWritePlatformService, externalOwnerJournalEntryWriteService,
+        underTest = new LoanJournalEntryPosterImpl(journalEntryWritePlatformService, externalOwnerJournalEntryPoster,
                 loanAmortizationAllocationMappingRepository, loanTransactionRepository);
         loanTransaction = mock(LoanTransaction.class, RETURNS_DEEP_STUBS);
         when(loanTransaction.getId()).thenReturn(TRANSACTION_ID);
