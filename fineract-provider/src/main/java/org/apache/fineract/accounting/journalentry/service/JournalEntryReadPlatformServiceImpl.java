@@ -592,7 +592,8 @@ public class JournalEntryReadPlatformServiceImpl implements JournalEntryReadPlat
         final JournalEntryAssociationParametersData associationParametersData = new JournalEntryAssociationParametersData(true, true);
         try {
             // The query is built type-safely and selects its own columns, so the schema() of a mapper returned by an
-            // overridden getGlJournalEntryMapper is not used here, unlike in retrieveAll and retrieveGLJournalEntryById.
+            // overridden getGlJournalEntryMapper is not used here, unlike in retrieveAll and
+            // retrieveGLJournalEntryById.
             // The rows are still read through that mapper and counted by PaginationHelper.
             final GLJournalEntryMapper rm = getGlJournalEntryMapper(associationParametersData);
             final SQLBindings query = this.sqlQueryFactory
