@@ -43,8 +43,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -1288,27 +1286,13 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
     @SuppressWarnings("unchecked")
     private List<ChangeOperation> invokeFixPercentageDueDateChargesSortOrderBeforeFirstDisbursement(
             final List<ChangeOperation> changeOperations) {
-        try {
-            Method method = AdvancedPaymentScheduleTransactionProcessor.class
-                    .getDeclaredMethod("fixPercentageDueDAteChargesSortOrderBeforeFirstDisbursement", List.class);
-            method.setAccessible(true);
-            return (List<ChangeOperation>) method.invoke(underTest, changeOperations);
-        } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException e) {
-            throw new AssertionError(e);
-        }
+        return ReflectionTestUtils.invokeMethod(underTest, "fixPercentageDueDAteChargesSortOrderBeforeFirstDisbursement", changeOperations);
     }
 
     @SuppressWarnings("unchecked")
     private List<ChangeOperation> invokeCreateSortedChangeList(final List<?> loanTermVariations,
             final List<LoanTransaction> loanTransactions, final Set<LoanCharge> charges) {
-        try {
-            Method method = AdvancedPaymentScheduleTransactionProcessor.class.getDeclaredMethod("createSortedChangeList", List.class,
-                    List.class, Set.class);
-            method.setAccessible(true);
-            return (List<ChangeOperation>) method.invoke(underTest, loanTermVariations, loanTransactions, charges);
-        } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException e) {
-            throw new AssertionError(e);
-        }
+        return ReflectionTestUtils.invokeMethod(underTest, "createSortedChangeList", loanTermVariations, loanTransactions, charges);
     }
 
     private LoanTransaction transaction(final LocalDate transactionDate, final boolean disbursement) {

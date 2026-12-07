@@ -141,7 +141,6 @@ import org.junit.jupiter.api.Assertions;
 public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
 
     private static final String PREPARED_DATATABLE_ENTRIES = "PreparedWorkingCapitalDatatableEntries";
-    private static final String MANDATORY_DATATABLE_ENTRY_ERROR = "error.msg.entry.required.in.datatable.[%s]";
 
     private static final String DATE_FORMAT = "dd MMMM yyyy";
     private static final String WC_LAST_EXTERNAL_ID_ADJUST_RESPONSE = "wcLastExternalIdAdjustResponse";
@@ -435,7 +434,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     private void submitLoanExpectingMandatoryDatatableEntryError(final PostWorkingCapitalLoansRequest loansRequest) {
         final String requiredDatatable = testContext().get(DatatablesStepDef.ENTITY_DATATABLE_CHECK_DATATABLE_NAME);
         assertThat(requiredDatatable).as("Datatable name of the registered entity datatable check").isNotNull();
-        submitLoanExpectingFailure(loansRequest, 403, MANDATORY_DATATABLE_ENTRY_ERROR.formatted(requiredDatatable));
+        submitLoanExpectingFailure(loansRequest, 403, "error.msg.entry.required.in.datatable.[%s]".formatted(requiredDatatable));
     }
 
     private void submitLoanExpectingFailure(final PostWorkingCapitalLoansRequest loansRequest, final int expectedStatus,
@@ -6795,7 +6794,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
             final List<Future<Object>> futures = calls.stream().map(call -> executor.submit(() -> {
                 start.await();
                 try {
-                    return ok(call::get);
+                    return ok(call);
                 } catch (final CallFailedRuntimeException e) {
                     return (Object) e;
                 }

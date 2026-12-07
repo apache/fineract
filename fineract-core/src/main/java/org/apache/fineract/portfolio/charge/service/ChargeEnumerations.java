@@ -136,21 +136,18 @@ public final class ChargeEnumerations {
     }
 
     public static EnumOptionData feeFrequencyType(final PeriodFrequencyType frequencyType) {
-        EnumOptionData optionData;
-        switch (frequencyType) {
-            case DAYS -> optionData = new EnumOptionData(PeriodFrequencyType.DAYS.getValue().longValue(),
-                    PeriodFrequencyType.DAYS.getCode(), "Daily");
-            case WEEKS -> optionData = new EnumOptionData(PeriodFrequencyType.WEEKS.getValue().longValue(),
-                    PeriodFrequencyType.WEEKS.getCode(), "Weekly");
-            case MONTHS -> optionData = new EnumOptionData(PeriodFrequencyType.MONTHS.getValue().longValue(),
-                    PeriodFrequencyType.MONTHS.getCode(), "Monthly");
-            case YEARS -> optionData = new EnumOptionData(PeriodFrequencyType.YEARS.getValue().longValue(),
-                    PeriodFrequencyType.YEARS.getCode(), "Yearly");
-            case WHOLE_TERM -> optionData = new EnumOptionData(PeriodFrequencyType.WHOLE_TERM.getValue().longValue(),
+        return switch (frequencyType) {
+            case DAYS -> new EnumOptionData(PeriodFrequencyType.DAYS.getValue().longValue(), PeriodFrequencyType.DAYS.getCode(), "Daily");
+            case WEEKS ->
+                new EnumOptionData(PeriodFrequencyType.WEEKS.getValue().longValue(), PeriodFrequencyType.WEEKS.getCode(), "Weekly");
+            case MONTHS ->
+                new EnumOptionData(PeriodFrequencyType.MONTHS.getValue().longValue(), PeriodFrequencyType.MONTHS.getCode(), "Monthly");
+            case YEARS ->
+                new EnumOptionData(PeriodFrequencyType.YEARS.getValue().longValue(), PeriodFrequencyType.YEARS.getCode(), "Yearly");
+            case WHOLE_TERM -> new EnumOptionData(PeriodFrequencyType.WHOLE_TERM.getValue().longValue(),
                     PeriodFrequencyType.WHOLE_TERM.getCode(), "Whole term");
             default -> throw new UnsupportedOperationException(frequencyType + " is not supported");
-        }
-        return optionData;
+        };
     }
 
 }

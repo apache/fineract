@@ -27,6 +27,7 @@ import java.util.List;
 import org.apache.fineract.template.data.TemplateCreateRequest;
 import org.apache.fineract.template.data.TemplateData;
 import org.apache.fineract.template.data.TemplateMapperData;
+import org.apache.fineract.template.data.TemplateUpdateRequest;
 import org.apache.fineract.template.domain.Template;
 import org.apache.fineract.template.domain.TemplateEntity;
 import org.apache.fineract.template.domain.TemplateRepository;
@@ -118,6 +119,26 @@ class TemplateDomainServiceImplTest {
                 .build();
 
         assertThatThrownBy(() -> service.createTemplate(request)).isInstanceOf(TemplateTypeInvalidException.class);
+    }
+
+    @Test
+    void createTemplateThrowsIllegalArgumentExceptionForUnknownEntityId() {
+        TemplateCreateRequest request = TemplateCreateRequest.builder().name("unknown-entity-template").entity(99).type(2).text("Hello")
+                .build();
+
+        assertThatThrownBy(() -> service.createTemplate(request)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown template entity id: 99");
+    }
+
+    @Test
+    void updateTemplateThrowsIllegalArgumentExceptionForUnknownEntityId() {
+        Template template = new Template().setName("existing");
+        when(templateRepository.findById(1L)).thenReturn(java.util.Optional.of(template));
+        TemplateUpdateRequest request = TemplateUpdateRequest.builder().id(1L).name("updated").entity(99).type(2).text("Hello")
+                .mappers(List.of()).build();
+
+        assertThatThrownBy(() -> service.updateTemplate(request)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown template entity id: 99");
     }
 
     private TemplateData templateData() {
