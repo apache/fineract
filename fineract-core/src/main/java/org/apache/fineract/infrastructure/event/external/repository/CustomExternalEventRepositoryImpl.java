@@ -18,34 +18,45 @@
  */
 package org.apache.fineract.infrastructure.event.external.repository;
 
+import static org.apache.fineract.query.QMExternalEvent.mExternalEvent;
+
+import com.querydsl.core.types.Ops;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.Timestamp;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
 public class CustomExternalEventRepositoryImpl implements CustomExternalEventRepository {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
 
-    // Uses DatabaseSpecificSQLGenerator.in() to emit ANY(?) on PostgreSQL instead of IN($1,...$N),
-    // so all batch sizes share one query plan instead of one per distinct size.
     @Override
+    @Transactional
     public void markEventsSent(final List<Long> ids, final OffsetDateTime sentAt) {
         if (ids == null || ids.isEmpty()) {
             return;
         }
-        final String sql = "UPDATE m_external_event SET status = 'SENT', sent_at = ? WHERE %s".formatted(sqlGenerator.in("id", ids));
-        final List<Object> params = new ArrayList<>();
-        params.add(Timestamp.from(sentAt.toInstant()));
-        Collections.addAll(params, sqlGenerator.inParametersFor(ids));
-        jdbcTemplate.update(sql, params.toArray());
+        queryFactory.update(mExternalEvent).set(mExternalEvent.status, "SENT")
+                .set(mExternalEvent.sentAt, Timestamp.from(sentAt.toInstant())).where(idPredicate(ids)).execute();
+    }
+
+    private BooleanExpression idPredicate(final List<Long> ids) {
+        // PostgreSQL uses ANY with one array parameter, so the query stays the same for any number of IDs
+        // and can reuse its execution plan. MySQL and MariaDB use IN with a separate parameter for each ID.
+        // The switch keeps this difference. Using id.in(ids) would use IN for both.
+        return switch (sqlGenerator.getDialect()) {
+            case POSTGRESQL ->
+                Expressions.booleanTemplate("{0} = ANY ({1})", mExternalEvent.id, Expressions.constant(ids.toArray(Long[]::new)));
+            case MYSQL -> Expressions.booleanOperation(Ops.IN, mExternalEvent.id, Expressions.constant(ids));
+        };
     }
 }
