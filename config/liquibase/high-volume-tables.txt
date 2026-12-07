@@ -1,0 +1,58 @@
+# High-volume tables for the Liquibase safety checks.
+#
+# A tenant can have tens or hundreds of millions of rows in these tables. A
+# statement whose run time grows with the size of such a table can block an
+# upgrade for hours, so the DML and DDL safety checks apply their rules to them.
+#
+# The set is computed, not listed by hand:
+#   1. The seed tables below.
+#   2. Every table that has a foreign key to a seed table, directly or through
+#      other tables (the N+1 tables: one or more rows for each client, account,
+#      transaction, command or journal entry). The DML check reads the foreign
+#      keys from the database schema, the DDL check from the changelog XML.
+#   3. The tables under [add]. A "*" matches any characters.
+#   4. Minus the tables under [exclude].
+#
+# The tier gives the synthetic row count of the plan check (volume-profile.txt).
+# Computed and added tables are in the n+1 tier.
+# Lines starting with # are comments.
+
+# Clients and accounts
+[seed-entity]
+m_client
+m_loan
+m_wc_loan
+m_savings_account
+m_share_account
+
+# Commands and journal entries
+[seed-n+1]
+m_portfolio_command_source
+m_command
+acc_gl_journal_entry
+
+# Per-account data without a foreign key to a seed table
+[add]
+m_payment_detail
+m_external_event
+m_journal_entry_aggregation_summary
+m_journal_entry_aggregation_tracking
+acc_gl_journal_entry_annual_summary
+request_audit_table
+m_wc_loan_*
+
+# Small tables that the foreign key walk reaches by mistake
+[exclude]
+m_wc_loan_product
+m_wc_loan_product_configurable_attributes
+m_wc_loan_product_payment_allocation_rule
+
+# Columns with few distinct values that the name rules do not catch, as
+# table.column or *.column. A filter on them touches a large share of the table
+# even when they are indexed. Status, type and flag columns (*_enum, *_type,
+# *status*, is_*), booleans and references to tables that are not high-volume
+# count as low-selectivity without a line here.
+[low-selectivity]
+*.action_name
+*.entity_name
+*.currency_code
