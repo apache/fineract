@@ -30,6 +30,7 @@ import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
 import com.querydsl.sql.spring.SpringConnectionProvider;
+import java.util.List;
 import java.util.Locale;
 import javax.sql.DataSource;
 import liquibase.integration.spring.SpringLiquibase;
@@ -38,6 +39,7 @@ import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenantConn
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.exception.InvalidTenantIdentifierException;
 import org.apache.fineract.test.database.DatabaseContainerTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -67,6 +69,8 @@ class JdbcTenantDetailsServiceDatabaseTest extends DatabaseContainerTest {
     private static final long CONTROL_ID = 307102L;
     private static final long OLTP_ID = 307103L;
     private static final long REPORT_ID = 307104L;
+    private static final long SHARED_TENANT_ID = 307201L;
+    private static final long UNUSED_CONNECTION_ID = 307202L;
 
     private final TenantDetailsService service;
     private final SQLQueryFactory queries;
@@ -82,34 +86,33 @@ class JdbcTenantDetailsServiceDatabaseTest extends DatabaseContainerTest {
         this.queries = new SQLQueryFactory(templates, new SpringConnectionProvider(store));
     }
 
+    @AfterEach
+    void cleanUp() {
+        ThreadLocalContextUtil.clearTenant();
+        tenantsById.clear();
+        transaction.executeWithoutResult(status -> {
+            queries.delete(tenants).where(tenants.id.in(TENANT_ID, CONTROL_ID, SHARED_TENANT_ID)).execute();
+            queries.delete(tenantServerConnections).where(tenantServerConnections.id.in(OLTP_ID, REPORT_ID, UNUSED_CONNECTION_ID))
+                    .execute();
+        });
+    }
+
     @Test
     void selectsTheOltpConnectionByLiteralIdentifierOutsideATransaction() {
         transaction.executeWithoutResult(status -> insertFixtures());
-        try {
-            final FineractPlatformTenant expected = new FineractPlatformTenant(TENANT_ID, IDENTIFIER, "Tenant 030", "UTC",
-                    new FineractPlatformTenantConnection(OLTP_ID, "oltp", "oltp-host", "5433", "sample=1", "synthetic-user",
-                            "synthetic-password", true, 7, 3001L, false, 23, true, 37, 41, 3, 12, 19, 2001, 4001, true, "replica-host",
-                            "5434", "oltp-replica", "synthetic-reader", "synthetic-read-password", "sample=2", "synthetic-hash"));
-            assertThat(ThreadLocalContextUtil.getTenant()).isNull();
-            final FineractPlatformTenant actual = service.loadTenantById(IDENTIFIER);
-            assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
-            assertThat(service.loadTenantById(IDENTIFIER)).isSameAs(actual);
-            ThreadLocalContextUtil.setTenant(service.loadTenantById(CONTROL));
-            tenantsById.evict(IDENTIFIER);
-            assertThat(service.loadTenantById(IDENTIFIER)).usingRecursiveComparison().isEqualTo(expected);
-            final String upperCaseIdentifier = IDENTIFIER.toUpperCase(Locale.ROOT);
-            if (queries.getConfiguration().getTemplates() instanceof PostgreSQLTemplates) {
-                assertMissing(upperCaseIdentifier);
-            } else {
-                assertThat(service.loadTenantById(upperCaseIdentifier)).usingRecursiveComparison().isEqualTo(expected);
-            }
-        } finally {
-            ThreadLocalContextUtil.clearTenant();
-            tenantsById.clear();
-            transaction.executeWithoutResult(status -> {
-                queries.delete(tenants).where(tenants.id.in(TENANT_ID, CONTROL_ID)).execute();
-                queries.delete(tenantServerConnections).where(tenantServerConnections.id.in(OLTP_ID, REPORT_ID)).execute();
-            });
+        final FineractPlatformTenant expected = expectedTenant();
+        assertThat(ThreadLocalContextUtil.getTenant()).isNull();
+        final FineractPlatformTenant actual = service.loadTenantById(IDENTIFIER);
+        assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+        assertThat(service.loadTenantById(IDENTIFIER)).isSameAs(actual);
+        ThreadLocalContextUtil.setTenant(service.loadTenantById(CONTROL));
+        tenantsById.evict(IDENTIFIER);
+        assertThat(service.loadTenantById(IDENTIFIER)).usingRecursiveComparison().isEqualTo(expected);
+        final String upperCaseIdentifier = IDENTIFIER.toUpperCase(Locale.ROOT);
+        if (queries.getConfiguration().getTemplates() instanceof PostgreSQLTemplates) {
+            assertMissing(upperCaseIdentifier);
+        } else {
+            assertThat(service.loadTenantById(upperCaseIdentifier)).usingRecursiveComparison().isEqualTo(expected);
         }
     }
 
@@ -128,13 +131,78 @@ class JdbcTenantDetailsServiceDatabaseTest extends DatabaseContainerTest {
         assertMissing(CONTROL);
     }
 
+    @Test
+    void returnsAnEmptyListWhenOnlyAConnectionExists() {
+        transaction.executeWithoutResult(status -> insertUnusedConnection());
+        assertThat(ThreadLocalContextUtil.getTenant()).isNull();
+        assertThat(service.findAllTenants()).isEmpty();
+    }
+
+    @Test
+    void listsEveryTenantWithItsOltpConnectionRegardlessOfCurrentTenant() {
+        transaction.executeWithoutResult(status -> {
+            insertFixtures();
+            insertTenant(SHARED_TENANT_ID, "shared", "Shared", "Europe/Kyiv", OLTP_ID, REPORT_ID);
+            insertUnusedConnection();
+        });
+        final FineractPlatformTenant primary = expectedTenant();
+        final FineractPlatformTenant shared = new FineractPlatformTenant(SHARED_TENANT_ID, "shared", "Shared", "Europe/Kyiv",
+                primary.getConnection());
+        final FineractPlatformTenantConnection controlConnection = FineractPlatformTenantConnection.builder().connectionId(REPORT_ID)
+                .schemaName("report").schemaServer("localhost").schemaServerPort("3306").schemaUsername("root")
+                .schemaPassword("synthetic-report-password").autoUpdateEnabled(true).validationInterval(30000L).removeAbandonedTimeout(60)
+                .logAbandoned(true).abandonWhenPercentageFull(50).testOnBorrow(true).maxActive(40).minIdle(20).maxIdle(10)
+                .suspectTimeout(60).timeBetweenEvictionRunsMillis(34000).minEvictableIdleTimeMillis(60000).build();
+        final FineractPlatformTenant control = new FineractPlatformTenant(CONTROL_ID, CONTROL, "Control", "UTC", controlConnection);
+        final List<FineractPlatformTenant> expected = List.of(primary, shared, control);
+
+        assertThat(ThreadLocalContextUtil.getTenant()).isNull();
+        assertThat(service.findAllTenants()).usingRecursiveComparison().ignoringCollectionOrder().isEqualTo(expected);
+        ThreadLocalContextUtil.setTenant(control);
+        assertThat(service.findAllTenants()).usingRecursiveComparison().ignoringCollectionOrder().isEqualTo(expected);
+    }
+
+    @Test
+    void listsAnUncommittedTenantOnlyUntilTheStoreTransactionRollsBack() {
+        transaction.executeWithoutResult(status -> {
+            insertConnections();
+            insertTenant(TENANT_ID, IDENTIFIER, "Tenant 030", "UTC", OLTP_ID, REPORT_ID);
+        });
+        assertThat(service.findAllTenants()).extracting(FineractPlatformTenant::getId).containsExactly(TENANT_ID);
+        transaction.executeWithoutResult(status -> {
+            insertTenant(CONTROL_ID, CONTROL, "Control", "UTC", REPORT_ID, OLTP_ID);
+            assertThat(service.findAllTenants()).extracting(FineractPlatformTenant::getId).containsExactlyInAnyOrder(TENANT_ID, CONTROL_ID);
+            status.setRollbackOnly();
+        });
+        assertThat(service.findAllTenants()).extracting(FineractPlatformTenant::getId).containsExactly(TENANT_ID);
+    }
+
     private void assertMissing(final String identifier) {
         assertThatThrownBy(() -> service.loadTenantById(identifier)).isInstanceOf(InvalidTenantIdentifierException.class)
                 .hasMessage("The tenant identifier: " + identifier + " is not valid.")
                 .hasCauseInstanceOf(EmptyResultDataAccessException.class);
     }
 
+    private static FineractPlatformTenant expectedTenant() {
+        return new FineractPlatformTenant(TENANT_ID, IDENTIFIER, "Tenant 030", "UTC",
+                new FineractPlatformTenantConnection(OLTP_ID, "oltp", "oltp-host", "5433", "sample=1", "synthetic-user",
+                        "synthetic-password", true, 7, 3001L, false, 23, true, 37, 41, 3, 12, 19, 2001, 4001, true, "replica-host", "5434",
+                        "oltp-replica", "synthetic-reader", "synthetic-read-password", "sample=2", "synthetic-hash"));
+    }
+
     private void insertFixtures() {
+        insertConnections();
+        insertTenant(TENANT_ID, IDENTIFIER, "Tenant 030", "UTC", OLTP_ID, REPORT_ID);
+        insertTenant(CONTROL_ID, CONTROL, "Control", "UTC", REPORT_ID, OLTP_ID);
+    }
+
+    private void insertUnusedConnection() {
+        queries.insert(tenantServerConnections).set(tenantServerConnections.id, UNUSED_CONNECTION_ID)
+                .set(tenantServerConnections.schemaName, "unused").set(tenantServerConnections.schemaPassword, "synthetic-unused")
+                .execute();
+    }
+
+    private void insertConnections() {
         queries.insert(tenantServerConnections).set(tenantServerConnections.id, OLTP_ID).set(tenantServerConnections.schemaName, "oltp")
                 .set(tenantServerConnections.schemaServer, "oltp-host").set(tenantServerConnections.schemaServerPort, "5433")
                 .set(tenantServerConnections.schemaConnectionParameters, "sample=1")
@@ -155,11 +223,14 @@ class JdbcTenantDetailsServiceDatabaseTest extends DatabaseContainerTest {
                 .set(tenantServerConnections.readonlySchemaConnectionParameters, "sample=2")
                 .set(tenantServerConnections.masterPasswordHash, "synthetic-hash").execute();
         queries.insert(tenantServerConnections).set(tenantServerConnections.id, REPORT_ID).set(tenantServerConnections.schemaName, "report")
-                .setNull(tenantServerConnections.poolInitialSize).setNull(tenantServerConnections.poolRemoveAbandoned).execute();
-        queries.insert(tenants).set(tenants.id, TENANT_ID).set(tenants.identifier, IDENTIFIER).set(tenants.name, "Tenant 030")
-                .set(tenants.timezoneId, "UTC").set(tenants.oltpId, OLTP_ID).set(tenants.reportId, REPORT_ID).execute();
-        queries.insert(tenants).set(tenants.id, CONTROL_ID).set(tenants.identifier, CONTROL).set(tenants.name, "Control")
-                .set(tenants.timezoneId, "UTC").set(tenants.oltpId, REPORT_ID).set(tenants.reportId, OLTP_ID).execute();
+                .set(tenantServerConnections.schemaPassword, "synthetic-report-password").setNull(tenantServerConnections.poolInitialSize)
+                .setNull(tenantServerConnections.poolRemoveAbandoned).execute();
+    }
+
+    private void insertTenant(final long id, final String identifier, final String name, final String timezone, final long oltpId,
+            final long reportId) {
+        queries.insert(tenants).set(tenants.id, id).set(tenants.identifier, identifier).set(tenants.name, name)
+                .set(tenants.timezoneId, timezone).set(tenants.oltpId, oltpId).set(tenants.reportId, reportId).execute();
     }
 
     @Import(JdbcTenantDetailsService.class)

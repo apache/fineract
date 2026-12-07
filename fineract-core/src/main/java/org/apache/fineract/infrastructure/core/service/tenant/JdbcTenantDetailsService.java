@@ -55,8 +55,9 @@ public class JdbcTenantDetailsService implements TenantDetailsService {
         this.jdbcTemplate = new JdbcTemplate(dataSource);
         this.configuration = new Configuration(SQLTemplates.DEFAULT);
         configuration.setExceptionTranslator(new SpringExceptionTranslator((task, sql, cause) -> {
-            final DataAccessException translated = jdbcTemplate.getExceptionTranslator().translate("loadTenantById", sql, cause);
-            return translated != null ? translated : new UncategorizedSQLException("loadTenantById", sql, cause);
+            final String operation = "Read tenant details";
+            final DataAccessException translated = jdbcTemplate.getExceptionTranslator().translate(operation, sql, cause);
+            return translated != null ? translated : new UncategorizedSQLException(operation, sql, cause);
         }));
     }
 
@@ -68,9 +69,7 @@ public class JdbcTenantDetailsService implements TenantDetailsService {
         }
         try {
             final List<FineractPlatformTenant> tenantsByIdentifier = jdbcTemplate
-                    .execute((final Connection connection) -> new SQLQuery<>(connection, configuration)
-                            .select(new FineractPlatformTenantProjection()).from(tenants).leftJoin(tenantServerConnections)
-                            .on(tenants.oltpId.eq(tenantServerConnections.id)).where(tenants.identifier.eq(tenantIdentifier)).fetch());
+                    .execute((final Connection connection) -> baseQuery(connection).where(tenants.identifier.eq(tenantIdentifier)).fetch());
             return DataAccessUtils.requiredSingleResult(tenantsByIdentifier);
         } catch (final EmptyResultDataAccessException e) {
             throw new InvalidTenantIdentifierException("The tenant identifier: " + tenantIdentifier + " is not valid.", e);
@@ -79,10 +78,11 @@ public class JdbcTenantDetailsService implements TenantDetailsService {
 
     @Override
     public List<FineractPlatformTenant> findAllTenants() {
-        final TenantMapper rm = new TenantMapper(false);
-        final String sql = "select  " + rm.schema();
+        return jdbcTemplate.execute((final Connection connection) -> baseQuery(connection).fetch());
+    }
 
-        final List<FineractPlatformTenant> fineractPlatformTenants = this.jdbcTemplate.query(sql, rm); // NOSONAR
-        return fineractPlatformTenants;
+    private SQLQuery<FineractPlatformTenant> baseQuery(final Connection connection) {
+        return new SQLQuery<>(connection, configuration).select(new FineractPlatformTenantProjection()).from(tenants)
+                .leftJoin(tenantServerConnections).on(tenants.oltpId.eq(tenantServerConnections.id));
     }
 }
