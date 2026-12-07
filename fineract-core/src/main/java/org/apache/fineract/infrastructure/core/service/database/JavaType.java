@@ -272,7 +272,9 @@ public enum JavaType {
     }
 
     /**
-     * @return the field metadata type for the given class. First class objects are not recognized in this method.
+     * Returns the field metadata type for the given class. First class objects are not recognized in this method.
+     *
+     * @return the field metadata type for the given class
      */
     @NonNull
     public static JavaType forType(Class<?> type) {
@@ -308,14 +310,19 @@ public enum JavaType {
     }
 
     /**
-     * @return the field metadata type for the given class. First class objects are not recognized in this method.
+     * Checks whether the given class matches this type, using a strict match.
+     *
+     * @return true if the given class matches this type
      */
     public boolean matchType(Class<?> type) {
         return matchType(type, true, false);
     }
 
     /**
-     * @return the field metadata type for the given class. First class objects are not recognized in this method.
+     * Checks whether the given class matches this type. A non-strict match also accepts a primitive and its object
+     * type, and numeric types that fit into this one.
+     *
+     * @return true if the given class matches this type
      */
     public boolean matchType(Class<?> type, boolean strict) {
         return matchType(type, strict, false);
