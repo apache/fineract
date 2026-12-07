@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -45,6 +46,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -52,7 +54,7 @@ import org.apache.fineract.infrastructure.campaigns.email.data.EmailData;
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailMessageEnumerations;
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailMessageStatusType;
 import org.apache.fineract.infrastructure.campaigns.email.exception.EmailNotFoundException;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
+import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
@@ -81,9 +83,6 @@ class EmailReadPlatformServiceImplTest {
     private DatabaseTypeResolver databaseTypeResolver; // Mock ONLY the resolver
 
     @Mock
-    private PaginationHelper paginationHelper;
-
-    @Mock
     private SQLQueryFactory queryFactory;
 
     private EmailReadPlatformServiceImpl emailReadPlatformService;
@@ -93,7 +92,7 @@ class EmailReadPlatformServiceImplTest {
         // Use the REAL DatabaseSpecificSQLGenerator, not a mock
         // Pass null for RoutingDataSource as it's not needed for limit()
         DatabaseSpecificSQLGenerator sqlGenerator = new DatabaseSpecificSQLGenerator(databaseTypeResolver, null);
-        emailReadPlatformService = new EmailReadPlatformServiceImpl(jdbcTemplate, sqlGenerator, paginationHelper, queryFactory);
+        emailReadPlatformService = new EmailReadPlatformServiceImpl(jdbcTemplate, sqlGenerator, queryFactory);
     }
 
     @Test
@@ -262,6 +261,85 @@ class EmailReadPlatformServiceImplTest {
         assertNull(data.getErrorMessage());
     }
 
+    @Test
+    void testRetrieveEmailByStatusWithAllFilters() {
+        Date submittedDate = Date.valueOf(LocalDate.of(2026, 11, 26));
+        SQLQuery<Long> countQuery = mock(SQLQuery.class, RETURNS_SELF);
+        when(queryFactory.select(EMO.id.count())).thenReturn(countQuery);
+        when(countQuery.fetchOne()).thenReturn(1L);
+
+        SQLQuery<Tuple> selectQuery = mock(SQLQuery.class, RETURNS_SELF);
+        when(queryFactory.select(EMO.id, EMO.groupId, EMO.clientId, EMO.staffId, EMO.campaignName, EMO.statusEnum, EMO.emailAddress,
+                EMO.submittedonDate, EMO.emailSubject, EMO.message, EMO.errorMessage)).thenReturn(selectQuery);
+        when(selectQuery.fetch()).thenReturn(List
+                .of(row(1L, 10L, 20L, 30L, "Welcome Campaign", 100, "user@example.com", submittedDate, "Welcome", "Hello World", null)));
+
+        Page<EmailData> page = emailReadPlatformService.retrieveEmailByStatus(10, 100, LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 30));
+
+        assertNotNull(page);
+        assertEquals(1, page.getTotalFilteredRecords());
+        assertEquals(1, page.getPageItems().size());
+
+        EmailData data = page.getPageItems().get(0);
+        assertEquals(1L, data.getId());
+        assertEquals("user@example.com", data.getEmailAddress());
+
+        verify(queryFactory).select(EMO.id.count());
+        verify(countQuery).from(EMO);
+        verify(countQuery).where(any(com.querydsl.core.types.Predicate.class));
+        verify(countQuery).fetchOne();
+
+        verify(queryFactory).select(EMO.id, EMO.groupId, EMO.clientId, EMO.staffId, EMO.campaignName, EMO.statusEnum, EMO.emailAddress,
+                EMO.submittedonDate, EMO.emailSubject, EMO.message, EMO.errorMessage);
+        verify(selectQuery).from(EMO);
+        verify(selectQuery).where(any(com.querydsl.core.types.Predicate.class));
+        verify(selectQuery).limit(10L);
+        verify(selectQuery).fetch();
+    }
+
+    @Test
+    void testRetrieveEmailByStatusWithoutFilters() {
+        SQLQuery<Long> countQuery = mock(SQLQuery.class, RETURNS_SELF);
+        when(queryFactory.select(EMO.id.count())).thenReturn(countQuery);
+        when(countQuery.fetchOne()).thenReturn(0L);
+
+        SQLQuery<Tuple> selectQuery = mock(SQLQuery.class, RETURNS_SELF);
+        when(queryFactory.select(EMO.id, EMO.groupId, EMO.clientId, EMO.staffId, EMO.campaignName, EMO.statusEnum, EMO.emailAddress,
+                EMO.submittedonDate, EMO.emailSubject, EMO.message, EMO.errorMessage)).thenReturn(selectQuery);
+        when(selectQuery.fetch()).thenReturn(List.of());
+
+        Page<EmailData> page = emailReadPlatformService.retrieveEmailByStatus(null, null, null, null);
+
+        assertNotNull(page);
+        assertEquals(0, page.getTotalFilteredRecords());
+        assertTrue(page.getPageItems().isEmpty());
+
+        verify(selectQuery, never()).limit(any(Long.class));
+    }
+
+    @Test
+    void testRetrieveEmailByStatusWithOnlyStatusFilter() {
+        SQLQuery<Long> countQuery = mock(SQLQuery.class, RETURNS_SELF);
+        when(queryFactory.select(EMO.id.count())).thenReturn(countQuery);
+        when(countQuery.fetchOne()).thenReturn(2L);
+
+        Date submittedDate = Date.valueOf(LocalDate.of(2026, 11, 26));
+        SQLQuery<Tuple> selectQuery = mock(SQLQuery.class, RETURNS_SELF);
+        when(queryFactory.select(EMO.id, EMO.groupId, EMO.clientId, EMO.staffId, EMO.campaignName, EMO.statusEnum, EMO.emailAddress,
+                EMO.submittedonDate, EMO.emailSubject, EMO.message, EMO.errorMessage)).thenReturn(selectQuery);
+        when(selectQuery.fetch()).thenReturn(
+                List.of(row(1L, 10L, 20L, 30L, "Campaign 1", 200, "user1@example.com", submittedDate, "Subject 1", "Body 1", null),
+                        row(2L, 10L, 20L, 30L, "Campaign 2", 200, "user2@example.com", submittedDate, "Subject 2", "Body 2", null)));
+
+        Page<EmailData> page = emailReadPlatformService.retrieveEmailByStatus(20, 200, null, null);
+
+        assertNotNull(page);
+        assertEquals(2, page.getTotalFilteredRecords());
+        assertEquals(2, page.getPageItems().size());
+        verify(selectQuery).limit(20L);
+    }
+
     @SuppressWarnings("unchecked")
     private SQLQuery<Tuple> givenRows(Tuple... rows) {
         SQLQuery<Tuple> query = mock(SQLQuery.class, RETURNS_SELF);
@@ -277,6 +355,22 @@ class EmailReadPlatformServiceImplTest {
                 EMO.submittedonDate, EMO.emailSubject, EMO.message, EMO.errorMessage).newInstance(id, groupId, clientId, staffId,
                         campaignName, statusEnum, emailAddress, submittedonDate, emailSubject, message, errorMessage);
     }
+
+    private static final String EXPECTED_RETRIEVE_BY_STATUS_COUNT_SQL = """
+            select count(emo.id)
+            from scheduled_email_messages_outbound emo
+            where emo.status_enum = ? and emo.submittedon_date >= ? and emo.submittedon_date <= ?""";
+
+    private static final String EXPECTED_RETRIEVE_BY_STATUS_SQL = """
+            select emo.id, emo.group_id, \
+            emo.client_id, emo.staff_id, \
+            emo.campaign_name, emo.status_enum, \
+            emo.email_address, emo.submittedon_date, \
+            emo.email_subject, emo.message, \
+            emo.error_message
+            from scheduled_email_messages_outbound emo
+            where emo.status_enum = ? and emo.submittedon_date >= ? and emo.submittedon_date <= ?
+            limit ?""";
 
     private static final String EXPECTED_RETRIEVE_ONE_SQL = """
             select emo.id, emo.group_id, \
@@ -334,6 +428,32 @@ class EmailReadPlatformServiceImplTest {
         verify(statement).setLong(1, 404L);
     }
 
+    @Test
+    void retrieveEmailByStatusMatchesExpectedSqlOnPostgreSQL() throws SQLException {
+        List<String> executedSqls = new ArrayList<>();
+        EmailReadPlatformService service = retrieveEmailByStatusService(PostgreSQLTemplates.builder().build(), executedSqls, 1L, fullRow());
+
+        Page<EmailData> page = service.retrieveEmailByStatus(10, EmailMessageStatusType.SENT.getValue(), LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 30));
+
+        assertEquals(1, page.getTotalFilteredRecords());
+        assertEquals(List.of(expectedFullRow()), page.getPageItems());
+        assertEquals(List.of(EXPECTED_RETRIEVE_BY_STATUS_COUNT_SQL, EXPECTED_RETRIEVE_BY_STATUS_SQL), executedSqls);
+    }
+
+    @Test
+    void retrieveEmailByStatusMatchesExpectedSqlOnMySQL() throws SQLException {
+        List<String> executedSqls = new ArrayList<>();
+        EmailReadPlatformService service = retrieveEmailByStatusService(MySQLTemplates.builder().build(), executedSqls, 1L, fullRow());
+
+        Page<EmailData> page = service.retrieveEmailByStatus(10, EmailMessageStatusType.SENT.getValue(), LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 30));
+
+        assertEquals(1, page.getTotalFilteredRecords());
+        assertEquals(List.of(expectedFullRow()), page.getPageItems());
+        assertEquals(List.of(EXPECTED_RETRIEVE_BY_STATUS_COUNT_SQL, EXPECTED_RETRIEVE_BY_STATUS_SQL), executedSqls);
+    }
+
     private static Object[] fullRow() {
         return new Object[] { 11L, 3L, 5L, 7L, "Welcome campaign", EmailMessageStatusType.SENT.getValue(), "client@example.org",
                 Date.valueOf(LocalDate.of(2026, 11, 20)), "Welcome", "Hello there", "none" };
@@ -353,8 +473,20 @@ class EmailReadPlatformServiceImplTest {
         });
         when(statement.executeQuery()).thenReturn(resultSet);
 
-        return new EmailReadPlatformServiceImpl(jdbcTemplate, null, paginationHelper,
-                new SQLQueryFactory(new Configuration(templates), () -> connection));
+        return new EmailReadPlatformServiceImpl(jdbcTemplate, null, new SQLQueryFactory(new Configuration(templates), () -> connection));
+    }
+
+    private EmailReadPlatformService retrieveEmailByStatusService(SQLTemplates templates, List<String> executedSqls, long totalCount,
+            Object[]... rows) throws SQLException {
+        ResultSet countResultSet = resultSet(new Object[] { totalCount });
+        ResultSet rowsResultSet = resultSet(rows);
+        when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+            executedSqls.add(invocation.getArgument(0));
+            return statement;
+        });
+        when(statement.executeQuery()).thenReturn(countResultSet, rowsResultSet);
+
+        return new EmailReadPlatformServiceImpl(jdbcTemplate, null, new SQLQueryFactory(new Configuration(templates), () -> connection));
     }
 
     /**
