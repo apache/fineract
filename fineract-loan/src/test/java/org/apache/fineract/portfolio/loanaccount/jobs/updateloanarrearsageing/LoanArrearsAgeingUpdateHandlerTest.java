@@ -207,6 +207,11 @@ class LoanArrearsAgeingUpdateHandlerTest {
                 "mr.duedate < ", "ml.id in (?, ?)", "mr.version = (select max(lrs.version)",
                 "from m_loan_repayment_schedule_history lrs", "lrs.loan_id = mr.loan_id", "order by ml.id asc, mr.duedate asc");
         assertThat(sql).contains(templates instanceof PostgreSQLTemplates ? "interval '1 day'" : "date_sub(");
+        assertThat(sql).contains("coalesce(ml.grace_on_arrears_ageing, ?)");
+        // Parameters are bound in SQL order: the grace default inside the cutoff, then the requested loan ids.
+        verify(scheduleStatement).setInt(1, 0);
+        verify(scheduleStatement).setLong(2, 42L);
+        verify(scheduleStatement).setLong(3, 43L);
     }
 
     @Test
