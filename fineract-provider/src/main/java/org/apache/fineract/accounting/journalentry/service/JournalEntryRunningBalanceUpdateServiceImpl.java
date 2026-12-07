@@ -19,10 +19,12 @@
 package org.apache.fineract.accounting.journalentry.service;
 
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.dml.SQLUpdateClause;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -207,15 +209,17 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
         }
         List<JournalEntryData> entryDataList = jdbcTemplate.query(entryMapper.officeRunningBalanceSchema(), entryMapper, officeId,
                 entityDate);
-        List<Object[]> params = new ArrayList<>();
-
-        String sql = "UPDATE acc_gl_journal_entry SET office_running_balance=?, last_modified_by=?, last_modified_on_utc=? WHERE id=?";
+        final QAccGlJournalEntry je = new QAccGlJournalEntry("je");
+        final SQLUpdateClause update = this.queryFactory.update(je);
         for (JournalEntryData entryData : entryDataList) {
             BigDecimal runningBalance = calculateRunningBalance(entryData, runningBalanceMap);
-            params.add(new Object[] { runningBalance, platformSecurityContext.authenticatedUser().getId(),
-                    DateUtils.getAuditOffsetDateTime(), entryData.getId() });
+            update.set(je.officeRunningBalance, runningBalance).set(je.lastModifiedBy, platformSecurityContext.authenticatedUser().getId())
+                    .set(je.lastModifiedOnUtc, Timestamp.from(DateUtils.getAuditOffsetDateTime().toInstant()))
+                    .where(je.id.eq(entryData.getId())).addBatch();
         }
-        this.jdbcTemplate.batchUpdate(sql, params);
+        if (!update.isEmpty()) {
+            update.execute();
+        }
     }
 
     private BigDecimal calculateRunningBalance(JournalEntryData entry, Map<Long, BigDecimal> runningBalanceMap) {
