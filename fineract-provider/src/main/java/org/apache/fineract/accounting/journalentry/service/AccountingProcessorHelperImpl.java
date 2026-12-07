@@ -484,18 +484,10 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
      *
      * The target accounts for debits and credits are switched in case of a reversal
      *
-     * @param office
      * @param accountTypeToBeDebited
      *            Enum of the placeholder GLAccount to be debited
      * @param accountTypeToBeCredited
      *            Enum of the placeholder of the GLAccount to be credited
-     * @param savingsProductId
-     * @param paymentTypeId
-     * @param loanId
-     * @param transactionId
-     * @param transactionDate
-     * @param amount
-     * @param isReversal
      */
     @Override
     public void createCashBasedJournalEntriesAndReversalsForSavings(final Office office, final String currencyCode,
@@ -539,17 +531,10 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
      *
      * The target accounts for debits and credits are switched in case of a reversal
      *
-     * @param office
      * @param accountTypeToBeDebited
      *            Enum of the placeholder GLAccount to be debited
      * @param accountTypeToBeCredited
      *            Enum of the placeholder of the GLAccount to be credited
-     * @param loanProductId
-     * @param paymentTypeId
-     * @param loanId
-     * @param transactionId
-     * @param transactionDate
-     * @param amount
      */
     @Override
     public void createJournalEntriesForLoan(final Office office, final String currencyCode, final Integer accountTypeToBeDebited,
@@ -608,10 +593,6 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
                 transactionDate, amount);
     }
 
-    /**
-     * @param latestGLClosure
-     * @param transactionDate
-     */
     @Override
     public void checkForBranchClosures(final GLClosure latestGLClosure, final LocalDate transactionDate) {
         // check if an accounting closure has happened for this branch after the transaction Date
@@ -659,20 +640,10 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
      *
      * The target accounts for debits and credits are switched in case of a reversal
      *
-     * @param office
-     * @param currencyCode
      * @param accountTypeToBeDebited
      *            Enum of the placeholder GLAccount to be debited
      * @param accountTypeToBeCredited
      *            Enum of the placeholder of the GLAccount to be credited
-     * @param savingsProductId
-     * @param paymentTypeId
-     * @param savingsId
-     * @param transactionId
-     * @param transactionDate
-     * @param amount
-     * @param isReversal
-     * @param taxDetails
      */
     @Override
     public void createCashBasedJournalEntriesAndReversalsForSavingsTax(final Office office, final String currencyCode,

@@ -328,9 +328,6 @@ public class ClientCreateUpdateWritePlatformService {
 
     /**
      * This method extracts ClientNonPerson details from Client command and creates a new ClientNonPerson record
-     *
-     * @param client
-     * @param command
      */
     public void extractAndCreateClientNonPerson(Client client, JsonCommand command) {
         final JsonElement clientNonPersonElement = this.fromApiJsonHelper

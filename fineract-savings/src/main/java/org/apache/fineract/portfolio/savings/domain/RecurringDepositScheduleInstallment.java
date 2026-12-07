@@ -83,18 +83,6 @@ public class RecurringDepositScheduleInstallment extends AbstractAuditableWithUT
      */
     protected RecurringDepositScheduleInstallment() {}
 
-    /**
-     * @param account
-     * @param installmentNumber
-     * @param fromDate
-     * @param dueDate
-     * @param depositAmount
-     * @param depositAmountCompleted
-     * @param totalPaidInAdvance
-     * @param totalPaidLate
-     * @param obligationsMet
-     * @param obligationsMetOnDate
-     */
     private RecurringDepositScheduleInstallment(final RecurringDepositAccount account, final Integer installmentNumber,
             final LocalDate fromDate, final LocalDate dueDate, final BigDecimal depositAmount, final BigDecimal depositAmountCompleted,
             final BigDecimal totalPaidInAdvance, final BigDecimal totalPaidLate, final boolean obligationsMet,

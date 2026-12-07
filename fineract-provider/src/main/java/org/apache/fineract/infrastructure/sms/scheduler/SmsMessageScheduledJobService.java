@@ -30,8 +30,6 @@ public interface SmsMessageScheduledJobService {
 
     /**
      * sends triggered batch SMS messages to SMS gateway
-     *
-     * @param smsDataMap
      */
     void sendTriggeredMessages(Map<SmsCampaign, Collection<SmsMessage>> smsDataMap);
 

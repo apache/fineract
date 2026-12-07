@@ -79,13 +79,6 @@ public class DepositAccountRecurringDetail extends AbstractPersistableCustom<Lon
                 recurringDetail, account, isCalendarInherited);
     }
 
-    /**
-     * @param mandatoryRecommendedDepositAmount
-     * @param totalOverdueAmount
-     * @param noOfOverdueInstallments
-     * @param recurringDetail
-     * @param account
-     */
     protected DepositAccountRecurringDetail(final BigDecimal mandatoryRecommendedDepositAmount, final BigDecimal totalOverdueAmount,
             final Integer noOfOverdueInstallments, final DepositRecurringDetail recurringDetail, final SavingsAccount account,
             final boolean isCalendarInherited) {

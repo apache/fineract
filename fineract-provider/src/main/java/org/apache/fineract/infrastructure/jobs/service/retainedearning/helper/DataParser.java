@@ -42,10 +42,6 @@ public class DataParser {
 
     /**
      * Parse the JSON string into a list of AccountGLJournalEntryAnnualSummaryRecord.
-     *
-     * @param json
-     * @return
-     * @throws Exception
      */
     public List<AccountGLJournalEntryAnnualSummaryRecord> parse(final String json) throws Exception {
         final JsonNode root = objectMapper.readTree(json);

@@ -29,21 +29,12 @@ public enum ScheduledEmailStretchyReportParamDateOption {
     private final String value;
     private final Integer id;
 
-    /**
-     * @param id
-     * @param code
-     * @param value
-     */
     ScheduledEmailStretchyReportParamDateOption(final Integer id, final String code, final String value) {
         this.value = value;
         this.code = code;
         this.id = id;
     }
 
-    /**
-     * @param value
-     * @return
-     */
     public static ScheduledEmailStretchyReportParamDateOption instance(final String value) {
         ScheduledEmailStretchyReportParamDateOption scheduledEmailStretchyReportParamDateOption = INVALID;
 
@@ -64,10 +55,6 @@ public enum ScheduledEmailStretchyReportParamDateOption {
         return scheduledEmailStretchyReportParamDateOption;
     }
 
-    /**
-     * @param id
-     * @return
-     */
     public static ScheduledEmailStretchyReportParamDateOption instance(final Integer id) {
         ScheduledEmailStretchyReportParamDateOption scheduledEmailStretchyReportParamDateOption = INVALID;
 
