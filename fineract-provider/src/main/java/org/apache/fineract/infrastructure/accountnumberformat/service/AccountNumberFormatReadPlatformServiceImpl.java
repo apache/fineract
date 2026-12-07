@@ -22,8 +22,6 @@ import static org.apache.fineract.query.QCAccountNumberFormat.cAccountNumberForm
 
 import com.querydsl.core.Tuple;
 import com.querydsl.sql.SQLQueryFactory;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,11 +35,6 @@ import org.apache.fineract.infrastructure.accountnumberformat.domain.AccountNumb
 import org.apache.fineract.infrastructure.accountnumberformat.domain.EntityAccountType;
 import org.apache.fineract.infrastructure.accountnumberformat.exception.AccountNumberFormatNotFoundException;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,36 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AccountNumberFormatReadPlatformServiceImpl implements AccountNumberFormatReadPlatformService {
 
-    private static final Logger LOG = LoggerFactory.getLogger(AccountNumberFormatReadPlatformServiceImpl.class);
-
-    private final JdbcTemplate jdbcTemplate;
     private final SQLQueryFactory queryFactory;
-
-    // data mapper
-    private final AccountNumberFormatMapper accountNumberFormatMapper = new AccountNumberFormatMapper();
-
-    private static final class AccountNumberFormatMapper implements RowMapper<AccountNumberFormatData> {
-
-        private static final String ACCOUNT_NUMBER_FORMAT_SCHEMA = """
-                anf.id as id, anf.account_type_enum as accountTypeEnum, anf.prefix_type_enum as prefixTypeEnum, anf.prefix_character as prefixCharacter
-                from c_account_number_format anf\s""";
-
-        AccountNumberFormatMapper() {}
-
-        private String schema() {
-            return ACCOUNT_NUMBER_FORMAT_SCHEMA;
-        }
-
-        @Override
-        public AccountNumberFormatData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final Integer accountTypeEnum = rs.getInt("accountTypeEnum");
-            final Integer prefixTypeEnum = JdbcSupport.getInteger(rs, "prefixTypeEnum");
-            final String prefixCharacter = rs.getString("prefixCharacter");
-            return toData(id, accountTypeEnum, prefixTypeEnum, prefixCharacter);
-        }
-    }
 
     private static AccountNumberFormatData toData(final Long id, final Integer accountTypeEnum, final Integer prefixTypeEnum,
             final String prefixCharacter) {
