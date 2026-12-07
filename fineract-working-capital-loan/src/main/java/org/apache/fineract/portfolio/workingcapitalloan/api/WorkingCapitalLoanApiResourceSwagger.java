@@ -310,6 +310,8 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         @Schema(example = "[2024, 1, 14]", description = "Last closed business date (COB)")
         public LocalDate lastClosedBusinessDate;
         public List<GetPaymentAllocation> paymentAllocation;
+        @Schema(description = "The loan's own credit allocation rules, copied from the product at creation or given on the application")
+        public List<WorkingCapitalLoanProductApiResourceSwagger.GetWorkingCapitalLoanProductsResponse.GetWorkingCapitalCreditAllocation> creditAllocation;
         /**
          * Full list of disbursement details (for multi-disbursement support).
          */
@@ -613,6 +615,9 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         @Schema(example = "DISBURSEMENT", description = "Breach start type: LOAN_CREATION or DISBURSEMENT")
         public String breachStartType;
         public List<PostPaymentAllocationRule> paymentAllocation;
+        @Schema(description = "Overrides the product's credit allocation rules for this loan; an empty list leaves the loan without "
+                + "rules (a chargeback goes to principal only)")
+        public List<WorkingCapitalLoanProductApiResourceSwagger.PostWorkingCapitalLoanProductsRequest.PostWorkingCapitalCreditAllocation> creditAllocation;
         @Schema(description = """
                 Optional array of originators to associate with this loan. \
                 Each entry can reference an existing originator by 'id' or 'externalId'. \
@@ -770,7 +775,10 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         public Integer breachGraceDays;
         @Schema(example = "DISBURSEMENT", description = "Breach start type: LOAN_CREATION or DISBURSEMENT")
         public String breachStartType;
+        @Schema(description = "Replaces the loan's payment allocation rules; null or no value keeps them")
         public List<PostWorkingCapitalLoansRequest.PostPaymentAllocationRule> paymentAllocation;
+        @Schema(description = "Replaces the loan's credit allocation rules; an empty list removes them, null or no value keeps them")
+        public List<WorkingCapitalLoanProductApiResourceSwagger.PostWorkingCapitalLoanProductsRequest.PostWorkingCapitalCreditAllocation> creditAllocation;
 
         @Schema(example = "en_GB")
         public String locale;

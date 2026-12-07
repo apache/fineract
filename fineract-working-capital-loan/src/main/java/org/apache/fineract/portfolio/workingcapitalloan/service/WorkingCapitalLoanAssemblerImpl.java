@@ -21,10 +21,12 @@ package org.apache.fineract.portfolio.workingcapitalloan.service;
 import com.google.gson.JsonElement;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.accountnumberformat.domain.AccountNumberFormat;
@@ -45,13 +47,18 @@ import org.apache.fineract.portfolio.fund.domain.Fund;
 import org.apache.fineract.portfolio.fund.domain.FundRepository;
 import org.apache.fineract.portfolio.fund.exception.FundNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
+import org.apache.fineract.portfolio.loanproduct.data.CreditAllocationData;
+import org.apache.fineract.portfolio.loanproduct.domain.AllocationType;
+import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationTransactionType;
 import org.apache.fineract.portfolio.loanproduct.domain.PaymentAllocationTransactionType;
 import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanConstants;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBalance;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanDisbursementDetails;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPaymentAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodFrequencyType;
+import org.apache.fineract.portfolio.workingcapitalloan.mapper.WorkingCapitalLoanCreditAllocationMapper;
 import org.apache.fineract.portfolio.workingcapitalloan.mapper.WorkingCapitalLoanPaymentAllocationMapper;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanRepository;
 import org.apache.fineract.portfolio.workingcapitalloanbreach.domain.WorkingCapitalBreach;
@@ -61,9 +68,11 @@ import org.apache.fineract.portfolio.workingcapitalloannearbreach.repository.Wor
 import org.apache.fineract.portfolio.workingcapitalloanproduct.WorkingCapitalLoanProductConstants;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.data.WorkingCapitalPaymentAllocationData;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAdvancedPaymentAllocationsJsonParser;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalCreditAllocationsJsonParser;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanBreachStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanDelinquencyStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProduct;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductPaymentAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetail;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetails;
@@ -88,6 +97,8 @@ public class WorkingCapitalLoanAssemblerImpl implements WorkingCapitalLoanAssemb
     private final WorkingCapitalBreachRepository breachRepository;
     private final WorkingCapitalNearBreachRepository nearBreachRepository;
     private final WorkingCapitalLoanPaymentAllocationMapper workingCapitalLoanPaymentAllocationMapper;
+    private final WorkingCapitalCreditAllocationsJsonParser creditAllocationParser;
+    private final WorkingCapitalLoanCreditAllocationMapper workingCapitalLoanCreditAllocationMapper;
 
     @Override
     public WorkingCapitalLoan assembleFrom(final JsonCommand command) {
@@ -149,6 +160,7 @@ public class WorkingCapitalLoanAssemblerImpl implements WorkingCapitalLoanAssemb
         loan.setLoanProductRelatedDetails(loanProductRelatedDetails);
 
         copyPaymentAllocationRules(loan, command, product);
+        copyCreditAllocationRules(loan, command, product);
 
         return loan;
     }
@@ -273,7 +285,7 @@ public class WorkingCapitalLoanAssemblerImpl implements WorkingCapitalLoanAssemb
     private List<WorkingCapitalPaymentAllocationData> copyPaymentAllocationRules(final WorkingCapitalLoan loan, final JsonCommand command,
             final WorkingCapitalLoanProduct product) {
         final List<WorkingCapitalLoanProductPaymentAllocationRule> rules;
-        if (command.arrayOfParameterNamed(WorkingCapitalLoanProductConstants.paymentAllocationParamName) != null) {
+        if (command.hasNonNullParameter(WorkingCapitalLoanProductConstants.paymentAllocationParamName)) {
             rules = paymentAllocationParser.assembleWCPaymentAllocationRules(command);
         } else {
             rules = product.getPaymentAllocationRules().stream().toList();
@@ -304,6 +316,47 @@ public class WorkingCapitalLoanAssemblerImpl implements WorkingCapitalLoanAssemb
         return workingCapitalLoanPaymentAllocationMapper.paymentAllocationRulesToData(loan.getPaymentAllocationRules());
     }
 
+    /**
+     * Gives a new loan its own credit allocation rules: the rules in {@code creditAllocation} when it is an array (an
+     * empty array gives the loan no rules, so chargebacks go to principal). When the parameter is absent or null, the
+     * loan gets a copy of the product rules.
+     */
+    private void copyCreditAllocationRules(final WorkingCapitalLoan loan, final JsonCommand command,
+            final WorkingCapitalLoanProduct product) {
+        final List<WorkingCapitalLoanProductCreditAllocationRule> requested = requestedCreditAllocationRules(command);
+        replaceCreditAllocationRules(loan, requested != null ? requested : product.getCreditAllocationRules().stream().toList());
+    }
+
+    /**
+     * Returns the rules in {@code creditAllocation}, or null when the parameter is absent or null.
+     */
+    private List<WorkingCapitalLoanProductCreditAllocationRule> requestedCreditAllocationRules(final JsonCommand command) {
+        return command.parameterExists(WorkingCapitalLoanProductConstants.creditAllocationParamName)
+                ? creditAllocationParser.assembleCreditAllocationRules(command)
+                : null;
+    }
+
+    private void replaceCreditAllocationRules(final WorkingCapitalLoan loan,
+            final List<WorkingCapitalLoanProductCreditAllocationRule> rules) {
+        final Map<CreditAllocationTransactionType, WorkingCapitalLoanProductCreditAllocationRule> rulesByType = new EnumMap<>(
+                CreditAllocationTransactionType.class);
+        rules.forEach(rule -> rulesByType.put(rule.getTransactionType(), rule));
+        loan.getCreditAllocationRules().removeIf(existing -> !rulesByType.containsKey(existing.getTransactionType()));
+        for (final WorkingCapitalLoanProductCreditAllocationRule rule : rulesByType.values()) {
+            final List<AllocationType> allocationTypes = rule.getAllocationTypes() != null ? List.copyOf(rule.getAllocationTypes())
+                    : List.of();
+            final WorkingCapitalLoanCreditAllocationRule existing = loan.getCreditAllocationRules().stream()
+                    .filter(loanRule -> loanRule.getTransactionType() == rule.getTransactionType()).findFirst().orElse(null);
+            if (existing != null) {
+                existing.setAllocationStrategy(rule.getAllocationStrategy());
+                existing.setAllocationTypes(allocationTypes);
+            } else {
+                loan.getCreditAllocationRules().add(new WorkingCapitalLoanCreditAllocationRule(loan, rule.getTransactionType(),
+                        rule.getAllocationStrategy(), allocationTypes));
+            }
+        }
+    }
+
     @Override
     public Map<String, Object> updateFrom(final JsonCommand command, final WorkingCapitalLoan loan) {
         final Map<String, Object> changes = new HashMap<>();
@@ -316,7 +369,9 @@ public class WorkingCapitalLoanAssemblerImpl implements WorkingCapitalLoanAssemb
             loan.setClient(client);
             changes.put(WorkingCapitalLoanConstants.clientIdParameterName, clientId);
         }
-        if (command.isChangeInLongParameterNamed(WorkingCapitalLoanConstants.productIdParameterName, loan.productId())) {
+        final boolean productChanged = command.isChangeInLongParameterNamed(WorkingCapitalLoanConstants.productIdParameterName,
+                loan.productId());
+        if (productChanged) {
             final Long productId = fromApiJsonHelper.extractLongNamed(WorkingCapitalLoanConstants.productIdParameterName, element);
             final WorkingCapitalLoanProduct product = loanProductRepository.findById(productId)
                     .orElseThrow(() -> new WorkingCapitalLoanProductNotFoundException(productId));
@@ -530,10 +585,25 @@ public class WorkingCapitalLoanAssemblerImpl implements WorkingCapitalLoanAssemb
             }
         }
 
-        if (command.arrayOfParameterNamed(WorkingCapitalLoanProductConstants.paymentAllocationParamName) != null) {
+        // A loan copies its allocation rules from its product. When the product changes and the request gives no rules
+        // of its own, the loan takes a copy of the new product's rules, as at loan creation.
+        if (productChanged || command.hasNonNullParameter(WorkingCapitalLoanProductConstants.paymentAllocationParamName)) {
             List<WorkingCapitalPaymentAllocationData> newPaymentAllocationRules = copyPaymentAllocationRules(loan, command,
                     loan.getLoanProduct());
             changes.put(WorkingCapitalLoanProductConstants.paymentAllocationParamName, newPaymentAllocationRules);
+        }
+
+        // Only an array changes the rules: an empty array removes them, null keeps them as they are. A product change
+        // without an array copies the rules of the new product.
+        final List<WorkingCapitalLoanProductCreditAllocationRule> requestedCreditAllocationRules = productChanged
+                ? Objects.requireNonNullElseGet(requestedCreditAllocationRules(command),
+                        () -> loan.getLoanProduct().getCreditAllocationRules().stream().toList())
+                : requestedCreditAllocationRules(command);
+        if (requestedCreditAllocationRules != null) {
+            replaceCreditAllocationRules(loan, requestedCreditAllocationRules);
+            final List<CreditAllocationData> newCreditAllocationRules = workingCapitalLoanCreditAllocationMapper
+                    .creditAllocationRulesToData(loan.getCreditAllocationRules());
+            changes.put(WorkingCapitalLoanProductConstants.creditAllocationParamName, newCreditAllocationRules);
         }
 
         return changes;

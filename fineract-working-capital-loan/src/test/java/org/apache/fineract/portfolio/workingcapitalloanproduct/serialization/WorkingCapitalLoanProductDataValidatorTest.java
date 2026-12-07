@@ -42,6 +42,8 @@ import org.apache.fineract.portfolio.workingcapitalloan.calc.ProjectedAmortizati
 import org.apache.fineract.portfolio.workingcapitalloannearbreach.validator.WorkingCapitalNearBreachParseAndValidator;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.WorkingCapitalLoanProductConstants;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAdvancedPaymentAllocationsJsonParser;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalCreditAllocationsJsonParser;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalCreditAllocationsValidator;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProduct;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductMinMaxConstraints;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetail;
@@ -74,7 +76,9 @@ class WorkingCapitalLoanProductDataValidatorTest {
     void setUp() {
         final FromJsonHelper fromApiJsonHelper = new FromJsonHelper();
         validator = new WorkingCapitalLoanProductDataValidator(fromApiJsonHelper, repository, advancedPaymentAllocationsJsonParser,
-                paymentAllocationDataValidator, workingCapitalNearBreachValidator);
+                paymentAllocationDataValidator, new WorkingCapitalCreditAllocationDataValidator(fromApiJsonHelper),
+                new WorkingCapitalCreditAllocationsJsonParser(new WorkingCapitalCreditAllocationsValidator()),
+                workingCapitalNearBreachValidator);
     }
 
     @Test
@@ -220,6 +224,16 @@ class WorkingCapitalLoanProductDataValidatorTest {
 
         // When & Then
         assertThrows(PlatformApiDataValidationException.class, () -> validator.validateForUpdate(json, null));
+    }
+
+    @Test
+    void testValidateForUpdate_WithNullPaymentAllocation_ShouldNotValidatePaymentAllocation() {
+        // Null keeps the rules as they are, so there is nothing to validate.
+        final String json = "{\"" + WorkingCapitalLoanProductConstants.paymentAllocationParamName + "\":null}";
+
+        assertDoesNotThrow(() -> validator.validateForUpdate(json, null));
+        Mockito.verify(paymentAllocationDataValidator, Mockito.never()).validate(Mockito.any(), Mockito.any());
+        Mockito.verify(advancedPaymentAllocationsJsonParser, Mockito.never()).assembleWCPaymentAllocationRules(Mockito.any());
     }
 
     @Test

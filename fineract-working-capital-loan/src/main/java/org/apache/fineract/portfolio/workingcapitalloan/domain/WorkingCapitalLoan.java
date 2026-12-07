@@ -172,6 +172,9 @@ public class WorkingCapitalLoan extends AbstractAuditableWithUTCDateTimeCustom<L
     private List<WorkingCapitalLoanPaymentAllocationRule> paymentAllocationRules = new ArrayList<>();
 
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "wcLoan", orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<WorkingCapitalLoanCreditAllocationRule> creditAllocationRules = new ArrayList<>();
+
+    @OneToMany(cascade = CascadeType.ALL, mappedBy = "wcLoan", orphanRemoval = true, fetch = FetchType.LAZY)
     private List<WorkingCapitalLoanDisbursementDetails> disbursementDetails = new ArrayList<>();
 
     @Setter

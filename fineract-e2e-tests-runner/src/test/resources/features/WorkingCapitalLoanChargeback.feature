@@ -215,3 +215,45 @@ Feature: Working Capital Loan Chargeback
       | Type      | Account code | Account name               | Debit | Credit |
       | EXPENSE   | 744037       | Credit Loss/Bad Debt-Fraud | 400.0 |        |
       | LIABILITY | 145023       | Suspense/Clearing account  |       | 400.0  |
+
+  Scenario: Verify working capital loan chargeback - UC9: a loan of a PRINCIPAL_ONLY product copies the rule and charges back principal
+    When Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "PRINCIPAL_ONLY"
+    Then The created Working Capital loan product has chargeback credit allocation strategy "PRINCIPAL_ONLY"
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    Then Working Capital loan has chargeback credit allocation strategy "PRINCIPAL_ONLY"
+    When Admin sets the business date to "02 January 2026"
+    And Customer makes repayment on "02 January 2026" with 1000.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "03 January 2026"
+    And Customer makes chargeback with 400.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "ACTIVE"
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 400.0  |
+      | principalOutstanding | 8400.0 |
+    And Working Capital Loan has transactions:
+      | transactionDate | type         | transactionAmount | principalPortion | feeChargesPortion | penaltyChargesPortion | reversed |
+      | 01 January 2026 | Disbursement | 9000.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 02 January 2026 | Repayment    | 1000.0            | 1000.0           | 0.0               | 0.0                   | false    |
+      | 03 January 2026 | Chargeback   | 400.0             | 400.0            | 0.0               | 0.0                   | false    |
+
+  Scenario: Verify working capital loan chargeback - UC10: a loan of a RULE_BASED product copies the rule and the chargeback is rejected until rule based allocation is supported
+    When Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
+    Then The created Working Capital loan product has chargeback credit allocation strategy "RULE_BASED" with order "PENALTY,FEE,PRINCIPAL"
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    Then Working Capital loan has chargeback credit allocation strategy "RULE_BASED" with order "PENALTY,FEE,PRINCIPAL"
+    When Admin sets the business date to "02 January 2026"
+    And Customer makes repayment on "02 January 2026" with 1000.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "03 January 2026"
+    Then Initiating a chargeback with 400.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan results an error with the following data:
+      | HTTP response code | Error message                                                                                                       |
+      | 403                | Chargeback is not supported yet on a working capital loan whose chargeback credit allocation strategy is RULE_BASED |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 0.0    |
+      | principalOutstanding | 8000.0 |
