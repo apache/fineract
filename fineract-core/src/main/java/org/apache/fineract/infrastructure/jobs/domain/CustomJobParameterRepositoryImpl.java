@@ -18,7 +18,12 @@
  */
 package org.apache.fineract.infrastructure.jobs.domain;
 
+import static org.apache.fineract.query.QBatchCustomJobParameters.batchCustomJobParameters;
+
 import com.google.gson.Gson;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Objects;
@@ -33,8 +38,8 @@ import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 @Component
@@ -42,18 +47,19 @@ public class CustomJobParameterRepositoryImpl implements CustomJobParameterRepos
 
     private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
     private final DatabaseSpecificSQLGenerator databaseSpecificSQLGenerator;
+    private final SQLQueryFactory queryFactory;
     private final Gson gson = GoogleGsonSerializerHelper.createSimpleGson();
 
     @Override
-    public Long save(Set<JobParameterDTO> customJobParameters) {
+    @Transactional
+    public Long save(final Set<JobParameterDTO> customJobParameters) {
         Objects.requireNonNull(customJobParameters);
-        final String insertSQL = "INSERT INTO batch_custom_job_parameters (parameter_json) VALUES (%s)"
-                .formatted(databaseSpecificSQLGenerator.castJson(":jsonString"));
         final String jsonString = gson.toJson(customJobParameters);
-        SqlParameterSource parameters = new MapSqlParameterSource("jsonString", jsonString);
-        GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
-        namedParameterJdbcTemplate.update(insertSQL, parameters, keyHolder);
-        return databaseSpecificSQLGenerator.fetchPK(keyHolder);
+        final Expression<Object> jsonValue = Expressions.template(Object.class, databaseSpecificSQLGenerator.castJson("{0}"),
+                Expressions.constant(jsonString));
+        final Long id = queryFactory.insert(batchCustomJobParameters).columns(batchCustomJobParameters.parameterJson).values(jsonValue)
+                .executeWithKey(batchCustomJobParameters.id);
+        return Objects.requireNonNull(id, "No generated ID returned for the custom job parameters");
     }
 
     @Override
