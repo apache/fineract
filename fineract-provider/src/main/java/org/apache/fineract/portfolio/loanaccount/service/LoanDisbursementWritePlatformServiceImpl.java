@@ -544,6 +544,10 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
                 // name is auto-generated
                 final String name = "To loan " + loan.getAccountNumber() + " from savings " + linkedSavingsAccount.getAccountNumber();
+                // the instruction created for an earlier tranche already pays the dues of the loan
+                if (this.standingInstructionRepository.existsByName(name)) {
+                    return;
+                }
                 final Office fromOffice = loan.getOffice();
                 final Client fromClient = loan.getClient();
                 final Office toOffice = loan.getOffice();
