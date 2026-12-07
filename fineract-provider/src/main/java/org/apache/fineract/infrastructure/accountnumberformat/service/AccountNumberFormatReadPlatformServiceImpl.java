@@ -106,6 +106,10 @@ public class AccountNumberFormatReadPlatformServiceImpl implements AccountNumber
 
     @Override
     public AccountNumberFormatData getAccountNumberFormat(Long id) {
+        if (id == null) {
+            throw new AccountNumberFormatNotFoundException(id);
+        }
+
         final Tuple row = this.queryFactory
                 .select(cAccountNumberFormat.id, cAccountNumberFormat.accountTypeEnum, cAccountNumberFormat.prefixTypeEnum,
                         cAccountNumberFormat.prefixCharacter) //
