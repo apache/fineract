@@ -39,6 +39,7 @@ import org.springframework.batch.core.step.StepContribution;
 import org.springframework.batch.core.step.tasklet.Tasklet;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -51,6 +52,7 @@ public class UpdateNpaTasklet implements Tasklet {
     private final SQLQueryFactory queryFactory;
 
     @Override
+    @Transactional
     public RepeatStatus execute(StepContribution contribution, ChunkContext chunkContext) throws Exception {
         AppUser user = context.getAuthenticatedUserIfPresent();
         resetNpa(user.getId(), Timestamp.from(DateUtils.getAuditOffsetDateTime().toInstant()));

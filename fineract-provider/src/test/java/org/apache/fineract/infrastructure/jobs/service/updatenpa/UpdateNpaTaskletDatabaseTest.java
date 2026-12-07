@@ -55,6 +55,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
@@ -158,6 +159,7 @@ class UpdateNpaTaskletDatabaseTest extends QuerydslDatabaseTest {
     }
 
     @TestConfiguration(proxyBeanMethods = false)
+    @EnableTransactionManagement(proxyTargetClass = true)
     static class SqlConfiguration {
 
         @Bean

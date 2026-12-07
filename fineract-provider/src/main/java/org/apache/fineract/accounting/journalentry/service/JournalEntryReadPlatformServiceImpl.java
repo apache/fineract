@@ -520,6 +520,7 @@ public class JournalEntryReadPlatformServiceImpl implements JournalEntryReadPlat
     }
 
     @Override
+    @Transactional(readOnly = true)
     public OfficeOpeningBalancesData retrieveOfficeOpeningBalances(final Long officeId, String currencyCode) {
 
         final FinancialActivityAccount financialActivityAccountId = this.financialActivityAccountRepositoryWrapper

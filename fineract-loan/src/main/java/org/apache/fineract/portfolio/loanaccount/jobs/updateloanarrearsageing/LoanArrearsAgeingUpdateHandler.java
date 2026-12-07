@@ -49,6 +49,7 @@ import org.apache.fineract.query.QMProductLoanRecalculationDetails;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Component
@@ -73,6 +74,7 @@ public class LoanArrearsAgeingUpdateHandler {
         }
     }
 
+    @Transactional
     public void updateLoanArrearsAgeingDetailsForAllLoans() {
         truncateLoanArrearsAgingDetails();
         final SQLInsertClause insert = ageingInsert(null);
