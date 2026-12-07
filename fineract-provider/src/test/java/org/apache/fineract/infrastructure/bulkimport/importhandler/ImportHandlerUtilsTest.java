@@ -147,6 +147,39 @@ class ImportHandlerUtilsTest {
     }
 
     @Test
+    void trimEmptyDecimalPortionDropsTheEmptyDecimalOfAWholeNumber() {
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("12.0")).isEqualTo("12");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("-12.0")).isEqualTo("-12");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("0.0")).isEqualTo("0");
+    }
+
+    @Test
+    void trimEmptyDecimalPortionKeepsValuesThatAreNotAWholeNumberWithAnEmptyDecimal() {
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion(null)).isNull();
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("12")).isEqualTo("12");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("12.5")).isEqualTo("12.5");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("12.00")).isEqualTo("12.00");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("1.2.0")).isEqualTo("1.2.0");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion(".0")).isEqualTo(".0");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("ABC.0")).isEqualTo("ABC.0");
+    }
+
+    @Test
+    void testReadAsStringTrimsTheEmptyDecimalOfATextCell() throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Test");
+            Row row = sheet.createRow(0);
+
+            row.createCell(0).setCellValue("12.0");
+            assertThat(ImportHandlerUtils.readAsString(0, row)).isEqualTo("12");
+
+            Cell strFormulaCell = row.createCell(1);
+            strFormulaCell.setCellFormula("\"12.0\"");
+            assertThat(ImportHandlerUtils.readAsString(1, row)).isEqualTo("12");
+        }
+    }
+
+    @Test
     void testReadAsLongWithFormulas() throws IOException {
         try (Workbook workbook = new HSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("Test");
