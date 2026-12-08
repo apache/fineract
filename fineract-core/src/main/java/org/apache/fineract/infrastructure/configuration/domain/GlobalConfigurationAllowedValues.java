@@ -110,6 +110,8 @@ public final class GlobalConfigurationAllowedValues {
     }
 
     /**
+     * Describes one restricted global configuration: its allowed constants, and how a stored value is resolved.
+     *
      * @param configName
      *            the name of the restricted global configuration
      * @param constants
@@ -126,7 +128,7 @@ public final class GlobalConfigurationAllowedValues {
             boolean multipleValuesAllowed, List<E> defaults) {
 
         /**
-         * @return the canonical spellings of the allowed values
+         * Returns the canonical spellings of the allowed values.
          */
         public List<String> values() {
             return constants.stream().map(toValue).toList();
@@ -137,7 +139,9 @@ public final class GlobalConfigurationAllowedValues {
         }
 
         /**
-         * @return the canonical form of {@link #defaults}; empty if the configuration has no default
+         * Returns the canonical form of {@link #defaults}; empty if the configuration has no default.
+         *
+         * @return the canonical form of the defaults
          */
         public String defaultValue() {
             return join(defaults);
@@ -180,7 +184,9 @@ public final class GlobalConfigurationAllowedValues {
         }
 
         /**
-         * @return the constants of a stored value, or {@link #defaults} if it is blank or any element is not allowed
+         * Returns the constants of a stored value, or {@link #defaults} if it is blank or any element is not allowed.
+         *
+         * @return the resolved constants
          * @throws GlobalConfigurationPropertyValueNotAllowedException
          *             if the stored value is blank or not allowed and the configuration has no default
          */
@@ -195,7 +201,9 @@ public final class GlobalConfigurationAllowedValues {
         }
 
         /**
-         * @return the constant of a stored single value, or the default if it is blank or not allowed
+         * Returns the constant of a stored single value, or the default if it is blank or not allowed.
+         *
+         * @return the resolved constant
          * @throws GlobalConfigurationPropertyValueNotAllowedException
          *             if the stored value is blank or not allowed and the configuration has no default
          */
@@ -204,7 +212,9 @@ public final class GlobalConfigurationAllowedValues {
         }
 
         /**
-         * @return the canonical form of a stored value, or {@link #defaultValue()} if it is blank or not allowed
+         * Returns the canonical form of a stored value, or {@link #defaultValue()} if it is blank or not allowed.
+         *
+         * @return the canonical form of the resolved value
          * @throws GlobalConfigurationPropertyValueNotAllowedException
          *             if the stored value is blank or not allowed and the configuration has no default
          */
