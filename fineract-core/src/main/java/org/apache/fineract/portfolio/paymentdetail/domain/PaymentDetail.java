@@ -23,12 +23,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.util.Map;
 import lombok.Getter;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
-import org.apache.fineract.portfolio.paymentdetail.PaymentDetailConstants;
 import org.apache.fineract.portfolio.paymentdetail.data.PaymentDetailData;
 import org.apache.fineract.portfolio.paymenttype.data.PaymentTypeData;
 import org.apache.fineract.portfolio.paymenttype.domain.PaymentType;
@@ -58,33 +54,6 @@ public class PaymentDetail extends AbstractPersistableCustom<Long> {
     private String bankNumber;
 
     protected PaymentDetail() {}
-
-    public static PaymentDetail generatePaymentDetail(final PaymentType paymentType, final JsonCommand command,
-            final Map<String, Object> changes) {
-        final String accountNumber = command.stringValueOfParameterNamed(PaymentDetailConstants.accountNumberParamName);
-        final String checkNumber = command.stringValueOfParameterNamed(PaymentDetailConstants.checkNumberParamName);
-        final String routingCode = command.stringValueOfParameterNamed(PaymentDetailConstants.routingCodeParamName);
-        final String receiptNumber = command.stringValueOfParameterNamed(PaymentDetailConstants.receiptNumberParamName);
-        final String bankNumber = command.stringValueOfParameterNamed(PaymentDetailConstants.bankNumberParamName);
-
-        if (StringUtils.isNotBlank(accountNumber)) {
-            changes.put(PaymentDetailConstants.accountNumberParamName, accountNumber);
-        }
-        if (StringUtils.isNotBlank(checkNumber)) {
-            changes.put(PaymentDetailConstants.checkNumberParamName, checkNumber);
-        }
-        if (StringUtils.isNotBlank(routingCode)) {
-            changes.put(PaymentDetailConstants.routingCodeParamName, routingCode);
-        }
-        if (StringUtils.isNotBlank(receiptNumber)) {
-            changes.put(PaymentDetailConstants.receiptNumberParamName, receiptNumber);
-        }
-        if (StringUtils.isNotBlank(bankNumber)) {
-            changes.put(PaymentDetailConstants.bankNumberParamName, bankNumber);
-        }
-        changes.put("paymentTypeId", paymentType.getId());
-        return new PaymentDetail(paymentType, accountNumber, checkNumber, routingCode, receiptNumber, bankNumber);
-    }
 
     public static PaymentDetail instance(final PaymentType paymentType, final String accountNumber, final String checkNumber,
             final String routingCode, final String receiptNumber, final String bankNumber) {
