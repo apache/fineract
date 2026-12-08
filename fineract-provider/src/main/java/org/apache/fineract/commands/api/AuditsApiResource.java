@@ -40,7 +40,6 @@ import org.apache.fineract.infrastructure.core.data.PaginationParameters;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
 import org.apache.fineract.infrastructure.core.serialization.ToApiJsonSerializer;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
-import org.apache.fineract.infrastructure.security.utils.SQLBuilder;
 import org.springframework.stereotype.Component;
 
 @Path("/v1/audits")
@@ -76,12 +75,12 @@ public class AuditsApiResource {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
         final PaginationParameters parameters = PaginationParameters.builder().paged(Boolean.TRUE.equals(paged)).limit(limit).offset(offset)
                 .orderBy(orderBy).sortOrder(sortOrder).build();
-        final SQLBuilder extraCriteria = auditReadPlatformService.getExtraCriteria(auditRequest);
         final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
 
         return toApiJsonSerializer.serialize(parameters.isPaged()
-                ? auditReadPlatformService.retrievePaginatedAuditEntries(extraCriteria, settings.isIncludeJson(), parameters)
-                : auditReadPlatformService.retrieveAuditEntries(extraCriteria, settings.isIncludeJson()));
+                ? auditReadPlatformService.retrievePaginatedAuditEntries(auditRequest, settings.isIncludeJson(), parameters)
+                : auditReadPlatformService.retrieveAuditEntries(auditReadPlatformService.getExtraCriteria(auditRequest),
+                        settings.isIncludeJson()));
     }
 
     @GET

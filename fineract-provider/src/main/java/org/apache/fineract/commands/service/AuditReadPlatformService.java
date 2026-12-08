@@ -30,7 +30,7 @@ public interface AuditReadPlatformService {
 
     List<AuditData> retrieveAuditEntries(SQLBuilder extraCriteria, boolean includeJson);
 
-    Page<AuditData> retrievePaginatedAuditEntries(SQLBuilder extraCriteria, boolean includeJson, PaginationParameters parameters);
+    Page<AuditData> retrievePaginatedAuditEntries(AuditRequest auditRequest, boolean includeJson, PaginationParameters parameters);
 
     List<AuditData> retrieveAllEntriesToBeChecked(SQLBuilder extraCriteria, boolean includeJson);
 
