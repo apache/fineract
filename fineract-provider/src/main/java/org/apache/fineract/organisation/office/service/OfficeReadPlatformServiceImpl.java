@@ -24,6 +24,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
@@ -148,8 +149,45 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
         }
     }
 
+    /**
+     * The part of the "offices" cache key that the request parameters contribute: {@code includeAllOffices}, which
+     * widens the query from the caller's own office subtree to every office in the tenant, and the ORDER BY the request
+     * produces.
+     *
+     * <p>
+     * The ordering is keyed by the clause the query will carry rather than by the raw parameters, so requests that
+     * differ only in how they spell the same ordering share one entry: {@code -} for no ORDER BY at all, {@code h} for
+     * the {@code o.hierarchy} default a blank {@code orderBy} falls back to, and otherwise the validated column with
+     * the sort direction in upper case.
+     *
+     * <p>
+     * Ordering input that fails validation is keyed as {@code !}. {@link SearchParameters#getOrderBy()} validates the
+     * value it returns, and a validation error thrown while the cache key is being evaluated is wrapped by the
+     * expression language and reaches the caller as a 500 rather than as the 403 the endpoint answers with. Nothing is
+     * ever stored under {@code !}, because {@link #retrieveAllOffices} rejects the same input before it returns a value
+     * to cache.
+     */
+    public String officesCacheKey(final boolean includeAllOffices, final SearchParameters searchParameters) {
+        return "of|" + includeAllOffices + "|" + orderingKey(searchParameters);
+    }
+
+    private String orderingKey(final SearchParameters searchParameters) {
+        if (searchParameters == null) {
+            return "-";
+        }
+        try {
+            if (!searchParameters.hasOrderBy()) {
+                return "h";
+            }
+            final String sortOrder = searchParameters.hasSortOrder() ? searchParameters.getSortOrder().toUpperCase(Locale.ROOT) : "";
+            return searchParameters.getOrderBy() + "|" + sortOrder;
+        } catch (final InputValidationException e) {
+            return "!";
+        }
+    }
+
     @Override
-    @Cacheable(value = "offices", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'of')")
+    @Cacheable(value = "offices", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()).concat(#root.target.officesCacheKey(#includeAllOffices, #searchParameters))")
     public Collection<OfficeData> retrieveAllOffices(final boolean includeAllOffices, final SearchParameters searchParameters) {
         final AppUser currentUser = this.context.authenticatedUser();
         final String hierarchy = currentUser.getOffice().getHierarchy();
