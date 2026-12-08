@@ -79,6 +79,9 @@ public interface AccountingProcessorHelper {
 
     void createJournalEntriesForReversedSavingsTransaction(String transactionId, LocalDate transactionDate);
 
+    /** Accrued overdraft interest of the savings account that no posting has used yet. */
+    BigDecimal getUnpostedAccruedOverdraftInterest(Long savingsProductId, Long savingsId);
+
     void createJournalEntriesForLoan(Office office, String currencyCode, Integer accountTypeToBeDebited, Integer accountTypeToBeCredited,
             Long loanProductId, Long paymentTypeId, Long loanId, String transactionId, LocalDate transactionDate, BigDecimal amount);
 

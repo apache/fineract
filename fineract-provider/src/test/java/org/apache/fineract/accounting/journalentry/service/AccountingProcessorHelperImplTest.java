@@ -171,6 +171,13 @@ class AccountingProcessorHelperImplTest {
     }
 
     @Test
+    void productWithoutAnInterestReceivableMappingHasNothingAccrued() {
+        assertThat(helper.getUnpostedAccruedOverdraftInterest(2L, 1L)).isZero();
+
+        verify(glJournalEntryRepository, never()).findUnpostedAccruedOverdraftInterest(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void savingsEntriesAreBookedWithoutAFlushPerEntryOrPerMappingLookup() {
         final Office office = mock(Office.class);
         final GLAccount interestReceivable = mock(GLAccount.class);

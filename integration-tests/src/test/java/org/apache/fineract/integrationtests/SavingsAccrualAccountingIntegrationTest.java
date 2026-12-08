@@ -207,6 +207,120 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     }
 
     @Test
+    public void testPostInterestCommandClearsAccruedOverdraftInterestFromInterestReceivable() {
+        runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+            final Long savingsAccountId = createOverdrawnAccrualAccount(accounts);
+
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+            savingsHelper.postInterest(savingsAccountId);
+
+            final SavingsAccountTransactionData posting = overdraftInterestPostingOf(savingsAccountId);
+            final BigDecimal posted = posting.getAmount();
+            final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(posting);
+            assertHasEntry(journalEntries, DEBIT, accounts.overdraftPortfolioControl(), posted,
+                    "DEBIT to Overdraft Portfolio Control (Asset) Account not found for accrued overdraft interest.");
+            assertHasEntry(journalEntries, CREDIT, accounts.interestReceivable(), posted,
+                    "CREDIT to Interest Receivable (Asset) Account not found for accrued overdraft interest.");
+            assertEquals(2, journalEntries.size(), () -> "Accrued interest was booked as income again: " + journalEntries);
+        });
+    }
+
+    @Test
+    public void testPostInterestCommandBooksUnaccruedOverdraftInterestAsIncome() {
+        runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+            final Long savingsAccountId = createOverdrawnAccrualAccount(accounts);
+
+            savingsHelper.postInterest(savingsAccountId);
+
+            final SavingsAccountTransactionData posting = overdraftInterestPostingOf(savingsAccountId);
+            final BigDecimal posted = posting.getAmount();
+            final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(posting);
+            assertHasEntry(journalEntries, DEBIT, accounts.overdraftPortfolioControl(), posted,
+                    "DEBIT to Overdraft Portfolio Control (Asset) Account not found for unaccrued overdraft interest.");
+            assertHasEntry(journalEntries, CREDIT, accounts.incomeFromInterest(), posted,
+                    "CREDIT to Overdraft Interest Income Account not found for unaccrued overdraft interest.");
+            assertEquals(2, journalEntries.size(), () -> "Unexpected entries for unaccrued overdraft interest: " + journalEntries);
+        });
+    }
+
+    @Test
+    public void testPostInterestCommandClearsOnlyWhatIsAccruedAcrossSeveralPostings() {
+        final AccrualAccounts accounts = createDistinctAccrualAccounts();
+        final List<Long> accountId = new ArrayList<>();
+        runAtWithRestoredBusinessDate("2021-08-31", () -> {
+            accountId.add(createOverdrawnAccrualAccount(accounts));
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+        });
+
+        runAtWithSavingsCleanup("2021-10-02", () -> {
+            // August and September are posted together, and only August is accrued
+            savingsHelper.postInterest(accountId.get(0));
+
+            final List<SavingsAccountTransactionData> transactions = savingsTransactionHelper.getTransactions(accountId.get(0));
+            final List<JournalEntryTransactionItem> journalEntries = transactions.stream()
+                    .flatMap(transaction -> journalEntriesOf(transaction).stream()).toList();
+            assertEquals(0, balanceOf(journalEntries, accounts.interestReceivable()).signum(),
+                    () -> "The postings did not clear exactly what was accrued: " + journalEntries);
+            final BigDecimal posted = transactions.stream()
+                    .filter(transaction -> Boolean.TRUE.equals(transaction.getTransactionType().getOverdraftInterest()))
+                    .map(SavingsAccountTransactionData::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            assertEquals(0, posted.negate().compareTo(balanceOf(journalEntries, accounts.incomeFromInterest())),
+                    () -> "Income is not the posted interest " + posted + ", entries " + journalEntries);
+        });
+    }
+
+    @Test
+    public void testPostInterestCommandLeavesAccrualsOfPostingsAlreadyBookedAsIncome() {
+        final AccrualAccounts accounts = createDistinctAccrualAccounts();
+        final List<Long> accountId = new ArrayList<>();
+        // August is booked as income and its accrual stays in Interest Receivable, as for interest posted twice before
+        runAtWithRestoredBusinessDate(POST_INTEREST_BUSINESS_DATE, () -> {
+            accountId.add(createOverdrawnAccrualAccount(accounts));
+            savingsHelper.postInterest(accountId.get(0));
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+        });
+
+        runAtWithSavingsCleanup("2021-10-02", () -> {
+            final BigDecimal august = overdraftInterestPostingOf(accountId.get(0)).getAmount();
+
+            // September is accrued only in part
+            savingsHelper.postInterest(accountId.get(0));
+
+            final List<JournalEntryTransactionItem> journalEntries = savingsTransactionHelper.getTransactions(accountId.get(0)).stream()
+                    .flatMap(transaction -> journalEntriesOf(transaction).stream()).toList();
+            assertEquals(0, august.compareTo(balanceOf(journalEntries, accounts.interestReceivable())),
+                    () -> "September cleared the accrual of August " + august + ", entries " + journalEntries);
+        });
+    }
+
+    /** Debits less credits of the entries on one GL account. */
+    private BigDecimal balanceOf(final List<JournalEntryTransactionItem> journalEntries, final Account account) {
+        final Long accountId = SavingsRequestBuilders.accountId(account);
+        return journalEntries.stream().filter(entry -> accountId.equals(entry.getGlAccountId())).map(this::signedAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal signedAmount(final JournalEntryTransactionItem entry) {
+        return DEBIT.equals(entry.getEntryType().getValue()) ? BigDecimal.valueOf(entry.getAmount())
+                : BigDecimal.valueOf(entry.getAmount()).negate();
+    }
+
+    private Long createOverdrawnAccrualAccount(final AccrualAccounts accounts) {
+        final PostSavingsProductsRequest product = withMappings(accrualProduct(OVERDRAFT_INTEREST_RATE), accounts)//
+                .allowOverdraft(true)//
+                .overdraftLimit(OVERDRAFT_LIMIT)//
+                .nominalAnnualInterestRateOverdraft(BigDecimal.valueOf(OVERDRAFT_INTEREST_RATE));
+        final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
+        assertNotNull(savingsProductId, "Failed to create savings product with overdraft.");
+
+        final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
+        withdraw(savingsAccountId, AMOUNT, startDateString());
+        return savingsAccountId;
+    }
+
+    @Test
     public void testPostInterestJobPostsAccrualJournalEntries() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
             final AccrualAccounts accounts = createDistinctAccrualAccounts();
@@ -605,12 +719,8 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     }
 
     private void assertEveryAccountNetsToZero(final List<JournalEntryTransactionItem> journalEntries) {
-        final Map<Long, BigDecimal> balances = journalEntries.stream()
-                .collect(Collectors.groupingBy(JournalEntryTransactionItem::getGlAccountId,
-                        Collectors.reducing(BigDecimal.ZERO,
-                                entry -> DEBIT.equals(entry.getEntryType().getValue()) ? BigDecimal.valueOf(entry.getAmount())
-                                        : BigDecimal.valueOf(entry.getAmount()).negate(),
-                                BigDecimal::add)));
+        final Map<Long, BigDecimal> balances = journalEntries.stream().collect(Collectors.groupingBy(
+                JournalEntryTransactionItem::getGlAccountId, Collectors.reducing(BigDecimal.ZERO, this::signedAmount, BigDecimal::add)));
         balances.forEach((accountId, balance) -> assertEquals(0, balance.compareTo(BigDecimal.ZERO),
                 () -> "GL account " + accountId + " does not net to zero after the reversal, entries " + journalEntries));
     }
