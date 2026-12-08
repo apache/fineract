@@ -88,7 +88,7 @@ public class ScorecardApiResource {
             @Parameter(description = "scorecardData") final ScorecardData scorecardData) {
         final AppUser appUser = this.securityContext.authenticatedUser();
         final Survey survey = this.spmService.findById(surveyId);
-        final Client client = this.clientRepositoryWrapper.findOneWithNotFoundDetection(scorecardData.getClientId());
+        final Client client = this.clientRepositoryWrapper.findOneInUserScope(scorecardData.getClientId(), false);
         this.scorecardService.createScorecard(ScorecardMapper.map(scorecardData, survey, appUser, client));
     }
 
