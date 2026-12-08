@@ -160,6 +160,18 @@
         },
         {
             "default": null,
+            "name": "originators",
+            "doc": "List of originators attached to the parent working capital loan for revenue sharing",
+            "type": [
+                "null",
+                {
+                    "type": "array",
+                    "items": "org.apache.fineract.avro.loan.v1.OriginatorDetailsV1"
+                }
+            ]
+        },
+        {
+            "default": null,
             "name": "customData",
             "type": [
                 "null",
