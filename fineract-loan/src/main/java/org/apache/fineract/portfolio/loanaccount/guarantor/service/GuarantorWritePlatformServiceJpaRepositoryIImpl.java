@@ -18,11 +18,15 @@
  */
 package org.apache.fineract.portfolio.loanaccount.guarantor.service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
@@ -171,7 +175,12 @@ public class GuarantorWritePlatformServiceJpaRepositoryIImpl implements Guaranto
             }
 
             if (guarantor == null) {
-                guarantor = Guarantor.fromJson(loan, clientRelationshipType, command, guarantorFundingDetails);
+                final boolean active = true;
+                guarantor = Guarantor.createNew(loan, clientRelationshipType, guarantorTypeId, entityId, guarantorCommand.getFirstname(),
+                        guarantorCommand.getLastname(), guarantorCommand.getDobAsDate(), guarantorCommand.getAddressLine1(),
+                        guarantorCommand.getAddressLine2(), guarantorCommand.getCity(), guarantorCommand.getState(),
+                        guarantorCommand.getCountry(), guarantorCommand.getZip(), guarantorCommand.getHousePhoneNumber(),
+                        guarantorCommand.getMobileNumber(), guarantorCommand.getComment(), active, guarantorFundingDetails);
             } else {
                 guarantor.addFundingDetails(guarantorFundingDetails);
             }
@@ -253,7 +262,7 @@ public class GuarantorWritePlatformServiceJpaRepositoryIImpl implements Guaranto
                 throw new GuarantorNotFoundException(loanId, guarantorId);
             }
 
-            final Map<String, Object> changesOnly = guarantorForUpdate.update(command);
+            final Map<String, Object> changesOnly = applyChanges(guarantorForUpdate, guarantorCommand);
 
             if (changesOnly.containsKey(GuarantorJSONinputParams.CLIENT_RELATIONSHIP_TYPE_ID.getValue())) {
                 final Long clientRelationshipId = guarantorCommand.getClientRelationshipTypeId();
@@ -267,11 +276,11 @@ public class GuarantorWritePlatformServiceJpaRepositoryIImpl implements Guaranto
 
             final List<Guarantor> existGuarantorList = this.guarantorRepository.findByLoan(loan);
             final Integer guarantorTypeId = guarantorCommand.getGuarantorTypeId();
-            final GuarantorType guarantorType = GuarantorType.fromInt(guarantorTypeId);
-            if (guarantorType.isCustomer() || guarantorType.isStaff() || guarantorType.isGroup()) {
+            final GuarantorType guarantorType = guarantorTypeId != null ? GuarantorType.fromInt(guarantorTypeId) : null;
+            if (guarantorType != null && (guarantorType.isCustomer() || guarantorType.isStaff() || guarantorType.isGroup())) {
                 final Long entityId = guarantorCommand.getEntityId();
                 for (final Guarantor guarantor : existGuarantorList) {
-                    if (guarantor.getEntityId().equals(entityId) && guarantor.getGurantorType().equals(guarantorTypeId)
+                    if (entityId != null && entityId.equals(guarantor.getEntityId()) && guarantor.getGurantorType().equals(guarantorTypeId)
                             && !guarantorForUpdate.getId().equals(guarantor.getId())) {
                         String defaultUserMessage = null;
                         if (guarantorTypeId.equals(GuarantorType.STAFF.getValue())) {
@@ -405,6 +414,65 @@ public class GuarantorWritePlatformServiceJpaRepositoryIImpl implements Guaranto
             baseDataValidator.reset().failWithCodeNoParameterAddedToErrorCode("loan.is.closed");
             throw new PlatformApiDataValidationException("validation.msg.validation.errors.exist", "Validation errors exist.",
                     dataValidationErrors);
+        }
+    }
+
+    private Map<String, Object> applyChanges(final Guarantor guarantor, final GuarantorCommand command) {
+        final Map<String, Object> actualChanges = new LinkedHashMap<>();
+
+        if (command.hasParameter(GuarantorJSONinputParams.CLIENT_RELATIONSHIP_TYPE_ID.getValue())) {
+            final Long newRelationshipTypeId = command.getClientRelationshipTypeId();
+            final Integer newValue = newRelationshipTypeId != null ? Math.toIntExact(newRelationshipTypeId) : null;
+            if (!Objects.equals(0, newValue)) {
+                actualChanges.put(GuarantorJSONinputParams.CLIENT_RELATIONSHIP_TYPE_ID.getValue(), newValue);
+            }
+        }
+
+        if (guarantor.isExternalGuarantor()) {
+            applyStringChange(command, GuarantorJSONinputParams.FIRSTNAME.getValue(), guarantor.getFirstname(), command.getFirstname(),
+                    guarantor::updateFirstname, actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.LASTNAME.getValue(), guarantor.getLastname(), command.getLastname(),
+                    guarantor::updateLastname, actualChanges);
+            if (command.hasParameter(GuarantorJSONinputParams.DATE_OF_BIRTH.getValue())) {
+                final LocalDate newDob = command.getDobAsDate();
+                if (!Objects.equals(guarantor.getDateOfBirth(), newDob)) {
+                    actualChanges.put(GuarantorJSONinputParams.DATE_OF_BIRTH.getValue(), newDob);
+                    guarantor.updateDateOfBirth(newDob);
+                }
+            }
+            applyStringChange(command, GuarantorJSONinputParams.ADDRESS_LINE_1.getValue(), guarantor.getAddressLine1(),
+                    command.getAddressLine1(), guarantor::updateAddressLine1, actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.ADDRESS_LINE_2.getValue(), guarantor.getAddressLine2(),
+                    command.getAddressLine2(), guarantor::updateAddressLine2, actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.CITY.getValue(), guarantor.getCity(), command.getCity(),
+                    guarantor::updateCity, actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.STATE.getValue(), guarantor.getState(), command.getState(),
+                    guarantor::updateState, actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.COUNTRY.getValue(), guarantor.getCountry(), command.getCountry(),
+                    guarantor::updateCountry, actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.ZIP.getValue(), guarantor.getZip(), command.getZip(), guarantor::updateZip,
+                    actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.PHONE_NUMBER.getValue(), guarantor.getHousePhoneNumber(),
+                    command.getHousePhoneNumber(), guarantor::updateHousePhoneNumber, actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.MOBILE_NUMBER.getValue(), guarantor.getMobilePhoneNumber(),
+                    command.getMobileNumber(), guarantor::updateMobilePhoneNumber, actualChanges);
+            applyStringChange(command, GuarantorJSONinputParams.COMMENT.getValue(), guarantor.getComment(), command.getComment(),
+                    guarantor::updateComment, actualChanges);
+            guarantor.clearEntityId();
+        }
+
+        return actualChanges;
+    }
+
+    private void applyStringChange(final GuarantorCommand command, final String paramName, final String existingValue,
+            final String submittedValue, final Consumer<String> updater, final Map<String, Object> actualChanges) {
+        if (!command.hasParameter(paramName)) {
+            return;
+        }
+        final String newValue = StringUtils.defaultIfEmpty(submittedValue, "");
+        if (!Objects.equals(existingValue, newValue)) {
+            actualChanges.put(paramName, newValue);
+            updater.accept(newValue);
         }
     }
 

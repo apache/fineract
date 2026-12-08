@@ -231,7 +231,7 @@ public class LoanProductAssembler {
 
         LoanProductConfigurableAttributes loanConfigurableAttributes = null;
         if (command.parameterExists(LoanProductConstants.allowAttributeOverridesParamName)) {
-            loanConfigurableAttributes = LoanProductConfigurableAttributes.createFrom(command);
+            loanConfigurableAttributes = createConfigurableAttributesFrom(command);
         } else {
             loanConfigurableAttributes = LoanProductConfigurableAttributes.populateDefaultsForConfigurableAttributes();
         }
@@ -453,5 +453,25 @@ public class LoanProductAssembler {
                 } while (i < variationArray.size());
             }
         }
+    }
+
+    private LoanProductConfigurableAttributes createConfigurableAttributesFrom(final JsonCommand command) {
+        final JsonObject overrides = command.parsedJson().getAsJsonObject()
+                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName);
+        final Boolean amortization = overrides.getAsJsonPrimitive(LoanProductConstants.amortizationTypeParamName).getAsBoolean();
+        final Boolean interestMethod = overrides.getAsJsonPrimitive(LoanProductConstants.interestTypeParamName).getAsBoolean();
+        final Boolean transactionProcessingStrategy = overrides
+                .getAsJsonPrimitive(LoanProductConstants.transactionProcessingStrategyCodeParamName).getAsBoolean();
+        final Boolean interestCalcPeriod = overrides.getAsJsonPrimitive(LoanProductConstants.interestCalculationPeriodTypeParamName)
+                .getAsBoolean();
+        final Boolean arrearsTolerance = overrides.getAsJsonPrimitive(LoanProductConstants.inArrearsToleranceParamName).getAsBoolean();
+        final Boolean repaymentEvery = overrides.getAsJsonPrimitive(LoanProductConstants.repaymentEveryParamName).getAsBoolean();
+        final Boolean graceOnPrincipalAndInterestPayment = overrides
+                .getAsJsonPrimitive(LoanProductConstants.graceOnPrincipalAndInterestPaymentParamName).getAsBoolean();
+        final Boolean graceOnArrearsAging = overrides.getAsJsonPrimitive(LoanProductConstants.GRACE_ON_ARREARS_AGEING_PARAMETER_NAME)
+                .getAsBoolean();
+
+        return LoanProductConfigurableAttributes.createNew(amortization, interestMethod, transactionProcessingStrategy, interestCalcPeriod,
+                arrearsTolerance, repaymentEvery, graceOnPrincipalAndInterestPayment, graceOnArrearsAging);
     }
 }

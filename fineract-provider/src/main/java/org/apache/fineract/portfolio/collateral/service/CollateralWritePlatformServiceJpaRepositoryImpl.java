@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.collateral.service;
 
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,7 +72,9 @@ public class CollateralWritePlatformServiceJpaRepositoryImpl implements Collater
             final Loan loan = this.loanRepositoryWrapper.findOneWithNotFoundDetection(loanId, true);
             final CodeValue collateralType = this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(
                     CollateralApiConstants.COLLATERAL_CODE_NAME, collateralCommand.getCollateralTypeId());
-            final LoanCollateral collateral = LoanCollateral.fromJson(loan, collateralType, command);
+            final String description = command.stringValueOfParameterNamed(CollateralJSONinputParams.DESCRIPTION.getValue());
+            final BigDecimal value = command.bigDecimalValueOfParameterNamed(CollateralJSONinputParams.VALUE.getValue());
+            final LoanCollateral collateral = LoanCollateral.createNew(loan, collateralType, value, description);
 
             /**
              * Collaterals may be added only when the loan associated with them are yet to be approved
@@ -109,7 +113,7 @@ public class CollateralWritePlatformServiceJpaRepositoryImpl implements Collater
             final LoanCollateral collateralForUpdate = this.collateralRepository.findById(collateralId)
                     .orElseThrow(() -> new CollateralNotFoundException(loanId, collateralId));
 
-            final Map<String, Object> changes = collateralForUpdate.update(command);
+            final Map<String, Object> changes = applyChanges(collateralForUpdate, command);
 
             if (changes.containsKey(CollateralJSONinputParams.COLLATERAL_TYPE_ID.getValue())) {
 
@@ -165,6 +169,32 @@ public class CollateralWritePlatformServiceJpaRepositoryImpl implements Collater
                 .withLoanId(loanId) //
                 .withEntityId(collateralId) //
                 .build();
+    }
+
+    private Map<String, Object> applyChanges(final LoanCollateral collateral, final JsonCommand command) {
+        final Map<String, Object> actualChanges = new LinkedHashMap<>(7);
+
+        final String collateralTypeIdParamName = CollateralJSONinputParams.COLLATERAL_TYPE_ID.getValue();
+        if (command.isChangeInLongParameterNamed(collateralTypeIdParamName, collateral.getCollateralTypeId())) {
+            final Long newValue = command.longValueOfParameterNamed(collateralTypeIdParamName);
+            actualChanges.put(collateralTypeIdParamName, newValue);
+        }
+
+        final String descriptionParamName = CollateralJSONinputParams.DESCRIPTION.getValue();
+        if (command.isChangeInStringParameterNamed(descriptionParamName, collateral.getDescription())) {
+            final String newValue = command.stringValueOfParameterNamed(descriptionParamName);
+            actualChanges.put(descriptionParamName, newValue);
+            collateral.updateDescription(newValue);
+        }
+
+        final String valueParamName = CollateralJSONinputParams.VALUE.getValue();
+        if (command.isChangeInBigDecimalParameterNamed(valueParamName, collateral.getValue())) {
+            final BigDecimal newValue = command.bigDecimalValueOfParameterNamed(valueParamName);
+            actualChanges.put(valueParamName, newValue);
+            collateral.updateValue(newValue);
+        }
+
+        return actualChanges;
     }
 
     private void handleCollateralDataIntegrityViolation(final NonTransientDataAccessException dve) {

@@ -19,6 +19,9 @@
 package org.apache.fineract.portfolio.loanaccount.guarantor.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -29,11 +32,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.JsonParser;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collections;
+import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
+import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.organisation.staff.domain.StaffRepositoryWrapper;
 import org.apache.fineract.portfolio.account.domain.AccountAssociationsRepository;
 import org.apache.fineract.portfolio.client.domain.Client;
@@ -42,7 +50,9 @@ import org.apache.fineract.portfolio.group.domain.GroupRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
+import org.apache.fineract.portfolio.loanaccount.guarantor.GuarantorConstants;
 import org.apache.fineract.portfolio.loanaccount.guarantor.command.GuarantorCommand;
+import org.apache.fineract.portfolio.loanaccount.guarantor.domain.Guarantor;
 import org.apache.fineract.portfolio.loanaccount.guarantor.domain.GuarantorRepository;
 import org.apache.fineract.portfolio.loanaccount.guarantor.domain.GuarantorType;
 import org.apache.fineract.portfolio.loanaccount.guarantor.serialization.GuarantorCommandFromApiJsonDeserializer;
@@ -51,6 +61,7 @@ import org.apache.fineract.portfolio.savings.service.SavingsAccountAssemblerServ
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -78,21 +89,30 @@ public class GuarantorWritePlatformServiceJpaRepositoryIImplTest {
     private JsonCommand command;
     @Mock
     private ClientRepositoryWrapper clientRepositoryWrapper;
+    @Mock
+    private CodeValueRepositoryWrapper codeValueRepositoryWrapper;
+    @Mock
+    private StaffRepositoryWrapper staffRepositoryWrapper;
+    @Mock
+    private GroupRepositoryWrapper groupRepositoryWrapper;
+    @Mock
+    private GuarantorDomainService guarantorDomainService;
 
     private GuarantorWritePlatformServiceJpaRepositoryIImpl underTest;
     private SavingsAccount savingsAccount;
+    private Loan loan;
 
     @BeforeEach
     void setUp() {
         underTest = new GuarantorWritePlatformServiceJpaRepositoryIImpl(loanRepositoryWrapper, guarantorRepository, clientRepositoryWrapper,
-                mock(StaffRepositoryWrapper.class), mock(GroupRepositoryWrapper.class), fromApiJsonDeserializer,
-                mock(CodeValueRepositoryWrapper.class), savingsAccountAssembler, accountAssociationsRepository,
-                mock(GuarantorDomainService.class));
-        Loan loan = mock(Loan.class);
+                staffRepositoryWrapper, groupRepositoryWrapper, fromApiJsonDeserializer, codeValueRepositoryWrapper,
+                savingsAccountAssembler, accountAssociationsRepository, guarantorDomainService);
+        loan = mock(Loan.class);
         when(loan.getStatus()).thenReturn(LoanStatus.SUBMITTED_AND_PENDING_APPROVAL);
+        lenient().when(loan.getId()).thenReturn(LOAN_ID);
         when(loanRepositoryWrapper.findOneWithNotFoundDetection(LOAN_ID, true)).thenReturn(loan);
         savingsAccount = mock(SavingsAccount.class);
-        when(savingsAccountAssembler.assembleFrom(anyLong(), anyBoolean())).thenReturn(savingsAccount);
+        lenient().when(savingsAccountAssembler.assembleFrom(anyLong(), anyBoolean())).thenReturn(savingsAccount);
         lenient().when(savingsAccount.clientId()).thenReturn(OTHER_CLIENT_ID);
         lenient().when(savingsAccount.groupId()).thenReturn(null);
     }
@@ -174,5 +194,239 @@ public class GuarantorWritePlatformServiceJpaRepositoryIImplTest {
 
         assertEquals("error.msg.loan.guarantor.savings.account.not.owned.by.guarantor", exception.getGlobalisationMessageCode());
         verify(accountAssociationsRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createGuarantorForCustomerPopulatesInternalEntityAndLeavesExternalFieldsNull() {
+        final GuarantorWritePlatformServiceJpaRepositoryIImpl realDeserializerService = serviceWithRealDeserializer();
+        final CodeValue relationship = mockCodeValue(5L);
+        final Client client = mock(Client.class);
+        when(codeValueRepositoryWrapper.findOneByCodeNameAndIdWithNotFoundDetection(GuarantorConstants.GUARANTOR_RELATIONSHIP_CODE_NAME,
+                5L)).thenReturn(relationship);
+        when(clientRepositoryWrapper.findOneWithNotFoundDetection(GUARANTOR_CLIENT_ID)).thenReturn(client);
+
+        final JsonCommand realCommand = jsonCommand("""
+                {
+                  "guarantorTypeId": 1,
+                  "entityId": 5,
+                  "clientRelationshipTypeId": 5,
+                  "firstname": "Ignored",
+                  "city": "Ignored",
+                  "locale": "en"
+                }
+                """);
+
+        realDeserializerService.createGuarantor(LOAN_ID, realCommand);
+
+        final ArgumentCaptor<Guarantor> captor = ArgumentCaptor.forClass(Guarantor.class);
+        verify(guarantorRepository).saveAndFlush(captor.capture());
+        final Guarantor saved = captor.getValue();
+        assertEquals(GUARANTOR_CLIENT_ID, saved.getEntityId());
+        assertEquals(GuarantorType.CUSTOMER.getValue(), saved.getGurantorType());
+        assertSame(relationship, saved.getClientRelationshipType());
+        assertNull(saved.getFirstname());
+        assertNull(saved.getCity());
+    }
+
+    @Test
+    void createGuarantorForExternalPopulatesAllTwelveExternalFieldsWithEmptyStringNormalization() {
+        final GuarantorWritePlatformServiceJpaRepositoryIImpl realDeserializerService = serviceWithRealDeserializer();
+        final CodeValue relationship = mockCodeValue(5L);
+        when(codeValueRepositoryWrapper.findOneByCodeNameAndIdWithNotFoundDetection(GuarantorConstants.GUARANTOR_RELATIONSHIP_CODE_NAME,
+                5L)).thenReturn(relationship);
+
+        final JsonCommand realCommand = jsonCommand("""
+                {
+                  "guarantorTypeId": 3,
+                  "clientRelationshipTypeId": 5,
+                  "firstname": "Jane",
+                  "lastname": "Doe",
+                  "addressLine1": "123 Main",
+                  "addressLine2": "",
+                  "city": "Austin",
+                  "state": "TX",
+                  "country": "US",
+                  "zip": "78701",
+                  "housePhoneNumber": "555-0100",
+                  "mobileNumber": "555-0199",
+                  "comment": "External contact",
+                  "dob": "15 March 1990",
+                  "dateFormat": "dd MMMM yyyy",
+                  "locale": "en"
+                }
+                """);
+
+        realDeserializerService.createGuarantor(LOAN_ID, realCommand);
+
+        final ArgumentCaptor<Guarantor> captor = ArgumentCaptor.forClass(Guarantor.class);
+        verify(guarantorRepository).saveAndFlush(captor.capture());
+        final Guarantor saved = captor.getValue();
+        assertNull(saved.getEntityId());
+        assertEquals("Jane", saved.getFirstname());
+        assertEquals("Doe", saved.getLastname());
+        assertEquals("123 Main", saved.getAddressLine1());
+        assertNull(saved.getAddressLine2());
+        assertEquals("Austin", saved.getCity());
+        assertEquals("TX", saved.getState());
+        assertEquals("US", saved.getCountry());
+        assertEquals("78701", saved.getZip());
+        assertEquals("555-0100", saved.getHousePhoneNumber());
+        assertEquals("555-0199", saved.getMobilePhoneNumber());
+        assertEquals("External contact", saved.getComment());
+        assertEquals(LocalDate.of(1990, 3, 15), saved.getDateOfBirth());
+    }
+
+    @Test
+    void updateInternalGuarantorResolvesRelationshipEvenWhenMatchingExistingIdAndIgnoresExternalFields() {
+        final GuarantorWritePlatformServiceJpaRepositoryIImpl realDeserializerService = serviceWithRealDeserializer();
+        final CodeValue initialRelationship = mockCodeValue(5L);
+        final CodeValue reloadedRelationship = mockCodeValue(5L);
+        final Guarantor existing = Guarantor.createNew(loan, initialRelationship, GuarantorType.CUSTOMER.getValue(), GUARANTOR_CLIENT_ID,
+                null, null, null, null, null, null, null, null, null, null, null, null, true, Collections.emptyList());
+        existing.setId(10L);
+        when(guarantorRepository.findByLoanAndId(loan, 10L)).thenReturn(existing);
+        when(codeValueRepositoryWrapper.findOneByCodeNameAndIdWithNotFoundDetection(GuarantorConstants.GUARANTOR_RELATIONSHIP_CODE_NAME,
+                5L)).thenReturn(reloadedRelationship);
+
+        final JsonCommand realCommand = jsonCommand("""
+                {
+                  "guarantorTypeId": 1,
+                  "entityId": 5,
+                  "clientRelationshipTypeId": 5,
+                  "firstname": "ShouldIgnore",
+                  "locale": "en"
+                }
+                """);
+
+        final CommandProcessingResult result = realDeserializerService.updateGuarantor(LOAN_ID, 10L, realCommand);
+
+        assertEquals(5, result.getChanges().get("clientRelationshipTypeId"));
+        assertSame(reloadedRelationship, existing.getClientRelationshipType());
+        assertNull(result.getChanges().get("firstname"));
+        assertNull(existing.getFirstname());
+        verify(guarantorRepository).saveAndFlush(existing);
+    }
+
+    @Test
+    void updateGuarantorSkipsSaveWhenNoChangesSubmitted() {
+        final GuarantorWritePlatformServiceJpaRepositoryIImpl realDeserializerService = serviceWithRealDeserializer();
+        final CodeValue relationship = mockCodeValue(5L);
+        final LocalDate existingDob = LocalDate.of(1990, 3, 15);
+        final Guarantor existing = Guarantor.createNew(loan, relationship, GuarantorType.EXTERNAL.getValue(), null, "Jane", "Doe",
+                existingDob, "123 Main", "Apt 2", "Austin", "TX", "US", "78701", "555-0100", "555-0199", "Same", true,
+                Collections.emptyList());
+        existing.setId(10L);
+        when(guarantorRepository.findByLoanAndId(loan, 10L)).thenReturn(existing);
+
+        final JsonCommand realCommand = jsonCommand("""
+                {
+                  "guarantorTypeId": 3,
+                  "firstname": "Jane",
+                  "city": "Austin",
+                  "dob": "15 March 1990",
+                  "dateFormat": "dd MMMM yyyy",
+                  "locale": "en"
+                }
+                """);
+
+        final CommandProcessingResult result = realDeserializerService.updateGuarantor(LOAN_ID, 10L, realCommand);
+
+        assertNull(result.getChanges());
+        verify(codeValueRepositoryWrapper, never()).findOneByCodeNameAndIdWithNotFoundDetection(any(), any());
+        verify(guarantorRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateExternalGuarantorDistinguishesOmittedNullAndEmptyStringAndStoresLocalDateDob() {
+        final GuarantorWritePlatformServiceJpaRepositoryIImpl realDeserializerService = serviceWithRealDeserializer();
+        final CodeValue oldRelationship = mockCodeValue(5L);
+        final CodeValue newRelationship = mockCodeValue(8L);
+        final Guarantor existing = Guarantor.createNew(loan, oldRelationship, GuarantorType.EXTERNAL.getValue(), 99L, "Jane", "Doe",
+                LocalDate.of(1990, 1, 1), "123 Main", null, "Austin", "TX", "US", "78701", "555-0100", "555-0199", "Old note", true,
+                Collections.emptyList());
+        existing.setId(10L);
+        when(guarantorRepository.findByLoanAndId(loan, 10L)).thenReturn(existing);
+        when(codeValueRepositoryWrapper.findOneByCodeNameAndIdWithNotFoundDetection(GuarantorConstants.GUARANTOR_RELATIONSHIP_CODE_NAME,
+                8L)).thenReturn(newRelationship);
+
+        final LocalDate newDob = LocalDate.of(1992, 7, 10);
+        final JsonCommand realCommand = jsonCommand("""
+                {
+                  "clientRelationshipTypeId": 8,
+                  "firstname": "Janet",
+                  "city": null,
+                  "addressLine2": null,
+                  "comment": "",
+                  "dob": "10 July 1992",
+                  "dateFormat": "dd MMMM yyyy",
+                  "locale": "en"
+                }
+                """);
+
+        final CommandProcessingResult result = realDeserializerService.updateGuarantor(LOAN_ID, 10L, realCommand);
+
+        assertEquals(8, result.getChanges().get("clientRelationshipTypeId"));
+        assertSame(newRelationship, existing.getClientRelationshipType());
+        assertEquals("Janet", result.getChanges().get("firstname"));
+        assertEquals("Janet", existing.getFirstname());
+        assertEquals("", result.getChanges().get("city"));
+        assertEquals("", existing.getCity());
+        assertEquals("", result.getChanges().get("addressLine2"));
+        assertEquals("", existing.getAddressLine2());
+        assertEquals("", result.getChanges().get("comment"));
+        assertEquals("", existing.getComment());
+        assertEquals(newDob, result.getChanges().get("dob"));
+        assertEquals(newDob, existing.getDateOfBirth());
+        assertEquals("Doe", existing.getLastname());
+        assertNull(result.getChanges().get("lastname"));
+        assertNull(existing.getEntityId());
+        verify(guarantorRepository).saveAndFlush(existing);
+    }
+
+    @Test
+    void updateGuarantorClearsRelationshipAndDobWhenExplicitlyNull() {
+        final GuarantorWritePlatformServiceJpaRepositoryIImpl realDeserializerService = serviceWithRealDeserializer();
+        final CodeValue relationship = mockCodeValue(5L);
+        final Guarantor existing = Guarantor.createNew(loan, relationship, GuarantorType.EXTERNAL.getValue(), null, "Jane", "Doe",
+                LocalDate.of(1990, 1, 1), null, null, null, null, null, null, null, null, null, true, Collections.emptyList());
+        existing.setId(10L);
+        when(guarantorRepository.findByLoanAndId(loan, 10L)).thenReturn(existing);
+
+        final JsonCommand realCommand = jsonCommand("""
+                {
+                  "clientRelationshipTypeId": null,
+                  "dob": null,
+                  "firstname": "Jane",
+                  "locale": "en"
+                }
+                """);
+
+        final CommandProcessingResult result = realDeserializerService.updateGuarantor(LOAN_ID, 10L, realCommand);
+
+        assertNotNull(result.getChanges());
+        assertEquals(2, result.getChanges().size());
+        assertNull(result.getChanges().get("clientRelationshipTypeId"));
+        assertNull(existing.getClientRelationshipType());
+        assertNull(result.getChanges().get("dob"));
+        assertNull(existing.getDateOfBirth());
+        verify(codeValueRepositoryWrapper, never()).findOneByCodeNameAndIdWithNotFoundDetection(any(), any());
+        verify(guarantorRepository).saveAndFlush(existing);
+    }
+
+    private GuarantorWritePlatformServiceJpaRepositoryIImpl serviceWithRealDeserializer() {
+        return new GuarantorWritePlatformServiceJpaRepositoryIImpl(loanRepositoryWrapper, guarantorRepository, clientRepositoryWrapper,
+                staffRepositoryWrapper, groupRepositoryWrapper, new GuarantorCommandFromApiJsonDeserializer(new FromJsonHelper()),
+                codeValueRepositoryWrapper, savingsAccountAssembler, accountAssociationsRepository, guarantorDomainService);
+    }
+
+    private static CodeValue mockCodeValue(final Long id) {
+        final CodeValue codeValue = mock(CodeValue.class);
+        lenient().when(codeValue.getId()).thenReturn(id);
+        return codeValue;
+    }
+
+    private static JsonCommand jsonCommand(final String json) {
+        return JsonCommand.from(json, JsonParser.parseString(json), new FromJsonHelper(), "GUARANTOR", 10L, null, null, null, null, LOAN_ID,
+                null, "/loans/1/guarantors", null, null, null, null, null);
     }
 }
