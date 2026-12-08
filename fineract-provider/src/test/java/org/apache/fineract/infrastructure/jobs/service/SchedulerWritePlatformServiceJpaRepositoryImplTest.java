@@ -24,10 +24,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.resilience4j.retry.RetryConfig;
+import io.github.resilience4j.retry.RetryRegistry;
+import io.github.resilience4j.spring6.retry.configure.RetryConfiguration;
+import io.github.resilience4j.spring6.retry.configure.RetryConfigurationProperties;
+import jakarta.persistence.OptimisticLockException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -39,12 +47,19 @@ import org.apache.fineract.infrastructure.jobs.data.JobUpdateRequest;
 import org.apache.fineract.infrastructure.jobs.data.JobUpdateResponse;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetail;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetailRepository;
+import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistoryRepository;
+import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetailRepository;
 import org.apache.fineract.infrastructure.jobs.exception.JobNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.EnableAspectJAutoProxy;
+import org.springframework.dao.ConcurrencyFailureException;
 
 /**
  * Covers the job update through {@code PUT /jobs/short-name/{shortName}}, which still uses the legacy command pipeline,
@@ -180,5 +195,50 @@ class SchedulerWritePlatformServiceJpaRepositoryImplTest {
     private static JsonCommand command(final String json) {
         return JsonCommand.from(json, JSON_HELPER.parse(json), JSON_HELPER, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null);
+    }
+
+    @Test
+    void processJobDetailForExecutionVetoesWhenLockRetriesAreExhausted() {
+        final ScheduledJobDetailRepository jobDetailRepository = mock(ScheduledJobDetailRepository.class);
+        final ScheduledJobRunHistoryRepository runHistoryRepository = mock(ScheduledJobRunHistoryRepository.class);
+        final SchedulerDetailRepository schedulerDetailRepository = mock(SchedulerDetailRepository.class);
+        final ScheduledJobReadService readService = mock(ScheduledJobReadService.class);
+        final JobDetailDataValidator validator = mock(JobDetailDataValidator.class);
+
+        final String jobKey = "Add Accrual TransactionsJobDetail1 _ DEFAULT";
+        when(jobDetailRepository.findByJobKeyWithLock(jobKey))
+                .thenThrow(new OptimisticLockException("Simulated lock contention across nodes"));
+
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(SchedulerWritePlatformService.class,
+                    () -> new SchedulerWritePlatformServiceJpaRepositoryImpl(jobDetailRepository, runHistoryRepository,
+                            schedulerDetailRepository, readService, validator));
+            context.register(RetryTestConfig.class, RetryConfiguration.class);
+            context.refresh();
+
+            final SchedulerWritePlatformService proxiedService = context.getBean(SchedulerWritePlatformService.class);
+            final boolean isStopExecution = proxiedService.processJobDetailForExecution(jobKey,
+                    SchedulerServiceConstants.TRIGGER_TYPE_CRON);
+
+            verify(jobDetailRepository, times(3)).findByJobKeyWithLock(jobKey);
+            assertTrue(isStopExecution, "Exhausted lock contention retries must fail closed and veto execution (true)");
+        }
+    }
+
+    @Configuration
+    @EnableAspectJAutoProxy
+    static class RetryTestConfig {
+
+        @Bean
+        RetryConfigurationProperties retryConfigurationProperties() {
+            return new RetryConfigurationProperties();
+        }
+
+        @Bean
+        RetryRegistry retryRegistry() {
+            final RetryConfig retryConfig = RetryConfig.custom().maxAttempts(3).waitDuration(Duration.ofMillis(10))
+                    .retryExceptions(OptimisticLockException.class, ConcurrencyFailureException.class).build();
+            return RetryRegistry.of(retryConfig);
+        }
     }
 }

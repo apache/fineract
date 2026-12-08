@@ -34,6 +34,8 @@ import org.slf4j.LoggerFactory;
 public class ExternalServicesConfigurationTest extends FeignIntegrationTest {
 
     private static final Logger LOG = LoggerFactory.getLogger(ExternalServicesConfigurationTest.class);
+    // c_external_service_properties seed in 0002_initial_data.xml
+    private static final String SEEDED_SMTP_PASSWORD = "support81";
     private FeignExternalServicesHelper externalServicesHelper;
 
     @BeforeAll
@@ -120,6 +122,34 @@ public class ExternalServicesConfigurationTest extends FeignIntegrationTest {
     public void testExternalServiceSecretsAreMasked() {
         assertSecretIsMasked("SMTP", "password");
         assertSecretIsMasked("NOTIFICATION", "server_key");
+    }
+
+    @Test
+    public void testMaskedPasswordSentBackKeepsTheStoredPassword() {
+        String password = "realSecret123";
+        try {
+            Map<String, Object> changes = externalServicesHelper.updateProperty("SMTP", "password", password);
+            Assertions.assertEquals(password, changes.get("value"));
+            String masked = retrieveValue("SMTP", "password");
+            Assertions.assertNotEquals(password, masked);
+
+            changes = externalServicesHelper.updateProperty("SMTP", "password", "XXXX");
+            Assertions.assertTrue(changes == null || changes.isEmpty(), "XXXX should not be reported as a change");
+            Assertions.assertEquals(masked, retrieveValue("SMTP", "password"));
+
+            changes = externalServicesHelper.updateProperty("SMTP", "password", masked);
+            Assertions.assertTrue(changes == null || changes.isEmpty(), "the masked password should not be reported as a change");
+            Assertions.assertEquals(masked, retrieveValue("SMTP", "password"));
+        } finally {
+            // the stored password cannot be read back, so the seeded value is restored
+            externalServicesHelper.updateProperty("SMTP", "password", SEEDED_SMTP_PASSWORD);
+        }
+    }
+
+    private String retrieveValue(String serviceName, String propertyName) {
+        return externalServicesHelper.retrieveProperties(serviceName).stream().filter(property -> propertyName.equals(property.getName()))
+                .findFirst().orElseThrow(() -> new AssertionError(propertyName + " property was not returned for " + serviceName))
+                .getValue();
     }
 
     private void assertSecretIsMasked(String serviceName, String propertyName) {

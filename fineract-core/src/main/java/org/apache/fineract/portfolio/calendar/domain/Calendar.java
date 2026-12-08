@@ -102,18 +102,6 @@ public class Calendar extends AbstractAuditableWithUTCDateTimeCustom<Long> {
             final Integer duration, final Integer typeId, final boolean repeating, final String recurrence, final Integer remindById,
             final Integer firstReminder, final Integer secondReminder, final LocalTime meetingtime) {
 
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(CALENDAR_RESOURCE_NAME);
-
-        final CalendarType calendarType = CalendarType.fromInt(typeId);
-        if (calendarType.isCollection() && !repeating) {
-            baseDataValidator.reset().parameter(CalendarSupportedParameters.REPEATING.getValue())
-                    .failWithCodeNoParameterAddedToErrorCode("must.repeat.for.collection.calendar");
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
-        }
-
         this.title = StringUtils.defaultIfEmpty(title, null);
         this.description = StringUtils.defaultIfEmpty(description, null);
         this.location = StringUtils.defaultIfEmpty(location, null);
@@ -154,7 +142,9 @@ public class Calendar extends AbstractAuditableWithUTCDateTimeCustom<Long> {
     public Map<String, Object> updateStartDateAndDerivedFeilds(final LocalDate newMeetingStartDate) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>(9);
 
-        final LocalDate currentDate = DateUtils.getLocalDateOfTenant();
+        // Judged against the business date, which is what the meetings written against this calendar are judged
+        // against, and what DateUtils.isDateInTheFuture means by the future. See FINERACT-3391.
+        final LocalDate currentDate = DateUtils.getBusinessLocalDate();
         if (DateUtils.isBefore(newMeetingStartDate, currentDate)) {
             final String defaultUserMessage = "New meeting effective from date cannot be in past";
             throw new CalendarDateException("new.start.date.cannot.be.in.past", defaultUserMessage, newMeetingStartDate,
@@ -215,7 +205,8 @@ public class Calendar extends AbstractAuditableWithUTCDateTimeCustom<Long> {
 
         final String startDateParamName = CalendarSupportedParameters.START_DATE.getValue();
         if (newStartDate != null && !newStartDate.equals(getStartDateLocalDate())) {
-            final LocalDate currentDate = DateUtils.getLocalDateOfTenant();
+            // See the note in updateStartDateAndDerivedFeilds: the business date, not the system date.
+            final LocalDate currentDate = DateUtils.getBusinessLocalDate();
 
             if (DateUtils.isBefore(newStartDate, currentDate)) {
                 final String defaultUserMessage = "New meeting effective from date cannot be in past";
@@ -269,18 +260,6 @@ public class Calendar extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         // if repeating is false then update recurrence to NULL
         if (!this.repeating) {
             this.recurrence = null;
-        }
-
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(CALENDAR_RESOURCE_NAME);
-
-        final CalendarType calendarType = CalendarType.fromInt(this.typeId);
-        if (calendarType.isCollection() && !this.repeating) {
-            baseDataValidator.reset().parameter(CalendarSupportedParameters.REPEATING.getValue())
-                    .failWithCodeNoParameterAddedToErrorCode("must.repeat.for.collection.calendar");
-            if (!dataValidationErrors.isEmpty()) {
-                throw new PlatformApiDataValidationException(dataValidationErrors);
-            }
         }
 
         final String newRecurrence = this.repeating ? mergeRecurrence(request) : null;

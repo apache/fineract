@@ -39,7 +39,6 @@ import org.apache.fineract.cob.service.BeforeStepLockingItemReaderHelper;
 import org.apache.fineract.cob.service.RetrieveIdService;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
-import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -71,9 +70,6 @@ class LoanItemReaderTest {
 
     @Mock
     private ExecutionContext executionContext;
-
-    @Mock
-    private Loan loan;
 
     @AfterEach
     public void tearDown() {

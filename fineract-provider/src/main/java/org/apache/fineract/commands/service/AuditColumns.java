@@ -22,12 +22,16 @@ import static org.apache.fineract.commands.domain.CommandProcessingResultType.AW
 import static org.apache.fineract.commands.domain.CommandProcessingResultType.REJECTED;
 import static org.apache.fineract.commands.domain.CommandProcessingResultType.UNDER_PROCESSING;
 
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.dsl.CaseBuilder;
+import com.querydsl.core.types.dsl.Expressions;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.fineract.commands.domain.CommandProcessingResultType;
 import org.apache.fineract.infrastructure.security.utils.SQLBuilder;
 import org.apache.fineract.infrastructure.security.utils.SQLBuilder.WhereLogicalOperator;
+import org.apache.fineract.query.QMPortfolioCommandSource;
 
 /**
  * Each identifier of a command is reported twice by the audit API: the value the command returned and the value it was
@@ -64,6 +68,36 @@ public final class AuditColumns {
     public static String submitted(final String column) {
         return "(CASE WHEN " + SUBMITTED_IDS_KEPT + " = true OR " + RESULT_IDS_WRITTEN + " = true OR " + STATUS + " IN ("
                 + NEVER_OVERWRITTEN.stream().map(String::valueOf).collect(Collectors.joining(", ")) + ") THEN aud." + column + " END)";
+    }
+
+    /**
+     * QueryDSL form of {@link #returned(String)}: the result column for rows whose returned identifiers were written,
+     * the request column otherwise.
+     *
+     * @param aud
+     *            the command source table
+     * @param resultColumn
+     *            the {@code result_*} column
+     * @param column
+     *            the request column
+     */
+    public static <T> Expression<T> returned(final QMPortfolioCommandSource aud, final Expression<T> resultColumn,
+            final Expression<T> column) {
+        return new CaseBuilder().when(aud.resultIdsWritten.isTrue()).then(resultColumn).otherwise(column);
+    }
+
+    /**
+     * QueryDSL form of {@link #submitted(String)}: the request column where it still holds the submitted value, null
+     * otherwise.
+     *
+     * @param aud
+     *            the command source table
+     * @param column
+     *            the request column
+     */
+    public static <T> Expression<T> submitted(final QMPortfolioCommandSource aud, final Expression<T> column) {
+        return new CaseBuilder().when(aud.submittedIdsKept.isTrue().or(aud.resultIdsWritten.isTrue()).or(aud.status.in(NEVER_OVERWRITTEN)))
+                .then(column).otherwise(Expressions.<T>nullExpression());
     }
 
     /**

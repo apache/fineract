@@ -8264,9 +8264,9 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
                 .numberOfRepayments(1)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 0)//
-                .maxInterestRatePerPeriod((double) 0)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(0.0)//
+                .maxInterestRatePerPeriod(0.0)//
                 .interestRateFrequencyType(LoanTestData.InterestRateFrequencyType.MONTHS)//
                 .repaymentEvery(30)//
                 .repaymentFrequencyType(LoanTestData.RepaymentFrequencyType.DAYS_L)//

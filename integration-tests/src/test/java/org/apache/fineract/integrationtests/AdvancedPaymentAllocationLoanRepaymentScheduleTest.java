@@ -32,8 +32,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -2068,7 +2068,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
             final Account overpaymentAccount = accountHelper.createLiabilityAccount();
             AdvancedPaymentData defaultPaymentAllocation = createDefaultPaymentAllocationWithMixedGrouping();
 
-            ArrayList<HashMap<String, Object>> loanProductErrorData = createLoanProductGetError("500", "15", "4", false,
+            List<Map<String, Object>> loanProductErrorData = createLoanProductGetError("500", "15", "4", false,
                     LoanScheduleType.PROGRESSIVE, LoanScheduleProcessingType.HORIZONTAL, defaultPaymentAllocation, assetAccount,
                     incomeAccount, expenseAccount, overpaymentAccount);
             assertNotNull(loanProductErrorData);
@@ -3022,9 +3022,9 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
             final Account overpaymentAccount = accountHelper.createLiabilityAccount();
             AdvancedPaymentData defaultPaymentAllocation = createDefaultPaymentAllocation();
 
-            ArrayList<HashMap<String, Object>> loanProductErrorData = createLoanProductGetError("500", "15", "4", false,
-                    LoanScheduleType.CUMULATIVE, LoanScheduleProcessingType.HORIZONTAL, defaultPaymentAllocation, assetAccount,
-                    incomeAccount, expenseAccount, overpaymentAccount);
+            List<Map<String, Object>> loanProductErrorData = createLoanProductGetError("500", "15", "4", false, LoanScheduleType.CUMULATIVE,
+                    LoanScheduleProcessingType.HORIZONTAL, defaultPaymentAllocation, assetAccount, incomeAccount, expenseAccount,
+                    overpaymentAccount);
             assertNotNull(loanProductErrorData);
             assertEquals("validation.msg.loanproduct.loanScheduleProcessingType.supported.only.for.progressive.loan.schedule.type",
                     loanProductErrorData.get(0).get(CommonConstants.RESPONSE_ERROR_MESSAGE_CODE));
@@ -4641,7 +4641,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
                     .interestRatePerPeriod(108.0).interestCalculationPeriodType(RepaymentFrequencyType.DAYS)
                     .interestRateFrequencyType(YEARS).daysInMonthType(DaysInMonthType.ACTUAL).daysInYearType(DaysInYearType.DAYS_360)
                     .numberOfRepayments(4)//
-                    .maxInterestRatePerPeriod((double) 110)//
+                    .maxInterestRatePerPeriod(110.0)//
                     .repaymentEvery(1)//
                     .repaymentFrequencyType(1L)//
                     .allowPartialPeriodInterestCalculation(false)//
@@ -5278,7 +5278,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
         runAt("23 March 2024", () -> {
             final Integer rescheduleStrategyMethod = 4; // Adjust last, unpaid period
             PostLoanProductsRequest loanProduct = createOnePeriod30DaysPeriodicAccrualProductWithAdvancedPaymentAllocationAndInterestRecalculation(
-                    (double) 80.0, rescheduleStrategyMethod);
+                    80.0, rescheduleStrategyMethod);
 
             final PostLoanProductsResponse loanProductResponse = loanHelper.createLoanProduct(loanProduct);
             assertNotNull(loanProductResponse);
@@ -5301,7 +5301,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
         runAt("23 March 2024", () -> {
             final Integer rescheduleStrategyMethod = 3; // Reduce EMI amount
             PostLoanProductsRequest loanProduct = createOnePeriod30DaysPeriodicAccrualProductWithAdvancedPaymentAllocationAndInterestRecalculation(
-                    (double) 80.0, rescheduleStrategyMethod);
+                    80.0, rescheduleStrategyMethod);
 
             CallFailedRuntimeException callFailedRuntimeException = Assertions.assertThrows(CallFailedRuntimeException.class,
                     () -> loanHelper.createLoanProduct(loanProduct));
@@ -5320,7 +5320,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
         runAt("23 March 2024", () -> {
             final Integer rescheduleStrategyMethod = 4; // Adjust last, unpaid period
             PostLoanProductsRequest loanProduct = createOnePeriod30DaysPeriodicAccrualProductWithAdvancedPaymentAllocationAndInterestRecalculation(
-                    (double) 80.0, rescheduleStrategyMethod).transactionProcessingStrategyCode(LoanProductTestBuilder.DEFAULT_STRATEGY)//
+                    80.0, rescheduleStrategyMethod).transactionProcessingStrategyCode(LoanProductTestBuilder.DEFAULT_STRATEGY)//
                     .loanScheduleType(LoanScheduleType.CUMULATIVE.toString());
 
             CallFailedRuntimeException callFailedRuntimeException = Assertions.assertThrows(CallFailedRuntimeException.class,
@@ -5347,7 +5347,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
             Long clientId = client.getClientId();
             PostLoanProductsRequest product = createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation()
                     .interestRateFrequencyType(YEARS).numberOfRepayments(4)//
-                    .maxInterestRatePerPeriod((double) 0)//
+                    .maxInterestRatePerPeriod(0.0)//
                     .repaymentEvery(1)//
                     .repaymentFrequencyType(1L)//
                     .allowPartialPeriodInterestCalculation(false)//
@@ -5419,7 +5419,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
             Long clientId = client.getClientId();
             PostLoanProductsRequest product = createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation()
                     .interestRateFrequencyType(YEARS).numberOfRepayments(4)//
-                    .maxInterestRatePerPeriod((double) 12)//
+                    .maxInterestRatePerPeriod(12.0)//
                     .repaymentEvery(1)//
                     .repaymentFrequencyType(RepaymentFrequencyType.MONTHS.longValue())//
                     .allowPartialPeriodInterestCalculation(false)//
@@ -5627,7 +5627,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
             Long clientId = client.getClientId();
             PostLoanProductsRequest product = createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation()
                     .interestRateFrequencyType(YEARS).numberOfRepayments(4)//
-                    .maxInterestRatePerPeriod((double) 0)//
+                    .maxInterestRatePerPeriod(0.0)//
                     .repaymentEvery(1)//
                     .repaymentFrequencyType(1L)//
                     .allowPartialPeriodInterestCalculation(false)//
@@ -5693,7 +5693,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
 
             final Integer rescheduleStrategyMethod = 4; // Adjust last, unpaid period
             PostLoanProductsRequest loanProduct = createOnePeriod30DaysPeriodicAccrualProductWithAdvancedPaymentAllocationAndInterestRecalculation(
-                    (double) 80.0, rescheduleStrategyMethod);
+                    80.0, rescheduleStrategyMethod);
             final PostLoanProductsResponse loanProductResponse = loanHelper.createLoanProduct(loanProduct);
             assertNotNull(loanProductResponse);
 
@@ -6322,7 +6322,7 @@ public class AdvancedPaymentAllocationLoanRepaymentScheduleTest extends FeignLoa
         return loanHelper.createLoanProduct(loanProductRequest).getResourceId();
     }
 
-    private static ArrayList<HashMap<String, Object>> createLoanProductGetError(final String principal, final String repaymentAfterEvery,
+    private static List<Map<String, Object>> createLoanProductGetError(final String principal, final String repaymentAfterEvery,
             final String numberOfRepayments, boolean autoPayForDownPayment, LoanScheduleType loanScheduleType,
             LoanScheduleProcessingType loanScheduleProcessingType, AdvancedPaymentData allocationRuleData, final Account... accounts) {
         LOG.info("------------------------------CREATING NEW LOAN PRODUCT ---------------------------------------");

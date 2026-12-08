@@ -118,8 +118,8 @@ public class TemplateMergeServiceImpl implements TemplateMergeService {
         }
     }
 
-    private LinkedHashMap<String, String> asMap(List<TemplateMapperData> mappers) {
-        final LinkedHashMap<String, String> map = new LinkedHashMap<>();
+    private Map<String, String> asMap(List<TemplateMapperData> mappers) {
+        final Map<String, String> map = new LinkedHashMap<>();
 
         for (var mapper : mappers) {
             map.put(mapper.getMapperkey(), mapper.getMappervalue());

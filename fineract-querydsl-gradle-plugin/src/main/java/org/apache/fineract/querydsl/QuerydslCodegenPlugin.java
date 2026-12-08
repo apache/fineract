@@ -41,6 +41,8 @@ public class QuerydslCodegenPlugin implements Plugin<Project> {
         ext.getChangelogIncludes().convention(List.of("db/**"));
         ext.getContextRuns().convention(List.of());
         ext.getSchema().convention("public");
+        ext.getInformationSchemaViews().convention(List.of());
+        ext.getPgCatalogViews().convention(List.of());
         ext.getPostgresImage().convention("postgres:17-alpine");
         ext.getTypeMappings().convention(Map.of("int2", "java.lang.Integer"));
         ext.getOutputDirectory().convention(layout.getBuildDirectory().dir("generated/sources/querydsl/java/main"));
@@ -71,6 +73,8 @@ public class QuerydslCodegenPlugin implements Plugin<Project> {
             t.getChangelogFile().set(ext.getChangelogFile());
             t.getPackageName().set(ext.getPackageName());
             t.getSchema().set(ext.getSchema());
+            t.getInformationSchemaViews().set(ext.getInformationSchemaViews());
+            t.getPgCatalogViews().set(ext.getPgCatalogViews());
             t.getPostgresImage().set(ext.getPostgresImage());
             t.getTypeMappings().set(ext.getTypeMappings());
             t.getOutputDirectory().set(ext.getOutputDirectory());

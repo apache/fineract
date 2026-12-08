@@ -21,7 +21,11 @@ package org.apache.fineract.portfolio.delinquency.service;
 import static java.time.Month.JANUARY;
 import static org.apache.fineract.portfolio.delinquency.domain.DelinquencyAction.PAUSE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -29,10 +33,14 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.LongStream;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
+import org.apache.fineract.portfolio.delinquency.data.DelinquencyRangeData;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyBucketRepository;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentPeriodAndRuleRepository;
+import org.apache.fineract.portfolio.delinquency.domain.DelinquencyRange;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyRangeRepository;
 import org.apache.fineract.portfolio.delinquency.domain.LoanDelinquencyAction;
 import org.apache.fineract.portfolio.delinquency.domain.LoanDelinquencyActionRepository;
@@ -259,5 +267,30 @@ class DelinquencyReadPlatformServiceImplTest {
         BigDecimal result = underTest.calculateAvailableDisbursementAmountWithOverApplied(loan);
         // then
         assertThat(result).isEqualByComparingTo(BigDecimal.valueOf(10500));
+    }
+
+    @Test
+    public void testRetrieveCurrentDelinquencyTagsReadsEachBatchOfLoansOnce() {
+        final List<Long> loanIds = LongStream.rangeClosed(1, 2500).boxed().toList();
+        final DelinquencyRange range = mock(DelinquencyRange.class);
+        final DelinquencyRangeData rangeData = mock(DelinquencyRangeData.class);
+        when(mapperRange.map(range)).thenReturn(rangeData);
+        final List<Object[]> firstBatch = List.<Object[]>of(new Object[] { 7L, range });
+        final List<Object[]> secondBatch = List.of();
+        final List<Object[]> thirdBatch = List.<Object[]>of(new Object[] { 2400L, range });
+        when(repositoryLoanDelinquencyTagHistory.findOpenDelinquencyRangesByLoanIds(anyCollection())).thenReturn(firstBatch)
+                .thenReturn(secondBatch).thenReturn(thirdBatch);
+
+        final Map<Long, DelinquencyRangeData> tags = underTest.retrieveCurrentDelinquencyTags(loanIds);
+
+        verify(repositoryLoanDelinquencyTagHistory, times(3)).findOpenDelinquencyRangesByLoanIds(anyCollection());
+        assertThat(tags).containsOnlyKeys(7L, 2400L);
+        assertThat(tags.get(7L)).isSameAs(rangeData);
+    }
+
+    @Test
+    public void testRetrieveCurrentDelinquencyTagsForNoLoansRunsNoQuery() {
+        assertThat(underTest.retrieveCurrentDelinquencyTags(List.of())).isEmpty();
+        verify(repositoryLoanDelinquencyTagHistory, never()).findOpenDelinquencyRangesByLoanIds(anyCollection());
     }
 }

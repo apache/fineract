@@ -64,6 +64,7 @@ public class LoanAccrualsProcessingServiceImpl implements LoanAccrualsProcessing
     private final LoanPeriodicAccrualService loanPeriodicAccrualService;
     private final LoanAccrualReprocessingService loanAccrualReprocessingService;
     private final LoanIncomePostingService loanIncomePostingService;
+    private final LoanForeclosureDetailService loanForeclosureDetailService;
 
     /**
      * method calculates accruals for loan on loan closure
@@ -92,7 +93,8 @@ public class LoanAccrualsProcessingServiceImpl implements LoanAccrualsProcessing
         // TODO implement progressive accrual case
         if (loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()
                 && (loan.getAccruedTill() == null || !DateUtils.isEqual(foreClosureDate, loan.getAccruedTill()))) {
-            final LoanRepaymentScheduleInstallment foreCloseDetail = loanBalanceService.fetchLoanForeclosureDetail(loan, foreClosureDate);
+            final LoanRepaymentScheduleInstallment foreCloseDetail = loanForeclosureDetailService.fetchForeclosureDetail(loan,
+                    foreClosureDate);
             MonetaryCurrency currency = loan.getCurrency();
             loanAccrualTransactionService.reverseTransactionsAfter(loan, ACCRUAL_TYPES, foreClosureDate, false);
 
@@ -176,7 +178,7 @@ public class LoanAccrualsProcessingServiceImpl implements LoanAccrualsProcessing
                     .findLastNonReversedTransactionDateByLoanAndTypes(loan, ACCRUAL_TYPES) //
                     .orElse(loan.getDisbursementDate());
 
-            HashMap<String, Object> feeDetails = new HashMap<>();
+            Map<String, Object> feeDetails = new HashMap<>();
             loanAccrualTransactionService.determineFeeDetails(loan, lastAccruedDate, closedDate, feeDetails);
             if (isExternalIdAutoGenerationEnabled) {
                 externalId = ExternalId.generate();

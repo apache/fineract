@@ -24,6 +24,7 @@ buildscript {
         fineractJavaProjects = subprojects.findAll{
             [
                 'fineract-core',
+                'fineract-testcontainers-support',
                 'fineract-security',
                 'fineract-cob',
                 'fineract-validation',
@@ -111,7 +112,7 @@ buildscript {
         classpath 'com.google.cloud.tools:jib-layer-filter-extension-gradle:0.3.0'
         classpath 'org.apache.commons:commons-lang3:3.22.0'
         // Gradle 9 no longer bundles groovy-sql; keep this aligned with Gradle's embedded Groovy version.
-        classpath 'org.apache.groovy:groovy-sql:4.0.33'
+        classpath 'org.apache.groovy:groovy-sql:6.0.1'
         classpath 'io.swagger.core.v3:swagger-jaxrs2-jakarta:2.2.56'
         classpath 'jakarta.servlet:jakarta.servlet-api:6.1.0'
     }
@@ -304,6 +305,7 @@ allprojects  {
         excludes = [
             '**/src/main/templates/**/*.mustache',
             '**/.dockerignore',
+            '**/.all-contributorsrc',
             '**/*.launch',
             '**/licenses/**',
             '**/*.md',
@@ -433,6 +435,7 @@ configure(project.fineractJavaProjects) {
     // NOTE: order matters!
 
     apply plugin: 'java'
+    apply plugin: 'org.apache.fineract.database-tests'
     apply plugin: 'idea'
 
     java {

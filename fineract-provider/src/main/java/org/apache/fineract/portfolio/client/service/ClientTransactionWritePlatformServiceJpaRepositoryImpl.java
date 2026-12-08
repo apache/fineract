@@ -24,15 +24,18 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.portfolio.client.contract.ClientChargeDefinitionData;
+import org.apache.fineract.portfolio.client.contract.ClientChargeSavingsFundingService;
 import org.apache.fineract.portfolio.client.contract.ClientJournalEntryWriteService;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.domain.ClientCharge;
 import org.apache.fineract.portfolio.client.domain.ClientChargePaidBy;
+import org.apache.fineract.portfolio.client.domain.ClientChargeRepositoryWrapper;
 import org.apache.fineract.portfolio.client.domain.ClientRepositoryWrapper;
 import org.apache.fineract.portfolio.client.domain.ClientTransaction;
 import org.apache.fineract.portfolio.client.domain.ClientTransactionRepositoryWrapper;
 import org.apache.fineract.portfolio.client.exception.ClientTransactionCannotBeUndoneException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -43,8 +46,11 @@ public class ClientTransactionWritePlatformServiceJpaRepositoryImpl implements C
     private final ClientRepositoryWrapper clientRepository;
     private final ClientJournalEntryWriteService journalEntryWritePlatformService;
     private final ClientChargeDefinitionResolver clientChargeDefinitionResolver;
+    private final ClientChargeSavingsFundingService savingsFundingService;
+    private final ClientChargeRepositoryWrapper clientChargeRepository;
 
     @Override
+    @Transactional
     public CommandProcessingResult undo(Long clientId, Long transactionId) {
 
         final Client client = this.clientRepository.getActiveClientInUserScope(clientId);
@@ -54,6 +60,18 @@ public class ClientTransactionWritePlatformServiceJpaRepositoryImpl implements C
         // validate that transaction can be undone
         if (clientTransaction.isReversed()) {
             throw new ClientTransactionCannotBeUndoneException(clientId, transactionId);
+        }
+
+        Long fundingTransactionId = clientTransaction.getFundingSavingsTransactionId();
+        if (fundingTransactionId != null) {
+            // Enforce permissions and user scope, and lock savings before charges, as payment does.
+            savingsFundingService.lockForUndo(fundingTransactionId);
+        }
+        for (ClientChargePaidBy paidBy : clientTransaction.getClientChargePaidByCollection()) {
+            clientChargeRepository.findOneForUpdate(paidBy.getClientCharge().getId());
+        }
+        if (fundingTransactionId != null) {
+            savingsFundingService.undo(fundingTransactionId);
         }
 
         // mark transaction as reversed

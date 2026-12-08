@@ -28,6 +28,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -50,6 +51,9 @@ import org.apache.fineract.portfolio.paymentdetail.domain.PaymentDetail;
 @Table(name = "m_client_transaction", uniqueConstraints = { @UniqueConstraint(columnNames = { "external_id" }, name = "external_id") })
 public class ClientTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long> {
 
+    @Version
+    private Long version;
+
     @ManyToOne(optional = false)
     @JoinColumn(name = "client_id", nullable = false)
     private Client client;
@@ -61,6 +65,17 @@ public class ClientTransaction extends AbstractAuditableWithUTCDateTimeCustom<Lo
     @ManyToOne(optional = true)
     @JoinColumn(name = "payment_detail_id", nullable = true)
     private PaymentDetail paymentDetail;
+
+    @Column(name = "funding_savings_transaction_id", unique = true)
+    private Long fundingSavingsTransactionId;
+
+    public Long getFundingSavingsTransactionId() {
+        return fundingSavingsTransactionId;
+    }
+
+    public void setFundingSavingsTransactionId(Long transactionId) {
+        this.fundingSavingsTransactionId = transactionId;
+    }
 
     @Column(name = "currency_code", length = 3)
     private String currencyCode;
@@ -152,6 +167,7 @@ public class ClientTransaction extends AbstractAuditableWithUTCDateTimeCustom<Lo
         thisTransactionData.put("date", getTransactionDate());
         thisTransactionData.put("currencyCode", this.currencyCode);
         thisTransactionData.put("amount", this.amount);
+        thisTransactionData.put("savingsFunded", fundingSavingsTransactionId != null);
 
         if (this.paymentDetail != null) {
             thisTransactionData.put("paymentTypeId", this.paymentDetail.getPaymentType().getId());

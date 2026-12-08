@@ -40,6 +40,10 @@ public abstract class QuerydslCodegenExtension {
 
     public abstract Property<String> getSchema();
 
+    public abstract ListProperty<String> getInformationSchemaViews();
+
+    public abstract ListProperty<String> getPgCatalogViews();
+
     public abstract Property<String> getPostgresImage();
 
     public abstract MapProperty<String, String> getTypeMappings();

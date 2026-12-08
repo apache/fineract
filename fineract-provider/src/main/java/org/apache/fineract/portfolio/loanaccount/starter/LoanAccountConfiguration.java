@@ -43,6 +43,7 @@ import org.apache.fineract.organisation.teller.data.CashierTransactionDataValida
 import org.apache.fineract.organisation.workingdays.domain.WorkingDaysRepositoryWrapper;
 import org.apache.fineract.portfolio.account.domain.AccountAssociationsRepository;
 import org.apache.fineract.portfolio.account.domain.AccountTransferDetailRepository;
+import org.apache.fineract.portfolio.account.domain.StandingInstructionRepository;
 import org.apache.fineract.portfolio.account.service.AccountAssociationsReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersWritePlatformService;
@@ -155,6 +156,8 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanClosureWritePlatfor
 import org.apache.fineract.portfolio.loanaccount.service.LoanCounterService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanCounterServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDetailsAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementWritePlatformService;
@@ -162,6 +165,8 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementWritePl
 import org.apache.fineract.portfolio.loanaccount.service.LoanDownPaymentFeeEventNotifier;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDownPaymentHandlerService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDownPaymentHandlerServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanFeeRefundService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanForeclosureDetailService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanIdentifierResolverService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanIdentifierResolverServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanJournalEntryPoster;
@@ -445,6 +450,13 @@ public class LoanAccountConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(LoanDisbursementDataReadService.class)
+    public LoanDisbursementDataReadService loanDisbursementDataReadService(JdbcTemplate jdbcTemplate,
+            DatabaseSpecificSQLGenerator sqlGenerator) {
+        return new LoanDisbursementDataReadServiceImpl(jdbcTemplate, sqlGenerator);
+    }
+
+    @Bean
     @ConditionalOnMissingBean(LoanTransactionDataReadService.class)
     public LoanTransactionDataReadService loanTransactionDataReadService(JdbcTemplate jdbcTemplate, PlatformSecurityContext context,
             DatabaseSpecificSQLGenerator sqlGenerator, LoanTransactionRepository loanTransactionRepository,
@@ -468,13 +480,15 @@ public class LoanAccountConfiguration {
             LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository,
             LoanRepaymentScheduleService loanRepaymentScheduleService, LoanAccountDataReadService loanAccountDataReadService,
             LoanTemplateReadPlatformService loanTemplateReadPlatformService, LoanIdentifierResolverService loanIdentifierResolverService,
+            LoanDisbursementDataReadService loanDisbursementDataReadService,
             LoanTransactionDataReadService loanTransactionDataReadService) {
         return new LoanReadPlatformServiceImpl(jdbcTemplate, context, loanRepositoryWrapper, loanProductReadPlatformService,
                 clientReadPlatformService, groupReadPlatformService, calendarReadPlatformService, staffReadPlatformService,
                 paginationHelper, floatingRatesReadPlatformService, configurationDomainService, columnValidator, sqlGenerator,
                 delinquencyReadPlatformService, loanTransactionRepository, loanChargePaidByReadService, loanTransactionRelationReadService,
                 loanTransactionMapper, loanCapitalizedIncomeBalanceRepository, loanRepaymentScheduleService, loanAccountDataReadService,
-                loanTemplateReadPlatformService, loanIdentifierResolverService, loanTransactionDataReadService);
+                loanTemplateReadPlatformService, loanIdentifierResolverService, loanDisbursementDataReadService,
+                loanTransactionDataReadService);
     }
 
     @Bean
@@ -494,7 +508,8 @@ public class LoanAccountConfiguration {
             LoanUtilService loanUtilService, AccountDetailsReadPlatformService accountDetailsReadPlatformService,
             DatabaseSpecificSQLGenerator sqlGenerator, DelinquencyReadPlatformService delinquencyReadPlatformService,
             LoanForeclosureValidator loanForeclosureValidator, LoanTransactionProcessingService loadTransactionProcessingService,
-            LoanBalanceService loanBalanceService, LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository,
+            LoanForeclosureDetailService loanForeclosureDetailService,
+            LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository,
             LoanBuyDownFeeBalanceRepository loanBuyDownFeeBalanceRepository,
             @Lazy InterestRefundServiceDelegate interestRefundServiceDelegate, LoanMaximumAmountCalculator loanMaximumAmountCalculator,
             LoanAccountDataReadService loanAccountDataReadService) {
@@ -502,8 +517,8 @@ public class LoanAccountConfiguration {
                 loanProductReadPlatformService, loanDropdownReadPlatformService, fundReadPlatformService, chargeReadService,
                 codeValueReadPlatformService, paymentTypeReadPlatformService, loanUtilService, accountDetailsReadPlatformService,
                 sqlGenerator, delinquencyReadPlatformService, loanForeclosureValidator, loadTransactionProcessingService,
-                loanBalanceService, loanCapitalizedIncomeBalanceRepository, loanBuyDownFeeBalanceRepository, interestRefundServiceDelegate,
-                loanMaximumAmountCalculator, loanAccountDataReadService);
+                loanForeclosureDetailService, loanCapitalizedIncomeBalanceRepository, loanBuyDownFeeBalanceRepository,
+                interestRefundServiceDelegate, loanMaximumAmountCalculator, loanAccountDataReadService);
     }
 
     @Bean
@@ -569,14 +584,14 @@ public class LoanAccountConfiguration {
             GuarantorDomainService guarantorDomainService, LoanTransactionAssembler loanTransactionAssembler,
             LoanTransactionRelationRepository loanTransactionRelationRepository, LoanTransactionService loanTransactionService,
             LoanDownPaymentTransactionValidator loanDownPaymentTransactionValidator,
-            LoanDownPaymentHandlerService loanDownPaymentHandlerService) {
+            LoanDownPaymentHandlerService loanDownPaymentHandlerService, LoanFeeRefundService loanFeeRefundService) {
         return new LoanTransactionWritePlatformServiceImpl(loanTransactionValidator, loanAccountDomainService, loanTransactionRepository,
                 loanAssembler, paymentDetailWritePlatformService, accountTransfersReadPlatformService, businessEventNotifierService,
                 loanUtilService, loanLifecycleStateMachine, externalIdFactory, loanAccrualsProcessingService, loanScheduleService,
                 reprocessLoanTransactionsService, loanAccountService, journalEntryPoster, loanTransactionProcessingService,
                 loanBalanceService, loanReadPlatformService, glimRepository, loanAdjustmentService, guarantorDomainService,
                 loanTransactionAssembler, loanTransactionRelationRepository, loanTransactionService, loanDownPaymentTransactionValidator,
-                loanDownPaymentHandlerService);
+                loanDownPaymentHandlerService, loanFeeRefundService);
     }
 
     @Bean
@@ -673,7 +688,8 @@ public class LoanAccountConfiguration {
             LoanBalanceService loanBalanceService, LoanOriginatorLinkingService loanOriginatorLinkingService,
             LoanChargeService loanChargeService, LoanDownPaymentFeeEventNotifier loanDownPaymentFeeEventNotifier,
             LoanAccountService loanAccountService, LoanWriteServiceHelper loanWriteServiceHelper, LoanCounterService loanCounterService,
-            LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService) {
+            LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService,
+            StandingInstructionRepository standingInstructionRepository) {
         return new LoanDisbursementWritePlatformServiceImpl(loanTransactionValidator, loanAccountDomainService, loanTransactionRepository,
                 loanAssembler, calendarInstanceRepository, paymentDetailWritePlatformService, configurationDomainService,
                 accountTransfersWritePlatformService, accountAssociationsReadPlatformService, loanReadPlatformService, fromApiJsonHelper,
@@ -683,7 +699,7 @@ public class LoanAccountConfiguration {
                 loanDownPaymentHandlerService, loanAccrualsProcessingService, loanDownPaymentTransactionValidator, loanDisbursementService,
                 loanScheduleService, loanChargeValidator, reprocessLoanTransactionsService, journalEntryPoster, loanBalanceService,
                 loanOriginatorLinkingService, loanChargeService, loanDownPaymentFeeEventNotifier, loanAccountService,
-                loanWriteServiceHelper, loanCounterService, loanDeferredChargeWritePlatformService);
+                loanWriteServiceHelper, loanCounterService, loanDeferredChargeWritePlatformService, standingInstructionRepository);
     }
 
     @Bean

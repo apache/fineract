@@ -20,13 +20,14 @@ package org.apache.fineract.integrationtests.common;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
 
 /**
  * The default value of every global configuration. Tests that change a configuration restore these defaults through
  * {@link org.apache.fineract.integrationtests.client.feign.helpers.FeignGlobalConfigurationHelper}.
  */
-@SuppressWarnings("rawtypes")
 public final class GlobalConfigurationHelper {
 
     public static final String IDEMPOTENCY_RECOVERABLE_ERROR_CODES_DEFAULT = "error.msg.clients.activationDate.in.the.future,error.msg.group.activationDate.in.the.future";
@@ -42,9 +43,9 @@ public final class GlobalConfigurationHelper {
      *      integration test state using Spring Framework's integration test infrastructure for transaction commits and
      *      rollbacks.
      */
-    public static ArrayList<HashMap> getAllDefaultGlobalConfigurations() {
+    public static List<Map<String, Object>> getAllDefaultGlobalConfigurations() {
 
-        ArrayList<HashMap> defaults = new ArrayList<>();
+        List<Map<String, Object>> defaults = new ArrayList<>();
 
         HashMap<String, Object> makerCheckerDefault = new HashMap<>();
         makerCheckerDefault.put("name", GlobalConfigurationConstants.MAKER_CHECKER);
@@ -632,6 +633,13 @@ public final class GlobalConfigurationHelper {
         idempotencyRecoverableErrorCodes.put("trapDoor", false);
         idempotencyRecoverableErrorCodes.put("string_value", IDEMPOTENCY_RECOVERABLE_ERROR_CODES_DEFAULT);
         defaults.add(idempotencyRecoverableErrorCodes);
+
+        HashMap<String, Object> loanLossProvisioningJobAutoPost = new HashMap<>();
+        loanLossProvisioningJobAutoPost.put("name", GlobalConfigurationConstants.LOAN_LOSS_PROVISIONING_JOB_AUTO_POST);
+        loanLossProvisioningJobAutoPost.put("value", 0L);
+        loanLossProvisioningJobAutoPost.put("enabled", true);
+        loanLossProvisioningJobAutoPost.put("trapDoor", false);
+        defaults.add(loanLossProvisioningJobAutoPost);
 
         return defaults;
     }

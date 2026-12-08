@@ -18,9 +18,19 @@
  */
 package org.apache.fineract.infrastructure.core.service.database;
 
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberPath;
+import com.querydsl.core.types.dsl.Param;
+import com.querydsl.core.types.dsl.StringPath;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.RelationalPathBase;
+import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLTemplates;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.rowset.SqlRowSet;
 import org.springframework.stereotype.Component;
@@ -28,10 +38,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class MySQLQueryService implements DatabaseQueryService {
 
+    private static final InformationSchemaColumns COLUMNS = new InformationSchemaColumns();
+    private static final StatisticsPath STATISTICS = new StatisticsPath();
+    private static final Param<String> TABLE_NAME = new Param<>(String.class, "tableName");
+    private static final SQLTemplates CATALOG_TEMPLATES = MySQLTemplates.builder().printSchema().build();
+
     private final DatabaseTypeResolver databaseTypeResolver;
 
-    @Autowired
-    public MySQLQueryService(DatabaseTypeResolver databaseTypeResolver) {
+    public MySQLQueryService(final DatabaseTypeResolver databaseTypeResolver) {
         this.databaseTypeResolver = databaseTypeResolver;
     }
 
@@ -47,27 +61,61 @@ public class MySQLQueryService implements DatabaseQueryService {
     }
 
     @Override
-    public SqlRowSet getTableColumns(DataSource dataSource, String tableName) {
+    public SqlRowSet getTableColumns(final DataSource dataSource, final String tableName) {
+        final SQLBindings bindings = new SQLQuery<Void>(CATALOG_TEMPLATES)
+                .select(COLUMNS.columnName, COLUMNS.isNullable, COLUMNS.dataType, COLUMNS.characterMaximumLength, COLUMNS.columnKey)
+                .from(COLUMNS).where(COLUMNS.tableSchema.eq(Expressions.stringTemplate("SCHEMA()")), COLUMNS.tableName.eq(TABLE_NAME))
+                .orderBy(COLUMNS.ordinalPosition.asc()).set(TABLE_NAME, tableName).getSQL();
         final JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-        final String sql = "SELECT c.COLUMN_NAME, c.IS_NULLABLE, c.DATA_TYPE, c.CHARACTER_MAXIMUM_LENGTH, c.COLUMN_KEY FROM INFORMATION_SCHEMA.COLUMNS c WHERE TABLE_SCHEMA = schema() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION";
-
-        final SqlRowSet columnDefinitions = jdbcTemplate.queryForRowSet(sql, new Object[] { tableName }); // NOSONAR
+        final SqlRowSet columnDefinitions = jdbcTemplate.queryForRowSet(bindings.getSQL(), bindings.getNullFriendlyBindings().toArray());
         if (columnDefinitions.next()) {
             return columnDefinitions;
-        } else {
-            throw new IllegalArgumentException("Table " + tableName + " is not found");
         }
+        throw new IllegalArgumentException("Table " + tableName + " is not found");
     }
 
     @Override
-    public List<IndexDetail> getTableIndexes(DataSource dataSource, String tableName) {
+    public List<IndexDetail> getTableIndexes(final DataSource dataSource, final String tableName) {
+        final SQLBindings bindings = new SQLQuery<Void>(CATALOG_TEMPLATES).select(STATISTICS.indexName).from(STATISTICS)
+                .where(STATISTICS.tableSchema.eq(Expressions.stringTemplate("SCHEMA()")), STATISTICS.tableName.eq(TABLE_NAME))
+                .set(TABLE_NAME, tableName).getSQL();
         final JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-        final String sql = "SELECT i.INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS i WHERE TABLE_SCHEMA = schema() AND TABLE_NAME = ?";
-        final SqlRowSet indexDefinitions = jdbcTemplate.queryForRowSet(sql, new Object[] { tableName }); // NOSONAR
-        if (indexDefinitions.next()) {
-            return DatabaseIndexMapper.getIndexDetails(indexDefinitions);
-        } else {
+        final List<String> indexNames = jdbcTemplate.queryForList(bindings.getSQL(), String.class,
+                bindings.getNullFriendlyBindings().toArray());
+        if (indexNames.isEmpty()) {
             throw new IllegalArgumentException("Table " + tableName + " is not found");
+        }
+        return indexNames.stream().map(IndexDetail::new).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private static final class StatisticsPath extends RelationalPathBase<Void> {
+
+        private static final long serialVersionUID = 1L;
+
+        private final StringPath indexName = createString("INDEX_NAME");
+        private final StringPath tableSchema = createString("TABLE_SCHEMA");
+        private final StringPath tableName = createString("TABLE_NAME");
+
+        private StatisticsPath() {
+            super(Void.class, "i", "information_schema", "STATISTICS");
+        }
+    }
+
+    private static final class InformationSchemaColumns extends RelationalPathBase<Object> {
+
+        private static final long serialVersionUID = 1L;
+
+        private final StringPath tableSchema = createString("TABLE_SCHEMA");
+        private final StringPath tableName = createString("TABLE_NAME");
+        private final StringPath columnName = createString("COLUMN_NAME");
+        private final StringPath isNullable = createString("IS_NULLABLE");
+        private final StringPath dataType = createString("DATA_TYPE");
+        private final NumberPath<Long> characterMaximumLength = createNumber("CHARACTER_MAXIMUM_LENGTH", Long.class);
+        private final StringPath columnKey = createString("COLUMN_KEY");
+        private final NumberPath<Long> ordinalPosition = createNumber("ORDINAL_POSITION", Long.class);
+
+        private InformationSchemaColumns() {
+            super(Object.class, "c", "INFORMATION_SCHEMA", "COLUMNS");
         }
     }
 }

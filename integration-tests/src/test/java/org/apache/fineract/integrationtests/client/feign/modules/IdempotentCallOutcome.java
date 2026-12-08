@@ -34,6 +34,10 @@ public record IdempotentCallOutcome<T>(int status, boolean servedFromCache, T da
             return new IdempotentCallOutcome<>(response.getStatusCode(), hasCacheHeader(response.getHeaders()), response.getData(), null);
         } catch (CallFailedRuntimeException e) {
             return new IdempotentCallOutcome<>(e.getStatus(), hasCacheHeader(e.getHeaders()), null, e);
+        } catch (feign.FeignException e) {
+            // an answer without Fineract's error envelope - a container error page, say - is not decoded into a
+            // CallFailedRuntimeException; its status is still what the caller asserts on, so keep it as an outcome
+            return new IdempotentCallOutcome<>(e.status(), hasCacheHeader(e.responseHeaders()), null, null);
         }
     }
 

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.commands.starter;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.commands.service.AuditReadPlatformService;
 import org.apache.fineract.commands.service.AuditReadPlatformServiceImpl;
 import org.apache.fineract.infrastructure.core.data.PaginationParametersDataValidator;
@@ -51,12 +52,12 @@ public class CommandsConfiguration {
             PaginationHelper paginationHelper, DatabaseSpecificSQLGenerator sqlGenerator,
             PaginationParametersDataValidator paginationParametersDataValidator,
             SavingsProductReadPlatformService savingsProductReadPlatformService,
-            DepositProductReadPlatformService depositProductReadPlatformService, ColumnValidator columnValidator,
-            SqlValidator sqlValidator) {
+            DepositProductReadPlatformService depositProductReadPlatformService, ColumnValidator columnValidator, SqlValidator sqlValidator,
+            SQLQueryFactory queryFactory) {
         return new AuditReadPlatformServiceImpl(jdbcTemplate, context, fromApiJsonHelper, appUserReadPlatformService,
                 officeReadPlatformService, clientReadPlatformService, loanProductReadPlatformService, staffReadPlatformService,
                 paginationHelper, sqlGenerator, paginationParametersDataValidator, savingsProductReadPlatformService,
-                depositProductReadPlatformService, columnValidator, sqlValidator);
+                depositProductReadPlatformService, columnValidator, sqlValidator, queryFactory);
     }
 
 }

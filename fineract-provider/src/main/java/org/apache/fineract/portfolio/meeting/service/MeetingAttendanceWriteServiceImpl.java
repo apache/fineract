@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.portfolio.calendar.domain.CalendarEntityType;
@@ -63,7 +64,7 @@ public class MeetingAttendanceWriteServiceImpl implements MeetingAttendanceWrite
         return MeetingAttendanceUpdateResponse.builder().entityId(meeting.getId()).groupId(groupId).changes(changes).build();
     }
 
-    private Map<String, Object> updateAttendance(Meeting meeting, HashSet<MeetingAttendance> clientsAttendance) {
+    private Map<String, Object> updateAttendance(Meeting meeting, Set<MeetingAttendance> clientsAttendance) {
         var result = new ArrayList<MeetingAttendance>();
 
         var actualChanges = new HashMap<String, Object>();

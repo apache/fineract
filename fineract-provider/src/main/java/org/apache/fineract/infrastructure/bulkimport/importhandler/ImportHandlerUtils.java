@@ -32,6 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
+import org.apache.fineract.infrastructure.bulkimport.data.Count;
+import org.apache.fineract.infrastructure.bulkimport.data.GlobalEntityType;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.exception.AbstractPlatformException;
@@ -72,6 +74,56 @@ public final class ImportHandlerUtils {
         errorCount.incrementAndGet();
         String errorMessage = getErrorMessage(re);
         writeErrorMessage(sheet, rowIndex, errorMessage, statusCol);
+    }
+
+    /**
+     * Marks every unimported row in {@code sheet} as failed with {@code authorizationMessage} without reading or
+     * mapping row cells. Rows are counted the same way as the import itself ({@link BulkImportTemplateLayout}), so the
+     * reported error count matches the Total Records of the import report.
+     */
+    public static Count rejectUnauthorizedRows(final Sheet sheet, final int statusCol, final String authorizationMessage,
+            final GlobalEntityType entityType) {
+        final int noOfEntries = BulkImportTemplateLayout.of(entityType).countRows(sheet);
+        int errorCount = 0;
+        for (int rowIndex = 1; rowIndex <= noOfEntries; rowIndex++) {
+            final Row row = sheet.getRow(rowIndex);
+            if (isNotImported(row, statusCol)) {
+                errorCount++;
+                writeErrorMessage(sheet, rowIndex, authorizationMessage, statusCol);
+            }
+        }
+        sheet.setColumnWidth(statusCol, TemplatePopulateImportConstants.SMALL_COL_SIZE);
+        final Row headerRow = sheet.getRow(TemplatePopulateImportConstants.ROWHEADER_INDEX);
+        if (headerRow != null) {
+            writeString(statusCol, headerRow, TemplatePopulateImportConstants.STATUS_COL_REPORT_HEADER);
+        }
+        return Count.instance(0, errorCount);
+    }
+
+    /**
+     * Like {@link #rejectUnauthorizedRows(Sheet, int, String, GlobalEntityType)}, for the templates that write the
+     * progress of a row to {@code statusCol} and its error to {@code failureCol} (groups and centers). A row whose
+     * entity an earlier run already created ({@value TemplatePopulateImportConstants#STATUS_MEETING_FAILED}) keeps that
+     * status, so a later run by a user with the permission does not create the entity again.
+     */
+    public static Count rejectUnauthorizedRows(final Sheet sheet, final int statusCol, final int failureCol,
+            final String authorizationMessage, final GlobalEntityType entityType) {
+        final int noOfEntries = BulkImportTemplateLayout.of(entityType).countRows(sheet);
+        int errorCount = 0;
+        for (int rowIndex = 1; rowIndex <= noOfEntries; rowIndex++) {
+            final Row row = sheet.getRow(rowIndex);
+            if (isNotImported(row, statusCol)) {
+                errorCount++;
+                final String status = TemplatePopulateImportConstants.STATUS_MEETING_FAILED.equals(readAsString(statusCol, row))
+                        ? TemplatePopulateImportConstants.STATUS_MEETING_FAILED
+                        : TemplatePopulateImportConstants.STATUS_CREATION_FAILED;
+                final Cell statusCell = row.createCell(statusCol);
+                statusCell.setCellValue(status);
+                statusCell.setCellStyle(getCellStyle(sheet.getWorkbook(), IndexedColors.RED));
+                row.createCell(failureCol).setCellValue(authorizationMessage);
+            }
+        }
+        return Count.instance(0, errorCount);
     }
 
     public static Integer getNumberOfRows(Sheet sheet, int primaryColumn) {
@@ -632,11 +684,9 @@ public final class ImportHandlerUtils {
     public static String getErrorMessage(RuntimeException re) {
         if (re instanceof PlatformApiDataValidationException validationException && !validationException.getErrors().isEmpty()) {
             return getDefaultUserMessages(validationException.getErrors());
-        } else if (re instanceof AbstractPlatformException) {
-            AbstractPlatformException abstractPlatformException = (AbstractPlatformException) re;
+        } else if (re instanceof AbstractPlatformException abstractPlatformException) {
             return abstractPlatformException.getDefaultUserMessage();
-        } else if (re instanceof UnsupportedParameterException) {
-            UnsupportedParameterException unsupportedParameterException = (UnsupportedParameterException) re;
+        } else if (re instanceof UnsupportedParameterException unsupportedParameterException) {
             return getErrorList(unsupportedParameterException.getUnsupportedParameters());
         } else if (re instanceof NullPointerException) {
             return ROW_VALUE_MISSING;

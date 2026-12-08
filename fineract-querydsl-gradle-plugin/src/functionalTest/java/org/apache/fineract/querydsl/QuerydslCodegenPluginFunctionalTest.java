@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
@@ -36,6 +37,8 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.testcontainers.DockerClientFactory;
 
 @EnabledIf("dockerAvailable")
@@ -95,6 +98,54 @@ public class QuerydslCodegenPluginFunctionalTest {
                 .contains("NumberPath<Integer> accountUsage"); // int2 -> Integer mapping
         assertThat(projectDir.resolve(GENERATED + "QDatabasechangelog.java")).doesNotExist();
         assertThat(projectDir.resolve(GENERATED + "QDatabasechangeloglock.java")).doesNotExist();
+    }
+
+    @Test
+    void generatesOnlyTheConfiguredSystemViews() throws IOException {
+        buildFile("""
+                informationSchemaViews = ['columns']
+                pgCatalogViews = ['pg_indexes']
+                """);
+        final BuildResult result = run("compileJava");
+        assertThat(outcome(result)).isEqualTo(SUCCESS);
+        assertThat(result.task(":compileJava").getOutcome()).isEqualTo(SUCCESS);
+
+        final Path informationSchema = projectDir.resolve(GENERATED + "informationschema");
+        try (Stream<Path> files = Files.list(informationSchema)) {
+            assertThat(files.map(Path::getFileName).map(Path::toString)).containsExactly("QColumns.java");
+        }
+        assertThat(read(GENERATED + "informationschema/QColumns.java")).contains("StringPath tableCatalog", "StringPath tableSchema",
+                "StringPath tableName", "StringPath columnName", "StringPath isNullable", "StringPath dataType",
+                "NumberPath<Integer> characterMaximumLength", "NumberPath<Integer> numericPrecision",
+                "NumberPath<Integer> datetimePrecision", "NumberPath<Integer> ordinalPosition");
+
+        final Path pgCatalog = projectDir.resolve(GENERATED + "pgcatalog");
+        try (Stream<Path> files = Files.list(pgCatalog)) {
+            assertThat(files.map(Path::getFileName).map(Path::toString)).containsExactly("QPgIndexes.java");
+        }
+        assertThat(read(GENERATED + "pgcatalog/QPgIndexes.java")).contains("StringPath schemaname", "StringPath tablename",
+                "StringPath indexname", "\"pg_catalog\", \"pg_indexes\"");
+
+        buildFile("informationSchemaViews = ['columns']");
+        assertThat(outcome(run(TASK))).isEqualTo(SUCCESS);
+        assertThat(pgCatalog).doesNotExist();
+        assertThat(informationSchema.resolve("QColumns.java")).exists();
+        assertThat(projectDir.resolve(GENERATED + "QAccGlAccount.java")).exists();
+
+        buildFile("");
+        assertThat(outcome(run(TASK))).isEqualTo(SUCCESS);
+        assertThat(informationSchema).doesNotExist();
+        assertThat(projectDir.resolve(GENERATED + "QAccGlAccount.java")).exists();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "informationSchemaViews, information_schema, col_mns", "informationSchemaViews, information_schema, col%",
+            "pgCatalogViews, pg_catalog, pg_indexe%", "pgCatalogViews, pg_catalog, missing_view", "pgCatalogViews, pg_catalog, pg_class" })
+    void rejectsUnknownSystemViews(final String property, final String schema, final String view) throws IOException {
+        buildFile(property + " = ['" + view + "']");
+        final BuildResult result = runner(TASK).buildAndFail();
+        assertThat(outcome(result)).isEqualTo(TaskOutcome.FAILED);
+        assertThat(result.getOutput()).contains("PostgreSQL system view not found: " + schema + "." + view);
     }
 
     @Test
@@ -299,15 +350,18 @@ public class QuerydslCodegenPluginFunctionalTest {
                 """.formatted(extraConfiguration));
     }
 
-    private BuildResult run(String... args) {
-        List<String> arguments = new ArrayList<>(List.of(args));
+    private BuildResult run(final String... args) {
+        return runner(args).build();
+    }
+
+    private GradleRunner runner(final String... args) {
+        final List<String> arguments = new ArrayList<>(List.of(args));
         arguments.add("--stacktrace");
         return GradleRunner.create()
                 .withProjectDir(projectDir.toFile())
                 .withPluginClasspath()
                 .withArguments(arguments)
-                .forwardOutput()
-                .build();
+                .forwardOutput();
     }
 
     private static TaskOutcome outcome(BuildResult result) {

@@ -225,9 +225,26 @@ public class AccountNumberPreferencesTest extends FeignLoanTestBase {
             Assertions.assertEquals(preferenceId, retrieveAccountNumberFormat(preferenceId).getId());
         }
 
+        /* Validate the list endpoint returns the created preferences with their account and prefix types */
+        List<GetAccountNumberFormatsIdResponse> allPreferences = ok(
+                () -> fineractClient().accountNumberFormat().retrieveAllAccountNumberFormats());
+        assertListedAccountNumberFormat(allPreferences, this.clientAccountNumberPreferenceId, CLIENT_ACCOUNT_TYPE, CLIENT_TYPE_PREFIX);
+        assertListedAccountNumberFormat(allPreferences, this.loanAccountNumberPreferenceId, LOAN_ACCOUNT_TYPE, OFFICE_NAME_PREFIX);
+        assertListedAccountNumberFormat(allPreferences, this.savingsAccountNumberPreferenceId, SAVINGS_ACCOUNT_TYPE, OFFICE_NAME_PREFIX);
+        assertListedAccountNumberFormat(allPreferences, this.groupsAccountNumberPreferenceId, GROUPS_ACCOUNT_TYPE, OFFICE_NAME_PREFIX);
+        assertListedAccountNumberFormat(allPreferences, this.centerAccountNumberPreferenceId, CENTER_ACCOUNT_TYPE, OFFICE_NAME_PREFIX);
+
         this.createAccountNumberPreferenceInvalidData(1000L, 1001L);
         this.createAccountNumberPreferenceDuplicateData(1L, 101L);
 
+    }
+
+    private static void assertListedAccountNumberFormat(final List<GetAccountNumberFormatsIdResponse> allPreferences,
+            final Long preferenceId, final Long accountType, final Long prefixType) {
+        GetAccountNumberFormatsIdResponse listed = allPreferences.stream().filter(preference -> preferenceId.equals(preference.getId()))
+                .findFirst().orElseThrow(() -> new AssertionError("Account number preference " + preferenceId + " is not listed"));
+        Assertions.assertEquals(accountType, listed.getAccountType().getId());
+        Assertions.assertEquals(prefixType, listed.getPrefixType().getId());
     }
 
     private void createAccountNumberPreferenceDuplicateData(final Long accountType, final Long prefixType) {

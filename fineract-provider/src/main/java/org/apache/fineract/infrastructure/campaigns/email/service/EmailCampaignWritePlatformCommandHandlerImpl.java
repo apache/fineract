@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -200,13 +201,12 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
 
     @Override
     public void insertDirectCampaignIntoEmailOutboundTable(final Loan loan, final EmailCampaign emailCampaign,
-            HashMap<String, String> campaignParams) {
+            Map<String, String> campaignParams) {
         try {
-            List<HashMap<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
-                    campaignParams);
+            List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"), campaignParams);
 
             if (runReportObject != null) {
-                for (HashMap<String, Object> entry : runReportObject) {
+                for (Map<String, Object> entry : runReportObject) {
                     String message = this.compileEmailTemplate(emailCampaign.getEmailMessage(), emailCampaign.getCampaignName(), entry);
                     Client client = loan.getClient();
                     String emailAddress = client.emailAddress();
@@ -234,11 +234,11 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
             HashMap<String, String> queryParamForRunReport = new ObjectMapper().readValue(emailParams,
                     new TypeReference<HashMap<String, String>>() {});
 
-            List<HashMap<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
+            List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
                     queryParamForRunReport);
 
             if (runReportObject != null) {
-                for (HashMap<String, Object> entry : runReportObject) {
+                for (Map<String, Object> entry : runReportObject) {
                     String message = this.compileEmailTemplate(messageTemplate, campaignName, entry);
                     Integer clientId = (Integer) entry.get("id");
                     EmailCampaign emailCampaign = this.emailCampaignRepository.findById(campaignId).orElse(null);
@@ -360,17 +360,17 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
 
     @SuppressWarnings({ "unused", "rawtypes" })
     @Override
-    public List<HashMap<String, Object>> getRunReportByServiceImpl(final String reportName, final Map<String, String> queryParams) {
+    public List<Map<String, Object>> getRunReportByServiceImpl(final String reportName, final Map<String, String> queryParams) {
         final String reportType = "report";
 
-        List<HashMap<String, Object>> resultList;
+        List<Map<String, Object>> resultList;
         final GenericResultsetData results = this.readReportingService.retrieveGenericResultSetForSmsEmailCampaign(reportName, reportType,
                 queryParams);
         final String response = this.genericDataService.generateJsonFromGenericResultsetData(results);
         resultList = new ObjectMapper().readValue(response, new TypeReference<>() {});
         // loop changes array date to string date
-        for (Iterator<HashMap<String, Object>> it = resultList.iterator(); it.hasNext();) {
-            HashMap<String, Object> entry = it.next();
+        for (Iterator<Map<String, Object>> it = resultList.iterator(); it.hasNext();) {
+            Map<String, Object> entry = it.next();
             for (Iterator<Map.Entry<String, Object>> iter = entry.entrySet().iterator(); iter.hasNext();) {
                 Map.Entry<String, Object> map = iter.next();
                 String key = map.getKey();
@@ -400,11 +400,11 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
             HashMap<String, String> queryParamForRunReport = new ObjectMapper().readValue(emailParams,
                     new TypeReference<HashMap<String, String>>() {});
 
-            List<HashMap<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
+            List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
                     queryParamForRunReport);
 
             if (runReportObject != null) {
-                for (HashMap<String, Object> entry : runReportObject) {
+                for (Map<String, Object> entry : runReportObject) {
                     // add string object to campaignParam object
                     String textMessage = this.compileEmailTemplate(textMessageTemplate, "EmailCampaign", entry);
                     if (!textMessage.isEmpty()) {
@@ -546,19 +546,22 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
             actualChanges.put(EmailCampaignValidator.recurrenceParamName, newValue);
             emailCampaign.updateRecurrence(newValue);
         }
-        final String dateFormatAsInput = command.dateFormat();
-        final String localeAsInput = command.locale();
-        final Locale locale = command.extractLocale();
-        final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
+        if (command.hasParameter(EmailCampaignValidator.recurrenceStartDate)) {
+            final String dateFormatAsInput = command.dateFormat();
+            final String localeAsInput = command.locale();
+            final Locale locale = command.extractLocale();
+            final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(dateFormatAsInput).withLocale(locale);
 
-        if (command.isChangeInLocalDateTimeParameterNamed(EmailCampaignValidator.recurrenceStartDate,
-                emailCampaign.getRecurrenceStartDate())) {
             final String valueAsInput = command.stringValueOfParameterNamed(EmailCampaignValidator.recurrenceStartDate);
-            actualChanges.put(EmailCampaignValidator.recurrenceStartDate, valueAsInput);
-            actualChanges.put(ClientApiConstants.dateFormatParamName, dateFormatAsInput);
-            actualChanges.put(ClientApiConstants.localeParamName, localeAsInput);
+            final LocalDateTime newRecurrenceStartDate = LocalDateTime.parse(valueAsInput, fmt);
 
-            emailCampaign.updateRecurrenceStartDate(LocalDateTime.parse(valueAsInput, fmt));
+            if (!Objects.equals(emailCampaign.getRecurrenceStartDate(), newRecurrenceStartDate)) {
+                actualChanges.put(EmailCampaignValidator.recurrenceStartDate, valueAsInput);
+                actualChanges.put(ClientApiConstants.dateFormatParamName, dateFormatAsInput);
+                actualChanges.put(ClientApiConstants.localeParamName, localeAsInput);
+
+                emailCampaign.updateRecurrenceStartDate(newRecurrenceStartDate);
+            }
         }
 
         return actualChanges;

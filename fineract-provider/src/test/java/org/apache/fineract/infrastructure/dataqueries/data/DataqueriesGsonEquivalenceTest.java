@@ -22,7 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.LinkedHashMap;
 import java.util.List;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.data.StringEnumOptionData;
 import org.apache.fineract.infrastructure.core.jersey.JerseyJacksonConverterConfig;
@@ -106,5 +108,47 @@ class DataqueriesGsonEquivalenceTest {
                 "dt_client", false, null, null);
         Page<EntityDataTableChecksData> page = new Page<>(List.of(withProduct, withoutProduct), 2);
         assertThat(viaJackson(page)).isEqualTo(viaGson(page));
+    }
+
+    private static ReportData report() {
+        return new ReportData(1L, "Active Loans", "Table", null, "Loan", "d", "select * from m_loan where x < 5", true, true,
+                List.of(new ReportParameterData(1L, 10L, "startDate", "Start Date"), new ReportParameterData(2L, 11L, "officeId", null)));
+    }
+
+    @Test
+    void reportDataMatchesGson() throws Exception {
+        assertThat(viaJackson(report())).isEqualTo(viaGson(report()));
+    }
+
+    @Test
+    void listOfReportDataMatchesGson() throws Exception {
+        List<ReportData> reports = List.of(report(), new ReportData());
+        assertThat(viaJackson(reports)).isEqualTo(viaGson(reports));
+    }
+
+    @Test
+    void reportDataWithTemplateMatchesGson() throws Exception {
+        ReportData r = report();
+        r.appendedTemplate(List.of(new ReportParameterData(null, 10L, null, "Start Date")), List.of("Table", "Pentaho"));
+        assertThat(viaJackson(r)).isEqualTo(viaGson(r));
+    }
+
+    @Test
+    void emptyReportTemplateMatchesGson() throws Exception {
+        ReportData r = new ReportData();
+        r.appendedTemplate(List.of(), List.of("Table"));
+        assertThat(viaJackson(r)).isEqualTo(viaGson(r));
+    }
+
+    @Test
+    void reportParameterWritesOnlyTheGsonFields() throws Exception {
+        JsonNode p = viaJackson(new ReportParameterData(1L, 10L, "startDate", "Start Date"));
+        assertThat(p.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "parameterId", "parameterName", "reportParameterName");
+    }
+
+    @Test
+    void emptyChangesAreOmittedByJacksonAndWrittenAsEmptyObjectByGson() throws Exception {
+        CommandProcessingResult r = CommandProcessingResult.withChanges(7L, new LinkedHashMap<>());
+        assertThat(viaJackson(r).has("changes")).isFalse();
     }
 }

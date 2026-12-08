@@ -88,6 +88,7 @@ public class SavingsApiConstants {
     public static final String transactionLowerLimitParamName = "transactionLowerLimit";
     public static final String retailEntriesParamName = "retailEntries";
     public static final String childAccountIdParamName = "childAccountId";
+    public static final String savingsArrayParamName = "savingsArray";
     public static final String interestPostedTillDate = "interestPostedTillDate";
 
     public static final String groupIdParamName = "groupId";
@@ -117,8 +118,6 @@ public class SavingsApiConstants {
     public static final String minRequiredOpeningBalanceParamName = "minRequiredOpeningBalance";
     public static final String lockinPeriodFrequencyParamName = "lockinPeriodFrequency";
     public static final String lockinPeriodFrequencyTypeParamName = "lockinPeriodFrequencyType";
-    public static final String withdrawalFeeAmountParamName = "withdrawalFeeAmount";
-    public static final String withdrawalFeeTypeParamName = "withdrawalFeeType";
     public static final String withdrawalFeeForTransfersParamName = "withdrawalFeeForTransfers";
     public static final String feeAmountParamName = "feeAmount";// to be deleted
     public static final String feeOnMonthDayParamName = "feeOnMonthDay";

@@ -202,45 +202,10 @@ class SavingsLockingServiceImplTest {
 
     @Test
     void findLockIdsByLoanIdInAndLockOwnerReturnsEmptyWithoutQueryingWhenInputEmpty() {
-        List<Long> result = service.findLockIdsByLoanIdInAndLockOwner(List.of(), LockOwner.SAVINGS_COB_CHUNK_PROCESSING);
+        final List<Long> result = service.findLockIdsByLoanIdInAndLockOwner(List.of(), LockOwner.SAVINGS_COB_CHUNK_PROCESSING);
 
         assertThat(result).isEmpty();
-        verifyNoInteractions(jdbcTemplate, sqlGenerator);
-    }
-
-    @Test
-    void findLockIdsByLoanIdInAndLockOwnerQueriesByIdAndOwner() {
-        List<Long> savingsIds = List.of(10L, 20L);
-        when(sqlGenerator.in("savings_id", savingsIds)).thenReturn("savings_id IN (?,?)");
-        when(sqlGenerator.inParametersFor(savingsIds)).thenReturn(new Object[] { 10L, 20L });
-        when(jdbcTemplate.queryForList(anyString(), eq(Long.class), any(Object[].class))).thenReturn(List.of(20L));
-
-        List<Long> result = service.findLockIdsByLoanIdInAndLockOwner(savingsIds, LockOwner.SAVINGS_COB_CHUNK_PROCESSING);
-
-        assertThat(result).containsExactly(20L);
-        verify(jdbcTemplate).queryForList("SELECT savings_id FROM m_savings_account_locks WHERE savings_id IN (?,?) AND lock_owner = ?",
-                Long.class, new Object[] { 10L, 20L, "SAVINGS_COB_CHUNK_PROCESSING" });
-    }
-
-    // ---------- deleteByLoanIdInAndLockOwner ----------
-
-    @Test
-    void deleteByLoanIdInAndLockOwnerSkipsQueryWhenInputEmpty() {
-        service.deleteByLoanIdInAndLockOwner(List.of(), LockOwner.SAVINGS_COB_CHUNK_PROCESSING);
-
-        verifyNoInteractions(jdbcTemplate, sqlGenerator);
-    }
-
-    @Test
-    void deleteByLoanIdInAndLockOwnerIssuesParameterisedDelete() {
-        List<Long> savingsIds = List.of(10L, 20L);
-        when(sqlGenerator.in("savings_id", savingsIds)).thenReturn("savings_id IN (?,?)");
-        when(sqlGenerator.inParametersFor(savingsIds)).thenReturn(new Object[] { 10L, 20L });
-
-        service.deleteByLoanIdInAndLockOwner(savingsIds, LockOwner.SAVINGS_COB_CHUNK_PROCESSING);
-
-        verify(jdbcTemplate).update("DELETE FROM m_savings_account_locks WHERE savings_id IN (?,?) AND lock_owner = ?",
-                new Object[] { 10L, 20L, "SAVINGS_COB_CHUNK_PROCESSING" });
+        verifyNoInteractions(jdbcTemplate, sqlGenerator, queryFactory);
     }
 
     private String normalize(String sql) {

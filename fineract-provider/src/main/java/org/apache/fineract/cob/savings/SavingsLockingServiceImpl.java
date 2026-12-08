@@ -43,7 +43,8 @@ public class SavingsLockingServiceImpl extends AbstractLockingService {
 
     public SavingsLockingServiceImpl(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final FineractProperties fineractProperties, final SQLQueryFactory queryFactory) {
-        super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mSavingsAccountLocks, mSavingsAccountLocks.savingsId);
+        super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mSavingsAccountLocks, mSavingsAccountLocks.savingsId,
+                mSavingsAccountLocks.lockOwner);
     }
 
     @Override

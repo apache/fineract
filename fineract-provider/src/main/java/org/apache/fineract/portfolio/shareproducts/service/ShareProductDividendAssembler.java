@@ -19,11 +19,18 @@
 package org.apache.fineract.portfolio.shareproducts.service;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
+import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
@@ -33,6 +40,7 @@ import org.apache.fineract.portfolio.shareaccounts.data.ShareAccountTransactionD
 import org.apache.fineract.portfolio.shareaccounts.domain.PurchasedSharesStatusType;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountDividendDetails;
 import org.apache.fineract.portfolio.shareaccounts.service.ShareAccountReadPlatformService;
+import org.apache.fineract.portfolio.shareproducts.constants.ShareProductApiConstants;
 import org.apache.fineract.portfolio.shareproducts.data.ShareProductData;
 import org.apache.fineract.portfolio.shareproducts.domain.ShareProductDividendPayOutDetails;
 import org.apache.fineract.portfolio.shareproducts.exception.ShareAccountsNotFoundException;
@@ -49,6 +57,7 @@ public class ShareProductDividendAssembler {
         ShareProductData product = (ShareProductData) this.shareProductReadPlatformService.retrieveOne(productId, false);
         MonetaryCurrency currency = new MonetaryCurrency(product.getCurrency().getCode(), product.getCurrency().getDecimalPlaces(),
                 product.getCurrency().getInMultiplesOf());
+        validateAmountInMultiplesOf(amount, currency);
         Collection<ShareAccountData> shareAccountDatas = this.shareAccountReadPlatformService.retrieveAllShareAccountDataForDividends(
                 productId, product.getAllowDividendCalculationForInactiveClients(), dividendPeriodStartDate);
         if (shareAccountDatas == null || shareAccountDatas.isEmpty()) {
@@ -66,20 +75,78 @@ public class ShareProductDividendAssembler {
                 shareAccountDatas, numberOfSharesdaysPerAccount);
 
         if (numberOfShareDays > 0) {
-            double amountPerShareDay = amount.doubleValue() / numberOfShareDays;
-            productDividendPayOutDetails = new ShareProductDividendPayOutDetails(productId, Money.of(currency, amount).getAmount(),
-                    dividendPeriodStartDate, dividendPeriodEndDate);
+            final BigDecimal totalAmount = Money.of(currency, amount).getAmount();
+            productDividendPayOutDetails = new ShareProductDividendPayOutDetails(productId, totalAmount, dividendPeriodStartDate,
+                    dividendPeriodEndDate);
+            final Map<Long, BigDecimal> amountPerAccount = allocate(totalAmount, currency, numberOfShareDays, numberOfSharesdaysPerAccount);
             for (ShareAccountData accountData : shareAccountDatas) {
-                long numberOfShareDaysPerAccount = numberOfSharesdaysPerAccount.get(accountData.getId());
-                double amountForAccount = numberOfShareDaysPerAccount * amountPerShareDay;
-                final Money accountAmount = Money.of(currency, BigDecimal.valueOf(amountForAccount));
                 ShareAccountDividendDetails dividendDetails = new ShareAccountDividendDetails(accountData.getId(),
-                        accountAmount.getAmount(), productDividendPayOutDetails);
+                        amountPerAccount.get(accountData.getId()), productDividendPayOutDetails);
                 productDividendPayOutDetails.getAccountDividendDetails().add(dividendDetails);
             }
         }
 
         return productDividendPayOutDetails;
+    }
+
+    /**
+     * Splits the total by share-days so that the parts add up exactly to the total. Each account's share is rounded
+     * down to the currency's smallest unit (or inMultiplesOf), and the units left over go one at a time to the largest
+     * cut-off remainders (ties: lower account id).
+     */
+    private static Map<Long, BigDecimal> allocate(final BigDecimal totalAmount, final MonetaryCurrency currency, final long totalShareDays,
+            final Map<Long, Long> shareDaysPerAccount) {
+        final BigDecimal unit = smallestUnit(currency);
+        final BigInteger totalUnits = totalAmount.divide(unit).toBigIntegerExact();
+        final BigInteger divisor = BigInteger.valueOf(totalShareDays);
+
+        final Map<Long, BigInteger> unitsPerAccount = new HashMap<>();
+        final Map<Long, BigInteger> remainderPerAccount = new HashMap<>();
+        BigInteger allocatedUnits = BigInteger.ZERO;
+        for (Map.Entry<Long, Long> entry : shareDaysPerAccount.entrySet()) {
+            final BigInteger[] quotientAndRemainder = totalUnits.multiply(BigInteger.valueOf(entry.getValue())).divideAndRemainder(divisor);
+            BigInteger units = quotientAndRemainder[0];
+            BigInteger remainder = quotientAndRemainder[1];
+            if (remainder.signum() < 0) { // round down, not towards zero
+                units = units.subtract(BigInteger.ONE);
+                remainder = remainder.add(divisor);
+            }
+            unitsPerAccount.put(entry.getKey(), units);
+            remainderPerAccount.put(entry.getKey(), remainder);
+            allocatedUnits = allocatedUnits.add(units);
+        }
+
+        final long leftoverUnits = totalUnits.subtract(allocatedUnits).longValueExact();
+        remainderPerAccount.entrySet().stream()
+                .sorted(Map.Entry.<Long, BigInteger>comparingByValue().reversed().thenComparing(Map.Entry::getKey)).limit(leftoverUnits)
+                .forEach(entry -> unitsPerAccount.merge(entry.getKey(), BigInteger.ONE, BigInteger::add));
+
+        final Map<Long, BigDecimal> amountPerAccount = new HashMap<>();
+        unitsPerAccount.forEach((accountId, units) -> amountPerAccount.put(accountId,
+                new BigDecimal(units).multiply(unit).setScale(currency.getDigitsAfterDecimal(), RoundingMode.UNNECESSARY)));
+        return amountPerAccount;
+    }
+
+    private static boolean usesMultiples(final MonetaryCurrency currency) {
+        // same rule as Money: inMultiplesOf applies only to currencies without decimals
+        return currency.getDigitsAfterDecimal() == 0 && currency.getInMultiplesOf() != null && currency.getInMultiplesOf() > 0;
+    }
+
+    private static BigDecimal smallestUnit(final MonetaryCurrency currency) {
+        if (usesMultiples(currency)) {
+            return BigDecimal.valueOf(currency.getInMultiplesOf());
+        }
+        return BigDecimal.ONE.movePointLeft(currency.getDigitsAfterDecimal());
+    }
+
+    private static void validateAmountInMultiplesOf(final BigDecimal amount, final MonetaryCurrency currency) {
+        if (usesMultiples(currency) && amount.remainder(smallestUnit(currency)).signum() != 0) {
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+            new DataValidatorBuilder(dataValidationErrors).resource("sharesproduct.dividend.processing")
+                    .parameter(ShareProductApiConstants.dividendAmountParamName).value(amount)
+                    .failWithCode("not.in.multiples.of", currency.getInMultiplesOf());
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
     }
 
     private long calculateNumberOfShareDays(final LocalDate postingDate, final LocalDate lastDividendPostDate,

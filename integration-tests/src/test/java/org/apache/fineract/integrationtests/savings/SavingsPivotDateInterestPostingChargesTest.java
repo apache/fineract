@@ -19,6 +19,7 @@
 package org.apache.fineract.integrationtests.savings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,12 +27,15 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import org.apache.fineract.client.models.PostSavingsAccountTransactionsResponse;
+import org.apache.fineract.client.models.PostSavingsProductsRequest;
 import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
 import org.apache.fineract.client.models.SavingsAccountTransactionData;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
 import org.apache.fineract.integrationtests.client.feign.FeignSavingsTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestData;
+import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -145,6 +149,60 @@ class SavingsPivotDateInterestPostingChargesTest extends FeignSavingsTestBase {
                         && Boolean.TRUE.equals(transaction.getTransactionType().getInterestPosting())
                         && !Boolean.TRUE.equals(transaction.getReversed()))
                 .sorted(Comparator.comparing(SavingsAccountTransactionData::getId)).toList();
+    }
+
+    @Test
+    void backdatedWithdrawalAfterInterestPostingPostsJournalEntriesWithoutNpe() {
+        withPivotDateConfiguration(() -> {
+            final var originalDaysConfig = globalConfigurationHelper.getGlobalConfigurationByName(
+                    GlobalConfigurationConstants.ALLOW_BACKDATED_TRANSACTION_BEFORE_INTEREST_POSTING_DATE_FOR_DAYS);
+            globalConfigurationHelper.updateGlobalConfiguration(
+                    GlobalConfigurationConstants.ALLOW_BACKDATED_TRANSACTION_BEFORE_INTEREST_POSTING_DATE_FOR_DAYS,
+                    new PutGlobalConfigurationsRequest().enabled(true).value(20L));
+            try {
+                final Long[] savingsId = new Long[1];
+                runAt(AFTER_AUGUST, () -> {
+                    final Account assetAccount = accountHelper.createAssetAccount("Savings Reference Pivot");
+                    final Account liabilityAccount = accountHelper.createLiabilityAccount("Savings Control Pivot");
+                    final Account incomeAccount = accountHelper.createIncomeAccount("Savings Income Pivot");
+                    final Account expenseAccount = accountHelper.createExpenseAccount("Savings Expense Pivot");
+
+                    final PostSavingsProductsRequest product = SavingsRequestBuilders
+                            .withCashBasedAccounting(
+                                    SavingsRequestBuilders
+                                            .savingsProduct(SavingsTestData.InterestCompoundingPeriodType.MONTHLY,
+                                                    SavingsTestData.InterestPostingPeriodType.MONTHLY,
+                                                    SavingsTestData.InterestCalculationType.DAILY_BALANCE)
+                                            .nominalAnnualInterestRate(10.0).allowOverdraft(true).overdraftLimit(new BigDecimal("10000"))
+                                            .nominalAnnualInterestRateOverdraft(BigDecimal.ZERO),
+                                    assetAccount, liabilityAccount, incomeAccount, expenseAccount);
+
+                    final Long productId = savingsProductHelper.createSavingsProduct(product).getResourceId();
+                    assertNotNull(productId);
+                    final Long clientId = createClient(ACTIVATION_DATE);
+                    savingsId[0] = createApproveActivateSavings(clientId, productId, ACTIVATION_DATE);
+                    deposit(savingsId[0], DEPOSIT, ACTIVATION_DATE);
+
+                    schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB);
+                    assertEquals(1, interestPostingIdsOf(savingsId[0]).size(), "The August run should post one month of interest");
+                });
+                runAt(AFTER_SEPTEMBER, () -> {
+                    schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB);
+                    assertEquals(2, interestPostingIdsOf(savingsId[0]).size(), "The September run should post a second month of interest");
+
+                    final PostSavingsAccountTransactionsResponse withdrawal = withdraw(savingsId[0], "1200", "15 September 2021");
+                    assertNotNull(withdrawal);
+                    assertNotNull(withdrawal.getResourceId(), "Backdated withdrawal should succeed and persist a transaction ID");
+                    assertFalse(
+                            journalEntryHelper.getJournalEntriesByTransactionId("S" + withdrawal.getResourceId()).getPageItems().isEmpty(),
+                            "Journal entries should be posted for the backdated withdrawal");
+                });
+            } finally {
+                globalConfigurationHelper.updateGlobalConfiguration(
+                        GlobalConfigurationConstants.ALLOW_BACKDATED_TRANSACTION_BEFORE_INTEREST_POSTING_DATE_FOR_DAYS,
+                        new PutGlobalConfigurationsRequest().enabled(originalDaysConfig.getEnabled()).value(originalDaysConfig.getValue()));
+            }
+        });
     }
 
     /** Disabling backdated transactions before interest posting is what turns the pivot date configuration on. */

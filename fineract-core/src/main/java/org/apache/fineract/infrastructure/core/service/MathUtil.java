@@ -47,7 +47,7 @@ public final class MathUtil {
         return isEmpty(value) ? null : value;
     }
 
-    /** @return parameter value or ZERO if it is negative */
+    /** Returns the parameter value or ZERO if it is negative. */
     public static Long negativeToZero(Long value) {
         return isGreaterThanZero(value) ? value : 0L;
     }
@@ -88,15 +88,17 @@ public final class MathUtil {
         return nullToZero(value) <= 0L;
     }
 
-    /** @return parameter value or negated value to positive */
+    /** Returns the absolute value of the parameter, or ZERO if it is null. */
     public static Long abs(Long value) {
         return value == null ? 0L : Math.abs(value);
     }
 
     /**
-     * @return calculates minimum of the two values considering null values
+     * Calculates the minimum of the two values considering null values.
+     *
      * @param notNull
      *            if true then null parameter is omitted, otherwise returns null
+     * @return the minimum of the two values
      */
     public static Long min(Long first, Long second, boolean notNull) {
         if (first == null) {
@@ -109,9 +111,11 @@ public final class MathUtil {
     }
 
     /**
-     * @return calculates minimum of the values considering null values
+     * Calculates the minimum of the values considering null values.
+     *
      * @param notNull
      *            if true then null parameter is omitted, otherwise returns null
+     * @return the minimum of the values
      */
     public static Long min(boolean notNull, Long first, Long... amounts) {
         Long result = first;
@@ -121,12 +125,12 @@ public final class MathUtil {
         return result;
     }
 
-    /** @return sum the two values considering null values */
+    /** Returns the sum of the two values considering null values. */
     public static Long add(Long first, Long second) {
         return first == null ? second : second == null ? first : Math.addExact(first, second);
     }
 
-    /** @return sum the values considering null values */
+    /** Returns the sum of the values considering null values. */
     public static Long add(Long... amounts) {
         Long result = null;
         for (Long amount : amounts) {
@@ -135,12 +139,12 @@ public final class MathUtil {
         return result;
     }
 
-    /** @return first minus second considering null values, maybe negative */
+    /** Returns the first value minus the second one considering null values, the result may be negative. */
     public static Long subtract(Long first, Long second) {
         return first == null ? null : second == null ? first : Math.subtractExact(first, second);
     }
 
-    /** @return first minus second considering null values, maybe negative */
+    /** Returns the first value minus all the others considering null values, the result may be negative. */
     public static Long subtract(Long first, Long... amounts) {
         Long result = first;
         for (Long amount : amounts) {
@@ -150,7 +154,7 @@ public final class MathUtil {
     }
 
     /**
-     * @return first minus the others considering null values, maybe negative
+     * Returns the first value minus all the others considering null values, the result is never negative.
      */
     public static Long subtractToZero(Long first, Long... amounts) {
         Long result = first;
@@ -160,12 +164,12 @@ public final class MathUtil {
         return result;
     }
 
-    /** @return NONE negative first minus second considering null values */
+    /** Returns the first value minus the second one considering null values, the result is never negative. */
     public static Long subtractToZero(Long first, Long second) {
         return negativeToZero(subtract(first, second));
     }
 
-    /** @return BigDecimal null safe negate */
+    /** Returns the null safe negation of the Long amount. */
     public static Long negate(Long amount) {
         return isEmpty(amount) ? amount : Math.negateExact(amount);
     }
@@ -184,7 +188,7 @@ public final class MathUtil {
         return isEmpty(value) ? null : value;
     }
 
-    /** @return parameter value or ZERO if it is negative */
+    /** Returns the parameter value or ZERO if it is negative. */
     public static BigDecimal negativeToZero(BigDecimal value) {
         return isGreaterThanZero(value) ? value : BigDecimal.ZERO;
     }
@@ -229,15 +233,17 @@ public final class MathUtil {
         return nullToZero(value).compareTo(BigDecimal.ZERO) <= 0;
     }
 
-    /** @return parameter value or negated value to positive */
+    /** Returns the absolute value of the parameter, or ZERO if it is null. */
     public static BigDecimal abs(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value.abs();
     }
 
     /**
-     * @return calculates minimum of the two values considering null values
+     * Calculates the minimum of the two values considering null values.
+     *
      * @param notNull
      *            if true then null parameter is omitted, otherwise returns null
+     * @return the minimum of the two values
      */
     public static BigDecimal min(BigDecimal first, BigDecimal second, boolean notNull) {
         return notNull ? (first == null ? second : (second == null ? first : min(first, second, false)))
@@ -245,9 +251,11 @@ public final class MathUtil {
     }
 
     /**
-     * @return calculates minimum of the values considering null values
+     * Calculates the minimum of the values considering null values.
+     *
      * @param notNull
      *            if true then null parameter is omitted, otherwise returns null
+     * @return the minimum of the values
      */
     public static BigDecimal min(boolean notNull, BigDecimal first, BigDecimal... amounts) {
         BigDecimal result = first;
@@ -257,17 +265,17 @@ public final class MathUtil {
         return result;
     }
 
-    /** @return sum the two values considering null values */
+    /** Returns the sum of the two values considering null values. */
     public static BigDecimal add(BigDecimal first, BigDecimal second) {
         return add(first, second, MoneyHelper.getMathContext());
     }
 
-    /** @return sum the two values considering null values */
+    /** Returns the sum of the two values considering null values. */
     public static BigDecimal add(BigDecimal first, BigDecimal second, MathContext mc) {
         return first == null ? second : second == null ? first : first.add(second, mc);
     }
 
-    /** @return sum the values considering null values */
+    /** Returns the sum of the values considering null values. */
     public static BigDecimal add(BigDecimal... amounts) {
         return add(MoneyHelper.getMathContext(), amounts);
     }
@@ -280,7 +288,7 @@ public final class MathUtil {
         return result;
     }
 
-    /** @return first minus second considering null values, maybe negative */
+    /** Returns the first value minus all the others considering null values, the result may be negative. */
     public static BigDecimal subtract(BigDecimal first, BigDecimal... amounts) {
         BigDecimal result = first;
         for (BigDecimal amount : amounts) {
@@ -289,30 +297,30 @@ public final class MathUtil {
         return result;
     }
 
-    /** @return first minus second considering null values, maybe negative */
+    /** Returns the first value minus the second one considering null values, the result may be negative. */
     public static BigDecimal subtract(BigDecimal first, BigDecimal second, MathContext mc) {
         return first == null ? null : second == null ? first : first.subtract(second, mc);
     }
 
-    /** @return NONE negative first minus second considering null values */
+    /** Returns the first value minus all the others considering null values, the result is never negative. */
     public static BigDecimal subtractToZero(BigDecimal first, BigDecimal... amounts) {
         BigDecimal result = subtract(first, amounts);
         return negativeToZero(result);
     }
 
     /**
-     * @return BigDecimal with scale set to the 'digitsAfterDecimal' of the parameter currency
+     * Returns the BigDecimal with scale set to the 'digitsAfterDecimal' of the parameter currency.
      */
     public static BigDecimal normalizeAmount(BigDecimal amount, @NonNull MonetaryCurrency currency) {
         return amount == null ? null : amount.setScale(currency.getDigitsAfterDecimal(), MoneyHelper.getRoundingMode());
     }
 
-    /** @return BigDecimal null safe negate */
+    /** Returns the null safe negation of the BigDecimal amount. */
     public static BigDecimal negate(BigDecimal amount) {
         return negate(amount, MoneyHelper.getMathContext());
     }
 
-    /** @return BigDecimal null safe negate */
+    /** Returns the null safe negation of the BigDecimal amount. */
     public static BigDecimal negate(BigDecimal amount, MathContext mc) {
         return isEmpty(amount) ? amount : amount.negate(mc);
     }
@@ -347,12 +355,12 @@ public final class MathUtil {
         return isEmpty(value) ? null : value;
     }
 
-    /** @return parameter value or ZERO if it is negative */
+    /** Returns the parameter value or ZERO if it is negative. */
     public static Money negativeToZero(Money value) {
         return value == null || isGreaterThanZero(value) ? value : Money.zero(value.getCurrencyData());
     }
 
-    /** @return parameter value or ZERO if it is negative */
+    /** Returns the parameter value or ZERO if it is negative. */
     public static Money negativeToZero(Money value, MathContext mc) {
         return value == null || isGreaterThanZero(value, mc) ? value : Money.zero(value.getCurrencyData(), mc);
     }
@@ -422,16 +430,18 @@ public final class MathUtil {
     }
 
     /**
-     * @return first minus the others considering null values, maybe negative
+     * Returns the first value minus all the others considering null values, the result is never negative.
      */
     public static Money minusToZero(Money first, Money... multipleAmounts) {
         return negativeToZero(minus(first, multipleAmounts));
     }
 
     /**
-     * @return calculates minimum of the two values considering null values
+     * Calculates the minimum of the two values considering null values.
+     *
      * @param notNull
      *            if true then null parameter is omitted, otherwise returns null
+     * @return the minimum of the two values
      */
     public static Money min(Money first, Money second, boolean notNull) {
         return notNull ? first == null ? second : second == null ? first : min(first, second, false)
@@ -439,9 +449,11 @@ public final class MathUtil {
     }
 
     /**
-     * @return calculates minimum of the values considering null values
+     * Calculates the minimum of the values considering null values.
+     *
      * @param notNull
      *            if true then null parameter is omitted, otherwise returns null
+     * @return the minimum of the values
      */
     public static Money min(boolean notNull, Money first, Money... amounts) {
         Money result = first;
@@ -451,12 +463,12 @@ public final class MathUtil {
         return result;
     }
 
-    /** @return Money null safe negate */
+    /** Returns the null safe negation of the Money amount. */
     public static Money negate(Money amount) {
         return negate(amount, MoneyHelper.getMathContext());
     }
 
-    /** @return Money null safe negate */
+    /** Returns the null safe negation of the Money amount. */
     public static Money negate(Money amount, MathContext mc) {
         return isEmpty(amount) ? amount : amount.negated(mc);
     }
@@ -501,9 +513,11 @@ public final class MathUtil {
     }
 
     /**
-     * @return calculates maximum of the two values considering null values
+     * Calculates the maximum of the two values considering null values.
+     *
      * @param notNull
      *            if true then null parameter is omitted, otherwise returns null
+     * @return the maximum of the two values
      */
     public static Money max(Money first, Money second, boolean notNull) {
         return notNull ? first == null ? second : second == null ? first : max(first, second, false)

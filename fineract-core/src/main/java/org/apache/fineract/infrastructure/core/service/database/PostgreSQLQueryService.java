@@ -18,23 +18,34 @@
  */
 package org.apache.fineract.infrastructure.core.service.database;
 
+import static org.apache.fineract.query.informationschema.QColumns.columns;
+import static org.apache.fineract.query.pgcatalog.QPgIndexes.pgIndexes;
+
+import com.querydsl.core.types.dsl.Coalesce;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.Param;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLTemplates;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.rowset.SqlRowSet;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class PostgreSQLQueryService implements DatabaseQueryService {
 
-    private final DatabaseTypeResolver databaseTypeResolver;
+    private static final SQLTemplates CATALOG_TEMPLATES = PostgreSQLTemplates.builder().printSchema().build();
+    private static final Param<String> TABLE_NAME = new Param<>(String.class, "tableName");
 
-    @Autowired
-    public PostgreSQLQueryService(DatabaseTypeResolver databaseTypeResolver) {
-        this.databaseTypeResolver = databaseTypeResolver;
-    }
+    private final DatabaseTypeResolver databaseTypeResolver;
 
     @Override
     public boolean isSupported() {
@@ -51,28 +62,39 @@ public class PostgreSQLQueryService implements DatabaseQueryService {
     }
 
     @Override
-    public SqlRowSet getTableColumns(DataSource dataSource, String tableName) {
-        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-        String sql = "SELECT column_name, is_nullable, data_type,"
-                + " coalesce(character_maximum_length, numeric_precision, datetime_precision) AS max_length, ordinal_position = 1 AS column_key"
-                + " FROM information_schema.columns WHERE table_catalog = current_catalog AND table_schema = current_schema() AND table_name = ? ORDER BY ordinal_position";
-        final SqlRowSet columnDefinitions = jdbcTemplate.queryForRowSet(sql, tableName); // NOSONAR
+    public SqlRowSet getTableColumns(final DataSource dataSource, final String tableName) {
+        final Coalesce<Integer> maxLength = new Coalesce<>(Integer.class, columns.characterMaximumLength).add(columns.numericPrecision)
+                .add(columns.datetimePrecision);
+        final SQLBindings bindings = new SQLQuery<Void>(CATALOG_TEMPLATES)
+                .select(columns.columnName, columns.isNullable, columns.dataType, maxLength.as("max_length"),
+                        columns.ordinalPosition.eq(Expressions.ONE).as("column_key"))
+                .from(columns)
+                .where(columns.tableCatalog.eq(Expressions.stringTemplate("current_catalog")),
+                        columns.tableSchema.eq(Expressions.stringTemplate("current_schema()")), columns.tableName.eq(TABLE_NAME))
+                .orderBy(columns.ordinalPosition.asc()).set(TABLE_NAME, tableName).getSQL();
+        final SqlRowSet columnDefinitions = new JdbcTemplate(dataSource).queryForRowSet(bindings.getSQL(),
+                bindings.getNullFriendlyBindings().toArray());
         if (columnDefinitions.next()) {
             return columnDefinitions;
-        } else {
-            throw new IllegalArgumentException("Table " + tableName + " is not found");
         }
+        throw new IllegalArgumentException("Table " + tableName + " is not found");
     }
 
     @Override
-    public List<IndexDetail> getTableIndexes(DataSource dataSource, String tableName) {
-        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
-        String sql = "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ?";
-        final SqlRowSet indexDefinitions = jdbcTemplate.queryForRowSet(sql, tableName); // NOSONAR
-        if (indexDefinitions.next()) {
-            return DatabaseIndexMapper.getIndexDetails(indexDefinitions);
-        } else {
+    public List<IndexDetail> getTableIndexes(final DataSource dataSource, final String tableName) {
+        final SQLBindings bindings = tableIndexesQuery(tableName);
+        final JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        final List<String> indexNames = jdbcTemplate.queryForList(bindings.getSQL(), String.class,
+                bindings.getNullFriendlyBindings().toArray());
+        if (indexNames.isEmpty()) {
             throw new IllegalArgumentException("Table " + tableName + " is not found");
         }
+        return indexNames.stream().map(IndexDetail::new).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    static SQLBindings tableIndexesQuery(final String tableName) {
+        return new SQLQuery<Void>(CATALOG_TEMPLATES).select(pgIndexes.indexname).from(pgIndexes)
+                .where(pgIndexes.schemaname.eq(Expressions.stringTemplate("current_schema()")), pgIndexes.tablename.eq(TABLE_NAME))
+                .set(TABLE_NAME, tableName).getSQL();
     }
 }

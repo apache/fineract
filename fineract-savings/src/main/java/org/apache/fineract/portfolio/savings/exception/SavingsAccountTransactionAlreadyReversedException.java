@@ -16,16 +16,20 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-package org.apache.fineract.portfolio.loanaccount.exception;
+package org.apache.fineract.portfolio.savings.exception;
 
 import org.apache.fineract.infrastructure.core.exception.AbstractPlatformDomainRuleException;
 
-public class UndoLastTrancheDisbursementException extends AbstractPlatformDomainRuleException {
+/**
+ * Thrown when an undo or reversal targets a savings account transaction that is already reversed. The transaction still
+ * exists, so this is a domain rule violation (403), not a missing resource.
+ */
+public class SavingsAccountTransactionAlreadyReversedException extends AbstractPlatformDomainRuleException {
 
-    public UndoLastTrancheDisbursementException(final Object... defaultUserMessageArgs) {
-        super("error.msg.cannot.undo.last.disbursal.after.repayments or waivers",
-                " Cannot undo last disbursement after repayments or waivers.", defaultUserMessageArgs);
+    public static final String ERROR_CODE = "error.msg.savings.account.transaction.already.reversed";
 
+    public SavingsAccountTransactionAlreadyReversedException(final Long savingsId, final Long transactionId) {
+        super(ERROR_CODE, "Savings account transaction with identifier " + transactionId + " of savings account " + savingsId
+                + " is already reversed", savingsId, transactionId);
     }
-
 }

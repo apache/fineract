@@ -24,7 +24,6 @@ import static org.mockito.Mockito.when;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.apache.fineract.infrastructure.core.domain.TenantOidcConfig;
 import org.apache.fineract.infrastructure.security.domain.OidcFederationType;
 import org.junit.jupiter.api.Test;
@@ -34,7 +33,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -43,10 +41,6 @@ class TenantOidcConfigRepositoryJdbcTest {
     private static final String ISSUER = "https://keycloak.example.com/realms/tenant-a";
     private static final String TENANT_ID = "tenant_a";
 
-    @Mock
-    private DataSource dataSource;
-    @Mock
-    private JdbcTemplate jdbcTemplate;
     @Mock
     private ResultSet resultSet;
 
@@ -83,8 +77,6 @@ class TenantOidcConfigRepositoryJdbcTest {
     void findByIssuerUriReturnsEmptyWhenNotFound() {
         // Simulate the JDBC call returning EmptyResultDataAccessException
         // The repository catches this and returns Optional.empty()
-        when(dataSource.toString()).thenReturn("mock-datasource"); // to prevent NPE on init
-
         // We verify the contract: EmptyResultDataAccessException → Optional.empty()
         // This is tested via the repository's exception-handling logic
         Optional<TenantOidcConfig> result = invokeWithEmptyResult();

@@ -23,7 +23,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,34 +35,39 @@ import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanSchedulePeriodData;
 import org.apache.fineract.portfolio.loanaccount.service.LoanArrearsAgingService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.PreparedStatementCreator;
-import org.springframework.jdbc.core.ResultSetExtractor;
 
-/** Verifies the loan-summary query and mapping through the public job and COB entry points. */
+/** Verifies original-schedule and loan-summary queries through the public job and COB entry points. */
 @ExtendWith(MockitoExtension.class)
 class LoanArrearsAgeingUpdateHandlerTest {
 
@@ -86,16 +90,29 @@ class LoanArrearsAgeingUpdateHandlerTest {
     private Connection connection;
     @Mock
     private PreparedStatement statement;
+    @Mock
+    private PreparedStatement scheduleStatement;
     @Captor
     private ArgumentCaptor<List<Map<String, Object>>> loanSummaries;
 
-    private final Map<Long, List<LoanSchedulePeriodData>> scheduleDate = new HashMap<>();
+    @Captor
+    private ArgumentCaptor<Map<Long, List<LoanSchedulePeriodData>>> schedules;
     private String executedSql;
+    private String scheduleSql;
 
     @BeforeEach
     void setUp() {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 11, 28))));
+        MoneyHelper.initializeTenantRoundingMode("default", 4);
         when(sqlGenerator.currentBusinessDate()).thenReturn("DATE '2026-11-28'");
         when(sqlGenerator.subDate(anyString(), anyString(), eq("day"))).thenReturn("DATE '2026-11-25'");
+    }
+
+    @AfterEach
+    void tearDown() {
+        MoneyHelper.clearCacheForTenant("default");
+        ThreadLocalContextUtil.reset();
     }
 
     @ParameterizedTest
@@ -152,13 +169,53 @@ class LoanArrearsAgeingUpdateHandlerTest {
         verify(statement).setLong(1, 42L);
     }
 
+    @ParameterizedTest
+    @MethodSource("templates")
+    void bulkUpdateMapsOriginalScheduleAndBuildsLatestVersionAndGraceCutoffQuery(SQLTemplates templates) throws SQLException {
+        when(sqlGenerator.subDate(anyString(), eq("{0}"), eq("day"))).thenReturn(templates instanceof PostgreSQLTemplates
+                ? "(DATE '2026-11-28'::TIMESTAMP - {0} * INTERVAL '1 day')" : "DATE_SUB(DATE('2026-11-28'), INTERVAL {0} day)");
+        givenBulkLoanIds(List.of(42L, 43L));
+        givenSchedule(new Object[] { 42L, 1, Date.valueOf("2026-01-01"), Date.valueOf("2026-02-01"), new BigDecimal("100.123456"),
+                null, new BigDecimal("2.500000"), null },
+                new Object[] { 43L, 2, Date.valueOf("2026-02-01"), Date.valueOf("2026-02-02"), null, new BigDecimal("3.250000"), null,
+                        new BigDecimal("1.000000") });
+        givenRows();
+
+        handler(templates).updateLoanArrearsAgeingDetailsForAllLoans();
+
+        forwardedSummaries();
+        Map<Long, List<LoanSchedulePeriodData>> schedule = schedules.getValue();
+        assertThat(schedule.keySet()).containsExactlyInAnyOrder(42L, 43L);
+        LoanSchedulePeriodData first = schedule.get(42L).getFirst();
+        assertThat(first.getPeriod()).isEqualTo(1);
+        assertThat(first.getFromDate()).isEqualTo(Date.valueOf("2026-01-01").toLocalDate());
+        assertThat(first.getDueDate()).isEqualTo(Date.valueOf("2026-02-01").toLocalDate());
+        assertThat(first.getPrincipalDue()).isEqualByComparingTo("100.123456");
+        assertThat(first.getInterestDue()).isZero();
+        assertThat(first.getFeeChargesDue()).isEqualByComparingTo("2.500000");
+        assertThat(first.getPenaltyChargesDue()).isZero();
+        LoanSchedulePeriodData second = schedule.get(43L).getFirst();
+        assertThat(second.getPeriod()).isEqualTo(2);
+        assertThat(second.getFromDate()).isEqualTo(Date.valueOf("2026-02-01").toLocalDate());
+        assertThat(second.getPrincipalDue()).isZero();
+        assertThat(second.getInterestDue()).isEqualByComparingTo("3.250000");
+        assertThat(second.getFeeChargesDue()).isZero();
+        assertThat(second.getPenaltyChargesDue()).isEqualByComparingTo("1.000000");
+
+        String sql = scheduleSql.replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        assertThat(sql).contains("inner join m_loan_repayment_schedule_history mr on mr.loan_id = ml.id",
+                "mr.duedate < ", "ml.id in (?, ?)", "mr.version = (select max(lrs.version)",
+                "from m_loan_repayment_schedule_history lrs", "lrs.loan_id = mr.loan_id", "order by ml.id asc, mr.duedate asc");
+        assertThat(sql).contains(templates instanceof PostgreSQLTemplates ? "interval '1 day'" : "date_sub(");
+    }
+
     @Test
     void bulkUpdateSkipsSummaryQueryWhenNoLoansUseOriginalSchedule() {
         givenBulkLoanIds(List.of());
 
         handler(PostgreSQLTemplates.builder().build()).updateLoanArrearsAgeingDetailsForAllLoans();
 
-        verifyNoInteractions(connection, statement, loanArrearsAgingService);
+        verifyNoInteractions(connection, statement, scheduleStatement, loanArrearsAgingService);
     }
 
     private void givenBulkLoanIds(List<Long> loanIds) {
@@ -166,14 +223,18 @@ class LoanArrearsAgeingUpdateHandlerTest {
         when(jdbcTemplate.batchUpdate(any(String[].class))).thenReturn(new int[0]);
     }
 
-    private void givenSchedule() {
-        when(jdbcTemplate.query(any(PreparedStatementCreator.class),
-                ArgumentMatchers.<ResultSetExtractor<Map<Long, List<LoanSchedulePeriodData>>>>any())).thenReturn(scheduleDate);
+    private void givenSchedule(Object[]... rows) throws SQLException {
+        when(scheduleStatement.executeQuery()).thenReturn(resultSet(rows));
     }
 
     private void givenRows(Object[]... rows) throws SQLException {
         when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
-            executedSql = invocation.getArgument(0);
+            String sql = invocation.getArgument(0);
+            if (sql.contains("m_loan_repayment_schedule_history")) {
+                scheduleSql = sql;
+                return scheduleStatement;
+            }
+            executedSql = sql;
             return statement;
         });
         when(statement.executeQuery()).thenReturn(resultSet(rows));
@@ -185,7 +246,7 @@ class LoanArrearsAgeingUpdateHandlerTest {
     }
 
     private List<Map<String, Object>> forwardedSummaries() {
-        verify(loanArrearsAgingService).updateScheduleWithPaidDetail(same(scheduleDate), loanSummaries.capture());
+        verify(loanArrearsAgingService).updateScheduleWithPaidDetail(schedules.capture(), loanSummaries.capture());
         return loanSummaries.getValue();
     }
 

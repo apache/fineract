@@ -46,6 +46,8 @@ public class ExternalServiceWritePlatformServiceJpaRepositoryImpl implements Ext
 
     @SuppressWarnings("unused")
     private static final Logger LOG = LoggerFactory.getLogger(ExternalServiceWritePlatformServiceJpaRepositoryImpl.class);
+    // sent instead of the SMTP password when the password is not changed
+    private static final String UNCHANGED_PASSWORD_PLACEHOLDER = "XXXX";
 
     private final PlatformSecurityContext context;
     private final ExternalServicesPropertiesRepositoryWrapper repositoryWrapper;
@@ -89,20 +91,19 @@ public class ExternalServiceWritePlatformServiceJpaRepositoryImpl implements Ext
         final String valueParamName = ExternalservicePropertiesJSONinputParams.VALUE.getValue();
         if (command.isChangeInStringParameterNamed(paramName, property.getValue())) {
             final String newValue = command.stringValueOfParameterNamed(paramName);
-            if (isMaskedSecretValue(paramName, property.getValue(), newValue)) {
-                // The masked form of the stored secret was sent back, so the stored value is kept.
+            if (isUnchangedPasswordPlaceholder(paramName, newValue) || isMaskedSecretValue(paramName, property.getValue(), newValue)) {
+                // The placeholder or the masked form of the stored secret was sent back, so the stored value is kept.
                 return actualChanges;
             }
-            if (paramName.equals(SMTPJSONinputParams.PASSWORD.getValue()) && newValue.equals("XXXX")) {
-                // If Param Name is Password and ParamValue is XXXX that means
-                // the password has not been changed.
-            } else {
-                actualChanges.put(valueParamName, newValue);
-            }
+            actualChanges.put(valueParamName, newValue);
             property.updateValue(newValue);
         }
 
         return actualChanges;
+    }
+
+    private static boolean isUnchangedPasswordPlaceholder(final String paramName, final String newValue) {
+        return SMTPJSONinputParams.PASSWORD.getValue().equals(paramName) && UNCHANGED_PASSWORD_PLACEHOLDER.equals(newValue);
     }
 
     private static boolean isMaskedSecretValue(final String paramName, final String storedValue, final String newValue) {

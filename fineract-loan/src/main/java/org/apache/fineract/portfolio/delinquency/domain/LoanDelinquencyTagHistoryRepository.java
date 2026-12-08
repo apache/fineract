@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.delinquency.domain;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -34,6 +35,9 @@ public interface LoanDelinquencyTagHistoryRepository
 
     @Query("SELECT h FROM LoanDelinquencyTagHistory h WHERE h.loan = :loan AND h.liftedOnDate IS NULL")
     Optional<LoanDelinquencyTagHistory> findByLoanAndLiftedOnDateIsNull(@Param("loan") Loan loan);
+
+    @Query("SELECT h.loan.id, h.delinquencyRange FROM LoanDelinquencyTagHistory h WHERE h.loan.id IN :loanIds AND h.liftedOnDate IS NULL")
+    List<Object[]> findOpenDelinquencyRangesByLoanIds(@Param("loanIds") Collection<Long> loanIds);
 
     @Query("SELECT COUNT(h) FROM LoanDelinquencyTagHistory h WHERE h.delinquencyRange = :delinquencyRange")
     Long countByDelinquencyRange(@Param("delinquencyRange") DelinquencyRange delinquencyRange);
