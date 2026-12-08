@@ -40,8 +40,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.fineract.accounting.journalentry.data.AccountingBridgeDataDTO;
-import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
@@ -67,7 +65,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleIns
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
-import org.apache.fineract.portfolio.loanaccount.domain.SingleLoanChargeRepaymentScheduleProcessingWrapper;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.OverdueLoanScheduleData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeApiJsonValidator;
@@ -151,13 +148,7 @@ class LoanChargeWritePlatformServiceImplTest {
     private MonetaryCurrency monetaryCurrency;
 
     @Mock
-    private JournalEntryWritePlatformService journalEntryWritePlatformService;
-
-    @Mock
     private LoanChargeValidator loanChargeValidator;
-
-    @Mock
-    private LoanAccrualTransactionBusinessEventService loanAccrualTransactionBusinessEventService;
 
     @Mock
     private ReprocessLoanTransactionsService reprocessLoanTransactionsService;
@@ -170,9 +161,6 @@ class LoanChargeWritePlatformServiceImplTest {
 
     @Mock
     private ChargeCalculationType chargeCalculationType;
-
-    @Mock
-    private SingleLoanChargeRepaymentScheduleProcessingWrapper wrapper;
 
     @Mock
     private LoanLifecycleStateMachine loanLifecycleStateMachine;
@@ -257,7 +245,6 @@ class LoanChargeWritePlatformServiceImplTest {
         when(loan.isCashBasedAccountingEnabledOnLoanProduct()).thenReturn(false);
         when(loan.isUpfrontAccrualAccountingEnabledOnLoanProduct()).thenReturn(false);
 
-        doNothing().when(journalEntryWritePlatformService).createJournalEntriesForLoan(any(AccountingBridgeDataDTO.class));
         doNothing().when(loanChargeService).addLoanCharge(any(Loan.class), any(LoanCharge.class));
     }
 

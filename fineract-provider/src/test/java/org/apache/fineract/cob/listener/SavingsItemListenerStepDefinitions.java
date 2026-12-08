@@ -24,7 +24,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import io.cucumber.java8.En;
 import java.util.List;
@@ -33,7 +32,6 @@ import org.apache.fineract.cob.domain.LockingService;
 import org.apache.fineract.cob.exceptions.LockedReadException;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
-import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.mockito.Mockito;
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -48,14 +46,12 @@ public class SavingsItemListenerStepDefinitions implements En {
             batchJdbcTransactionTemplate);
 
     private Exception exception;
-    private final SavingsAccount savingsAccount = mock(SavingsAccount.class);
 
     public SavingsItemListenerStepDefinitions() {
         Given("/^The SavingsItemListener.onReadError method (.*)$/", (String action) -> {
             ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
             exception = new LockedReadException(1L, new RuntimeException("fail"));
             batchJdbcTransactionTemplate.setTransactionManager(mock(PlatformTransactionManager.class));
-            when(savingsAccount.getId()).thenReturn(1L);
         });
 
         When("SavingsItemListener.onReadError method executed", () -> {
@@ -75,7 +71,6 @@ public class SavingsItemListenerStepDefinitions implements En {
         Given("/^The SavingsItemListener.onWriteError method (.*)$/", (String action) -> {
             ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
             exception = new LockedReadException(3L, new RuntimeException("fail"));
-            when(savingsAccount.getId()).thenReturn(3L);
             batchJdbcTransactionTemplate.setTransactionManager(mock(PlatformTransactionManager.class));
         });
 

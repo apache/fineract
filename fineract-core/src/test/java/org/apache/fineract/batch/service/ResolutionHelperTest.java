@@ -22,10 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import com.jayway.jsonpath.ReadContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -85,9 +82,6 @@ public class ResolutionHelperTest {
         batchRequest.setRelativeUrl("/resource/$.id?key=value");
         BatchResponse parentResponse = new BatchResponse();
         parentResponse.setBody("{\"value1\": \"resolvedValue\", \"id\": \"123\"}");
-        ReadContext readContext = mock(ReadContext.class);
-        when(readContext.read("$.value1")).thenReturn("resolvedValue");
-        when(readContext.read("$.id")).thenReturn("123");
         BatchRequest resolvedRequest = resolutionHelper.resolveRequest(batchRequest, parentResponse);
         assertNotNull(resolvedRequest);
         assertEquals("{\"key1\":\"resolvedValue\"}", resolvedRequest.getBody());
@@ -119,11 +113,6 @@ public class ResolutionHelperTest {
         BatchResponse parentResponse = new BatchResponse();
         parentResponse.setBody("{\"dates\":[[2023,5,15],[2023,6,15]]}");
 
-        // Mock the response context
-        ReadContext readContext = mock(ReadContext.class);
-        when(readContext.read("$.dates[0]")).thenReturn(new int[] { 2023, 5, 15 });
-        when(readContext.read("$.dates[1]")).thenReturn(new int[] { 2023, 6, 15 });
-
         BatchRequest resolvedRequest = resolutionHelper.resolveRequest(batchRequest, parentResponse);
         assertNotNull(resolvedRequest);
 
@@ -144,10 +133,6 @@ public class ResolutionHelperTest {
 
         BatchResponse parentResponse = new BatchResponse();
         parentResponse.setBody("{\"value1\":\"resolvedValue\"}");
-
-        // Mock the response context
-        ReadContext readContext = mock(ReadContext.class);
-        when(readContext.read("$.value1")).thenReturn("resolvedValue");
 
         BatchRequest resolvedRequest = resolutionHelper.resolveRequest(batchRequest, parentResponse);
         assertNotNull(resolvedRequest);
@@ -184,12 +169,6 @@ public class ResolutionHelperTest {
 
         BatchResponse parentResponse = new BatchResponse();
         parentResponse.setBody("{\"userData\":{\"id\": 42,\"name\": \"John\",\"age\": 30}}");
-
-        // Mock the response context
-        ReadContext readContext = mock(ReadContext.class);
-        when(readContext.read("$.userData.name")).thenReturn("John");
-        when(readContext.read("$.userData.age")).thenReturn(30);
-        when(readContext.read("$.userData.id")).thenReturn(42);
 
         BatchRequest resolvedRequest = resolutionHelper.resolveRequest(batchRequest, parentResponse);
         assertNotNull(resolvedRequest);

@@ -506,11 +506,9 @@ public class DelinquencyWritePlatformServiceImpl implements DelinquencyWritePlat
     }
 
     private boolean isOverlapped(DelinquencyRange o1, DelinquencyRange o2) {
-        if (o2.getMaximumAgeDays() != null) { // Max Age undefined - Last one
-            return Math.max(o1.getMinimumAgeDays(), o2.getMinimumAgeDays()) <= Math.min(o1.getMaximumAgeDays(), o2.getMaximumAgeDays());
-        } else {
-            return Math.max(o1.getMinimumAgeDays(), o2.getMinimumAgeDays()) <= Math.min(o1.getMaximumAgeDays(), o2.getMinimumAgeDays());
-        }
+        final int o1Max = o1.getMaximumAgeDays() != null ? o1.getMaximumAgeDays() : Integer.MAX_VALUE;
+        final int o2Max = o2.getMaximumAgeDays() != null ? o2.getMaximumAgeDays() : Integer.MAX_VALUE;
+        return Math.max(o1.getMinimumAgeDays(), o2.getMinimumAgeDays()) <= Math.min(o1Max, o2Max);
     }
 
     private void cleanLoanInstallmentsDelinquencyTags(Loan loan) {

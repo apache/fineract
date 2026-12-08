@@ -87,11 +87,11 @@ public class UpdateEmailOutboundWithCampaignMessageTasklet implements Tasklet {
         try {
             HashMap<String, String> campaignParams = new ObjectMapper().readValue(emailParams, new TypeReference<>() {});
             HashMap<String, String> queryParamForRunReport = new ObjectMapper().readValue(emailParams, new TypeReference<>() {});
-            List<HashMap<String, Object>> runReportObject = emailCampaignWritePlatformService
+            List<Map<String, Object>> runReportObject = emailCampaignWritePlatformService
                     .getRunReportByServiceImpl(campaignParams.get("reportName"), queryParamForRunReport);
             if (runReportObject != null) {
                 EmailCampaign emailCampaign = emailCampaignRepository.findById(campaignId).orElse(null);
-                for (HashMap<String, Object> entry : runReportObject) {
+                for (Map<String, Object> entry : runReportObject) {
                     String message = compileEmailTemplate(messageTemplate, campaignName, entry);
                     Integer clientId = (Integer) entry.get("id");
                     Client client = clientRepositoryWrapper.findOneWithNotFoundDetection(clientId.longValue());

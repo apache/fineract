@@ -29,7 +29,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -114,7 +113,6 @@ import org.apache.fineract.portfolio.loanaccount.exception.ExceedingTrancheCount
 import org.apache.fineract.portfolio.loanaccount.exception.LoanMultiDisbursementException;
 import org.apache.fineract.portfolio.loanaccount.exception.MultiDisbursementDataNotAllowedException;
 import org.apache.fineract.portfolio.loanaccount.exception.MultiDisbursementDataRequiredException;
-import org.apache.fineract.portfolio.loanaccount.exception.UndoLastTrancheDisbursementException;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
@@ -546,6 +544,10 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
                 // name is auto-generated
                 final String name = "To loan " + loan.getAccountNumber() + " from savings " + linkedSavingsAccount.getAccountNumber();
+                // the instruction created for an earlier tranche already pays the dues of the loan
+                if (this.standingInstructionRepository.existsByName(name)) {
+                    return;
+                }
                 final Office fromOffice = loan.getOffice();
                 final Client fromClient = loan.getClient();
                 final Office toOffice = loan.getOffice();
@@ -1057,7 +1059,6 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
         Loan loan = this.loanAssembler.assembleFromInUserScope(loanId);
         final Map<Long, FeeState> downPaymentFeesBefore = loanDownPaymentFeeEventNotifier.captureFees(loan);
-        final LocalDate recalculateFromDate = loan.getLastRepaymentDate();
         validateIsMultiDisbursalLoanAndDisbursedMoreThanOneTranche(loan);
         this.loanUtilService.checkClientOrGroupActive(loan);
         if (loan.isChargedOff()) {
@@ -1066,15 +1067,24 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         }
         businessEventNotifierService.notifyPreBusinessEvent(new LoanUndoLastDisbursalBusinessEvent(loan));
 
-        ScheduleGeneratorDTO scheduleGeneratorDTO = this.loanUtilService.buildScheduleGeneratorDTO(loan, recalculateFromDate);
+        // The whole schedule is rebuilt: disbursing a tranche can change installments that were already due, and
+        // rebuilding from a later date would keep them
+        ScheduleGeneratorDTO scheduleGeneratorDTO = this.loanUtilService.buildScheduleGeneratorDTO(loan, loan.getDisbursementDate());
 
         loanDownPaymentTransactionValidator.validateAccountStatus(loan, LoanEvent.LOAN_DISBURSAL_UNDO_LAST);
         loanTransactionValidator.validateActivityNotBeforeClientOrGroupTransferDate(loan, LoanEvent.LOAN_DISBURSAL_UNDO_LAST,
                 loan.getDisbursementDate());
-        final Map<String, Object> changes = undoLastDisbursal(scheduleGeneratorDTO, loan);
+        final List<Long> reversedTransactionIds = new ArrayList<>();
+        final Map<String, Object> changes = undoLastDisbursal(scheduleGeneratorDTO, loan, reversedTransactionIds);
 
         if (!changes.isEmpty()) {
             loan = this.loanAccountService.saveAndFlushLoanAndInstallmentsWithDataIntegrityViolationChecks(loan);
+            // Transfers into the loan first: they return the money to savings before a tranche paid out there is
+            // withdrawn
+            this.accountTransfersWritePlatformService.reverseTransfersWithToAccountTransactions(reversedTransactionIds,
+                    PortfolioAccountType.LOAN);
+            this.accountTransfersWritePlatformService.reverseTransfersWithFromAccountTransactions(reversedTransactionIds,
+                    PortfolioAccountType.LOAN);
             loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
             if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
@@ -1253,25 +1263,14 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         reprocessLoanTransactionsService.reprocessTransactions(loan);
     }
 
-    private Map<String, Object> undoLastDisbursal(final ScheduleGeneratorDTO scheduleGeneratorDTO, final Loan loan) {
+    private Map<String, Object> undoLastDisbursal(final ScheduleGeneratorDTO scheduleGeneratorDTO, final Loan loan,
+            final List<Long> reversedTransactionIds) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>();
         List<LoanTransaction> loanTransactions = loan.retrieveListOfTransactionsByType(LoanTransactionType.DISBURSEMENT);
         loanTransactions.sort(Comparator.comparing(LoanTransaction::getId));
         final LoanTransaction lastDisbursalTransaction = loanTransactions.getLast();
         final LocalDate lastTransactionDate = lastDisbursalTransaction.getTransactionDate();
 
-        loanTransactions = loanTransactionRepository.findNonReversedMonetaryTransactionsByLoan(loan);
-        Collections.reverse(loanTransactions);
-        for (final LoanTransaction previousTransaction : loanTransactions) {
-            if (DateUtils.isBefore(lastTransactionDate, previousTransaction.getTransactionDate())
-                    && (previousTransaction.isRepaymentLikeType() || previousTransaction.isWaiver()
-                            || previousTransaction.isChargePayment())) {
-                throw new UndoLastTrancheDisbursementException(previousTransaction.getId());
-            }
-            if (previousTransaction.getId().compareTo(lastDisbursalTransaction.getId()) < 0) {
-                break;
-            }
-        }
         final LoanDisbursementDetails disbursementDetail = loan.getDisbursementDetails(lastTransactionDate,
                 lastDisbursalTransaction.getAmount());
         loanBalanceService.updateLoanToLastDisbursalState(loan, disbursementDetail);
@@ -1281,7 +1280,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                         || (loanTermVariations.getTermType().isEMIAmountVariation()
                                 && DateUtils.isEqual(loanTermVariations.getTermApplicableFrom(), lastTransactionDate))
                         || DateUtils.isAfter(loanTermVariations.getTermApplicableFrom(), lastTransactionDate));
-        reverseExistingTransactionsTillLastDisbursal(loan, lastDisbursalTransaction, disbursementDetail);
+        reversedTransactionIds.addAll(reverseExistingTransactionsTillLastDisbursal(loan, lastDisbursalTransaction, disbursementDetail));
         loanDisbursementService.deactivateDownPaymentFeesOfTranche(loan, disbursementDetail);
         loanScheduleService.regenerateScheduleWithReprocessingTransactions(loan, scheduleGeneratorDTO);
         actualChanges.put("undolastdisbursal", "true");
@@ -1292,11 +1291,12 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
     }
 
     /**
-     * Reverse disbursement, accruals, and repayments at disbursal for the undone tranche. Also deactivates every
-     * tranche charge of that disbursement detail (matched by tranche id, not by date) and reverses its deferred charge
-     * through the balance link when amortization is enabled.
+     * Reverse disbursement, down payment, accruals, and repayments at disbursal for the undone tranche, and the waivers
+     * and charge payments of its tranche charges and down payment fees. Also deactivates every tranche charge of that
+     * disbursement detail (matched by tranche id, not by date) and reverses its deferred charge through the balance
+     * link when amortization is enabled. Returns the ids of the reversed transactions.
      */
-    private void reverseExistingTransactionsTillLastDisbursal(Loan loan, final LoanTransaction lastDisbursalTransaction,
+    private List<Long> reverseExistingTransactionsTillLastDisbursal(Loan loan, final LoanTransaction lastDisbursalTransaction,
             final LoanDisbursementDetails undoneTranche) {
         // Matched by the tranche itself, not by date: tranches of the same day share the date.
         for (final LoanCharge charge : loan.getCharges()) {
@@ -1309,17 +1309,21 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         }
 
         // Now reverse all relevant transactions
+        final List<Long> reversedTransactionIds = new ArrayList<>();
         for (final LoanTransaction transaction : loan.getLoanTransactions()) {
-            if (!DateUtils.isBefore(transaction.getTransactionDate(), lastDisbursalTransaction.getTransactionDate())
-                    && transaction.getId().compareTo(lastDisbursalTransaction.getId()) >= 0
-                    && transaction.isAllowTypeTransactionAtTheTimeOfLastUndo()) {
+            final boolean isOfTheLastDisbursal = !DateUtils.isBefore(transaction.getTransactionDate(),
+                    lastDisbursalTransaction.getTransactionDate()) && transaction.getId().compareTo(lastDisbursalTransaction.getId()) >= 0
+                    && transaction.isAllowTypeTransactionAtTheTimeOfLastUndo();
+            if (isOfTheLastDisbursal || transaction.isWaiverOrPaymentOfChargeOfTranche(undoneTranche)) {
                 loanChargeValidator.validateRepaymentTypeTransactionNotBeforeAChargeRefund(transaction.getLoan(), transaction, "reversed");
                 transaction.reverse();
                 journalEntryPoster.postJournalEntriesForLoanTransaction(transaction, false, false);
+                reversedTransactionIds.add(transaction.getId());
             }
         }
 
         loanBalanceService.updateLoanSummaryDerivedFields(loan);
+        return reversedTransactionIds;
     }
 
     private boolean canDisburse(final Loan loan) {

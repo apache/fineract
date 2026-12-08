@@ -279,6 +279,21 @@ public class AccountTransfersWritePlatformServiceImpl implements AccountTransfer
 
     @Override
     @Transactional
+    public void reverseTransfersWithToAccountTransactions(final Collection<Long> toTransactionIds,
+            final PortfolioAccountType accountTypeId) {
+        List<AccountTransferTransaction> accountTransfers = new ArrayList<>();
+        if (PortfolioAccountType.LOAN.equals(accountTypeId)) {
+            List<List<Long>> partitions = Lists.partition(toTransactionIds.stream().toList(),
+                    fineractProperties.getQuery().getInClauseParameterSizeLimit());
+            partitions.forEach(partition -> accountTransfers.addAll(this.accountTransferRepository.findByToLoanTransactions(partition)));
+        }
+        if (!accountTransfers.isEmpty()) {
+            undoTransactions(accountTransfers);
+        }
+    }
+
+    @Override
+    @Transactional
     public void reverseAllTransactions(final Long accountId, final PortfolioAccountType accountTypeId) {
         List<AccountTransferTransaction> accountTransfers = null;
         if (PortfolioAccountType.LOAN.equals(accountTypeId)) {

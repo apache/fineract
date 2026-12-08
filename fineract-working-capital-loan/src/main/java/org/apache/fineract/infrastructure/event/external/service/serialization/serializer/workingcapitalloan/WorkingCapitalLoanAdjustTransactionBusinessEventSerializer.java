@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.event.external.service.serialization.serializer.workingcapitalloan;
 
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.apache.avro.generic.GenericContainer;
@@ -27,14 +28,17 @@ import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanTransact
 import org.apache.fineract.infrastructure.event.business.domain.BusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.external.service.serialization.mapper.workingcapitalloan.WorkingCapitalLoanTransactionDataMapper;
-import org.apache.fineract.infrastructure.event.external.service.serialization.serializer.BusinessEventSerializer;
+import org.apache.fineract.infrastructure.event.external.service.serialization.serializer.AbstractBusinessEventWithCustomDataSerializer;
+import org.apache.fineract.infrastructure.event.external.service.serialization.serializer.ExternalEventCustomDataSerializer;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class WorkingCapitalLoanAdjustTransactionBusinessEventSerializer implements BusinessEventSerializer {
+public class WorkingCapitalLoanAdjustTransactionBusinessEventSerializer
+        extends AbstractBusinessEventWithCustomDataSerializer<WorkingCapitalLoanAdjustTransactionBusinessEvent> {
 
     private final WorkingCapitalLoanTransactionDataMapper mapper;
+    private final List<ExternalEventCustomDataSerializer<WorkingCapitalLoanAdjustTransactionBusinessEvent>> externalEventCustomDataSerializers;
 
     @Override
     public <T> boolean canSerialize(final BusinessEvent<T> event) {
@@ -47,11 +51,16 @@ public class WorkingCapitalLoanAdjustTransactionBusinessEventSerializer implemen
         final WorkingCapitalLoanTransactionDataV1 transactionToAdjust = mapper.map(event.get().getTransactionToAdjust());
         final WorkingCapitalLoanTransactionDataV1 newTransactionDetail = Optional.ofNullable(event.get().getNewTransactionDetail())
                 .map(mapper::map).orElse(null);
-        return new WorkingCapitalLoanTransactionAdjustmentDataV1(transactionToAdjust, newTransactionDetail);
+        return new WorkingCapitalLoanTransactionAdjustmentDataV1(transactionToAdjust, newTransactionDetail, collectCustomData(event));
     }
 
     @Override
     public Class<? extends GenericContainer> getSupportedSchema() {
         return WorkingCapitalLoanTransactionAdjustmentDataV1.class;
+    }
+
+    @Override
+    protected List<ExternalEventCustomDataSerializer<WorkingCapitalLoanAdjustTransactionBusinessEvent>> getExternalEventCustomDataSerializers() {
+        return externalEventCustomDataSerializers;
     }
 }

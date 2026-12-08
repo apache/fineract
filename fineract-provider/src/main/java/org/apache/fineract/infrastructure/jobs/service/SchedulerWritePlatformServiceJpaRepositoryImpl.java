@@ -194,8 +194,8 @@ public class SchedulerWritePlatformServiceJpaRepositoryImpl implements Scheduler
     }
 
     @SuppressWarnings("unused")
-    public boolean fallbackProcessJobDetailForExecution(Exception e) {
-        return false;
+    public boolean fallbackProcessJobDetailForExecution(final String jobKey, final String triggerType, final Exception e) {
+        return true;
     }
 
 }

@@ -41,6 +41,8 @@ public interface StandingInstructionRepository
             + "and (accountTransferStandingInstruction.accountTransferDetails.toSavingsAccount = :savingsAccount "
             + "or accountTransferStandingInstruction.accountTransferDetails.fromSavingsAccount = :savingsAccount)";
 
+    boolean existsByName(String name);
+
     @Query(FIND_BY_LOAN_AND_STATUS_QUERY)
     Collection<AccountTransferStandingInstruction> findByLoanAccountAndStatus(@Param("loan") Loan loan, @Param("status") Integer status);
 

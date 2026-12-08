@@ -228,7 +228,7 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
         }
     }
 
-    private static void setParameters(ArrayList<Object> params, PreparedStatement ps) {
+    private static void setParameters(List<Object> params, PreparedStatement ps) {
         AtomicInteger parameterIndex = new AtomicInteger(1);
         params.forEach(param -> {
             try {

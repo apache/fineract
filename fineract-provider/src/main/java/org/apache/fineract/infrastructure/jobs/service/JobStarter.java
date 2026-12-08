@@ -93,7 +93,7 @@ public class JobStarter {
                 UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(user, user.getPassword(),
                         user.getAuthorities());
                 SecurityContextHolder.getContext().setAuthentication(auth);
-                HashMap<BusinessDateType, LocalDate> businessDates = businessDateReadPlatformService.getBusinessDates();
+                Map<BusinessDateType, LocalDate> businessDates = businessDateReadPlatformService.getBusinessDates();
                 ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
                 ThreadLocalContextUtil.setBusinessDates(businessDates);
             }

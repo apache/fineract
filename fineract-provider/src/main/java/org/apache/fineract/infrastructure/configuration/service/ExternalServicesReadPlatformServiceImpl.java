@@ -67,7 +67,7 @@ public class ExternalServicesReadPlatformServiceImpl implements ExternalServices
 
         @Override
         public ExternalServicesData extractData(ResultSet rs) throws SQLException, DataAccessException {
-            Long id = (long) 0;
+            Long id = 0L;
             String name = null;
             while (rs.next()) {
                 name = rs.getString("name");

@@ -133,6 +133,10 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
     @Column(name = "charge_refund_charge_type", length = 1, unique = true)
     private String chargeRefundChargeType;
 
+    // A foreclosure is booked as a repayment; the progressive processor needs to tell it apart when it replays the loan
+    @Column(name = "is_foreclosure", nullable = false)
+    private boolean foreclosure;
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY, mappedBy = "loanTransaction")
     private Set<LoanCollateralManagement> loanCollateralManagementSet = new HashSet<>();
 
@@ -343,6 +347,7 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
         }
         newTransaction.setClassification(loanTransaction.getClassification());
         newTransaction.setFeeRefundCalculation(loanTransaction.getFeeRefundCalculation());
+        newTransaction.foreclosure = loanTransaction.foreclosure;
         return newTransaction;
     }
 
@@ -955,6 +960,14 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
         this.manuallyAdjustedOrReversed = true;
     }
 
+    public void markAsForeclosure() {
+        this.foreclosure = true;
+    }
+
+    public boolean isForeclosure() {
+        return this.foreclosure;
+    }
+
     public void updateLoanTransactionToRepaymentScheduleMappings(final Collection<LoanTransactionToRepaymentScheduleMapping> mappings) {
         Collection<LoanTransactionToRepaymentScheduleMapping> retainMappings = new ArrayList<>();
         for (LoanTransactionToRepaymentScheduleMapping updatedMapping : mappings) {
@@ -1041,8 +1054,13 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
         // Deferred-charge amortization is intentionally omitted: one combined amortization transaction per loan per day
         // must not be blanket-reversed on undo last tranche (that would reverse income for charges that stay on the
         // loan). Undo of amortization / allocation mappings belongs with COB amortization processing.
-        return isNotReversed()
-                && (isDisbursement() || isAccrualActivity() || isRepaymentAtDisbursement() || isRepayment() || isDownPayment());
+        return isNotReversed() && (isDisbursement() || isAccrualActivity() || isRepaymentAtDisbursement() || isDownPayment());
+    }
+
+    /** A waiver or charge payment of a tranche disbursement charge or down payment fee of the tranche. */
+    public boolean isWaiverOrPaymentOfChargeOfTranche(final LoanDisbursementDetails tranche) {
+        return (isChargesWaiver() || isChargePayment()) && getLoanChargesPaid().stream().map(LoanChargePaidBy::getLoanCharge)
+                .anyMatch(charge -> charge.isTrancheDisbursementChargeOf(tranche) || charge.isDownPaymentFeeOf(tranche));
     }
 
     public Money getOutstandingLoanBalanceMoney(final MonetaryCurrency currency) {

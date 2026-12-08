@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.fineract.client.models.GlobalConfigurationPropertyData;
@@ -171,6 +172,15 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
 
     @Test
     public void testPostInterestJobPostsCashBasedOverdraftJournalEntries() {
+        verifyCashBasedOverdraftInterestJournalEntries(savingsAccountId -> schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB));
+    }
+
+    @Test
+    public void testPostInterestCommandPostsCashBasedOverdraftJournalEntries() {
+        verifyCashBasedOverdraftInterestJournalEntries(savingsAccountId -> savingsHelper.postInterest(savingsAccountId));
+    }
+
+    private void verifyCashBasedOverdraftInterestJournalEntries(final Consumer<Long> postInterest) {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
             final AccrualAccounts accounts = createDistinctAccrualAccounts();
 
@@ -185,7 +195,7 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
             final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
             withdraw(savingsAccountId, AMOUNT, startDateString());
 
-            schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB);
+            postInterest.accept(savingsAccountId);
 
             // the account is overdrawn, so the interest the client owes is added to the overdraft portfolio
             final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(overdraftInterestPostingOf(savingsAccountId));
@@ -694,7 +704,7 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     private SavingsAccountTransactionData firstPostingOf(final Long savingsAccountId, final Predicate<SavingsAccountTransactionData> type) {
         final List<SavingsAccountTransactionData> postings = savingsTransactionHelper.getTransactions(savingsAccountId).stream()
                 .filter(transaction -> transaction.getTransactionType() != null).filter(type).toList();
-        assertFalse(postings.isEmpty(), "The Post Interest job did not post interest.");
+        assertFalse(postings.isEmpty(), "No interest was posted.");
         // the API lists the newest transaction first
         return postings.stream().min(Comparator.comparing(SavingsAccountTransactionData::getId)).orElseThrow();
     }

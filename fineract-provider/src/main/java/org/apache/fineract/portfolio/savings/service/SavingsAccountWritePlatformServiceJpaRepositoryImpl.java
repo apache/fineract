@@ -1002,6 +1002,16 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
             throw new PlatformServiceUnavailableException("error.msg.saving.account.transaction.update.not.allowed",
                     "Savings account transaction:" + transactionId + " update not allowed for this savings type", transactionId);
         }
+
+        // Adjusting a transaction replaces it with a new one of the same type, so the account's blocked sub-status has
+        // to be honoured here the same way handleWithdrawal and handleDeposit honour it: the status checks above read
+        // the status, and the block is a sub-status, so a blocked account is still active. See FINERACT-3388.
+        account.validateForAccountBlock();
+        if (savingsAccountTransaction.isDeposit()) {
+            account.validateForCreditBlock();
+        } else {
+            account.validateForDebitBlock();
+        }
         final Set<Long> existingTransactionIds = new HashSet<>();
         final Set<Long> existingReversedTransactionIds = new HashSet<>();
 
@@ -1593,6 +1603,13 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         final SavingsAccountCharge savingsAccountCharge = this.savingsAccountChargeRepository
                 .findOneWithNotFoundDetection(savingsAccountChargeId, savingsAccountId);
         this.context.validateAccessRights(savingsAccountCharge.savingsAccount().office().getHierarchy());
+
+        // Paying a charge posts a PAY_CHARGE transaction, which is a debit, so the account's blocked sub-status has to
+        // be honoured here the same way handleWithdrawal honours it. Only the caller-driven command is guarded: the
+        // batch that pays due charges goes through payCharge(SavingsAccountCharge, ..) directly. See FINERACT-3350.
+        final SavingsAccount accountToDebit = savingsAccountCharge.savingsAccount();
+        accountToDebit.validateForAccountBlock();
+        accountToDebit.validateForDebitBlock();
 
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
         final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)

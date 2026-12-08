@@ -50,7 +50,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
-import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.LoanRepaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanRefundValidator;
@@ -94,9 +93,6 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
     @Mock
     private LoanScheduleService loanScheduleService;
-
-    @Mock
-    private LoanRepaymentScheduleTransactionProcessor loanRepaymentScheduleTransactionProcessor;
 
     @Mock
     private LoanRefundService loanRefundService;
@@ -161,11 +157,8 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
         final MonetaryCurrency loanCurrency = new MonetaryCurrency("USD", 2, 1);
 
-        final Money downPaymentMoney = Mockito.mock(Money.class);
         final Money overPaymentPortionMoney = Mockito.mock(Money.class);
-        final Money calculatedMoney = Money.of(loanCurrency, BigDecimal.valueOf(500));
 
-        when(downPaymentMoney.getCurrencyCode()).thenReturn(loanCurrency.getCode());
         when(overPaymentPortionMoney.getCurrencyCode()).thenReturn(loanCurrency.getCode());
 
         when(loanRepaymentRelatedDetail.getInstallmentAmountInMultiplesOf()).thenReturn(10);
@@ -184,7 +177,6 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
         when(disbursement.getOverPaymentPortion(loanCurrency)).thenReturn(overPaymentPortionMoney);
 
-        when(downPaymentMoney.minus(overPaymentPortionMoney)).thenReturn(calculatedMoney);
         when(command.localDateValueOfParameterNamed(any())).thenReturn(LocalDate.of(2024, 11, 19));
         when(disbursement.getAmount()).thenReturn(BigDecimal.valueOf(1000));
         when(loanChargeService.calculateDownPaymentAmount(any(), any(), nullable(Integer.class), any()))
@@ -229,11 +221,8 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
         final MonetaryCurrency loanCurrency = new MonetaryCurrency("USD", 2, 1);
 
-        final Money downPaymentMoney = Mockito.mock(Money.class);
         final Money overPaymentPortionMoney = Mockito.mock(Money.class);
-        final Money calculatedMoney = Money.of(loanCurrency, BigDecimal.valueOf(500));
 
-        when(downPaymentMoney.getCurrencyCode()).thenReturn(loanCurrency.getCode());
         when(overPaymentPortionMoney.getCurrencyCode()).thenReturn(loanCurrency.getCode());
 
         when(loanForProcessing.getLoanRepaymentScheduleDetail()).thenReturn(loanRepaymentRelatedDetail);
@@ -245,7 +234,6 @@ public class LoanDownPaymentHandlerServiceImplTest {
 
         when(disbursement.getOverPaymentPortion(loanCurrency)).thenReturn(overPaymentPortionMoney);
 
-        when(downPaymentMoney.minus(overPaymentPortionMoney)).thenReturn(calculatedMoney);
         when(command.localDateValueOfParameterNamed(any())).thenReturn(LocalDate.of(2024, 11, 19));
         when(disbursement.getAmount()).thenReturn(BigDecimal.valueOf(1000));
         when(loanChargeService.calculateDownPaymentAmount(any(), any(), nullable(Integer.class), any()))

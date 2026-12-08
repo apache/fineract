@@ -140,6 +140,13 @@ public class DataValidatorBuilder {
         this.dataValidationErrors.add(error);
     }
 
+    public void failWithExactCodeAndMessage(final String errorCode, final String defaultEnglishMessage,
+            final Object... defaultUserMessageArgs) {
+        final ApiParameterError error = ApiParameterError.parameterError(errorCode, defaultEnglishMessage, this.parameter,
+                defaultUserMessageArgs);
+        this.dataValidationErrors.add(error);
+    }
+
     public void failWithCodeNoParameterAddedToErrorCode(final String errorCode, final Object... defaultUserMessageArgs) {
         String validationErrorCode = "validation.msg." + this.resource + "." + errorCode;
         String defaultEnglishMessage = "Failed data validation due to: " + errorCode + ".";
