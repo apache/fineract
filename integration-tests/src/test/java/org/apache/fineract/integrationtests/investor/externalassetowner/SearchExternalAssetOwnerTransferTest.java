@@ -126,11 +126,13 @@ public class SearchExternalAssetOwnerTransferTest extends ExternalAssetOwnerTran
         assertNotNull(response);
         assertEquals(1, response.getContent().size(), "Expecting first result");
 
-        textToSearch = response.getContent().iterator().next().getOwner().getExternalId();
+        // Other tests make transfers with a subsequent settlement date, and an owner can have only one transfer.
+        // Thus, the search must use the owner of the transfer that this test made and cancelled.
+        textToSearch = ownerExternalId;
         searchRequest = EXTERNAL_ASSET_OWNER_HELPER.buildExternalAssetOwnerSearchRequest(textToSearch, "", null, null, 0, 5);
         response = EXTERNAL_ASSET_OWNER_HELPER.searchExternalAssetOwnerTransfer(searchRequest);
         assertNotNull(response);
-        assertTrue(response.getContent().size() >= 2, "Expecting only two results");
+        assertEquals(2, response.getContent().size(), "Expecting only two results");
         assertEquals(textToSearch, response.getContent().iterator().next().getOwner().getExternalId(), "External Id is different");
     }
 
