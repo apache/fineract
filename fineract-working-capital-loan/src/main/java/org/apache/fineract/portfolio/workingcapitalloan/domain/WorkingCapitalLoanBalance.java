@@ -65,6 +65,15 @@ public class WorkingCapitalLoanBalance extends AbstractAuditableWithUTCDateTimeC
     @Setter
     private BigDecimal principalAdjustment = BigDecimal.ZERO;
 
+    /**
+     * Principal owed again because a repayment was charged back: the principal portions of the non-reversed chargeback
+     * transactions, i.e. what the overpayment did not pay back at once. Principal, disbursement, discount fee and the
+     * paid columns are left as they were, so the charged-back repayment keeps counting as paid on its own date.
+     */
+    @Column(name = "principal_charged_back", scale = 6, precision = 19, nullable = false)
+    @Setter
+    private BigDecimal principalChargedBack = BigDecimal.ZERO;
+
     @Column(name = "fee", scale = 6, precision = 19, nullable = false)
     @Setter
     private BigDecimal fee = BigDecimal.ZERO;
@@ -164,8 +173,33 @@ public class WorkingCapitalLoanBalance extends AbstractAuditableWithUTCDateTimeC
         this.overpaymentAmount = BigDecimal.ZERO;
     }
 
+    /**
+     * Books a chargeback of {@code amount} on the balance: the overpayment pays it back as far as it reaches, and the
+     * rest is principal owed again. The paid columns are left alone, so the charged-back repayment keeps counting as
+     * paid on its own date.
+     *
+     * @return the part of the chargeback the overpayment paid back; the remainder is the principal charged back
+     */
+    public BigDecimal applyChargeback(final BigDecimal amount) {
+        final BigDecimal chargebackAmount = MathUtil.nullToZero(amount);
+        final BigDecimal overpayment = MathUtil.nullToZero(getOverpaymentAmount());
+        final BigDecimal overpaymentConsumed = chargebackAmount.min(overpayment).max(BigDecimal.ZERO);
+        this.overpaymentAmount = overpayment.subtract(overpaymentConsumed);
+        this.principalChargedBack = MathUtil.nullToZero(getPrincipalChargedBack()).add(chargebackAmount.subtract(overpaymentConsumed));
+        return overpaymentConsumed;
+    }
+
+    /**
+     * Takes back what {@link #applyChargeback(BigDecimal)} booked: the principal charged back and the overpayment it
+     * used up.
+     */
+    public void undoChargeback(final BigDecimal principalPortion, final BigDecimal overpaymentPortion) {
+        this.principalChargedBack = MathUtil.nullToZero(getPrincipalChargedBack()).subtract(MathUtil.nullToZero(principalPortion));
+        this.overpaymentAmount = MathUtil.nullToZero(getOverpaymentAmount()).add(MathUtil.nullToZero(overpaymentPortion));
+    }
+
     public BigDecimal getTotalPrincipalDue() {
-        return MathUtil.add(getPrincipal(), getPrincipalAdjustment());
+        return MathUtil.add(getPrincipal(), getPrincipalAdjustment(), getPrincipalChargedBack());
     }
 
     public BigDecimal getPrincipalOutstanding() {
@@ -203,7 +237,7 @@ public class WorkingCapitalLoanBalance extends AbstractAuditableWithUTCDateTimeC
     }
 
     public BigDecimal getTotalExpectedRepayment() {
-        return MathUtil.add(getPrincipal()).add(getPrincipalAdjustment()).add(getPenalty()).add(getFee());
+        return MathUtil.add(getTotalPrincipalDue()).add(getPenalty()).add(getFee());
     }
 
     public BigDecimal getTotalRepayment() {

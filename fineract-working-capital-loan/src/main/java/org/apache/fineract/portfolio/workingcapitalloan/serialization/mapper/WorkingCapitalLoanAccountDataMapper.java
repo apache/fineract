@@ -109,6 +109,8 @@ public interface WorkingCapitalLoanAccountDataMapper {
     @Mapping(target = "totalChargeAdjustmentReversed", ignore = true)
     @Mapping(target = "totalCreditBalanceRefund", ignore = true)
     @Mapping(target = "totalCreditBalanceRefundReversed", ignore = true)
+    @Mapping(target = "totalChargeback", ignore = true)
+    @Mapping(target = "totalChargebackReversed", ignore = true)
     @Mapping(target = "totalRepaymentTransaction", ignore = true)
     @Mapping(target = "totalRepaymentTransactionReversed", ignore = true)
     @Mapping(target = "totalPaymentReversed", ignore = true)

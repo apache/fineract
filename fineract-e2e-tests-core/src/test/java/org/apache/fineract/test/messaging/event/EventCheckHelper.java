@@ -162,6 +162,7 @@ import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.W
 import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanChargeAdjustmentTransactionBusinessEvent;
 import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanChargeOffTransactionBusinessEvent;
 import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanChargeWaiverTransactionBusinessEvent;
+import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanChargebackTransactionBusinessEvent;
 import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent;
 import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanDisbursalTransactionBusinessEvent;
 import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanDiscountFeeAdjustmentTransactionBusinessEvent;
@@ -408,6 +409,14 @@ public class EventCheckHelper {
         final GetWorkingCapitalLoanTransactionIdResponse cbrTransaction = findLastWorkingCapitalLoanTransaction(loanId,
                 "creditBalanceRefund", false, "Credit balance refund transaction not found");
         workingCapitalLoanTransactionEventCheck(WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent.class, loanId, cbrTransaction,
+                expectedAmount, false);
+    }
+
+    public void workingCapitalLoanChargebackTransactionEventCheck(final Long loanId, final BigDecimal expectedAmount) {
+        waitForTransactionCommit();
+        final GetWorkingCapitalLoanTransactionIdResponse chargebackTransaction = findLastWorkingCapitalLoanTransaction(loanId, "chargeback",
+                false, "Chargeback transaction not found");
+        workingCapitalLoanTransactionEventCheck(WorkingCapitalLoanChargebackTransactionBusinessEvent.class, loanId, chargebackTransaction,
                 expectedAmount, false);
     }
 
@@ -1006,11 +1015,23 @@ public class EventCheckHelper {
     }
 
     public void workingCapitalLoanBalanceChangedEventSummaryTotalsCheck(final Long loanId, final Map<String, String> expectedTotals) {
-        workingCapitalLoanEventPayloadCheck(WorkingCapitalLoanBalanceChangedEvent.class, loanId, event -> {
-            final WorkingCapitalLoanSummaryDataV1 eventSummary = event.getSummary();
-            assertThat(eventSummary).isNotNull();
-            expectedTotals.forEach((column, expectedValue) -> assertAmountEquals("summary." + column, summaryTotalOf(eventSummary, column),
-                    new BigDecimal(expectedValue)));
+        waitForTransactionCommit();
+        // The store can hold the event of an earlier action on the same loan. Thus, wait for the event that has the
+        // expected totals.
+        eventAssertion.assertLatestEventMeeting(WorkingCapitalLoanBalanceChangedEvent.class, loanId,
+                event -> summaryTotalsMatch(event.getSummary(), expectedTotals)).extractingData(event -> {
+                    final WorkingCapitalLoanSummaryDataV1 eventSummary = event.getSummary();
+                    assertThat(eventSummary).isNotNull();
+                    expectedTotals.forEach((column, expectedValue) -> assertAmountEquals("summary." + column,
+                            summaryTotalOf(eventSummary, column), new BigDecimal(expectedValue)));
+                    return null;
+                });
+    }
+
+    private boolean summaryTotalsMatch(final WorkingCapitalLoanSummaryDataV1 summary, final Map<String, String> expectedTotals) {
+        return summary != null && expectedTotals.entrySet().stream().allMatch(expected -> {
+            final BigDecimal actual = summaryTotalOf(summary, expected.getKey());
+            return actual != null && actual.compareTo(new BigDecimal(expected.getValue())) == 0;
         });
     }
 
@@ -1024,6 +1045,9 @@ public class EventCheckHelper {
             case "totalChargeAdjustmentReversed" -> summary.getTotalChargeAdjustmentReversed();
             case "totalCreditBalanceRefund" -> summary.getTotalCreditBalanceRefund();
             case "totalCreditBalanceRefundReversed" -> summary.getTotalCreditBalanceRefundReversed();
+            case "totalChargeback" -> summary.getTotalChargeback();
+            case "totalChargebackReversed" -> summary.getTotalChargebackReversed();
+            case "principalChargedBack" -> summary.getPrincipalChargedBack();
             case "totalRepaymentTransaction" -> summary.getTotalRepaymentTransaction();
             case "totalRepaymentTransactionReversed" -> summary.getTotalRepaymentTransactionReversed();
             case "totalPayment" -> summary.getTotalPayment();

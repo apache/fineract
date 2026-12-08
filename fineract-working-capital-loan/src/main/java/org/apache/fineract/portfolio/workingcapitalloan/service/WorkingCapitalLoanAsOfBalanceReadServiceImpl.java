@@ -53,7 +53,9 @@ import org.springframework.transaction.annotation.Transactional;
  * quote behaves and is what keeps a prepayment backdated behind an existing payment from landing overpaid. The same
  * applies to {@code principalAdjustment}, which is produced only by an over-refunded credit balance refund during
  * reprocessing: it is path-dependent on later transactions and carries no date of its own, so there is nothing to scope
- * it by.
+ * it by. {@code principalChargedBack} is left at its stored value for the same reason as the payments: the payment a
+ * chargeback takes back is counted in full, so the principal the chargeback made owed again has to be counted with it,
+ * or a quote dated before the chargeback would not close the loan.
  *
  * <p>
  * Nothing here loads or mutates an entity - both queries are scalar sums - so no part of this can be flushed back. That
@@ -89,7 +91,8 @@ public class WorkingCapitalLoanAsOfBalanceReadServiceImpl implements WorkingCapi
         final BigDecimal feeCharged = chargeRepository.sumChargedKnownBy(loanId, false, asOfDate);
         final BigDecimal penaltyCharged = chargeRepository.sumChargedKnownBy(loanId, true, asOfDate);
 
-        final BigDecimal principalOutstanding = bucketOutstanding(MathUtil.add(principalCharged, balance.getPrincipalAdjustment()),
+        final BigDecimal principalOutstanding = bucketOutstanding(
+                MathUtil.add(principalCharged, balance.getPrincipalAdjustment(), balance.getPrincipalChargedBack()),
                 balance.getPrincipalPaid(), balance.getPrincipalWrittenOff());
         final BigDecimal feeOutstanding = bucketOutstanding(feeCharged, balance.getFeePaid(), balance.getFeeWrittenOff(),
                 balance.getFeeWaived());
