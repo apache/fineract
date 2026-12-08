@@ -852,6 +852,12 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         if (account.isNotActive()) {
             throwValidationForActiveStatus(SavingsApiConstants.undoTransactionAction);
         }
+        if (!allowAccountTransferModification) {
+            // A block is a sub-status, so the status checks above do not cover it. Transfer reversals and client
+            // charge funding arrive with allowAccountTransferModification set: they are side effects of an action
+            // already checked on the account that triggered it. See FINERACT-3428.
+            account.validateForBlockBeforeUndo(savingsAccountTransaction);
+        }
         SavingsAccountTransaction reversal = null;
         Long reversalId = null;
         checkClientOrGroupActive(account);
@@ -867,6 +873,8 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
                                         + transaction.getId() + " update not allowed as it involves in account transfer",
                                 transaction.getId());
                     }
+                    // The set reversed together can mix directions, so each one is read against the block.
+                    account.validateForBlockBeforeUndo(transaction);
                 }
             }
             reversal = this.savingsAccountDomainService.handleReversal(account, savingsAccountTransactions, backdatedTxnsAllowedTill);
@@ -887,6 +895,19 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
     @Override
     public CommandProcessingResult undoTransaction(final Long savingsId, final Long transactionId,
             final boolean allowAccountTransferModification) {
+        return undoTransaction(savingsId, transactionId, allowAccountTransferModification, true);
+    }
+
+    /**
+     * Takes one transaction back.
+     *
+     * @param readBlockedSubStatus
+     *            whether the account's blocked sub-status is read first. Set for the undo command, which is the user
+     *            asking for this transaction to be taken back, and cleared where taking it back is a step of another
+     *            command: inactivating a recurring fee reverses the payments made ahead of it. See FINERACT-3428.
+     */
+    private CommandProcessingResult undoTransaction(final Long savingsId, final Long transactionId,
+            final boolean allowAccountTransferModification, final boolean readBlockedSubStatus) {
 
         final boolean isSavingsInterestPostingAtCurrentPeriodEnd = this.configurationDomainService
                 .isSavingsInterestPostingAtCurrentPeriodEnd();
@@ -925,6 +946,12 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         if (account.isNotActive()) {
             throwValidationForActiveStatus(SavingsApiConstants.undoTransactionAction);
+        }
+        if (readBlockedSubStatus && !allowAccountTransferModification) {
+            // A block is a sub-status, so the status checks above do not cover it. Transfer reversals and client
+            // charge funding arrive with allowAccountTransferModification set: they are side effects of an action
+            // already checked on the account that triggered it. See FINERACT-3428.
+            account.validateForBlockBeforeUndo(savingsAccountTransaction);
         }
         account.undoTransaction(transactionId);
 
@@ -1880,7 +1907,10 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
                     }
                     // Reverse the excess payments of charge transactions
                     SavingsAccountTransaction lastChargePayment = getLastChargePayment(chargePayments);
-                    this.undoTransaction(savingsAccountCharge.savingsAccount().getId(), lastChargePayment.getId(), false);
+                    // Inactivation is its own command. The payments it takes back are steps of it rather than undos
+                    // the user asked for, so they are not read against the blocked sub-status: a fee paid ahead can
+                    // still be inactivated on a blocked account, as it could before. See FINERACT-3428.
+                    this.undoTransaction(savingsAccountCharge.savingsAccount().getId(), lastChargePayment.getId(), false, false);
                     updatedCharge = account.getUpdatedChargeDetails(savingsAccountCharge);
                 } while (updatedCharge.isChargeIsOverPaid(nextDueDate));
             }

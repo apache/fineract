@@ -299,6 +299,12 @@ public class RecurringDepositAccountWritePlatformService {
         if (account.isNotActive()) {
             this.depositAccountWriteHelper.throwValidationForActiveStatus(SavingsApiConstants.undoTransactionAction);
         }
+        if (!allowAccountTransferModification) {
+            // A block is a sub-status, so the status checks above do not cover it. Transfer reversals and client
+            // charge funding arrive with allowAccountTransferModification set: they are side effects of an action
+            // already checked on the account that triggered it. See FINERACT-3428.
+            account.validateForBlockBeforeUndo(savingsAccountTransaction);
+        }
         account.undoTransaction(transactionId);
         boolean isInterestTransfer = false;
         LocalDate postInterestOnDate = null;

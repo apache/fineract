@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.savings.service;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
@@ -124,6 +125,38 @@ class FixedDepositAccountWritePlatformServiceTest {
 
         verify(account, never()).undoTransaction(anyLong());
         verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+    }
+
+    /**
+     * Undo is a user-initiated command, so the account's blocked sub-status is read before the transaction is taken
+     * back. See FINERACT-3428.
+     */
+    @Test
+    void undoFDTransaction_blockedAccount_isRefusedBeforeTheTransactionIsTakenBack() {
+        final FixedDepositAccount account = accountUnderAdjustment(true);
+        doThrow(new SavingsAccountBlockedException(1L)).when(account).validateForBlockBeforeUndo(any());
+
+        assertThatThrownBy(() -> service.undoFDTransaction(1L, 2L, false)).isInstanceOf(SavingsAccountBlockedException.class);
+
+        verify(account, never()).undoTransaction(anyLong());
+        verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+    }
+
+    /**
+     * An account transfer reversal is a side effect of an action already checked on the account that triggered it, so
+     * the block is not read again here.
+     */
+    @Test
+    void undoFDTransaction_forAnAccountTransferReversal_doesNotReadTheBlock() {
+        final FixedDepositAccount account = accountUnderAdjustment(true);
+        doThrow(new SavingsAccountBlockedException(1L)).when(account).validateForBlockBeforeUndo(any());
+
+        // The block is read immediately before the transaction is taken back, so reaching undoTransaction is what
+        // shows it was skipped. What the rest of the path does is not this test's business.
+        catchThrowable(() -> service.undoFDTransaction(1L, 2L, true));
+
+        verify(account, never()).validateForBlockBeforeUndo(any());
+        verify(account).undoTransaction(2L);
     }
 
     /**
