@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.jpa.CriteriaQueryFactory;
+import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.domain.ClientIdentifier;
@@ -51,10 +52,16 @@ public class SearchingClientRepositoryImpl implements SearchingClientRepository 
     private EntityManager entityManager;
 
     private final CriteriaQueryFactory criteriaQueryFactory;
+    private final DatabaseTypeResolver databaseTypeResolver;
+    private final PostgreSQLClientTextSearch postgreSQLClientTextSearch;
 
     @Override
     public Page<SearchedClient> searchByText(String searchText, Pageable pageable, String officeHierarchy,
             Collection<ClientStatus> statuses) {
+        // On PostgreSQL a text search can use the trigram indexes. The JPA query below reads all the clients.
+        if (databaseTypeResolver.isPostgreSQL() && postgreSQLClientTextSearch.supports(searchText, pageable)) {
+            return postgreSQLClientTextSearch.search(searchText, pageable, officeHierarchy, statuses);
+        }
         /*
          * this whole thing can be replaced with Spring Data JPA 3+ with a findBy(Specification, Pageable) call but at
          * this point the upgrade is too costly
