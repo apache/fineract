@@ -179,6 +179,14 @@ jobs:
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
+  run-liquibase-dml-safety:
+    needs: build-core
+    uses: $/.github/workflows/verify-liquibase-dml-safety.yml
+    with:
+      upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
+    secrets:
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+
   run-regression-safety-db-changes:
     needs: build-core
     uses: $/.github/workflows/regression-safety-db-changes.yml

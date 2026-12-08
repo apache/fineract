@@ -31,7 +31,11 @@
 #       --base-ref origin/develop \
 #       --head-ref HEAD \
 #       --config config/liquibase \
-#       --output-dir /tmp/ddl-safety-report
+#       --output-dir /tmp/ddl-safety-report \
+#       --high-volume-tables /tmp/high-volume-tables.txt
+#
+# The high-volume table list is optional. Generate it with:
+#   python3 scripts/liquibase-dml-safety/check.py high-volume-tables --output FILE
 #
 # Exit codes:
 #   0 — No blocking violations found (may have warnings)
@@ -48,6 +52,7 @@ OUTPUT_DIR=""
 BASE_REF=""
 HEAD_REF=""
 FILES_OVERRIDE=""  # For local testing: pass specific files instead of using git diff
+HIGH_VOLUME_FILE="" # Optional: one table name per line (see scripts/liquibase-dml-safety)
 
 # ---- Argument parsing ----
 while [[ $# -gt 0 ]]; do
@@ -57,8 +62,9 @@ while [[ $# -gt 0 ]]; do
         --config)     CONFIG_DIR="$2"; shift 2 ;;
         --output-dir) OUTPUT_DIR="$2"; shift 2 ;;
         --files)      FILES_OVERRIDE="$2"; shift 2 ;;
+        --high-volume-tables) HIGH_VOLUME_FILE="$2"; shift 2 ;;
         -h|--help)
-            echo "Usage: $0 --base-ref <ref> --head-ref <ref> [--config <dir>] [--output-dir <dir>] [--files <file1,file2,...>]"
+            echo "Usage: $0 --base-ref <ref> --head-ref <ref> [--config <dir>] [--output-dir <dir>] [--files <file1,file2,...>] [--high-volume-tables <file>]"
             exit 0
             ;;
         *) echo "Unknown argument: $1"; exit 2 ;;
@@ -73,6 +79,11 @@ fi
 
 if [[ -n "$OUTPUT_DIR" ]]; then
     mkdir -p "$OUTPUT_DIR"
+fi
+
+if [[ -n "$HIGH_VOLUME_FILE" ]] && [[ ! -f "$HIGH_VOLUME_FILE" ]]; then
+    echo "Error: High-volume table list not found: $HIGH_VOLUME_FILE"
+    exit 2
 fi
 
 # ---- Load configuration ----
@@ -460,6 +471,175 @@ find_unsafe_index_creation() {
     ' "$local_file"
 }
 
+# DDL whose run time grows with the number of rows, on a high-volume table.
+#
+# These operations read or rewrite every row of the table. On a tenant with
+# hundreds of millions of rows they run for hours and hold locks meanwhile:
+#   addForeignKeyConstraint  validates every row (PostgreSQL: ADD ... NOT VALID,
+#                            then VALIDATE CONSTRAINT in a later changeSet)
+#   addUniqueConstraint      builds a unique index under a write lock
+#   addNotNullConstraint     scans every row
+#   modifyDataType           rewrites the table on most type changes
+#   addColumn + value*       Liquibase runs UPDATE <table> SET <column> on every row
+#   addColumn + defaultValueComputed
+#                            an expression default (for example a function
+#                            call) can rewrite the table. NULL and literal
+#                            constants are metadata-only on PostgreSQL 11+
+#                            and MySQL 8, so they are not reported.
+# Raw SQL ALTER TABLE statements with the same effect are reported too.
+# Only lines that this PR touched are reported (see find_unsafe_index_creation).
+#
+# Emits: <line>|<kind>|<table>|<detail>
+find_row_proportional_ddl() {
+    local local_file="$1"
+    local added_file="$2"
+    local high_volume_file="$3"
+    awk -v added_file="$added_file" -v hv_file="$high_volume_file" -v q="'" '
+    function attr(t, name,    v, p) {
+        if (match(t, "[ \t]" name "[ \t]*=[ \t]*\"")) {
+            v = substr(t, RSTART + RLENGTH)
+            p = index(v, "\"")
+            if (p > 0) return substr(v, 1, p - 1)
+        }
+        return ""
+    }
+
+    function collect_tag(start, tagname,    i, s, p, t) {
+        t = ""
+        for (i = start; i <= n; i++) {
+            s = lines[i]
+            if (i == start) {
+                p = index(s, "<" tagname)
+                if (p == 0) return ""
+                s = substr(s, p)
+            }
+            t = t " " s
+            if (index(s, ">") > 0) break
+        }
+        p = index(t, ">")
+        if (p > 0) t = substr(t, 1, p)
+        return t
+    }
+
+    # Text from the <tagname opening on line `start` up to its end: "/>" of
+    # the opening tag, or the closing </tagname>.
+    function collect_block(start, tagname,    i, t, open_tag) {
+        open_tag = collect_tag(start, tagname)
+        if (open_tag ~ /\/>$/) return open_tag
+        t = ""
+        for (i = start; i <= n; i++) {
+            t = t " " lines[i]
+            if (index(lines[i], "</" tagname ">") > 0) break
+        }
+        return t
+    }
+
+    function touched(line_no) {
+        if (!have_diff) return 1
+        return ((line_no in added) || (cs_line in added))
+    }
+
+    # 1 if a defaultValueComputed value is NULL or a literal constant:
+    # a number, TRUE, FALSE or a quoted string.
+    function constant_default(v,    u) {
+        u = toupper(v)
+        gsub(/^[ \t]+|[ \t]+$/, "", u)
+        if (u ~ /^(NULL|TRUE|FALSE)$/) return 1
+        if (u ~ /^[+-]?[0-9]+(\.[0-9]+)?$/) return 1
+        if (u ~ ("^" q "[^" q "]*" q "$")) return 1
+        return 0
+    }
+
+    # 1 if a defaultValueComputed value in the block is not a constant.
+    function computed_default(block,    rest, m) {
+        rest = block
+        while (match(rest, /[ \t]defaultValueComputed[ \t]*=[ \t]*"[^"]*"/)) {
+            m = substr(rest, RSTART, RLENGTH)
+            rest = substr(rest, RSTART + RLENGTH)
+            sub(/^[^"]*"/, "", m)
+            sub(/"$/, "", m)
+            gsub(/&apos;/, q, m)
+            if (!constant_default(m)) return 1
+        }
+        return 0
+    }
+
+    function report(line_no, kind, tbl) {
+        tbl = tolower(tbl)
+        gsub(/["`]/, "", tbl)
+        if ((tbl in hv) && touched(line_no)) print line_no "|" kind "|" tbl "|changeSet id=" cs_id
+    }
+
+    BEGIN {
+        have_diff = 0
+        if (added_file != "") {
+            while ((getline a < added_file) > 0) { added[a + 0] = 1; have_diff = 1 }
+            close(added_file)
+        }
+        while ((getline h < hv_file) > 0) {
+            gsub(/[ \t\r]/, "", h)
+            if (h != "" && substr(h, 1, 1) != "#") hv[tolower(h)] = 1
+        }
+        close(hv_file)
+    }
+
+    { lines[NR] = $0 }
+
+    END {
+        n = NR
+        in_cs = 0
+        alter_tbl = ""
+        for (i = 1; i <= n; i++) {
+            line = lines[i]
+
+            if (!in_cs) {
+                if (index(line, "<changeSet") > 0) {
+                    cs_line = i
+                    cs_id = attr(collect_tag(i, "changeSet"), "id")
+                    in_cs = 1
+                    alter_tbl = ""
+                }
+                continue
+            }
+            if (index(line, "</changeSet>") > 0) { in_cs = 0; continue }
+
+            if (index(line, "<addForeignKeyConstraint") > 0)
+                report(i, "addForeignKeyConstraint", attr(collect_tag(i, "addForeignKeyConstraint"), "baseTableName"))
+            if (index(line, "<addUniqueConstraint") > 0)
+                report(i, "addUniqueConstraint", attr(collect_tag(i, "addUniqueConstraint"), "tableName"))
+            if (index(line, "<addNotNullConstraint") > 0)
+                report(i, "addNotNullConstraint", attr(collect_tag(i, "addNotNullConstraint"), "tableName"))
+            if (index(line, "<modifyDataType") > 0)
+                report(i, "modifyDataType", attr(collect_tag(i, "modifyDataType"), "tableName"))
+            if (index(line, "<addColumn") > 0) {
+                block = collect_block(i, "addColumn")
+                tbl = attr(collect_tag(i, "addColumn"), "tableName")
+                if (block ~ /[ \t]value(Numeric|Boolean|Date|Computed)?[ \t]*=/)
+                    report(i, "addColumn-value", tbl)
+                if (computed_default(block))
+                    report(i, "addColumn-defaultValueComputed", tbl)
+            }
+
+            # Raw SQL: remember the table of the open ALTER TABLE statement.
+            u = toupper(line)
+            if (match(u, /ALTER[ \t]+TABLE[ \t]+(ONLY[ \t]+)?(IF[ \t]+EXISTS[ \t]+)?/)) {
+                alter_tbl = substr(line, RSTART + RLENGTH)
+                sub(/[ \t(;].*$/, "", alter_tbl)
+                alter_line = i
+            }
+            if (alter_tbl != "") {
+                if (u ~ /FOREIGN[ \t]+KEY/ && u !~ /NOT[ \t]+VALID/) report(i, "raw-SQL-foreign-key", alter_tbl)
+                if (u ~ /ADD[ \t]+(CONSTRAINT[ \t]+[^ \t]+[ \t]+)?UNIQUE/) report(i, "raw-SQL-unique", alter_tbl)
+                if (u ~ /SET[ \t]+NOT[ \t]+NULL/) report(i, "raw-SQL-not-null", alter_tbl)
+                if (u ~ /(ALTER[ \t]+COLUMN[ \t]+[^ \t]+[ \t]+(SET[ \t]+DATA[ \t]+)?TYPE[ \t])|([ \t]MODIFY[ \t]+(COLUMN[ \t]+)?[^ \t]+[ \t])|([ \t]CHANGE[ \t]+(COLUMN[ \t]+)?[^ \t]+[ \t])/)
+                    report(i, "raw-SQL-type-change", alter_tbl)
+                if (index(line, ";") > 0 || index(line, "</sql>") > 0) alter_tbl = ""
+            }
+        }
+    }
+    ' "$local_file"
+}
+
 # ---- Scan each changed file ----
 for file in "${CHANGED_FILES[@]}"; do
     local_file="$REPO_ROOT/$file"
@@ -584,6 +764,29 @@ for file in "${CHANGED_FILES[@]}"; do
         esac
     done < <(find_unsafe_index_creation "$local_file" "$ADDED_LINES_FILE")
 
+    # ---- Check row-proportional DDL on high-volume tables ----
+    if [[ -n "$HIGH_VOLUME_FILE" ]]; then
+        while IFS='|' read -r rp_line rp_kind rp_table rp_detail; do
+            [[ -z "$rp_line" ]] && continue
+            case "$rp_kind" in
+                addForeignKeyConstraint|raw-SQL-foreign-key)
+                    rp_risk="Adding a foreign key reads every row of a high-volume table under a lock. On PostgreSQL add it NOT VALID, then VALIDATE CONSTRAINT in a later changeSet" ;;
+                addUniqueConstraint|raw-SQL-unique)
+                    rp_risk="Adding a unique constraint builds an index on a high-volume table and blocks writes. Create a unique index CONCURRENTLY first" ;;
+                addNotNullConstraint|raw-SQL-not-null)
+                    rp_risk="Adding NOT NULL scans every row of a high-volume table under an exclusive lock" ;;
+                modifyDataType|raw-SQL-type-change)
+                    rp_risk="Changing the data type can rewrite every row of a high-volume table under an exclusive lock" ;;
+                addColumn-value)
+                    rp_risk="A value on <addColumn> makes Liquibase UPDATE every row of a high-volume table in one transaction. Use a default value or a batched backfill" ;;
+                addColumn-defaultValueComputed)
+                    rp_risk="An expression default (for example a function call) can rewrite every row of a high-volume table. Use NULL or a constant default value" ;;
+                *) rp_risk="Row-proportional DDL on a high-volume table" ;;
+            esac
+            add_violation "BLOCKING" "$file" "$rp_kind" "$rp_table" "$rp_risk" "line: $rp_line, $rp_detail"
+        done < <(find_row_proportional_ddl "$local_file" "$ADDED_LINES_FILE" "$HIGH_VOLUME_FILE")
+    fi
+
     if [[ -n "$ADDED_LINES_FILE" ]]; then
         rm -f "$ADDED_LINES_FILE"
     fi
@@ -684,6 +887,7 @@ if [[ $BLOCKING_COUNT -gt 0 ]]; then
     MD_REPORT+="- **Instead of DROP COLUMN**: Mark as deprecated, remove in a future release after all instances are updated"$'\n'
     MD_REPORT+="- **Instead of RENAME COLUMN**: Add new column, backfill, update code, drop old column in a later release"$'\n'
     MD_REPORT+="- **Instead of ADD NOT NULL**: Add as nullable first, backfill defaults, add constraint in a later release"$'\n'
+    MD_REPORT+="- **Instead of row-proportional DDL on a high-volume table**: add a foreign key \`NOT VALID\` and validate it later, create unique indexes \`CONCURRENTLY\`, use constant defaults, and backfill data in batches"$'\n'
     MD_REPORT+="- **Instead of DATETIME**: Use \`DATETIME(6)\` to preserve MySQL microsecond precision"$'\n'
     MD_REPORT+="- **Instead of \`<createIndex>\` / plain \`CREATE INDEX\`**: split the index into two changesets — \`context=\"postgresql\"\` with \`runInTransaction=\"false\"\` running \`CREATE INDEX CONCURRENTLY\` as raw \`<sql>\`, and \`context=\"mysql\"\` with the MySQL form"$'\n'
 fi

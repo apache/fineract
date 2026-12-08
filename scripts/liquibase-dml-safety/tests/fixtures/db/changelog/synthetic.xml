@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!-- Test input of the Liquibase DML safety check. Each changeSet id names the result it expects. -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.3.xsd">
+
+    <changeSet author="test" id="safe-reference-data">
+        <insert tableName="m_permission">
+            <column name="grouping" value="portfolio"/>
+            <column name="code" value="READ_TEST"/>
+        </insert>
+        <sql>INSERT INTO c_configuration (name, value, enabled) VALUES ('test', 1, false)</sql>
+        <update tableName="c_configuration">
+            <column name="enabled" valueBoolean="true"/>
+            <where>name = 'test'</where>
+        </update>
+    </changeSet>
+
+    <changeSet author="test" id="safe-primary-key-update">
+        <update tableName="m_loan">
+            <column name="is_npa" valueBoolean="false"/>
+            <where>id = 42</where>
+        </update>
+    </changeSet>
+
+    <changeSet author="test" id="safe-indexed-foreign-key">
+        <sql>UPDATE m_loan_transaction SET is_reversed = false WHERE loan_id = 42</sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-01-no-where">
+        <delete tableName="m_loan_charge"/>
+    </changeSet>
+
+    <changeSet author="test" id="dml-03-function-on-indexed-column">
+        <sql>UPDATE m_client SET display_name = 'x' WHERE LOWER(external_id) = 'abc'</sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-05-correlated-subquery" context="postgresql">
+        <sql>UPDATE m_loan SET last_modified_by = 1 WHERE id = 5
+             AND EXISTS (SELECT 1 FROM m_loan_transaction t WHERE t.created_by = m_loan.created_by)</sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-10-precondition">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_loan_transaction WHERE is_reversed = true</sqlCheck>
+        </preConditions>
+        <update tableName="m_loan">
+            <column name="is_npa" valueBoolean="false"/>
+            <where>id = 7</where>
+        </update>
+    </changeSet>
+
+    <changeSet author="test" id="dml-11-lock" context="postgresql">
+        <sql>LOCK TABLE m_loan IN EXCLUSIVE MODE</sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-12-custom-change">
+        <customChange class="org.apache.fineract.test.SomeMigration"/>
+    </changeSet>
+
+    <changeSet author="test" id="safe-created-in-same-pr">
+        <createTable tableName="m_payment_detail">
+            <column name="id" type="BIGINT"/>
+        </createTable>
+        <sql>UPDATE m_payment_detail SET receipt_number = 'x'</sql>
+    </changeSet>
+
+    <changeSet author="test" id="safe-batched-keyset" context="postgresql" runInTransaction="false">
+        <sql splitStatements="false">
+            DO $$
+            DECLARE v_last BIGINT := 0; v_max BIGINT;
+            BEGIN
+                LOOP
+                    SELECT MAX(id) INTO v_max FROM (SELECT id FROM m_loan WHERE id &gt; v_last ORDER BY id LIMIT 10000) b;
+                    EXIT WHEN v_max IS NULL;
+                    UPDATE m_loan SET is_npa = false WHERE id &gt; v_last AND id &lt;= v_max AND is_npa;
+                    v_last := v_max;
+                    COMMIT;
+                END LOOP;
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-08-batch-loop-in-one-transaction" context="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            DECLARE v_last BIGINT := 0; v_max BIGINT;
+            BEGIN
+                LOOP
+                    SELECT MAX(id) INTO v_max FROM (SELECT id FROM m_loan WHERE id &gt; v_last ORDER BY id LIMIT 10000) b;
+                    EXIT WHEN v_max IS NULL;
+                    UPDATE m_loan SET is_npa = false WHERE id &gt; v_last AND id &lt;= v_max;
+                    v_last := v_max;
+                    COMMIT;
+                END LOOP;
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-06-create-table-as">
+        <sql>CREATE TEMPORARY TABLE tmp_reversed AS SELECT id, loan_id FROM m_loan_transaction WHERE is_reversed = true</sql>
+    </changeSet>
+
+    <changeSet author="test" id="per-database-index">
+        <sql>UPDATE m_savings_account_transaction SET is_reversed = false WHERE created_by = 5</sql>
+    </changeSet>
+
+</databaseChangeLog>
