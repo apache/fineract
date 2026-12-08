@@ -209,6 +209,49 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
+    public void checkFlatLoanWithOverlappingInterestGracePeriods() {
+        final Long clientID = createClient();
+        verifyClientCreatedOnServer(clientID);
+
+        PostLoanProductsRequest product = baseLoanProduct()//
+                .principal(1000.00)//
+                .numberOfRepayments(4)//
+                .repaymentEvery(1)//
+                .repaymentFrequencyType(LoanTestData.RepaymentFrequencyType.MONTHS_L)//
+                .interestRatePerPeriod(1.0)//
+                .interestRateFrequencyType(LoanTestData.InterestRateFrequencyType.MONTHS)//
+                .amortizationType(LoanTestData.AmortizationType.EQUAL_INSTALLMENTS)//
+                .interestType(LoanTestData.InterestType.FLAT);
+        withAccounting(product, NONE);
+        final Long loanProductID = createLoanProduct(product);
+
+        final Long loanID = applyForLoan(baseLoanApplication(clientID, loanProductID)//
+                .principal(new BigDecimal("1000.00"))//
+                .loanTermFrequency(4)//
+                .loanTermFrequencyType(LoanTestData.RepaymentFrequencyType.MONTHS)//
+                .numberOfRepayments(4)//
+                .repaymentEvery(1)//
+                .repaymentFrequencyType(LoanTestData.RepaymentFrequencyType.MONTHS)//
+                .interestRatePerPeriod(BigDecimal.ONE)//
+                .amortizationType(LoanTestData.AmortizationType.EQUAL_INSTALLMENTS)//
+                .interestType(LoanTestData.InterestType.FLAT)//
+                .graceOnInterestCharged(1)//
+                .graceOnInterestPayment(2)//
+                .expectedDisbursementDate("01 January 2024")//
+                .submittedOnDate("01 January 2024"));
+
+        GetLoansLoanIdResponse loanDetails = getLoanDetails(loanID);
+        assertEquals(30.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getTotalInterestCharged()), 0.001);
+
+        List<GetLoansLoanIdRepaymentPeriod> periods = loanDetails.getRepaymentSchedule().getPeriods();
+        assertEquals(5, periods.size());
+        assertEquals(0.0, Utils.getDoubleValue(periods.get(1).getInterestDue()), 0.001);
+        assertEquals(0.0, Utils.getDoubleValue(periods.get(2).getInterestDue()), 0.001);
+        assertEquals(15.0, Utils.getDoubleValue(periods.get(3).getInterestDue()), 0.001);
+        assertEquals(15.0, Utils.getDoubleValue(periods.get(4).getInterestDue()), 0.001);
+    }
+
+    @Test
     public void checkClientLoanCreateAndDisburseFlow() {
         final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
         List<PostLoansRequestCollateralData> collaterals = new ArrayList<>();

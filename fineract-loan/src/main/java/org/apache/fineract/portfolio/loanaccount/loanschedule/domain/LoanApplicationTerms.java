@@ -1422,11 +1422,18 @@ public final class LoanApplicationTerms {
 
             Integer interestPaymentDuePeriods = calculateNumberOfRemainingInterestPaymentPeriods(this.actualNumberOfRepayments,
                     this.excludePeriodsForCalculation);
+            if (interestPaymentDuePeriods <= 0) {
+                throw new IllegalStateException(
+                        "Remaining interest payment periods must be positive, but was: " + interestPaymentDuePeriods);
+            }
             interestForInstallment = realTotalInterestForLoan.dividedBy(BigDecimal.valueOf(interestPaymentDuePeriods), mc);
             if (this.excludePeriodsForCalculation < this.periodsCompleted) {
                 Money interestLeft = this.totalInterestDue.minus(this.totalInterestAccounted);
                 Integer interestDuePeriods = calculateNumberOfRemainingInterestPaymentPeriods(this.actualNumberOfRepayments,
                         this.periodsCompleted);
+                if (interestDuePeriods <= 0) {
+                    throw new IllegalStateException("Remaining interest due periods must be positive, but was: " + interestDuePeriods);
+                }
                 interestForInstallment = interestLeft.dividedBy(Long.valueOf(interestDuePeriods), mc);
             }
             if (!this.periodNumbersApplicableForInterestGrace.isEmpty()) {
@@ -1435,6 +1442,9 @@ public final class LoanApplicationTerms {
                     Money interestLeft = this.totalInterestDue.minus(this.totalInterestAccounted);
                     Integer interestDuePeriods = calculateNumberOfRemainingInterestPaymentPeriods(this.actualNumberOfRepayments,
                             periodsElapsed);
+                    if (interestDuePeriods <= 0) {
+                        throw new IllegalStateException("Remaining interest due periods must be positive, but was: " + interestDuePeriods);
+                    }
                     interestForInstallment = interestLeft.dividedBy(Long.valueOf(interestDuePeriods), mc);
                 }
             }
@@ -1624,20 +1634,16 @@ public final class LoanApplicationTerms {
     }
 
     private Integer calculateNumberOfRemainingInterestPaymentPeriods(final Integer totalNumberOfRepaymentPeriods, int periodsElapsed) {
+        int interestChargingGracePeriods = getInterestChargingGrace();
+        int remainingInterestFreePeriods = Math.max(0,
+                Math.min(totalNumberOfRepaymentPeriods, interestChargingGracePeriods) - periodsElapsed);
         int principalFeePeriods = 0;
         for (Integer intNumber : this.periodNumbersApplicableForInterestGrace) {
-            if (intNumber > periodsElapsed) {
+            if (intNumber > periodsElapsed && intNumber > interestChargingGracePeriods) {
                 principalFeePeriods++;
             }
         }
-        Integer periodsRemaining = totalNumberOfRepaymentPeriods - periodsElapsed - principalFeePeriods;
-        /**
-         * if grace period available then need to be subtracted
-         */
-        if (this.interestChargingGrace != null) {
-            periodsRemaining = periodsRemaining - this.interestChargingGrace;
-        }
-        return periodsRemaining;
+        return totalNumberOfRepaymentPeriods - periodsElapsed - remainingInterestFreePeriods - principalFeePeriods;
     }
 
     private Integer calculateLastInterestGracePeriod(int periodNumber) {

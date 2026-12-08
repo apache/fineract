@@ -38,21 +38,35 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import org.apache.fineract.accounting.producttoaccountmapping.service.ProductToGLAccountMappingHelper;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
+import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.ApplicationCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
+import org.apache.fineract.organisation.monetary.mapper.CurrencyMapper;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDays;
 import org.apache.fineract.portfolio.common.domain.DaysInMonthType;
 import org.apache.fineract.portfolio.common.domain.DaysInYearCustomStrategyType;
 import org.apache.fineract.portfolio.common.domain.DaysInYearType;
 import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleTransactionProcessorFactory;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
+import org.apache.fineract.portfolio.loanproduct.domain.AdvancedPaymentAllocationsJsonParser;
+import org.apache.fineract.portfolio.loanproduct.domain.AdvancedPaymentAllocationsValidator;
 import org.apache.fineract.portfolio.loanproduct.domain.InterestMethod;
+import org.apache.fineract.portfolio.loanproduct.serialization.LoanProductDataValidator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class LoanApplicationTermsTest {
 
@@ -150,5 +164,158 @@ class LoanApplicationTermsTest {
         return new LoanRepaymentScheduleModelData(startDate, currency, BigDecimal.valueOf(100), startDate, 6, 1, "MONTHS",
                 BigDecimal.valueOf(7), false, DaysInMonthType.ACTUAL, DaysInYearType.ACTUAL, BigDecimal.ZERO, null, null, false,
                 daysInYearCustomStrategy, InterestMethod.DECLINING_BALANCE, true, false, null, null, null);
+    }
+
+    @Test
+    void flatLoan_equalInstallments_overlappingInterestChargingAndPaymentGrace_averagesAcrossRemainingPeriods() {
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2024, 1, 1))));
+        LoanApplicationTerms terms = flatEqualInstallmentsLoanTerms(2, 2);
+        terms.updateTotalInterestDue(Money.of(fromApplicationCurrency(currency), new BigDecimal("2.00")));
+        PaymentPeriodsInOneYearCalculator calculator = new DefaultPaymentPeriodsInOneYearCalculator();
+
+        // Total flat interest = 100 * 12% * (4/12) = 4.00; 2 interest-free periods -> 2.00 spread over periods 3 and 4
+        // (1.00 each)
+        PrincipalInterest period3 = terms.calculateTotalInterestForPeriod(calculator, BigDecimal.ZERO, 5, MC, zero(), terms.getPrincipal(),
+                LocalDate.of(2024, 3, 1), LocalDate.of(2024, 4, 1));
+
+        assertThat(period3.interest().getAmount()).isEqualByComparingTo(new BigDecimal("1.00"));
+    }
+
+    @Test
+    void flatLoan_equalInstallments_allPeriodsInterestFree_returnsZeroWithoutDivisionByZero() {
+        LoanApplicationTerms terms = flatEqualInstallmentsLoanTerms(null, 4);
+        PaymentPeriodsInOneYearCalculator calculator = new DefaultPaymentPeriodsInOneYearCalculator();
+
+        PrincipalInterest period3 = terms.calculateTotalInterestForPeriod(calculator, BigDecimal.ZERO, 3, MC, zero(), terms.getPrincipal(),
+                LocalDate.of(2024, 3, 1), LocalDate.of(2024, 4, 1));
+
+        assertThat(period3.interest().getAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void flatLoan_equalInstallments_interestChargingGraceWithPeriodsCompleted_doesNotDoubleSubtractGrace() {
+        LoanApplicationTerms terms = flatEqualInstallmentsLoanTerms(null, 1);
+        PaymentPeriodsInOneYearCalculator calculator = new DefaultPaymentPeriodsInOneYearCalculator();
+
+        // Total flat interest = 100 * 12% * (4/12) = 4.00; 1 interest-free period -> totalInterestDue = 3.00
+        // Simulate 2 periods completed (period 1 interest-free, period 2 paid 1.00) -> 2.00 left across periods 3 and 4
+        terms.updateTotalInterestDue(Money.of(fromApplicationCurrency(currency), new BigDecimal("3.00")));
+        terms.updateAccountedTillPeriod(2, zero(), Money.of(fromApplicationCurrency(currency), new BigDecimal("1.00")), 0);
+        terms.updateExcludePeriodsForCalculation(1);
+
+        PrincipalInterest period3 = terms.calculateTotalInterestForPeriod(calculator, BigDecimal.ZERO, 5, MC, zero(), terms.getPrincipal(),
+                LocalDate.of(2024, 3, 1), LocalDate.of(2024, 4, 1));
+
+        assertThat(period3.interest().getAmount()).isEqualByComparingTo(new BigDecimal("1.00"));
+    }
+
+    private LoanApplicationTerms flatEqualInstallmentsLoanTerms(Integer interestPaymentGrace, Integer interestChargingGrace) {
+        HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
+                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
+                false, false);
+        Money principalAmount = Money.of(fromApplicationCurrency(currency), BigDecimal.valueOf(100));
+        LocalDate disbursementDate = LocalDate.of(2024, 1, 1);
+        LocalDate firstRepaymentDate = LocalDate.of(2024, 2, 1);
+        return LoanApplicationTerms.assembleFrom(currency.toData(), 4, MONTHS, NUMBER_OF_REPAYMENTS, 1, MONTHS, null, null, null, INVALID,
+                org.apache.fineract.portfolio.loanproduct.domain.AmortizationMethod.EQUAL_INSTALLMENTS, FLAT, BigDecimal.ONE, MONTHS,
+                BigDecimal.valueOf(12), SAME_AS_REPAYMENT_PERIOD, false, principalAmount, disbursementDate, null, firstRepaymentDate, null,
+                null, interestPaymentGrace, interestChargingGrace, null, Money.of(fromApplicationCurrency(currency), ZERO), false, null,
+                emptyList(), BigDecimal.valueOf(36_000L), null, DaysInMonthType.ACTUAL, DaysInYearType.ACTUAL, false, null, null, null,
+                null, null, ZERO, null, NONE, null, ZERO, emptyList(), true, 0, false, holidayDetailDTO, false, false, false, null, false,
+                false, null, false, DISBURSEMENT_DATE, disbursementDate, CUMULATIVE, LoanScheduleProcessingType.HORIZONTAL, null, false,
+                null, null, null, false, null, false, null, null, null, false, null, null, null, false, false, null);
+    }
+
+    @Test
+    void testCumulativeFlatScheduleGenerationWithOverlappingInterestGracePeriods() {
+        FromJsonHelper jsonHelper = new FromJsonHelper();
+        LoanProductDataValidator validator = new LoanProductDataValidator(jsonHelper,
+                Mockito.mock(LoanRepaymentScheduleTransactionProcessorFactory.class),
+                Mockito.mock(AdvancedPaymentAllocationsJsonParser.class), Mockito.mock(AdvancedPaymentAllocationsValidator.class),
+                Mockito.mock(ProductToGLAccountMappingHelper.class));
+
+        String productJson = """
+                {
+                  "name": "Flat Overlapping Grace Product",
+                  "shortName": "FOGP",
+                  "currencyCode": "USD",
+                  "digitsAfterDecimal": 2,
+                  "inMultiplesOf": 1,
+                  "principal": 100.00,
+                  "numberOfRepayments": 4,
+                  "repaymentEvery": 1,
+                  "repaymentFrequencyType": 2,
+                  "interestRatePerPeriod": 1,
+                  "interestRateFrequencyType": 2,
+                  "amortizationType": 1,
+                  "interestType": 1,
+                  "interestCalculationPeriodType": 1,
+                  "transactionProcessingStrategyCode": "mifos-standard-strategy",
+                  "accountingRule": 1,
+                  "daysInYearType": 1, "daysInMonthType": 1, "isInterestRecalculationEnabled": false, "graceOnInterestPayment": 2,
+                  "graceOnInterestCharged": 2,
+                  "locale": "en"
+                }
+                """;
+        validator.validateForCreate(JsonCommand.from(productJson));
+
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2024, 1, 1))));
+        LoanApplicationTerms terms = flatEqualInstallmentsLoanTerms(2, 2);
+        HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
+                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
+                false, false);
+
+        CurrencyMapper currencyMapper = Mockito.mock(CurrencyMapper.class);
+        Mockito.when(currencyMapper.map(Mockito.any())).thenReturn(currency.toData());
+
+        CumulativeFlatInterestLoanScheduleGenerator generator = new CumulativeFlatInterestLoanScheduleGenerator(
+                new DefaultScheduledDateGenerator(), new DefaultPaymentPeriodsInOneYearCalculator(),
+                Mockito.mock(LoanTransactionRepository.class), currencyMapper);
+
+        LoanScheduleModel schedule = generator.generate(MC, terms, Collections.emptySet(), holidayDetailDTO);
+
+        assertEquals(4, schedule.getPeriods().size() - 1);
+        assertThat(schedule.getTotalInterestCharged()).isEqualByComparingTo(new BigDecimal("2.00"));
+        assertThat(schedule.getPeriods().get(1).interestDue()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(schedule.getPeriods().get(2).interestDue()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(schedule.getPeriods().get(3).interestDue()).isEqualByComparingTo(new BigDecimal("1.00"));
+        assertThat(schedule.getPeriods().get(4).interestDue()).isEqualByComparingTo(new BigDecimal("1.00"));
+    }
+
+    @Test
+    void flatLoan_equalInstallments_partialOverlappingGrace_splitsInterestAcrossTrueRemainingPeriods() {
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2024, 1, 1))));
+        // 4 repayments, principal = 100, 1% monthly flat rate (12% annual) -> 1.00/period
+        // graceOnInterestCharged = 1 (period 1 interest-free -> total interest due = 3.00)
+        // graceOnInterestPayment = 2 (periods 1 and 2 have no interest payment; 3.00 split across periods 3 and 4 ->
+        // 1.50 each)
+        LoanApplicationTerms terms = flatEqualInstallmentsLoanTerms(2, 1);
+        HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
+                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
+                false, false);
+
+        CurrencyMapper currencyMapper = Mockito.mock(CurrencyMapper.class);
+        Mockito.when(currencyMapper.map(Mockito.any())).thenReturn(currency.toData());
+
+        CumulativeFlatInterestLoanScheduleGenerator generator = new CumulativeFlatInterestLoanScheduleGenerator(
+                new DefaultScheduledDateGenerator(), new DefaultPaymentPeriodsInOneYearCalculator(),
+                Mockito.mock(LoanTransactionRepository.class), currencyMapper);
+
+        LoanScheduleModel schedule = generator.generate(MC, terms, Collections.emptySet(), holidayDetailDTO);
+
+        assertThat(schedule.getTotalInterestCharged()).isEqualByComparingTo(new BigDecimal("3.00"));
+        assertThat(schedule.getPeriods().get(1).interestDue()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(schedule.getPeriods().get(2).interestDue()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(schedule.getPeriods().get(3).interestDue()).isEqualByComparingTo(new BigDecimal("1.50"));
+        assertThat(schedule.getPeriods().get(4).interestDue()).isEqualByComparingTo(new BigDecimal("1.50"));
+    }
+
+    @Test
+    void flatLoan_equalInstallments_nonPositiveRemainingInterestPeriodsOnPayableInstallment_throwsException() {
+        LoanApplicationTerms terms = flatEqualInstallmentsLoanTerms(4, null);
+        PaymentPeriodsInOneYearCalculator calculator = new DefaultPaymentPeriodsInOneYearCalculator();
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> terms.calculateTotalInterestForPeriod(calculator,
+                BigDecimal.ZERO, 5, MC, zero(), terms.getPrincipal(), LocalDate.of(2024, 3, 1), LocalDate.of(2024, 4, 1)));
     }
 }
