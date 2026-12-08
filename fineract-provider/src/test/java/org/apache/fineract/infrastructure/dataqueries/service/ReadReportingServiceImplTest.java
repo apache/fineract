@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -102,7 +103,7 @@ public class ReadReportingServiceImplTest {
 
         when(genericDataService.replace(anyString(), anyString(), anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         when(sqlGenerator.currentBusinessDate()).thenReturn("2024-01-01");
-        when(sqlGenerator.currentTenantDateTime()).thenReturn("2024-01-01 00:00:00");
+        when(sqlGenerator.currentBusinessDateTime()).thenReturn("2024-01-01 00:00:00");
 
         Map<String, String> queryParams = new HashMap<>();
         queryParams.put("officeId", "1");
@@ -154,6 +155,45 @@ public class ReadReportingServiceImplTest {
         assertEquals(Long.valueOf(7L), boundParamsFor(Map.of("officeId", "7"))[0]);
     }
 
+    // FINERACT-3426: a report that asks for today twice - CURDATE() for the date, NOW() for the timestamp - used to be
+    // answered from two clocks, the business date for one and the tenant's own date for the other. On a tenant whose
+    // business date is not the tenant date, a row could fall between the two.
+    @Test
+    public void nowAndCurdateAreAnsweredFromTheSameToday() {
+        final String reportSql = "select c.id from m_client c where c.activation_date "
+                + "between DATE_SUB(CURDATE(), INTERVAL 12 DAY) and DATE(NOW() - INTERVAL 1 DAY)";
+        SqlRowSet rowSet = mock(SqlRowSet.class);
+        when(rowSet.next()).thenReturn(true);
+        when(rowSet.getString("the_sql")).thenReturn(reportSql);
+        when(jdbcTemplate.queryForRowSet(anyString(), eq("ClientTrendsByDay"))).thenReturn(rowSet);
+        when(sqlInjectionPreventerService.quoteIdentifier(anyString())).thenAnswer(call -> call.getArgument(0));
+        when(reportParameterTypeResolver.loadParamFormatTypes("ClientTrendsByDay")).thenReturn(Map.of());
+
+        AppUser appUser = mock(AppUser.class);
+        Office office = mock(Office.class);
+        when(context.authenticatedUser()).thenReturn(appUser);
+        when(appUser.getOffice()).thenReturn(office);
+        when(appUser.getId()).thenReturn(1L);
+        when(office.getHierarchy()).thenReturn(".");
+
+        when(sqlGenerator.currentBusinessDate()).thenReturn("DATE '2026-03-05'");
+        when(sqlGenerator.currentBusinessDateTime()).thenReturn("TIMESTAMP '2026-03-05 09:15:00'");
+        when(genericDataService.wrapSQL(anyString())).thenAnswer(call -> call.getArgument(0));
+        when(genericDataService.replace(anyString(), anyString(), anyString())).thenAnswer(call -> call.getArgument(0));
+        // the report declares no parameters, so the bound array is empty: an Object[] matcher, not a single any()
+        when(genericDataService.fillGenericResultSet(anyString(), any(Object[].class))).thenReturn(mock(GenericResultsetData.class));
+
+        readReportingService.retrieveGenericResultset("ClientTrendsByDay", "report", new HashMap<>());
+
+        ArgumentCaptor<String> ranSql = ArgumentCaptor.forClass(String.class);
+        verify(genericDataService).fillGenericResultSet(ranSql.capture(), any(Object[].class));
+        assertEquals(
+                "select c.id from m_client c where c.activation_date "
+                        + "between DATE_SUB(DATE '2026-03-05', INTERVAL 12 DAY) and DATE(TIMESTAMP '2026-03-05 09:15:00' - INTERVAL 1 DAY)",
+                ranSql.getValue());
+        verify(sqlGenerator, never()).currentTenantDateTime();
+    }
+
     /** Serves {@link #CASCADED_REPORT_SQL} for {@link #CASCADED_REPORT_NAME} with the given declared format types. */
     private void stubCascadedReport(Map<String, String> paramFormatTypes) {
         SqlRowSet rowSet = mock(SqlRowSet.class);
@@ -171,7 +211,7 @@ public class ReadReportingServiceImplTest {
         when(office.getHierarchy()).thenReturn(".");
 
         when(sqlGenerator.currentBusinessDate()).thenReturn("'2024-01-01'");
-        when(sqlGenerator.currentTenantDateTime()).thenReturn("'2024-01-01 00:00:00'");
+        when(sqlGenerator.currentBusinessDateTime()).thenReturn("'2024-01-01 00:00:00'");
 
         // pass the SQL through untouched so the assertions are about the bound values, not the rewriting
         when(genericDataService.wrapSQL(anyString())).thenAnswer(call -> call.getArgument(0));

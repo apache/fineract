@@ -240,8 +240,10 @@ public class ReadReportingServiceImpl implements ReadReportingService {
         sql = this.genericDataService.replace(sql, "${currentDate}", sqlGenerator.currentBusinessDate());
 
         // Step 2 — replace SQL function aliases with tenant-aware equivalents (case-insensitive, literal match)
+        // NOW() is resolved from the business date, like curdate() and CURRENT_DATE below it: a report that uses
+        // more than one of them asks for today more than once and has to be answered from one day. See FINERACT-3426.
         sql = Pattern.compile(Pattern.quote("NOW()"), Pattern.CASE_INSENSITIVE).matcher(sql)
-                .replaceAll(Matcher.quoteReplacement(sqlGenerator.currentTenantDateTime()));
+                .replaceAll(Matcher.quoteReplacement(sqlGenerator.currentBusinessDateTime()));
         sql = Pattern.compile(Pattern.quote("curdate()"), Pattern.CASE_INSENSITIVE).matcher(sql)
                 .replaceAll(Matcher.quoteReplacement(sqlGenerator.currentBusinessDate()));
         sql = Pattern.compile(Pattern.quote("CURRENT_DATE"), Pattern.CASE_INSENSITIVE).matcher(sql)
