@@ -1624,18 +1624,18 @@ public final class LoanApplicationTerms {
     }
 
     private Integer calculateNumberOfRemainingInterestPaymentPeriods(final Integer totalNumberOfRepaymentPeriods, int periodsElapsed) {
+        int interestChargingGracePeriods = getInterestChargingGrace();
+        int remainingInterestFreePeriods = Math.max(0,
+                Math.min(totalNumberOfRepaymentPeriods, interestChargingGracePeriods) - periodsElapsed);
         int principalFeePeriods = 0;
         for (Integer intNumber : this.periodNumbersApplicableForInterestGrace) {
-            if (intNumber > periodsElapsed) {
+            if (intNumber > periodsElapsed && intNumber > interestChargingGracePeriods) {
                 principalFeePeriods++;
             }
         }
-        Integer periodsRemaining = totalNumberOfRepaymentPeriods - periodsElapsed - principalFeePeriods;
-        /**
-         * if grace period available then need to be subtracted
-         */
-        if (this.interestChargingGrace != null) {
-            periodsRemaining = periodsRemaining - this.interestChargingGrace;
+        int periodsRemaining = totalNumberOfRepaymentPeriods - periodsElapsed - remainingInterestFreePeriods - principalFeePeriods;
+        if (periodsRemaining <= 0) {
+            throw new IllegalStateException("Remaining interest payment periods must be positive, but was: " + periodsRemaining);
         }
         return periodsRemaining;
     }
