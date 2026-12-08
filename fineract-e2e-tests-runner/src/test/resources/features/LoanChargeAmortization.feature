@@ -753,7 +753,8 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                        | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 500.0        | false    |
       | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 500.0        | false    |
 
-  Scenario: Verify amortized specified due date charge is excluded from periodic accrual
+  @TestRailId:C132152
+  Scenario: Verify accrual exclusion for amortized charges - UC1: amortized specified due date charge is excluded from periodic accrual
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -790,7 +791,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify non-amortized specified due date charge on a charge-amortization product is still accrued
+  @TestRailId:C132153
+  Scenario: Verify accrual exclusion for amortized charges - UC2: non-amortized specified due date charge on a charge-amortization product is still accrued
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -820,7 +822,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify amortized specified due date charge is excluded from accrual activity
+  @TestRailId:C132154
+  Scenario: Verify accrual exclusion for amortized charges - UC3: amortized specified due date charge is excluded from accrual activity
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -857,7 +860,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify amortized specified due date charge moved by an equal amortization re-age is excluded from accrual activity
+  @TestRailId:C132155
+  Scenario: Verify accrual exclusion for amortized charges - UC4: amortized charge moved by an equal amortization re-age is excluded from accrual activity
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -901,7 +905,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify only the non-amortized fee moved by an equal amortization re-age is in accrual activity
+  @TestRailId:C132156
+  Scenario: Verify accrual exclusion for amortized charges - UC5: only the non-amortized fee moved by an equal amortization re-age is in accrual activity
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -944,7 +949,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify partial payment of amortized fee before re-age keeps non-amortized fee in accrual activity
+  @TestRailId:C132157
+  Scenario: Verify accrual exclusion for amortized charges - UC6: partial payment of amortized fee before re-age keeps non-amortized fee in accrual activity
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -974,7 +980,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify amortized specified due date charge is not accrued on charge-off
+  @TestRailId:C132158
+  Scenario: Verify accrual exclusion for amortized charges - UC7: amortized specified due date charge is not accrued on charge-off
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -999,7 +1006,8 @@ Feature: Charge amortization configuration on the loan charge
       | 02 January 2026  | Charge-off       | 1010.0 | 1000.0    | 0.0      | 10.0 | 0.0       | 0.0          |
     And Loan Transactions tab has a "DEFERRED_CHARGE" transaction with date "01 January 2026" which has no Journal entries
 
-  Scenario: Verify non-amortized specified due date charge is accrued before charge-off for progressive
+  @TestRailId:C132159
+  Scenario: Verify accrual exclusion for amortized charges - UC8: non-amortized specified due date charge is accrued before charge-off
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1023,7 +1031,8 @@ Feature: Charge amortization configuration on the loan charge
       | 02 January 2026  | Accrual          | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
       | 02 January 2026  | Charge-off       | 1010.0 | 1000.0    | 0.0      | 10.0 | 0.0       | 0.0          |
 
-  Scenario: Verify unpaid amortized fee is not accrued on foreclosure
+  @TestRailId:C132160
+  Scenario: Verify accrual exclusion for amortized charges - UC9: unpaid amortized fee is not accrued on foreclosure
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1056,7 +1065,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify foreclosure accrues unpaid non-amortized fee once when amortized fee was already paid
+  @TestRailId:C132161
+  Scenario: Verify accrual exclusion for amortized charges - UC10: foreclosure accrues unpaid non-amortized fee once when amortized fee was already paid
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1095,7 +1105,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify foreclosure accrues only the non-amortized fee when both fees are unpaid
+  @TestRailId:C132162
+  Scenario: Verify accrual exclusion for amortized charges - UC11: foreclosure accrues only the non-amortized fee when both fees are unpaid
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1133,7 +1144,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify mid-period foreclosure accrues the current non-amortized installment fee slice
+  @TestRailId:C132163
+  Scenario: Verify accrual exclusion for amortized charges - UC12: mid-period foreclosure accrues the current non-amortized installment fee slice
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1162,7 +1174,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  Scenario: Verify foreclosure after re-age accrues the full non-amortized fee and closes the loan
+  @TestRailId:C132164
+  Scenario: Verify accrual exclusion for amortized charges - UC13: foreclosure after re-age accrues the full non-amortized fee and closes the loan
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1204,6 +1217,192 @@ Feature: Charge amortization configuration on the loan charge
       | Type   | Account code | Account name            | Debit | Credit |
       | ASSET  | 112603       | Interest/Fee Receivable | 10.0  |        |
       | INCOME | 404007       | Fee Income              |       | 10.0   |
+    Then Loan has 0.0 outstanding amount
+    Then Loan has 0.0 overpaid amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132175
+  Scenario: Verify accrual exclusion for amortized charges - UC13b: foreclosure after re-age with accrual activity keeps amortized fee out of activity
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge | enableAccrualActivityPosting |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        | true                         |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product on "01 January 2026"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    When Admin disburses the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "15 January 2026"
+    And Admin adds the amortized charge to the loan on "15 January 2026"
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "15 January 2026" due date and 10 EUR transaction amount
+    When Admin sets the business date to "20 January 2026"
+    When Admin creates a Loan re-aging transaction with the following data:
+      | frequencyNumber | frequencyType | startDate     | numberOfInstallments | reAgeInterestHandling            |
+      | 1               | MONTHS        | 01 March 2026 | 3                    | EQUAL_AMORTIZATION_FULL_INTEREST |
+    # Same open schedule as UC5: equal-amort spreads each 10 fee across 3 periods (~3.33/3.33/3.34). Activity job on
+    # 02 March posts only the non-amortized share of the 01 March installment (3.34).
+    When Admin sets the business date to "02 March 2026"
+    And Admin runs the Accrual Activity Posting job
+    And Admin runs the Add Periodic Accrual Transactions job
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
+      | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       |
+      | 15 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+      | 20 January 2026  | Re-age           | 1020.0 | 1000.0    | 0.0      | 20.0 | 0.0       | 0.0          |
+      | 01 March 2026    | Accrual Activity | 3.34   | 0.0       | 0.0      | 3.34 | 0.0       | 0.0          |
+      | 02 March 2026    | Accrual          | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+    # Closure Accrual Activity posts the remaining non-amortized fee (10 - 3.34 = 6.66), same split as UC5 after
+    # repayment. Accrual fee stays 10 (non-amortized only); repayment still collects both fees (20).
+    When Admin forecloses the loan on "02 March 2026"
+    Then Loan has 10.0 total Accruals
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
+      | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       |
+      | 15 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+      | 20 January 2026  | Re-age           | 1020.0 | 1000.0    | 0.0      | 20.0 | 0.0       | 0.0          |
+      | 01 March 2026    | Accrual Activity | 3.34   | 0.0       | 0.0      | 3.34 | 0.0       | 0.0          |
+      | 02 March 2026    | Accrual          | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+      | 02 March 2026    | Repayment        | 1020.0 | 1000.0    | 0.0      | 20.0 | 0.0       | 0.0          |
+      | 02 March 2026    | Accrual Activity | 6.66   | 0.0       | 0.0      | 6.66 | 0.0       | 0.0          |
+    And Loan Transactions tab has a "ACCRUAL" transaction with date "02 March 2026" which has the following Journal entries:
+      | Type   | Account code | Account name            | Debit | Credit |
+      | ASSET  | 112603       | Interest/Fee Receivable | 10.0  |        |
+      | INCOME | 404007       | Fee Income              |       | 10.0   |
+    Then Loan has 0.0 outstanding amount
+    Then Loan has 0.0 overpaid amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132176
+  Scenario: Verify accrual exclusion for amortized charges - UC13c: foreclosure that accelerates a re-aged schedule keeps every amortized fee slice out of accrual activity
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge | enableAccrualActivityPosting |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        | true                         |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product on "01 January 2026"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    When Admin disburses the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "15 January 2026"
+    And Admin adds the amortized charge to the loan on "15 January 2026"
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "15 January 2026" due date and 10 EUR transaction amount
+    When Admin sets the business date to "20 January 2026"
+    When Admin creates a Loan re-aging transaction with the following data:
+      | frequencyNumber | frequencyType | startDate     | numberOfInstallments | reAgeInterestHandling            |
+      | 1               | MONTHS        | 01 March 2026 | 3                    | EQUAL_AMORTIZATION_FULL_INTEREST |
+    # Foreclosure on 25 January accelerates the 20 Jan - 01 Mar installment and carries the slices of the two later
+    # re-aged installments onto it: it holds three slices of each fee. Accrual Activity subtracts all amortized slices
+    # (20 - 10), so only the non-amortized fee is recognized.
+    When Admin sets the business date to "25 January 2026"
+    When Admin forecloses the loan on "25 January 2026"
+    Then Loan has 10.0 total Accruals
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
+      | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       |
+      | 15 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+      | 20 January 2026  | Re-age           | 1020.0 | 1000.0    | 0.0      | 20.0 | 0.0       | 0.0          |
+      | 25 January 2026  | Repayment        | 1020.0 | 1000.0    | 0.0      | 20.0 | 0.0       | 0.0          |
+      | 25 January 2026  | Accrual          | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+      | 25 January 2026  | Accrual Activity | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+    And Loan Transactions tab has a "ACCRUAL" transaction with date "25 January 2026" which has the following Journal entries:
+      | Type   | Account code | Account name            | Debit | Credit |
+      | ASSET  | 112603       | Interest/Fee Receivable | 10.0  |        |
+      | INCOME | 404007       | Fee Income              |       | 10.0   |
+    Then Loan has 0.0 outstanding amount
+    Then Loan has 0.0 overpaid amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132165
+  Scenario: Verify accrual exclusion for amortized charges - UC14: amortized disbursement fee is excluded from upfront accrual
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule  | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_UPFRONT | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement ---
+    When Admin disburses the loan on "01 January 2026" with "1000" EUR transaction amount
+    Then Loan has 0.0 total Accruals
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       |
+    And Loan Transactions tab has a "DEFERRED_CHARGE" transaction with date "01 January 2026" which has no Journal entries
+    # --- Repayment ---
+    When Customer makes "AUTOPAY" repayment on "01 January 2026" with 1000 EUR transaction amount
+    Then Loan has 0.0 outstanding amount
+    Then Loan has 0.0 overpaid amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132166
+  Scenario: Verify accrual exclusion for amortized charges - UC15: amortized specified due date charge is excluded from upfront accrual
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule  | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_UPFRONT | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized specified due date charge due on "01 January 2026" submitted on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    # --- Disbursement: upfront accrual must not accrue the amortized charge ---
+    When Admin disburses the loan on "01 January 2026" with "1000" EUR transaction amount
+    Then Loan has 0.0 total Accruals
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
+      | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       |
+      | 01 January 2026  | Deferred Charge  | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+    And Loan Transactions tab has a "DEFERRED_CHARGE" transaction with date "01 January 2026" which has no Journal entries
+    # --- Repayment ---
+    When Customer makes "AUTOPAY" repayment on "01 January 2026" with 1010 EUR transaction amount
+    Then Loan has 0.0 outstanding amount
+    Then Loan has 0.0 overpaid amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132167
+  Scenario: Verify accrual exclusion for amortized charges - UC16: waiving an amortized charge creates no Accrual
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product on "01 January 2026"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    When Admin disburses the loan on "01 January 2026" with "1000" EUR transaction amount
+    And Admin adds the amortized charge to the loan on "01 January 2026"
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 January 2026" due date and 10 EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs the Add Periodic Accrual Transactions job
+    # Only the non-amortized snooze fee is accrued
+    Then Loan has 10.0 total Accruals
+    # --- Waive both charges: no new accrual-type transaction may appear, only the Waive rows ---
+    When Admin waives the added amortized charge
+    And Admin waives the last unpaid "LOAN_SNOOZE_FEE" type charge which is due on "01 January 2026"
+    Then Loan Transactions tab has the following new accrual data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
+      | 02 January 2026  | Accrual          | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          |
+    And Loan Charges tab has the amortized charge with the following data:
+      | Name | isPenalty | Payment due at     | Due as of       | Calculation type | Due  | Paid | Waived | Outstanding |
+      |      | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 0.0  | 10.0   | 0.0         |
+    And Loan Charges tab has a given charge with the following data:
+      | Name       | isPenalty | Payment due at     | Due as of       | Calculation type | Due  | Paid | Waived | Outstanding |
+      | Snooze fee | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 0.0  | 10.0   | 0.0         |
+    And Loan Transactions tab has a "DEFERRED_CHARGE" transaction with date "01 January 2026" which has no Journal entries
+    # --- Repayment ---
+    When Customer makes "AUTOPAY" repayment on "02 January 2026" with 1000 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     Then Loan has 0.0 overpaid amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
