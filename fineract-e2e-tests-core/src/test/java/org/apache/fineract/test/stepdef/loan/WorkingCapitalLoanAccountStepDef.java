@@ -125,6 +125,7 @@ import org.apache.fineract.test.factory.WorkingCapitalRequestFactory;
 import org.apache.fineract.test.helper.BusinessDateHelper;
 import org.apache.fineract.test.helper.CodeHelper;
 import org.apache.fineract.test.helper.ErrorMessageHelper;
+import org.apache.fineract.test.helper.PageReader;
 import org.apache.fineract.test.helper.Utils;
 import org.apache.fineract.test.helper.WorkingCapitalScheduleMatcher;
 import org.apache.fineract.test.helper.WorkingCapitalTenantDateHelper;
@@ -2222,7 +2223,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         final Long loanId = loanResponse.getLoanId();
 
         final GetWorkingCapitalLoanTransactionsResponse loanTransactionsResponse = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId));
         final GetWorkingCapitalLoanTransactionIdResponse disbursementTransaction = loanTransactionsResponse.getContent().stream()
                 .filter(t -> t.getType() != null && "loanTransactionType.disbursement".equals(t.getType().getCode())
                         && !Boolean.TRUE.equals(t.getReversed()))
@@ -3276,7 +3277,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     @And("Admin loads discount fee transaction from Working Capital loan for adjustment")
     public void loadDiscountFeeTransactionFromLoanForAdjustment() {
         final GetWorkingCapitalLoanTransactionsResponse body = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(getCreatedLoanId()));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, getCreatedLoanId()));
         if (body.getContent() == null || body.getContent().isEmpty()) {
             throw new IllegalStateException("No Working Capital Loan transactions found");
         }
@@ -3293,7 +3294,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     public void undoLastDiscountFeeAdjustmentWCLoan() {
         final Long loanId = getCreatedLoanId();
         final GetWorkingCapitalLoanTransactionsResponse body = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId));
         if (body.getContent() == null || body.getContent().isEmpty()) {
             throw new IllegalStateException("No Working Capital Loan transactions found");
         }
@@ -3311,7 +3312,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     public void undoDiscountFeeAdjustmentByAmountWCLoan(final String adjustmentAmount) {
         final Long loanId = getCreatedLoanId();
         final GetWorkingCapitalLoanTransactionsResponse body = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId));
         if (body.getContent() == null || body.getContent().isEmpty()) {
             throw new IllegalStateException("No Working Capital Loan transactions found");
         }
@@ -3333,7 +3334,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     public void undoLastDiscountFeeAdjustmentAlreadyReversedFailure(final int expectedStatus) {
         final Long loanId = getCreatedLoanId();
         final GetWorkingCapitalLoanTransactionsResponse body = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId));
         if (body.getContent() == null || body.getContent().isEmpty()) {
             throw new IllegalStateException("No Working Capital Loan transactions found");
         }
@@ -3394,7 +3395,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     public void undoLastDiscountFeeAdjustmentNotActiveLoanFailure(final int expectedStatus) {
         final Long loanId = getCreatedLoanId();
         final GetWorkingCapitalLoanTransactionsResponse body = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId));
         if (body.getContent() == null || body.getContent().isEmpty()) {
             throw new IllegalStateException("No Working Capital Loan transactions found");
         }
@@ -5497,10 +5498,11 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
 
     private int countJournalEntriesForLoan(final Long loanId) {
         final JournalEntriesApi.RetrieveAllJournalEntriesQueryParams params = new JournalEntriesApi.RetrieveAllJournalEntriesQueryParams()
-                .loanId(loanId).limit(-1);
+                .loanId(loanId).limit(1);
         final GetJournalEntriesTransactionIdResponse response = ok(() -> fineractClient.journalEntries().retrieveAllJournalEntries(params));
         assertThat(response).as("Journal entries response").isNotNull();
-        return response.getPageItems() == null ? 0 : response.getPageItems().size();
+        // A page has at most 100 journal entries, thus the total of the response gives the count.
+        return response.getTotalFilteredRecords() == null ? 0 : response.getTotalFilteredRecords().intValue();
     }
 
     @Then("Customer makes credit balance refund on {string} with {double} transaction amount on Working Capital loan with valid classification {string}")
@@ -6323,11 +6325,10 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         String transactionId = "WC" + transaction.getId();
         log.debug("Retrieving journal entries for working capital transaction: {}", transactionId);
 
-        JournalEntriesApi.RetrieveAllJournalEntriesQueryParams params = new JournalEntriesApi.RetrieveAllJournalEntriesQueryParams()
-                .transactionId(transactionId).runningBalance(true);
+        final Map<String, Object> filters = Map.of("transactionId", transactionId, "runningBalance", true);
 
         GetJournalEntriesTransactionIdResponse journalEntryDataResponse = ok(
-                () -> fineractClient.journalEntries().retrieveAllJournalEntries(params));
+                () -> PageReader.readAllJournalEntries(fineractClient.journalEntries(), filters));
 
         return journalEntryDataResponse != null && journalEntryDataResponse.getPageItems() != null ? journalEntryDataResponse.getPageItems()
                 : List.of();
@@ -6473,7 +6474,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     }
 
     private GetWorkingCapitalLoanTransactionsResponse retrieveLoanTransactions(Long loanId) {
-        return fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId);
+        return PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId);
     }
 
     private Long getClassificationCodeValueId(String codeName, String codeValueName) {

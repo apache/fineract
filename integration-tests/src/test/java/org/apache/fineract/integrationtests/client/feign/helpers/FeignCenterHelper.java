@@ -48,6 +48,8 @@ import org.apache.fineract.integrationtests.common.Utils;
 public class FeignCenterHelper {
 
     private static final String CREATED_DATE = "29 December 2014";
+    // The paged API gives at most 100 rows in one page, thus the paged list helper reads all the pages.
+    private static final int PAGE_LIMIT = 100;
     private static final String GROUP_MEMBERS_ASSOCIATION = "groupMembers";
     private static final String ASSOCIATE_GROUPS_COMMAND = "associateGroups";
     private static final String ASSIGN_STAFF_COMMAND = "assignStaff";
@@ -140,9 +142,18 @@ public class FeignCenterHelper {
         return ok(() -> nonPagedListingApi.listCentersByMeetingDate(officeId, staffId, meetingDate.toString()));
     }
 
+    /** All the centers from the paged listing, ordered by id. The helper reads all the pages. */
     public List<GetCentersPageItems> paginatedListCenters() {
-        GetCentersResponse response = ok(() -> fineractClient.centers().retrieveAllCenters(Map.of("paged", true, "limit", -1)));
-        return response.getPageItems() == null ? List.of() : new ArrayList<>(response.getPageItems());
+        List<GetCentersPageItems> centers = new ArrayList<>();
+        List<GetCentersPageItems> page;
+        do {
+            final Map<String, Object> queryParams = Map.of("paged", true, "offset", centers.size(), "limit", PAGE_LIMIT, "orderBy", "id",
+                    "sortOrder", "asc");
+            GetCentersResponse response = ok(() -> fineractClient.centers().retrieveAllCenters(queryParams));
+            page = response.getPageItems() == null ? List.of() : new ArrayList<>(response.getPageItems());
+            centers.addAll(page);
+        } while (page.size() == PAGE_LIMIT);
+        return centers;
     }
 
     /** Lists centers with raw {@code orderBy}/{@code sortOrder} values expecting a rejection; returns the error. */

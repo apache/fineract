@@ -70,8 +70,8 @@ public class DepositAccountOnHoldFundTransactionsApiResource {
 
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).offset(offset).orderBy(orderBy)
-                .sortOrder(sortOrder).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset)
+                .orderBy(orderBy).sortOrder(sortOrder).build();
 
         final Page<DepositAccountOnHoldTransactionData> transfers = this.depositAccountOnHoldTransactionReadPlatformService
                 .retriveAll(savingsId, guarantorFundingId, searchParameters);

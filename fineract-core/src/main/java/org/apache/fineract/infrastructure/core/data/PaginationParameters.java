@@ -22,6 +22,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 
 @Builder
@@ -29,8 +30,6 @@ import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 public class PaginationParameters {
 
     // TODO: why do we really need this class? SearchParameters seems to provide similar functionality
-
-    public static final int DEFAULT_MAX_LIMIT = 200;
 
     private boolean paged;
     private Integer offset;
@@ -71,7 +70,7 @@ public class PaginationParameters {
 
     public Integer getLimit() {
         if (limit == null) {
-            return DEFAULT_MAX_LIMIT;
+            return SearchParameters.DEFAULT_PAGE_LIMIT;
         }
 
         if (limit > 0) {

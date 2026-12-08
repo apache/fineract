@@ -285,7 +285,7 @@ public class ClientTransactionsApiResource {
 
     private Page<ClientTransactionData> getAllClientTransactions(Long clientId, Integer offset, Integer limit) {
 
-        SearchParameters searchParameters = SearchParameters.builder().limit(limit).offset(offset).build();
+        SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset).build();
         return clientTransactionReadPlatformService.retrieveAllTransactions(clientId, searchParameters);
     }
 

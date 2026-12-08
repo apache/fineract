@@ -48,6 +48,7 @@ import org.apache.fineract.infrastructure.core.exception.ResourceNotFoundExcepti
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
 import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.service.Page;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.products.constants.ProductsApiConstants;
 import org.apache.fineract.portfolio.products.data.ProductData;
@@ -120,7 +121,7 @@ public class ProductsApiResource {
         try {
             String serviceName = productType + ProductsApiConstants.READPLATFORM_NAME;
             ShareProductReadPlatformService service = (ShareProductReadPlatformService) this.applicationContext.getBean(serviceName);
-            Page<ProductData> data = service.retrieveAllProducts(offset, limit);
+            Page<ProductData> data = service.retrieveAllProducts(offset, SearchParameters.pageLimit(limit));
             final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
             return this.toApiJsonSerializer.serialize(settings, data, service.getResponseDataParams());
         } catch (BeansException e) {

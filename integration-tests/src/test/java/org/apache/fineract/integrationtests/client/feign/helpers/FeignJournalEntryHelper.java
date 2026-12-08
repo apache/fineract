@@ -39,6 +39,9 @@ import org.apache.fineract.integrationtests.common.accounting.Account;
 
 public class FeignJournalEntryHelper {
 
+    // The API gives at most 100 rows in one page, thus the helpers that need all the rows read all the pages.
+    private static final int PAGE_LIMIT = 100;
+
     private final FineractFeignClient fineractClient;
 
     public FeignJournalEntryHelper(FineractFeignClient fineractClient) {
@@ -50,11 +53,31 @@ public class FeignJournalEntryHelper {
     }
 
     public GetJournalEntriesTransactionIdResponse getJournalEntriesForLoan(Long loanId) {
-        return ok(() -> fineractClient.journalEntries().retrieveAllJournalEntries(Map.of("loanId", loanId)));
+        return allPages(Map.of("loanId", loanId));
     }
 
     public GetJournalEntriesTransactionIdResponse getJournalEntriesForSavings(Long savingsId) {
-        return ok(() -> fineractClient.journalEntries().retrieveAllJournalEntries(Map.of("savingsId", savingsId)));
+        return allPages(Map.of("savingsId", savingsId));
+    }
+
+    /**
+     * Reads all the pages of the journal entries that agree with the query parameters. The last response gets the
+     * journal entries of all the pages.
+     */
+    private GetJournalEntriesTransactionIdResponse allPages(Map<String, Object> queryParams) {
+        List<JournalEntryTransactionItem> entries = new ArrayList<>();
+        GetJournalEntriesTransactionIdResponse page;
+        List<JournalEntryTransactionItem> pageItems;
+        do {
+            Map<String, Object> pageParams = new HashMap<>(queryParams);
+            pageParams.put("offset", entries.size());
+            pageParams.put("limit", PAGE_LIMIT);
+            page = ok(() -> fineractClient.journalEntries().retrieveAllJournalEntries(pageParams));
+            pageItems = page.getPageItems() == null ? List.of() : page.getPageItems();
+            entries.addAll(pageItems);
+        } while (pageItems.size() == PAGE_LIMIT);
+        page.setPageItems(entries);
+        return page;
     }
 
     public GetJournalEntriesTransactionIdResponse getJournalEntriesByTransactionId(String transactionId) {
@@ -212,8 +235,7 @@ public class FeignJournalEntryHelper {
         queryParams.put("locale", "en");
         queryParams.put("dateFormat", "dd MMMM yyyy");
 
-        GetJournalEntriesTransactionIdResponse journalEntries = ok(
-                () -> fineractClient.journalEntries().retrieveAllJournalEntries(queryParams));
+        GetJournalEntriesTransactionIdResponse journalEntries = allPages(queryParams);
         List<JournalEntryTransactionItem> actualEntries = journalEntries.getPageItems();
         assertNotNull(actualEntries);
         return actualEntries;

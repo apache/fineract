@@ -18,14 +18,13 @@
  */
 package org.apache.fineract.portfolio.search.data;
 
-import static org.apache.fineract.portfolio.search.service.SearchUtil.DEFAULT_PAGE_SIZE;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Locale;
 import lombok.Getter;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.logging.log4j.util.Strings;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -98,7 +97,7 @@ public class TransactionSearchRequest {
 
     public TransactionSearchRequest pageable(Integer offset, Integer limit, String orderByProps, Sort.Direction direction) {
         offset = MathUtil.nullToDefault(offset, 0);
-        limit = MathUtil.nullToDefault(limit, DEFAULT_PAGE_SIZE);
+        limit = SearchParameters.pageLimit(limit);
         String[] properties = Strings.isEmpty(orderByProps) ? null : orderByProps.split(",");
         this.pageable = properties == null ? PageRequest.of(offset, limit) : PageRequest.of(offset, limit, direction, properties);
         return this;

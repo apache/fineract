@@ -73,6 +73,7 @@ import org.apache.fineract.test.data.DaysInMonthType;
 import org.apache.fineract.test.data.DaysInYearType;
 import org.apache.fineract.test.factory.LoanProductsRequestFactory;
 import org.apache.fineract.test.helper.ErrorMessageHelper;
+import org.apache.fineract.test.helper.PageReader;
 import org.apache.fineract.test.helper.Utils;
 import org.apache.fineract.test.messaging.EventAssertion;
 import org.apache.fineract.test.messaging.event.EventCheckHelper;
@@ -596,8 +597,8 @@ public class AssetExternalizationStepDef extends AbstractStepDef {
 
         Long lastTransferIdByStatus = getLastTransferIdByStatus(loanId, status);
 
-        ExternalOwnerTransferJournalEntryData journalEntriesOfTransfer = externalAssetOwnersApi()
-                .getJournalEntriesOfTransfer(lastTransferIdByStatus, Map.of());
+        ExternalOwnerTransferJournalEntryData journalEntriesOfTransfer = PageReader
+                .readAllJournalEntriesOfTransfer(externalAssetOwnersApi(), lastTransferIdByStatus);
         List<JournalEntryData> content = journalEntriesOfTransfer.getJournalEntryData().getContent();
 
         List<List<String>> data = table.asLists();
@@ -691,7 +692,8 @@ public class AssetExternalizationStepDef extends AbstractStepDef {
     @Then("The previous asset external owner has owner-tagged journal entries")
     public void checkPreviousOwnerHasOwnerTaggedJournalEntries() throws IOException {
         final String ownerExternalId = testContext().get(TestContextKey.ASSET_EXTERNALIZATION_PREVIOUS_OWNER_EXTERNAL_ID);
-        ExternalOwnerJournalEntryData journalEntriesOfOwner = externalAssetOwnersApi().getJournalEntriesOfOwner(ownerExternalId, Map.of());
+        ExternalOwnerJournalEntryData journalEntriesOfOwner = PageReader.readAllJournalEntriesOfOwner(externalAssetOwnersApi(),
+                ownerExternalId);
         assertThat(journalEntriesOfOwner.getJournalEntryData()).as("Previous asset external owner must have owner-tagged journal entries")
                 .isNotNull();
         assertThat(journalEntriesOfOwner.getJournalEntryData().getContent()).as("Previous asset external owner must have journal entries")
@@ -699,7 +701,8 @@ public class AssetExternalizationStepDef extends AbstractStepDef {
     }
 
     private void assertOwnerJournalEntries(final String ownerExternalId, final DataTable table, final boolean assertExactCount) {
-        ExternalOwnerJournalEntryData journalEntriesOfOwner = externalAssetOwnersApi().getJournalEntriesOfOwner(ownerExternalId, Map.of());
+        ExternalOwnerJournalEntryData journalEntriesOfOwner = PageReader.readAllJournalEntriesOfOwner(externalAssetOwnersApi(),
+                ownerExternalId);
         assert journalEntriesOfOwner.getJournalEntryData() != null;
         List<JournalEntryData> content = journalEntriesOfOwner.getJournalEntryData().getContent();
 
