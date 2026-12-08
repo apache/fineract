@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+    <!-- Use the same system date as the birthday filter in both database contexts. -->
+    <changeSet author="fineract" id="happy-birthday-report-age-postgresql" context="postgresql">
+        <update tableName="stretchy_report">
+            <column name="report_sql"
+                    valueComputed="REPLACE(report_sql, 'CAST(CEIL((CAST(NOW() AS DATE) - c.date_of_birth) / 365.0) AS INTEGER)', 'CAST(EXTRACT(YEAR FROM AGE(CAST(NOW() AS DATE), c.date_of_birth)) AS INTEGER)')"/>
+            <where>report_name = 'Happy Birthday' AND report_type = 'SMS'</where>
+        </update>
+    </changeSet>
+
+    <changeSet author="fineract" id="happy-birthday-report-age-mysql" context="mysql">
+        <update tableName="stretchy_report">
+            <column name="report_sql"
+                    valueComputed="REPLACE(report_sql, 'CEIL(DATEDIFF (NOW(), c.date_of_birth)/365)', 'TIMESTAMPDIFF(YEAR, c.date_of_birth, DATE(NOW()))')"/>
+            <where>report_name = 'Happy Birthday' AND report_type = 'SMS'</where>
+        </update>
+    </changeSet>
+</databaseChangeLog>

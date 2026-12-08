@@ -317,4 +317,5 @@
     <include file="parts/0295_increase_product_short_name_length.xml" relativeToChangelogFile="true" />
     <include file="parts/0296_add_client_charge_savings_funding.xml" relativeToChangelogFile="true" />
     <include file="parts/0297_add_loan_loss_provisioning_job_auto_post_configuration.xml" relativeToChangelogFile="true" />
+    <include file="parts/0298_fix_happy_birthday_report_age.xml" relativeToChangelogFile="true" />
 </databaseChangeLog>
