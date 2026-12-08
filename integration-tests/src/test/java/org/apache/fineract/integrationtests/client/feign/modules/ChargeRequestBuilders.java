@@ -106,6 +106,13 @@ public final class ChargeRequestBuilders {
                 .chargeCalculationType(chargeCalculationType.getValue());
     }
 
+    /** A flat fee on each tranche disbursement, paid by transfer from a linked savings account. */
+    public static ChargeCreateRequest loanTrancheDisbursementAccountTransferFee(double amount) {
+        return baseLoanCharge(amount, DEFAULT_CURRENCY)//
+                .chargeTimeType(ChargeTimeType.TRANCHE_DISBURSEMENT.getValue())//
+                .chargePaymentMode(ChargePaymentMode.ACCOUNT_TRANSFER.getValue());
+    }
+
     /** A specified-due-date loan charge with an explicit calculation type. */
     public static ChargeCreateRequest loanSpecifiedDueDateCharge(ChargeCalculationType chargeCalculationType, double amount,
             boolean penalty) {
