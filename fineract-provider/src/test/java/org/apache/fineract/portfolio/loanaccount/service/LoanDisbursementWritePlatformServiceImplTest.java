@@ -204,6 +204,12 @@ public class LoanDisbursementWritePlatformServiceImplTest {
     @Mock
     private StandingInstructionRepository standingInstructionRepository;
 
+    @Mock
+    private LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
+
+    @Mock
+    private LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
+
     @InjectMocks
     private LoanDisbursementWritePlatformServiceImpl loanDisbursementWritePlatformService;
 
@@ -792,6 +798,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(lastTranche).reverse();
         verify(repayment, never()).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -804,6 +811,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(lastTranche).reverse();
         verify(repayment, never()).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -817,6 +825,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(loanUtilService).buildScheduleGeneratorDTO(loan, LAST_TRANCHE_DATE.minusDays(5));
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -828,6 +837,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(chargesPaid).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -839,6 +849,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(downPayment).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -852,6 +863,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(waiver).reverse();
         verify(chargePayment).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -865,6 +877,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(waiver).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -878,6 +891,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(otherWaiver, never()).reverse();
         verify(repayment, never()).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -895,6 +909,13 @@ public class LoanDisbursementWritePlatformServiceImplTest {
                 PortfolioAccountType.LOAN);
         transfers.verify(accountTransfersWritePlatformService).reverseTransfersWithFromAccountTransactions(List.of(2L, 3L),
                 PortfolioAccountType.LOAN);
+        verifyDeletedBalancesAmortizationAdjusted();
+    }
+
+    private void verifyDeletedBalancesAmortizationAdjusted() {
+        final Loan loan = loanAssembler.assembleFromInUserScope(LOAN_ID);
+        verify(loanDeferredChargeAmortizationProcessingService).processDeferredChargeAmortizationForDeletedBalances(eq(loan),
+                eq(DateUtils.getBusinessLocalDate()), eq(true));
     }
 
     /**
@@ -916,6 +937,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.retrieveListOfTransactionsByType(LoanTransactionType.DISBURSEMENT))
                 .thenReturn(new ArrayList<>(List.of(firstTranche, lastTranche)));
         when(loan.getDisbursementDetails(eq(LAST_TRANCHE_DATE), any())).thenReturn(lastTrancheDetails);
+        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.ZERO);
         final List<LoanTransaction> loanTransactions = new ArrayList<>(List.of(firstTranche, lastTranche));
         loanTransactions.addAll(List.of(transactionsAfterLastTranche));
         when(loan.getLoanTransactions()).thenReturn(loanTransactions);

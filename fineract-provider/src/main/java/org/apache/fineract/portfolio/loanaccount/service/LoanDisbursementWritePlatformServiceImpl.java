@@ -175,6 +175,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
     private final LoanCounterService loanCounterService;
     private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
     private final StandingInstructionRepository standingInstructionRepository;
+    private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
 
     @Transactional
     @Override
@@ -1284,6 +1285,9 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                         || DateUtils.isAfter(loanTermVariations.getTermApplicableFrom(), lastTransactionDate));
         reversedTransactionIds.addAll(reverseExistingTransactionsTillLastDisbursal(loan, lastDisbursalTransaction, disbursementDetail));
         loanDisbursementService.deactivateDownPaymentFeesOfTranche(loan, disbursementDetail);
+        // Recalculate after deactivating the undone tranche's due-at-disbursement fees; otherwise the summary keeps a
+        // stale totalFeeChargesDueAtDisbursement and fee outstanding never returns to zero.
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loanScheduleService.regenerateScheduleWithReprocessingTransactions(loan, scheduleGeneratorDTO);
         actualChanges.put("undolastdisbursal", "true");
         actualChanges.put("disbursedAmount", loan.getDisbursedAmount());
@@ -1296,7 +1300,9 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
      * Reverse disbursement, down payment, accruals, and repayments at disbursal for the undone tranche, and the waivers
      * and charge payments of its tranche charges and down payment fees. Also deactivates every tranche charge of that
      * disbursement detail (matched by tranche id, not by date) and reverses its deferred charge through the balance
-     * link when amortization is enabled. Returns the ids of the reversed transactions.
+     * link when amortization is enabled. Returns the ids of the reversed transactions. After deferred reverses, adjusts
+     * deleted balances only so * already recognized income for the undone charge is corrected without amortizing
+     * remaining charges.
      */
     private List<Long> reverseExistingTransactionsTillLastDisbursal(Loan loan, final LoanTransaction lastDisbursalTransaction,
             final LoanDisbursementDetails undoneTranche) {
@@ -1324,6 +1330,9 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             }
         }
 
+        // No-op when nothing was deleted; does not recognize further income on remaining charges.
+        loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationForDeletedBalances(loan,
+                DateUtils.getBusinessLocalDate(), true);
         loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loanBalanceService.updateLoanSummaryDerivedFields(loan);
         return reversedTransactionIds;

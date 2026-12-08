@@ -29,6 +29,9 @@ import org.springframework.data.repository.query.Param;
 public interface LoanDeferredChargeBalanceRepository
         extends JpaRepository<LoanDeferredChargeBalance, Long>, JpaSpecificationExecutor<LoanDeferredChargeBalance> {
 
+    @Query("SELECT b FROM LoanDeferredChargeBalance b WHERE b.loan.id = :loanId AND b.closed = FALSE ORDER BY b.date, b.createdDate")
+    List<LoanDeferredChargeBalance> findAllByLoanIdAndClosedFalse(@Param("loanId") Long loanId);
+
     @Query("SELECT b FROM LoanDeferredChargeBalance b WHERE b.loan.id = :loanId AND b.closed = FALSE AND b.deleted = FALSE ORDER BY b.date, b.createdDate")
     List<LoanDeferredChargeBalance> findAllByLoanIdAndDeletedFalseAndClosedFalse(@Param("loanId") Long loanId);
 
