@@ -400,26 +400,10 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
      *
      * The target accounts for debits and credits are switched in case of a reversal
      *
-     * @param office
-     *            office
-     * @param currencyCode
-     *            currencyCode
      * @param accountTypeToBeDebited
      *            Enum of the placeholder GLAccount to be debited
      * @param accountTypeToBeCredited
      *            Enum of the placeholder of the GLAccount to be credited
-     * @param loanProductId
-     *            loanProductId
-     * @param loanId
-     *            loanId
-     * @param transactionId
-     *            transactionId
-     * @param transactionDate
-     *            transactionDate
-     * @param totalAmount
-     *            totalAmount
-     * @param chargePaymentDTOs
-     *            chargePaymentDTOs
      */
     @Override
     public void createJournalEntriesForLoanCharges(final Office office, final String currencyCode, final Integer accountTypeToBeDebited,
@@ -829,30 +813,10 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
      *
      * The target accounts for debits and credits are switched in case of a reversal
      *
-     * @param office
-     *            office
-     * @param currencyCode
-     *            currencyCode
      * @param accountTypeToBeDebited
      *            Enum of the placeholder GLAccount to be debited
      * @param accountTypeToBeCredited
      *            Enum of the placeholder of the GLAccount to be credited
-     * @param savingsProductId
-     *            savingsProductId
-     * @param paymentTypeId
-     *            paymentTypeId
-     * @param loanId
-     *            loanId
-     * @param transactionId
-     *            transactionId
-     * @param transactionDate
-     *            transactionDate
-     * @param totalAmount
-     *            totalAmount
-     * @param isReversal
-     *            isReversal
-     * @param chargePaymentDTOs
-     *            chargePaymentDTOs
      */
     @Override
     public void createCashBasedJournalEntriesAndReversalsForSavingsCharges(final Office office, final String currencyCode,
