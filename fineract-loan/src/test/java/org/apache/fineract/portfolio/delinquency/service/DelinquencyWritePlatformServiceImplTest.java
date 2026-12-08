@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +34,7 @@ import java.util.Optional;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.portfolio.delinquency.api.DelinquencyApiConstants;
 import org.apache.fineract.portfolio.delinquency.data.DelinquencyBucketData;
 import org.apache.fineract.portfolio.delinquency.data.DelinquencyRangeData;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyBucket;
@@ -121,16 +123,11 @@ class DelinquencyWritePlatformServiceImplTest {
                 loanInstallmentDelinquencyTagRepository, delinquencyReadPlatformService, loanDelinquencyActionRepository,
                 delinquencyActionParseAndValidator, delinquencyEffectivePauseHelper, businessEventNotifierService, delinquencyHelper,
                 delinquencyMinimumPaymentPeriodAndRuleRepository, List.of());
-
-        when(delinquencyHelper.sortDelinquencyRangesByMinAge(anyList())).thenAnswer(invocation -> {
-            List<DelinquencyRange> ranges = invocation.getArgument(0);
-            ranges.sort(Comparator.comparing(DelinquencyRange::getMinimumAgeDays));
-            return ranges;
-        });
     }
 
     @Test
     void createDelinquencyBucketWithClosedAndOpenEndedTrailingRangeSucceeds() {
+        stubSortDelinquencyRangesByMinAge();
         JsonCommand command = mock(JsonCommand.class);
         DelinquencyBucketData bucketData = bucketData("Bucket A", 1L, 2L);
         DelinquencyRange closedRange = DelinquencyRange.instance("1-30", 1, 30);
@@ -155,6 +152,7 @@ class DelinquencyWritePlatformServiceImplTest {
 
     @Test
     void updateDelinquencyBucketWithClosedAndOpenEndedTrailingRangeSucceeds() {
+        stubSortDelinquencyRangesByMinAge();
         JsonCommand command = mock(JsonCommand.class);
         DelinquencyBucketData bucketData = bucketData("Bucket A", 1L, 2L);
         DelinquencyBucket existingBucket = new DelinquencyBucket("Bucket A");
@@ -179,6 +177,7 @@ class DelinquencyWritePlatformServiceImplTest {
 
     @Test
     void createDelinquencyBucketWithOpenEndedRangePrecedingAnotherThrowsOverlapException() {
+        stubSortDelinquencyRangesByMinAge();
         JsonCommand command = mock(JsonCommand.class);
         DelinquencyBucketData bucketData = bucketData("Bucket Overlap Open First", 1L, 2L);
         DelinquencyRange openEndedFirst = DelinquencyRange.instance("1+", 1, null);
@@ -194,6 +193,7 @@ class DelinquencyWritePlatformServiceImplTest {
 
     @Test
     void createDelinquencyBucketWithTwoOpenEndedRangesThrowsOverlapException() {
+        stubSortDelinquencyRangesByMinAge();
         JsonCommand command = mock(JsonCommand.class);
         DelinquencyBucketData bucketData = bucketData("Bucket Two Open", 1L, 2L);
         DelinquencyRange firstOpenEnded = DelinquencyRange.instance("1+", 1, null);
@@ -209,6 +209,7 @@ class DelinquencyWritePlatformServiceImplTest {
 
     @Test
     void createDelinquencyBucketWithOverlappingClosedRangesThrowsOverlapException() {
+        stubSortDelinquencyRangesByMinAge();
         JsonCommand command = mock(JsonCommand.class);
         DelinquencyBucketData bucketData = bucketData("Bucket Closed Overlap", 1L, 2L);
         DelinquencyRange firstClosed = DelinquencyRange.instance("1-30", 1, 30);
@@ -220,6 +221,75 @@ class DelinquencyWritePlatformServiceImplTest {
         when(repositoryRange.findAllById(List.of(1L, 2L))).thenReturn(new ArrayList<>(List.of(firstClosed, secondClosed)));
 
         assertThatThrownBy(() -> service.createDelinquencyBucket(command)).isInstanceOf(DelinquencyBucketAgesOverlapedException.class);
+    }
+
+    @Test
+    void updateDelinquencyRangeClosedToOpenEndedSetsMaximumAgeDaysToNullAndSaves() {
+        JsonCommand command = mock(JsonCommand.class);
+        DelinquencyRange existingRange = DelinquencyRange.instance("61+", 61, 90);
+        existingRange.setId(5L);
+        DelinquencyRangeData data = DelinquencyRangeData.instance("61+", 61, null);
+
+        when(dataValidatorRange.validateAndParseUpdate(command)).thenReturn(data);
+        when(repositoryRange.getReferenceById(5L)).thenReturn(existingRange);
+        when(repositoryRange.saveAndFlush(existingRange)).thenReturn(existingRange);
+
+        CommandProcessingResult result = service.updateDelinquencyRange(5L, command);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getResourceId()).isEqualTo(5L);
+        assertThat(existingRange.getMaximumAgeDays()).isNull();
+        assertThat(result.getChanges()).containsEntry(DelinquencyApiConstants.MAXIMUMAGEDAYS_PARAM_NAME, null);
+        verify(repositoryRange).saveAndFlush(existingRange);
+    }
+
+    @Test
+    void updateDelinquencyRangeOpenEndedWithNullMaximumAgeDaysSucceedsWithoutChanges() {
+        JsonCommand command = mock(JsonCommand.class);
+        DelinquencyRange existingRange = DelinquencyRange.instance("61+", 61, null);
+        existingRange.setId(5L);
+        DelinquencyRangeData data = DelinquencyRangeData.instance("61+", 61, null);
+
+        when(dataValidatorRange.validateAndParseUpdate(command)).thenReturn(data);
+        when(repositoryRange.getReferenceById(5L)).thenReturn(existingRange);
+
+        CommandProcessingResult result = service.updateDelinquencyRange(5L, command);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getResourceId()).isEqualTo(5L);
+        assertThat(existingRange.getMaximumAgeDays()).isNull();
+        assertThat(result.getChanges()).isNullOrEmpty();
+        verify(repositoryRange, never()).saveAndFlush(any(DelinquencyRange.class));
+    }
+
+    @Test
+    void updateDelinquencyRangeOpenEndedToClosedUpdatesMaximumAgeDays() {
+        JsonCommand command = mock(JsonCommand.class);
+        DelinquencyRange existingRange = DelinquencyRange.instance("61+", 61, null);
+        existingRange.setId(5L);
+        DelinquencyRangeData data = DelinquencyRangeData.instance("61-90", 61, 90);
+
+        when(dataValidatorRange.validateAndParseUpdate(command)).thenReturn(data);
+        when(repositoryRange.getReferenceById(5L)).thenReturn(existingRange);
+        when(repositoryRange.saveAndFlush(existingRange)).thenReturn(existingRange);
+
+        CommandProcessingResult result = service.updateDelinquencyRange(5L, command);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getResourceId()).isEqualTo(5L);
+        assertThat(existingRange.getClassification()).isEqualTo("61-90");
+        assertThat(existingRange.getMaximumAgeDays()).isEqualTo(90);
+        assertThat(result.getChanges()).containsEntry(DelinquencyApiConstants.CLASSIFICATION_PARAM_NAME, "61-90")
+                .containsEntry(DelinquencyApiConstants.MAXIMUMAGEDAYS_PARAM_NAME, 90);
+        verify(repositoryRange).saveAndFlush(existingRange);
+    }
+
+    private void stubSortDelinquencyRangesByMinAge() {
+        when(delinquencyHelper.sortDelinquencyRangesByMinAge(anyList())).thenAnswer(invocation -> {
+            List<DelinquencyRange> ranges = invocation.getArgument(0);
+            ranges.sort(Comparator.comparing(DelinquencyRange::getMinimumAgeDays));
+            return ranges;
+        });
     }
 
     private static DelinquencyBucketData bucketData(String name, Long firstRangeId, Long secondRangeId) {
