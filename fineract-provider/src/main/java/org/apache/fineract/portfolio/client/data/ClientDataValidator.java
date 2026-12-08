@@ -1023,7 +1023,7 @@ public final class ClientDataValidator {
         if (incorpValidityTill != null && dateOfBirth != null && DateUtils.isAfter(dateOfBirth, incorpValidityTill)) {
             validator.parameter(ClientApiConstants.incorpValidityTillParamName).failWithExactCodeAndMessage(
                     "error.msg.clients.incorpValidityTill.after.incorp.date",
-                    "incorpvaliditytill date cannot be after the incorporation date", incorpValidityTill);
+                    "The incorporation validity date cannot be before the incorporation date.", incorpValidityTill);
         }
 
         if (constitutionId == null) {
