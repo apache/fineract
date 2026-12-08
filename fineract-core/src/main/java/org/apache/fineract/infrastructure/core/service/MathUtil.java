@@ -475,11 +475,6 @@ public final class MathUtil {
 
     /**
      * Calculate percentage of a value
-     *
-     * @param value
-     * @param percentage
-     * @param precision
-     * @return
      */
     public static BigDecimal percentageOf(final BigDecimal value, final BigDecimal percentage, final int precision) {
         return percentageOf(value, percentage, new MathContext(precision, MoneyHelper.getRoundingMode()));
@@ -487,11 +482,6 @@ public final class MathUtil {
 
     /**
      * Calculate percentage of a value
-     *
-     * @param value
-     * @param percentage
-     * @param mc
-     * @return
      */
     public static BigDecimal percentageOf(final BigDecimal value, final BigDecimal percentage, final MathContext mc) {
         BigDecimal percentageOf = BigDecimal.ZERO;
@@ -504,9 +494,6 @@ public final class MathUtil {
 
     /**
      * Remove unused zeros from end of BigDecimal fraction and keep the format "0.0"
-     *
-     * @param value
-     * @return
      */
     public static BigDecimal stripTrailingZeros(final BigDecimal value) {
         return value == null ? null : new BigDecimal(value.stripTrailingZeros().toPlainString());

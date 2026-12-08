@@ -36,8 +36,6 @@ public interface ChargeReadService {
 
     /**
      * Returns all charges that can be applied to Cients
-     *
-     * @return
      */
     List<ChargeData> retrieveAllChargesApplicableToClients();
 
@@ -48,8 +46,6 @@ public interface ChargeReadService {
 
     /**
      * Returns all Fees (excluding penalties) applicable for loans
-     *
-     * @return
      */
     List<ChargeData> retrieveLoanApplicableFees();
 
@@ -63,7 +59,6 @@ public interface ChargeReadService {
      *
      * @param excludeChargeTimes
      *            Excludes Given List of Charge Types from the response
-     * @return
      */
     List<ChargeData> retrieveLoanAccountApplicableCharges(Long loanId, ChargeTimeType[] excludeChargeTimes);
 
@@ -72,7 +67,6 @@ public interface ChargeReadService {
      *
      * @param excludeChargeTimes
      *            Excludes Given List of Charge Types from the response
-     * @return
      */
     List<ChargeData> retrieveLoanProductApplicableCharges(Long loanProductId, ChargeTimeType[] excludeChargeTimes);
 
@@ -84,8 +78,6 @@ public interface ChargeReadService {
 
     /**
      * Returns all Penalties applicable for loans
-     *
-     * @return
      */
     List<ChargeData> retrieveLoanApplicablePenalties();
 
@@ -96,9 +88,6 @@ public interface ChargeReadService {
 
     /**
      * Returns all Charges associated with a given Loan Product
-     *
-     * @param loanProductId
-     * @return
      */
     List<ChargeData> retrieveLoanProductCharges(Long loanProductId);
 
@@ -112,10 +101,8 @@ public interface ChargeReadService {
     /**
      * Returns all charges applicable for a given loan product
      *
-     * @param loanProductId
      * @param chargeTime
      *            Filters based on the type of the charge to be returned
-     * @return
      */
     List<ChargeData> retrieveLoanProductCharges(Long loanProductId, ChargeTimeType chargeTime);
 
@@ -123,9 +110,6 @@ public interface ChargeReadService {
 
     /**
      * Returns all charges applicable for savings
-     *
-     * @param feeChargesOnly
-     * @return
      */
     List<ChargeData> retrieveSavingsProductApplicableCharges(boolean feeChargesOnly);
 
@@ -136,8 +120,6 @@ public interface ChargeReadService {
 
     /**
      * Returns all penalties applicable for savings
-     *
-     * @return
      */
     List<ChargeData> retrieveSavingsApplicablePenalties();
 
@@ -148,9 +130,6 @@ public interface ChargeReadService {
 
     /**
      * Returns all charges applicable for a given savings product
-     *
-     * @param savingsProductId
-     * @return
      */
     List<ChargeData> retrieveSavingsProductCharges(Long savingsProductId);
 

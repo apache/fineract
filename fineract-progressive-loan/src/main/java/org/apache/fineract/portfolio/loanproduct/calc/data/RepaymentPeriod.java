@@ -213,8 +213,6 @@ public class RepaymentPeriod {
 
     /**
      * This method gives back sum of (Rate Factor +1) from the interest periods
-     *
-     * @return
      */
     public BigDecimal getRateFactorPlus1() {
         if (rateFactorPlus1Calculation == null) {
@@ -229,8 +227,6 @@ public class RepaymentPeriod {
 
     /**
      * Gives back calculated due interest + credited interest
-     *
-     * @return
      */
     @NotNull
     public Money getCalculatedDueInterest() {
@@ -303,8 +299,6 @@ public class RepaymentPeriod {
 
     /**
      * Gives back due interest + credited interest OR paid interest
-     *
-     * @return
      */
     public Money getDueInterest() {
         if (isInterestPaymentGrace()) {
@@ -324,8 +318,6 @@ public class RepaymentPeriod {
 
     /**
      * Gives back an EMI amount which includes credited amounts and future unrecognized interest as well
-     *
-     * @return
      */
     public Money getEmiPlusCreditedAmountsPlusFutureUnrecognizedInterest() {
         return getEmi().plus(getTotalCreditedAmount(), mc).plus(getFutureUnrecognizedInterest(), getMc()); //
@@ -333,8 +325,6 @@ public class RepaymentPeriod {
 
     /**
      * Gives back principal due + charge back principal based on (EMI - Calculated Due Interest)
-     *
-     * @return
      */
     public Money getCalculatedDuePrincipal() {
         return MathUtil.negativeToZero(getEmiPlusCreditedAmountsPlusFutureUnrecognizedInterest().minus(getCalculatedDueInterest(), getMc()),
@@ -343,8 +333,6 @@ public class RepaymentPeriod {
 
     /**
      * Sum of credited principals
-     *
-     * @return
      */
     public Money getCreditedPrincipal() {
         return MathUtil.negativeToZero(getInterestPeriods().stream() //
@@ -354,8 +342,6 @@ public class RepaymentPeriod {
 
     /**
      * Sum of credited interests
-     *
-     * @return
      */
     public Money getCreditedInterest() {
         return MathUtil.negativeToZero(getInterestPeriods().stream() //
@@ -365,8 +351,6 @@ public class RepaymentPeriod {
 
     /**
      * Sum of capitalized income principals
-     *
-     * @return
      */
     public Money getCapitalizedIncomePrincipal() {
         return MathUtil.negativeToZero(getInterestPeriods().stream() //
@@ -376,8 +360,6 @@ public class RepaymentPeriod {
 
     /**
      * Gives back due principal + credited principal or paid principal
-     *
-     * @return
      */
     public Money getDuePrincipal() {
         // Due principal might be the maximum paid if there is pay-off or early repayment
@@ -388,8 +370,6 @@ public class RepaymentPeriod {
 
     /**
      * Gives back sum of all credited principal + credited interest
-     *
-     * @return
      */
     public Money getTotalCreditedAmount() {
         return getCreditedPrincipal().plus(getCreditedInterest(), getMc()).minus(getCreditedInterestMovedDueReAge(), getMc())
@@ -398,8 +378,6 @@ public class RepaymentPeriod {
 
     /**
      * Total paid amounts has everything: paid principal + paid interest + paid charge principal + paid charge interest
-     *
-     * @return
      */
     public Money getTotalPaidAmount() {
         return getPaidPrincipal().plus(getPaidInterest(), getMc());
@@ -412,8 +390,6 @@ public class RepaymentPeriod {
     /**
      * This method counts those interest amounts when there is no place in EMI. Which typically can happen if there is a
      * not full paid early repayment. In this case we can count in the next repayment period.
-     *
-     * @return
      */
     public Money getUnrecognizedInterest() {
         return MathUtil.negativeToZero(getCalculatedDueInterest().minus(getDueInterest(), getMc()), getMc());
@@ -498,8 +474,6 @@ public class RepaymentPeriod {
 
     /**
      * Gives back getDueInterest minus paid interest
-     *
-     * @return
      */
     public Money getOutstandingInterest() {
         return MathUtil.negativeToZero(getDueInterest().minus(getPaidInterest()), getMc());

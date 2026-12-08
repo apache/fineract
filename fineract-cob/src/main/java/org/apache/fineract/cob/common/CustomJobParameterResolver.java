@@ -69,9 +69,6 @@ public class CustomJobParameterResolver {
 
     /**
      * Get parameter set from custom job parameter table
-     *
-     * @param stepExecution
-     * @return
      */
     public Optional<Set<JobParameterDTO>> getCustomJobParameterSet(StepExecution stepExecution) {
         Long customJobParameterId = (Long) getJobParameters(stepExecution).get(SpringBatchJobConstants.CUSTOM_JOB_PARAMETER_ID_KEY);
@@ -85,7 +82,6 @@ public class CustomJobParameterResolver {
      *
      * @param stepExecution
      *            StepExecution context
-     * @return
      */
     private Map<String, Object> getJobParameters(StepExecution stepExecution) {
         Map<String, Object> result = new HashMap<>();

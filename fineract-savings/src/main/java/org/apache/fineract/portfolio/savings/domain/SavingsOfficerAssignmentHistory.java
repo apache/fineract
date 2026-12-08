@@ -110,9 +110,6 @@ public class SavingsOfficerAssignmentHistory extends AbstractAuditableWithUTCDat
 
     /**
      * If endDate is null then return false.
-     *
-     * @param compareDate
-     * @return
      */
     public boolean isBeforeEndDate(final LocalDate compareDate) {
         return DateUtils.isBefore(compareDate, this.endDate);

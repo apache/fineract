@@ -277,10 +277,6 @@ public final class DateUtils {
 
     /**
      * Comparing dates. Null will be considered as last elements
-     *
-     * @param first
-     * @param second
-     * @return
      */
     public static int compareWithNullsLast(LocalDate first, LocalDate second) {
         return compare(first, second, false);

@@ -196,11 +196,6 @@ public class JsonParserHelper {
      *
      * Please note that this method does not support extracting Integers from locale specific formatted strings Ex
      * "1,000" etc
-     *
-     * @param parameterName
-     * @param element
-     * @param parametersPassedInRequest
-     * @return
      */
     public Integer extractIntegerSansLocaleNamed(final String parameterName, final JsonElement element,
             final Set<String> parametersPassedInRequest) {
