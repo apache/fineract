@@ -70,6 +70,16 @@ public class ChargeAmortizationStepDef extends AbstractStepDef {
         testContext().set(CHARGE_NAME, chargeName);
     }
 
+    @When("Admin creates a loan fee in {string} currency with {string} charge time type")
+    public void createLoanFeeInCurrency(final String currencyCode, final String chargeTimeType) {
+        final String chargeName = Utils.randomStringGenerator("CURRENCY_FEE_", 8);
+        final ChargeCreateRequest request = loanCharge(ChargeTimeType.valueOf(chargeTimeType), false, chargeName)
+                .currencyCode(currencyCode);
+        final Long chargeId = ok(() -> fineractClient.charges().createCharge(request)).getResourceId();
+        testContext().set(CHARGE_ID, chargeId);
+        testContext().set(CHARGE_NAME, chargeName);
+    }
+
     @When("Admin updates the amortization configuration of the charge to:")
     public void updateAmortization(final DataTable table) {
         final Map<String, String> data = table.asMaps().get(0);
