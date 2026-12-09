@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.loanproduct.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -1375,10 +1377,12 @@ public class LoanProductData implements Serializable {
         return this.id.hashCode();
     }
 
+    @JsonProperty("isInterestRecalculationEnabled")
     public boolean isInterestRecalculationEnabled() {
         return this.isInterestRecalculationEnabled;
     }
 
+    @JsonIgnore
     public boolean isIsInterestRecalculationEnabled() {
         return this.isInterestRecalculationEnabled;
     }
@@ -1511,26 +1515,32 @@ public class LoanProductData implements Serializable {
         this.allowAttributeOverrides = loanProductConfigurableAttributes;
     }
 
+    @JsonIgnore
     public boolean isIsLinkedToFloatingInterestRates() {
         return this.isLinkedToFloatingInterestRates;
     }
 
+    @JsonProperty("isLinkedToFloatingInterestRates")
     public boolean isLinkedToFloatingInterestRates() {
         return this.isLinkedToFloatingInterestRates;
     }
 
-    public boolean isFloatingInterestRateCalculationAllowed() {
-        return this.isFloatingInterestRateCalculationAllowed;
-    }
-
+    @JsonIgnore
     public boolean isIsFloatingInterestRateCalculationAllowed() {
         return this.isFloatingInterestRateCalculationAllowed;
     }
 
+    @JsonProperty("isFloatingInterestRateCalculationAllowed")
+    public boolean isFloatingInterestRateCalculationAllowed() {
+        return this.isFloatingInterestRateCalculationAllowed;
+    }
+
+    @JsonIgnore
     public boolean isIsEqualAmortization() {
         return isEqualAmortization;
     }
 
+    @JsonProperty("isEqualAmortization")
     public boolean isEqualAmortization() {
         return isEqualAmortization;
     }
@@ -1543,10 +1553,12 @@ public class LoanProductData implements Serializable {
         return allowPartialPeriodInterestCalculation;
     }
 
+    @JsonProperty("isRatesEnabled")
     public boolean isRatesEnabled() {
         return isRatesEnabled;
     }
 
+    @JsonIgnore
     public boolean isIsRatesEnabled() {
         return isRatesEnabled;
     }

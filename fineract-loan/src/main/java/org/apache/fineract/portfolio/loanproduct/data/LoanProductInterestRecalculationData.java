@@ -22,6 +22,8 @@ import static org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations
 import static org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations.preCloseInterestCalculationStrategy;
 import static org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations.rescheduleStrategyType;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.Serializable;
 import lombok.Getter;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
@@ -115,18 +117,22 @@ public class LoanProductInterestRecalculationData implements Serializable {
                 disallowInterestCalculationOnPastDue);
     }
 
+    @JsonProperty("isArrearsBasedOnOriginalSchedule")
     public boolean isArrearsBasedOnOriginalSchedule() {
         return isArrearsBasedOnOriginalSchedule;
     }
 
-    public boolean isCompoundingToBePostedAsTransaction() {
-        return isCompoundingToBePostedAsTransaction;
-    }
-
+    @JsonIgnore
     public boolean isIsArrearsBasedOnOriginalSchedule() {
         return isArrearsBasedOnOriginalSchedule;
     }
 
+    @JsonProperty("isCompoundingToBePostedAsTransaction")
+    public boolean isCompoundingToBePostedAsTransaction() {
+        return isCompoundingToBePostedAsTransaction;
+    }
+
+    @JsonIgnore
     public boolean isIsCompoundingToBePostedAsTransaction() {
         return isCompoundingToBePostedAsTransaction;
     }
