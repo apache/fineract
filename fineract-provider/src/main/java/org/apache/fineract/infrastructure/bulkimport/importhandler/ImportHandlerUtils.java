@@ -337,7 +337,7 @@ public final class ImportHandlerUtils {
                         if (value.getCellType() == CellType.BLANK) {
                             return null;
                         } else if (value.getCellType() == CellType.STRING) {
-                            String res = trimEmptyDecimalPortion(value.getStringValue());
+                            String res = trimEmptyDecimalPortion(value.getStringValue().trim());
                             return StringUtils.isNotEmpty(res) ? res.trim() : null;
                         } else if (value.getCellType() == CellType.NUMERIC) {
                             return ((Double) value.getNumberValue()).intValue() + "";

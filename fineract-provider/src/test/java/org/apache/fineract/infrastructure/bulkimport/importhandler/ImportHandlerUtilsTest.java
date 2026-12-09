@@ -176,6 +176,13 @@ class ImportHandlerUtilsTest {
             Cell strFormulaCell = row.createCell(1);
             strFormulaCell.setCellFormula("\"12.0\"");
             assertThat(ImportHandlerUtils.readAsString(1, row)).isEqualTo("12");
+
+            row.createCell(2).setCellValue(" 12.0 ");
+            assertThat(ImportHandlerUtils.readAsString(2, row)).isEqualTo("12");
+
+            Cell paddedStrFormulaCell = row.createCell(3);
+            paddedStrFormulaCell.setCellFormula("\" 12.0 \"");
+            assertThat(ImportHandlerUtils.readAsString(3, row)).isEqualTo("12");
         }
     }
 
