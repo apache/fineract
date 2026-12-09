@@ -265,7 +265,21 @@ public class BusinessEventNotifierServiceImpl implements BusinessEventNotifierSe
 
     @Override
     public void afterBegin(TransactionExecution transaction, Throwable beginFailure) {
+        if (beginFailure != null) {
+            // The transaction never started, so neither afterCommit nor afterRollback follows to take a frame back
+            // off the stack. Pushing one here would leave it on the pooled thread for the rest of its life, and a
+            // database outage would add one per attempt.
+            return;
+        }
         transactionBusinessEvents.get().push(new ArrayList<>());
+    }
+
+    /**
+     * Visible for testing: how many transaction frames this thread is holding. One is pushed when a transaction begins
+     * and taken back when it completes, so between transactions this is zero.
+     */
+    int pendingTransactionFrames() {
+        return transactionBusinessEvents.get().size();
     }
 
     @Override
