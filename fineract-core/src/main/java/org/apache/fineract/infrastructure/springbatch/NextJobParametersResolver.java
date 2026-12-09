@@ -58,6 +58,8 @@ public final class NextJobParametersResolver {
     private NextJobParametersResolver() {}
 
     /**
+     * Resolves the parameters for the next launch of a job.
+     *
      * @param jobRepository
      *            repository to read the last instance/execution from
      * @param job

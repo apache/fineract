@@ -32,6 +32,8 @@ import java.util.Optional;
 public interface DependentExternalEvent {
 
     /**
+     * Returns the external event type whose configuration also governs this event.
+     *
      * @return the external event type whose configuration also governs this event, or empty when it stands alone (for
      *         instance when the adjusted transaction type has no event of its own)
      */
