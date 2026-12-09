@@ -121,6 +121,7 @@ public interface WorkingCapitalLoanAccountDataMapper {
     @Mapping(target = "amountAccrued", ignore = true)
     @Mapping(target = "amountUnrecognized", ignore = true)
     @Mapping(target = "customData", ignore = true)
+    @Mapping(target = "originators", ignore = true)
     WorkingCapitalLoanChargeDataV1 map(WorkingCapitalLoanChargeData source);
 
     @Mapping(target = "netDisbursalAmount", ignore = true)
