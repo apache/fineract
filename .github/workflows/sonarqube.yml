@@ -27,7 +27,8 @@ jobs:
         )
       }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    # Includes building the JaCoCo reports from the PostgreSQL shards' coverage data.
+    timeout-minutes: 120
     env:
         TZ: Asia/Kolkata
         SONAR_ORGANIZATION: ${{ secrets.SONAR_ORGANIZATION }}

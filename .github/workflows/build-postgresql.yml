@@ -19,7 +19,9 @@ jobs:
   test:
     name: PostgreSQL Tests (Shard ${{ matrix.shard_index }} of ${{ matrix.total_shards }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    # Ten minutes more than the test step's own limit, so the coverage and report
+    # upload steps still run after the tests hit their limit.
+    timeout-minutes: 100
 
     strategy:
       fail-fast: false
@@ -115,6 +117,9 @@ jobs:
           cat "shard-tests_${{ matrix.shard_index }}.txt"
 
       - name: Run Gradle Task
+        # A step that hits its own limit fails and the later always() steps run; a job that
+        # hits the job limit is killed outright, and its coverage data would be lost.
+        timeout-minutes: 90
         run: |
           set -e  # Fail the script if any command fails
           FAILED=0
