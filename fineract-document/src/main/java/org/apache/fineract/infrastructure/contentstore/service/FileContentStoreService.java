@@ -101,15 +101,19 @@ public class FileContentStoreService implements ContentStoreService {
 
         final var relativePath = getRelativePath(target);
 
-        try {
-            postUploadContentPolicy
-                    .check(ContentPolicyContext.builder().path(path).inputStream(getInputStream(target)).mimeType(mimeType).build());
+        // The detector deliberately leaves the stream open so that a caller can keep reading it, so closing the one
+        // opened here is this method's job. The TikaInputStream wrapped around it, and any temporary file Tika
+        // spooled while sniffing, are released with it.
+        try (var content = getInputStream(target)) {
+            postUploadContentPolicy.check(ContentPolicyContext.builder().path(path).inputStream(content).mimeType(mimeType).build());
         } catch (ContentPolicyException e) {
             log.warn("Delete file because it didn't comply with the post-upload policy check: {} - {}", target, e.getMessage());
 
             delete(relativePath.toString());
 
             throw e;
+        } catch (IOException e) {
+            throw new ContentStoreException(e);
         }
 
         return relativePath.toString();
