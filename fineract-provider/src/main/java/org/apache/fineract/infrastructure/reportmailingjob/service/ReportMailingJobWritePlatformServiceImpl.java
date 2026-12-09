@@ -356,8 +356,6 @@ public class ReportMailingJobWritePlatformServiceImpl implements ReportMailingJo
     /**
      * create the next recurring LocalDateTime from recurrence pattern, start LocalDateTime and current DateTime
      *
-     * @param recurrencePattern
-     * @param startDateTime
      * @return LocalDateTime object
      */
     private LocalDateTime createNextRecurringDateTime(final String recurrencePattern, final LocalDateTime startDateTime) {

@@ -46,12 +46,6 @@ public final class IndividualClientData {
         return new IndividualClientData(client.clientId, client.clientName, loans, client.savings);
     }
 
-    /**
-     * @param clientId
-     * @param clientName
-     * @param loans
-     * @param savings
-     */
     private IndividualClientData(Long clientId, String clientName, Collection<LoanDueData> loans, Collection<SavingsDueData> savings) {
         this.clientId = clientId;
         this.clientName = clientName;

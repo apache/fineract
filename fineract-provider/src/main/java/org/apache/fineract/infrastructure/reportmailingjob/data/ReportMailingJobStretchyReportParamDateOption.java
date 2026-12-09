@@ -33,11 +33,6 @@ public enum ReportMailingJobStretchyReportParamDateOption {
     private final String value;
     private final Integer id;
 
-    /**
-     * @param id
-     * @param code
-     * @param value
-     */
     ReportMailingJobStretchyReportParamDateOption(final Integer id, final String code, final String value) {
         this.value = value;
         this.code = code;

@@ -296,9 +296,6 @@ public class GuarantorReadPlatformServiceImpl implements GuarantorReadPlatformSe
 
     }
 
-    /**
-     * @param guarantorData
-     */
     private GuarantorData mergeDetailsForClientOrStaffGuarantor(final GuarantorData guarantorData) {
         if (guarantorData.isExistingClient()) {
             if (isClientVisibleToCurrentUser(guarantorData.getEntityId())) {
