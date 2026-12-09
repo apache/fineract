@@ -19,7 +19,7 @@
 package org.apache.fineract.portfolio.savings.domain;
 
 /**
- *
+ * The events that can occur on a savings account.
  */
 public enum SavingsEvent {
 
