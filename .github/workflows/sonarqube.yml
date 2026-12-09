@@ -81,6 +81,30 @@ jobs:
           max-heap: '6g'
           workers-max: '2'
 
+      # Coverage comes from the JUnit tests run by the PostgreSQL shards (build-postgresql.yml).
+      # Each shard uploads a tar of its <module>/build/jacoco/test-postgresql-shard-<n>.exec files.
+      - name: Download coverage data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: coverage-postgresql-shard-*
+          path: ${{ runner.temp }}/coverage
+
+      - name: Unpack coverage data
+        run: |
+          shopt -s nullglob
+          archives=("${RUNNER_TEMP}"/coverage/*/coverage.tar)
+          echo "Found ${#archives[@]} coverage archive(s)"
+          for archive in "${archives[@]}"; do
+            tar -xf "$archive"
+          done
+
+      # Builds each module's build/reports/jacoco/test/jacocoTestReport.xml, which the sonar task
+      # reports as coverage. -x test keeps the tests from running again here; modules without
+      # coverage data skip the report.
+      - name: Coverage report
+        run: ./gradlew --no-daemon --console=plain jacocoTestReport -x test -x buildJavaSdk
+
       - name: Sonar
         # --no-parallel is required: the sonar task resolves every subproject's
         # compileClasspath, and Gradle 9 rejects that cross-project resolution

@@ -196,7 +196,10 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-sonarqube:
-    needs: build-core
+    # Waits for the PostgreSQL shards because they produce the coverage data. It still runs
+    # when some of those tests fail, so a red test does not also hide the Sonar analysis.
+    needs: [build-core, run-integrations-tests-on-postgresql]
+    if: ${{ !cancelled() && needs.build-core.result == 'success' }}
     uses: $/.github/workflows/sonarqube.yml
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}

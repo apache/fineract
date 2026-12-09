@@ -215,6 +215,32 @@ jobs:
             exit 1
           fi
 
+      # The Sonar job builds its coverage report from these files. Each shard writes
+      # <module>/build/jacoco/test.exec, so the files get the shard index in their name
+      # to keep them apart when the Sonar job unpacks every shard into one workspace.
+      - name: Pack coverage data
+        if: ${{ always() && github.event_name == 'push' }}
+        env:
+          SHARD_INDEX: ${{ matrix.shard_index }}
+        run: |
+          mapfile -t exec_files < <(find . -path ./.gradle -prune -o -path '*/build/jacoco/*.exec' -type f -print)
+          if [ "${#exec_files[@]}" -eq 0 ]; then
+            echo "No coverage data found"
+            exit 0
+          fi
+          printf '%s\n' "${exec_files[@]}"
+          tar -cf "${RUNNER_TEMP}/coverage.tar" --transform "s|\.exec\$|-postgresql-shard-${SHARD_INDEX}.exec|" "${exec_files[@]}"
+
+      - name: Upload coverage data
+        if: ${{ always() && github.event_name == 'push' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-postgresql-shard-${{ matrix.shard_index }}
+          path: ${{ runner.temp }}/coverage.tar
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 1
+
       - name: Archive test results
         if: ${{ failure() || inputs.upload_artifacts }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

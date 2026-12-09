@@ -638,6 +638,11 @@ configure(project.fineractJavaProjects) {
     }
 
     jacocoTestReport {
+        // Also read coverage data that CI copies in from the test shards (build/jacoco/test-<shard>.exec),
+        // so the Sonar job can build this report without running the tests again.
+        executionData.from(fileTree(layout.buildDirectory.dir('jacoco')) {
+            include '*.exec'
+        })
         reports {
             html.required = true
             xml.required = true
