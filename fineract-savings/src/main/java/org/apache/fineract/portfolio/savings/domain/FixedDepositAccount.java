@@ -86,6 +86,16 @@ public class FixedDepositAccount extends SavingsAccount {
         //
     }
 
+    @Override
+    protected SavingsAccount newChargeValidationSnapshot() {
+        final FixedDepositAccount copy = new FixedDepositAccount();
+        // Generic interest calculation only reads the term/rate configuration; all transaction/summary writes use the
+        // copy.
+        copy.accountTermAndPreClosure = this.accountTermAndPreClosure;
+        copy.chart = this.chart;
+        return copy;
+    }
+
     public static FixedDepositAccount createNewApplicationForSubmittal(final Client client, final Group group, final SavingsProduct product,
             final Staff fieldOfficer, final String accountNo, final ExternalId externalId, final AccountType accountType,
             final LocalDate submittedOnDate, final AppUser submittedBy, final BigDecimal interestRate,
