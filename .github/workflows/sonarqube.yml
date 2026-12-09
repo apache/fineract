@@ -102,9 +102,12 @@ jobs:
 
       # Builds each module's build/reports/jacoco/test/jacocoTestReport.xml, which the sonar task
       # reports as coverage. -x test keeps the tests from running again here; modules without
-      # coverage data skip the report.
+      # coverage data skip the report. A shard killed while writing can leave a truncated .exec
+      # file that fails its module's report; --continue still builds the other modules' reports
+      # and continue-on-error lets the analysis run with the coverage that could be read.
       - name: Coverage report
-        run: ./gradlew --no-daemon --console=plain jacocoTestReport -x test -x buildJavaSdk
+        continue-on-error: true
+        run: ./gradlew --no-daemon --console=plain --continue jacocoTestReport -x test -x buildJavaSdk
 
       - name: Sonar
         # --no-parallel is required: the sonar task resolves every subproject's
