@@ -38,7 +38,7 @@ final class ExternalServicesConfigurationApiResourceSwagger {
 
         @Schema(example = "test@mifos.org")
         public String username;
-        @Schema(example = "XXXX")
+        @Schema(example = "XXXX", description = "SMTP password. Send XXXX, or the masked value returned by GET, to keep the stored password.")
         public String password;
     }
 }
