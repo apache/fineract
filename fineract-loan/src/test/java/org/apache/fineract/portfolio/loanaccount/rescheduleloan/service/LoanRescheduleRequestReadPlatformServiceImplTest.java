@@ -245,7 +245,36 @@ class LoanRescheduleRequestReadPlatformServiceImplTest {
                 .satisfies(variation -> assertThat(variation.isSpecificToInstallment()).isFalse());
     }
 
-    /** One joined row, in the column order of the readLoanRescheduleRequests select. */
+    @ParameterizedTest
+    @MethodSource("templates")
+    void readsOneRequestByIdWithAllItsTermVariations(SQLTemplates templates) throws SQLException {
+        LoanRescheduleRequestReadPlatformService service = service(templates,
+                requestRow(7L, 31L, 4, null, Date.valueOf("2026-03-15"), true),
+                requestRow(7L, 32L, 2, new BigDecimal("12.5"), null, false));
+
+        LoanRescheduleRequestData request = service.readLoanRescheduleRequest(7L);
+
+        assertThat(request.getId()).isEqualTo(7L);
+        assertThat(request.getLoanId()).isEqualTo(42L);
+        assertThat(request.getTimeline().getApprovedByUsername()).isEqualTo("checker");
+        assertThat(request.getLoanTermVariationsData()).extracting(LoanTermVariationsData::getId).containsExactly(31L, 32L);
+        assertThat(executedSql).contains("where m_loan_reschedule_request.id = ?").doesNotContain("loan_id = ?");
+        verify(statement).setLong(1, 7L);
+        verifyNoInteractions(jdbcTemplate, loanRepositoryWrapper);
+    }
+
+    @ParameterizedTest
+    @MethodSource("templates")
+    void returnsNullWhenRequestDoesNotExist(SQLTemplates templates) throws SQLException {
+        LoanRescheduleRequestReadPlatformService service = service(templates);
+
+        LoanRescheduleRequestData request = service.readLoanRescheduleRequest(99L);
+
+        assertThat(request).isNull();
+        verify(statement).setLong(1, 99L);
+    }
+
+    /** One joined row, in the column order of the readRescheduleRequests select. */
     private static Object[] requestRow(Long requestId, Long termId, Integer termType, BigDecimal decimalValue, Date dateValue,
             Boolean specificToInstallment) {
         return new Object[] { requestId, 42L, 200, "Jane Doe", 9L, "LN42", 2, Date.valueOf("2026-03-01"), true, 3, "Financial difficulty",
