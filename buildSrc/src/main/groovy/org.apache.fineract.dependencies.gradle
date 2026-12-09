@@ -91,7 +91,7 @@ dependencyManagement {
         dependency 'org.ehcache:ehcache:3.12.0'
         dependency 'com.github.spullara.mustache.java:compiler:0.9.14'
         dependency 'com.jayway.jsonpath:json-path:3.0.0'
-        dependency ('org.apache.tika:tika-core:3.3.0') {
+        dependency ('org.apache.tika:tika-core:4.3.0') {
             exclude 'commons-logging:commons-logging'
         }
         def tikaParserExcludes = [
