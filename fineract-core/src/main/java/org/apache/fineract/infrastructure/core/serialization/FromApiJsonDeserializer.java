@@ -19,7 +19,7 @@
 package org.apache.fineract.infrastructure.core.serialization;
 
 /**
- *
+ * Deserializes the json of an API request into a command.
  */
 public interface FromApiJsonDeserializer<T> {
 

@@ -28,6 +28,8 @@ import org.apache.fineract.organisation.monetary.domain.Money;
 public class CompoundInterestHelper {
 
     /**
+     * Calculates the interest earned across all the given posting periods.
+     *
      * @param currency
      * @param allPeriods
      * @param lockUntil

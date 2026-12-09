@@ -208,7 +208,6 @@ public class BatchApiServiceImpl implements BatchApiService {
      *            the batch request holder node
      * @param responseList
      *            the collected responses
-     * @return {@code BatchResponse}
      */
     private void callRequestRecursive(BatchRequest request, BatchRequestNode requestNode, List<BatchResponse> responseList,
             UriInfo uriInfo) {
