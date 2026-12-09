@@ -45,7 +45,11 @@ import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanChargeCalculationService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanChargePaymentService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanChargeStateService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanInstallmentChargeService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleGeneratorService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionProcessingService;
 import org.apache.fineract.portfolio.tax.service.ChargeTaxApplicationService;
@@ -70,9 +74,7 @@ public class SingleLoanChargeRepaymentScheduleProcessingWrapperTest {
     private ArgumentCaptor<Money> penaltyChargesWaived = ArgumentCaptor.forClass(Money.class);
     private ArgumentCaptor<Money> penaltyChargesWrittenOff = ArgumentCaptor.forClass(Money.class);
 
-    private final LoanChargeService loanChargeService = new LoanChargeService(mock(LoanChargeValidator.class),
-            mock(LoanTransactionProcessingService.class), mock(LoanLifecycleStateMachine.class), mock(LoanBalanceService.class),
-            mock(LoanScheduleGeneratorService.class), mock(ChargeTaxApplicationService.class));
+    private final LoanChargeService loanChargeService = createLoanChargeService();
 
     @BeforeAll
     public static void init() {
@@ -208,5 +210,19 @@ public class SingleLoanChargeRepaymentScheduleProcessingWrapperTest {
         when(period.getPrincipal(currency)).thenReturn(principal);
         when(period.getInterestCharged(currency)).thenReturn(interest);
         return period;
+    }
+
+    private static LoanChargeService createLoanChargeService() {
+        LoanChargeValidator validator = mock(LoanChargeValidator.class);
+        LoanLifecycleStateMachine stateMachine = mock(LoanLifecycleStateMachine.class);
+
+        LoanChargeCalculationService calculation = new LoanChargeCalculationService(mock(LoanScheduleGeneratorService.class));
+        LoanInstallmentChargeService installment = new LoanInstallmentChargeService();
+        LoanChargePaymentService payment = new LoanChargePaymentService(validator, mock(LoanTransactionProcessingService.class),
+                stateMachine);
+        LoanChargeStateService state = new LoanChargeStateService(validator, mock(ChargeTaxApplicationService.class),
+                mock(LoanBalanceService.class), stateMachine, calculation, installment);
+
+        return new LoanChargeService(calculation, installment, payment, state);
     }
 }

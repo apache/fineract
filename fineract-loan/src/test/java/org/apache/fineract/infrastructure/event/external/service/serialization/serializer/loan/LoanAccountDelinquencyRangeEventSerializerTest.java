@@ -98,8 +98,12 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanChargeCalculationService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanChargePaymentService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanChargeStateService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanInstallmentChargeService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleGeneratorService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionProcessingService;
@@ -134,9 +138,7 @@ public class LoanAccountDelinquencyRangeEventSerializerTest {
     @Mock
     private AvroDateTimeMapper mapper;
 
-    private final LoanChargeService loanChargeService = new LoanChargeService(mock(LoanChargeValidator.class),
-            mock(LoanTransactionProcessingService.class), mock(LoanLifecycleStateMachine.class), mock(LoanBalanceService.class),
-            mock(LoanScheduleGeneratorService.class), mock(ChargeTaxApplicationService.class));
+    private final LoanChargeService loanChargeService = createLoanChargeService();
 
     private MockedStatic<MoneyHelper> moneyHelper = Mockito.mockStatic(MoneyHelper.class);
 
@@ -498,5 +500,19 @@ public class LoanAccountDelinquencyRangeEventSerializerTest {
                 return "test_key_2";
             }
         });
+    }
+
+    private static LoanChargeService createLoanChargeService() {
+        LoanChargeValidator validator = mock(LoanChargeValidator.class);
+        LoanLifecycleStateMachine stateMachine = mock(LoanLifecycleStateMachine.class);
+
+        LoanChargeCalculationService calculation = new LoanChargeCalculationService(mock(LoanScheduleGeneratorService.class));
+        LoanInstallmentChargeService installment = new LoanInstallmentChargeService();
+        LoanChargePaymentService payment = new LoanChargePaymentService(validator, mock(LoanTransactionProcessingService.class),
+                stateMachine);
+        LoanChargeStateService state = new LoanChargeStateService(validator, mock(ChargeTaxApplicationService.class),
+                mock(LoanBalanceService.class), stateMachine, calculation, installment);
+
+        return new LoanChargeService(calculation, installment, payment, state);
     }
 }
