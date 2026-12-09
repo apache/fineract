@@ -19,6 +19,7 @@
 package org.apache.fineract.commands.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -32,6 +33,7 @@ import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.commands.data.AuditData;
 import org.apache.fineract.commands.data.request.AuditRequest;
+import org.apache.fineract.commands.data.request.MakerCheckerRequest;
 import org.apache.fineract.commands.exception.CommandNotFoundException;
 import org.apache.fineract.infrastructure.core.data.PaginationParameters;
 import org.apache.fineract.infrastructure.core.data.PaginationParametersDataValidator;
@@ -59,10 +61,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs {@link AuditReadPlatformService#retrieveAuditEntry} and
- * {@link AuditReadPlatformService#retrievePaginatedAuditEntries} through the Spring proxy against a real database, so
- * the query factory's {@code SpringConnectionProvider} fails here, as in production, if the method is not
- * transactional.
+ * Runs the {@link AuditReadPlatformService} queries through the Spring proxy against a real database, so the query
+ * factory's {@code SpringConnectionProvider} fails here, as in production, if a method is not transactional.
  */
 @RequiredArgsConstructor
 @TestConstructor(autowireMode = AutowireMode.ALL)
@@ -72,11 +72,14 @@ class AuditReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     private static final long AUDIT_ID = 990_001L;
     private static final long SECOND_AUDIT_ID = 990_002L;
     private static final long THIRD_AUDIT_ID = 990_003L;
+    private static final long CHECKER_ROLE_ID = 990_001L;
+    private static final List<Long> TEST_AUDIT_IDS = List.of(AUDIT_ID, SECOND_AUDIT_ID, THIRD_AUDIT_ID);
 
     private final JdbcTemplate jdbcTemplate;
     private final AuditReadPlatformService auditReadPlatformService;
 
     private final JdbcTransactionManager jdbcTransactionManager;
+    private final AppUser currentUser;
 
     @MockitoSpyBean
     private SQLQueryFactory queryFactory;
@@ -90,11 +93,17 @@ class AuditReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
         }
 
         @Bean
-        AuditReadPlatformService auditReadPlatformService(final JdbcTemplate jdbcTemplate, final SQLQueryFactory queryFactory) {
+        AppUser currentUser() {
             final AppUser headOfficeUser = mock(AppUser.class, Answers.RETURNS_DEEP_STUBS);
             when(headOfficeUser.getOffice().getHierarchy()).thenReturn(".");
+            return headOfficeUser;
+        }
+
+        @Bean
+        AuditReadPlatformService auditReadPlatformService(final JdbcTemplate jdbcTemplate, final SQLQueryFactory queryFactory,
+                final AppUser currentUser) {
             final PlatformSecurityContext context = mock(PlatformSecurityContext.class);
-            when(context.authenticatedUser()).thenReturn(headOfficeUser);
+            when(context.authenticatedUser()).thenReturn(currentUser);
             return new AuditReadPlatformServiceImpl(jdbcTemplate, context, new FromJsonHelper(), null, null, null, null, null, null,
                     new PaginationParametersDataValidator(), null, null, mock(SqlValidator.class), queryFactory);
         }
@@ -103,6 +112,8 @@ class AuditReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     @BeforeEach
     void setUp() {
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "UTC", null));
+        when(currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER")).thenReturn(false);
+        when(currentUser.getId()).thenReturn(1L);
         insertAudit(AUDIT_ID, "CREATE", "OFFICE", "2026-01-10 04:30:00");
         insertAudit(SECOND_AUDIT_ID, "UPDATE", "OFFICE", "2026-01-10 05:00:00");
     }
@@ -118,6 +129,9 @@ class AuditReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     @AfterEach
     void tearDown() {
         jdbcTemplate.update("delete from m_portfolio_command_source where id in (?, ?, ?)", AUDIT_ID, SECOND_AUDIT_ID, THIRD_AUDIT_ID);
+        jdbcTemplate.update("delete from m_appuser_role where role_id = ?", CHECKER_ROLE_ID);
+        jdbcTemplate.update("delete from m_role_permission where role_id = ?", CHECKER_ROLE_ID);
+        jdbcTemplate.update("delete from m_role where id = ?", CHECKER_ROLE_ID);
         ThreadLocalContextUtil.reset();
     }
 
@@ -191,5 +205,59 @@ class AuditReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
         assertEquals(1, page.getTotalFilteredRecords());
         assertEquals(2, jdbcTemplate.queryForObject("select count(*) from m_portfolio_command_source where entity_name = 'SNAPSHOT'",
                 Integer.class));
+    }
+
+    @Test
+    void retrievesTheFilteredEntriesNewestFirst() {
+        final AuditRequest request = new AuditRequest();
+        request.setEntityName("OFFI");
+        request.setMakerDateTimeFrom("2026-01-10");
+
+        final List<AuditData> entries = auditReadPlatformService.retrieveAuditEntries(request, false);
+
+        assertEquals(List.of(SECOND_AUDIT_ID, AUDIT_ID), testEntryIds(entries));
+        assertEquals("Head Office", entries.get(0).getOfficeName());
+        assertNull(entries.get(0).getCommandAsJson());
+    }
+
+    @Test
+    void makerCheckerInboxOnlyListsEntriesAwaitingApproval() {
+        awaitApproval(AUDIT_ID);
+
+        final List<AuditData> entries = auditReadPlatformService.retrieveAllEntriesToBeChecked(new MakerCheckerRequest(), true);
+
+        assertEquals(List.of(AUDIT_ID), testEntryIds(entries));
+        assertEquals("Awaiting Approval", entries.get(0).getProcessingResult());
+        assertEquals("{}", entries.get(0).getCommandAsJson());
+    }
+
+    @Test
+    void limitedCheckerOnlySeesCommandsItHoldsTheCheckerPermissionFor() {
+        awaitApproval(AUDIT_ID);
+        awaitApproval(SECOND_AUDIT_ID);
+        when(currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER")).thenReturn(true);
+        final MakerCheckerRequest request = new MakerCheckerRequest();
+
+        assertEquals(List.of(), testEntryIds(auditReadPlatformService.retrieveAllEntriesToBeChecked(request, false)));
+
+        // CREATE_OFFICE_CHECKER covers the CREATE entry (AUDIT_ID) but not the UPDATE one
+        jdbcTemplate.update("insert into m_role (id, name, description, is_disabled) values (?, 'Office checker', 'test', false)",
+                CHECKER_ROLE_ID);
+        jdbcTemplate.update("insert into m_role_permission (role_id, permission_id) "
+                + "select ?, id from m_permission where code = 'CREATE_OFFICE_CHECKER'", CHECKER_ROLE_ID);
+        jdbcTemplate.update("insert into m_appuser_role (appuser_id, role_id) values (1, ?)", CHECKER_ROLE_ID);
+
+        assertEquals(List.of(AUDIT_ID), testEntryIds(auditReadPlatformService.retrieveAllEntriesToBeChecked(request, false)));
+    }
+
+    private void awaitApproval(final long auditId) {
+        jdbcTemplate.update("update m_portfolio_command_source set status = 2 where id = ?", auditId);
+    }
+
+    /**
+     * The ids of the entries this test inserted, in the order they were returned.
+     */
+    private static List<Long> testEntryIds(final List<AuditData> entries) {
+        return entries.stream().map(AuditData::getId).filter(TEST_AUDIT_IDS::contains).toList();
     }
 }

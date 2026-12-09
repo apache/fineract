@@ -80,8 +80,7 @@ public class AuditsApiResource {
 
         return toApiJsonSerializer.serialize(parameters.isPaged()
                 ? auditReadPlatformService.retrievePaginatedAuditEntries(auditRequest, settings.isIncludeJson(), parameters)
-                : auditReadPlatformService.retrieveAuditEntries(auditReadPlatformService.getExtraCriteria(auditRequest),
-                        settings.isIncludeJson()));
+                : auditReadPlatformService.retrieveAuditEntries(auditRequest, settings.isIncludeJson()));
     }
 
     @GET

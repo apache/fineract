@@ -52,6 +52,8 @@ import org.apache.fineract.commands.data.AuditData;
 import org.apache.fineract.commands.data.AuditSearchData;
 import org.apache.fineract.commands.data.ProcessingResultLookup;
 import org.apache.fineract.commands.data.request.AuditRequest;
+import org.apache.fineract.commands.data.request.MakerCheckerRequest;
+import org.apache.fineract.commands.domain.CommandProcessingResultType;
 import org.apache.fineract.commands.exception.CommandNotFoundException;
 import org.apache.fineract.infrastructure.core.data.PaginationParameters;
 import org.apache.fineract.infrastructure.core.data.PaginationParametersDataValidator;
@@ -65,7 +67,6 @@ import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
-import org.apache.fineract.infrastructure.security.utils.SQLBuilder;
 import org.apache.fineract.organisation.office.data.OfficeData;
 import org.apache.fineract.organisation.office.service.OfficeReadPlatformService;
 import org.apache.fineract.organisation.staff.data.StaffData;
@@ -82,12 +83,16 @@ import org.apache.fineract.portfolio.savings.service.DepositProductReadPlatformS
 import org.apache.fineract.portfolio.savings.service.SavingsEnumerations;
 import org.apache.fineract.portfolio.savings.service.SavingsProductReadPlatformService;
 import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QMAppuserRole;
 import org.apache.fineract.query.QMClient;
 import org.apache.fineract.query.QMGroup;
 import org.apache.fineract.query.QMGroupLevel;
 import org.apache.fineract.query.QMLoan;
 import org.apache.fineract.query.QMOffice;
+import org.apache.fineract.query.QMPermission;
 import org.apache.fineract.query.QMPortfolioCommandSource;
+import org.apache.fineract.query.QMRole;
+import org.apache.fineract.query.QMRolePermission;
 import org.apache.fineract.query.QMSavingsAccount;
 import org.apache.fineract.query.QREnumValue;
 import org.apache.fineract.useradministration.data.AppUserData;
@@ -121,6 +126,10 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     private static final QMSavingsAccount SAVINGS_ACCOUNT = new QMSavingsAccount("s");
     private static final QREnumValue PROCESSING_RESULT = new QREnumValue("ev");
     private static final QMOffice SCOPE_OFFICE = new QMOffice("o2");
+    private static final QMPermission PERMISSION = new QMPermission("p");
+    private static final QMRolePermission ROLE_PERMISSION = new QMRolePermission("rp");
+    private static final QMRole ROLE = new QMRole("r");
+    private static final QMAppuserRole APPUSER_ROLE = new QMAppuserRole("ur");
 
     private static final Expression<Long> RESOURCE_ID = AuditColumns.returned(AUD, AUD.resultResourceId, AUD.resourceId);
     private static final Expression<Long> SUBRESOURCE_ID = AuditColumns.returned(AUD, AUD.resultSubresourceId, AUD.subresourceId);
@@ -188,126 +197,13 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     private final SqlValidator sqlValidator;
     protected final SQLQueryFactory queryFactory;
 
-    private static final class AuditMapper implements RowMapper<AuditData> {
-
-        private String schema(final boolean includeJson, final String hierarchy) {
-
-            String commandAsJsonString = "";
-            if (includeJson) {
-                commandAsJsonString = ", aud.command_as_json as commandAsJson ";
-            }
-
-            String partSql = " aud.id as id, aud.action_name as actionName, aud.entity_name as entityName," + " "
-                    + AuditColumns.returned("resource_id") + " as resourceId, " + AuditColumns.returned("subresource_id")
-                    + " as subresourceId, " + AuditColumns.returned("client_id") + " as clientId, " + AuditColumns.returned("loan_id")
-                    + " as loanId,"
-                    + " mk.username as maker, aud.made_on_date as madeOnDate, aud.made_on_date_utc as madeOnDateUTC, aud.api_get_url as resourceGetUrl, "
-                    + "ck.username as checker, aud.checked_on_date as checkedOnDate, aud.checked_on_date_utc as checkedOnDateUTC,  ev.enum_value as processingResult "
-                    + commandAsJsonString + ", "
-                    + " o.name as officeName, gl.level_name as groupLevelName, g.display_name as groupName, c.display_name as clientName, "
-                    + " l.account_no as loanAccountNo, s.account_no as savingsAccountNo , aud.client_ip  as ip, "
-                    + AuditColumns.returned("office_id") + " as officeId, " + AuditColumns.returned("group_id") + " as groupId, "
-                    + AuditColumns.returned("savings_account_id") + " as savingsAccountId, " + AuditColumns.returned("product_id")
-                    + " as productId, " + AuditColumns.returned("transaction_id") + " as transactionId, "
-                    + AuditColumns.returned("resource_external_id") + " as resourceExternalId, "
-                    + AuditColumns.returned("subresource_external_id") + " as subresourceExternalId, "
-                    + AuditColumns.returned("loan_external_id") + " as loanExternalId, " + AuditColumns.submitted("office_id")
-                    + " as submittedOfficeId, " + AuditColumns.submitted("group_id") + " as submittedGroupId, "
-                    + AuditColumns.submitted("client_id") + " as submittedClientId, " + AuditColumns.submitted("loan_id")
-                    + " as submittedLoanId, " + AuditColumns.submitted("savings_account_id") + " as submittedSavingsAccountId, "
-                    + AuditColumns.submitted("product_id") + " as submittedProductId, " + AuditColumns.submitted("transaction_id")
-                    + " as submittedTransactionId, " + AuditColumns.submitted("resource_id") + " as submittedResourceId, "
-                    + AuditColumns.submitted("resource_external_id") + " as submittedResourceExternalId, "
-                    + AuditColumns.submitted("subresource_id") + " as submittedSubresourceId, "
-                    + AuditColumns.submitted("subresource_external_id") + " as submittedSubresourceExternalId, "
-                    + AuditColumns.submitted("loan_external_id") + " as submittedLoanExternalId " + " from m_portfolio_command_source aud "
-                    + " left join m_appuser mk on mk.id = aud.maker_id" + " left join m_appuser ck on ck.id = aud.checker_id"
-                    + " left join m_office o on o.id = " + AuditColumns.returned("office_id") + " left join m_group g on g.id = "
-                    + AuditColumns.returned("group_id") + " left join m_group_level gl on gl.id = g.level_id"
-                    + " left join m_client c on c.id = " + AuditColumns.returned("client_id") + " left join m_loan l on l.id = "
-                    + AuditColumns.returned("loan_id") + " left join m_savings_account s on s.id = "
-                    + AuditColumns.returned("savings_account_id")
-                    + " left join r_enum_value ev on ev.enum_name = 'processing_result_enum' and ev.enum_id = aud.status";
-
-            // data scoping: head office (hierarchy = ".") can see all audit
-            // entries
-            if (!hierarchy.equals(".")) {
-                partSql += " join m_office o2 on o2.id = " + AuditColumns.returned("office_id") + " and o2.hierarchy like '" + hierarchy
-                        + "%' ";
-            }
-
-            return partSql;
-        }
-
-        @Override
-        public AuditData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final String actionName = rs.getString("actionName");
-            final String entityName = rs.getString("entityName");
-            final Long resourceId = JdbcSupport.getLong(rs, "resourceId");
-            final Long clientId = JdbcSupport.getLong(rs, "clientId");
-            final Long loanId = JdbcSupport.getLong(rs, "loanId");
-            final Long subresourceId = JdbcSupport.getLong(rs, "subresourceId");
-            final String maker = rs.getString("maker");
-            final ZonedDateTime madeOnDateTenant = JdbcSupport.getDateTime(rs, "madeOnDate");
-            final OffsetDateTime madeOnDateUTC = JdbcSupport.getOffsetDateTime(rs, "madeOnDateUTC");
-            final String checker = rs.getString("checker");
-            final ZonedDateTime checkedOnDateTenant = JdbcSupport.getDateTime(rs, "checkedOnDate");
-            final OffsetDateTime checkedOnDateUTC = JdbcSupport.getOffsetDateTime(rs, "checkedOnDateUTC");
-            final String processingResult = rs.getString("processingResult");
-            final String resourceGetUrl = rs.getString("resourceGetUrl");
-            String commandAsJson;
-            // commandAsJson might not be on the select list of columns
-            try {
-                commandAsJson = rs.getString("commandAsJson");
-            } catch (final SQLException e) {
-                commandAsJson = null;
-            }
-
-            final String officeName = rs.getString("officeName");
-            final String groupLevelName = rs.getString("groupLevelName");
-            final String groupName = rs.getString("groupName");
-            final String clientName = rs.getString("clientName");
-            final String loanAccountNo = rs.getString("loanAccountNo");
-            final String savingsAccountNo = rs.getString("savingsAccountNo");
-            final String ip = rs.getString("ip");
-
-            ZonedDateTime madeOnDate = madeOnDateUTC != null ? madeOnDateUTC.toZonedDateTime() : madeOnDateTenant;
-            ZonedDateTime checkedOnDate = checkedOnDateUTC != null ? checkedOnDateUTC.toZonedDateTime() : checkedOnDateTenant;
-
-            return AuditData.builder().id(id).actionName(actionName).entityName(entityName).resourceId(resourceId)
-                    .subresourceId(subresourceId).maker(maker).madeOnDate(madeOnDate).checker(checker).checkedOnDate(checkedOnDate)
-                    .processingResult(processingResult).commandAsJson(commandAsJson).officeName(officeName).groupLevelName(groupLevelName)
-                    .groupName(groupName).clientName(clientName).loanAccountNo(loanAccountNo).savingsAccountNo(savingsAccountNo)
-                    .clientId(clientId).loanId(loanId).url(resourceGetUrl).ip(ip) //
-                    .officeId(JdbcSupport.getLong(rs, "officeId")) //
-                    .groupId(JdbcSupport.getLong(rs, "groupId")) //
-                    .savingsAccountId(JdbcSupport.getLong(rs, "savingsAccountId")) //
-                    .productId(JdbcSupport.getLong(rs, "productId")) //
-                    .transactionId(rs.getString("transactionId")) //
-                    .resourceExternalId(rs.getString("resourceExternalId")) //
-                    .subresourceExternalId(rs.getString("subresourceExternalId")) //
-                    .loanExternalId(rs.getString("loanExternalId")) //
-                    .submittedOfficeId(JdbcSupport.getLong(rs, "submittedOfficeId")) //
-                    .submittedGroupId(JdbcSupport.getLong(rs, "submittedGroupId")) //
-                    .submittedClientId(JdbcSupport.getLong(rs, "submittedClientId")) //
-                    .submittedLoanId(JdbcSupport.getLong(rs, "submittedLoanId")) //
-                    .submittedSavingsAccountId(JdbcSupport.getLong(rs, "submittedSavingsAccountId")) //
-                    .submittedProductId(JdbcSupport.getLong(rs, "submittedProductId")) //
-                    .submittedTransactionId(rs.getString("submittedTransactionId")) //
-                    .submittedResourceId(JdbcSupport.getLong(rs, "submittedResourceId")) //
-                    .submittedResourceExternalId(rs.getString("submittedResourceExternalId")) //
-                    .submittedSubresourceId(JdbcSupport.getLong(rs, "submittedSubresourceId")) //
-                    .submittedSubresourceExternalId(rs.getString("submittedSubresourceExternalId")) //
-                    .submittedLoanExternalId(rs.getString("submittedLoanExternalId")) //
-                    .build();
-        }
-    }
-
     @Override
-    public List<AuditData> retrieveAuditEntries(final SQLBuilder extraCriteria, final boolean includeJson) {
-        return retrieveEntries("audit", extraCriteria, " order by aud.id DESC limit " + SearchParameters.MAX_PAGE_LIMIT, includeJson);
+    @Transactional(readOnly = true)
+    public List<AuditData> retrieveAuditEntries(final AuditRequest auditRequest, final boolean includeJson) {
+        final String hierarchy = this.context.authenticatedUser().getOffice().getHierarchy();
+
+        return scopeToOffice(selectAudits(includeJson), hierarchy).where(auditFilters(auditRequest)).orderBy(AUD.id.desc())
+                .limit(SearchParameters.MAX_PAGE_LIMIT).fetch().stream().map(AuditReadPlatformServiceImpl::toAuditData).toList();
     }
 
     @Override
@@ -380,7 +276,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     }
 
     /**
-     * QueryDSL form of {@link #getExtraCriteria(AuditRequest)}.
+     * The audit filters of an {@link AuditRequest}.
      */
     private static Predicate auditFilters(final AuditRequest auditRequest) {
         final BooleanBuilder filters = new BooleanBuilder();
@@ -451,42 +347,82 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     }
 
     @Override
-    public List<AuditData> retrieveAllEntriesToBeChecked(final SQLBuilder extraCriteria, final boolean includeJson) {
-        extraCriteria.addCriteria("aud.status = ", 2);
-        return retrieveEntries("makerchecker", extraCriteria, " order by aud.id, mk.username", includeJson);
+    @Transactional(readOnly = true)
+    public List<AuditData> retrieveAllEntriesToBeChecked(final MakerCheckerRequest makerCheckerRequest, final boolean includeJson) {
+        final AppUser currentUser = this.context.authenticatedUser();
+        final SQLQuery<Tuple> query = scopeToOffice(selectAudits(includeJson), currentUser.getOffice().getHierarchy());
+
+        // without one of these permissions, a checker only sees the commands it holds the _CHECKER permission for
+        if (currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER")) {
+            query.join(PERMISSION)
+                    .on(Expressions.stringTemplate("replace({0}, '_CHECKER', '')", PERMISSION.actionName).eq(AUD.actionName)
+                            .and(PERMISSION.entityName.eq(AUD.entityName))
+                            .and(Expressions.booleanTemplate("{0} like '%\\_CHECKER'", PERMISSION.code)))
+                    .join(ROLE_PERMISSION).on(ROLE_PERMISSION.permissionId.eq(PERMISSION.id)).join(ROLE)
+                    .on(ROLE.id.eq(ROLE_PERMISSION.roleId)).join(APPUSER_ROLE)
+                    .on(APPUSER_ROLE.roleId.eq(ROLE.id).and(APPUSER_ROLE.appuserId.eq(currentUser.getId())));
+        }
+
+        return query
+                .where(makerCheckerFilters(makerCheckerRequest), AUD.status.eq(CommandProcessingResultType.AWAITING_APPROVAL.getValue()))
+                .orderBy(AUD.id.asc(), MAKER.username.asc()).fetch().stream().map(AuditReadPlatformServiceImpl::toAuditData).toList();
     }
 
-    private List<AuditData> retrieveEntries(final String useType, final SQLBuilder extraCriteria, final String groupAndOrderBySQL,
-            final boolean includeJson) {
-
-        if ((!useType.equals("audit") && !useType.equals("makerchecker"))) {
-            throw new PlatformDataIntegrityException("error.msg.invalid.auditSearchTemplate.useType",
-                    "Invalid Audit Search Template UseType: " + useType);
+    /**
+     * The maker checker inbox filters of a {@link MakerCheckerRequest}, in the same order as the audit filters.
+     */
+    private static Predicate makerCheckerFilters(final MakerCheckerRequest request) {
+        final BooleanBuilder filters = new BooleanBuilder();
+        if (request.getActionName() != null) {
+            filters.and(AUD.actionName.eq(request.getActionName()));
         }
-
-        final AppUser currentUser = this.context.authenticatedUser();
-        final String hierarchy = currentUser.getOffice().getHierarchy();
-
-        final AuditMapper rm = new AuditMapper();
-        String sql = "select " + rm.schema(includeJson, hierarchy);
-
-        Boolean isLimitedChecker = false;
-        if (useType.equals("makerchecker")) {
-            if (currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER")) {
-                isLimitedChecker = true;
-            }
+        if (request.getEntityName() != null) {
+            filters.and(Expressions.booleanTemplate("{0} like {1}", AUD.entityName, request.getEntityName() + "%"));
         }
-
-        if (isLimitedChecker) {
-            sql += " join m_permission p on REPLACE(p.action_name, '_CHECKER', '')  = aud.action_name and p.entity_name = aud.entity_name and p.code like '%\\_CHECKER'"
-                    + " join m_role_permission rp on rp.permission_id = p.id" + " join m_role r on r.id = rp.role_id "
-                    + " join m_appuser_role ur on ur.role_id = r.id and ur.appuser_id = " + currentUser.getId();
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultResourceId, AUD.resourceId, request.getResourceId()));
+        if (request.getMakerId() != null) {
+            filters.and(AUD.makerId.eq(request.getMakerId()));
         }
-        sql += extraCriteria.getSQLTemplate();
-        sql += groupAndOrderBySQL;
-        log.debug("sql: {}", sql);
-
-        return this.jdbcTemplate.query(sql, rm, extraCriteria.getArguments()); // NOSONAR
+        if (StringUtils.isNotBlank(request.getUsername())) {
+            filters.and(Expressions.booleanTemplate("{0} like {1}", MAKER.username, request.getUsername().trim() + "%"));
+        }
+        // bound as OffsetDateTime against both columns, as before
+        final OffsetDateTime makerFrom = request.getMakerDateTimeFrom();
+        if (makerFrom != null) {
+            filters.and(Expressions.booleanTemplate("{0} >= {1}", AUD.madeOnDate, makerFrom)
+                    .or(Expressions.booleanTemplate("{0} >= {1}", AUD.madeOnDateUtc, makerFrom)));
+        }
+        final OffsetDateTime makerTo = request.getMakerDateTimeTo();
+        if (makerTo != null) {
+            filters.and(Expressions.booleanTemplate("{0} <= {1}", AUD.madeOnDate, makerTo)
+                    .or(Expressions.booleanTemplate("{0} <= {1}", AUD.madeOnDateUtc, makerTo)));
+        }
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultOfficeId, AUD.officeId, request.getOfficeId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultGroupId, AUD.groupId, request.getGroupId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultClientId, AUD.clientId, request.getClientId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultLoanId, AUD.loanId, request.getLoanId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultSavingsAccountId, AUD.savingsAccountId, request.getSavingsAccountId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultProductId, AUD.productId, request.getProductId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultTransactionId, AUD.transactionId, request.getTransactionId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultSubresourceId, AUD.subresourceId, request.getSubresourceId()));
+        filters.and(
+                AuditColumns.returnedEquals(AUD, AUD.resultResourceExternalId, AUD.resourceExternalId, request.getResourceExternalId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultSubresourceExternalId, AUD.subresourceExternalId,
+                request.getSubresourceExternalId()));
+        filters.and(AuditColumns.returnedEquals(AUD, AUD.resultLoanExternalId, AUD.loanExternalId, request.getLoanExternalId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.officeId, request.getSubmittedOfficeId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.groupId, request.getSubmittedGroupId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.clientId, request.getSubmittedClientId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.loanId, request.getSubmittedLoanId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.savingsAccountId, request.getSubmittedSavingsAccountId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.productId, request.getSubmittedProductId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.transactionId, request.getSubmittedTransactionId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.resourceId, request.getSubmittedResourceId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.resourceExternalId, request.getSubmittedResourceExternalId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.subresourceId, request.getSubmittedSubresourceId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.subresourceExternalId, request.getSubmittedSubresourceExternalId()));
+        filters.and(AuditColumns.submittedEquals(AUD, AUD.loanExternalId, request.getSubmittedLoanExternalId()));
+        return filters;
     }
 
     @Override
@@ -747,76 +683,6 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
         }
 
         return new AuditSearchData(appUsers, actionNames, entityNames, processingResults);
-    }
-
-    @Override
-    public SQLBuilder getExtraCriteria(final AuditRequest auditRequest) {
-        final SQLBuilder extraCriteria = new SQLBuilder();
-        extraCriteria.addNonNullCriteria("aud.action_name = ", auditRequest.getActionName());
-        if (auditRequest.getEntityName() != null) {
-            extraCriteria.addCriteria("aud.entity_name like", auditRequest.getEntityName() + "%");
-        }
-        AuditColumns.addReturnedCriteria(extraCriteria, "resource_id", auditRequest.getResourceId());
-        extraCriteria.addNonNullCriteria("aud.maker_id = ", auditRequest.getMakerId());
-        extraCriteria.addNonNullCriteria("aud.checker_id = ", auditRequest.getCheckerId());
-        if (auditRequest.getMakerDateTimeFrom() != null) {
-            extraCriteria.addSubOperation((SQLBuilder criteria) -> {
-                criteria.addNonNullCriteria("aud.made_on_date >= ", auditRequest.getMakerDateTimeFrom(),
-                        SQLBuilder.WhereLogicalOperator.NONE);
-                criteria.addNonNullCriteria("aud.made_on_date_utc >= ", auditRequest.getMakerDateTimeFrom(),
-                        SQLBuilder.WhereLogicalOperator.OR);
-            });
-        }
-        if (auditRequest.getMakerDateTimeTo() != null) {
-            extraCriteria.addSubOperation((SQLBuilder criteria) -> {
-                criteria.addNonNullCriteria("aud.made_on_date <= ", auditRequest.getMakerDateTimeTo(),
-                        SQLBuilder.WhereLogicalOperator.NONE);
-                criteria.addNonNullCriteria("aud.made_on_date_utc <= ", auditRequest.getMakerDateTimeTo(),
-                        SQLBuilder.WhereLogicalOperator.OR);
-            });
-        }
-        if (auditRequest.getCheckerDateTimeFrom() != null) {
-            extraCriteria.addSubOperation((SQLBuilder criteria) -> {
-                criteria.addNonNullCriteria("aud.checked_on_date >= ", auditRequest.getCheckerDateTimeFrom(),
-                        SQLBuilder.WhereLogicalOperator.NONE);
-                criteria.addNonNullCriteria("aud.checked_on_date_utc >= ", auditRequest.getCheckerDateTimeFrom(),
-                        SQLBuilder.WhereLogicalOperator.OR);
-            });
-        }
-        if (auditRequest.getCheckerDateTimeTo() != null) {
-            extraCriteria.addSubOperation((SQLBuilder criteria) -> {
-                criteria.addNonNullCriteria("aud.checked_on_date <= ", auditRequest.getCheckerDateTimeTo(),
-                        SQLBuilder.WhereLogicalOperator.NONE);
-                criteria.addNonNullCriteria("aud.checked_on_date_utc <= ", auditRequest.getCheckerDateTimeTo(),
-                        SQLBuilder.WhereLogicalOperator.OR);
-            });
-        }
-        extraCriteria.addNonNullCriteria("aud.status = ", parseStatus(auditRequest.getStatus()));
-        AuditColumns.addReturnedCriteria(extraCriteria, "office_id", auditRequest.getOfficeId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "group_id", auditRequest.getGroupId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "client_id", auditRequest.getClientId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "loan_id", auditRequest.getLoanId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "savings_account_id", auditRequest.getSavingsAccountId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "product_id", auditRequest.getProductId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "transaction_id", auditRequest.getTransactionId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "subresource_id", auditRequest.getSubresourceId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "resource_external_id", auditRequest.getResourceExternalId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "subresource_external_id", auditRequest.getSubresourceExternalId());
-        AuditColumns.addReturnedCriteria(extraCriteria, "loan_external_id", auditRequest.getLoanExternalId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "office_id", auditRequest.getSubmittedOfficeId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "group_id", auditRequest.getSubmittedGroupId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "client_id", auditRequest.getSubmittedClientId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "loan_id", auditRequest.getSubmittedLoanId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "savings_account_id", auditRequest.getSubmittedSavingsAccountId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "product_id", auditRequest.getSubmittedProductId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "transaction_id", auditRequest.getSubmittedTransactionId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "resource_id", auditRequest.getSubmittedResourceId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "resource_external_id", auditRequest.getSubmittedResourceExternalId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "subresource_id", auditRequest.getSubmittedSubresourceId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "subresource_external_id", auditRequest.getSubmittedSubresourceExternalId());
-        AuditColumns.addSubmittedCriteria(extraCriteria, "loan_external_id", auditRequest.getSubmittedLoanExternalId());
-
-        return extraCriteria;
     }
 
     private static Integer parseStatus(final String status) {

@@ -28,11 +28,8 @@ import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.SimpleExpression;
 import java.util.List;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.fineract.commands.domain.CommandProcessingResultType;
-import org.apache.fineract.infrastructure.security.utils.SQLBuilder;
-import org.apache.fineract.infrastructure.security.utils.SQLBuilder.WhereLogicalOperator;
 import org.apache.fineract.query.QMPortfolioCommandSource;
 
 /**
@@ -42,9 +39,6 @@ import org.apache.fineract.query.QMPortfolioCommandSource;
  */
 public final class AuditColumns {
 
-    private static final String RESULT_IDS_WRITTEN = "aud.result_ids_written";
-    private static final String SUBMITTED_IDS_KEPT = "aud.submitted_ids_kept";
-    private static final String STATUS = "aud.status";
     /*
      * Statuses of commands that never reached the point where their submitted identifiers used to be overwritten, for
      * rows inserted before they were kept.
@@ -55,26 +49,9 @@ public final class AuditColumns {
     private AuditColumns() {}
 
     /**
-     * SQL expression for the returned value of the given request column, e.g. {@code resource_id}. Commands that were
-     * never processed have no returned values; for those the submitted value is reported, as it always was.
-     */
-    public static String returned(final String column) {
-        return "(CASE WHEN " + RESULT_IDS_WRITTEN + " = true THEN aud.result_" + column + " ELSE aud." + column + " END)";
-    }
-
-    /**
-     * SQL expression for the submitted value of the given request column. Rows inserted before submitted identifiers
-     * were kept had them overwritten by the returned ones once processing got that far, which a processed or failed
-     * status cannot rule out; the value is null on those rows.
-     */
-    public static String submitted(final String column) {
-        return "(CASE WHEN " + SUBMITTED_IDS_KEPT + " = true OR " + RESULT_IDS_WRITTEN + " = true OR " + STATUS + " IN ("
-                + NEVER_OVERWRITTEN.stream().map(String::valueOf).collect(Collectors.joining(", ")) + ") THEN aud." + column + " END)";
-    }
-
-    /**
-     * QueryDSL form of {@link #returned(String)}: the result column for rows whose returned identifiers were written,
-     * the request column otherwise.
+     * The returned value of the given request column: the result column for rows whose returned identifiers were
+     * written, the request column otherwise. Commands that were never processed have no returned values; for those the
+     * submitted value is reported, as it always was.
      *
      * @param aud
      *            the command source table
@@ -89,8 +66,9 @@ public final class AuditColumns {
     }
 
     /**
-     * QueryDSL form of {@link #submitted(String)}: the request column where it still holds the submitted value, null
-     * otherwise.
+     * The submitted value of the given request column: the request column where it still holds the submitted value,
+     * null otherwise. Rows inserted before submitted identifiers were kept had them overwritten by the returned ones
+     * once processing got that far, which a processed or failed status cannot rule out.
      *
      * @param aud
      *            the command source table
@@ -103,39 +81,8 @@ public final class AuditColumns {
     }
 
     /**
-     * Adds an equality filter on the returned value of the given request column, if the value is not null.
-     */
-    public static void addReturnedCriteria(final SQLBuilder criteria, final String column, final Object value) {
-        if (value == null) {
-            return;
-        }
-        // AND binds tighter than OR: (written AND result_column = ?) OR (not written AND column = ?)
-        criteria.addSubOperation((SQLBuilder sub) -> {
-            sub.addCriteria(RESULT_IDS_WRITTEN + " =", true, WhereLogicalOperator.NONE);
-            sub.addCriteria("aud.result_" + column + " =", value, WhereLogicalOperator.AND);
-            sub.addCriteria(RESULT_IDS_WRITTEN + " =", false, WhereLogicalOperator.OR);
-            sub.addCriteria("aud." + column + " =", value, WhereLogicalOperator.AND);
-        });
-    }
-
-    /**
-     * Adds an equality filter on the submitted value of the given request column, if the value is not null.
-     */
-    public static void addSubmittedCriteria(final SQLBuilder criteria, final String column, final Object value) {
-        if (value == null) {
-            return;
-        }
-        criteria.addCriteria("aud." + column + " =", value);
-        criteria.addSubOperation((SQLBuilder sub) -> {
-            sub.addCriteria(SUBMITTED_IDS_KEPT + " =", true, WhereLogicalOperator.NONE);
-            sub.addCriteria(RESULT_IDS_WRITTEN + " =", true, WhereLogicalOperator.OR);
-            NEVER_OVERWRITTEN.forEach(status -> sub.addCriteria(STATUS + " =", status, WhereLogicalOperator.OR));
-        });
-    }
-
-    /**
-     * QueryDSL form of {@link #addReturnedCriteria(SQLBuilder, String, Object)}: an equality filter on the returned
-     * value of the given request column, or null (no filter) if the value is null.
+     * An equality filter on the returned value (see {@link #returned}) of the given request column, or null (no filter)
+     * if the value is null.
      *
      * @param aud
      *            the command source table
@@ -156,8 +103,8 @@ public final class AuditColumns {
     }
 
     /**
-     * QueryDSL form of {@link #addSubmittedCriteria(SQLBuilder, String, Object)}: an equality filter on the submitted
-     * value of the given request column, or null (no filter) if the value is null.
+     * An equality filter on the submitted value (see {@link #submitted}) of the given request column, or null (no
+     * filter) if the value is null.
      *
      * @param aud
      *            the command source table
