@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.loanaccount.data;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -56,6 +57,7 @@ public class LoanAmortizationAllocationData {
         private Long amortizationLoanTransactionId;
         private ExternalId amortizationLoanTransactionExternalId;
         private LocalDate date;
+        @Schema(implementation = String.class, example = "AM", description = "AM for amortization, AM_ADJ for amortization adjustment")
         private AmortizationType type; // AM or AM_ADJ
         private BigDecimal amount;
     }
