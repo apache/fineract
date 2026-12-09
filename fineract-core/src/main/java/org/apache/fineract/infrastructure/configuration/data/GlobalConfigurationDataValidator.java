@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.configuration.data;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.time.LocalDate;
@@ -70,8 +71,13 @@ public class GlobalConfigurationDataValidator {
         final JsonElement element = this.fromApiJsonHelper.parse(json);
 
         if (this.fromApiJsonHelper.parameterExists(GlobalConfigurationApiConstant.ENABLED, element)) {
-            final boolean enabledBool = this.fromApiJsonHelper.extractBooleanNamed(GlobalConfigurationApiConstant.ENABLED, element);
-            baseDataValidator.reset().parameter(GlobalConfigurationApiConstant.ENABLED).value(enabledBool).validateForBooleanValue();
+            // checked as sent: extracting it first turns any text but "true" (e.g. "yes please") into false
+            final JsonElement enabled = element.getAsJsonObject().get(GlobalConfigurationApiConstant.ENABLED);
+            if (!isTrueOrFalse(enabled)) {
+                baseDataValidator.reset().parameter(GlobalConfigurationApiConstant.ENABLED)
+                        .value(enabled == null || enabled.isJsonNull() ? null : enabled.toString())
+                        .failWithCodeAndMessage("must.be.true.or.false", "The parameter `enabled` must be true or false.");
+            }
         }
 
         if (this.fromApiJsonHelper.parameterExists(GlobalConfigurationApiConstant.VALUE, element)) {
@@ -93,6 +99,25 @@ public class GlobalConfigurationDataValidator {
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
 
+    }
+
+    /**
+     * A JSON boolean, or the text {@code true} / {@code false} in any case and without padding, exactly what the
+     * boolean extraction reads as true or false ({@code Boolean.parseBoolean} does not trim).
+     */
+    static boolean isTrueOrFalse(final JsonElement value) {
+        if (value == null || !value.isJsonPrimitive()) {
+            return false;
+        }
+        final JsonPrimitive primitive = value.getAsJsonPrimitive();
+        if (primitive.isBoolean()) {
+            return true;
+        }
+        if (!primitive.isString()) {
+            return false;
+        }
+        final String text = primitive.getAsString();
+        return "true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text);
     }
 
     /**
