@@ -35,18 +35,19 @@ import com.querydsl.sql.MySQLTemplates;
 import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
-import java.util.Arrays;
+import java.sql.Date;
+import java.time.LocalDate;
 import java.util.List;
 import org.apache.fineract.accounting.financialactivityaccount.domain.FinancialActivityAccountRepositoryWrapper;
 import org.apache.fineract.accounting.glaccount.service.GLAccountReadPlatformService;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryAssociationParametersData;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryData;
+import org.apache.fineract.accounting.journalentry.data.JournalEntrySource;
 import org.apache.fineract.accounting.journalentry.exception.JournalEntriesNotFoundException;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
-import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.infrastructure.security.exception.InputValidationException;
 import org.apache.fineract.organisation.office.service.OfficeReadPlatformService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,13 +75,9 @@ class JournalEntryReadPlatformServiceImplTest {
     @Mock
     private OfficeReadPlatformService officeReadPlatformService;
     @Mock
-    private ColumnValidator columnValidator;
-    @Mock
     private FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
     @Mock
     private PaginationHelper paginationHelper;
-    @Mock
-    private DatabaseSpecificSQLGenerator sqlGenerator;
 
     private JournalEntryReadPlatformServiceImpl service;
     private JournalEntryAssociationParametersData mapperAssociations;
@@ -93,7 +90,7 @@ class JournalEntryReadPlatformServiceImplTest {
     // getSQL() only renders the query, so the factory never needs a connection
     private JournalEntryReadPlatformServiceImpl service(final SQLTemplates templates) {
         return new JournalEntryReadPlatformServiceImpl(jdbcTemplate, glAccountReadPlatformService, officeReadPlatformService,
-                columnValidator, financialActivityAccountRepositoryWrapper, paginationHelper, sqlGenerator,
+                financialActivityAccountRepositoryWrapper, paginationHelper,
                 new SQLQueryFactory(new Configuration(templates), () -> null)) {
 
             @Override
@@ -108,26 +105,200 @@ class JournalEntryReadPlatformServiceImplTest {
     void retrieveAllWithHierarchyLimitsToOfficeSubtree() {
         final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         final ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
-        when(paginationHelper.fetchPage(eq(jdbcTemplate), sqlCaptor.capture(), argsCaptor.capture(), any())).thenReturn(null);
+        final ArgumentCaptor<String> countSqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<Object[]> countArgsCaptor = ArgumentCaptor.forClass(Object[].class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<JournalEntryData>>any(), argsCaptor.capture()))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(countSqlCaptor.capture(), eq(Long.class), countArgsCaptor.capture())).thenReturn(0L);
 
         service.retrieveAll(SearchParameters.builder().hierarchy(HIERARCHY).build(), null, null, null, null, null, null, null, null, null,
                 new JournalEntryAssociationParametersData());
 
-        assertTrue(sqlCaptor.getValue().contains("office.hierarchy like ?"),
+        assertTrue(normalizeSql(sqlCaptor.getValue()).contains("office.hierarchy like ?"),
                 "expected an office hierarchy clause when the caller's hierarchy is supplied");
-        assertTrue(Arrays.asList(argsCaptor.getValue()).contains(HIERARCHY_PATTERN),
-                "expected the hierarchy prefix to be bound as a like pattern");
+        assertArrayEquals(new Object[] { HIERARCHY_PATTERN }, argsCaptor.getValue());
+        assertTrue(normalizeSql(countSqlCaptor.getValue()).contains("office.hierarchy like ?"));
+        assertArrayEquals(new Object[] { HIERARCHY_PATTERN }, countArgsCaptor.getValue());
     }
 
     @Test
     void retrieveAllWithoutHierarchyDoesNotFilterOnOfficeHierarchy() {
         final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        when(paginationHelper.fetchPage(eq(jdbcTemplate), sqlCaptor.capture(), any(), any())).thenReturn(null);
+        final ArgumentCaptor<String> countSqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<JournalEntryData>>any(), ArgumentMatchers.<Object[]>any()))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(countSqlCaptor.capture(), eq(Long.class), ArgumentMatchers.<Object[]>any())).thenReturn(0L);
 
         service.retrieveAll(SearchParameters.builder().build(), null, null, null, null, null, null, null, null, null,
                 new JournalEntryAssociationParametersData());
 
         assertFalse(sqlCaptor.getValue().contains("office.hierarchy"), "callers without a hierarchy must stay unscoped");
+        assertFalse(countSqlCaptor.getValue().contains("office.hierarchy"));
+    }
+
+    @Test
+    void retrieveAllWithoutAssociationsGeneratesExpectedSqlAndTotalOnPostgreSQL() {
+        assertRetrieveAllBaseQuery(service);
+    }
+
+    @Test
+    void retrieveAllWithoutAssociationsGeneratesExpectedSqlAndTotalOnMySQL() {
+        assertRetrieveAllBaseQuery(service(MySQLTemplates.builder().build()));
+    }
+
+    private void assertRetrieveAllBaseQuery(final JournalEntryReadPlatformServiceImpl target) {
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
+        final ArgumentCaptor<String> countSqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<Object[]> countArgsCaptor = ArgumentCaptor.forClass(Object[].class);
+        final JournalEntryData row = new JournalEntryData();
+        when(jdbcTemplate.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<JournalEntryData>>any(), argsCaptor.capture()))
+                .thenReturn(List.of(row));
+        when(jdbcTemplate.queryForObject(countSqlCaptor.capture(), eq(Long.class), countArgsCaptor.capture())).thenReturn(12L);
+
+        final Page<JournalEntryData> page = target.retrieveAll(SearchParameters.builder().limit(10).offset(20).build(), null, null, null,
+                null, null, null, null, null, null, null);
+
+        assertEquals(12, page.getTotalFilteredRecords());
+        assertEquals(List.of(row), page.getPageItems());
+        assertTrue(mapperAssociations != null);
+        assertFalse(mapperAssociations.isRunningBalanceRequired());
+        assertFalse(mapperAssociations.isTransactionDetailsRequired());
+
+        final String sql = normalizeSql(sqlCaptor.getValue());
+        final String select = sql.substring("select ".length(), sql.indexOf(" from acc_gl_journal_entry"));
+        assertEquals(29, select.split(",", -1).length);
+        assertBaseColumns(select);
+        assertEquals(6, countJoins(sql));
+        assertFalse(sql.contains("loanTransaction"));
+        assertTrue(sql.endsWith("order by journalEntry.entry_date asc, journalEntry.id asc limit ? offset ?"), sql);
+        assertArrayEquals(new Object[] { 10L, 20L }, argsCaptor.getValue());
+
+        final String countSql = normalizeSql(countSqlCaptor.getValue());
+        assertTrue(countSql.startsWith("select count(*) from acc_gl_journal_entry journalEntry"), countSql);
+        assertEquals(6, countJoins(countSql));
+        assertFalse(countSql.contains("order by"));
+        assertFalse(countSql.contains("limit"));
+        assertArrayEquals(new Object[] {}, countArgsCaptor.getValue());
+    }
+
+    @Test
+    void retrieveAllWithAssociationsAndFiltersBindsAllPredicatesAndJoins() {
+        final JournalEntryAssociationParametersData associations = new JournalEntryAssociationParametersData(true, true);
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
+        final ArgumentCaptor<String> countSqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<Object[]> countArgsCaptor = ArgumentCaptor.forClass(Object[].class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<JournalEntryData>>any(), argsCaptor.capture()))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(countSqlCaptor.capture(), eq(Long.class), countArgsCaptor.capture())).thenReturn(0L);
+
+        final LocalDate fromDate = LocalDate.of(2026, 1, 1);
+        final LocalDate toDate = LocalDate.of(2026, 1, 31);
+        final LocalDate submittedFrom = LocalDate.of(2026, 2, 1);
+        final LocalDate submittedTo = LocalDate.of(2026, 2, 15);
+        final SearchParameters params = SearchParameters.builder().officeId(3L).hierarchy(HIERARCHY).currencyCode("USD").loanId(77L)
+                .savingsId(88L).orderBy("id").sortOrder("DESC").limit(25).build();
+
+        service.retrieveAll(params, 9L, true, JournalEntrySource.MANUAL, fromDate, toDate, submittedFrom, submittedTo, "L77", 1,
+                associations);
+
+        final String sql = normalizeSql(sqlCaptor.getValue());
+        final String select = sql.substring("select ".length(), sql.indexOf(" from acc_gl_journal_entry"));
+        assertEquals(43, select.split(",", -1).length);
+        assertEquals(11, countJoins(sql));
+        assertFalse(sql.contains("journalEntry.entity_type_enum = ?"), "entityType must be ignored when onlyManualEntries is provided");
+        assertTrue(sql.contains("journalEntry.transaction_id = ?"));
+        assertTrue(sql.contains("journalEntry.office_id = ?"));
+        assertTrue(sql.contains("office.hierarchy like ?"));
+        assertTrue(sql.contains("journalEntry.currency_code = ?"));
+        assertTrue(sql.contains("journalEntry.account_id = ?"));
+        assertTrue(sql.contains("journalEntry.entry_date between ? and ?"));
+        assertTrue(sql.contains("journalEntry.submitted_on_date between ? and ?"));
+        assertTrue(sql.contains("journalEntry.manual_entry = ?"));
+        assertTrue(sql.contains("journalEntry.loan_transaction_id in (select m_loan_transaction.id from m_loan_transaction"));
+        assertTrue(sql.contains("m_loan_transaction.loan_id = ?"));
+        assertTrue(sql.contains(
+                "journalEntry.savings_transaction_id in (select m_savings_account_transaction.id from m_savings_account_transaction"));
+        assertTrue(sql.contains("m_savings_account_transaction.savings_account_id = ?"));
+        assertTrue(sql.endsWith("order by journalEntry.id desc limit ?"), sql);
+
+        assertArrayEquals(new Object[] { "L77", 3L, HIERARCHY_PATTERN, "USD", 9L, Date.valueOf(fromDate), Date.valueOf(toDate),
+                Date.valueOf(submittedFrom), Date.valueOf(submittedTo), true, true, 77L, 88L, 25L }, argsCaptor.getValue());
+        assertArrayEquals(new Object[] { "L77", 3L, HIERARCHY_PATTERN, "USD", 9L, Date.valueOf(fromDate), Date.valueOf(toDate),
+                Date.valueOf(submittedFrom), Date.valueOf(submittedTo), true, true, 77L, 88L }, countArgsCaptor.getValue());
+        assertEquals(11, countJoins(normalizeSql(countSqlCaptor.getValue())));
+        assertEquals(associations, mapperAssociations);
+    }
+
+    @Test
+    void retrieveAllHandlesOpenEndedDateBoundsEntityTypeSystemSourceAndZeroLimit() {
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<JournalEntryData>>any(), argsCaptor.capture()))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), ArgumentMatchers.<Object[]>any())).thenReturn(4L);
+
+        final LocalDate submittedFrom = LocalDate.of(2026, 3, 1);
+        final LocalDate toDate = LocalDate.of(2026, 3, 15);
+        final SearchParameters params = SearchParameters.builder().limit(0).offset(10).orderBy("transactionId").build();
+
+        final Page<JournalEntryData> page = service.retrieveAll(params, 0L, null, JournalEntrySource.SYSTEM, null, toDate, submittedFrom,
+                null, null, 1, NO_ASSOCIATIONS);
+
+        assertEquals(4, page.getTotalFilteredRecords());
+        final String sql = normalizeSql(sqlCaptor.getValue());
+        assertFalse(sql.contains("journalEntry.account_id = ?"));
+        assertTrue(sql.contains("journalEntry.entity_type_enum = ?"));
+        assertTrue(sql.contains("journalEntry.entry_date <= ?"));
+        assertTrue(sql.contains("journalEntry.submitted_on_date >= ?"));
+        assertTrue(sql.contains("journalEntry.manual_entry = ?"));
+        assertFalse(sql.contains("limit"));
+        assertFalse(sql.contains("offset"));
+        assertTrue(sql.endsWith("order by journalEntry.transaction_id asc"), sql);
+        assertArrayEquals(new Object[] { 1, Date.valueOf(toDate), Date.valueOf(submittedFrom), false }, argsCaptor.getValue());
+    }
+
+    @Test
+    void retrieveAllHandlesSubmittedOnDateToOnlyAndManualEntriesFalse() {
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<Object[]> argsCaptor = ArgumentCaptor.forClass(Object[].class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<JournalEntryData>>any(), argsCaptor.capture()))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), ArgumentMatchers.<Object[]>any())).thenReturn(0L);
+
+        final LocalDate fromDate = LocalDate.of(2026, 4, 1);
+        final LocalDate submittedTo = LocalDate.of(2026, 4, 30);
+        final SearchParameters params = SearchParameters.builder().orderBy("journalEntry.id").sortOrder("ASC").build();
+
+        service.retrieveAll(params, null, false, null, fromDate, null, null, submittedTo, null, 1, NO_ASSOCIATIONS);
+
+        final String sql = normalizeSql(sqlCaptor.getValue());
+        assertFalse(sql.contains("journalEntry.entity_type_enum = ?"));
+        assertFalse(sql.contains("journalEntry.manual_entry = ?"));
+        assertTrue(sql.contains("journalEntry.entry_date >= ?"));
+        assertTrue(sql.contains("journalEntry.submitted_on_date <= ?"));
+        assertTrue(sql.endsWith("order by journalEntry.id asc"), sql);
+        assertArrayEquals(new Object[] { Date.valueOf(fromDate), Date.valueOf(submittedTo) }, argsCaptor.getValue());
+    }
+
+    @Test
+    void retrieveAllSupportsTransactionDetailsOrderByWhenEnabledAndRejectsWhenDisabled() {
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<JournalEntryData>>any(), ArgumentMatchers.<Object[]>any()))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), ArgumentMatchers.<Object[]>any())).thenReturn(0L);
+
+        final SearchParameters params = SearchParameters.builder().orderBy("receiptNumber").sortOrder("DESC").build();
+        service.retrieveAll(params, null, null, null, null, null, null, null, null, null,
+                new JournalEntryAssociationParametersData(true, false));
+
+        assertTrue(normalizeSql(sqlCaptor.getValue()).endsWith("order by paymentDetail.receipt_number desc"));
+
+        assertThrows(InputValidationException.class,
+                () -> service.retrieveAll(params, null, null, null, null, null, null, null, null, null, NO_ASSOCIATIONS));
+        assertThrows(InputValidationException.class, () -> service.retrieveAll(SearchParameters.builder().orderBy("unknownColumn").build(),
+                null, null, null, null, null, null, null, null, null, NO_ASSOCIATIONS));
     }
 
     @Test
