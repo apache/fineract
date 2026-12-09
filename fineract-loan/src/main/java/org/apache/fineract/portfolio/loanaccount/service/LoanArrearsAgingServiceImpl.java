@@ -22,10 +22,13 @@ import static org.apache.fineract.query.QMLoanArrearsAging.mLoanArrearsAging;
 
 import com.google.common.base.Splitter;
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Ops;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.sql.SQLExpressions;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.dml.SQLInsertClause;
+import com.querydsl.sql.types.Null;
 import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -70,6 +73,7 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleP
 import org.apache.fineract.query.QMLoan;
 import org.apache.fineract.query.QMLoanRepaymentScheduleHistory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -141,6 +145,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     @Override
+    @Transactional
     public void updateLoanArrearsAgeingDetails(final Loan loan) {
         if (loan != null) {
             int count = this.jdbcTemplate.queryForObject("select count(mla.loan_id) from m_loan_arrears_aging mla where mla.loan_id =?",
@@ -149,10 +154,15 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
             if (arrears.isOverdue()) {
                 saveArrears(loan.getId(), arrears, count == 0);
             } else {
-                String deletestatement = "DELETE FROM m_loan_arrears_aging WHERE  loan_id=?";
-                this.jdbcTemplate.update(deletestatement, loan.getId()); // NOSONAR
+                deleteArrearsByLoanId(loan.getId());
             }
         }
+    }
+
+    private void deleteArrearsByLoanId(final Long loanId) {
+        final Predicate filter = loanId == null ? Expressions.predicate(Ops.EQ, mLoanArrearsAging.loanId, Null.CONSTANT)
+                : mLoanArrearsAging.loanId.eq(loanId);
+        queryFactory.delete(mLoanArrearsAging).where(filter).execute();
     }
 
     @Override
