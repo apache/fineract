@@ -42,7 +42,7 @@ import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.CommandWrapperBuilder;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.repaymentwithpostdatedchecks.data.PostDatedChecksData;
@@ -57,7 +57,6 @@ public class RepaymentWithPostDatedChecksApiResource {
 
     private final PlatformSecurityContext context;
     private final FromJsonHelper fromJsonHelper;
-    private final DefaultToApiJsonSerializer<PostDatedChecksData> apiJsonSerializer;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
     private final RepaymentWithPostDatedChecksReadPlatformService repaymentWithPostDatedChecksReadPlatformService;
 
@@ -66,11 +65,12 @@ public class RepaymentWithPostDatedChecksApiResource {
     @Operation(summary = "Get All Post Dated Checks", description = "Get All Post dated Checks")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = PostDatedChecksApiResourceSwagger.GetPostDatedChecks.class)))) })
-    public String getPostDatedChecks(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId) {
+    @JsonLocalDateArrayFormat
+    public List<PostDatedChecksData> getPostDatedChecks(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId) {
         this.context.authenticatedUser();
         final List<PostDatedChecksData> postDatedChecksDataList = this.repaymentWithPostDatedChecksReadPlatformService
                 .getPostDatedChecks(loanId);
-        return this.apiJsonSerializer.serialize(postDatedChecksDataList);
+        return postDatedChecksDataList;
     }
 
     @GET
@@ -79,12 +79,14 @@ public class RepaymentWithPostDatedChecksApiResource {
     @Operation(summary = "Get Post Dated Check", description = "Get Post Dated Check")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = PostDatedChecksApiResourceSwagger.GetPostDatedChecks.class))) })
-    public String getPostDatedCheck(@PathParam("installmentId") @Parameter(description = "installmentId") final Integer installmentId,
+    @JsonLocalDateArrayFormat
+    public PostDatedChecksData getPostDatedCheck(
+            @PathParam("installmentId") @Parameter(description = "installmentId") final Integer installmentId,
             @PathParam("loanId") @Parameter(description = "loanId") final Long loanId) {
         this.context.authenticatedUser();
         final PostDatedChecksData postDatedChecksData = this.repaymentWithPostDatedChecksReadPlatformService
                 .getPostDatedCheckByInstallmentId(installmentId, loanId);
-        return this.apiJsonSerializer.serialize(postDatedChecksData);
+        return postDatedChecksData;
     }
 
     @PUT
@@ -95,7 +97,8 @@ public class RepaymentWithPostDatedChecksApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = PostDatedChecksApiResourceSwagger.UpdatePostDatedCheckRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = PostDatedChecksApiResourceSwagger.UpdatePostDatedCheckResponse.class)))) })
-    public String updatePostDatedChecks(@PathParam("postDatedCheckId") @Parameter(description = "postDatedCheckId") final Long id,
+    public CommandProcessingResult updatePostDatedChecks(
+            @PathParam("postDatedCheckId") @Parameter(description = "postDatedCheckId") final Long id,
             @PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson,
             @QueryParam("editType") @Parameter(description = "editType") final String type) {
@@ -110,7 +113,7 @@ public class RepaymentWithPostDatedChecksApiResource {
 
         final CommandProcessingResult commandProcessingResult = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.apiJsonSerializer.serialize(commandProcessingResult);
+        return commandProcessingResult;
     }
 
     @DELETE
@@ -119,13 +122,14 @@ public class RepaymentWithPostDatedChecksApiResource {
     @Operation(summary = "Delete Post Dated Check", description = "Delete Post Dated Check")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = PostDatedChecksApiResourceSwagger.DeletePostDatedCheck.class)))) })
-    public String deletePostDatedCheck(@PathParam("postDatedCheckId") @Parameter(description = "postDatedCheckId") final Long id,
+    public CommandProcessingResult deletePostDatedCheck(
+            @PathParam("postDatedCheckId") @Parameter(description = "postDatedCheckId") final Long id,
             @PathParam("loanId") @Parameter(description = "loanId") final Long loanId) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().deletePostDatedCheck(id, loanId).build();
 
         final CommandProcessingResult commandProcessingResult = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.apiJsonSerializer.serialize(commandProcessingResult);
+        return commandProcessingResult;
     }
 
 }

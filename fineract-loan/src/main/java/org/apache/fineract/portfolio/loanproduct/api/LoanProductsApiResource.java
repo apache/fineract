@@ -38,9 +38,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +59,7 @@ import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.api.ApiFacingEnum;
 import org.apache.fineract.infrastructure.core.api.ApiParameterHelper;
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
@@ -68,8 +67,8 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.data.StringEnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -101,7 +100,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanCapitalizedIncomeTyp
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargeOffBehaviour;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleProcessingType;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
-import org.apache.fineract.portfolio.loanproduct.LoanProductConstants;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
 import org.apache.fineract.portfolio.loanproduct.data.TransactionProcessingStrategyData;
 import org.apache.fineract.portfolio.loanproduct.domain.AllocationType;
@@ -129,35 +127,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LoanProductsApiResource {
 
-    private static final Set<String> LOAN_PRODUCT_DATA_PARAMETERS = new HashSet<>(Arrays.asList("id", "name", "shortName", "description",
-            "fundId", "fundName", "includeInBorrowerCycle", "currency", "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments",
-            "minNumberOfRepayments", "maxNumberOfRepayments", "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth",
-            "secondRepaymentDayOfMonth", "graceOnPrincipalPayment", "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment",
-            "graceOnInterestCharged", "interestRatePerPeriod", "minInterestRatePerPeriod", "maxInterestRatePerPeriod",
-            "interestRateFrequencyType", "annualInterestRate", "amortizationType", "interestType", "interestCalculationPeriodType",
-            LoanProductConstants.ALLOW_PARTIAL_PERIOD_INTEREST_CALCUALTION_PARAM_NAME, "inArrearsTolerance",
-            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
-            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
-            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
-            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
-            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
-            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
-            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed",
-            LoanProductConstants.CAN_USE_FOR_TOPUP, LoanProductConstants.IS_EQUAL_AMORTIZATION_PARAM, LoanProductConstants.RATES_PARAM_NAME,
-            LoanApiConstants.fixedPrincipalPercentagePerInstallmentParamName, LoanProductConstants.DUE_DAYS_FOR_REPAYMENT_EVENT,
-            LoanProductConstants.OVER_DUE_DAYS_FOR_REPAYMENT_EVENT, LoanProductConstants.ENABLE_DOWN_PAYMENT,
-            LoanProductConstants.DISBURSED_AMOUNT_PERCENTAGE_DOWN_PAYMENT, LoanProductConstants.ENABLE_AUTO_REPAYMENT_DOWN_PAYMENT,
-            LoanProductConstants.REPAYMENT_START_DATE_TYPE, LoanProductConstants.DAYS_IN_YEAR_CUSTOM_STRATEGY_TYPE_PARAMETER_NAME,
-            LoanProductConstants.MONTH_END_DUE_DATE_STRATEGY_PARAMETER_NAME, LoanProductConstants.ENABLE_INCOME_CAPITALIZATION_PARAM_NAME,
-            LoanProductConstants.CAPITALIZED_INCOME_CALCULATION_TYPE_PARAM_NAME,
-            LoanProductConstants.CAPITALIZED_INCOME_STRATEGY_PARAM_NAME, LoanProductConstants.CAPITALIZED_INCOME_TYPE_PARAM_NAME,
-            LoanProductConstants.ENABLE_BUY_DOWN_FEE_PARAM_NAME, LoanProductConstants.BUY_DOWN_FEE_CALCULATION_TYPE_PARAM_NAME,
-            LoanProductConstants.BUY_DOWN_FEE_STRATEGY_PARAM_NAME, LoanProductConstants.BUY_DOWN_FEE_INCOME_TYPE_PARAM_NAME,
-            LoanProductConstants.ENABLE_CHARGE_AMORTIZATION_PARAM_NAME));
-
-    private static final Set<String> PRODUCT_MIX_DATA_PARAMETERS = new HashSet<>(
-            Arrays.asList("productId", "productName", "restrictedProducts", "allowedProducts", "productOptions"));
-
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "LOANPRODUCT";
     public static final String PRODUCTMIX = "PRODUCTMIX";
     public static final String PRODUCT_MIXES = "productMixes";
@@ -167,13 +136,11 @@ public class LoanProductsApiResource {
     private final ChargeReadService chargeReadService;
     private final CurrencyReadPlatformService currencyReadPlatformService;
     private final FundReadPlatformService fundReadPlatformService;
-    private final DefaultToApiJsonSerializer<LoanProductData> toApiJsonSerializer;
     private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final LoanDropdownReadPlatformService dropdownReadPlatformService;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
     private final ProductToGLAccountMappingReadPlatformService accountMappingReadPlatformService;
     private final AccountingDropdownReadPlatformService accountingDropdownReadPlatformService;
-    private final DefaultToApiJsonSerializer<ProductMixData> productMixDataApiJsonSerializer;
     private final ProductMixReadPlatformService productMixReadPlatformService;
     private final DropdownReadPlatformService commonDropdownReadPlatformService;
     private final PaymentTypeReadService paymentTypeReadPlatformService;
@@ -203,13 +170,13 @@ public class LoanProductsApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.PostLoanProductsRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.PostLoanProductsResponse.class))) })
-    public String createLoanProduct(@Parameter(hidden = true) final String apiRequestBodyAsJson) {
+    public CommandProcessingResult createLoanProduct(@Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().createLoanProduct().withJson(apiRequestBodyAsJson).build();
 
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.toApiJsonSerializer.serialize(result);
+        return result;
     }
 
     @GET
@@ -219,21 +186,40 @@ public class LoanProductsApiResource {
             + "loanproducts?fields=name,description,interestRateFrequencyType,amortizationType")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = LoanProductsApiResourceSwagger.GetLoanProductsResponse.class)))) })
-    public String retrieveAllLoanProducts(@Context final UriInfo uriInfo) {
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
+            "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
+            "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
+            "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
+            "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
+            "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
+            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
+            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
+            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
+            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
+            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
+            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
+            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed", "canUseForTopup",
+            "isEqualAmortization", "rates", "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent",
+            "overDueDaysForRepaymentEvent", "enableDownPayment", "disbursedAmountPercentageForDownPayment",
+            "enableAutoRepaymentForDownPayment", "repaymentStartDateType", "daysInYearCustomStrategy", "monthEndDueDateStrategy",
+            "enableIncomeCapitalization", "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "capitalizedIncomeType",
+            "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "enableChargeAmortization",
+            "productId", "productName", "restrictedProducts", "allowedProducts", "productOptions" })
+    public Object retrieveAllLoanProducts(@Context final UriInfo uriInfo) {
 
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
         final Set<String> associationParameters = ApiParameterHelper.extractAssociationsForResponseIfProvided(uriInfo.getQueryParameters());
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
 
         if (!associationParameters.isEmpty() && associationParameters.contains(PRODUCT_MIXES)) {
             this.context.authenticatedUser().validateHasReadPermission(PRODUCTMIX);
             final Collection<ProductMixData> productMixes = this.productMixReadPlatformService.retrieveAllProductMixes();
-            return this.productMixDataApiJsonSerializer.serialize(settings, productMixes, PRODUCT_MIX_DATA_PARAMETERS);
+            return productMixes;
         }
 
         final Collection<LoanProductData> products = this.loanProductReadPlatformService.retrieveAllLoanProducts();
 
-        return this.toApiJsonSerializer.serialize(settings, products, LOAN_PRODUCT_DATA_PARAMETERS);
+        return products;
     }
 
     @GET
@@ -244,18 +230,37 @@ public class LoanProductsApiResource {
     @AlternativeOperationId("retrieveTemplate_11")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.GetLoanProductsTemplateResponse.class))) })
-    public String retrieveTemplate(@Context final UriInfo uriInfo,
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
+            "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
+            "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
+            "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
+            "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
+            "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
+            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
+            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
+            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
+            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
+            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
+            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
+            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed", "canUseForTopup",
+            "isEqualAmortization", "rates", "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent",
+            "overDueDaysForRepaymentEvent", "enableDownPayment", "disbursedAmountPercentageForDownPayment",
+            "enableAutoRepaymentForDownPayment", "repaymentStartDateType", "daysInYearCustomStrategy", "monthEndDueDateStrategy",
+            "enableIncomeCapitalization", "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "capitalizedIncomeType",
+            "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "enableChargeAmortization",
+            "productId", "productName", "restrictedProducts", "allowedProducts", "productOptions" })
+    public Object retrieveTemplate(@Context final UriInfo uriInfo,
             @QueryParam("isProductMixTemplate") @Parameter(description = "isProductMixTemplate") final boolean isProductMixTemplate) {
 
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
 
         if (isProductMixTemplate) {
             this.context.authenticatedUser().validateHasReadPermission(PRODUCTMIX);
 
             final Collection<LoanProductData> productOptions = this.loanProductReadPlatformService.retrieveAvailableLoanProductsForMix();
             final ProductMixData productMixData = ProductMixData.builder().productOptions(productOptions).build();
-            return this.productMixDataApiJsonSerializer.serialize(settings, productMixData, PRODUCT_MIX_DATA_PARAMETERS);
+            return productMixData;
         }
 
         LoanProductData loanProduct = this.loanProductReadPlatformService.retrieveNewLoanProductDetails();
@@ -264,7 +269,7 @@ public class LoanProductsApiResource {
                 .retrieveTemplates(StatusEnum.CREATE.getValue(), EntityTables.LOAN_PRODUCT.getName(), null);
         loanProduct.setDatatables(datatableTemplates);
 
-        return this.toApiJsonSerializer.serialize(settings, loanProduct, LOAN_PRODUCT_DATA_PARAMETERS);
+        return loanProduct;
     }
 
     @GET
@@ -276,7 +281,27 @@ public class LoanProductsApiResource {
     @AlternativeOperationId("retrieveLoanProductDetails")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.GetLoanProductsProductIdResponse.class))) })
-    public String retrieveLoanProductDetails(@PathParam("productId") @Parameter(description = "productId") final Long productId,
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
+            "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
+            "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
+            "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
+            "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
+            "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
+            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
+            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
+            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
+            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
+            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
+            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
+            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed", "canUseForTopup",
+            "isEqualAmortization", "rates", "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent",
+            "overDueDaysForRepaymentEvent", "enableDownPayment", "disbursedAmountPercentageForDownPayment",
+            "enableAutoRepaymentForDownPayment", "repaymentStartDateType", "daysInYearCustomStrategy", "monthEndDueDateStrategy",
+            "enableIncomeCapitalization", "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "capitalizedIncomeType",
+            "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "enableChargeAmortization",
+            "productId", "productName", "restrictedProducts", "allowedProducts", "productOptions" })
+    public LoanProductData retrieveLoanProductDetails(@PathParam("productId") @Parameter(description = "productId") final Long productId,
             @Context final UriInfo uriInfo) {
 
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
@@ -292,7 +317,7 @@ public class LoanProductsApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.PutLoanProductsProductIdRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.PutLoanProductsProductIdResponse.class))) })
-    public String updateLoanProduct(@PathParam("productId") @Parameter(description = "productId") final Long productId,
+    public CommandProcessingResult updateLoanProduct(@PathParam("productId") @Parameter(description = "productId") final Long productId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
         return getUpdateLoanProductResult(apiRequestBodyAsJson, productId);
@@ -308,7 +333,27 @@ public class LoanProductsApiResource {
     @AlternativeOperationId("retrieveLoanProductDetails_1")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.GetLoanProductsProductIdResponse.class))) })
-    public String retrieveLoanProductDetails(
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
+            "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
+            "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
+            "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
+            "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
+            "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
+            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
+            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
+            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
+            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
+            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
+            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
+            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed", "canUseForTopup",
+            "isEqualAmortization", "rates", "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent",
+            "overDueDaysForRepaymentEvent", "enableDownPayment", "disbursedAmountPercentageForDownPayment",
+            "enableAutoRepaymentForDownPayment", "repaymentStartDateType", "daysInYearCustomStrategy", "monthEndDueDateStrategy",
+            "enableIncomeCapitalization", "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "capitalizedIncomeType",
+            "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "enableChargeAmortization",
+            "productId", "productName", "restrictedProducts", "allowedProducts", "productOptions" })
+    public LoanProductData retrieveLoanProductDetails(
             @PathParam("externalProductId") @Parameter(description = "externalProductId") final String externalProductId,
             @Context final UriInfo uriInfo) {
 
@@ -333,7 +378,7 @@ public class LoanProductsApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.PutLoanProductsProductIdRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.PutLoanProductsProductIdResponse.class))) })
-    public String updateLoanProduct(
+    public CommandProcessingResult updateLoanProduct(
             @PathParam("externalProductId") @Parameter(description = "externalProductId") final String externalProductId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
@@ -348,20 +393,20 @@ public class LoanProductsApiResource {
         return getUpdateLoanProductResult(apiRequestBodyAsJson, productId);
     }
 
-    private String getUpdateLoanProductResult(String apiRequestBodyAsJson, Long productId) {
+    private CommandProcessingResult getUpdateLoanProductResult(String apiRequestBodyAsJson, Long productId) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().updateLoanProduct(productId).withJson(apiRequestBodyAsJson)
                 .build();
 
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.toApiJsonSerializer.serialize(result);
+        return result;
     }
 
     private Long resolveProductId(ExternalId externalProductId) {
         return loanProductReadPlatformService.retrieveLoanProductByExternalId(externalProductId).getId();
     }
 
-    private String getLoanProductDetails(Long productId, UriInfo uriInfo) {
+    private LoanProductData getLoanProductDetails(Long productId, UriInfo uriInfo) {
         final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
 
         LoanProductData loanProduct = this.loanProductReadPlatformService.retrieveLoanProduct(productId);
@@ -400,7 +445,7 @@ public class LoanProductsApiResource {
         if (settings.isTemplate()) {
             loanProduct = handleTemplate(loanProduct);
         }
-        return this.toApiJsonSerializer.serialize(settings, loanProduct, LOAN_PRODUCT_DATA_PARAMETERS);
+        return loanProduct;
     }
 
     private LoanProductData handleTemplate(final LoanProductData productData) {

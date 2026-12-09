@@ -46,7 +46,6 @@ import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.exception.ResourceNotFoundException;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -65,7 +64,6 @@ public class ProductsApiResource {
 
     private final ApplicationContext applicationContext;
     private final ApiRequestParameterHelper apiRequestParameterHelper;
-    private final DefaultToApiJsonSerializer<ProductData> toApiJsonSerializer;
     private final PlatformSecurityContext platformSecurityContext;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
 
@@ -74,14 +72,14 @@ public class ProductsApiResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve Share Product Template", operationId = "retrieveTemplateShareProduct")
     @AlternativeOperationId("retrieveTemplate_13")
-    public String retrieveTemplate(@PathParam("type") @Parameter(description = "type") final String productType,
+    @ApiResponse(content = @Content(schema = @Schema(implementation = String.class)))
+    public ProductData retrieveTemplate(@PathParam("type") @Parameter(description = "type") final String productType,
             @Context final UriInfo uriInfo) {
         String serviceName = productType + ProductsApiConstants.READPLATFORM_NAME;
         try {
             ShareProductReadPlatformService service = (ShareProductReadPlatformService) this.applicationContext.getBean(serviceName);
             ProductData data = service.retrieveTemplate();
-            final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-            return this.toApiJsonSerializer.serialize(settings, data, service.getResponseDataParams());
+            return data;
         } catch (BeansException e) {
             throw new ResourceNotFoundException(e);
         }
@@ -95,14 +93,14 @@ public class ProductsApiResource {
     @AlternativeOperationId("retrieveProduct")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ProductsApiResourceSwagger.GetProductsTypeProductIdResponse.class))) })
-    public String retrieveProduct(@PathParam("productId") @Parameter(description = "productId") final Long productId,
+    public ProductData retrieveProduct(@PathParam("productId") @Parameter(description = "productId") final Long productId,
             @PathParam("type") @Parameter(description = "type") final String productType, @Context final UriInfo uriInfo) {
         try {
             String serviceName = productType + ProductsApiConstants.READPLATFORM_NAME;
             ShareProductReadPlatformService service = (ShareProductReadPlatformService) this.applicationContext.getBean(serviceName);
             final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
             ProductData data = service.retrieveOne(productId, settings.isTemplate());
-            return this.toApiJsonSerializer.serialize(settings, data, service.getResponseDataParams());
+            return data;
         } catch (BeansException e) {
             throw new ResourceNotFoundException(e);
         }
@@ -115,15 +113,14 @@ public class ProductsApiResource {
     @AlternativeOperationId("retrieveAllProducts")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ProductsApiResourceSwagger.GetProductsTypeResponse.class))) })
-    public String retrieveAllProducts(@PathParam("type") @Parameter(description = "type") final String productType,
+    public Page<ProductData> retrieveAllProducts(@PathParam("type") @Parameter(description = "type") final String productType,
             @QueryParam("offset") @Parameter(description = "offset") final Integer offset,
             @QueryParam("limit") @Parameter(description = "limit") final Integer limit, @Context final UriInfo uriInfo) {
         try {
             String serviceName = productType + ProductsApiConstants.READPLATFORM_NAME;
             ShareProductReadPlatformService service = (ShareProductReadPlatformService) this.applicationContext.getBean(serviceName);
             Page<ProductData> data = service.retrieveAllProducts(offset, SearchParameters.pageLimit(limit));
-            final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-            return this.toApiJsonSerializer.serialize(settings, data, service.getResponseDataParams());
+            return data;
         } catch (BeansException e) {
             throw new ResourceNotFoundException(e);
         }
@@ -140,13 +137,13 @@ public class ProductsApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = ProductsApiResourceSwagger.PostProductsTypeRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ProductsApiResourceSwagger.PostProductsTypeResponse.class))) })
-    public String createProduct(@PathParam("type") @Parameter(description = "type") final String productType,
+    public CommandProcessingResult createProduct(@PathParam("type") @Parameter(description = "type") final String productType,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
         CommandWrapper commandWrapper = null;
         this.platformSecurityContext.authenticatedUser();
         commandWrapper = new CommandWrapperBuilder().createProduct(productType).withJson(apiRequestBodyAsJson).build();
         final CommandProcessingResult commandProcessingResult = this.commandsSourceWritePlatformService.logCommandSource(commandWrapper);
-        return this.toApiJsonSerializer.serialize(commandProcessingResult);
+        return commandProcessingResult;
     }
 
     @POST
@@ -155,14 +152,15 @@ public class ProductsApiResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Handle Share Product commands", operationId = "handleCommandsShareProduct")
     @AlternativeOperationId("handleCommands_3")
-    public String handleCommands(@PathParam("type") @Parameter(description = "type") final String productType,
+    @ApiResponse(content = @Content(schema = @Schema(implementation = String.class)))
+    public CommandProcessingResult handleCommands(@PathParam("type") @Parameter(description = "type") final String productType,
             @PathParam("productId") @Parameter(description = "productId") final Long productId,
             @QueryParam("command") @Parameter(description = "command") final String commandParam,
             @SuppressWarnings("unused") @Context final UriInfo uriInfo, @Parameter(hidden = true) final String apiRequestBodyAsJson) {
         CommandWrapper commandWrapper = new CommandWrapperBuilder().createProductCommand(productType, commandParam, productId)
                 .withJson(apiRequestBodyAsJson).build();
         final CommandProcessingResult commandProcessingResult = this.commandsSourceWritePlatformService.logCommandSource(commandWrapper);
-        return this.toApiJsonSerializer.serialize(commandProcessingResult);
+        return commandProcessingResult;
     }
 
     @PUT
@@ -174,13 +172,13 @@ public class ProductsApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = ProductsApiResourceSwagger.PutProductsTypeProductIdRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ProductsApiResourceSwagger.PutProductsTypeProductIdResponse.class))) })
-    public String updateProduct(@PathParam("type") @Parameter(description = "type") final String productType,
+    public CommandProcessingResult updateProduct(@PathParam("type") @Parameter(description = "type") final String productType,
             @PathParam("productId") @Parameter(description = "productId") final Long productId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
         this.platformSecurityContext.authenticatedUser();
         final CommandWrapper commandRequest = new CommandWrapperBuilder().updateProduct(productType, productId)
                 .withJson(apiRequestBodyAsJson).build();
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-        return this.toApiJsonSerializer.serialize(result);
+        return result;
     }
 }
