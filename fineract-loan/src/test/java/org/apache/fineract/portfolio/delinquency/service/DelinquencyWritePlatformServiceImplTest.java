@@ -178,6 +178,32 @@ class DelinquencyWritePlatformServiceImplTest {
     }
 
     @Test
+    void updateDelinquencyBucketWithNullBucketTypeAndMultipleRangesSucceeds() {
+        JsonCommand command = mock(JsonCommand.class);
+        DelinquencyBucketData bucketData = new DelinquencyBucketData(null, "Bucket Null Type",
+                List.of(DelinquencyRangeData.reference(1L), DelinquencyRangeData.reference(2L)), null, null);
+        DelinquencyBucket existingBucket = new DelinquencyBucket("Bucket Null Type");
+        existingBucket.setId(10L);
+        existingBucket.setBucketType(null);
+
+        DelinquencyRange firstRange = DelinquencyRange.instance("1-30", 1, 30);
+        DelinquencyRange secondRange = DelinquencyRange.instance("31+", 31, null);
+
+        when(dataValidatorBucket.validateAndParseUpdate(command)).thenReturn(bucketData);
+        when(repositoryBucket.getReferenceById(10L)).thenReturn(existingBucket);
+        when(delinquencyMinimumPaymentPeriodAndRuleRepository.findByBucketId(10L)).thenReturn(Optional.empty());
+        when(repositoryRange.findAllById(List.of(1L, 2L))).thenReturn(new ArrayList<>(List.of(firstRange, secondRange)));
+        when(repositoryBucketMappings.findByDelinquencyBucket(existingBucket)).thenReturn(new ArrayList<>());
+
+        CommandProcessingResult result = service.updateDelinquencyBucket(10L, command);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getResourceId()).isEqualTo(10L);
+        assertThat(existingBucket.getBucketType()).isNull();
+        verify(repositoryBucketMappings).saveAllAndFlush(anyList());
+    }
+
+    @Test
     void createDelinquencyBucketWithOpenEndedRangePrecedingAnotherThrowsOverlapException() {
         JsonCommand command = mock(JsonCommand.class);
         DelinquencyBucketData bucketData = bucketData("Bucket Overlap Open First", 1L, 2L);

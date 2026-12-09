@@ -422,7 +422,7 @@ public class DelinquencyWritePlatformServiceImpl implements DelinquencyWritePlat
         }
         final Optional<DelinquencyMinimumPaymentPeriodAndRule> existingRule = delinquencyMinimumPaymentPeriodAndRuleRepository
                 .findByBucketId(delinquencyBucket.getId());
-        if (delinquencyBucket.getBucketType().equals(DelinquencyBucketType.WORKING_CAPITAL)) {
+        if (DelinquencyBucketType.WORKING_CAPITAL.equals(delinquencyBucket.getBucketType())) {
             if (data.getMinimumPaymentPeriodAndRule() != null) {
                 DelinquencyMinimumPaymentPeriodAndRule minimumPaymentPeriodAndRule = existingRule.orElse(null);
                 if (minimumPaymentPeriodAndRule == null) {
