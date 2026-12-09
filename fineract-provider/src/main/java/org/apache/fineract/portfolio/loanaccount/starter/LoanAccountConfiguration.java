@@ -142,6 +142,7 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanCapitalizedIncomeAm
 import org.apache.fineract.portfolio.loanaccount.service.LoanCapitalizedIncomeAmortizationProcessingServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeAddUpdateWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeAssembler;
+import org.apache.fineract.portfolio.loanaccount.service.LoanChargeCalculationService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargePaidByReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargePaymentWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeReadPlatformService;
@@ -766,10 +767,18 @@ public class LoanAccountConfiguration {
     public LoanChargeService loanChargeService(final LoanChargeValidator loanChargeValidator,
             final LoanTransactionProcessingService loanTransactionProcessingService,
             final LoanLifecycleStateMachine loanLifecycleStateMachine, final LoanBalanceService loanBalanceService,
+            final LoanScheduleGeneratorService loanScheduleGeneratorService, final ChargeTaxApplicationService chargeTaxApplicationService,
+            final LoanChargeCalculationService loanChargeCalculationService) {
+        return new LoanChargeService(loanChargeValidator, loanTransactionProcessingService, loanLifecycleStateMachine, loanBalanceService,
+                loanScheduleGeneratorService, chargeTaxApplicationService, loanChargeCalculationService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanChargeCalculationService.class)
+    public LoanChargeCalculationService loanChargeCalculationService(final LoanChargeValidator loanChargeValidator,
             final LoanScheduleGeneratorService loanScheduleGeneratorService,
             final ChargeTaxApplicationService chargeTaxApplicationService) {
-        return new LoanChargeService(loanChargeValidator, loanTransactionProcessingService, loanLifecycleStateMachine, loanBalanceService,
-                loanScheduleGeneratorService, chargeTaxApplicationService);
+        return new LoanChargeCalculationService(loanChargeValidator, loanScheduleGeneratorService, chargeTaxApplicationService);
     }
 
     @Bean
