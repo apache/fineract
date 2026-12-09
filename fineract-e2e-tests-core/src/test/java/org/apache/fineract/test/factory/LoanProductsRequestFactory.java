@@ -77,6 +77,9 @@ public class LoanProductsRequestFactory {
     private final CodeValueResolver codeValueResolver;
     private final DelinquencyBucketResolver delinquencyBucketResolver;
 
+    /** The longest short name a loan product accepts, per FINERACT-2854. */
+    private static final int SHORT_NAME_LENGTH = 8;
+
     private final Set<String> productShortNameMap = ConcurrentHashMap.newKeySet();
 
     @Autowired
@@ -2088,9 +2091,16 @@ public class LoanProductsRequestFactory {
                 .paymentAllocationOrder(allocationOrder);
     }
 
+    /**
+     * The set consulted here only holds the short names this JVM handed out, while the products themselves outlive it:
+     * a shard runs each feature file in its own Gradle invocation against one database, so most of the names already
+     * taken are invisible from here and the server rejects a repeat. Length is what keeps that from happening -
+     * FINERACT-2854 raised the limit to 8 characters, so use all of them instead of drawing from the 1,679,616 names
+     * that four allow.
+     */
     public String generateShortNameSafely() {
         for (int counter = 0; counter < 999; counter++) {
-            String generatedShortName = Utils.randomStringGenerator("", 4);
+            String generatedShortName = Utils.randomStringGenerator("", SHORT_NAME_LENGTH);
             if (productShortNameMap.add(generatedShortName)) {
                 return generatedShortName;
             }
