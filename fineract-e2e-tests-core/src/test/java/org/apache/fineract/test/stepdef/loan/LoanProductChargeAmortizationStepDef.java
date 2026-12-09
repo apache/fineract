@@ -91,6 +91,25 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
         assertFailure(fail(() -> fineractClient.loanProducts().updateLoanProduct(createdProductId(), request)), data);
     }
 
+    @When("Admin updates the loan product attaching the charge without the currency code in the request")
+    public void attachChargeWithoutCurrencyCode() {
+        ok(() -> fineractClient.loanProducts().updateLoanProduct(createdProductId(), attachChargeOnlyRequest()));
+    }
+
+    @Then("Updating the loan product attaching the charge without the currency code in the request results an error:")
+    public void attachChargeWithoutCurrencyCodeFails(final DataTable table) {
+        final PutLoanProductsProductIdRequest request = attachChargeOnlyRequest();
+        assertFailure(fail(() -> fineractClient.loanProducts().updateLoanProduct(createdProductId(), request)), table.asMaps().get(0));
+    }
+
+    @Then("The loan product has the charge attached: {string}")
+    public void verifyChargeAttached(final String attached) {
+        final GetLoanProductsProductIdResponse product = ok(() -> fineractClient.loanProducts().retrieveOneLoanProduct(createdProductId()));
+        final boolean found = product.getCharges() != null
+                && product.getCharges().stream().anyMatch(charge -> createdChargeId().equals(charge.getId()));
+        assertThat(found).as("charge attached to the loan product").isEqualTo(Boolean.parseBoolean(attached));
+    }
+
     @Then("The loan product has charge amortization {string} and the deferred income liability account mapped {string}")
     public void verifyLoanProduct(final String enabled, final String deferredIncomeLiabilityMapped) {
         final GetLoanProductsProductIdResponse product = ok(() -> fineractClient.loanProducts().retrieveOneLoanProduct(createdProductId()));
@@ -146,6 +165,10 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
                     .charges(List.of(new LoanProductChargeData().id(createdChargeId())));
         }
         return request;
+    }
+
+    private PutLoanProductsProductIdRequest attachChargeOnlyRequest() {
+        return new PutLoanProductsProductIdRequest().locale(LOCALE_EN).charges(List.of(new LoanProductChargeData().id(createdChargeId())));
     }
 
     private Long deferredIncomeLiabilityAccountId(final Map<String, String> data) {

@@ -109,3 +109,24 @@ Feature: Charge amortization flag on the loan product
       | accountingRule | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
       |                | true                     | true                          | true         |
     Then The loan product has charge amortization "true" and the deferred income liability account mapped "true"
+
+  @TestRailId:C132177
+  Scenario: Verify loan product update with charges - UC1: charge with the product currency is attached without currencyCode in the request
+    When Admin creates a loan fee in "EUR" currency with "DISBURSEMENT" charge time type
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC |                          | false                         | false        |
+    Then The loan product has the charge attached: "false"
+    When Admin updates the loan product attaching the charge without the currency code in the request
+    Then The loan product has the charge attached: "true"
+
+  @TestRailId:C132178
+  Scenario: Verify loan product update with charges - UC2: charge with a different currency is still rejected without currencyCode in the request
+    When Admin creates a loan fee in "USD" currency with "DISBURSEMENT" charge time type
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC |                          | false                         | false        |
+    Then Updating the loan product attaching the charge without the currency code in the request results an error:
+      | httpCode | errorMessage                                         |
+      | 403      | Charge and Loan Product must have the same currency. |
+    And The loan product has the charge attached: "false"
