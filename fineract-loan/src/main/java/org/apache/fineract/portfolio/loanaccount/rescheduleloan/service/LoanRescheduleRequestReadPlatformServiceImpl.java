@@ -38,6 +38,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
@@ -51,7 +52,6 @@ import org.apache.fineract.portfolio.loanaccount.rescheduleloan.data.LoanResched
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.data.LoanRescheduleRequestTimelineData;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.apache.fineract.query.QMAppuser;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -59,6 +59,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanRescheduleRequestReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
@@ -71,15 +72,6 @@ public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanResched
     private static final QMAppuser SUBMITTED_BY = new QMAppuser("sbu");
     private static final QMAppuser APPROVED_BY = new QMAppuser("abu");
     private static final QMAppuser REJECTED_BY = new QMAppuser("rbu");
-
-    @Autowired
-    public LoanRescheduleRequestReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, LoanRepositoryWrapper loanRepositoryWrapper,
-            final CodeValueReadPlatformService codeValueReadPlatformService, final SQLQueryFactory queryFactory) {
-        this.jdbcTemplate = jdbcTemplate;
-        this.loanRepositoryWrapper = loanRepositoryWrapper;
-        this.codeValueReadPlatformService = codeValueReadPlatformService;
-        this.queryFactory = queryFactory;
-    }
 
     private static final class LoanRescheduleRequestRowMapper implements RowMapper<LoanRescheduleRequestData> {
 
@@ -208,10 +200,25 @@ public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanResched
 
     @Override
     @Transactional(readOnly = true)
-    public List<LoanRescheduleRequestData> readLoanRescheduleRequests(Long loanId) {
+    public List<LoanRescheduleRequestData> readLoanRescheduleRequests(final Long loanId) {
         this.loanRepositoryWrapper.findOneWithNotFoundDetection(loanId);
+        return groupRescheduleRequests(
+                rescheduleRequestQuery(loanId).orderBy(mLoanRescheduleRequest.id.asc(), mLoanTermVariations.id.asc()).fetch());
+    }
 
-        final List<Tuple> rows = queryFactory
+    @Override
+    @Transactional(readOnly = true)
+    public List<LoanRescheduleRequestData> readLoanRescheduleRequests(final Long loanId, final Integer statusEnum) {
+        this.loanRepositoryWrapper.findOneWithNotFoundDetection(loanId);
+        if (statusEnum == null) {
+            return new ArrayList<>();
+        }
+        return new ArrayList<>(
+                groupRescheduleRequests(rescheduleRequestQuery(loanId).where(mLoanRescheduleRequest.statusEnum.eq(statusEnum)).fetch()));
+    }
+
+    private SQLQuery<Tuple> rescheduleRequestQuery(final Long loanId) {
+        return queryFactory
                 .select(mLoanRescheduleRequest.id, mLoanRescheduleRequest.loanId, mLoanRescheduleRequest.statusEnum, mClient.displayName,
                         mClient.id, mLoan.accountNo, mLoanRescheduleRequest.rescheduleFromInstallment,
                         mLoanRescheduleRequest.rescheduleFromDate, mLoanRescheduleRequest.recalculateInterest,
@@ -233,10 +240,10 @@ public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanResched
                 .innerJoin(mLoanTermVariations)
                 .on(mLoanTermVariations.id.eq(mLoanRescheduleRequestTermVariationsMapping.loanTermVariationsId)
                         .and(mLoanTermVariations.parentId.isNull())) //
-                .where(mLoanRescheduleRequest.loanId.eq(loanId)) //
-                .orderBy(mLoanRescheduleRequest.id.asc(), mLoanTermVariations.id.asc()) //
-                .fetch();
+                .where(mLoanRescheduleRequest.loanId.eq(loanId));
+    }
 
+    private static List<LoanRescheduleRequestData> groupRescheduleRequests(final List<Tuple> rows) {
         // The join returns one row per term variation, so group the rows by reschedule request id.
         final Map<Long, List<Tuple>> rowsByRequestId = new LinkedHashMap<>();
         for (final Tuple row : rows) {
@@ -296,13 +303,6 @@ public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanResched
         catch (final EmptyResultDataAccessException e) {
             return null;
         }
-    }
-
-    @Override
-    public List<LoanRescheduleRequestData> readLoanRescheduleRequests(Long loanId, Integer statusEnum) {
-        this.loanRepositoryWrapper.findOneWithNotFoundDetection(loanId);
-        final String sql = "select " + LOAN_RESCHEDULE_REQUEST_ROW_MAPPER.schema() + " where lr.loan_id = ?" + " and lr.status_enum = ?";
-        return this.jdbcTemplate.query(sql, LOAN_RESCHEDULE_REQUEST_ROW_MAPPER, loanId, statusEnum); // NOSONAR
     }
 
     @Override
