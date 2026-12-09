@@ -80,9 +80,6 @@ public class BatchApiResource {
     /**
      * Rest assured POST method to get {@link BatchRequest} and returns back the consolidated {@link BatchResponse}
      *
-     * @param requestList
-     * @param enclosingTransaction
-     * @param uriInfo
      * @return serialized JSON
      */
     @POST

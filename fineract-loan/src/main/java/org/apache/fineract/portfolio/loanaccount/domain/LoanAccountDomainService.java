@@ -60,9 +60,6 @@ public interface LoanAccountDomainService {
     /**
      * This method is to set a Delinquency Tag If the loan is overdue, If the loan after the repayment transaction is
      * not overdue and It has a Delinquency Tag, It is removed
-     *
-     * @param loan
-     * @param transactionDate
      */
     void setLoanDelinquencyTag(Loan loan, LocalDate transactionDate);
 

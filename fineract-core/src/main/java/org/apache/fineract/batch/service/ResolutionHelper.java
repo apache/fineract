@@ -84,7 +84,6 @@ public class ResolutionHelper {
      * different list is identified with a "Key" which is the "requestId" of the request at topmost level in dependency
      * hierarchy of that particular list.
      *
-     * @param requests
      * @return List&lt;ArrayList&lt;BatchRequestNode&gt;&gt;
      */
     public List<BatchRequestNode> buildNodesTree(final List<BatchRequest> requests) {
@@ -121,8 +120,6 @@ public class ResolutionHelper {
      * Returns a BatchRequest after dependency resolution. It takes a request and the response of the request it is
      * dependent upon as its arguments and change the body or relativeUrl of the request according to parent Request.
      *
-     * @param request
-     * @param parentResponse
      * @return BatchRequest
      */
     public BatchRequest resolveRequest(final BatchRequest request, final BatchResponse parentResponse) {

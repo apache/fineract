@@ -69,8 +69,6 @@ public final class BatchRequestContextHolder {
 
     /**
      * True if the batch attributes are set and the enclosing transaction is set to true
-     *
-     * @return
      */
     public static boolean isEnclosingTransaction() {
         return Boolean.TRUE.equals(isEnclosingTransaction.get());
@@ -78,8 +76,6 @@ public final class BatchRequestContextHolder {
 
     /**
      * Set the isEnclosingTransaction flag for the current thread.
-     *
-     * @param isEnclosingTransaction
      */
     public static void setIsEnclosingTransaction(boolean isEnclosingTransaction) {
         BatchRequestContextHolder.isEnclosingTransaction.set(isEnclosingTransaction);
@@ -91,8 +87,6 @@ public final class BatchRequestContextHolder {
 
     /**
      * Return the transaction
-     *
-     * @return
      */
     public static Optional<TransactionStatus> getTransaction() {
         return batchTransaction.get();
@@ -100,8 +94,6 @@ public final class BatchRequestContextHolder {
 
     /**
      * Return the enclosing transaction
-     *
-     * @return
      */
     public static Optional<TransactionStatus> getEnclosingTransaction() {
         return isEnclosingTransaction() ? getTransaction() : Optional.empty();
@@ -109,8 +101,6 @@ public final class BatchRequestContextHolder {
 
     /**
      * Set the transaction for the current thread.
-     *
-     * @param enclosingTransaction
      */
     public static void setTransaction(TransactionStatus enclosingTransaction) {
         batchTransaction.set(Optional.ofNullable(enclosingTransaction));
@@ -118,8 +108,6 @@ public final class BatchRequestContextHolder {
 
     /**
      * Set the enclosing transaction for the current thread.
-     *
-     * @param enclosingTransaction
      */
     public static void setEnclosingTransaction(TransactionStatus enclosingTransaction) {
         if (isEnclosingTransaction()) {

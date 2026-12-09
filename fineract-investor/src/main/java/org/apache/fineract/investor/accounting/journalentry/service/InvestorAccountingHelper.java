@@ -52,10 +52,6 @@ public class InvestorAccountingHelper {
     private final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepository;
     private final GLClosureRepository closureRepository;
 
-    /**
-     * @param officeId
-     * @param transactionDate
-     */
     public void checkForBranchClosures(Long officeId, final LocalDate transactionDate) {
         /**
          * check if an accounting closure has happened for this branch after the transaction Date

@@ -64,10 +64,6 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
     protected final AccountingRuleCommandFromApiJsonDeserializer fromApiJsonDeserializer;
     protected final CodeValueRepository codeValueRepository;
 
-    /**
-     * @param command
-     * @param dve
-     */
     private void handleAccountingRuleIntegrityIssues(final JsonCommand command, final Throwable realCause,
             final NonTransientDataAccessException dve) {
         if (realCause.getMessage().contains("accounting_rule_name_unique")) {

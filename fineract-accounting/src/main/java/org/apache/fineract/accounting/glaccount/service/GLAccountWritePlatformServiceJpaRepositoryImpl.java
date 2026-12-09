@@ -214,10 +214,6 @@ public class GLAccountWritePlatformServiceJpaRepositoryImpl implements GLAccount
                 .build();
     }
 
-    /**
-     * @param command
-     * @return
-     */
     private GLAccount validateParentGLAccount(final Long parentAccountId) {
         GLAccount parentGLAccount = null;
         if (parentAccountId != null) {
@@ -231,10 +227,6 @@ public class GLAccountWritePlatformServiceJpaRepositoryImpl implements GLAccount
         return parentGLAccount;
     }
 
-    /**
-     * @param command
-     * @param dve
-     */
     private void handleGLAccountDataIntegrityIssues(final JsonCommand command, final Throwable realCause,
             final NonTransientDataAccessException dve) {
         if (realCause.getMessage().contains("acc_gl_code")) {
