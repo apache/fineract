@@ -85,6 +85,7 @@ import org.apache.fineract.portfolio.savings.data.SavingsAccountData;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountDataValidator;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountTransactionData;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountTransactionDataValidator;
+import org.apache.fineract.portfolio.savings.domain.DepositAccountOnHoldTransaction;
 import org.apache.fineract.portfolio.savings.domain.DepositAccountOnHoldTransactionRepository;
 import org.apache.fineract.portfolio.savings.domain.GSIMRepositoy;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
@@ -246,6 +247,121 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
 
         verify(otherAccount, never()).payCharge(any(), any(), any(), any(), anyBoolean(), any());
         verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void cobCharge_minimumBalanceShortfall_skipsBeforeMutatingManagedAccount(final boolean annual) {
+        final LocalDate today = LocalDate.of(2024, 2, 2);
+        final LocalDate dueDate = LocalDate.of(2024, 1, 15);
+        chargeContext(today);
+        final SavingsAccount account = mock(SavingsAccount.class);
+        final SavingsAccount preview = mock(SavingsAccount.class);
+        final BigDecimal amount = new BigDecimal("100");
+        final SavingsAccountCharge charge = dueChargeOf(account, dueDate, amount);
+        when(charge.amount()).thenReturn(amount);
+        when(account.getOnHoldFunds()).thenReturn(BigDecimal.ZERO);
+        final LocalDate paymentDate = annual ? dueDate : today;
+        when(account.copyForChargeValidation(charge, amount, paymentDate)).thenReturn(preview);
+        when(preview.hasBalanceForCharge(null)).thenReturn(false);
+
+        if (annual) {
+            service.applyAnnualFee(account, charge);
+        } else {
+            service.applyChargeDue(account, charge);
+        }
+
+        verify(account).copyForChargeValidation(charge, amount, paymentDate);
+        verify(account, never()).payCharge(any(), any(), any(), any(), anyBoolean(), any());
+        verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+        verify(savingsAccountInterestCalculationService, never()).calculateInterestUsing(org.mockito.ArgumentMatchers.eq(account), any(),
+                any(), anyBoolean(), anyBoolean(), any(), any(), anyBoolean(), anyBoolean());
+        verify(depositAccountOnHoldTransactionRepository, never()).findBySavingsAccountAndReversedFalseOrderByCreatedDateAsc(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void cobCharge_datedHoldShortfall_usesHoldsAndInterestCorrectionsOnSnapshotOnly(final boolean annual) {
+        final LocalDate today = LocalDate.of(2024, 2, 2);
+        final LocalDate dueDate = LocalDate.of(2024, 1, 15);
+        chargeContext(today);
+        final SavingsAccount account = mock(SavingsAccount.class);
+        final SavingsAccount preview = mock(SavingsAccount.class);
+        final BigDecimal amount = new BigDecimal("100");
+        final SavingsAccountCharge charge = dueChargeOf(account, dueDate, amount);
+        when(charge.amount()).thenReturn(amount);
+        when(account.getOnHoldFunds()).thenReturn(new BigDecimal("200"));
+        final List<DepositAccountOnHoldTransaction> holds = List
+                .of(DepositAccountOnHoldTransaction.hold(account, new BigDecimal("200"), dueDate));
+        when(depositAccountOnHoldTransactionRepository.findBySavingsAccountAndReversedFalseOrderByCreatedDateAsc(account))
+                .thenReturn(holds);
+        final LocalDate paymentDate = annual ? dueDate : today;
+        when(account.copyForChargeValidation(charge, amount, paymentDate)).thenReturn(preview);
+        when(preview.isBeforeLastPostingPeriod(paymentDate, false)).thenReturn(true);
+        when(preview.hasBalanceForCharge(holds)).thenReturn(false);
+
+        if (annual) {
+            service.applyAnnualFee(account, charge);
+        } else {
+            service.applyChargeDue(account, charge);
+        }
+
+        verify(preview).hasBalanceForCharge(holds);
+        verify(savingsAccountPostInterestService).postInterest(org.mockito.ArgumentMatchers.eq(preview), any(),
+                org.mockito.ArgumentMatchers.eq(today), anyBoolean(), anyBoolean(), any(), any(), anyBoolean(), anyBoolean());
+        verify(savingsAccountPostInterestService, never()).postInterest(org.mockito.ArgumentMatchers.eq(account), any(), any(),
+                anyBoolean(), anyBoolean(), any(), any(), anyBoolean(), anyBoolean());
+        verify(account, never()).payCharge(any(), any(), any(), any(), anyBoolean(), any());
+        verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void cobCharge_unexpectedPreviewError_propagatesWithoutPayment() {
+        final LocalDate today = LocalDate.of(2024, 2, 2);
+        chargeContext(today);
+        final SavingsAccount account = mock(SavingsAccount.class);
+        final SavingsAccountCharge charge = dueChargeOf(account, today.minusDays(1), BigDecimal.TEN);
+        when(account.getOnHoldFunds()).thenReturn(BigDecimal.ZERO);
+        when(account.copyForChargeValidation(charge, BigDecimal.TEN, today)).thenThrow(new IllegalStateException("preview failure"));
+
+        assertThatThrownBy(() -> service.applyChargeDue(account, charge)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("preview failure");
+        verify(account, never()).payCharge(any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void cobCharge_affordableInstallmentCommitsAndNextUnaffordableInstallmentIsSkipped() {
+        final LocalDate today = LocalDate.of(2024, 2, 2);
+        chargeContext(today);
+        final SavingsAccount account = mock(SavingsAccount.class);
+        final SavingsAccount affordable = mock(SavingsAccount.class);
+        final SavingsAccount unaffordable = mock(SavingsAccount.class);
+        final SavingsAccountTransaction payment = mock(SavingsAccountTransaction.class);
+        final SavingsAccountCharge charge = dueChargeOf(account, today.minusDays(2), BigDecimal.TEN);
+        when(account.getOnHoldFunds()).thenReturn(BigDecimal.ZERO);
+        when(account.copyForChargeValidation(charge, BigDecimal.TEN, today)).thenReturn(affordable, unaffordable);
+        when(affordable.hasBalanceForCharge(null)).thenReturn(true);
+        when(unaffordable.hasBalanceForCharge(null)).thenReturn(false);
+        when(account.payCharge(any(), any(), any(), any(), anyBoolean(), any())).thenAnswer(invocation -> {
+            when(charge.getDueDate()).thenReturn(today.minusDays(1));
+            return payment;
+        });
+
+        service.applyChargeDue(account, charge);
+
+        verify(account, times(2)).copyForChargeValidation(charge, BigDecimal.TEN, today);
+        verify(account, times(1)).payCharge(any(), any(), any(), any(), anyBoolean(), any());
+        verify(savingsAccountTransactionRepository).saveAndFlush(payment);
+        verify(savingAccountRepositoryWrapper).saveAndFlush(account);
+        verify(savingsAccountDomainService).postJournalEntries(org.mockito.ArgumentMatchers.eq(account), any(), any(),
+                org.mockito.ArgumentMatchers.eq(false));
+        assertThat(charge.getDueDate()).isEqualTo(today.minusDays(1));
+    }
+
+    private static void chargeContext(final LocalDate date) {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
+        ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, date)));
     }
 
     private static SavingsAccountCharge dueChargeOf(SavingsAccount account, LocalDate dueDate, BigDecimal outstanding) {

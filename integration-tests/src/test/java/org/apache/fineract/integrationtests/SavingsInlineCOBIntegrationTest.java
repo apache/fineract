@@ -28,8 +28,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.LongStream;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
+import org.apache.fineract.client.models.BusinessStep;
+import org.apache.fineract.client.models.GuarantorsRequest;
 import org.apache.fineract.client.models.InlineJobRequest;
 import org.apache.fineract.client.models.JournalEntryTransactionItem;
+import org.apache.fineract.client.models.PostLoanProductsRequest;
+import org.apache.fineract.client.models.PostLoansLoanIdRequest;
 import org.apache.fineract.client.models.PostSavingsAccountsSavingsAccountIdChargesRequest;
 import org.apache.fineract.client.models.PostSavingsProductsRequest;
 import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
@@ -38,12 +42,19 @@ import org.apache.fineract.client.models.SavingsAccountTransactionData;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
 import org.apache.fineract.integrationtests.client.feign.FeignSavingsTestBase;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignBusinessStepHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignGuarantorHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignLoanHelper;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestData;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Validates the end-to-end execution of the Savings Close of Business (SAVINGS_COB) job triggered inline, mirroring the
@@ -286,6 +297,166 @@ public class SavingsInlineCOBIntegrationTest extends FeignSavingsTestBase {
                 .isEqualByComparingTo(DEPOSIT_AMOUNT.add(interestPostings.getFirst().getAmount()));
         assertThat(BigDecimal.valueOf(getSavingsAccountCharge(savingsId, chargeId).getAmountOutstanding()))
                 .as("The skipped fee stays outstanding in full").isEqualByComparingTo(unaffordableFee);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void inlineSavingsCOBSkipsMinimumBalanceShortfallAndPaysAfterTopUp(final boolean annual) {
+        runAt(ACTIVATION_DATE_STRING, () -> withChargeStep(annual, () -> {
+            updateBusinessDate(BusinessDateType.COB_DATE, ACTIVATION_DATE.minusDays(1));
+            final Long productId = createSavingsProduct(SavingsRequestBuilders.defaultSavingsProduct().enforceMinRequiredBalance(true)
+                    .minRequiredBalance(new BigDecimal("950"))).getResourceId();
+            final Long savingsId = createFundedSavingsAccount(productId);
+            final Long chargeId = addCOBFee(savingsId, annual);
+
+            moveCOBDateTo(COB_DATE_AFTER_FIRST_PERIOD);
+            // Fees can override balance rules themselves; a later withdrawal makes the historical shortfall
+            // enforceable.
+            withdraw(savingsId, "1", COB_DATE_AFTER_FIRST_PERIOD.plusDays(1).format(DAY_MONTH_YEAR));
+            executeInlineSavingsCOB(List.of(savingsId));
+            assertSkippedCOBFee(savingsId, chargeId, annual);
+            final BigDecimal balanceAfterSkip = savingsHelper.getSavingsSummary(savingsId).getAccountBalance();
+            executeInlineSavingsCOB(List.of(savingsId));
+            assertThat(savingsHelper.getSavingsSummary(savingsId).getAccountBalance()).isEqualByComparingTo(balanceAfterSkip);
+
+            // Exercise the chunk writer as well: the outstanding installment must not fail COB again the next day.
+            moveCOBDateTo(COB_DATE_AFTER_FIRST_PERIOD.plusDays(1));
+            withdraw(savingsId, "1", COB_DATE_AFTER_FIRST_PERIOD.plusDays(2).format(DAY_MONTH_YEAR));
+            schedulerHelper.executeAndAwaitJob("Savings COB");
+            assertSkippedCOBFee(savingsId, chargeId, annual);
+
+            deposit(savingsId, "200", COB_DATE_AFTER_FIRST_PERIOD.plusDays(2).format(DAY_MONTH_YEAR));
+            final BigDecimal balanceBeforePayment = savingsHelper.getSavingsSummary(savingsId).getAccountBalance();
+            moveCOBDateTo(COB_DATE_AFTER_FIRST_PERIOD.plusDays(2));
+            executeInlineSavingsCOB(List.of(savingsId));
+            // An annual fee remains dated before the later top-up, so only the current-date charge can use it.
+            if (annual) {
+                assertSkippedCOBFee(savingsId, chargeId, true);
+            } else {
+                assertThat(activeCOBFeePayments(savingsId, false)).hasSize(1);
+                assertThat(activeCOBFeePayments(savingsId, false).getFirst().getAmount()).isEqualByComparingTo(MONTHLY_FEE_AMOUNT);
+                assertThat(savingsHelper.getSavingsSummary(savingsId).getAccountBalance())
+                        .isEqualByComparingTo(balanceBeforePayment.subtract(MONTHLY_FEE_AMOUNT));
+                executeInlineSavingsCOB(List.of(savingsId));
+                assertThat(activeCOBFeePayments(savingsId, false)).hasSize(1);
+            }
+        }));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void inlineSavingsCOBSkipsDatedGuarantorHoldShortfall(final boolean annual) {
+        runAt(ACTIVATION_DATE_STRING, () -> withChargeStep(annual, () -> {
+            updateBusinessDate(BusinessDateType.COB_DATE, ACTIVATION_DATE.minusDays(1));
+            final Long savingsId = createFundedInterestBearingSavingsAccount();
+            final Long chargeId = addCOBFee(savingsId, annual);
+            final FeignLoanHelper loans = new FeignLoanHelper(fineractClient());
+            final Long loanId = createGuarantorHold(loans, savingsId);
+            try {
+                assertThat(savingsHelper.getSavingsDetails(savingsId).getOnHoldFunds()).isEqualByComparingTo("950");
+                moveCOBDateTo(COB_DATE_AFTER_FIRST_PERIOD);
+                withdraw(savingsId, "1", COB_DATE_AFTER_FIRST_PERIOD.plusDays(1).format(DAY_MONTH_YEAR));
+                executeInlineSavingsCOB(List.of(savingsId));
+                assertSkippedCOBFee(savingsId, chargeId, annual);
+                executeInlineSavingsCOB(List.of(savingsId));
+                assertSkippedCOBFee(savingsId, chargeId, annual);
+            } finally {
+                loans.undoApproval(loanId);
+                loans.rejectLoan(loanId,
+                        new PostLoansLoanIdRequest().rejectedOnDate(COB_DATE_AFTER_FIRST_PERIOD.plusDays(1).format(DAY_MONTH_YEAR))
+                                .dateFormat("dd MMMM yyyy").locale("en"));
+            }
+        }));
+    }
+
+    @Test
+    public void inlineSavingsCOBSkipsAnnualFeeWhenInterestCorrectionWouldBreachMinimum() {
+        runAt(ACTIVATION_DATE_STRING, () -> withChargeStep(true, () -> {
+            updateBusinessDate(BusinessDateType.COB_DATE, ACTIVATION_DATE.minusDays(1));
+            final Long productId = createSavingsProduct(SavingsRequestBuilders.defaultSavingsProduct().enforceMinRequiredBalance(true)
+                    .minRequiredBalance(new BigDecimal("100"))).getResourceId();
+            final Long savingsId = createFundedSavingsAccount(productId);
+            final Long chargeId = addCOBFee(savingsId, true);
+            final FeignBusinessStepHelper steps = new FeignBusinessStepHelper(fineractClient());
+            steps.updateSteps("SAVINGS_CLOSE_OF_BUSINESS", "POST_INTEREST_FOR_SAVINGS");
+            moveCOBDateTo(COB_DATE_AFTER_FIRST_PERIOD);
+            executeInlineSavingsCOB(List.of(savingsId));
+            final SavingsAccountTransactionData originalPosting = activeInterestPostings(savingsId).getFirst();
+            final BigDecimal withdrawal = new BigDecimal("800").add(originalPosting.getAmount());
+            withdraw(savingsId, withdrawal.toPlainString(), COB_DATE_AFTER_FIRST_PERIOD.plusDays(1).format(DAY_MONTH_YEAR));
+
+            // Old interest would leave exactly 100 after the fee, but correcting January's interest leaves less.
+            steps.updateSteps("SAVINGS_CLOSE_OF_BUSINESS", "POST_INTEREST_FOR_SAVINGS", "APPLY_ANNUAL_FEE_FOR_SAVINGS");
+            moveCOBDateTo(COB_DATE_AFTER_FIRST_PERIOD.plusDays(1));
+            executeInlineSavingsCOB(List.of(savingsId));
+
+            assertThat(activeCOBFeePayments(savingsId, true)).isEmpty();
+            assertThat(BigDecimal.valueOf(getSavingsAccountCharge(savingsId, chargeId).getAmountOutstanding()))
+                    .isEqualByComparingTo(MONTHLY_FEE_AMOUNT);
+            assertThat(activeInterestPostings(savingsId)).hasSize(1);
+            assertThat(activeInterestPostings(savingsId).getFirst().getId()).isEqualTo(originalPosting.getId());
+            assertThat(savingsHelper.getSavingsSummary(savingsId).getAccountBalance()).isEqualByComparingTo("200");
+        }));
+    }
+
+    private void assertSkippedCOBFee(final Long savingsId, final Long chargeId, final boolean annual) {
+        assertThat(activeCOBFeePayments(savingsId, annual)).as("Unaffordable fee must remain unpaid").isEmpty();
+        assertThat(BigDecimal.valueOf(getSavingsAccountCharge(savingsId, chargeId).getAmountOutstanding()))
+                .isEqualByComparingTo(MONTHLY_FEE_AMOUNT);
+        assertThat(activeInterestPostings(savingsId)).as("Other COB work must commit despite the skipped fee").hasSize(1);
+        assertThat(savingsHelper.getSavingsSummary(savingsId).getAccountBalance()).isGreaterThanOrEqualTo(DEPOSIT_AMOUNT);
+    }
+
+    private void withChargeStep(final boolean annual, final Runnable action) {
+        final String jobName = "SAVINGS_CLOSE_OF_BUSINESS";
+        final FeignBusinessStepHelper steps = new FeignBusinessStepHelper(fineractClient());
+        final List<BusinessStep> original = steps.getConfiguredBusinessStepsByJobName(jobName).getBusinessSteps();
+        try {
+            // Isolate the annual path: the generic due-charge step otherwise also selects annual fees.
+            steps.updateSteps(jobName, "POST_INTEREST_FOR_SAVINGS", annual ? "APPLY_ANNUAL_FEE_FOR_SAVINGS" : "PAY_DUE_SAVINGS_CHARGES");
+            action.run();
+        } finally {
+            steps.updateBusinessSteps(jobName, original);
+        }
+    }
+
+    private Long addCOBFee(final Long savingsId, final boolean annual) {
+        if (!annual) {
+            return addMonthlyFeeDueOn(savingsId, FIRST_PERIOD_END_DATE, MONTHLY_FEE_AMOUNT);
+        }
+        final Long definitionId = chargesHelper.createCharge(SavingsRequestBuilders.savingsAnnualFeeCharge()).getResourceId();
+        return savingsChargeHelper.addChargeToSavings(savingsId,
+                new PostSavingsAccountsSavingsAccountIdChargesRequest().chargeId(definitionId).amount(MONTHLY_FEE_AMOUNT.floatValue())
+                        .dueDate(FIRST_PERIOD_END_DATE.format(DAY_MONTH_YEAR)).feeOnMonthDay(FIRST_PERIOD_END_DATE.format(DAY_MONTH))
+                        .locale("en").dateFormat("dd MMMM yyyy").monthDayFormat("dd MMMM"))
+                .getResourceId();
+    }
+
+    private List<SavingsAccountTransactionData> activeCOBFeePayments(final Long savingsId, final boolean annual) {
+        return savingsTransactionHelper.getTransactions(savingsId).stream()
+                .filter(t -> !Boolean.TRUE.equals(t.getReversed()) && t.getTransactionType() != null)
+                .filter(t -> annual ? Boolean.TRUE.equals(t.getTransactionType().getAnnualFee())
+                        : Boolean.TRUE.equals(t.getTransactionType().getPayCharge()))
+                .toList();
+    }
+
+    private Long createGuarantorHold(final FeignLoanHelper loans, final Long savingsId) {
+        final Long borrowerId = createClient();
+        final Long productId = loans.createLoanProduct(new PostLoanProductsRequest()
+                .name(Utils.uniqueRandomStringGenerator("COB_GUARANTEE_", 6)).shortName(Utils.uniqueRandomStringGenerator("", 4))
+                .currencyCode("USD").digitsAfterDecimal(2).inMultiplesOf(0).principal(1000.0).numberOfRepayments(12).repaymentEvery(1)
+                .repaymentFrequencyType(2L).interestRatePerPeriod(0.0).interestRateFrequencyType(2).amortizationType(1).interestType(0)
+                .interestCalculationPeriodType(1).daysInMonthType(1).daysInYearType(1).isInterestRecalculationEnabled(false)
+                .transactionProcessingStrategyCode("mifos-standard-strategy").accountingRule(1).holdGuaranteeFunds(true)
+                .mandatoryGuarantee(BigDecimal.ZERO).minimumGuaranteeFromOwnFunds(BigDecimal.ZERO)
+                .minimumGuaranteeFromGuarantor(BigDecimal.ZERO).dateFormat("dd MMMM yyyy").locale("en")).getResourceId();
+        final Long loanId = loans.applyForLoan(LoanRequestBuilders.applyLoan(borrowerId, productId, ACTIVATION_DATE_STRING, 1000.0, 12))
+                .getLoanId();
+        final Long guarantorId = savingsHelper.getSavingsDetails(savingsId).getClientId();
+        new FeignGuarantorHelper(fineractClient()).createGuarantor(loanId, new GuarantorsRequest().guarantorTypeId(1).entityId(guarantorId)
+                .savingsId(savingsId).amount(new BigDecimal("950")).dateFormat("dd MMMM yyyy").locale("en"));
+        loans.approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, ACTIVATION_DATE_STRING));
+        return loanId;
     }
 
     @Test

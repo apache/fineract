@@ -349,6 +349,53 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         //
     }
 
+    /**
+     * An isolated calculation snapshot for COB charge preflight. It is never attached or saved. Mutable summaries,
+     * transactions and charge-payment links belong to the snapshot; client/group and tax configuration are read-only
+     * inputs to the existing interest services. Charges themselves are not paid during preflight.
+     */
+    public SavingsAccount copyForChargeValidation(final SavingsAccountCharge charge, final BigDecimal amount,
+            final LocalDate transactionDate) {
+        final SavingsAccount copy = newChargeValidationSnapshot();
+        copy.setId(getId());
+        copy.status = this.status;
+        copy.submittedOnDate = this.submittedOnDate;
+        copy.closedOnDate = this.closedOnDate;
+        copy.client = this.client;
+        copy.group = this.group;
+        copy.currency = this.currency;
+        copy.activatedOnDate = this.activatedOnDate;
+        copy.nominalAnnualInterestRate = this.nominalAnnualInterestRate;
+        copy.nominalAnnualInterestRateOverdraft = this.nominalAnnualInterestRateOverdraft;
+        copy.interestCompoundingPeriodType = this.interestCompoundingPeriodType;
+        copy.interestPostingPeriodType = this.interestPostingPeriodType;
+        copy.interestCalculationType = this.interestCalculationType;
+        copy.interestCalculationDaysInYearType = this.interestCalculationDaysInYearType;
+        copy.startInterestCalculationDate = this.startInterestCalculationDate;
+        copy.lockedInUntilDate = this.lockedInUntilDate;
+        copy.allowOverdraft = this.allowOverdraft;
+        copy.overdraftLimit = this.overdraftLimit;
+        copy.minOverdraftForInterestCalculation = this.minOverdraftForInterestCalculation;
+        copy.enforceMinRequiredBalance = this.enforceMinRequiredBalance;
+        copy.minRequiredBalance = this.minRequiredBalance;
+        copy.minBalanceForInterestCalculation = this.minBalanceForInterestCalculation;
+        copy.onHoldFunds = this.onHoldFunds;
+        copy.savingsOnHoldAmount = this.savingsOnHoldAmount;
+        copy.withHoldTax = this.withHoldTax;
+        copy.taxGroup = this.taxGroup;
+        copy.summary = this.summary.copyForChargeValidation();
+        for (final SavingsAccountTransaction transaction : this.transactions) {
+            copy.transactions.add(transaction.copyForChargeValidation(copy));
+        }
+        copy.handlePayChargeTransactions(charge, Money.of(copy.currency, amount), transactionDate, false, null);
+        return copy;
+    }
+
+    /** Subtypes retain their read-only interest-rate and maturity policy, but no managed calculation state. */
+    protected SavingsAccount newChargeValidationSnapshot() {
+        return new SavingsAccount();
+    }
+
     public static SavingsAccount createNewApplicationForSubmittal(final Client client, final Group group, final SavingsProduct product,
             final Staff fieldOfficer, final String accountNo, final ExternalId externalId, final AccountType accountType,
             final LocalDate submittedOnDate, final AppUser submittedBy, final BigDecimal interestRate,
@@ -1372,7 +1419,30 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
 
     public void validateAccountBalanceConstraints(final String transactionAction,
             final List<DepositAccountOnHoldTransaction> depositAccountOnHoldTransactions, final boolean backdatedTxnsAllowedTill) {
+        final BalanceConstraintViolation violation = findBalanceConstraintViolation(depositAccountOnHoldTransactions,
+                backdatedTxnsAllowedTill);
+        if (violation == null) {
+            return;
+        }
+        if (!this.allowOverdraft) {
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+            new DataValidatorBuilder(dataValidationErrors).resource(depositAccountType().resourceName() + transactionAction).reset()
+                    .failWithCodeNoParameterAddedToErrorCode("results.in.balance.going.negative");
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+        throw new InsufficientAccountBalanceException("transactionAmount", getAccountBalance(), null, violation.transactionAmount());
+    }
 
+    /** Read-only counterpart to the charge balance validator, also used on the calculation-only preflight snapshot. */
+    public boolean hasBalanceForCharge(final List<DepositAccountOnHoldTransaction> depositAccountOnHoldTransactions) {
+        return findBalanceConstraintViolation(depositAccountOnHoldTransactions, false) == null;
+    }
+
+    private record BalanceConstraintViolation(BigDecimal transactionAmount) {
+    }
+
+    private BalanceConstraintViolation findBalanceConstraintViolation(
+            final List<DepositAccountOnHoldTransaction> depositAccountOnHoldTransactions, final boolean backdatedTxnsAllowedTill) {
         List<SavingsAccountTransaction> transactionsSortedByDate = backdatedTxnsAllowedTill ? retrieveSortedTransactions()
                 : retrieveListOfTransactions();
         BigDecimal transactionAmount = null;
@@ -1401,30 +1471,19 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
             // enforceMinRequiredBalance
             if (transaction.canProcessBalanceCheck()) {
                 if (violatesMinRequiredBalance(runningBalance, minRequiredBalance)) {
-                    final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-                    final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
-                            .resource(depositAccountType().resourceName() + transactionAction);
-                    if (!this.allowOverdraft) {
-                        baseDataValidator.reset().failWithCodeNoParameterAddedToErrorCode("results.in.balance.going.negative");
-                    } else if (isBalanceCheckedOnTransactionDate(transaction) && !transaction.isForceTransaction()) {
-                        // a force withdrawal may have gone past the overdraft limit when it was made, within the force
-                        // withdrawal limit, so it is not checked again here
-                        throw new InsufficientAccountBalanceException("transactionAmount", getAccountBalance(), null, transactionAmount);
-                    }
-                    if (!dataValidationErrors.isEmpty()) {
-                        throw new PlatformApiDataValidationException(dataValidationErrors);
+                    if (!this.allowOverdraft || (isBalanceCheckedOnTransactionDate(transaction) && !transaction.isForceTransaction())) {
+                        // A force withdrawal may already have gone past the overdraft limit within its force limit.
+                        return new BalanceConstraintViolation(transactionAmount);
                     }
                 }
             }
             lastSavingsDate = transaction.getTransactionDate();
         }
 
-        BigDecimal withdrawalFee = null;
-        if (isOverdraft()) {
-            if (violatesMinRequiredBalance(runningBalance, minRequiredBalance)) {
-                throw new InsufficientAccountBalanceException("transactionAmount", getAccountBalance(), withdrawalFee, transactionAmount);
-            }
+        if (isOverdraft() && violatesMinRequiredBalance(runningBalance, minRequiredBalance)) {
+            return new BalanceConstraintViolation(transactionAmount);
         }
+        return null;
     }
 
     public void validateAccountBalanceDoesNotViolateOverdraft(final List<SavingsAccountTransaction> savingsAccountTransaction,
