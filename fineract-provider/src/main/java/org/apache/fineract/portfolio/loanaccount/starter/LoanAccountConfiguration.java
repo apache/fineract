@@ -74,6 +74,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargeRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanOverdueChargeSnapshotRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallmentRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleTransactionProcessorFactory;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
@@ -176,7 +177,12 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanJournalEntryPoster;
 import org.apache.fineract.portfolio.loanaccount.service.LoanMaximumAmountCalculator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanOfficerService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanOriginatorLinkingService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanOverdueChargeConfigurationService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanOverdueChargeConfigurationServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanOverdueChargeSnapshotService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanOverdueChargeWritePlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanOverdueInstallmentReadService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanOverdueInstallmentReadServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanRefundService;
@@ -419,19 +425,27 @@ public class LoanAccountConfiguration {
     @Bean
     @ConditionalOnMissingBean(LoanOverdueChargeWritePlatformService.class)
     public LoanOverdueChargeWritePlatformService loanOverdueChargeWritePlatformService(LoanAssembler loanAssembler,
-            ChargeRepositoryWrapper chargeRepository, BusinessEventNotifierService businessEventNotifierService,
-            LoanRepositoryWrapper loanRepositoryWrapper, LoanAccountDomainService loanAccountDomainService,
-            LoanChargeRepository loanChargeRepository, LoanWritePlatformService loanWritePlatformService, LoanUtilService loanUtilService,
+            LoanOverdueChargeConfigurationService loanOverdueChargeConfigurationService,
+            BusinessEventNotifierService businessEventNotifierService, LoanRepositoryWrapper loanRepositoryWrapper,
+            LoanAccountDomainService loanAccountDomainService, LoanChargeRepository loanChargeRepository,
+            LoanWritePlatformService loanWritePlatformService, LoanUtilService loanUtilService,
             LoanChargeReadPlatformService loanChargeReadPlatformService, FromJsonHelper fromApiJsonHelper,
             ConfigurationDomainService configurationDomainService, LoanChargeAssembler loanChargeAssembler,
             LoanAccrualsProcessingService loanAccrualsProcessingService, LoanScheduleService loanScheduleService,
             ReprocessLoanTransactionsService reprocessLoanTransactionsService, LoanAccountService loanAccountService,
             LoanAdjustmentService loanAdjustmentService, LoanChargeWriteHelper loanChargeWriteHelper) {
-        return new LoanOverdueChargeWritePlatformService(loanAssembler, chargeRepository, businessEventNotifierService,
+        return new LoanOverdueChargeWritePlatformService(loanAssembler, loanOverdueChargeConfigurationService, businessEventNotifierService,
                 loanRepositoryWrapper, loanAccountDomainService, loanChargeRepository, loanWritePlatformService, loanUtilService,
                 loanChargeReadPlatformService, fromApiJsonHelper, configurationDomainService, loanChargeAssembler,
                 loanAccrualsProcessingService, loanScheduleService, reprocessLoanTransactionsService, loanAccountService,
                 loanAdjustmentService, loanChargeWriteHelper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanOverdueChargeConfigurationService.class)
+    public LoanOverdueChargeConfigurationService loanOverdueChargeConfigurationService(
+            LoanOverdueChargeSnapshotRepository loanOverdueChargeSnapshotRepository) {
+        return new LoanOverdueChargeConfigurationServiceImpl(loanOverdueChargeSnapshotRepository);
     }
 
     @Bean
@@ -475,23 +489,29 @@ public class LoanAccountConfiguration {
             LoanRepositoryWrapper loanRepositoryWrapper, LoanProductReadPlatformService loanProductReadPlatformService,
             ClientReadPlatformService clientReadPlatformService, GroupReadPlatformService groupReadPlatformService,
             CalendarReadPlatformService calendarReadPlatformService, StaffReadService staffReadPlatformService,
-            PaginationHelper paginationHelper, FloatingRatesReadService floatingRatesReadPlatformService,
-            ConfigurationDomainService configurationDomainService, ColumnValidator columnValidator,
+            PaginationHelper paginationHelper, FloatingRatesReadService floatingRatesReadPlatformService, ColumnValidator columnValidator,
             DatabaseSpecificSQLGenerator sqlGenerator, DelinquencyReadPlatformService delinquencyReadPlatformService,
             LoanTransactionRepository loanTransactionRepository, LoanChargePaidByReadService loanChargePaidByReadService,
             LoanTransactionRelationReadService loanTransactionRelationReadService, LoanTransactionMapper loanTransactionMapper,
             LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository,
             LoanRepaymentScheduleService loanRepaymentScheduleService, LoanAccountDataReadService loanAccountDataReadService,
             LoanTemplateReadPlatformService loanTemplateReadPlatformService, LoanIdentifierResolverService loanIdentifierResolverService,
-            LoanDisbursementDataReadService loanDisbursementDataReadService,
-            LoanTransactionDataReadService loanTransactionDataReadService) {
+            LoanDisbursementDataReadService loanDisbursementDataReadService, LoanTransactionDataReadService loanTransactionDataReadService,
+            LoanOverdueInstallmentReadService loanOverdueInstallmentReadService) {
         return new LoanReadPlatformServiceImpl(jdbcTemplate, context, loanRepositoryWrapper, loanProductReadPlatformService,
                 clientReadPlatformService, groupReadPlatformService, calendarReadPlatformService, staffReadPlatformService,
-                paginationHelper, floatingRatesReadPlatformService, configurationDomainService, columnValidator, sqlGenerator,
-                delinquencyReadPlatformService, loanTransactionRepository, loanChargePaidByReadService, loanTransactionRelationReadService,
-                loanTransactionMapper, loanCapitalizedIncomeBalanceRepository, loanRepaymentScheduleService, loanAccountDataReadService,
+                paginationHelper, floatingRatesReadPlatformService, columnValidator, sqlGenerator, delinquencyReadPlatformService,
+                loanTransactionRepository, loanChargePaidByReadService, loanTransactionRelationReadService, loanTransactionMapper,
+                loanCapitalizedIncomeBalanceRepository, loanRepaymentScheduleService, loanAccountDataReadService,
                 loanTemplateReadPlatformService, loanIdentifierResolverService, loanDisbursementDataReadService,
-                loanTransactionDataReadService);
+                loanTransactionDataReadService, loanOverdueInstallmentReadService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanOverdueInstallmentReadService.class)
+    public LoanOverdueInstallmentReadService loanOverdueInstallmentReadService(ConfigurationDomainService configurationDomainService,
+            LoanOverdueChargeConfigurationService loanOverdueChargeConfigurationService) {
+        return new LoanOverdueInstallmentReadServiceImpl(configurationDomainService, loanOverdueChargeConfigurationService);
     }
 
     @Bean
@@ -693,7 +713,8 @@ public class LoanAccountConfiguration {
             LoanAccountService loanAccountService, LoanWriteServiceHelper loanWriteServiceHelper, LoanCounterService loanCounterService,
             LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService,
             StandingInstructionRepository standingInstructionRepository,
-            LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService) {
+            LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService,
+            LoanOverdueChargeSnapshotService loanOverdueChargeSnapshotService) {
         return new LoanDisbursementWritePlatformServiceImpl(loanTransactionValidator, loanAccountDomainService, loanTransactionRepository,
                 loanAssembler, calendarInstanceRepository, paymentDetailWritePlatformService, configurationDomainService,
                 accountTransfersWritePlatformService, accountAssociationsReadPlatformService, loanReadPlatformService, fromApiJsonHelper,
@@ -704,7 +725,14 @@ public class LoanAccountConfiguration {
                 loanScheduleService, loanChargeValidator, reprocessLoanTransactionsService, journalEntryPoster, loanBalanceService,
                 loanOriginatorLinkingService, loanChargeService, loanDownPaymentFeeEventNotifier, loanAccountService,
                 loanWriteServiceHelper, loanCounterService, loanDeferredChargeWritePlatformService, standingInstructionRepository,
-                loanDeferredChargeAmortizationProcessingService);
+                loanDeferredChargeAmortizationProcessingService, loanOverdueChargeSnapshotService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanOverdueChargeSnapshotService.class)
+    public LoanOverdueChargeSnapshotService loanOverdueChargeSnapshotService(
+            LoanOverdueChargeSnapshotRepository loanOverdueChargeSnapshotRepository) {
+        return new LoanOverdueChargeSnapshotService(loanOverdueChargeSnapshotRepository);
     }
 
     @Bean

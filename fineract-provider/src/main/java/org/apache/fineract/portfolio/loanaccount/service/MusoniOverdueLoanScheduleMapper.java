@@ -29,15 +29,20 @@ import org.springframework.jdbc.core.RowMapper;
 final class MusoniOverdueLoanScheduleMapper implements RowMapper<OverdueLoanScheduleData> {
 
     public String schema() {
+        // snap (FINERACT-3412): once a loan has been disbursed, its overdue charge configuration is frozen in
+        // m_loan_overdue_charge_snapshot and is authoritative - the live product join (plc/mc) is only consulted for
+        // loans disbursed before the feature shipped (ml.overdue_charge_snapshot_date is null, see the ON clause).
         return " ls.loan_id as loanId, ls.installment as period, ls.fromdate as fromDate, ls.duedate as dueDate, ls.obligations_met_on_date as obligationsMetOnDate, ls.completed_derived as complete,"
                 + " ls.principal_amount as principalDue, ls.principal_completed_derived as principalPaid, ls.principal_writtenoff_derived as principalWrittenOff, "
                 + " ls.interest_amount as interestDue, ls.interest_completed_derived as interestPaid, ls.interest_waived_derived as interestWaived, ls.interest_writtenoff_derived as interestWrittenOff, "
                 + " ls.fee_charges_amount as feeChargesDue, ls.fee_charges_completed_derived as feeChargesPaid, ls.fee_charges_waived_derived as feeChargesWaived, ls.fee_charges_writtenoff_derived as feeChargesWrittenOff, "
                 + " ls.penalty_charges_amount as penaltyChargesDue, ls.penalty_charges_completed_derived as penaltyChargesPaid, ls.penalty_charges_waived_derived as penaltyChargesWaived, ls.penalty_charges_writtenoff_derived as penaltyChargesWrittenOff, "
                 + " ls.total_paid_in_advance_derived as totalPaidInAdvanceForPeriod, ls.total_paid_late_derived as totalPaidLateForPeriod, "
-                + " mc.amount,mc.id as chargeId  from m_loan_repayment_schedule ls " + " inner join m_loan ml on ml.id = ls.loan_id "
-                + " join m_product_loan_charge plc on plc.product_loan_id = ml.product_id " + " join m_charge mc on mc.id = plc.charge_id ";
-
+                + " coalesce(snap.amount, mc.amount) as amount, coalesce(snap.charge_id, mc.id) as chargeId "
+                + " from m_loan_repayment_schedule ls " + " inner join m_loan ml on ml.id = ls.loan_id "
+                + " left join m_loan_overdue_charge_snapshot snap on snap.loan_id = ml.id and snap.charge_time_enum = 9 "
+                + " left join m_product_loan_charge plc on plc.product_loan_id = ml.product_id and ml.overdue_charge_snapshot_date is null "
+                + " left join m_charge mc on mc.id = plc.charge_id and mc.charge_applies_to_enum = 1 and mc.charge_time_enum = 9 ";
     }
 
     @Override

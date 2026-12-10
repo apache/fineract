@@ -41,6 +41,9 @@ public interface ChargeRepository extends JpaRepository<Charge, Long>, JpaSpecif
     @Query("select case when count(sc) > 0 then true else false end from SavingsAccountCharge sc where sc.charge.id = :chargeId and sc.status = true")
     boolean isAnyActiveSavingsAccountChargeAssociatedWithCharge(@Param("chargeId") Long chargeId);
 
+    @Query("select case when count(s) > 0 then true else false end from LoanOverdueChargeSnapshot s where s.charge.id = :chargeId")
+    boolean isAnyLoanOverdueChargeSnapshotAssociatedWithCharge(@Param("chargeId") Long chargeId);
+
     @Query("select case when count(lp) > 0 then true else false end from LoanProduct lp join lp.charges c where c.id = :chargeId")
     boolean isAnyLoanProductAssociatedWithCharge(@Param("chargeId") Long chargeId);
 

@@ -188,7 +188,9 @@ public class ChargeWriteServiceImpl implements ChargeWriteService {
                                 "This charge cannot be updated, it is used in loan");
                     }
                 }
-            } else if ((changes.containsKey(FEE_FREQUENCY_PARAM_NAME) || changes.containsKey(FEE_INTERVAL_PARAM_NAME))
+            }
+
+            if ((changes.containsKey(FEE_FREQUENCY_PARAM_NAME) || changes.containsKey(FEE_INTERVAL_PARAM_NAME))
                     && chargeForUpdate.isLoanCharge()) {
                 if (chargeRepository.isAnyLoanProductAssociatedWithCharge(chargeId)) {
                     throw new ChargeCannotBeUpdatedException("error.msg.charge.frequency.cannot.be.updated.it.is.used.in.loan",
@@ -250,9 +252,12 @@ public class ChargeWriteServiceImpl implements ChargeWriteService {
         final boolean isChargeExistWithSavings = chargeRepository.isAnyActiveSavingsAccountChargeAssociatedWithCharge(chargeId);
         final boolean isChargeExistWithWorkingCapitalLoan = chargeRepository.isAnyWorkingCapitalLoansAssociateWithThisCharge(chargeId)
                 .isPresent();
+        final boolean isChargeExistWithLoanOverdueChargeSnapshot = chargeRepository
+                .isAnyLoanOverdueChargeSnapshotAssociatedWithCharge(chargeId);
 
         // TODO: Change error messages around:
-        if (isChargeExistWithLoanProducts || isChargeExistWithLoans || isChargeExistWithSavings || isChargeExistWithWorkingCapitalLoan) {
+        if (isChargeExistWithLoanProducts || isChargeExistWithLoans || isChargeExistWithSavings || isChargeExistWithWorkingCapitalLoan
+                || isChargeExistWithLoanOverdueChargeSnapshot) {
             throw new ChargeCannotBeDeletedException("error.msg.charge.cannot.be.deleted.it.is.already.used.in.loan",
                     "This charge cannot be deleted, it is already used in loan");
         }

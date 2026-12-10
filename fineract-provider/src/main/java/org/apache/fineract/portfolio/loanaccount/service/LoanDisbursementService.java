@@ -49,7 +49,6 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
-import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.common.service.Validator;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -253,11 +252,10 @@ public class LoanDisbursementService {
         for (final LoanCharge charge : loan.getActiveCharges()) {
             LocalDate actualDisbursementDate = loan.getActualDisbursementDate(charge);
 
-            boolean isDisbursementCharge = charge.getCharge().getChargeTimeType().equals(ChargeTimeType.DISBURSEMENT.getValue())
-                    && disbursedOn.equals(actualDisbursementDate) && !charge.isWaived() && !charge.isFullyPaid();
+            boolean isDisbursementCharge = charge.isDisbursementCharge() && disbursedOn.equals(actualDisbursementDate) && !charge.isWaived()
+                    && !charge.isFullyPaid();
 
-            boolean isTrancheDisbursementCharge = charge.getCharge().getChargeTimeType()
-                    .equals(ChargeTimeType.TRANCHE_DISBURSEMENT.getValue()) && disbursedOn.equals(actualDisbursementDate)
+            boolean isTrancheDisbursementCharge = charge.isTrancheDisbursementCharge() && disbursedOn.equals(actualDisbursementDate)
                     && !charge.isWaived() && !charge.isFullyPaid();
 
             if (charge.isSpecifiedDueDate()) {

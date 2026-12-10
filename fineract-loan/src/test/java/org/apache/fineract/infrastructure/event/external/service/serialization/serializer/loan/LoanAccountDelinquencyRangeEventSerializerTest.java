@@ -435,6 +435,7 @@ public class LoanAccountDelinquencyRangeEventSerializerTest {
         when(installment.getFeeChargesOutstanding(any())).thenAnswer(a -> Money.of(currency, freeAmount));
         when(installment.getTotalOutstanding(any())).thenAnswer(a -> Money.of(currency, totalAmount));
         Charge charge = mock(Charge.class);
+        when(charge.getCharge()).thenReturn(charge);
         when(charge.getName()).thenReturn("charge");
         when(charge.toData()).thenAnswer(a -> {
             ChargeData chargeData = mock(ChargeData.class);

@@ -38,6 +38,7 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
+import org.apache.fineract.portfolio.charge.domain.ChargeConfiguration;
 import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
@@ -290,21 +291,21 @@ public class LoanChargeAssembler {
         return associatedChargesForLoan;
     }
 
-    public LoanCharge createNewFromJson(final Loan loan, final Charge chargeDefinition, final JsonCommand command) {
+    public LoanCharge createNewFromJson(final Loan loan, final ChargeConfiguration chargeDefinition, final JsonCommand command) {
         final LocalDate dueDate = command.localDateValueOfParameterNamed("dueDate");
         if ((chargeDefinition.getChargeTimeType().equals(ChargeTimeType.SPECIFIED_DUE_DATE.getValue())
                 || chargeDefinition.isDownPaymentCharge()) && dueDate == null) {
             final String defaultUserMessage = "Loan charge is missing due date.";
-            throw new LoanChargeWithoutMandatoryFieldException("loanCharge", "dueDate", defaultUserMessage, chargeDefinition.getId(),
-                    chargeDefinition.getName());
+            throw new LoanChargeWithoutMandatoryFieldException("loanCharge", "dueDate", defaultUserMessage, chargeDefinition.getChargeId(),
+                    chargeDefinition.getChargeName());
         }
         return createNewFromJson(loan, chargeDefinition, command, dueDate);
     }
 
-    public LoanCharge createNewFromJson(final Loan loan, final Charge chargeDefinition, final JsonCommand command,
+    public LoanCharge createNewFromJson(final Loan loan, final ChargeConfiguration chargeDefinition, final JsonCommand command,
             final LocalDate dueDate) {
         if (chargeDefinition.isDownPaymentCharge()) {
-            validateDownPaymentChargeApplicable(chargeDefinition, loan.getLoanRepaymentScheduleDetail().isEnableDownPayment(),
+            validateDownPaymentChargeApplicable(chargeDefinition.getCharge(), loan.getLoanRepaymentScheduleDetail().isEnableDownPayment(),
                     loan.getLoanRepaymentScheduleDetail().getLoanScheduleType());
         }
 

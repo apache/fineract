@@ -210,6 +210,9 @@ public class LoanDisbursementWritePlatformServiceImplTest {
     @Mock
     private LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
 
+    @Mock
+    private LoanOverdueChargeSnapshotService loanOverdueChargeSnapshotService;
+
     @InjectMocks
     private LoanDisbursementWritePlatformServiceImpl loanDisbursementWritePlatformService;
 
@@ -261,6 +264,53 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         assertEquals("error.msg.loan.is.charged.off", exception.getGlobalisationMessageCode());
         verifyNoInteractions(standingInstructionRepository, businessEventNotifierService);
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void undoDisbursal_returningTheLoanToApproved_deletesTheOverdueChargeSnapshot() {
+        final MonetaryCurrency currency = new MonetaryCurrency("KES", 2, null);
+        final LocalDate disbursementDate = DateUtils.parseLocalDate("2025-05-20");
+
+        Loan loan = mock(Loan.class);
+        LoanProduct loanProduct = mock(LoanProduct.class);
+        when(loanProduct.isDisallowExpectedDisbursements()).thenReturn(false);
+        LoanProductRelatedDetail loanProductDetail = mock(LoanProductRelatedDetail.class);
+        when(loanProductDetail.getPrincipal()).thenReturn(Money.of(currency, BigDecimal.valueOf(20000)));
+
+        LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.isDownPayment()).thenReturn(false);
+        when(installment.getInstallmentNumber()).thenReturn(1);
+        when(installment.getDueDate()).thenReturn(disbursementDate.plusMonths(1));
+        when(installment.getInterestCharged(currency)).thenReturn(Money.zero(currency));
+        when(installment.getPrincipal(currency)).thenReturn(Money.zero(currency));
+
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+        when(loanLifecycleStateMachine.dryTransition(eq(LoanEvent.LOAN_DISBURSAL_UNDO), eq(loan))).thenReturn(LoanStatus.APPROVED);
+        when(loan.getLoanStatus()).thenReturn(LoanStatus.APPROVED);
+        when(loan.getDisbursementDate()).thenReturn(disbursementDate);
+        when(loan.isActualDisbursedOnDateEarlierOrLaterThanExpected(disbursementDate)).thenReturn(false);
+        when(loan.getApprovedPrincipal()).thenReturn(BigDecimal.valueOf(20000));
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductDetail);
+        when(loan.loanProduct()).thenReturn(loanProduct);
+        when(loan.getDisbursementDetails()).thenReturn(List.of());
+        when(loan.getLoanTermVariations()).thenReturn(List.of());
+        when(loan.getActiveCharges()).thenReturn(Set.of());
+        when(loan.getLoanTransactions()).thenReturn(new ArrayList<>());
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+        when(loan.getCurrency()).thenReturn(currency);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(false);
+        when(loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()).thenReturn(false);
+        when(loan.isTopup()).thenReturn(false);
+
+        ScheduleGeneratorDTO scheduleGeneratorDTO = mock(ScheduleGeneratorDTO.class);
+
+        // ACT: directly exercise the private undoDisbursal(Loan, ScheduleGeneratorDTO), bypassing the standing
+        // instruction/charged-off/business-event layer the public undoLoanDisbursal adds on top
+        ReflectionTestUtils.invokeMethod(loanDisbursementWritePlatformService, "undoDisbursal", loan, scheduleGeneratorDTO);
+
+        // ASSERT: the loan is back in APPROVED, so the frozen overdue-charge configuration goes with it
+        verify(loanOverdueChargeSnapshotService).deleteSnapshot(loan);
     }
 
     private void setupMoneyHelper() {
@@ -389,6 +439,152 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(accountAssociationsReadPlatformService.retriveLoanLinkedAssociation(LOAN_ID)).thenReturn(linkedAccount);
         when(loanRepositoryWrapper.getClientOrJLGLoansDisbursedAfter(any(), anyLong())).thenReturn(List.of());
         when(loanRepositoryWrapper.saveAndFlush(any(Loan.class))).thenReturn(loan);
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void disburseLoan_firstDisbursement_takesTheOverdueChargeSnapshot() {
+        setupMoneyHelper();
+
+        final LocalDate disbursementDate = DateUtils.parseLocalDate("2025-05-20");
+        final MonetaryCurrency currency = new MonetaryCurrency("KES", 2, null);
+
+        LoanProductRelatedDetail loanProductDetail = mock(LoanProductRelatedDetail.class);
+        LoanProduct loanProduct = mock(LoanProduct.class);
+        when(loanProduct.getLoanProductRelatedDetail()).thenReturn(loanProductDetail);
+        when(loanProduct.isMultiDisburseLoan()).thenReturn(false);
+        when(loanProduct.isDisallowExpectedDisbursements()).thenReturn(false);
+        when(loanProduct.getId()).thenReturn(1L);
+        when(loanProduct.isIncludeInBorrowerCycle()).thenReturn(false);
+
+        LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getDueDate()).thenReturn(disbursementDate.plusMonths(1));
+
+        LoanSummary summary = mock(LoanSummary.class);
+        when(summary.getTotalInterestCharged()).thenReturn(BigDecimal.ZERO);
+
+        loan = mock(Loan.class);
+        when(loan.getId()).thenReturn(LOAN_ID);
+        when(loan.loanProduct()).thenReturn(loanProduct);
+        when(loan.getLoanProduct()).thenReturn(loanProduct);
+        when(loan.getLoanProductRelatedDetail()).thenReturn(loanProductDetail);
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductDetail);
+        when(loan.getActiveCharges()).thenReturn(Set.of());
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+        when(loan.fetchRepaymentScheduleInstallment(1)).thenReturn(installment);
+        when(loan.isGroupLoan()).thenReturn(false);
+        when(loan.getClientId()).thenReturn(1L);
+        when(loan.getStatus()).thenReturn(LoanStatus.APPROVED);
+        when(loan.isApproved()).thenReturn(true);
+        when(loan.getLoanStatus()).thenReturn(LoanStatus.ACTIVE);
+        when(loan.isMultiDisburmentLoan()).thenReturn(false);
+        when(loan.isTopup()).thenReturn(false);
+        when(loan.getPrincipal()).thenReturn(Money.of(currency, BigDecimal.valueOf(20000)));
+        when(loan.getCurrency()).thenReturn(currency);
+        when(loan.getSummary()).thenReturn(summary);
+        when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(disbursementDate.plusMonths(1));
+        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.ZERO);
+        when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
+        when(loan.getIsFloatingInterestRate()).thenReturn(false);
+        when(loan.getExternalId()).thenReturn(ExternalId.empty());
+
+        command = mock(JsonCommand.class);
+        when(command.localDateValueOfParameterNamed("actualDisbursementDate")).thenReturn(disbursementDate);
+        when(command.extractLocale()).thenReturn(Locale.ENGLISH);
+        when(command.dateFormat()).thenReturn("dd MMMM yyyy");
+
+        when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
+        when(loanLifecycleStateMachine.dryTransition(any(), any())).thenReturn(LoanStatus.ACTIVE);
+        when(loanDisbursementService.adjustDisburseAmount(any(), any(), any())).thenReturn(Money.of(currency, BigDecimal.valueOf(20000)));
+        lenient().when(loanDisbursementService.prepareDownPaymentFeesForDisbursement(any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new DownPaymentFeesPreparation(false, null));
+        when(externalIdFactory.createFromCommand(any(), any())).thenReturn(ExternalId.empty());
+
+        when(accountAssociationsReadPlatformService.retriveLoanLinkedAssociation(LOAN_ID))
+                .thenReturn(PortfolioAccountData.lookup(2L, "SA001"));
+        when(loanRepositoryWrapper.getClientOrJLGLoansDisbursedAfter(any(), anyLong())).thenReturn(List.of());
+        when(loanRepositoryWrapper.saveAndFlush(any(Loan.class))).thenReturn(loan);
+
+        // ACT: first (and only) disbursement, from APPROVED
+        loanDisbursementWritePlatformService.disburseLoan(LOAN_ID, command, true, false);
+
+        // ASSERT: the product's overdue-installment charges are frozen onto the loan exactly once, at this
+        // disbursement date
+        verify(loanOverdueChargeSnapshotService).createSnapshotForFirstDisbursement(loan, disbursementDate);
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void disburseLoan_subsequentTranche_doesNotTakeAnOverdueChargeSnapshot() {
+        setupMoneyHelper();
+
+        final LocalDate disbursementDate = DateUtils.parseLocalDate("2025-05-20");
+        final MonetaryCurrency currency = new MonetaryCurrency("KES", 2, null);
+
+        LoanProductRelatedDetail loanProductDetail = mock(LoanProductRelatedDetail.class);
+        LoanProduct loanProduct = mock(LoanProduct.class);
+        when(loanProduct.getLoanProductRelatedDetail()).thenReturn(loanProductDetail);
+        when(loanProduct.isMultiDisburseLoan()).thenReturn(true);
+        when(loanProduct.isDisallowExpectedDisbursements()).thenReturn(false);
+        when(loanProduct.getId()).thenReturn(1L);
+        when(loanProduct.isIncludeInBorrowerCycle()).thenReturn(false);
+
+        LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getDueDate()).thenReturn(disbursementDate.plusMonths(1));
+
+        LoanSummary summary = mock(LoanSummary.class);
+        when(summary.getTotalInterestCharged()).thenReturn(BigDecimal.ZERO);
+
+        loan = mock(Loan.class);
+        when(loan.getId()).thenReturn(LOAN_ID);
+        when(loan.loanProduct()).thenReturn(loanProduct);
+        when(loan.getLoanProduct()).thenReturn(loanProduct);
+        when(loan.getLoanProductRelatedDetail()).thenReturn(loanProductDetail);
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductDetail);
+        when(loan.getActiveCharges()).thenReturn(Set.of());
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+        when(loan.fetchRepaymentScheduleInstallment(1)).thenReturn(installment);
+        when(loan.isGroupLoan()).thenReturn(false);
+        when(loan.getClientId()).thenReturn(1L);
+        // this is the second tranche of an already-active multi-tranche loan, not its first disbursement
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+        when(loan.isApproved()).thenReturn(false);
+        when(loan.isAllTranchesNotDisbursed()).thenReturn(true);
+        when(loan.getLoanStatus()).thenReturn(LoanStatus.ACTIVE);
+        when(loan.isMultiDisburmentLoan()).thenReturn(true);
+        when(loan.isTopup()).thenReturn(false);
+        when(loan.getPrincipal()).thenReturn(Money.of(currency, BigDecimal.valueOf(20000)));
+        when(loan.getCurrency()).thenReturn(currency);
+        when(loan.getSummary()).thenReturn(summary);
+        when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(disbursementDate.plusMonths(1));
+        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.ZERO);
+        when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
+        when(loan.getIsFloatingInterestRate()).thenReturn(false);
+        when(loan.getExternalId()).thenReturn(ExternalId.empty());
+
+        command = mock(JsonCommand.class);
+        when(command.localDateValueOfParameterNamed("actualDisbursementDate")).thenReturn(disbursementDate);
+        when(command.extractLocale()).thenReturn(Locale.ENGLISH);
+        when(command.dateFormat()).thenReturn("dd MMMM yyyy");
+
+        when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
+        // status doesn't change: this tranche doesn't complete the loan
+        when(loanLifecycleStateMachine.dryTransition(any(), any())).thenReturn(LoanStatus.ACTIVE);
+        when(loanDisbursementService.adjustDisburseAmount(any(), any(), any())).thenReturn(Money.of(currency, BigDecimal.valueOf(20000)));
+        lenient().when(loanDisbursementService.prepareDownPaymentFeesForDisbursement(any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new DownPaymentFeesPreparation(false, null));
+        when(externalIdFactory.createFromCommand(any(), any())).thenReturn(ExternalId.empty());
+
+        when(accountAssociationsReadPlatformService.retriveLoanLinkedAssociation(LOAN_ID))
+                .thenReturn(PortfolioAccountData.lookup(2L, "SA001"));
+        when(loanRepositoryWrapper.getClientOrJLGLoansDisbursedAfter(any(), anyLong())).thenReturn(List.of());
+        when(loanRepositoryWrapper.saveAndFlush(any(Loan.class))).thenReturn(loan);
+
+        // ACT: a later tranche of an already-disbursed multi-tranche loan
+        loanDisbursementWritePlatformService.disburseLoan(LOAN_ID, command, true, false);
+
+        // ASSERT: the snapshot is only ever taken once, at the first disbursement
+        verify(loanOverdueChargeSnapshotService, never()).createSnapshotForFirstDisbursement(any(), any());
     }
 
     @Test
@@ -916,6 +1112,18 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         final Loan loan = loanAssembler.assembleFromInUserScope(LOAN_ID);
         verify(loanDeferredChargeAmortizationProcessingService).processDeferredChargeAmortizationForDeletedBalances(eq(loan),
                 eq(DateUtils.getBusinessLocalDate()), eq(true));
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void undoLastLoanDisbursal_doesNotTouchTheOverdueChargeSnapshot() {
+        // undoing only the last tranche keeps the loan ACTIVE: the snapshot taken at the first disbursement must
+        // survive, so a later re-disbursement of this tranche doesn't silently fall back to live product config
+        givenLoanWithTwoTranches();
+
+        loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
+
+        verifyNoInteractions(loanOverdueChargeSnapshotService);
     }
 
     /**

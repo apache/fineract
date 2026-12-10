@@ -39,6 +39,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
@@ -53,7 +54,6 @@ import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
-import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountService;
@@ -69,7 +69,6 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.data.OverdueLoanSc
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeApiJsonValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
-import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -113,6 +112,9 @@ class LoanChargeWritePlatformServiceImplTest {
 
     @Mock
     private ChargeRepositoryWrapper chargeRepository;
+
+    @Mock
+    private LoanOverdueChargeConfigurationService loanOverdueChargeConfigurationService;
 
     @Mock
     private Charge chargeDefinition;
@@ -207,10 +209,11 @@ class LoanChargeWritePlatformServiceImplTest {
                         loanAccountDomainService, null, loanUtilService, loanLifecycleStateMachine, null, fromApiJsonHelper,
                         externalIdFactory, null, null, null, null, loanChargeValidator, loanScheduleService,
                         reprocessLoanTransactionsService, loanAccountService, journalEntryPoster, loanChargeWriteHelper),
-                new LoanOverdueChargeWritePlatformService(loanAssembler, chargeRepository, businessEventNotifierService, null,
-                        loanAccountDomainService, loanChargeRepository, null, loanUtilService, loanChargeReadPlatformService,
-                        fromApiJsonHelper, configurationDomainService, loanChargeAssembler, loanAccrualsProcessingService,
-                        loanScheduleService, reprocessLoanTransactionsService, loanAccountService, null, loanChargeWriteHelper));
+                new LoanOverdueChargeWritePlatformService(loanAssembler, loanOverdueChargeConfigurationService,
+                        businessEventNotifierService, null, loanAccountDomainService, loanChargeRepository, null, loanUtilService,
+                        loanChargeReadPlatformService, fromApiJsonHelper, configurationDomainService, loanChargeAssembler,
+                        loanAccrualsProcessingService, loanScheduleService, reprocessLoanTransactionsService, loanAccountService, null,
+                        loanChargeWriteHelper));
 
         when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
         when(chargeRepository.findOneWithNotFoundDetection(anyLong())).thenReturn(chargeDefinition);
@@ -332,11 +335,10 @@ class LoanChargeWritePlatformServiceImplTest {
         // the overdue charge job loads the loan without the user's office scope
         when(loanAssembler.assembleFrom(LOAN_ID)).thenReturn(loan);
         LocalDate overdueDueDate = LocalDate.of(2024, 1, 15);
-        LoanProduct loanProduct = mock(LoanProduct.class);
-        when(loan.getLoanProduct()).thenReturn(loanProduct);
-        when(loanProduct.getCharges()).thenReturn(List.of(chargeDefinition));
-        when(chargeDefinition.getChargeTimeType()).thenReturn(ChargeTimeType.OVERDUE_INSTALLMENT.getValue());
-        when(chargeDefinition.isLoanCharge()).thenReturn(true);
+        when(loanOverdueChargeConfigurationService.resolveOverdueChargeConfigurationsByChargeId(loan)).thenReturn(Map.of(1L, chargeDefinition));
+        when(chargeDefinition.getChargeId()).thenReturn(1L);
+        when(chargeDefinition.getAmount()).thenReturn(BigDecimal.TEN);
+        when(chargeDefinition.getCharge()).thenReturn(chargeDefinition);
         when(chargeDefinition.feeFrequency()).thenReturn(null);
         when(loan.isProgressiveSchedule()).thenReturn(true);
         LoanRepaymentScheduleInstallment overdueInstallment = mock(LoanRepaymentScheduleInstallment.class);

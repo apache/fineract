@@ -405,6 +405,32 @@ public class LoanDisbursementServiceTest {
     }
 
     @Test
+    public void testTrancheDisbursementChargeIsStillDeferred_evenWhenTheChargeDefinitionHasSinceChanged() {
+        final LoanCharge trancheFee = mock(LoanCharge.class);
+        // the Charge definition has since been edited to a different charge time; the LoanCharge itself keeps the
+        // tranche-disbursement time it was created with
+        final Charge editedDefinition = mockDefinition(99L);
+        when(editedDefinition.getChargeTimeType()).thenReturn(ChargeTimeType.SPECIFIED_DUE_DATE.getValue());
+        when(trancheFee.getCharge()).thenReturn(editedDefinition);
+        when(trancheFee.isTrancheDisbursementCharge()).thenReturn(true);
+
+        final Loan loan = mockLoan(trancheFee);
+        when(loan.getActualDisbursementDate(trancheFee)).thenReturn(JAN_1);
+        when(loan.getActualDisbursementDate()).thenReturn(JAN_1);
+        when(loan.isUpfrontAccrualAccountingEnabledOnLoanProduct()).thenReturn(true);
+
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, JAN_1)));
+        try {
+            underTest.handleDisbursementTransaction(loan, JAN_1, null, false);
+        } finally {
+            ThreadLocalContextUtil.reset();
+        }
+
+        verify(loanDeferredChargeWritePlatformService).createForEffectiveCharge(loan, trancheFee, JAN_1);
+        verify(loanChargeService, never()).handleChargeAppliedTransaction(any(), any(), any());
+    }
+
+    @Test
     public void testNonAmortizedDisbursementFeeStillCreatesRepaymentAtDisbursement() {
         final LoanCharge nonAmortizedFee = mockDisbursementFee(flatFee, false);
         final Loan loan = mockLoanForDisbursementCharges(nonAmortizedFee);

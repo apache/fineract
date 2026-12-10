@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
-import org.apache.fineract.infrastructure.configuration.domain.GlobalConfigurationProperty;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.ActionContext;
@@ -122,9 +121,6 @@ class WorkingCapitalLoanApplicationDataValidatorTest {
 
         final WorkingCapitalLoanProduct product = createMockProduct();
         lenient().when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
-
-        final GlobalConfigurationProperty officeSpecificProp = new GlobalConfigurationProperty();
-        officeSpecificProp.setEnabled(false);
 
         lenient().when(workingCapitalLoanRepository.existsByAccountNumber(any())).thenReturn(false);
         lenient().when(workingCapitalLoanRepository.existsByExternalId(any())).thenReturn(false);
