@@ -44,6 +44,12 @@ public interface LoanAccrualsProcessingService {
 
     void processAccrualsOnLoanClosure(@NonNull Loan loan, boolean addJournal);
 
+    /**
+     * Recognises, on {@code receiptDate}, the interest, fees and penalties an open NPA loan has received but not
+     * accrued.
+     */
+    void processAccrualsOnNpaLoanRepayment(@NonNull Loan loan, @NonNull LocalDate receiptDate);
+
     void processAccrualsOnLoanForeClosure(@NonNull Loan loan, @NonNull LocalDate foreClosureDate,
             @NonNull List<LoanTransaction> newAccrualTransactions);
 

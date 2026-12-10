@@ -49,6 +49,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionComparator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleGeneratorFactory;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 
@@ -64,6 +65,8 @@ public class LoanAccrualReprocessingServiceImpl implements LoanAccrualReprocessi
     private final LoanChargeService loanChargeService;
     private final LoanJournalEntryPoster journalEntryPoster;
     private final LoanAccrualTransactionService loanAccrualTransactionService;
+    private final LoanBalanceService loanBalanceService;
+    private final LoanScheduleGeneratorFactory loanScheduleFactory;
 
     /**
      * method updates accrual derived fields on installments and reverse the unprocessed transactions for loan
@@ -287,6 +290,9 @@ public class LoanAccrualReprocessingServiceImpl implements LoanAccrualReprocessi
         Money fee = zero;
         Money penalty = zero;
         for (LoanTransaction accrualTransaction : accrualTransactions) {
+            if (accrualTransaction.getAccrualInstallmentNumber() != null) {
+                continue;
+            }
             LocalDate transactionDateForRange = getDateForRangeCalculation(accrualTransaction, isBasedOnSubmittedOnDate);
             boolean isInPeriod = isInPeriod(transactionDateForRange, installment, installments);
             if (isInPeriod) {
@@ -301,7 +307,55 @@ public class LoanAccrualReprocessingServiceImpl implements LoanAccrualReprocessi
                 }
             }
         }
+        // Accruals recognised on receipt belong to the installment they record, whatever their date
+        AccrualBalances limits = null;
+        for (LoanTransaction accrualTransaction : accrualTransactions) {
+            if (!installment.getInstallmentNumber().equals(accrualTransaction.getAccrualInstallmentNumber())
+                    || accrualTransaction.isReversed()) {
+                continue;
+            }
+            if (limits == null) {
+                limits = receivedIncomeLimits(loan, installment, interest, fee, penalty);
+            }
+            final Money newInterest = MathUtil.plus(interest, accrualTransaction.getInterestPortion(currency));
+            final Money newFee = MathUtil.plus(fee, accrualTransaction.getFeeChargesPortion(currency));
+            final Money newPenalty = MathUtil.plus(penalty, accrualTransaction.getPenaltyChargesPortion(currency));
+            if (MathUtil.isGreaterThan(newInterest.getAmount(), limits.getInterestPortion())
+                    || MathUtil.isGreaterThan(newFee.getAmount(), limits.getFeePortion())
+                    || MathUtil.isGreaterThan(newPenalty.getAmount(), limits.getPenaltyPortion())) {
+                // no longer received (an undone repayment) or no longer charged; what is still received and not accrued
+                // is recognised again by the on-receipt pass that follows the undo
+                loanAccrualTransactionService.reverseTransaction(accrualTransaction, addEvent);
+            } else {
+                interest = newInterest;
+                fee = newFee;
+                penalty = newPenalty;
+            }
+        }
         installment.updateAccrualPortion(interest, fee, penalty);
+    }
+
+    /**
+     * How much of an installment's interest, fees and penalties may stay accrued once the accruals recognised on
+     * receipt are added to the ones attributed by date: the larger of those, what was accruable by {@code accruedTill}
+     * and what was paid, never more than is charged. It does not depend on whether the loan is NPA now:
+     * {@code accruedTill} does not move while it is, and moves on again once it is not.
+     */
+    private AccrualBalances receivedIncomeLimits(final Loan loan, final LoanRepaymentScheduleInstallment installment,
+            final Money datedInterest, final Money datedFee, final Money datedPenalty) {
+        final AccruableBeforeNpa accruableBeforeNpa = new AccruableBeforeNpa(loan, loanBalanceService, loanScheduleFactory);
+        final boolean chargesAccruable = accruableBeforeNpa.isAccruable(installment.getDueDate());
+        final BigDecimal interestCharged = MathUtil.nullToZero(installment.getInterestCharged());
+        final BigDecimal feeCharged = MathUtil.nullToZero(installment.getFeeChargesCharged());
+        final BigDecimal penaltyCharged = MathUtil.nullToZero(installment.getPenaltyCharges());
+        final BigDecimal interestReceived = MathUtil.min(interestCharged, MathUtil.nullToZero(installment.getInterestPaid()), false);
+        final BigDecimal feeReceived = MathUtil.min(feeCharged, MathUtil.nullToZero(installment.getFeeChargesPaid()), false);
+        final BigDecimal penaltyReceived = MathUtil.min(penaltyCharged, MathUtil.nullToZero(installment.getPenaltyChargesPaid()), false);
+        final AccrualBalances limits = new AccrualBalances();
+        limits.setInterestPortion(datedInterest.getAmount().max(accruableBeforeNpa.interest(installment)).max(interestReceived));
+        limits.setFeePortion(datedFee.getAmount().max(chargesAccruable ? feeCharged : feeReceived));
+        limits.setPenaltyPortion(datedPenalty.getAmount().max(chargesAccruable ? penaltyCharged : penaltyReceived));
+        return limits;
     }
 
     private boolean hasIncomeAmountChangedForInstallment(Loan loan, LoanRepaymentScheduleInstallment installment, Money interest, Money fee,
