@@ -164,7 +164,7 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             final List<RepaymentScheduleInstallmentData> installments) {
         final MathContext mc = scheduleModel.mc();
         final CurrencyData currency = scheduleModel.loanProductRelatedDetail().getCurrencyData();
-        final Map<RepaymentPeriod, PaidAmounts> paidAmountsByPeriod = new IdentityHashMap<>();
+        final IdentityHashMap<RepaymentPeriod, PaidAmounts> paidAmountsByPeriod = new IdentityHashMap<>();
         for (final RepaymentScheduleInstallmentData installment : installments) {
             if (installment.isDownPayment() || installment.isAdditional()) {
                 continue;
