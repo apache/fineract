@@ -61,7 +61,7 @@ public class SendMessageToSmsGatewayTasklet implements Tasklet {
     private final NotificationSenderService notificationSenderService;
     private final SmsConfigUtils smsConfigUtils;
     private final ThreadPoolTaskExecutor taskExecutor;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = SmsConfigUtils.createGatewayRestTemplate();
 
     @Override
     public RepeatStatus execute(StepContribution contribution, ChunkContext chunkContext) throws Exception {
