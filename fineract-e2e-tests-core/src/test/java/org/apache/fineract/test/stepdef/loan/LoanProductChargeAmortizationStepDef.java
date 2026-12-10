@@ -55,6 +55,7 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
     private static final String LOAN_SCHEDULE_TYPE = "loanScheduleType";
     private static final String ACCOUNTING_RULE = "accountingRule";
     private static final String ENABLE_CHARGE_AMORTIZATION = "enableChargeAmortization";
+    private static final String ENABLE_ACCRUAL_ACTIVITY_POSTING = "enableAccrualActivityPosting";
     private static final String DEFERRED_INCOME_LIABILITY_MAPPED = "deferredIncomeLiabilityMapped";
     private static final String ATTACH_CHARGE = "attachCharge";
     private static final String MULTI_DISBURSE = "multiDisburse";
@@ -136,6 +137,10 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
                 // accrual activity posting may not even be sent for a product without accrual accounting
                 request.enableAccrualActivityPosting(null);
             }
+        }
+        final String enableAccrualActivityPosting = cell(data, ENABLE_ACCRUAL_ACTIVITY_POSTING);
+        if (enableAccrualActivityPosting != null) {
+            request.enableAccrualActivityPosting(Boolean.valueOf(enableAccrualActivityPosting));
         }
         final String enableChargeAmortization = cell(data, ENABLE_CHARGE_AMORTIZATION);
         request.enableChargeAmortization(enableChargeAmortization == null ? null : Boolean.valueOf(enableChargeAmortization)) //

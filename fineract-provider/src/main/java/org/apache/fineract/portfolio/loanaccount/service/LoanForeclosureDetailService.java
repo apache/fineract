@@ -33,6 +33,11 @@ import org.springframework.stereotype.Component;
 /**
  * The amount a foreclosure collects. The foreclosure template, the foreclosure posting and its accruals use it, so they
  * always agree.
+ * <p>
+ * Progressive foreclosure mirrors early-termination detail then drops charges due after the foreclosure date. Which
+ * installment-fee slices stay in that detail (current + past-due on progressive; due on/before the date on cumulative)
+ * must stay aligned with {@code LoanForeclosureNonAmortizedFeeHelper} when Accrual strips amortized fees from the same
+ * detail — keep those inclusion rules in sync.
  */
 @Component
 @RequiredArgsConstructor

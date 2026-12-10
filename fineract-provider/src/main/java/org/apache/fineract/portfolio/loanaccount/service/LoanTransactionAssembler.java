@@ -30,6 +30,7 @@ import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizedChargeAccrualHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
@@ -74,7 +75,7 @@ public class LoanTransactionAssembler {
         ExternalId externalId = externalIdFactory.create();
 
         BigDecimal interestPortion = MathUtil.subtractToZero(installment.getInterestCharged(), installment.getCreditedInterest());
-        BigDecimal feeChargesPortion = installment.getFeeChargesCharged();
+        BigDecimal feeChargesPortion = LoanAmortizedChargeAccrualHelper.feeChargesForAccrualActivity(loan, installment);
         BigDecimal penaltyChargesPortion = installment.getPenaltyCharges();
         BigDecimal transactionAmount = MathUtil.add(interestPortion, feeChargesPortion, penaltyChargesPortion);
         return MathUtil.isGreaterThanZero(transactionAmount)
