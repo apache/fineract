@@ -5371,6 +5371,8 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
             case "expectedAmortizationAmount" -> asText(period.getExpectedAmortizationAmount());
             case "actualPaymentAmount" -> asText(period.getActualPaymentAmount());
             case "actualAmortizationAmount" -> asText(period.getActualAmortizationAmount());
+            case "chargebackAmount" -> asText(period.getChargebackAmount());
+            case "chargebackAmortizationAmount" -> asText(period.getChargebackAmortizationAmount());
             case "expectedDiscountFeeBalance" -> asText(period.getExpectedDiscountFeeBalance());
             case "actualDiscountFeeBalance" -> asText(period.getActualDiscountFeeBalance());
             default -> throw new IllegalStateException(String.format("Header name %s cannot be found", headerName));
