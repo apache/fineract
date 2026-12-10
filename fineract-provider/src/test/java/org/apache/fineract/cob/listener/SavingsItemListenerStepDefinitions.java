@@ -65,7 +65,7 @@ public class SavingsItemListenerStepDefinitions implements En {
         Then("SavingsItemListener.onReadError result should match", () -> {
             verify(batchJdbcTransactionTemplate, Mockito.times(1)).execute(any());
             verify(savingsLockingService, Mockito.times(1)).updateLockError(eq(1L), eq(LockOwner.SAVINGS_COB_CHUNK_PROCESSING),
-                    eq("Savings (id: 1) reading is failed"), anyString());
+                    eq("Savings (id: 1) reading is failed: RuntimeException: fail"), anyString());
         });
 
         Given("/^The SavingsItemListener.onWriteError method (.*)$/", (String action) -> {
@@ -85,7 +85,7 @@ public class SavingsItemListenerStepDefinitions implements En {
         Then("SavingsItemListener.onWriteError result should match", () -> {
             verify(batchJdbcTransactionTemplate, Mockito.times(1)).execute(any());
             verify(savingsLockingService, Mockito.times(1)).updateLockError(eq(3L), eq(LockOwner.SAVINGS_COB_CHUNK_PROCESSING),
-                    eq("Savings (id: 3) writing is failed"), anyString());
+                    eq("Savings (id: 3) writing is failed: RuntimeException: fail"), anyString());
         });
     }
 }
