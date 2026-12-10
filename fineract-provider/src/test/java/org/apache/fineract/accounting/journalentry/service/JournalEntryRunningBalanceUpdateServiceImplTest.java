@@ -108,6 +108,6 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         return new JournalEntryRunningBalanceUpdateServiceImpl(jdbcTemplate, new SQLQueryFactory(new Configuration(templates), () -> connection),
                 mock(OfficeRepositoryWrapper.class), mock(JournalEntryDataValidator.class), mock(FromJsonHelper.class), sqlGenerator,
-                mock(PlatformSecurityContext.class));
+                mock(PlatformSecurityContext.class), mock(OfficeOpeningBalanceLookup.class));
     }
 }
