@@ -94,10 +94,9 @@ public class SetLoanDelinquencyTagsBusinessStep implements LoanCOBBusinessStep {
                     ThreadLocalContextUtil.setActionContext(ActionContext.COB);
                 }
             }
-        }, duration -> {
-            log.debug("Ending delinquency tag processing for loan with Id [{}], account number [{}], external Id [{}], finished in [{}]ms",
-                    loan.getId(), loan.getAccountNumber(), externalId, duration.toMillis());
-        });
+        }, duration -> log.debug(
+                "Ending delinquency tag processing for loan with Id [{}], account number [{}], external Id [{}], finished in [{}]ms",
+                loan.getId(), loan.getAccountNumber(), externalId, duration.toMillis()));
 
         return loan;
     }

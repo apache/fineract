@@ -215,11 +215,9 @@ public class LoanProductConfigurableAttributes extends AbstractPersistableCustom
             return true;
         }
 
-        if (!(o instanceof LoanProductConfigurableAttributes)) {
+        if (!(o instanceof LoanProductConfigurableAttributes that)) {
             return false;
         }
-
-        LoanProductConfigurableAttributes that = (LoanProductConfigurableAttributes) o;
 
         return Objects.equals(loanProduct, that.loanProduct) && Objects.equals(amortizationType, that.amortizationType)
                 && Objects.equals(interestType, that.interestType)
