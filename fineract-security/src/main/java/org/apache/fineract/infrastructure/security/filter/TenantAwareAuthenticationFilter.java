@@ -54,11 +54,17 @@ public class TenantAwareAuthenticationFilter extends OncePerRequestFilter {
                 tenantId = request.getParameter("tenantId");
             }
             ThreadLocalContextUtil.setTenant(tenantDetailsService.loadTenantById(tenantId, false));
-            filterChain.doFilter(request, response);
         } catch (DataAccessResourceFailureException | CannotCreateTransactionException | TransientDataAccessResourceException e) {
+            ThreadLocalContextUtil.reset();
             throw e; // the database is down: let DatabaseUnavailableFilter answer 503
         } catch (Exception e) {
-            filterChain.doFilter(request, response); // don't block; real auth will fail later if token is bad
+            // don't block; real auth will fail later if token is bad
+            logger.debug("Could not resolve the tenant of the request", e);
+        }
+        // Outside the try above, so that an exception thrown further down the chain propagates instead of running the
+        // request a second time
+        try {
+            filterChain.doFilter(request, response);
         } finally {
             ThreadLocalContextUtil.reset();
         }
