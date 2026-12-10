@@ -169,6 +169,8 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanFeeRefundService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanForeclosureDetailService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanIdentifierResolverService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanIdentifierResolverServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanInterestRecalculationReadService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanInterestRecalculationReadServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanJournalEntryPoster;
 import org.apache.fineract.portfolio.loanaccount.service.LoanMaximumAmountCalculator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanOfficerService;
@@ -467,6 +469,15 @@ public class LoanAccountConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(LoanInterestRecalculationReadService.class)
+    public LoanInterestRecalculationReadService loanInterestRecalculationReadService(JdbcTemplate jdbcTemplate,
+            PlatformSecurityContext context, FloatingRatesReadService floatingRatesReadPlatformService,
+            LoanProductReadPlatformService loanProductReadPlatformService) {
+        return new LoanInterestRecalculationReadServiceImpl(jdbcTemplate, context, floatingRatesReadPlatformService,
+                loanProductReadPlatformService);
+    }
+
+    @Bean
     @ConditionalOnMissingBean(LoanReadPlatformService.class)
     public LoanReadPlatformServiceImpl loanReadPlatformService(JdbcTemplate jdbcTemplate, PlatformSecurityContext context,
             LoanRepositoryWrapper loanRepositoryWrapper, LoanProductReadPlatformService loanProductReadPlatformService,
@@ -480,15 +491,15 @@ public class LoanAccountConfiguration {
             LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository,
             LoanRepaymentScheduleService loanRepaymentScheduleService, LoanAccountDataReadService loanAccountDataReadService,
             LoanTemplateReadPlatformService loanTemplateReadPlatformService, LoanIdentifierResolverService loanIdentifierResolverService,
-            LoanDisbursementDataReadService loanDisbursementDataReadService,
-            LoanTransactionDataReadService loanTransactionDataReadService) {
+            LoanDisbursementDataReadService loanDisbursementDataReadService, LoanTransactionDataReadService loanTransactionDataReadService,
+            LoanInterestRecalculationReadService loanInterestRecalculationReadService) {
         return new LoanReadPlatformServiceImpl(jdbcTemplate, context, loanRepositoryWrapper, loanProductReadPlatformService,
                 clientReadPlatformService, groupReadPlatformService, calendarReadPlatformService, staffReadPlatformService,
                 paginationHelper, floatingRatesReadPlatformService, configurationDomainService, columnValidator, sqlGenerator,
                 delinquencyReadPlatformService, loanTransactionRepository, loanChargePaidByReadService, loanTransactionRelationReadService,
                 loanTransactionMapper, loanCapitalizedIncomeBalanceRepository, loanRepaymentScheduleService, loanAccountDataReadService,
                 loanTemplateReadPlatformService, loanIdentifierResolverService, loanDisbursementDataReadService,
-                loanTransactionDataReadService);
+                loanTransactionDataReadService, loanInterestRecalculationReadService);
     }
 
     @Bean
