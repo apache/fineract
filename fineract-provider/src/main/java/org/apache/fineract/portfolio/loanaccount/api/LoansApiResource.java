@@ -171,6 +171,7 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataRea
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanSummaryDataProvider;
 import org.apache.fineract.portfolio.loanaccount.service.LoanSummaryProviderDelegate;
+import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionDataReadService;
 import org.apache.fineract.portfolio.loanorigination.data.LoanOriginatorData;
 import org.apache.fineract.portfolio.loanorigination.service.LoanOriginatorReadPlatformService;
 import org.apache.fineract.portfolio.loanproduct.LoanProductConstants;
@@ -320,6 +321,7 @@ public class LoansApiResource implements LoansApi {
     private final LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository;
     private final LoanApprovedAmountHistoryRepository loanApprovedAmountHistoryRepository;
     private final Optional<LoanOriginatorReadPlatformService> loanOriginatorReadPlatformService;
+    private final LoanTransactionDataReadService loanTransactionDataReadService;
 
     /*
      * This template API is used for loan approval, ideally this should be invoked on loan that are pending for
@@ -1119,7 +1121,7 @@ public class LoansApiResource implements LoansApi {
 
             if (associationParameters.contains(DataTableApiConstant.transactionsAssociateParamName)) {
                 mandatoryResponseParameters.add(DataTableApiConstant.transactionsAssociateParamName);
-                loanRepayments = this.loanReadPlatformService.retrieveLoanTransactions(resolvedLoanId);
+                loanRepayments = this.loanTransactionDataReadService.retrieveLoanTransactions(resolvedLoanId);
             }
 
             if (associationParameters.contains(DataTableApiConstant.multiDisburseDetailsAssociateParamName)
