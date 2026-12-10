@@ -19,8 +19,6 @@
 package org.apache.fineract.portfolio.savings.domain;
 
 import static org.apache.fineract.portfolio.savings.DepositsApiConstants.FIXED_DEPOSIT_ACCOUNT_RESOURCE_NAME;
-import static org.apache.fineract.portfolio.savings.DepositsApiConstants.depositPeriodParamName;
-import static org.apache.fineract.portfolio.savings.DepositsApiConstants.maxDepositTermParamName;
 import static org.apache.fineract.portfolio.savings.DepositsApiConstants.onAccountClosureIdParamName;
 
 import jakarta.persistence.CascadeType;
@@ -43,7 +41,6 @@ import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
-import org.apache.fineract.infrastructure.core.domain.LocalDateInterval;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.organisation.monetary.domain.Money;
@@ -63,6 +60,7 @@ import org.apache.fineract.portfolio.savings.SavingsInterestCalculationDaysInYea
 import org.apache.fineract.portfolio.savings.SavingsInterestCalculationType;
 import org.apache.fineract.portfolio.savings.SavingsPeriodFrequencyType;
 import org.apache.fineract.portfolio.savings.SavingsPostingInterestPeriodType;
+import org.apache.fineract.portfolio.savings.data.DepositAccountValidator;
 import org.apache.fineract.portfolio.savings.domain.interest.PostingPeriod;
 import org.apache.fineract.portfolio.savings.service.SavingsEnumerations;
 import org.apache.fineract.useradministration.domain.AppUser;
@@ -140,7 +138,7 @@ public class FixedDepositAccount extends SavingsAccount {
         super.modifyApplication(command, actualChanges, baseDataValidator);
         final Map<String, Object> termAndPreClosureChanges = accountTermAndPreClosure.update(command, baseDataValidator);
         actualChanges.putAll(termAndPreClosureChanges);
-        validateDomainRules(baseDataValidator);
+        DepositAccountValidator.validateFixedDepositDomainRules(this, baseDataValidator);
         super.validateInterestPostingAndCompoundingPeriodTypes(baseDataValidator);
         if (!dataValidationErrors.isEmpty()) {
             throw new PlatformApiDataValidationException(dataValidationErrors);
@@ -608,7 +606,7 @@ public class FixedDepositAccount extends SavingsAccount {
         return actualChanges;
     }
 
-    private LocalDate depositStartDate() {
+    public LocalDate depositStartDate() {
         // TODO: Support to add deposit start date which can be a date after
         // account activation date.
         final LocalDate depositStartDate = accountSubmittedOrActivationDate();
@@ -624,71 +622,12 @@ public class FixedDepositAccount extends SavingsAccount {
         return uptoMaturityDate;
     }
 
-    public void validateDomainRules() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
-                .resource(FIXED_DEPOSIT_ACCOUNT_RESOURCE_NAME);
-        validateDomainRules(baseDataValidator);
-        super.validateInterestPostingAndCompoundingPeriodTypes(baseDataValidator);
-        if (!dataValidationErrors.isEmpty()) {
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
+    public DepositAccountTermAndPreClosure accountTermAndPreClosure() {
+        return this.accountTermAndPreClosure;
     }
 
-    private void validateDomainRules(final DataValidatorBuilder baseDataValidator) {
-
-        final boolean isMinTermGreaterThanMax = this.accountTermAndPreClosure.depositTermDetail()
-                .isMinDepositTermGreaterThanMaxDepositTerm();
-        final boolean isValidDepositPeriod = this.accountTermAndPreClosure.depositTermDetail().isDepositBetweenMinAndMax(depositStartDate(),
-                calculateMaturityDate());
-        // deposit period should be within min and max deposit term
-        if (isMinTermGreaterThanMax) {
-            final Integer maxTerm = this.accountTermAndPreClosure.depositTermDetail().maxDepositTerm();
-            baseDataValidator.reset().parameter(maxDepositTermParamName).value(maxTerm)
-                    .failWithCodeNoParameterAddedToErrorCode("max.term.lessthan.min.term");
-        }
-        final Integer depositPeriod = this.accountTermAndPreClosure.depositPeriod();
-        final SavingsPeriodFrequencyType depositPeriodFrequencyType = this.accountTermAndPreClosure.depositPeriodFrequencyType();
-
-        if (!isValidDepositPeriod) {
-            baseDataValidator.reset().parameter(depositPeriodParamName).value(depositPeriod)
-                    .failWithCodeNoParameterAddedToErrorCode("deposit.period.not.between.min.and.max.deposit.term");
-        } else {
-            final Integer inMultiplesOf = this.accountTermAndPreClosure.depositTermDetail().inMultiplesOfDepositTerm();
-            if (inMultiplesOf != null) {
-                final boolean isValid = this.accountTermAndPreClosure.depositTermDetail().isValidInMultiplesOfPeriod(depositPeriod,
-                        depositPeriodFrequencyType);
-                if (!isValid) {
-                    baseDataValidator.reset().parameter(depositPeriodParamName).value(depositPeriod)
-                            .failWithCodeNoParameterAddedToErrorCode("deposit.period.not.multiple.of.term");
-                }
-            }
-        }
-
-        if (this.chart != null && !this.accountTermAndPreClosure.isRateChartOverridden()) {
-            final LocalDate chartFromDate = this.chart.getFromDate();
-            LocalDate chartEndDate = this.chart.getEndDate();
-            chartEndDate = chartEndDate == null ? DateUtils.getBusinessLocalDate() : chartEndDate;
-
-            final LocalDateInterval chartInterval = LocalDateInterval.create(chartFromDate, chartEndDate);
-            if (!chartInterval.contains(accountSubmittedOrActivationDate())) {
-                baseDataValidator.reset().failWithCodeNoParameterAddedToErrorCode("no.valid.interest.rate.slab.available");
-            }
-
-            final BigDecimal depositAmount = accountTermAndPreClosure.depositAmount();
-            BigDecimal applicableInterestRate = this.chart.getApplicableInterestRate(depositAmount, depositStartDate(),
-                    calculateMaturityDate(), this.client);
-
-            if (applicableInterestRate.compareTo(BigDecimal.ZERO) == 0) {
-                baseDataValidator.reset()
-                        .failWithCodeNoParameterAddedToErrorCode("no.applicable.interest.rate.is.found.based.on.amount.and.deposit.period");
-            }
-
-        } else if (this.nominalAnnualInterestRate == null || this.nominalAnnualInterestRate.compareTo(BigDecimal.ZERO) == 0) {
-            baseDataValidator.reset().parameter(DepositsApiConstants.nominalAnnualInterestRateParamName).value(nominalAnnualInterestRate)
-                    .failWithCodeNoParameterAddedToErrorCode("valid.interest.chart.or.nominal.interest.rate.required");
-        }
-
+    public DepositAccountInterestRateChart chart() {
+        return this.chart;
     }
 
     public boolean isReinvestOnClosure() {
