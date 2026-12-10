@@ -348,7 +348,6 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
             loan.setAccruedTill(isFinal ? accrualDate : tillDate);
         }
 
-        accrualTransactions = loanTransactionRepository.saveAll(accrualTransactions);
         loanTransactionRepository.flush();
 
         if (addJournal) {
