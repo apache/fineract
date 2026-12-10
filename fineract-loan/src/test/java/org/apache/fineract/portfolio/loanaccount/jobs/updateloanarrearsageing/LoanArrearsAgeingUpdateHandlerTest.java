@@ -26,8 +26,9 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -67,10 +68,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -128,13 +131,7 @@ class LoanArrearsAgeingUpdateHandlerTest {
     @MethodSource("templates")
     void bulkUpdateSelectsRequestedLoansInIdOrderAndPreservesEverySummaryValue(SQLTemplates templates) throws SQLException {
         long largeLoanId = 3_000_000_057L;
-        final String originalScheduleInsert = "INSERT INTO m_loan_arrears_aging (loan_id) VALUES (42)";
         givenBulkLoanIds(List.of(largeLoanId, 42L));
-        doAnswer(invocation -> {
-            final List<String> statements = invocation.getArgument(0);
-            statements.add(originalScheduleInsert);
-            return null;
-        }).when(loanArrearsAgingService).createInsertStatements(anyList(), anyMap(), eq(true));
         givenSchedule();
         givenRows(new Object[] { 42L, new BigDecimal("1234567890123.123456"), new BigDecimal("20.234567"), new BigDecimal("150.345678"),
                 new BigDecimal("10.456789"), new BigDecimal("3.567890"), new BigDecimal("1.678901"), new BigDecimal("2.789012"),
@@ -143,11 +140,11 @@ class LoanArrearsAgeingUpdateHandlerTest {
         handler(templates).updateLoanArrearsAgeingDetailsForAllLoans();
 
         final ArgumentCaptor<String[]> batch = ArgumentCaptor.forClass(String[].class);
-        verify(jdbcTemplate).batchUpdate(batch.capture());
-        final String[] statements = batch.getValue();
-        assertThat(statements).hasSize(2);
-        assertThat(statements[0]).contains("m_loan_repayment_schedule").doesNotContain("?");
-        assertThat(statements[1]).isEqualTo(originalScheduleInsert);
+        final InOrder order = inOrder(jdbcTemplate, loanArrearsAgingService);
+        order.verify(jdbcTemplate).batchUpdate(batch.capture());
+        order.verify(loanArrearsAgingService).insertOriginalScheduleArrears(anyMap());
+        assertThat(batch.getValue()).hasSize(1);
+        assertThat(batch.getValue()[0]).contains("m_loan_repayment_schedule").doesNotContain("?");
 
         List<Map<String, Object>> summaries = forwardedSummaries();
         assertThat(summaries).hasSize(2);
@@ -159,6 +156,19 @@ class LoanArrearsAgeingUpdateHandlerTest {
         assertSummarySql("where ml.id in (?, ?) order by ml.id asc");
         verify(statement).setLong(1, largeLoanId);
         verify(statement).setLong(2, 42L);
+    }
+
+    @Test
+    void bulkUpdateSkipsOriginalScheduleInsertWhenCurrentScheduleInsertFails() throws SQLException {
+        givenLoanIds(List.of(42L));
+        givenSchedule(new Object[] { 42L, 1, Date.valueOf("2026-01-01"), Date.valueOf("2026-02-01"), BigDecimal.TEN, null, null, null });
+        givenRows(zeroRow(42L));
+        final DataIntegrityViolationException failure = new DataIntegrityViolationException("Current schedule insert failed");
+        when(jdbcTemplate.batchUpdate(any(String[].class))).thenThrow(failure);
+
+        final LoanArrearsAgeingUpdateHandler handler = handler(PostgreSQLTemplates.builder().build());
+        assertThatThrownBy(handler::updateLoanArrearsAgeingDetailsForAllLoans).isSameAs(failure);
+        verify(loanArrearsAgingService, never()).insertOriginalScheduleArrears(anyMap());
     }
 
     @ParameterizedTest
@@ -175,7 +185,9 @@ class LoanArrearsAgeingUpdateHandlerTest {
         assertThat(lookupSql).containsOnlyOnce("?").contains("id = ?");
         final ArgumentCaptor<String> insertSql = ArgumentCaptor.forClass(String.class);
         final ArgumentCaptor<List<Object[]>> batch = ArgumentCaptor.captor();
-        verify(jdbcTemplate).batchUpdate(insertSql.capture(), batch.capture());
+        final InOrder order = inOrder(jdbcTemplate, loanArrearsAgingService);
+        order.verify(jdbcTemplate).batchUpdate(insertSql.capture(), batch.capture());
+        order.verify(loanArrearsAgingService).insertOriginalScheduleArrears(anyMap());
         assertThat(insertSql.getValue()).containsOnlyOnce("?").contains("id = ?");
         assertThat(batch.getValue()).singleElement().satisfies(arguments -> assertThat(arguments).containsExactly(42L));
         assertThat(forwardedSummaries()).containsExactly(zeroSummary(42L));
@@ -258,7 +270,8 @@ class LoanArrearsAgeingUpdateHandlerTest {
         handler(templates).updateLoanArrearsAgeingDetailsForAllLoans();
 
         assertThat(lookupSql).doesNotContain("?");
-        verifyNoInteractions(statement, scheduleStatement, loanArrearsAgingService);
+        verifyNoInteractions(statement, scheduleStatement);
+        verify(loanArrearsAgingService).insertOriginalScheduleArrears(Map.of());
     }
 
     @ParameterizedTest
