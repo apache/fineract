@@ -28,6 +28,7 @@ import java.util.Map;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
+import org.apache.fineract.portfolio.savings.data.DepositTermAndPreClosureValidator;
 
 @Entity
 @Table(name = "m_deposit_product_term_and_preclosure")
@@ -67,11 +68,13 @@ public class DepositProductTermAndPreClosure extends AbstractPersistableCustom<L
     public Map<String, Object> update(final JsonCommand command, final DataValidatorBuilder baseDataValidator) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>(10);
         if (this.preClosureDetail != null) {
-            actualChanges.putAll(this.preClosureDetail.update(command, baseDataValidator));
+            actualChanges.putAll(this.preClosureDetail.update(command));
+            DepositTermAndPreClosureValidator.validatePreClosureDetail(this.preClosureDetail, baseDataValidator);
         }
 
         if (this.depositTermDetail != null) {
-            actualChanges.putAll(this.depositTermDetail.update(command, baseDataValidator));
+            actualChanges.putAll(this.depositTermDetail.update(command));
+            DepositTermAndPreClosureValidator.validateDepositTerm(this.depositTermDetail, baseDataValidator);
         }
 
         if (this.depositProductAmountDetails != null) {
