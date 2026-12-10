@@ -176,6 +176,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
     private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
     private final StandingInstructionRepository standingInstructionRepository;
     private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
+    private final LoanOverdueChargeSnapshotService loanOverdueChargeSnapshotService;
 
     @Transactional
     @Override
@@ -512,8 +513,12 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             loanBalanceService.updateLoanSummaryDerivedFields(loan);
         }
 
+        final boolean isFirstDisbursement = loan.isApproved();
         loanLifecycleStateMachine.transition(LoanEvent.LOAN_DISBURSED, loan);
         changes.put(PARAM_STATUS, LoanEnumerations.status(loan.getLoanStatus()));
+        if (isFirstDisbursement) {
+            loanOverdueChargeSnapshotService.createSnapshotForFirstDisbursement(loan, actualDisbursementDate1);
+        }
     }
 
     private void updatePostDatedChecks(Set<PostDatedChecks> postDatedChecks) {
@@ -1163,6 +1168,10 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             }
             final boolean isEmiAmountChanged = !loan.getLoanTermVariations().isEmpty();
             updateLoanToPreDisbursalState(loan);
+            // The loan is back in APPROVED, so the frozen overdue-charge configuration goes with it: the next
+            // disbursement freezes whatever the product says then. undoLastDisbursal keeps the snapshot (the loan
+            // stays ACTIVE there).
+            loanOverdueChargeSnapshotService.deleteSnapshot(loan);
             loanDisbursementService.moveDownPaymentFeesToExpectedDisbursementDate(loan, loan.getExpectedDisbursedOnLocalDate());
             loan.getDisbursementDetails().forEach(tranche -> loanDisbursementService.updateDownPaymentFeesOfTranche(loan, tranche));
             if (isScheduleRegenerateRequired || isDisbursedAmountChanged || isEmiAmountChanged

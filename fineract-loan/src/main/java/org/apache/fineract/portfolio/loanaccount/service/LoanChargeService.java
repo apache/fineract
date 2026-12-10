@@ -39,9 +39,9 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
-import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationPeriodType;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
+import org.apache.fineract.portfolio.charge.domain.ChargeConfiguration;
 import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.charge.exception.LoanChargeCannotBeAddedException;
@@ -551,13 +551,13 @@ public class LoanChargeService {
         update(loanCharge, amount, dueDate, amountPercentageAppliedTo, numberOfRepayments, BigDecimal.ZERO);
     }
 
-    public LoanCharge create(final Loan loan, final Charge chargeDefinition, final BigDecimal loanPrincipal, final BigDecimal amount,
-            final ChargeTimeType chargeTime, final ChargeCalculationType chargeCalculation, final LocalDate dueDate,
-            final ChargePaymentMode chargePaymentMode, final Integer numberOfRepayments, final BigDecimal loanChargeAmount,
-            final ExternalId externalId) {
+    public LoanCharge create(final Loan loan, final ChargeConfiguration chargeDefinition, final BigDecimal loanPrincipal,
+            final BigDecimal amount, final ChargeTimeType chargeTime, final ChargeCalculationType chargeCalculation,
+            final LocalDate dueDate, final ChargePaymentMode chargePaymentMode, final Integer numberOfRepayments,
+            final BigDecimal loanChargeAmount, final ExternalId externalId) {
         final LoanCharge loanCharge = new LoanCharge();
         loanCharge.setLoan(loan);
-        loanCharge.setCharge(chargeDefinition);
+        loanCharge.setCharge(chargeDefinition.getCharge());
         loanCharge.setSubmittedOnDate(DateUtils.getBusinessLocalDate());
         loanCharge.setPenaltyCharge(chargeDefinition.isPenalty());
         loanCharge.setMinCap(chargeDefinition.getMinCap());
@@ -571,7 +571,7 @@ public class LoanChargeService {
             if (dueDate == null) {
                 final String defaultUserMessage = "Loan charge is missing due date.";
                 throw new LoanChargeWithoutMandatoryFieldException("loanChargeAmount", "dueDate", defaultUserMessage,
-                        chargeDefinition.getId(), chargeDefinition.getName());
+                        chargeDefinition.getChargeId(), chargeDefinition.getChargeName());
             }
 
             loanCharge.setDueDate(dueDate);
@@ -598,8 +598,8 @@ public class LoanChargeService {
         return loanCharge;
     }
 
-    private void applyAmortizationConfiguration(final LoanCharge loanCharge, final Loan loan, final Charge chargeDefinition) {
-        final LoanCharge siblingTrancheCharge = findExistingTrancheLoanCharge(loan, chargeDefinition.getId(), loanCharge);
+    private void applyAmortizationConfiguration(final LoanCharge loanCharge, final Loan loan, final ChargeConfiguration chargeDefinition) {
+        final LoanCharge siblingTrancheCharge = findExistingTrancheLoanCharge(loan, chargeDefinition.getChargeId(), loanCharge);
         if (siblingTrancheCharge != null) {
             loanCharge.setAmortizationPeriodType(siblingTrancheCharge.getAmortizationPeriodType());
             loanCharge.setAmortizationDays(siblingTrancheCharge.getAmortizationDays());
@@ -1059,7 +1059,7 @@ public class LoanChargeService {
 
     private BigDecimal getDerivedAmountForCharge(final Loan loan, final LoanCharge loanCharge) {
         BigDecimal amount = BigDecimal.ZERO;
-        final ChargeTimeType chargeTimeType = ChargeTimeType.fromInt(loanCharge.getCharge().getChargeTimeType());
+        final ChargeTimeType chargeTimeType = loanCharge.getChargeTimeType();
         if (loan.isMultiDisburmentLoan() && chargeTimeType.isDisbursementOrTrancheDisbursementCharge()) {
             return sumMultiDisbursementAmounts(loan, chargeTimeType.isTrancheDisbursement()).getAmount();
         } else {
@@ -1104,11 +1104,12 @@ public class LoanChargeService {
      * without an active fee of this charge (for example disbursed with skipDownPaymentFee), otherwise the last one.
      * Null for a loan without tranches.
      */
-    public LoanDisbursementDetails trancheForNewDownPaymentFee(final Loan loan, final Charge chargeDefinition, final LocalDate dueDate) {
+    public LoanDisbursementDetails trancheForNewDownPaymentFee(final Loan loan, final ChargeConfiguration chargeDefinition,
+            final LocalDate dueDate) {
         final List<LoanDisbursementDetails> tranchesOnDate = loan.getDisbursementDetails().stream()
                 .filter(tranche -> DateUtils.isEqual(dueDate, tranche.actualOrExpectedDisbursementDate())).toList();
         return tranchesOnDate.reversed().stream().filter(tranche -> loan.getActiveCharges().stream().noneMatch(
-                charge -> charge.isDownPaymentFeeOf(tranche) && Objects.equals(charge.getCharge().getId(), chargeDefinition.getId())))
+                charge -> charge.isDownPaymentFeeOf(tranche) && Objects.equals(charge.getCharge().getId(), chargeDefinition.getChargeId())))
                 .findFirst().orElse(tranchesOnDate.isEmpty() ? null : tranchesOnDate.getLast());
     }
 

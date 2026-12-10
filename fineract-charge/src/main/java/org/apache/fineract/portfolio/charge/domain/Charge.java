@@ -51,7 +51,7 @@ import org.apache.fineract.portfolio.tax.domain.TaxGroup;
 @Getter
 @Setter
 @Table(name = "m_charge", uniqueConstraints = { @UniqueConstraint(columnNames = { "name" }, name = "name") })
-public class Charge extends AbstractPersistableCustom<Long> {
+public class Charge extends AbstractPersistableCustom<Long> implements ChargeConfiguration {
 
     public static final String CHARGE_TIME_PARAM_NAME = "chargeTimeType";
     public static final String CHARGE_CALCULATION_TYPE_PARAM_NAME = "chargeCalculationType";
@@ -201,6 +201,12 @@ public class Charge extends AbstractPersistableCustom<Long> {
         }
     }
 
+    /** {@inheritDoc} A live charge definition is its own configuration. */
+    @Override
+    public Charge getCharge() {
+        return this;
+    }
+
     public boolean isLoanCharge() {
         return ChargeAppliesTo.fromInt(this.chargeAppliesTo).isLoanCharge();
     }
@@ -344,6 +350,7 @@ public class Charge extends AbstractPersistableCustom<Long> {
         return ChargeTimeType.fromInt(this.chargeTimeType).isAnnualFee();
     }
 
+    @Override
     public boolean isOverdueInstallment() {
         return ChargeTimeType.fromInt(this.chargeTimeType).isOverdueInstallment();
     }
@@ -356,10 +363,12 @@ public class Charge extends AbstractPersistableCustom<Long> {
         return feeOnMonthDay;
     }
 
+    @Override
     public Integer feeInterval() {
         return this.feeInterval;
     }
 
+    @Override
     public Integer feeFrequency() {
         return this.feeFrequency;
     }
@@ -385,6 +394,7 @@ public class Charge extends AbstractPersistableCustom<Long> {
                 || ChargeTimeType.fromInt(this.chargeTimeType).equals(ChargeTimeType.TRANCHE_DISBURSEMENT);
     }
 
+    @Override
     public boolean isDownPaymentCharge() {
         return ChargeTimeType.fromInt(this.chargeTimeType).equals(ChargeTimeType.DOWN_PAYMENT);
     }
