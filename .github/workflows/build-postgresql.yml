@@ -223,8 +223,9 @@ jobs:
       # The Sonar job builds its coverage report from these files. Each shard writes
       # <module>/build/jacoco/test.exec, so the files get the shard index in their name
       # to keep them apart when the Sonar job unpacks every shard into one workspace.
+      # Same events as the Sonar job: pushes, and pull requests from a branch of this repository.
       - name: Pack coverage data
-        if: ${{ always() && github.event_name == 'push' }}
+        if: ${{ always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           SHARD_INDEX: ${{ matrix.shard_index }}
         run: |
@@ -237,7 +238,7 @@ jobs:
           tar -cf "${RUNNER_TEMP}/coverage.tar" --transform "s|\.exec\$|-postgresql-shard-${SHARD_INDEX}.exec|" "${exec_files[@]}"
 
       - name: Upload coverage data
-        if: ${{ always() && github.event_name == 'push' }}
+        if: ${{ always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-postgresql-shard-${{ matrix.shard_index }}
