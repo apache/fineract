@@ -104,6 +104,46 @@ public class InteropTest {
         testTransfers();
     }
 
+    @Test
+    public void testPrepareTransferRejectedWhenDebitBlocked() {
+        createClient();
+        createSavingsProduct();
+        openSavingsAccount();
+
+        savingsHelper.blockDebit(savingsId, "fraud check");
+
+        SavingsAccountData before = savingsHelper.getSavingsDetails(savingsId);
+
+        CallFailedRuntimeException exception = interopHelper.performTransferExpectingError(UUID.randomUUID().toString(), "PREPARE",
+                InteropTransactionRole.PAYER);
+        Assertions.assertEquals(403, exception.getStatus());
+        Assertions.assertEquals("error.msg.savings.account.debit.transaction.not.allowed", errorGlobalisationCode(exception));
+
+        SavingsAccountData after = savingsHelper.getSavingsDetails(savingsId);
+        Assertions.assertTrue(MathUtil.isEqualTo(before.getSavingsAmountOnHold(), after.getSavingsAmountOnHold()));
+        Assertions.assertTrue(MathUtil.isEqualTo(before.getSummary().getAvailableBalance(), after.getSummary().getAvailableBalance()));
+    }
+
+    @Test
+    public void testPrepareTransferRejectedWhenAccountBlocked() {
+        createClient();
+        createSavingsProduct();
+        openSavingsAccount();
+
+        savingsHelper.blockSavings(savingsId, "fraud check");
+
+        SavingsAccountData before = savingsHelper.getSavingsDetails(savingsId);
+
+        CallFailedRuntimeException exception = interopHelper.performTransferExpectingError(UUID.randomUUID().toString(), "PREPARE",
+                InteropTransactionRole.PAYER);
+        Assertions.assertEquals(403, exception.getStatus());
+        Assertions.assertEquals("error.msg.saving.account.blocked.transaction.not.allowed", errorGlobalisationCode(exception));
+
+        SavingsAccountData after = savingsHelper.getSavingsDetails(savingsId);
+        Assertions.assertTrue(MathUtil.isEqualTo(before.getSavingsAmountOnHold(), after.getSavingsAmountOnHold()));
+        Assertions.assertTrue(MathUtil.isEqualTo(before.getSummary().getAvailableBalance(), after.getSummary().getAvailableBalance()));
+    }
+
     private void createClient() {
         clientId = clientHelper.createClient();
         Assertions.assertNotNull(clientId);
