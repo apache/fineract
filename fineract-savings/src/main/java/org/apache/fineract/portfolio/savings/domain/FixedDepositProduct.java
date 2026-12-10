@@ -24,7 +24,6 @@ import static org.apache.fineract.portfolio.savings.DepositsApiConstants.FIXED_D
 import static org.apache.fineract.portfolio.savings.DepositsApiConstants.closeDateParamName;
 import static org.apache.fineract.portfolio.savings.DepositsApiConstants.dateFormatParamName;
 import static org.apache.fineract.portfolio.savings.DepositsApiConstants.localeParamName;
-import static org.apache.fineract.portfolio.savings.DepositsApiConstants.maxDepositTermParamName;
 import static org.apache.fineract.portfolio.savings.DepositsApiConstants.startDateParamName;
 
 import com.google.gson.JsonArray;
@@ -42,7 +41,6 @@ import jakarta.persistence.Transient;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -157,6 +155,14 @@ public class FixedDepositProduct extends SavingsProduct {
         return this.charts;
     }
 
+    /**
+     * Whether interest rate charts have been set on this product, even an empty set; when not, the product's nominal
+     * annual interest rate applies.
+     */
+    public boolean hasInterestRateCharts() {
+        return this.charts != null;
+    }
+
     @Override
     public Map<String, Object> update(final JsonCommand command) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>(10);
@@ -166,8 +172,6 @@ public class FixedDepositProduct extends SavingsProduct {
                 .resource(FIXED_DEPOSIT_PRODUCT_RESOURCE_NAME);
 
         actualChanges.putAll(this.update(command, baseDataValidator));
-
-        validateDomainRules(baseDataValidator);
 
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
 
@@ -241,8 +245,6 @@ public class FixedDepositProduct extends SavingsProduct {
             }
         }
 
-        // this.validateCharts(baseDataValidator);
-
         // add chart changes to actual changes list.
         if (!chartsChanges.isEmpty()) {
             actualChanges.put(InterestRateChartApiConstants.chartSlabs, chartsChanges);
@@ -281,26 +283,6 @@ public class FixedDepositProduct extends SavingsProduct {
         this.chartAssembler = chartAssembler;
     }
 
-    public void validateCharts(final DataValidatorBuilder baseDataValidator) {
-        final Set<InterestRateChart> charts = this.setOfCharts();
-        for (InterestRateChart existingChart : charts) {
-            this.validateChart(baseDataValidator, existingChart);
-        }
-    }
-
-    public void validateChart(final DataValidatorBuilder baseDataValidator, final InterestRateChart comparingChart) {
-        final Set<InterestRateChart> charts = this.setOfCharts();
-        for (InterestRateChart existingChart : charts) {
-            if (!existingChart.equals(comparingChart)) {
-                if (existingChart.chartFields().isOverlapping(comparingChart.chartFields())) {
-                    baseDataValidator.failWithCodeNoParameterAddedToErrorCode("chart.overlapping.from.and.end.dates",
-                            existingChart.getFromDate(), existingChart.getEndDate(), comparingChart.getFromDate(),
-                            comparingChart.getEndDate());
-                }
-            }
-        }
-    }
-
     @Override
     public InterestRateChart applicableChart(final LocalDate target) {
         InterestRateChart applicableChart = null;
@@ -318,83 +300,4 @@ public class FixedDepositProduct extends SavingsProduct {
     public DepositProductTermAndPreClosure depositProductTermAndPreClosure() {
         return this.productTermAndPreClosure;
     }
-
-    public void validateInterestPostingAndCompoundingPeriodTypes(final DataValidatorBuilder baseDataValidator) {
-        Map<SavingsPostingInterestPeriodType, List<SavingsCompoundingInterestPeriodType>> postingtoCompoundMap = new HashMap<>();
-        postingtoCompoundMap.put(SavingsPostingInterestPeriodType.MONTHLY, Arrays.asList(new SavingsCompoundingInterestPeriodType[] {
-                SavingsCompoundingInterestPeriodType.DAILY, SavingsCompoundingInterestPeriodType.MONTHLY }));
-
-        postingtoCompoundMap.put(SavingsPostingInterestPeriodType.QUATERLY,
-                Arrays.asList(new SavingsCompoundingInterestPeriodType[] { SavingsCompoundingInterestPeriodType.DAILY,
-                        SavingsCompoundingInterestPeriodType.MONTHLY, SavingsCompoundingInterestPeriodType.QUATERLY }));
-
-        postingtoCompoundMap.put(SavingsPostingInterestPeriodType.BIANNUAL,
-                Arrays.asList(new SavingsCompoundingInterestPeriodType[] { SavingsCompoundingInterestPeriodType.DAILY,
-                        SavingsCompoundingInterestPeriodType.MONTHLY, SavingsCompoundingInterestPeriodType.QUATERLY,
-                        SavingsCompoundingInterestPeriodType.BI_ANNUAL }));
-
-        postingtoCompoundMap.put(SavingsPostingInterestPeriodType.ANNUAL,
-                Arrays.asList(new SavingsCompoundingInterestPeriodType[] { SavingsCompoundingInterestPeriodType.DAILY,
-                        SavingsCompoundingInterestPeriodType.MONTHLY, SavingsCompoundingInterestPeriodType.QUATERLY,
-                        SavingsCompoundingInterestPeriodType.BI_ANNUAL, SavingsCompoundingInterestPeriodType.ANNUAL }));
-
-        postingtoCompoundMap.put(SavingsPostingInterestPeriodType.ANNIVERSARY_MONTHLY,
-                Arrays.asList(new SavingsCompoundingInterestPeriodType[] { SavingsCompoundingInterestPeriodType.DAILY,
-                        SavingsCompoundingInterestPeriodType.MONTHLY }));
-
-        postingtoCompoundMap.put(SavingsPostingInterestPeriodType.ANNIVERSARY_QUARTERLY,
-                Arrays.asList(new SavingsCompoundingInterestPeriodType[] { SavingsCompoundingInterestPeriodType.DAILY,
-                        SavingsCompoundingInterestPeriodType.MONTHLY, SavingsCompoundingInterestPeriodType.QUATERLY }));
-
-        postingtoCompoundMap.put(SavingsPostingInterestPeriodType.ANNIVERSARY_BIANNUAL,
-                Arrays.asList(new SavingsCompoundingInterestPeriodType[] { SavingsCompoundingInterestPeriodType.DAILY,
-                        SavingsCompoundingInterestPeriodType.MONTHLY, SavingsCompoundingInterestPeriodType.QUATERLY,
-                        SavingsCompoundingInterestPeriodType.BI_ANNUAL }));
-
-        postingtoCompoundMap.put(SavingsPostingInterestPeriodType.ANNIVERSARY_ANNUAL,
-                Arrays.asList(new SavingsCompoundingInterestPeriodType[] { SavingsCompoundingInterestPeriodType.DAILY,
-                        SavingsCompoundingInterestPeriodType.MONTHLY, SavingsCompoundingInterestPeriodType.QUATERLY,
-                        SavingsCompoundingInterestPeriodType.BI_ANNUAL, SavingsCompoundingInterestPeriodType.ANNUAL }));
-
-        SavingsPostingInterestPeriodType savingsPostingInterestPeriodType = SavingsPostingInterestPeriodType
-                .fromInt(interestPostingPeriodType);
-        SavingsCompoundingInterestPeriodType savingsCompoundingInterestPeriodType = SavingsCompoundingInterestPeriodType
-                .fromInt(interestCompoundingPeriodType);
-
-        if (postingtoCompoundMap.get(savingsPostingInterestPeriodType) == null
-                || !postingtoCompoundMap.get(savingsPostingInterestPeriodType).contains(savingsCompoundingInterestPeriodType)) {
-            baseDataValidator.failWithCodeNoParameterAddedToErrorCode("posting.period.type.is.less.than.compound.period.type",
-                    savingsPostingInterestPeriodType.name(), savingsCompoundingInterestPeriodType.name());
-
-        }
-    }
-
-    public void validateDomainRules() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
-                .resource(FIXED_DEPOSIT_PRODUCT_RESOURCE_NAME);
-        validateDomainRules(baseDataValidator);
-        throwExceptionIfValidationWarningsExist(dataValidationErrors);
-    }
-
-    private void validateDomainRules(final DataValidatorBuilder baseDataValidator) {
-
-        final DepositTermDetail termDetails = this.depositProductTermAndPreClosure().depositTermDetail();
-        final boolean isMinTermGreaterThanMax = termDetails.isMinDepositTermGreaterThanMaxDepositTerm();
-        if (isMinTermGreaterThanMax) {
-            final Integer maxTerm = termDetails.maxDepositTerm();
-            baseDataValidator.reset().parameter(maxDepositTermParamName).value(maxTerm)
-                    .failWithCodeNoParameterAddedToErrorCode("max.term.lessthan.min.term");
-        }
-
-        if (this.charts != null) {
-            validateCharts(baseDataValidator);
-        } else if (this.nominalAnnualInterestRate == null || this.nominalAnnualInterestRate.compareTo(BigDecimal.ZERO) == 0) {
-            baseDataValidator.reset().parameter(DepositsApiConstants.nominalAnnualInterestRateParamName).value(nominalAnnualInterestRate)
-                    .failWithCodeNoParameterAddedToErrorCode("interest.chart.or.nominal.interest.rate.required");
-        }
-
-        this.validateInterestPostingAndCompoundingPeriodTypes(baseDataValidator);
-    }
-
 }
