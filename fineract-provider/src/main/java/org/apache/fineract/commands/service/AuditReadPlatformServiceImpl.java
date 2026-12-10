@@ -23,6 +23,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.dsl.CaseBuilder;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.StringExpression;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.lang.reflect.Type;
@@ -76,12 +79,16 @@ import org.apache.fineract.portfolio.savings.service.DepositProductReadPlatformS
 import org.apache.fineract.portfolio.savings.service.SavingsEnumerations;
 import org.apache.fineract.portfolio.savings.service.SavingsProductReadPlatformService;
 import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QMAppuserRole;
 import org.apache.fineract.query.QMClient;
 import org.apache.fineract.query.QMGroup;
 import org.apache.fineract.query.QMGroupLevel;
 import org.apache.fineract.query.QMLoan;
 import org.apache.fineract.query.QMOffice;
+import org.apache.fineract.query.QMPermission;
 import org.apache.fineract.query.QMPortfolioCommandSource;
+import org.apache.fineract.query.QMRole;
+import org.apache.fineract.query.QMRolePermission;
 import org.apache.fineract.query.QMSavingsAccount;
 import org.apache.fineract.query.QREnumValue;
 import org.apache.fineract.useradministration.data.AppUserData;
@@ -114,6 +121,10 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     private static final QMSavingsAccount SAVINGS_ACCOUNT = new QMSavingsAccount("s");
     private static final QREnumValue PROCESSING_RESULT = new QREnumValue("ev");
     private static final QMOffice SCOPE_OFFICE = new QMOffice("o2");
+    private static final QMPermission PERMISSION = new QMPermission("p");
+    private static final QMRolePermission ROLE_PERMISSION = new QMRolePermission("rp");
+    private static final QMRole ROLE = new QMRole("r");
+    private static final QMAppuserRole APPUSER_ROLE = new QMAppuserRole("ur");
 
     private static final Expression<Long> RESOURCE_ID = AuditColumns.returned(AUD, AUD.resultResourceId, AUD.resourceId);
     private static final Expression<Long> SUBRESOURCE_ID = AuditColumns.returned(AUD, AUD.resultSubresourceId, AUD.subresourceId);
@@ -616,12 +627,14 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
         final ActionNamesMapper mapper = new ActionNamesMapper();
         final List<String> actionNames = this.jdbcTemplate.query(sql, mapper); // NOSONAR
 
-        sql = " select distinct(entity_name) as entityName, CASE WHEN " + sqlGenerator.escape("grouping")
-                + " = 'datatable' THEN 'ZZZ' ELSE entity_name END as classifier " + " from m_permission p ";
-        sql += makercheckerCapabilityOnly(useType, currentUser);
-        sql += " order by classifier, entity_name";
-        final EntityNamesMapper mapper2 = new EntityNamesMapper();
-        final List<String> entityNames = this.jdbcTemplate.query(sql, mapper2); // NOSONAR
+        final StringExpression classifier = new CaseBuilder().when(PERMISSION.grouping.eq("datatable")).then("ZZZ")
+                .otherwise(PERMISSION.entityName);
+        final SQLQuery<Tuple> entityNamesQuery = this.queryFactory.select(PERMISSION.entityName, classifier.as("classifier"))
+                .distinct().from(PERMISSION);
+        applyMakercheckerCapabilityOnly(entityNamesQuery, useType, currentUser);
+        final List<String> entityNames = entityNamesQuery
+                .orderBy(Expressions.stringPath("classifier").asc(), PERMISSION.entityName.asc()).fetch()
+                .stream().map(row -> row.get(PERMISSION.entityName)).toList();
 
         Collection<ProcessingResultLookup> processingResults = null;
         if (useType.equals("audit")) {
@@ -735,21 +748,26 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
         return sql;
     }
 
+    private void applyMakercheckerCapabilityOnly(final SQLQuery<?> query, final String useType, final AppUser currentUser) {
+        final boolean isLimitedChecker = useType.equals("makerchecker")
+                && currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER");
+        if (isLimitedChecker) {
+            query.join(ROLE_PERMISSION).on(ROLE_PERMISSION.permissionId.eq(PERMISSION.id)).join(ROLE)
+                    .on(ROLE.id.eq(ROLE_PERMISSION.roleId)).join(APPUSER_ROLE)
+                    .on(APPUSER_ROLE.roleId.eq(ROLE.id).and(APPUSER_ROLE.appuserId.eq(currentUser.getId())));
+        }
+        query.where(PERMISSION.actionName.isNotNull().and(PERMISSION.actionName.ne("READ")));
+        if (isLimitedChecker) {
+            query.where(PERMISSION.code.like("%!_CHECKER", '!'));
+        }
+    }
+
     private static final class ActionNamesMapper implements RowMapper<String> {
 
         @Override
         public String mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
 
             return rs.getString("actionName");
-        }
-
-    }
-
-    private static final class EntityNamesMapper implements RowMapper<String> {
-
-        @Override
-        public String mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            return rs.getString("entityName");
         }
 
     }
