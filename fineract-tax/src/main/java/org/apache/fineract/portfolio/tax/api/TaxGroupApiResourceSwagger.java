@@ -22,6 +22,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+import org.apache.fineract.portfolio.tax.data.TaxComponentData;
 
 /**
  * Created by Chirag Gupta on 12/14/17.
@@ -65,6 +66,8 @@ final class TaxGroupApiResourceSwagger {
         @Schema(example = "tax group 1")
         public String name;
         public Set<GetTaxesGroupTaxAssociations> taxAssociations;
+        @Schema(description = "Available tax components when template=true")
+        public List<TaxComponentData> taxComponents;
         @Schema(example = "[2016, 4, 11]")
         public LocalDate businessDate;
         @Schema(example = "true", description = "Only present on the template response. False if the group is linked to a charge, savings product or savings account.")
