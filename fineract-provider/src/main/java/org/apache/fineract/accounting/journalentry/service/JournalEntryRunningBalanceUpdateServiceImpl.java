@@ -18,6 +18,9 @@
  */
 package org.apache.fineract.accounting.journalentry.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.PathBuilder;
+import com.querydsl.sql.SQLExpressions;
 import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -105,32 +108,8 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
     }
 
     private void updateOrganizationRunningBalance(LocalDate entityDate) {
-        Map<Long, BigDecimal> runningBalanceMap = new HashMap<>(5);
+        Map<Long, BigDecimal> runningBalanceMap = retrieveOrganizationRunningBalances(entityDate);
         Map<Long, Map<Long, BigDecimal>> officesRunningBalance = new HashMap<>();
-
-        final String organizationRunningBalanceQuery = "select je.organization_running_balance as runningBalance,je.account_id as accountId from acc_gl_journal_entry je "
-                + "inner join (select max(id) as id from acc_gl_journal_entry where entry_date < ? group by account_id,entry_date) je2 ON je2.id = je.id "
-                + "inner join (select max(entry_date) as date from acc_gl_journal_entry where entry_date < ? group by account_id) je3 ON je.entry_date = je3.date "
-                + "group by je.id order by je.entry_date DESC " + sqlGenerator.limit(10000, 0);
-
-        List<Map<String, Object>> list = jdbcTemplate.queryForList(organizationRunningBalanceQuery, // NOSONAR
-                entityDate, entityDate);
-
-        for (Map<String, Object> entries : list) {
-            Long accountId = Long.parseLong(entries.get("accountId").toString()); // Drizzle
-                                                                                  // is
-                                                                                  // returning
-                                                                                  // Big
-                                                                                  // Integer
-                                                                                  // where
-                                                                                  // as
-                                                                                  // MySQL
-                                                                                  // returns
-                                                                                  // Long.
-            if (!runningBalanceMap.containsKey(accountId)) {
-                runningBalanceMap.put(accountId, (BigDecimal) entries.get("runningBalance"));
-            }
-        }
 
         final String offlineRunningBalanceQuery = "select je.office_running_balance as runningBalance,je.account_id as accountId,je.office_id as officeId "
                 + "from acc_gl_journal_entry je "
@@ -187,6 +166,38 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
             }
         }
 
+    }
+
+    /**
+     * Returns, per GL account, the organization running balance of its latest journal entry (highest id on its latest
+     * entry date) before {@code entityDate}.
+     */
+    Map<Long, BigDecimal> retrieveOrganizationRunningBalances(final LocalDate entityDate) {
+        final Map<Long, BigDecimal> runningBalanceMap = new HashMap<>(5);
+        if (entityDate == null) {
+            return runningBalanceMap; // entry_date < NULL matches no entry
+        }
+        final Date beforeDate = Date.valueOf(entityDate);
+        final QAccGlJournalEntry je = new QAccGlJournalEntry("je");
+        final QAccGlJournalEntry dailyEntry = new QAccGlJournalEntry("daily_entry");
+        final QAccGlJournalEntry datedEntry = new QAccGlJournalEntry("dated_entry");
+        final PathBuilder<Object> je2 = new PathBuilder<>(Object.class, "je2");
+        final PathBuilder<Object> je3 = new PathBuilder<>(Object.class, "je3");
+        final List<Tuple> entries = this.queryFactory.select(je.organizationRunningBalance, je.accountId).from(je)
+                .innerJoin(SQLExpressions.select(dailyEntry.id.max().as("id")).from(dailyEntry).where(dailyEntry.entryDate.lt(beforeDate))
+                        .groupBy(dailyEntry.accountId, dailyEntry.entryDate), je2)
+                .on(je2.getNumber("id", Long.class).eq(je.id))
+                .innerJoin(SQLExpressions.select(datedEntry.entryDate.max().as("latest_date")).from(datedEntry)
+                        .where(datedEntry.entryDate.lt(beforeDate)).groupBy(datedEntry.accountId), je3)
+                .on(je.entryDate.eq(je3.getDate("latest_date", Date.class))).groupBy(je.id).orderBy(je.entryDate.desc()).limit(10000)
+                .fetch();
+        for (Tuple entry : entries) {
+            Long accountId = entry.get(je.accountId);
+            if (!runningBalanceMap.containsKey(accountId)) {
+                runningBalanceMap.put(accountId, entry.get(je.organizationRunningBalance));
+            }
+        }
+        return runningBalanceMap;
     }
 
     private void updateRunningBalance(Long officeId, LocalDate entityDate) {
