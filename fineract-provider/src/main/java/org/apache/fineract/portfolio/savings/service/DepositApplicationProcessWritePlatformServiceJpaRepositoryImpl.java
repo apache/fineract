@@ -81,6 +81,7 @@ import org.apache.fineract.portfolio.savings.DepositAccountType;
 import org.apache.fineract.portfolio.savings.DepositsApiConstants;
 import org.apache.fineract.portfolio.savings.SavingsApiConstants;
 import org.apache.fineract.portfolio.savings.data.DepositAccountDataValidator;
+import org.apache.fineract.portfolio.savings.data.RecurringDepositAccountValidator;
 import org.apache.fineract.portfolio.savings.domain.DepositAccountAssembler;
 import org.apache.fineract.portfolio.savings.domain.FixedDepositAccount;
 import org.apache.fineract.portfolio.savings.domain.FixedDepositAccountRepository;
@@ -252,7 +253,7 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
             final boolean isPreMatureClosure = false;
             this.depositAccountInterestCalculationService.updateMaturityDateAndAmount(account, mc, isPreMatureClosure,
                     isSavingsInterestPostingAtCurrentPeriodEnd, financialYearBeginningMonth);
-            account.validateApplicableInterestRate();
+            RecurringDepositAccountValidator.validateApplicableInterestRate(account);
             savingAccountRepository.save(account);
             businessEventNotifierService.notifyPostBusinessEvent(new RecurringDepositAccountCreateBusinessEvent(account));
 
@@ -462,7 +463,7 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
                 final boolean isPreMatureClosure = false;
                 this.depositAccountInterestCalculationService.updateMaturityDateAndAmount(account, mc, isPreMatureClosure,
                         isSavingsInterestPostingAtCurrentPeriodEnd, financialYearBeginningMonth);
-                account.validateApplicableInterestRate();
+                RecurringDepositAccountValidator.validateApplicableInterestRate(account);
                 this.savingAccountRepository.save(account);
 
             }
