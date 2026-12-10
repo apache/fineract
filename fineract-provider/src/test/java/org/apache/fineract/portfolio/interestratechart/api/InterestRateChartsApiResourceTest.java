@@ -19,19 +19,14 @@
 
 package org.apache.fineract.portfolio.interestratechart.api;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import jakarta.ws.rs.core.Response;
 import java.util.Collection;
 import java.util.List;
 import org.apache.fineract.command.core.CommandDispatcher;
-import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
-import org.apache.fineract.infrastructure.core.exceptionmapper.PlatformApiDataValidationExceptionMapper;
 import org.apache.fineract.portfolio.interestratechart.data.InterestRateChartData;
 import org.apache.fineract.portfolio.interestratechart.service.InterestRateChartReadService;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,21 +50,6 @@ class InterestRateChartsApiResourceTest {
     @BeforeEach
     void setUp() {
         resource = new InterestRateChartsApiResource(chartReadPlatformService, dispatcher);
-    }
-
-    @Test
-    void retrieveAllRejectsMissingProductIdBeforeCallingService() {
-        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
-                () -> resource.retrieveAll(null));
-
-        assertEquals(1, exception.getErrors().size());
-        assertEquals("productId", exception.getErrors().getFirst().getParameterName());
-        assertEquals("validation.msg.interestchart.productId.cannot.be.blank",
-                exception.getErrors().getFirst().getUserMessageGlobalisationCode());
-        try (Response response = new PlatformApiDataValidationExceptionMapper().toResponse(exception)) {
-            assertEquals(400, response.getStatus());
-        }
-        verifyNoInteractions(chartReadPlatformService, dispatcher);
     }
 
     @Test

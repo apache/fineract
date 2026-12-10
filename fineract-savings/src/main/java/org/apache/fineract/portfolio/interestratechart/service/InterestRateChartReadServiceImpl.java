@@ -28,12 +28,14 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
+import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.common.service.CommonEnumerations;
+import org.apache.fineract.portfolio.interestratechart.InterestRateChartApiConstants;
 import org.apache.fineract.portfolio.interestratechart.data.InterestIncentiveData;
 import org.apache.fineract.portfolio.interestratechart.data.InterestRateChartData;
 import org.apache.fineract.portfolio.interestratechart.data.InterestRateChartSlabData;
@@ -68,6 +70,8 @@ public class InterestRateChartReadServiceImpl implements InterestRateChartReadSe
 
     @Override
     public Collection<InterestRateChartData> retrieveAllWithSlabs(Long productId) {
+        new DataValidatorBuilder().resource(InterestRateChartApiConstants.INTERESTRATE_CHART_RESOURCE_NAME)
+                .parameter(InterestRateChartApiConstants.productIdParamName).value(productId).notNull().throwValidationErrors();
         String sql = "select " + chartExtractor.schema() + """
                  where sp.id = ? order by irc.id, \
                 CASE \
