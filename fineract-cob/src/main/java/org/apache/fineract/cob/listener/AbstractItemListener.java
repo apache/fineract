@@ -21,6 +21,7 @@ package org.apache.fineract.cob.listener;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.cob.domain.LockOwner;
 import org.apache.fineract.cob.domain.LockingService;
 import org.apache.fineract.cob.exceptions.COBAccountFailedException;
@@ -34,6 +35,7 @@ import org.springframework.batch.core.listener.ItemWriteListener;
 import org.springframework.batch.core.listener.SkipListener;
 import org.springframework.batch.core.step.skip.SkipLimitExceededException;
 import org.springframework.batch.infrastructure.item.Chunk;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.retry.RetryException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -75,6 +77,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>
  * The listener interfaces are implemented rather than the listener annotations used, because Batch 6 reads no
  * annotation for {@code onChunkError}.
+ * <p>
+ * The error of an account's own failure names its cause, the type and message of the root exception, so that the locked
+ * accounts API says why the account is locked; the full stack trace is kept in the lock's stacktrace. The accounts
+ * rolled back with a failed chunk get no cause, since the failure is not theirs.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -84,6 +90,8 @@ public abstract class AbstractItemListener
     private static final String CHUNK_FAILED = " (id: %d) was rolled back with its failed chunk";
     private static final String WRITING_FAILED = " (id: %d) writing is failed";
     private static final String READING_FAILED = " (id: %d) reading is failed";
+    /** Length of the error column of the account lock tables. */
+    static final int MAX_ERROR_LENGTH = 255;
 
     private final LockingService lockingService;
     private final TransactionTemplate requiresNewTransactionTemplate;
@@ -94,14 +102,29 @@ public abstract class AbstractItemListener
         String stacktrace = ThrowableSerialization.serialize(failure);
         LockOwner lockOwner = getLockOwner();
         String message = getAccountTypeLabel() + msg;
-        AfterTransactionWork.runAfterCompletion(() -> saveErrors(accountIds, lockOwner, message, stacktrace));
+        String cause = CHUNK_FAILED.equals(msg) ? null : describeRootCause(failure);
+        if (cause != null) {
+            log.error("COB failed for {} {}", getAccountTypeLabel(), accountIds, failure);
+        }
+        AfterTransactionWork.runAfterCompletion(() -> saveErrors(accountIds, lockOwner, message, cause, stacktrace));
     }
 
-    private void saveErrors(List<Long> accountIds, LockOwner lockOwner, String msg, String stacktrace) {
+    /** The failure itself, not the wrappers around it: its type and, when it has one, its message. */
+    private static String describeRootCause(Throwable failure) {
+        Throwable rootCause = NestedExceptionUtils.getMostSpecificCause(failure);
+        String type = rootCause.getClass().getSimpleName();
+        return StringUtils.isBlank(rootCause.getMessage()) ? type : type + ": " + rootCause.getMessage();
+    }
+
+    private void saveErrors(List<Long> accountIds, LockOwner lockOwner, String msg, String cause, String stacktrace) {
         try {
             requiresNewTransactionTemplate.executeWithoutResult(status -> {
                 for (Long accountId : accountIds) {
-                    lockingService.updateLockError(accountId, lockOwner, String.format(msg, accountId), stacktrace);
+                    String error = String.format(msg, accountId);
+                    if (cause != null) {
+                        error = StringUtils.abbreviate(error + ": " + cause, MAX_ERROR_LENGTH);
+                    }
+                    lockingService.updateLockError(accountId, lockOwner, error, stacktrace);
                 }
             });
         } catch (RuntimeException saveFailure) {
@@ -112,7 +135,6 @@ public abstract class AbstractItemListener
     @Override
     public void onReadError(@NonNull Exception e) {
         if (e instanceof LockedReadException ee) {
-            log.warn("Error was triggered during reading of account (id={}) due to: {}", ee.getId(), ThrowableSerialization.serialize(e));
             updateAccountLockWithError(List.of(ee.getId()), READING_FAILED, e);
         } else {
             log.error("Could not handle read error", e);
@@ -135,7 +157,6 @@ public abstract class AbstractItemListener
      */
     @Override
     public void onSkipInWrite(@NonNull Long accountId, @NonNull Throwable e) {
-        log.warn("Skipping was triggered during writing of account (id={}) due to: {}", accountId, ThrowableSerialization.serialize(e));
         updateAccountLockWithError(List.of(accountId), WRITING_FAILED, e);
     }
 
