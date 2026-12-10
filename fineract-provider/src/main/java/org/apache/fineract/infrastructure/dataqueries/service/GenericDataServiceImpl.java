@@ -22,6 +22,7 @@ import static java.lang.String.format;
 import static org.apache.fineract.infrastructure.core.service.database.JdbcJavaType.DATE;
 import static org.apache.fineract.infrastructure.core.service.database.JdbcJavaType.DATETIME;
 import static org.apache.fineract.infrastructure.core.service.database.JdbcJavaType.TIMESTAMP;
+import static org.apache.fineract.infrastructure.core.service.database.JdbcJavaType.TIMESTAMP_WITH_TIMEZONE;
 import static org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData.DisplayType.CODELOOKUP;
 import static org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData.DisplayType.DECIMAL;
 import static org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData.DisplayType.INTEGER;
@@ -32,6 +33,7 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -185,10 +187,8 @@ public class GenericDataServiceImpl implements GenericDataService {
                 if (colType == DATE) {
                     Date tmpDate = (Date) rs.getObject(i + 1);
                     columnValues.add(tmpDate == null ? null : tmpDate.toLocalDate());
-                } else if (colType == DATETIME || colType == TIMESTAMP) {
-                    Object tmpDate = rs.getObject(i + 1);
-                    columnValues.add(
-                            tmpDate == null ? null : (tmpDate instanceof Timestamp ? ((Timestamp) tmpDate).toLocalDateTime() : tmpDate));
+                } else if (colType == DATETIME || colType == TIMESTAMP || colType == TIMESTAMP_WITH_TIMEZONE) {
+                    columnValues.add(toLocalDateTime(rs.getObject(i + 1)));
                 } else {
                     columnValues.add(rs.getObject(i + 1));
                 }
@@ -196,6 +196,16 @@ public class GenericDataServiceImpl implements GenericDataService {
             resultsetDataRows.add(ResultsetRowData.create(columnValues));
         }
         return resultsetDataRows;
+    }
+
+    private static Object toLocalDateTime(final Object value) {
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        if (value instanceof OffsetDateTime offsetDateTime) {
+            return offsetDateTime.toLocalDateTime();
+        }
+        return value;
     }
 
     @Override
