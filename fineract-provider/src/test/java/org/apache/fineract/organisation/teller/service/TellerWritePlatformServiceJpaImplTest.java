@@ -452,6 +452,17 @@ public class TellerWritePlatformServiceJpaImplTest {
         }
 
         @Test
+        void shouldAllocateCashForOfficeAndUserIdsBeyondTheRangeOfALong() {
+            setupSharedTransactionMocks(mock(Cashier.class), mock(CashierTransaction.class));
+            when(currentUser.getId()).thenReturn(4321L);
+            when(office.getId()).thenReturn(765432L);
+
+            assertNotNull(underTest.allocateCashToCashier(1L, command));
+
+            verify(glJournalEntryRepository, times(2)).saveAndFlush(any(JournalEntry.class));
+        }
+
+        @Test
         void shouldThrowCashierNotFoundException() {
             when(cashierRepository.findById(anyLong())).thenThrow(new CashierNotFoundException(1L));
 

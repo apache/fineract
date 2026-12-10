@@ -584,9 +584,7 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
      */
     private String generateTransactionId(final Long officeId) {
         final AppUser user = this.context.authenticatedUser();
-        final Long time = System.currentTimeMillis();
-        final String uniqueVal = String.valueOf(time) + user.getId() + officeId;
-        return Long.toHexString(Long.parseLong(uniqueVal));
+        return JournalEntryTransactionIdGenerator.generate(user.getId(), officeId);
     }
 
     private PlatformDataIntegrityException handleJournalEntryDataIntegrityIssues(final Throwable realCause,
