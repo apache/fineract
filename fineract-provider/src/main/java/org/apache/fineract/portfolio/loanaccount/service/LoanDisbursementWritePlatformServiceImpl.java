@@ -1322,6 +1322,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             }
         }
 
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loanBalanceService.updateLoanSummaryDerivedFields(loan);
         return reversedTransactionIds;
     }
