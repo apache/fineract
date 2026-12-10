@@ -28,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.matches;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -140,7 +139,7 @@ class LoanArrearsAgeingUpdateHandlerDatabaseTest extends QuerydslDatabaseTest {
             insert.setUseLiterals(true);
             statements.add(insert.getSQL().getFirst().getSQL());
             return null;
-        }).when(loanArrearsAgingService).createInsertStatements(anyList(), anyMap(), eq(true));
+        }).when(loanArrearsAgingService).createInsertStatements(anyList(), anyMap());
         transaction().executeWithoutResult(status -> {
             insertProduct(CURRENT_PRODUCT, "Q038", false);
             insertProduct(ORIGINAL_PRODUCT, "Q039", true);

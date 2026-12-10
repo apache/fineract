@@ -146,7 +146,7 @@ public class LoanArrearsAgeingUpdateHandler {
             final Map<Long, List<LoanSchedulePeriodData>> scheduleDate = getScheduleDate(loanIds);
             final List<Map<String, Object>> loanSummary = getLoanSummary(loanIds);
             loanArrearsAgingService.updateScheduleWithPaidDetail(scheduleDate, loanSummary);
-            loanArrearsAgingService.createInsertStatements(insertStatement, scheduleDate, true);
+            loanArrearsAgingService.createInsertStatements(insertStatement, scheduleDate);
         }
 
         return insertStatement;

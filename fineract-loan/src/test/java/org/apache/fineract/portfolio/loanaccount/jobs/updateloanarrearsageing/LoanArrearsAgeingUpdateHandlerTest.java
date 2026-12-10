@@ -134,7 +134,7 @@ class LoanArrearsAgeingUpdateHandlerTest {
             final List<String> statements = invocation.getArgument(0);
             statements.add(originalScheduleInsert);
             return null;
-        }).when(loanArrearsAgingService).createInsertStatements(anyList(), anyMap(), eq(true));
+        }).when(loanArrearsAgingService).createInsertStatements(anyList(), anyMap());
         givenSchedule();
         givenRows(new Object[] { 42L, new BigDecimal("1234567890123.123456"), new BigDecimal("20.234567"), new BigDecimal("150.345678"),
                 new BigDecimal("10.456789"), new BigDecimal("3.567890"), new BigDecimal("1.678901"), new BigDecimal("2.789012"),
