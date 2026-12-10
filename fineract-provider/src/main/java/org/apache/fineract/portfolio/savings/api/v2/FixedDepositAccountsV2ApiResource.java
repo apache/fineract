@@ -29,6 +29,7 @@ import jakarta.ws.rs.core.MediaType;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.data.PaginationParameters;
 import org.apache.fineract.infrastructure.core.service.Page;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.portfolio.savings.DepositAccountType;
@@ -59,8 +60,8 @@ public class FixedDepositAccountsV2ApiResource {
         context.authenticatedUser().validateHasReadPermission(DepositsApiConstants.FIXED_DEPOSIT_ACCOUNT_RESOURCE_NAME);
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
-        final PaginationParameters parameters = PaginationParameters.builder().paged(true).limit(limit).offset(offset).orderBy(orderBy)
-                .sortOrder(sortOrder).build();
+        final PaginationParameters parameters = PaginationParameters.builder().paged(true).limit(SearchParameters.pageLimit(limit))
+                .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
         return delegate.retrieveAllDepositAccounts(DepositAccountType.FIXED_DEPOSIT, parameters);
     }
 }

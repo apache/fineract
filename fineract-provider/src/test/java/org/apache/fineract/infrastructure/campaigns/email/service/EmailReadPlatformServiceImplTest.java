@@ -103,7 +103,27 @@ class EmailReadPlatformServiceImplTest {
                 EMO.submittedonDate, EMO.emailSubject, EMO.message, EMO.errorMessage);
         verify(query).from(EMO);
         verify(query).where(EMO.statusEnum.eq(EmailMessageStatusType.PENDING.getValue()));
+        verify(query).orderBy(EMO.id.asc());
         verify(query).limit(10L);
+        verify(query, never()).offset(any(Long.class));
+        verify(query).fetch();
+    }
+
+    @Test
+    void testRetrieveAllPendingWithOffset() {
+        SearchParameters searchParameters = SearchParameters.builder().limit(100).offset(100).build();
+        SQLQuery<Tuple> query = mock(SQLQuery.class, RETURNS_SELF);
+        when(queryFactory.select(EMO.id, EMO.groupId, EMO.clientId, EMO.staffId, EMO.campaignName, EMO.statusEnum, EMO.emailAddress,
+                EMO.submittedonDate, EMO.emailSubject, EMO.message, EMO.errorMessage)).thenReturn(query);
+        when(query.fetch()).thenReturn(List.of());
+
+        emailReadPlatformService.retrieveAllPending(searchParameters);
+
+        // The second page starts after the first 100 emails in the order of their IDs.
+        verify(query).where(EMO.statusEnum.eq(EmailMessageStatusType.PENDING.getValue()));
+        verify(query).orderBy(EMO.id.asc());
+        verify(query).limit(100L);
+        verify(query).offset(100L);
         verify(query).fetch();
     }
 
@@ -400,7 +420,21 @@ class EmailReadPlatformServiceImplTest {
             emo.error_message
             from scheduled_email_messages_outbound emo
             where emo.status_enum = ?
+            order by emo.id asc
             limit ?""";
+
+    private static final String EXPECTED_RETRIEVE_ALL_PENDING_PAGE_SQL = """
+            select emo.id, emo.group_id, \
+            emo.client_id, emo.staff_id, \
+            emo.campaign_name, emo.status_enum, \
+            emo.email_address, emo.submittedon_date, \
+            emo.email_subject, emo.message, \
+            emo.error_message
+            from scheduled_email_messages_outbound emo
+            where emo.status_enum = ?
+            order by emo.id asc
+            limit ?
+            offset ?""";
 
     private static final String EXPECTED_RETRIEVE_ONE_SQL = """
             select emo.id, emo.group_id, \
@@ -501,6 +535,26 @@ class EmailReadPlatformServiceImplTest {
 
         assertEquals(List.of(expectedFullRow()), new ArrayList<>(result));
         assertEquals(EXPECTED_RETRIEVE_ALL_PENDING_SQL, executedSql);
+    }
+
+    @Test
+    void retrieveAllPendingPageMatchesExpectedSqlOnPostgreSQL() throws SQLException {
+        EmailReadPlatformService service = retrieveOneService(PostgreSQLTemplates.builder().build(), fullRow());
+
+        Collection<EmailData> result = service.retrieveAllPending(SearchParameters.builder().limit(10).offset(20).build());
+
+        assertEquals(List.of(expectedFullRow()), new ArrayList<>(result));
+        assertEquals(EXPECTED_RETRIEVE_ALL_PENDING_PAGE_SQL, executedSql);
+    }
+
+    @Test
+    void retrieveAllPendingPageMatchesExpectedSqlOnMySQL() throws SQLException {
+        EmailReadPlatformService service = retrieveOneService(MySQLTemplates.builder().build(), fullRow());
+
+        Collection<EmailData> result = service.retrieveAllPending(SearchParameters.builder().limit(10).offset(20).build());
+
+        assertEquals(List.of(expectedFullRow()), new ArrayList<>(result));
+        assertEquals(EXPECTED_RETRIEVE_ALL_PENDING_PAGE_SQL, executedSql);
     }
 
     private static Object[] fullRow() {

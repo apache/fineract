@@ -67,6 +67,7 @@ import org.apache.fineract.test.data.TransactionType;
 import org.apache.fineract.test.data.workingcapitalproduct.DefaultWorkingCapitalLoanProduct;
 import org.apache.fineract.test.data.workingcapitalproduct.WorkingCapitalLoanProductResolver;
 import org.apache.fineract.test.factory.WorkingCapitalLoanRequestFactory;
+import org.apache.fineract.test.helper.PageReader;
 import org.apache.fineract.test.helper.Utils;
 import org.apache.fineract.test.stepdef.AbstractStepDef;
 import org.apache.fineract.test.support.TestContextKey;
@@ -299,7 +300,7 @@ public class WorkingCapitalBatchApiStepDef extends AbstractStepDef {
         final String expectedCode = "loanTransactionType." + resolvedType.getValue();
         final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH);
         final List<GetWorkingCapitalLoanTransactionIdResponse> transactions = ok(
-                () -> fineractFeignClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId)).getContent();
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractFeignClient, loanId)).getContent();
         final int nthItem = Integer.parseInt(nthItemStr) - 1;
         final GetWorkingCapitalLoanTransactionIdResponse target = transactions.stream().filter(t -> {
             if (t.getType() == null || !expectedCode.equals(t.getType().getCode())) {
@@ -326,8 +327,7 @@ public class WorkingCapitalBatchApiStepDef extends AbstractStepDef {
 
     private String retrieveActiveDiscountFeeExternalId() {
         final List<GetWorkingCapitalLoanTransactionIdResponse> transactions = ok(
-                () -> fineractFeignClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(getCreatedWCLoanId()))
-                .getContent();
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractFeignClient, getCreatedWCLoanId())).getContent();
         final String expectedCode = "loanTransactionType." + TransactionType.DISCOUNT_FEE.getValue();
         return transactions.stream()
                 .filter(transaction -> transaction.getType() != null && expectedCode.equals(transaction.getType().getCode()))

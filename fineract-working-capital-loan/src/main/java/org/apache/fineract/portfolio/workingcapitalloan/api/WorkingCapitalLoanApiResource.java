@@ -103,7 +103,7 @@ public class WorkingCapitalLoanApiResource {
             @QueryParam("accountNo") @Parameter(description = "accountNo") final String accountNo,
             @QueryParam("clientId") @Parameter(description = "clientId") final Long clientId,
             @QueryParam("status") @Parameter(description = "status") final String status,
-            @Parameter(hidden = true) @Pagination(maximumSize = 200) final Pageable pageable) {
+            @Parameter(hidden = true) @Pagination final Pageable pageable) {
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
         return this.readPlatformService.retrieveAllPaged(pageable, clientId, externalId, status, accountNo);
     }

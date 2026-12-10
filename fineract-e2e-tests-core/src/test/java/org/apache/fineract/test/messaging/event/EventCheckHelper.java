@@ -89,6 +89,7 @@ import org.apache.fineract.test.data.LoanStatus;
 import org.apache.fineract.test.data.TransactionType;
 import org.apache.fineract.test.helper.ErrorMessageHelper;
 import org.apache.fineract.test.helper.GlobalConfigurationHelper;
+import org.apache.fineract.test.helper.PageReader;
 import org.apache.fineract.test.messaging.BulkEventMessage;
 import org.apache.fineract.test.messaging.EventAssertion;
 import org.apache.fineract.test.messaging.EventMessage;
@@ -451,7 +452,7 @@ public class EventCheckHelper {
     private GetWorkingCapitalLoanTransactionIdResponse findLastWorkingCapitalLoanTransaction(final Long loanId,
             final String transactionType, final boolean reversed, final String notFoundMessage) {
         final GetWorkingCapitalLoanTransactionsResponse body = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId));
         if (body.getContent() == null || body.getContent().isEmpty()) {
             throw new IllegalStateException("No Working Capital Loan transactions found");
         }
@@ -478,7 +479,7 @@ public class EventCheckHelper {
             String transactionDate) {
         waitForTransactionCommit();
         final GetWorkingCapitalLoanTransactionsResponse body = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId));
         if (body.getContent() == null || body.getContent().isEmpty()) {
             throw new IllegalStateException("No Working Capital Loan transactions found");
         }

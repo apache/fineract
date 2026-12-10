@@ -111,8 +111,8 @@ public class AccountTransfersApiResource {
 
         context.authenticatedUser().validateHasReadPermission(AccountTransfersApiConstants.ACCOUNT_TRANSFER_RESOURCE_NAME);
 
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).externalId(externalId).offset(offset)
-                .orderBy(orderBy).sortOrder(sortOrder).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).externalId(externalId)
+                .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
 
         return accountTransfersReadPlatformService.retrieveAll(searchParameters, accountDetailId);
     }

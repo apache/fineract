@@ -93,22 +93,22 @@ public class EmailReadPlatformServiceImpl implements EmailReadPlatformService {
 
     @Override
     public Collection<EmailData> retrieveAllPending(final SearchParameters searchParameters) {
-        return retrieveEmailByStatus(EmailMessageStatusType.PENDING.getValue(), searchParameters.getLimit());
+        return retrieveEmailByStatus(EmailMessageStatusType.PENDING.getValue(), searchParameters.getLimit(), searchParameters.getOffset());
     }
 
     @Override
     public Collection<EmailData> retrieveAllSent(final SearchParameters searchParameters) {
-        return retrieveEmailByStatus(EmailMessageStatusType.SENT.getValue(), searchParameters.getLimit());
+        return retrieveEmailByStatus(EmailMessageStatusType.SENT.getValue(), searchParameters.getLimit(), searchParameters.getOffset());
     }
 
     @Override
     public Collection<EmailData> retrieveAllDelivered(final Integer limit) {
-        return retrieveEmailByStatus(EmailMessageStatusType.DELIVERED.getValue(), limit);
+        return retrieveEmailByStatus(EmailMessageStatusType.DELIVERED.getValue(), limit, null);
     }
 
     @Override
     public Collection<EmailData> retrieveAllFailed(final SearchParameters searchParameters) {
-        return retrieveEmailByStatus(EmailMessageStatusType.FAILED.getValue(), searchParameters.getLimit());
+        return retrieveEmailByStatus(EmailMessageStatusType.FAILED.getValue(), searchParameters.getLimit(), searchParameters.getOffset());
     }
 
     @Override
@@ -140,12 +140,20 @@ public class EmailReadPlatformServiceImpl implements EmailReadPlatformService {
         return new Page<>(items, Math.toIntExact(totalFilteredRecords != null ? totalFilteredRecords : 0));
     }
 
-    private Collection<EmailData> retrieveEmailByStatus(final Integer status, final Integer limit) {
-        final SQLQuery<Tuple> query = queryFactory.select(emo.id, emo.groupId, emo.clientId, emo.staffId, emo.campaignName, emo.statusEnum,
-                emo.emailAddress, emo.submittedonDate, emo.emailSubject, emo.message, emo.errorMessage).from(emo)
-                .where(emo.statusEnum.eq(status));
+    /**
+     * Gives one page of the emails that have the given status. The emails are in the order of their IDs, thus the pages
+     * do not overlap.
+     */
+    private Collection<EmailData> retrieveEmailByStatus(final Integer status, final Integer limit, final Integer offset) {
+        final SQLQuery<Tuple> query = queryFactory
+                .select(emo.id, emo.groupId, emo.clientId, emo.staffId, emo.campaignName, emo.statusEnum, emo.emailAddress,
+                        emo.submittedonDate, emo.emailSubject, emo.message, emo.errorMessage)
+                .from(emo).where(emo.statusEnum.eq(status)).orderBy(emo.id.asc());
         if (limit != null && limit > 0) {
             query.limit(limit);
+        }
+        if (offset != null && offset > 0) {
+            query.offset(offset);
         }
 
         final List<Tuple> rows = query.fetch();

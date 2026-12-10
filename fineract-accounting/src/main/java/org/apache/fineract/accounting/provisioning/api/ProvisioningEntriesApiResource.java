@@ -127,8 +127,8 @@ public class ProvisioningEntriesApiResource {
             @QueryParam("officeId") final Long officeId, @QueryParam("productId") final Long productId,
             @QueryParam("categoryId") final Long categoryId) {
         platformSecurityContext.authenticatedUser();
-        final SearchParameters params = SearchParameters.builder().limit(limit).offset(offset).provisioningEntryId(entryId)
-                .officeId(officeId).productId(productId).categoryId(categoryId).build();
+        final SearchParameters params = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset)
+                .provisioningEntryId(entryId).officeId(officeId).productId(productId).categoryId(categoryId).build();
 
         return provisioningEntriesReadPlatformService.retrieveProvisioningEntries(params);
     }
@@ -140,7 +140,7 @@ public class ProvisioningEntriesApiResource {
             @QueryParam("offset") @Parameter(description = "offset") final Integer offset,
             @QueryParam("limit") @Parameter(description = "limit") final Integer limit) {
         platformSecurityContext.authenticatedUser();
-        return provisioningEntriesReadPlatformService.retrieveAllProvisioningEntries(offset, limit);
+        return provisioningEntriesReadPlatformService.retrieveAllProvisioningEntries(offset, SearchParameters.pageLimit(limit));
     }
 
     private CommandProcessingResult getResultByCommandParam(String commandParam, Long entryId, String apiRequestBodyAsJson) {

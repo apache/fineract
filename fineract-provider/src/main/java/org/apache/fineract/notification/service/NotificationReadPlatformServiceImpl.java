@@ -125,7 +125,7 @@ public class NotificationReadPlatformServiceImpl implements NotificationReadPlat
     }
 
     private Pageable toPageable(final SearchParameters searchParameters) {
-        final int limit = searchParameters.hasLimit() ? searchParameters.getLimit() : SearchParameters.DEFAULT_MAX_LIMIT;
+        final int limit = searchParameters.hasLimit() ? searchParameters.getLimit() : SearchParameters.DEFAULT_PAGE_LIMIT;
         final int offset = searchParameters.hasOffset() ? searchParameters.getOffset() : 0;
 
         if (limit <= 0) {

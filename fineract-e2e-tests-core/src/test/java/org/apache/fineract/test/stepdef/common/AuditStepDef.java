@@ -71,6 +71,7 @@ import org.apache.fineract.test.data.paymenttype.DefaultPaymentType;
 import org.apache.fineract.test.data.paymenttype.PaymentTypeResolver;
 import org.apache.fineract.test.factory.LoanRequestFactory;
 import org.apache.fineract.test.helper.AuditHelper;
+import org.apache.fineract.test.helper.PageReader;
 import org.apache.fineract.test.messaging.event.EventCheckHelper;
 import org.apache.fineract.test.stepdef.AbstractStepDef;
 import org.apache.fineract.test.support.TestContextKey;
@@ -351,7 +352,7 @@ public class AuditStepDef extends AbstractStepDef {
         long loanId = createdWorkingCapitalLoanId();
         String expectedCode = "loanTransactionType." + transactionType.toLowerCase(Locale.ENGLISH);
         GetWorkingCapitalLoanTransactionsResponse response = ok(
-                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+                () -> PageReader.readAllWorkingCapitalLoanTransactions(fineractClient, loanId));
         int nthItem = Integer.parseInt(nthItemStr) - 1;
         return response.getContent().stream().filter(t -> t.getType() != null && expectedCode.equals(t.getType().getCode())
                 && transactionDate.equals(TRANSACTION_DATE_FORMATTER.format(t.getTransactionDate()))).toList().get(nthItem).getId();
