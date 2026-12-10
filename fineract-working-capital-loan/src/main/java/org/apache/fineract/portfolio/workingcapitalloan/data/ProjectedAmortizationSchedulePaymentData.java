@@ -37,6 +37,10 @@ public class ProjectedAmortizationSchedulePaymentData {
     private final BigDecimal expectedAmortizationAmount;
     private final BigDecimal actualPaymentAmount;
     private final BigDecimal actualAmortizationAmount;
+    /** Principal charged back on the payment date: a negative payment next to {@code actualPaymentAmount}. */
+    private final BigDecimal chargebackAmount;
+    /** Discount fee the chargebacks of the payment date took back, as a negative amount. */
+    private final BigDecimal chargebackAmortizationAmount;
     private final BigDecimal expectedDiscountFeeBalance;
     private final BigDecimal actualDiscountFeeBalance;
 
