@@ -30,7 +30,6 @@ import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -74,8 +73,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Slf4j
 @RequiredArgsConstructor
 public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
-
-    protected final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     protected final JdbcTemplate jdbcTemplate;
     protected final BusinessEventNotifierService businessEventNotifierService;
@@ -196,8 +193,14 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
         if (insert) {
             bind(queryFactory.insert(mLoanArrearsAging), loanId, arrears).execute();
         } else {
-            jdbcTemplate.update(constructUpdateStatement(loanId, arrears.getPrincipalOverdue(), arrears.getInterestOverdue(),
-                    arrears.getFeeOverdue(), arrears.getPenaltyOverdue(), arrears.getOverDueSince()));
+            queryFactory.update(mLoanArrearsAging).set(mLoanArrearsAging.principalOverdueDerived, arrears.getPrincipalOverdue())
+                    .set(mLoanArrearsAging.interestOverdueDerived, arrears.getInterestOverdue())
+                    .set(mLoanArrearsAging.feeChargesOverdueDerived, arrears.getFeeOverdue())
+                    .set(mLoanArrearsAging.penaltyChargesOverdueDerived, arrears.getPenaltyOverdue())
+                    .set(mLoanArrearsAging.totalOverdueDerived, arrears.getTotalOverdue())
+                    .set(mLoanArrearsAging.overdueSinceDateDerived,
+                            Expressions.dateTemplate(Date.class, "{0}", Expressions.constant(arrears.getOverDueSince())))
+                    .where(mLoanArrearsAging.loanId.eq(loanId)).execute();
         }
     }
 
@@ -279,21 +282,6 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
                 .set(mLoanArrearsAging.penaltyChargesOverdueDerived, arrears.getPenaltyOverdue())
                 .set(mLoanArrearsAging.totalOverdueDerived, arrears.getTotalOverdue()).set(mLoanArrearsAging.overdueSinceDateDerived,
                         Expressions.dateTemplate(Date.class, "{0}", Expressions.constant(arrears.getOverDueSince())));
-    }
-
-    private String constructUpdateStatement(final Long loanId, BigDecimal principalOverdue, BigDecimal interestOverdue,
-            BigDecimal feeOverdue, BigDecimal penaltyOverdue, LocalDate overDueSince) {
-        final StringBuilder insertStatementBuilder = new StringBuilder(900);
-        insertStatementBuilder.append("UPDATE m_loan_arrears_aging SET principal_overdue_derived=");
-        insertStatementBuilder.append(principalOverdue).append(", interest_overdue_derived=");
-        insertStatementBuilder.append(interestOverdue).append(", fee_charges_overdue_derived=");
-        insertStatementBuilder.append(feeOverdue).append(", penalty_charges_overdue_derived=");
-        insertStatementBuilder.append(penaltyOverdue).append(", total_overdue_derived=");
-        BigDecimal totalOverDue = principalOverdue.add(interestOverdue).add(feeOverdue).add(penaltyOverdue);
-        insertStatementBuilder.append(totalOverDue).append(",overdue_since_date_derived= '");
-        insertStatementBuilder.append(this.formatter.format(overDueSince)).append("' ");
-        insertStatementBuilder.append("WHERE  loan_id=").append(loanId);
-        return insertStatementBuilder.toString();
     }
 
     @Override
