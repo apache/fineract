@@ -23,6 +23,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.dsl.CaseBuilder;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.StringExpression;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.lang.reflect.Type;
@@ -76,12 +79,16 @@ import org.apache.fineract.portfolio.savings.service.DepositProductReadPlatformS
 import org.apache.fineract.portfolio.savings.service.SavingsEnumerations;
 import org.apache.fineract.portfolio.savings.service.SavingsProductReadPlatformService;
 import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QMAppuserRole;
 import org.apache.fineract.query.QMClient;
 import org.apache.fineract.query.QMGroup;
 import org.apache.fineract.query.QMGroupLevel;
 import org.apache.fineract.query.QMLoan;
 import org.apache.fineract.query.QMOffice;
+import org.apache.fineract.query.QMPermission;
 import org.apache.fineract.query.QMPortfolioCommandSource;
+import org.apache.fineract.query.QMRole;
+import org.apache.fineract.query.QMRolePermission;
 import org.apache.fineract.query.QMSavingsAccount;
 import org.apache.fineract.query.QREnumValue;
 import org.apache.fineract.useradministration.data.AppUserData;
@@ -598,6 +605,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public AuditSearchData retrieveSearchTemplate(final String useType) {
 
         if (!(useType.equals("audit") || useType.equals("makerchecker"))) {
@@ -609,14 +617,9 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
 
         final Collection<AppUserData> appUsers = this.appUserReadPlatformService.retrieveSearchTemplate();
 
-        String sql = " SELECT distinct(action_name) as actionName, CASE WHEN action_name in ('CREATE', 'DELETE', 'UPDATE') THEN action_name ELSE 'ZZZ' END as classifier "
-                + " FROM m_permission p ";
-        sql += makercheckerCapabilityOnly(useType, currentUser);
-        sql += " order by classifier, action_name";
-        final ActionNamesMapper mapper = new ActionNamesMapper();
-        final List<String> actionNames = this.jdbcTemplate.query(sql, mapper); // NOSONAR
+        final List<String> actionNames = retrieveActionNames(useType, currentUser);
 
-        sql = " select distinct(entity_name) as entityName, CASE WHEN " + sqlGenerator.escape("grouping")
+        String sql = " select distinct(entity_name) as entityName, CASE WHEN " + sqlGenerator.escape("grouping")
                 + " = 'datatable' THEN 'ZZZ' ELSE entity_name END as classifier " + " from m_permission p ";
         sql += makercheckerCapabilityOnly(useType, currentUser);
         sql += " order by classifier, entity_name";
@@ -714,6 +717,41 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
         }
     }
 
+    /**
+     * The distinct action names of the permissions the search template offers: CREATE, DELETE and UPDATE first, then
+     * the others by name.
+     */
+    private List<String> retrieveActionNames(final String useType, final AppUser currentUser) {
+        final QMPermission p = new QMPermission("p");
+        final StringExpression classifier = new CaseBuilder().when(p.actionName.in("CREATE", "DELETE", "UPDATE")).then(p.actionName)
+                .otherwise("ZZZ");
+        final SQLQuery<Tuple> query = this.queryFactory.selectDistinct(p.actionName, classifier.as("classifier")).from(p);
+        addMakerCheckerCapabilityOnly(query, p, useType, currentUser);
+        return query.orderBy(Expressions.stringPath("classifier").asc(), p.actionName.asc()).fetch().stream()
+                .map(row -> row.get(p.actionName)).toList();
+    }
+
+    /**
+     * QueryDSL form of {@link #makercheckerCapabilityOnly}.
+     */
+    private void addMakerCheckerCapabilityOnly(final SQLQuery<?> query, final QMPermission p, final String useType,
+            final AppUser currentUser) {
+        final boolean isLimitedChecker = useType.equals("makerchecker")
+                && currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER");
+        if (isLimitedChecker) {
+            final QMRolePermission rp = new QMRolePermission("rp");
+            final QMRole r = new QMRole("r");
+            final QMAppuserRole ur = new QMAppuserRole("ur");
+            query.join(rp).on(rp.permissionId.eq(p.id)).join(r).on(r.id.eq(rp.roleId)).join(ur)
+                    .on(ur.roleId.eq(r.id).and(ur.appuserId.eq(currentUser.getId())));
+        }
+        query.where(p.actionName.isNotNull(), p.actionName.ne("READ"));
+        if (isLimitedChecker) {
+            // '!' as the escape character: MySQL and MariaDB read escape '\' as an escaped quote
+            query.where(p.code.like("%!_CHECKER", '!'));
+        }
+    }
+
     private String makercheckerCapabilityOnly(final String useType, final AppUser currentUser) {
         String sql = "";
         Boolean isLimitedChecker = false;
@@ -733,16 +771,6 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
             sql += "and p.code like '%\\_CHECKER'";
         }
         return sql;
-    }
-
-    private static final class ActionNamesMapper implements RowMapper<String> {
-
-        @Override
-        public String mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            return rs.getString("actionName");
-        }
-
     }
 
     private static final class EntityNamesMapper implements RowMapper<String> {
