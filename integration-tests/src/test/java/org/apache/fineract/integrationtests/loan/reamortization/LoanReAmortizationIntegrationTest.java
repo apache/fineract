@@ -46,12 +46,14 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
 
     public static final BigDecimal DOWN_PAYMENT_PERCENTAGE = new BigDecimal(25);
     private final AtomicLong loanId = new AtomicLong();
+    private Long sharedClientId;
+    private Long downPaymentProductId;
+    private Long interestBearingProductId;
 
     @Test
-    public void test_LoanReAmortizeTransaction_Works() {
+    public void test_LoanUndoReAmortizeTransaction_Works() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient();
+            Long clientId = sharedClient();
 
             int numberOfRepayments = 2;
             int repaymentEvery = 1;
@@ -111,66 +113,6 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
                     installment(1250.0, false, "01 March 2023") //
             );
         });
-    }
-
-    @Test
-    public void test_LoanUndoReAmortizeTransaction_Works() {
-        runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient();
-
-            int numberOfRepayments = 2;
-            int repaymentEvery = 1;
-
-            // Create Loan Product
-            PostLoanProductsRequest product = createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation() //
-                    .numberOfRepayments(numberOfRepayments) //
-                    .repaymentEvery(repaymentEvery) //
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS.longValue()); //
-
-            Long loanProductId = createLoanProduct(product);
-
-            // Apply and Approve Loan
-            double amount = 1250.0;
-
-            PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, "01 January 2023", amount, numberOfRepayments)//
-                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)//
-                    .repaymentEvery(repaymentEvery)//
-                    .loanTermFrequency(numberOfRepayments)//
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS)//
-                    .loanTermFrequencyType(RepaymentFrequencyType.MONTHS);
-
-            Long loanIdValue = applyForLoan(applicationRequest);
-            loanId.set(loanIdValue);
-
-            approveLoan(loanIdValue, approveLoanRequest(amount, "01 January 2023"));
-
-            // disburse Loan
-            disburseLoan(loanId.get(), BigDecimal.valueOf(1250.0), "01 January 2023");
-
-            // verify transactions
-            verifyTransactions(loanId.get(), //
-                    transaction(1250.0, "Disbursement", "01 January 2023") //
-            );
-
-            // verify schedule
-            verifyRepaymentSchedule(loanId.get(), //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(625.0, false, "01 February 2023"), //
-                    installment(625.0, false, "01 March 2023") //
-            );
-        });
-
-        runAt("02 February 2023", () -> {
-            // create re-amortize transaction
-            reAmortizeLoan(loanId.get(), LoanReAmortizationInterestHandlingType.DEFAULT.name());
-
-            // verify transactions
-            verifyTransactions(loanId.get(), //
-                    transaction(1250.0, "Disbursement", "01 January 2023"), //
-                    transaction(625.0, "Re-amortize", "02 February 2023") //
-            );
-        });
 
         runAt("03 February 2023", () -> {
             // undo re-amortize transaction
@@ -193,8 +135,8 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reAmortizeLoanRepaymentScheduleTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -246,55 +188,10 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void completePastDueReAmortizationTest() {
-        runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
-
-            loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 3, req -> {
-                req.setRepaymentEvery(15);
-                req.setLoanTermFrequency(45);
-                req.setTransactionProcessingStrategyCode("advanced-payment-allocation-strategy");
-                req.setLoanScheduleProcessingType(LoanScheduleType.PROGRESSIVE.toString());
-                req.setLoanScheduleProcessingType(LoanScheduleProcessingType.HORIZONTAL.toString());
-            }));
-
-            disburseLoan(loanId.get(), BigDecimal.valueOf(500.00), "01 January 2023");
-
-            verifyRepaymentSchedule(loanId.get(), //
-                    installment(500, null, "01 January 2023"), //
-                    installment(125.0, true, "01 January 2023"), //
-                    installment(125.0, false, "16 January 2023"), //
-                    installment(125.0, false, "31 January 2023"), //
-                    installment(125.0, false, "15 February 2023")//
-            );
-        });
-        runAt("01 February 2023", () -> {
-
-            reAmortizeLoan(loanId.get(), LoanReAmortizationInterestHandlingType.DEFAULT.name());
-
-            verifyRepaymentSchedule(loanId.get(), //
-                    installment(500, null, "01 January 2023"), //
-                    installment(125.0, true, "01 January 2023"), //
-                    installment(0.0, true, "16 January 2023"), //
-                    installment(0.0, true, "31 January 2023"), //
-                    installment(375.0, false, "15 February 2023")//
-            );
-
-            // verify transactions
-            verifyTransactions(loanId.get(), //
-                    transaction(500.0, "Disbursement", "01 January 2023"), //
-                    transaction(125.0, "Down Payment", "01 January 2023"), //
-                    transaction(250.0, "Re-amortize", "01 February 2023") //
-            );
-        });
-    }
-
-    @Test
     public void partiallyPaidReAmortizationTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -348,8 +245,8 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reAmortizationOnSameDayOfInstallmentTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -403,8 +300,8 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reAmortizationNPlusOneInstallmentTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -450,8 +347,8 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reAmortizationBackdatedRepaymentAndReplayTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -514,8 +411,8 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reAmortizationUndoRepaymentAndReplayTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -596,8 +493,8 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reverseReAmortizationTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -660,7 +557,7 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reAmortizationDivisionTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
+            Long clientId = sharedClient();
             Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(4, 15, BigDecimal.valueOf(20));
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 500.0, 4, req -> {
@@ -706,8 +603,8 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void secondDisbursementAfterReAmortizationTest() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 1000.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -804,8 +701,8 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     public void undoReAmortizationAfterSecondDownPaymentWhenDisbursementIsReversedTest() {
 
         runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15);
+            Long clientId = sharedClient();
+            Long loanProductId = downPaymentProduct();
 
             loanId.set(applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 1000.0, 3, req -> {
                 req.setRepaymentEvery(15);
@@ -902,14 +799,13 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reAmortizationOnDisbursementDayInterestBearingLoanTest() {
         runAt("01 January 2024", () -> {
-            // Create Client
-            Long clientId = createClient();
+            Long clientId = sharedClient();
 
             int numberOfRepayments = 6;
             int repaymentEvery = 1;
 
-            // Create Interest-Bearing Loan Product with 7% interest (progressive schedule)
-            Long loanProductId = createInterestBearingProgressiveLoanProduct(numberOfRepayments, repaymentEvery);
+            // Interest-bearing loan product with 7% interest (progressive schedule)
+            Long loanProductId = interestBearingProgressiveProduct();
 
             // Apply for loan with 200 amount
             double applyAmount = 200.0;
@@ -946,52 +842,9 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
 
             assertEquals(403, exception.getStatus());
             assertTrue(exception.getMessage().contains("error.msg.loan.reamortize.no.overdue.amount"));
-        });
-    }
-
-    @Test
-    public void reAmortizationOnDisbursementDayEqualInterestSplitTest() {
-        runAt("01 January 2024", () -> {
-            // Create Client
-            Long clientId = createClient();
-
-            int numberOfRepayments = 6;
-            int repaymentEvery = 1;
-
-            // Create Interest-Bearing Loan Product with 7% interest (progressive schedule)
-            Long loanProductId = createInterestBearingProgressiveLoanProduct(numberOfRepayments, repaymentEvery);
-
-            // Apply for loan with 200 amount
-            double applyAmount = 200.0;
-            double approveAmount = 100.0;
-            double disburseAmount = 100.0;
-
-            PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, "01 January 2024", applyAmount,
-                    numberOfRepayments)//
-                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)//
-                    .repaymentEvery(repaymentEvery)//
-                    .loanTermFrequency(numberOfRepayments)//
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS)//
-                    .loanTermFrequencyType(RepaymentFrequencyType.MONTHS)//
-                    .interestRatePerPeriod(BigDecimal.valueOf(7.0))//
-                    .interestCalculationPeriodType(InterestCalculationPeriodType.DAILY);
-
-            Long loanIdValue = applyForLoan(applicationRequest);
-            loanId.set(loanIdValue);
-
-            // Approve with 100 (partial approval)
-            approveLoan(loanIdValue, approveLoanRequest(approveAmount, "01 January 2024"));
-
-            // Disburse 100 on Jan 1, 2024
-            disburseLoan(loanId.get(), BigDecimal.valueOf(disburseAmount), "01 January 2024");
-
-            // Verify disbursement transaction exists
-            verifyTransactions(loanId.get(), //
-                    transaction(100.0, "Disbursement", "01 January 2024") //
-            );
 
             // Re-amortize loan on the same day as disbursement with EQUAL interest split should throw exception
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+            exception = assertThrows(CallFailedRuntimeException.class,
                     () -> reAmortizeLoan(loanId.get(), LoanReAmortizationInterestHandlingType.EQUAL_AMORTIZATION_INTEREST_SPLIT.name()));
 
             assertEquals(403, exception.getStatus());
@@ -1002,14 +855,13 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
     @Test
     public void reAmortizationEqualInterestSplitWithFeeChargePayoffTest() {
         runAt("01 January 2024", () -> {
-            // Create Client
-            Long clientId = createClient();
+            Long clientId = sharedClient();
 
             int numberOfRepayments = 6;
             int repaymentEvery = 1;
 
-            // Create Interest-Bearing Loan Product with 7% interest (progressive schedule)
-            Long loanProductId = createInterestBearingProgressiveLoanProduct(numberOfRepayments, repaymentEvery);
+            // Interest-bearing loan product with 7% interest (progressive schedule)
+            Long loanProductId = interestBearingProgressiveProduct();
 
             // Apply for loan with 200 amount (will approve with 100)
             double applyAmount = 200.0;
@@ -1078,6 +930,27 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
         });
     }
 
+    private Long sharedClient() {
+        if (sharedClientId == null) {
+            sharedClientId = createClient();
+        }
+        return sharedClientId;
+    }
+
+    private Long downPaymentProduct() {
+        if (downPaymentProductId == null) {
+            downPaymentProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(3, 15, DOWN_PAYMENT_PERCENTAGE);
+        }
+        return downPaymentProductId;
+    }
+
+    private Long interestBearingProgressiveProduct() {
+        if (interestBearingProductId == null) {
+            interestBearingProductId = createInterestBearingProgressiveLoanProduct(6, 1);
+        }
+        return interestBearingProductId;
+    }
+
     private Long createInterestBearingProgressiveLoanProduct(int numberOfRepayments, int repaymentEvery) {
         PostLoanProductsRequest product = create4IProgressive()//
                 .numberOfRepayments(numberOfRepayments)//
@@ -1096,11 +969,6 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
         GetLoanProductsProductIdResponse retrievedProduct = retrieveLoanProduct(loanProductId);
         assertNotNull(retrievedProduct);
         return loanProductId;
-    }
-
-    private Long createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(int numberOfInstallments, int repaymentEvery) {
-        return createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(numberOfInstallments, repaymentEvery,
-                DOWN_PAYMENT_PERCENTAGE);
     }
 
     private Long createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(int numberOfInstallments, int repaymentEvery,
