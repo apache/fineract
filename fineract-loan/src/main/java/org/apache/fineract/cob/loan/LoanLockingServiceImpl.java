@@ -36,24 +36,15 @@ public class LoanLockingServiceImpl extends AbstractLockingService {
                 INSERT INTO m_loan_account_locks (loan_id, version, lock_owner, lock_placed_on, lock_placed_on_cob_business_date) VALUES (?,?,?,?,?)
             """;
 
-    private static final String BATCH_LOAN_LOCK_UPGRADE = """
-                UPDATE m_loan_account_locks SET version= version + 1, lock_owner = ?, lock_placed_on = ? WHERE loan_id = ?
-            """;
-
     public LoanLockingServiceImpl(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final FineractProperties fineractProperties, final SQLQueryFactory queryFactory) {
         super(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mLoanAccountLocks, mLoanAccountLocks.loanId,
-                mLoanAccountLocks.lockOwner);
+                mLoanAccountLocks.lockOwner, mLoanAccountLocks.version, mLoanAccountLocks.lockPlacedOn);
     }
 
     @Override
     protected String getTableName() {
         return TABLE_NAME;
-    }
-
-    @Override
-    protected String getBatchLoanLockUpgrade() {
-        return BATCH_LOAN_LOCK_UPGRADE;
     }
 
     @Override
