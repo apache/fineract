@@ -63,12 +63,12 @@ public class LoanAccountDomainServiceJpaHelper {
                 return null;
             }
             loan = loanAssembler.assembleFrom(loan.getId());
-            if (loan.isInterestBearingAndInterestRecalculationEnabled() && loan.getLoanProduct().getProductInterestRecalculationDetails()
-                    .getPreCloseInterestCalculationStrategy().calculateTillPreClosureDateEnabled()) {
+            if (loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 Money outstanding = loanTransactionProcessingService
                         .fetchPrepaymentDetail(scheduleGeneratorDTOForPrepay, transactionDate, loan).getTotalOutstanding();
                 if (repaymentAmount.isGreaterThanOrEqualTo(outstanding)) {
-                    recalculateTill = transactionDate;
+                    recalculateTill = loanTransactionProcessingService.calculatePrepaymentCutoff(scheduleGeneratorDTOForPrepay,
+                            transactionDate, loan);
                 }
             }
         } catch (Exception e) {
