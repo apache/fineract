@@ -18,8 +18,6 @@
  */
 package org.apache.fineract.portfolio.calendar.domain;
 
-import static org.apache.fineract.portfolio.calendar.CalendarConstants.CALENDAR_RESOURCE_NAME;
-
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -29,17 +27,12 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoField;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.fineract.infrastructure.core.data.ApiParameterError;
-import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.domain.AbstractAuditableWithUTCDateTimeCustom;
-import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.calendar.CalendarConstants.CalendarSupportedParameters;
 import org.apache.fineract.portfolio.calendar.data.CalendarUpdateRequest;
@@ -182,12 +175,13 @@ public class Calendar extends AbstractAuditableWithUTCDateTimeCustom<Long> {
     }
 
     /**
-     * Applies a partial update. A {@code null} field in the request leaves the stored value unchanged; an empty
-     * {@code description} or {@code location} clears it. The dates and the meeting time are parsed by the caller, which
-     * knows the request's {@code dateFormat}, {@code locale} and {@code timeFormat}.
+     * The first part of a partial update: everything up to and including the repeating flag. The caller then builds the
+     * new recurrence and passes it to {@link #updateRecurrenceAndReminders}. A {@code null} field in the request leaves
+     * the stored value unchanged; an empty {@code description} or {@code location} clears it. The dates are parsed by
+     * the caller, which knows the request's {@code dateFormat} and {@code locale}.
      */
-    public Map<String, Object> update(final CalendarUpdateRequest request, final LocalDate newStartDate, final LocalDate newEndDate,
-            final LocalTime newMeetingTime, final boolean areActiveEntitiesSynced) {
+    public Map<String, Object> updateDetails(final CalendarUpdateRequest request, final LocalDate newStartDate,
+            final LocalDate newEndDate) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>(9);
 
         if (request.getTitle() != null && !request.getTitle().equals(this.title)) {
@@ -262,7 +256,17 @@ public class Calendar extends AbstractAuditableWithUTCDateTimeCustom<Long> {
             this.recurrence = null;
         }
 
-        final String newRecurrence = this.repeating ? mergeRecurrence(request) : null;
+        return actualChanges;
+    }
+
+    /**
+     * The second part of a partial update, after {@link #updateDetails}. A {@code null} recurrence leaves the stored
+     * one unchanged. The meeting time is parsed by the caller, which knows the request's {@code timeFormat}.
+     */
+    public Map<String, Object> updateRecurrenceAndReminders(final CalendarUpdateRequest request, final String newRecurrence,
+            final LocalTime newMeetingTime, final boolean areActiveEntitiesSynced) {
+        final Map<String, Object> actualChanges = new LinkedHashMap<>(5);
+
         if (newRecurrence != null && !newRecurrence.equalsIgnoreCase(this.recurrence)) {
             if (!StringUtils.isBlank(this.recurrence)) {
                 /*
@@ -314,73 +318,6 @@ public class Calendar extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         }
 
         return actualChanges;
-    }
-
-    /**
-     * Builds the recurrence of a repeating calendar from the update request. A recurrence field that is not sent keeps
-     * its stored value, so a request with only {@code interval}, only {@code repeatsOnDay} or only one of the monthly
-     * day fields changes just that part. Returns {@code null} when nothing about the recurrence was sent and the stored
-     * one stays as it is.
-     */
-    private String mergeRecurrence(final CalendarUpdateRequest request) {
-        final boolean recurrenceSent = request.getFrequency() != null || request.getInterval() != null || request.getRepeatsOnDay() != null
-                || request.getRepeatsOnNthDayOfMonth() != null || request.getRepeatsOnLastWeekdayOfMonth() != null
-                || request.getRepeatsOnDayOfMonth() != null;
-        final boolean hasStoredRecurrence = StringUtils.isNotBlank(this.recurrence);
-        if (!recurrenceSent && hasStoredRecurrence) {
-            return null;
-        }
-
-        final CalendarFrequencyType storedFrequency = hasStoredRecurrence ? CalendarUtils.getFrequency(this.recurrence)
-                : CalendarFrequencyType.INVALID;
-        final CalendarFrequencyType frequencyType = request.getFrequency() != null ? CalendarFrequencyType.fromInt(request.getFrequency())
-                : storedFrequency;
-        if (frequencyType == CalendarFrequencyType.INVALID) {
-            return null;
-        }
-        final Integer interval = request.getInterval() != null ? request.getInterval()
-                : hasStoredRecurrence ? Integer.valueOf(CalendarUtils.getInterval(this.recurrence)) : null;
-        // the stored days only carry over while the frequency stays the same
-        final boolean keepStoredDays = hasStoredRecurrence && frequencyType == storedFrequency;
-
-        if (frequencyType.isWeekly()) {
-            Integer repeatsOnDay = request.getRepeatsOnDay();
-            if (repeatsOnDay == null && keepStoredDays) {
-                final CalendarWeekDaysType storedDay = CalendarUtils.getRepeatsOnDay(this.recurrence);
-                repeatsOnDay = storedDay == CalendarWeekDaysType.INVALID ? null : storedDay.getValue();
-            }
-            return constructRecurrence(frequencyType, interval, repeatsOnDay, null);
-        }
-        if (frequencyType.isMonthly()) {
-            Integer nthDay = request.getRepeatsOnNthDayOfMonth();
-            Integer weekDay = request.getRepeatsOnLastWeekdayOfMonth();
-            Integer dayOfMonth = request.getRepeatsOnDayOfMonth();
-            if (keepStoredDays) {
-                // read the stored rule back as the three request fields and fill in the ones that were not sent
-                final NthDayType storedNthDay = CalendarUtils.getRepeatsOnNthDayOfMonth(this.recurrence);
-                final Integer storedMonthDay = CalendarUtils.getMonthOnDay(this.recurrence);
-                if (storedNthDay == NthDayType.ONDAY && NthDayType.LAST.getValue().equals(storedMonthDay)) {
-                    // BYMONTHDAY=-1 is how "last day of the month" (LAST without a weekday) is stored
-                    nthDay = nthDay == null ? NthDayType.LAST.getValue() : nthDay;
-                } else if (storedNthDay == NthDayType.ONDAY) {
-                    nthDay = nthDay == null ? NthDayType.ONDAY.getValue() : nthDay;
-                    dayOfMonth = dayOfMonth == null ? storedMonthDay : dayOfMonth;
-                } else if (storedNthDay != NthDayType.INVALID) {
-                    // a sent LAST without a weekday means the last day of the month, so the stored weekday only carries
-                    // over to a kept nth day or a sent first to fourth one
-                    final boolean weekDayCarriesOver = nthDay == null
-                            || (nthDay >= NthDayType.ONE.getValue() && nthDay <= NthDayType.FOUR.getValue());
-                    nthDay = nthDay == null ? storedNthDay.getValue() : nthDay;
-                    final CalendarWeekDaysType storedDay = CalendarUtils.getRepeatsOnDay(this.recurrence);
-                    if (weekDay == null && weekDayCarriesOver && storedDay != CalendarWeekDaysType.INVALID) {
-                        weekDay = storedDay.getValue();
-                    }
-                }
-            }
-            validateMonthlyDay(nthDay, weekDay, dayOfMonth);
-            return constructRecurrence(frequencyType, interval, null, nthDay, weekDay, dayOfMonth);
-        }
-        return constructRecurrence(frequencyType, interval, null, null);
     }
 
     @SuppressWarnings("null")
@@ -483,23 +420,6 @@ public class Calendar extends AbstractAuditableWithUTCDateTimeCustom<Long> {
 
     public boolean isBetweenStartAndEndDate(final LocalDate compareDate) {
         return isStartDateBeforeOrEqual(compareDate) && (getEndDateLocalDate() == null || isEndDateAfterOrEqual(compareDate));
-    }
-
-    /**
-     * Checks the monthly day after the stored values have been merged in, so a partial update cannot leave a rule that
-     * names an nth weekday without the weekday, or "on day" without the day.
-     */
-    private static void validateMonthlyDay(final Integer nthDay, final Integer weekDay, final Integer dayOfMonth) {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(CALENDAR_RESOURCE_NAME);
-        CalendarUtils.validateNthDayOfMonthFrequency(baseDataValidator, CalendarSupportedParameters.REPEATS_ON_NTH_DAY_OF_MONTH.getValue(),
-                CalendarSupportedParameters.REPEATS_ON_LAST_WEEKDAY_OF_MONTH.getValue(), nthDay, weekDay);
-        if (nthDay != null && NthDayType.fromInt(nthDay).isOnDay()) {
-            baseDataValidator.reset().parameter(CalendarSupportedParameters.REPEATS_ON_DAY_OF_MONTH.getValue()).value(dayOfMonth).notNull();
-        }
-        if (!dataValidationErrors.isEmpty()) {
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
     }
 
     /**

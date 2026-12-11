@@ -63,6 +63,7 @@ import org.apache.fineract.portfolio.calendar.exception.CalendarEntityTypeNotSup
 import org.apache.fineract.portfolio.calendar.exception.CalendarNotFoundException;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.domain.ClientRepositoryWrapper;
+import org.apache.fineract.portfolio.common.domain.NthDayType;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.group.domain.GroupRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -296,7 +297,12 @@ public class CalendarWritePlatformServiceJpaRepositoryImpl implements CalendarWr
             changes = calendarForUpdate.updateStartDateAndDerivedFeilds(newMeetingDate);
 
         } else {
-            changes = calendarForUpdate.update(request, startDate, endDate, meetingTime, areActiveEntitiesSynced);
+            changes = calendarForUpdate.updateDetails(request, startDate, endDate);
+            // built between the two parts of the update, so that its errors come after the start date and calendar type
+            // checks and before the frequency and interval checks
+            final String newRecurrence = calendarForUpdate.isRepeating() ? mergeRecurrence(calendarForUpdate.getRecurrence(), request)
+                    : null;
+            changes.putAll(calendarForUpdate.updateRecurrenceAndReminders(request, newRecurrence, meetingTime, areActiveEntitiesSynced));
             // checked on the updated calendar, after the start date and calendar type checks of the update, as before
             validateCollectionCalendarRepeats(calendarForUpdate.getTypeId(), calendarForUpdate.isRepeating());
         }
@@ -352,6 +358,91 @@ public class CalendarWritePlatformServiceJpaRepositoryImpl implements CalendarWr
             new DataValidatorBuilder(dataValidationErrors).resource(CALENDAR_RESOURCE_NAME)
                     .parameter(CalendarSupportedParameters.REPEATING.getValue())
                     .failWithCodeNoParameterAddedToErrorCode("must.repeat.for.collection.calendar");
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+    }
+
+    /**
+     * Builds the recurrence of a repeating calendar from the update request. A recurrence field that is not sent keeps
+     * its stored value, so a request with only {@code interval}, only {@code repeatsOnDay} or only one of the monthly
+     * day fields changes just that part. Returns {@code null} when nothing about the recurrence was sent and the stored
+     * one stays as it is.
+     */
+    private static String mergeRecurrence(final String storedRecurrence, final CalendarUpdateRequest request) {
+        final boolean recurrenceSent = request.getFrequency() != null || request.getInterval() != null || request.getRepeatsOnDay() != null
+                || request.getRepeatsOnNthDayOfMonth() != null || request.getRepeatsOnLastWeekdayOfMonth() != null
+                || request.getRepeatsOnDayOfMonth() != null;
+        final boolean hasStoredRecurrence = StringUtils.isNotBlank(storedRecurrence);
+        if (!recurrenceSent && hasStoredRecurrence) {
+            return null;
+        }
+
+        final CalendarFrequencyType storedFrequency = hasStoredRecurrence ? CalendarUtils.getFrequency(storedRecurrence)
+                : CalendarFrequencyType.INVALID;
+        final CalendarFrequencyType frequencyType = request.getFrequency() != null ? CalendarFrequencyType.fromInt(request.getFrequency())
+                : storedFrequency;
+        if (frequencyType == CalendarFrequencyType.INVALID) {
+            return null;
+        }
+        final Integer interval = request.getInterval() != null ? request.getInterval()
+                : hasStoredRecurrence ? Integer.valueOf(CalendarUtils.getInterval(storedRecurrence)) : null;
+        // the stored days only carry over while the frequency stays the same
+        final boolean keepStoredDays = hasStoredRecurrence && frequencyType == storedFrequency;
+
+        Integer repeatsOnDay = null;
+        Integer nthDay = null;
+        Integer weekDay = null;
+        Integer dayOfMonth = null;
+        if (frequencyType.isWeekly()) {
+            repeatsOnDay = request.getRepeatsOnDay();
+            if (repeatsOnDay == null && keepStoredDays) {
+                final CalendarWeekDaysType storedDay = CalendarUtils.getRepeatsOnDay(storedRecurrence);
+                repeatsOnDay = storedDay == CalendarWeekDaysType.INVALID ? null : storedDay.getValue();
+            }
+        } else if (frequencyType.isMonthly()) {
+            nthDay = request.getRepeatsOnNthDayOfMonth();
+            weekDay = request.getRepeatsOnLastWeekdayOfMonth();
+            dayOfMonth = request.getRepeatsOnDayOfMonth();
+            if (keepStoredDays) {
+                // read the stored rule back as the three request fields and fill in the ones that were not sent
+                final NthDayType storedNthDay = CalendarUtils.getRepeatsOnNthDayOfMonth(storedRecurrence);
+                final Integer storedMonthDay = CalendarUtils.getMonthOnDay(storedRecurrence);
+                if (storedNthDay == NthDayType.ONDAY && NthDayType.LAST.getValue().equals(storedMonthDay)) {
+                    // BYMONTHDAY=-1 is how "last day of the month" (LAST without a weekday) is stored
+                    nthDay = nthDay == null ? NthDayType.LAST.getValue() : nthDay;
+                } else if (storedNthDay == NthDayType.ONDAY) {
+                    nthDay = nthDay == null ? NthDayType.ONDAY.getValue() : nthDay;
+                    dayOfMonth = dayOfMonth == null ? storedMonthDay : dayOfMonth;
+                } else if (storedNthDay != NthDayType.INVALID) {
+                    // a sent LAST without a weekday means the last day of the month, so the stored weekday only carries
+                    // over to a kept nth day or a sent first to fourth one
+                    final boolean weekDayCarriesOver = nthDay == null
+                            || (nthDay >= NthDayType.ONE.getValue() && nthDay <= NthDayType.FOUR.getValue());
+                    nthDay = nthDay == null ? storedNthDay.getValue() : nthDay;
+                    final CalendarWeekDaysType storedDay = CalendarUtils.getRepeatsOnDay(storedRecurrence);
+                    if (weekDay == null && weekDayCarriesOver && storedDay != CalendarWeekDaysType.INVALID) {
+                        weekDay = storedDay.getValue();
+                    }
+                }
+            }
+            validateMonthlyDay(nthDay, weekDay, dayOfMonth);
+        }
+        return Calendar.constructRecurrence(frequencyType, interval, repeatsOnDay, nthDay, weekDay, dayOfMonth);
+    }
+
+    /**
+     * Checks the monthly day after the stored values have been merged in, so a partial update cannot leave a rule that
+     * names an nth weekday without the weekday, or "on day" without the day.
+     */
+    private static void validateMonthlyDay(final Integer nthDay, final Integer weekDay, final Integer dayOfMonth) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(CALENDAR_RESOURCE_NAME);
+        CalendarUtils.validateNthDayOfMonthFrequency(baseDataValidator, CalendarSupportedParameters.REPEATS_ON_NTH_DAY_OF_MONTH.getValue(),
+                CalendarSupportedParameters.REPEATS_ON_LAST_WEEKDAY_OF_MONTH.getValue(), nthDay, weekDay);
+        if (nthDay != null && NthDayType.fromInt(nthDay).isOnDay()) {
+            baseDataValidator.reset().parameter(CalendarSupportedParameters.REPEATS_ON_DAY_OF_MONTH.getValue()).value(dayOfMonth).notNull();
+        }
+        if (!dataValidationErrors.isEmpty()) {
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
     }
