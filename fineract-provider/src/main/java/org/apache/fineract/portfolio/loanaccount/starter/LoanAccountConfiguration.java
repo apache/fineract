@@ -386,11 +386,11 @@ public class LoanAccountConfiguration {
             ExternalIdFactory externalIdFactory, LoanAccrualsProcessingService loanAccrualsProcessingService,
             LoanChargeValidator loanChargeValidator, LoanScheduleService loanScheduleService,
             ReprocessLoanTransactionsService reprocessLoanTransactionsService, LoanJournalEntryPoster loanJournalEntryPoster,
-            LoanChargeWriteHelper loanChargeWriteHelper) {
+            LoanChargeWriteHelper loanChargeWriteHelper, LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository) {
         return new LoanChargeWaiverWritePlatformService(loanChargeApiJsonValidator, loanAssembler, businessEventNotifierService,
                 loanTransactionRepository, loanRepositoryWrapper, loanAccountDomainService, loanUtilService, loanChargeReadPlatformService,
                 loanLifecycleStateMachine, externalIdFactory, loanAccrualsProcessingService, loanChargeValidator, loanScheduleService,
-                reprocessLoanTransactionsService, loanJournalEntryPoster, loanChargeWriteHelper);
+                reprocessLoanTransactionsService, loanJournalEntryPoster, loanChargeWriteHelper, loanDeferredChargeBalanceRepository);
     }
 
     @Bean
