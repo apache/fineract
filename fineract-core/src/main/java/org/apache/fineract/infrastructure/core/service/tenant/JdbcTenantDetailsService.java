@@ -19,15 +19,25 @@
 package org.apache.fineract.infrastructure.core.service.tenant;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
+import static org.apache.fineract.query.tenantstore.QTenantServerConnections.tenantServerConnections;
+import static org.apache.fineract.query.tenantstore.QTenants.tenants;
 
+import com.querydsl.sql.Configuration;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLTemplates;
+import com.querydsl.sql.spring.SpringExceptionTranslator;
+import java.sql.Connection;
 import java.util.List;
 import javax.sql.DataSource;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenantProjection;
 import org.apache.fineract.infrastructure.security.exception.InvalidTenantIdentifierException;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.dao.support.DataAccessUtils;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -39,10 +49,16 @@ import org.springframework.stereotype.Service;
 public class JdbcTenantDetailsService implements TenantDetailsService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final Configuration configuration;
 
-    @Autowired
     public JdbcTenantDetailsService(@Qualifier("hikariTenantDataSource") final DataSource dataSource) {
         this.jdbcTemplate = new JdbcTemplate(dataSource);
+        this.configuration = new Configuration(SQLTemplates.DEFAULT);
+        configuration.setExceptionTranslator(new SpringExceptionTranslator((task, sql, cause) -> {
+            final String operation = "Read tenant details";
+            final DataAccessException translated = jdbcTemplate.getExceptionTranslator().translate(operation, sql, cause);
+            return translated != null ? translated : new UncategorizedSQLException(operation, sql, cause);
+        }));
     }
 
     @Override
@@ -52,10 +68,9 @@ public class JdbcTenantDetailsService implements TenantDetailsService {
             throw new IllegalArgumentException("tenantIdentifier cannot be blank");
         }
         try {
-            final TenantMapper rm = new TenantMapper(false);
-            final String sql = "select " + rm.schema() + " where t.identifier = ?";
-
-            return this.jdbcTemplate.queryForObject(sql, rm, new Object[] { tenantIdentifier }); // NOSONAR
+            final List<FineractPlatformTenant> tenantsByIdentifier = jdbcTemplate
+                    .execute((final Connection connection) -> baseQuery(connection).where(tenants.identifier.eq(tenantIdentifier)).fetch());
+            return DataAccessUtils.requiredSingleResult(tenantsByIdentifier);
         } catch (final EmptyResultDataAccessException e) {
             throw new InvalidTenantIdentifierException("The tenant identifier: " + tenantIdentifier + " is not valid.", e);
         }
@@ -63,10 +78,11 @@ public class JdbcTenantDetailsService implements TenantDetailsService {
 
     @Override
     public List<FineractPlatformTenant> findAllTenants() {
-        final TenantMapper rm = new TenantMapper(false);
-        final String sql = "select  " + rm.schema();
+        return jdbcTemplate.execute((final Connection connection) -> baseQuery(connection).fetch());
+    }
 
-        final List<FineractPlatformTenant> fineractPlatformTenants = this.jdbcTemplate.query(sql, rm); // NOSONAR
-        return fineractPlatformTenants;
+    private SQLQuery<FineractPlatformTenant> baseQuery(final Connection connection) {
+        return new SQLQuery<>(connection, configuration).select(new FineractPlatformTenantProjection()).from(tenants)
+                .leftJoin(tenantServerConnections).on(tenants.oltpId.eq(tenantServerConnections.id));
     }
 }
