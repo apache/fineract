@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.cob.domain;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -44,5 +45,17 @@ public interface WorkingCapitalAccountLockRepository extends AccountLockReposito
               )
             """)
     int deleteOrphanedLocksForProcessedAccounts(@Param("lockOwners") List<LockOwner> lockOwners);
+
+    @Override
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE WorkingCapitalLoanAccountLock lck SET lck.error = :error
+            WHERE lck.error IS NULL
+              AND lck.lockPlacedOnCobBusinessDate IS NOT NULL
+              AND lck.lockOwner = :lockOwner
+              AND lck.lockPlacedOn < :placedBefore
+            """)
+    int markLocksWithoutError(@Param("lockOwner") LockOwner lockOwner, @Param("placedBefore") OffsetDateTime placedBefore,
+            @Param("error") String error);
 
 }

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.cob.domain;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -46,6 +47,8 @@ public interface AccountLockRepository<T extends AccountLock> {
     void removeByLockOwnerInAndErrorIsNotNullAndLockPlacedOnCobBusinessDateIsNotNull(List<LockOwner> lockOwners);
 
     int deleteOrphanedLocksForProcessedAccounts(List<LockOwner> lockOwners);
+
+    int markLocksWithoutError(LockOwner lockOwner, OffsetDateTime placedBefore, String error);
 
     Page<T> findAll(Pageable loanAccountLockPage);
 
