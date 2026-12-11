@@ -64,6 +64,9 @@ public class DelinquencyActionIntegrationTests extends FeignLoanTestBase {
 
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
 
+    private Long progressiveClientId;
+    private Long progressiveLoanProductId;
+
     private PostLoansDelinquencyActionResponse createLoanDelinquencyAction(Long loanId, DelinquencyAction action, String startDate,
             String endDate) {
         return loanHelper.createLoanDelinquencyAction(loanId, action.name(), startDate, endDate);
@@ -84,33 +87,6 @@ public class DelinquencyActionIntegrationTests extends FeignLoanTestBase {
 
     private List<GetDelinquencyActionsResponse> getLoanDelinquencyActions(String loanExternalId) {
         return loanHelper.getLoanDelinquencyActions(loanExternalId);
-    }
-
-    @Test
-    public void testCreateAndReadPauseDelinquencyAction() {
-        runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient();
-
-            // Create Loan Product
-            Long loanProductId = createLoanProductWith25PctDownPayment(true, true);
-
-            // Apply and Approve Loan
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 1500.0, 2);
-
-            // Disburse Loan
-            disburseLoan(loanId, BigDecimal.valueOf(1000.00), "01 January 2023");
-
-            // Create Delinquency Pause for the Loan
-            createLoanDelinquencyAction(loanId, PAUSE, "10 January 2023", "15 January 2023");
-
-            List<GetDelinquencyActionsResponse> loanDelinquencyActions = getLoanDelinquencyActions(loanId);
-            Assertions.assertNotNull(loanDelinquencyActions);
-            Assertions.assertEquals(1, loanDelinquencyActions.size());
-            Assertions.assertEquals("PAUSE", loanDelinquencyActions.get(0).getAction());
-            Assertions.assertEquals(LocalDate.parse("10 January 2023", dateTimeFormatter), loanDelinquencyActions.get(0).getStartDate());
-            Assertions.assertEquals(LocalDate.parse("15 January 2023", dateTimeFormatter), loanDelinquencyActions.get(0).getEndDate());
-        });
     }
 
     @Test
@@ -160,6 +136,13 @@ public class DelinquencyActionIntegrationTests extends FeignLoanTestBase {
 
             // Create Delinquency Pause for the Loan
             createLoanDelinquencyAction(loanId, PAUSE, "10 January 2023", "15 January 2023");
+
+            List<GetDelinquencyActionsResponse> pauseOnlyActions = getLoanDelinquencyActions(loanId);
+            Assertions.assertNotNull(pauseOnlyActions);
+            Assertions.assertEquals(1, pauseOnlyActions.size());
+            Assertions.assertEquals("PAUSE", pauseOnlyActions.get(0).getAction());
+            Assertions.assertEquals(LocalDate.parse("10 January 2023", dateTimeFormatter), pauseOnlyActions.get(0).getStartDate());
+            Assertions.assertEquals(LocalDate.parse("15 January 2023", dateTimeFormatter), pauseOnlyActions.get(0).getEndDate());
 
             // Update business date
             updateBusinessDate("14 January 2023");
@@ -554,9 +537,12 @@ public class DelinquencyActionIntegrationTests extends FeignLoanTestBase {
     }
 
     private Long createAndDisburseProgressiveLoan(String date) {
-        Long clientId = createClient();
-        Long loanProductId = createLoanProduct(create4IProgressive());
-        Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, date, 1000.0, 10.0, 4, null);
+        // The tests share the client and the product. Each test gets its own loan.
+        if (progressiveClientId == null) {
+            progressiveClientId = createClient();
+            progressiveLoanProductId = createLoanProduct(create4IProgressive());
+        }
+        Long loanId = applyAndApproveProgressiveLoan(progressiveClientId, progressiveLoanProductId, date, 1000.0, 10.0, 4, null);
         disburseLoan(loanId, BigDecimal.valueOf(1000.00), date);
         return loanId;
     }

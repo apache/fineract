@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdStatus;
@@ -68,6 +69,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Slf4j
 @ExtendWith({ ExternalEventsExtension.class })
@@ -148,542 +152,154 @@ public class ExternalBusinessEventTest extends FeignLoanTestBase {
         });
     }
 
+    private static Stream<Arguments> chargeAdjustmentLoanConfigs() {
+        return Stream.of(//
+                Arguments.of("interest bearing progressive loan with interest recalculation", true, 9.99), //
+                Arguments.of("interest bearing progressive loan without interest recalculation", false, 9.99), //
+                Arguments.of("progressive loan without interest", false, 0.0));
+    }
+
     /**
-     * interest bearing progressive loan with interest recalculation enabled Verify that
-     * LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList populated when Charge Adjustment posted for whole
-     * charge amount
+     * Verify that LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList populated when Charge Adjustment
+     * posted for whole charge amount
      */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent01() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("chargeAdjustmentLoanConfigs")
+    public void verifyLoanChargeAdjustmentPostBusinessEventForWholeChargeAmount(String name, boolean interestRecalculation,
+            double interestRate) {
         runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper.createLoanProduct(create4IProgressive().currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 9.99,
-                    4, null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
+            Long loanId = createDisbursedLoanForChargeAdjustment(interestRecalculation, interestRate);
 
             PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
+            Long loanChargeId = postLoansLoanIdChargesResponse.getResourceId();
 
             deleteAllExternalEvents();
             // resourceId is chargeId
-            Long transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(111.0).locale("en"))
-                    .getSubResourceId();
+            Long transactionId = chargeAdjustment(loanId, loanChargeId,
+                    new PostLoansLoanIdChargesChargeIdRequest().amount(111.0).locale("en")).getSubResourceId();
 
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(111.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
+            ExternalEventResponse event = getSingleExternalEvent("LoanChargeAdjustmentPostBusinessEvent");
+            verifySingleChargePaidBy(event, 111.0D, loanChargeId, transactionId);
         });
     }
 
     /**
-     * interest bearing progressive loan with interest recalculation enabled Verify that
-     * LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList populated when Charge Adjustment posted for
-     * partial charge amount Verify cant post more than charge amount
+     * Verify that LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList populated when Charge Adjustment
+     * posted for partial charge amount Verify cant post more than charge amount
      */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent02() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("chargeAdjustmentLoanConfigs")
+    public void verifyLoanChargeAdjustmentPostBusinessEventForPartialChargeAmount(String name, boolean interestRecalculation,
+            double interestRate) {
         runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper.createLoanProduct(create4IProgressive().currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 9.99,
-                    4, null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
+            Long loanId = createDisbursedLoanForChargeAdjustment(interestRecalculation, interestRate);
 
             PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
+            Long loanChargeId = postLoansLoanIdChargesResponse.getResourceId();
 
             // check first part
             deleteAllExternalEvents();
             // resourceId is chargeId
-            Long transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(69.0).locale("en"))
-                    .getSubResourceId();
+            Long transactionId = chargeAdjustment(loanId, loanChargeId,
+                    new PostLoansLoanIdChargesChargeIdRequest().amount(69.0).locale("en")).getSubResourceId();
 
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(69.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
+            ExternalEventResponse event = getSingleExternalEvent("LoanChargeAdjustmentPostBusinessEvent");
+            verifySingleChargePaidBy(event, 69.0D, loanChargeId, transactionId);
 
             // check second part
             deleteAllExternalEvents();
             // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(42.0).locale("en"))
+            transactionId = chargeAdjustment(loanId, loanChargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(42.0).locale("en"))
                     .getSubResourceId();
 
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
-            loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(42.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
+            event = getSingleExternalEvent("LoanChargeAdjustmentPostBusinessEvent");
+            verifySingleChargePaidBy(event, 42.0D, loanChargeId, transactionId);
             Assertions.assertFalse((Boolean) event.getPayLoad().get("reversed"));
 
             // check that third part cannot post for that charge, because it already fully adjusted
             Assertions.assertThrows(RuntimeException.class,
-                    () -> chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0).locale("en")));
+                    () -> chargeAdjustment(loanId, loanChargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0).locale("en")));
         });
     }
 
     /**
-     * interest bearing progressive loan with interest recalculation enabled Verify Repayment pays charge and
-     * repayment's event has loanChargePaidByList populated Verify that LoanChargeAdjustmentPostBusinessEvent has
-     * loanChargePaidByList not populated when Charge Adjustment posted for partial charge amount Verify cant post more
-     * than charge amount
-     */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent03() {
-        runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper.createLoanProduct(create4IProgressive().currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 9.99,
-                    4, null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
-
-            PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
-
-            // check repayment
-            deleteAllExternalEvents();
-            Long transactionId = makeLoanRepayment(loanId, "repayment", "01 January 2021", 300.0).getResourceId();
-
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanTransactionMakeRepaymentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
-            log.info(event.toString());
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertEquals(111.0D, toDouble(event.getPayLoad().get("feeChargesPortion")));
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(111.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
-
-            // check first part
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(69.0).locale("en"))
-                    .getSubResourceId();
-
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
-            loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(0, ((List<?>) loanChargePaidByList).size());
-
-            // check second part
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(42.0).locale("en"))
-                    .getSubResourceId();
-
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
-            loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(0, ((List<?>) loanChargePaidByList).size());
-
-            // check that third part cannot post for that charge, because it already fully adjusted
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0).locale("en")));
-        });
-    }
-
-    /**
-     * interest bearing progressive loan without interest recalculation Verify that
-     * LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList populated when Charge Adjustment posted for whole
-     * charge amount
-     */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent04() {
-        runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper
-                    .createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false).currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 9.99,
-                    4, null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
-
-            PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
-
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            Long transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(111.0).locale("en"))
-                    .getSubResourceId();
-
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(111.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
-        });
-    }
-
-    /**
-     * interest bearing progressive loan without interest recalculation Verify that
-     * LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList populated when Charge Adjustment posted for
+     * Verify Repayment pays charge and repayment's event has loanChargePaidByList populated Verify that
+     * LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList not populated when Charge Adjustment posted for
      * partial charge amount Verify cant post more than charge amount
      */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent05() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("chargeAdjustmentLoanConfigs")
+    public void verifyLoanChargeAdjustmentPostBusinessEventAfterRepaymentPaidTheCharge(String name, boolean interestRecalculation,
+            double interestRate) {
         runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper
-                    .createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false).currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 9.99,
-                    4, null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
+            Long loanId = createDisbursedLoanForChargeAdjustment(interestRecalculation, interestRate);
 
             PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
-
-            // check first part
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            Long transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(69.0).locale("en"))
-                    .getSubResourceId();
-
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(69.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
-
-            // check second part
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(42.0).locale("en"))
-                    .getSubResourceId();
-
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
-            loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(42.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
-
-            // check that third part cannot post for that charge, because it already fully adjusted
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0).locale("en")));
-        });
-    }
-
-    /**
-     * interest bearing progressive loan without interest recalculation Verify Repayment pays charge and repayment's
-     * event has loanChargePaidByList populated Verify that LoanChargeAdjustmentPostBusinessEvent has
-     * loanChargePaidByList not populated when Charge Adjustment posted for partial charge amount Verify cant post more
-     * than charge amount
-     */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent06() {
-        runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper
-                    .createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false).currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 9.99,
-                    4, null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
-
-            PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
+            Long loanChargeId = postLoansLoanIdChargesResponse.getResourceId();
 
             // check repayment
             deleteAllExternalEvents();
             Long transactionId = makeLoanRepayment(loanId, "repayment", "01 January 2021", 300.0).getResourceId();
 
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanTransactionMakeRepaymentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
+            ExternalEventResponse event = getSingleExternalEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
             log.info(event.toString());
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
             Assertions.assertEquals(111.0D, toDouble(event.getPayLoad().get("feeChargesPortion")));
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(111.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
+            verifySingleChargePaidBy(event, 111.0D, loanChargeId, transactionId);
 
             // check first part
             deleteAllExternalEvents();
             // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(69.0).locale("en"))
-                    .getSubResourceId();
+            chargeAdjustment(loanId, loanChargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(69.0).locale("en"));
 
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
-            loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
+            event = getSingleExternalEvent("LoanChargeAdjustmentPostBusinessEvent");
+            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
             Assertions.assertInstanceOf(List.class, loanChargePaidByList);
             Assertions.assertEquals(0, ((List<?>) loanChargePaidByList).size());
 
             // check second part
             deleteAllExternalEvents();
             // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(42.0).locale("en"))
-                    .getSubResourceId();
+            chargeAdjustment(loanId, loanChargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(42.0).locale("en"));
 
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
+            event = getSingleExternalEvent("LoanChargeAdjustmentPostBusinessEvent");
             loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
             Assertions.assertInstanceOf(List.class, loanChargePaidByList);
             Assertions.assertEquals(0, ((List<?>) loanChargePaidByList).size());
 
             // check that third part cannot post for that charge, because it already fully adjusted
             Assertions.assertThrows(RuntimeException.class,
-                    () -> chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0).locale("en")));
+                    () -> chargeAdjustment(loanId, loanChargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0).locale("en")));
         });
     }
 
-    /**
-     * progressive loan without interest Verify that LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList
-     * populated when Charge Adjustment posted for whole charge amount
-     */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent07() {
-        runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper
-                    .createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false).currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 0.0, 4,
-                    null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
-
-            PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
-
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            Long transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(111.0).locale("en"))
-                    .getSubResourceId();
-
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(111.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
-        });
+    private Long createDisbursedLoanForChargeAdjustment(boolean interestRecalculation, double interestRate) {
+        externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
+        externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
+        PostLoanProductsResponse loanProduct = loanHelper
+                .createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(interestRecalculation).currencyCode("USD"));
+        Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0,
+                interestRate, 4, null);
+        Assertions.assertNotNull(loanId);
+        disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
+        return loanId;
     }
 
-    /**
-     * progressive loan without interest Verify that LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList
-     * populated when Charge Adjustment posted for partial charge amount Verify cant post more than charge amount
-     */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent08() {
-        runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper
-                    .createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false).currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 0.0, 4,
-                    null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
-
-            PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
-
-            // check first part
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            Long transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(69.0).locale("en"))
-                    .getSubResourceId();
-
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(69.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
-
-            // check second part
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(42.0).locale("en"))
-                    .getSubResourceId();
-
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
-            loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(42.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
-
-            // check that third part cannot post for that charge, because it already fully adjusted
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0).locale("en")));
-        });
+    private ExternalEventResponse getSingleExternalEvent(String type) {
+        List<ExternalEventResponse> list = externalEventHelper.getAllExternalEvents().stream().filter(x -> type.equals(x.getType()))
+                .toList();
+        Assertions.assertEquals(1, list.size());
+        return list.get(0);
     }
 
-    /**
-     * progressive loan without interest Verify Repayment pays charge and repayment's event has loanChargePaidByList
-     * populated Verify that LoanChargeAdjustmentPostBusinessEvent has loanChargePaidByList not populated when Charge
-     * Adjustment posted for partial charge amount Verify cant post more than charge amount
-     */
-    @Test
-    public void verifyLoanChargeAdjustmentPostBusinessEvent09() {
-        runAt("1 January 2021", () -> {
-            externalEventHelper.enableBusinessEvent("LoanChargeAdjustmentPostBusinessEvent");
-            externalEventHelper.enableBusinessEvent("LoanTransactionMakeRepaymentPostBusinessEvent");
-            PostLoanProductsResponse loanProduct = loanHelper
-                    .createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false).currencyCode("USD"));
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct.getResourceId(), "1 January 2021", 600.0, 0.0, 4,
-                    null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(600), "1 January 2021");
-
-            PostLoansLoanIdChargesResponse postLoansLoanIdChargesResponse = addLoanCharge(loanId, chargeId, "01 February 2021", 111.0);
-            Long chargeId = postLoansLoanIdChargesResponse.getResourceId();
-
-            // check repayment
-            deleteAllExternalEvents();
-            Long transactionId = makeLoanRepayment(loanId, "repayment", "01 January 2021", 300.0).getResourceId();
-
-            List<ExternalEventResponse> allExternalEvents = externalEventHelper.getAllExternalEvents();
-            List<ExternalEventResponse> list = allExternalEvents.stream()
-                    .filter(x -> "LoanTransactionMakeRepaymentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            ExternalEventResponse event = list.get(0);
-            log.info(event.toString());
-            Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertEquals(111.0D, toDouble(event.getPayLoad().get("feeChargesPortion")));
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
-            Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
-            Assertions.assertInstanceOf(Map.class, chargePaidBy);
-            Assertions.assertEquals(111.0D, toDouble(chargePaidBy.get("amount")));
-            Assertions.assertEquals(chargeId, toLong(chargePaidBy.get("chargeId")));
-            Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
-
-            // check first part
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(69.0).locale("en"))
-                    .getSubResourceId();
-
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
-            loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(0, ((List<?>) loanChargePaidByList).size());
-
-            // check second part
-            deleteAllExternalEvents();
-            // resourceId is chargeId
-            transactionId = chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(42.0).locale("en"))
-                    .getSubResourceId();
-
-            allExternalEvents = externalEventHelper.getAllExternalEvents();
-            list = allExternalEvents.stream().filter(x -> "LoanChargeAdjustmentPostBusinessEvent".equals(x.getType())).toList();
-            Assertions.assertEquals(1, list.size());
-            event = list.get(0);
-            loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
-            Assertions.assertInstanceOf(List.class, loanChargePaidByList);
-            Assertions.assertEquals(0, ((List<?>) loanChargePaidByList).size());
-
-            // check that third part cannot post for that charge, because it already fully adjusted
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> chargeAdjustment(loanId, chargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0).locale("en")));
-        });
+    private void verifySingleChargePaidBy(ExternalEventResponse event, double amount, Long loanChargeId, Long transactionId) {
+        Object loanChargePaidByList = event.getPayLoad().get("loanChargePaidByList");
+        Assertions.assertInstanceOf(List.class, loanChargePaidByList);
+        Assertions.assertEquals(1, ((List<?>) loanChargePaidByList).size());
+        Map<?, ?> chargePaidBy = (Map<?, ?>) ((List<?>) loanChargePaidByList).get(0);
+        Assertions.assertInstanceOf(Map.class, chargePaidBy);
+        Assertions.assertEquals(amount, toDouble(chargePaidBy.get("amount")));
+        Assertions.assertEquals(loanChargeId, toLong(chargePaidBy.get("chargeId")));
+        Assertions.assertEquals(transactionId, toLong(chargePaidBy.get("transactionId")));
     }
 
     /**

@@ -44,6 +44,8 @@ import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Slf4j
 public class LoanInterestRecalculationCOBTest extends FeignLoanTestBase {
@@ -1006,8 +1008,9 @@ public class LoanInterestRecalculationCOBTest extends FeignLoanTestBase {
 
     }
 
-    @Test
-    public void verifyLoanInstallmentRecalculatedIfThereIsOverdueInstallmentOnCumulativeLoanJobSameAsRepaymentPeriod() {
+    @ParameterizedTest(name = "inline COB: {0}")
+    @ValueSource(booleans = { false, true })
+    public void verifyLoanInstallmentRecalculatedIfThereIsOverdueInstallmentOnCumulativeLoanSameAsRepaymentPeriod(boolean inlineCob) {
         AtomicReference<Long> loanIdRef = new AtomicReference<>();
         runAt("1 January 2023", () -> {
             Long loanProduct = createLoanProduct(createOnePeriod30DaysPeriodicAccrualProduct(10.0).isInterestRecalculationEnabled(true)//
@@ -1045,59 +1048,11 @@ public class LoanInterestRecalculationCOBTest extends FeignLoanTestBase {
         runAt("8 February 2023", () -> {
             Long loanId = loanIdRef.get();
 
-            executeInterestRecalculationJobs();
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            logLoanDetails(loanDetails);
-
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "01 February 2023", 1724.0, 0.0, 0.0, 800.0);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 2, "01 March 2023", 1724.0, 0.0, 0.0, 800.0);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 3, "01 April 2023", 2068.8, 0.0, 0.0, 455.2);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 4, "01 May 2023", 2483.2, 0.0, 0.0, 248.32);
-        });
-        payoffOnDateAndVerifyStatus("1 May 2023", loanIdRef.get());
-    }
-
-    @Test
-    public void verifyLoanInstallmentRecalculatedIfThereIsOverdueInstallmentOnCumulativeLoanCOBSameAsRepaymentPeriod() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-        runAt("1 January 2023", () -> {
-            Long loanProduct = createLoanProduct(createOnePeriod30DaysPeriodicAccrualProduct(10.0).isInterestRecalculationEnabled(true)//
-                    .maxPrincipal(10000.0) //
-                    .minNumberOfRepayments(1) //
-                    .maxNumberOfRepayments(10) //
-                    .rescheduleStrategyMethod(1) //
-                    .daysInYearType(360) //
-                    .daysInMonthType(30) //
-                    .recalculationRestFrequencyType(SAME_AS_REPAYMENT_PERIOD) //
-                    .recalculationRestFrequencyInterval(1) //
-                    .recalculationCompoundingFrequencyType(1) //
-                    .recalculationCompoundingFrequencyInterval(1) //
-                    .interestRecalculationCompoundingMethod(0)); //
-
-            Long loanId = applyAndApproveLoan(client.getClientId(), loanProduct, "1 January 2023", 8000.0, 2,
-                    postLoansRequest -> postLoansRequest.loanTermFrequency(4)//
-                            .loanTermFrequencyType(MONTHS)//
-                            .numberOfRepayments(4).interestRatePerPeriod(BigDecimal.valueOf(10.0)).interestCalculationPeriodType(DAYS)//
-                            .repaymentEvery(1)//
-                            .repaymentFrequencyType(MONTHS)//
-                            .principal(BigDecimal.valueOf(8000.0)).maxOutstandingLoanBalance(BigDecimal.valueOf(100000.0)));
-            loanIdRef.set(loanId);
-
-            disburseLoan(loanId, BigDecimal.valueOf(8000), "1 January 2023");
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            logLoanDetails(loanDetails);
-
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "01 February 2023", 1724.0, 0.0, 0.0, 800.0);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 2, "01 March 2023", 1896.4, 0.0, 0.0, 627.6);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 3, "01 April 2023", 2086.04, 0.0, 0.0, 437.96);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 4, "01 May 2023", 2293.56, 0.0, 0.0, 229.36);
-        });
-        runAt("8 February 2023", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
+            if (inlineCob) {
+                executeInlineCOB(loanId);
+            } else {
+                executeInterestRecalculationJobs();
+            }
 
             GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
             logLoanDetails(loanDetails);
