@@ -37,6 +37,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.AmortizationType;
 public class LoanAmortizationAllocationData {
 
     private Long loanId;
+    @Schema(implementation = String.class)
     private ExternalId loanExternalId;
     private Long baseLoanTransactionId;
     private LocalDate baseLoanTransactionDate;
@@ -55,6 +56,7 @@ public class LoanAmortizationAllocationData {
     public static class AmortizationMappingData {
 
         private Long amortizationLoanTransactionId;
+        @Schema(implementation = String.class)
         private ExternalId amortizationLoanTransactionExternalId;
         private LocalDate date;
         @Schema(implementation = String.class, example = "AM", description = "AM for amortization, AM_ADJ for amortization adjustment")

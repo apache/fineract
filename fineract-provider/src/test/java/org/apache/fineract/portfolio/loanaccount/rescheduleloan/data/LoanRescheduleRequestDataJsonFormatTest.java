@@ -24,11 +24,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.Gson;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.apache.fineract.infrastructure.codes.data.CodeValueData;
+import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
+import org.apache.fineract.portfolio.loanaccount.data.LoanTermVariationsData;
 import org.junit.jupiter.api.Test;
 
 class LoanRescheduleRequestDataJsonFormatTest {
@@ -42,16 +46,22 @@ class LoanRescheduleRequestDataJsonFormatTest {
     void matchesGson() throws Exception {
         final LoanRescheduleRequestTimelineData timeline = new LoanRescheduleRequestTimelineData(RESCHEDULE_FROM_DATE, "admin", "Admin",
                 "User", null, null, null, null, null, null, null, null);
+        final LoanTermVariationsData termVariation = new LoanTermVariationsData(10L,
+                new EnumOptionData(1L, "loanTermType.emiAmount", "EMI amount"), RESCHEDULE_FROM_DATE, new BigDecimal("250.00"), null, true);
 
         final LoanRescheduleRequestData data = LoanRescheduleRequestData.instance(1L, 2L,
                 new LoanRescheduleRequestStatusEnumData(100L, "loanStatusType.submitted.and.pending.approval",
                         "Submitted and pending approval"),
-                1, RESCHEDULE_FROM_DATE, null, "comment", timeline, "Client", "000000001", 3L, Boolean.TRUE, List.of(), List.of());
+                1, RESCHEDULE_FROM_DATE, CodeValueData.instance(7L, "Reason"), "comment", timeline, "Client", "000000001", 3L, Boolean.TRUE,
+                List.of(), List.of(termVariation));
 
         final JsonNode written = json(data);
 
         assertThat(written.get("rescheduleFromDate").toString()).isEqualTo("[2026,12,4]");
         assertThat(written.get("timeline").get("submittedOnDate").toString()).isEqualTo("[2026,12,4]");
+        assertThat(written.get("loanTermVariationsData").get(0).get("isSpecificToInstallment").asBoolean()).isTrue();
+        assertThat(written.get("loanTermVariationsData").get(0).has("termVariationType")).isFalse();
+        assertThat(written.has("rescheduleReasonCodeValueId")).isFalse();
         assertSameAsGson(data);
     }
 
