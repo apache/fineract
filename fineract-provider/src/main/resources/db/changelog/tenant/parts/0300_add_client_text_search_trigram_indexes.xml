@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+    <!--
+        The client text search compares the text with parts of these columns (LIKE '%text%'). A B-tree index cannot find
+        such a match, but a trigram index can. Only PostgreSQL has trigram indexes. The pg_trgm extension is trusted, thus
+        a database owner without superuser rights can create it.
+        If the user cannot create the extension, Liquibase does not run these changesets and tries again at the next
+        start. The search gives the same results without the indexes, but it reads all the clients.
+    -->
+    <changeSet author="fineract" id="1" context="postgresql">
+        <preConditions onFail="CONTINUE">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM pg_available_extensions a
+                WHERE a.name = 'pg_trgm'
+                  AND (a.installed_version IS NOT NULL
+                       OR (SELECT r.rolsuper FROM pg_roles r WHERE r.rolname = current_user)
+                       OR (has_database_privilege(current_database(), 'CREATE')
+                           AND EXISTS (SELECT 1 FROM pg_available_extension_versions v
+                                       WHERE v.name = 'pg_trgm' AND v.version = a.default_version AND v.trusted)));
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE EXTENSION IF NOT EXISTS pg_trgm;
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="2" runInTransaction="false" context="postgresql">
+        <preConditions onFail="CONTINUE">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm';
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE INDEX CONCURRENTLY IF NOT EXISTS m_client_account_no_trgm_idx ON m_client USING gin (lower(account_no) gin_trgm_ops);
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="3" runInTransaction="false" context="postgresql">
+        <preConditions onFail="CONTINUE">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm';
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE INDEX CONCURRENTLY IF NOT EXISTS m_client_display_name_trgm_idx ON m_client USING gin (lower(display_name) gin_trgm_ops);
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="4" runInTransaction="false" context="postgresql">
+        <preConditions onFail="CONTINUE">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm';
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE INDEX CONCURRENTLY IF NOT EXISTS m_client_external_id_trgm_idx ON m_client USING gin (lower(external_id) gin_trgm_ops);
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="5" runInTransaction="false" context="postgresql">
+        <preConditions onFail="CONTINUE">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm';
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE INDEX CONCURRENTLY IF NOT EXISTS m_client_mobile_no_trgm_idx ON m_client USING gin (lower(mobile_no) gin_trgm_ops);
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="6" runInTransaction="false" context="postgresql">
+        <preConditions onFail="CONTINUE">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm';
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE INDEX CONCURRENTLY IF NOT EXISTS m_client_identifier_document_key_trgm_idx ON m_client_identifier USING gin (lower(document_key) gin_trgm_ops);
+        </sql>
+    </changeSet>
+    <!--
+        PostgreSQL keeps statistics for the expressions of an index, but only ANALYZE collects them. Without these
+        statistics the planner does not know how many clients a text matches, and it can select a slow plan for a text
+        that matches most of the clients. For a large table, autovacuum can start ANALYZE only after a long time. Thus
+        Liquibase runs ANALYZE after it creates the indexes.
+    -->
+    <changeSet author="fineract" id="7" context="postgresql">
+        <preConditions onFail="CONTINUE">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm';
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ANALYZE m_client;
+            ANALYZE m_client_identifier;
+        </sql>
+    </changeSet>
+</databaseChangeLog>
