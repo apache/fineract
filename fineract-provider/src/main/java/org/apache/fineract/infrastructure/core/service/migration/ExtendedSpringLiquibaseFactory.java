@@ -18,7 +18,9 @@
  */
 package org.apache.fineract.infrastructure.core.service.migration;
 
+import java.util.List;
 import javax.sql.DataSource;
+import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
 import org.springframework.core.env.Environment;
@@ -32,19 +34,27 @@ public class ExtendedSpringLiquibaseFactory {
     private final ResourceLoader resourceLoader;
     private final Environment environment;
     private final DatabaseAwareMigrationContextProvider databaseAwareMigrationContextProvider;
+    private final FineractProperties fineractProperties;
 
     @Autowired
     public ExtendedSpringLiquibaseFactory(LiquibaseProperties liquibaseProperties, ResourceLoader resourceLoader, Environment environment,
-            DatabaseAwareMigrationContextProvider databaseAwareMigrationContextProvider) {
+            DatabaseAwareMigrationContextProvider databaseAwareMigrationContextProvider, FineractProperties fineractProperties) {
         this.liquibaseProperties = liquibaseProperties;
         this.resourceLoader = resourceLoader;
         this.environment = environment;
         this.databaseAwareMigrationContextProvider = databaseAwareMigrationContextProvider;
+        this.fineractProperties = fineractProperties;
     }
 
     public ExtendedSpringLiquibase create(DataSource dataSource, String... contexts) {
         String databaseContext = databaseAwareMigrationContextProvider.provide();
         return new ExtendedSpringLiquibaseBuilder(liquibaseProperties).withDataSource(dataSource).withResourceLoader(resourceLoader)
-                .withContexts(contexts).withContexts(environment.getActiveProfiles()).withContext(databaseContext).build();
+                .withContexts(contexts).withContexts(environment.getActiveProfiles()).withContext(databaseContext)
+                .withSkippedChangeSets(getSkippedChangeSets()).build();
+    }
+
+    private List<String> getSkippedChangeSets() {
+        FineractProperties.FineractLiquibaseProperties liquibase = fineractProperties.getLiquibase();
+        return liquibase == null ? List.of() : liquibase.getSkipChangesets();
     }
 }

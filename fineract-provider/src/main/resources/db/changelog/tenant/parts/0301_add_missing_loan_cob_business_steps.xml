@@ -32,6 +32,12 @@
         COB uses the order as a map key. Thus two steps of one job must not have the same order.
 
         The derived table ("s") prevents MySQL error 1093. This error occurs when a statement reads the table that it changes.
+
+        To keep the steps of a job as they are, add the changesets to FINERACT_LIQUIBASE_SKIP_CHANGESETS.
+        Liquibase then records them as MARK_RAN and does not run them. This example gives all six changesets:
+        db/changelog/tenant/parts/0301_add_missing_loan_cob_business_steps.xml::1::fineract,
+        db/changelog/tenant/parts/0301_add_missing_loan_cob_business_steps.xml::2::fineract, (...)
+        db/changelog/tenant/parts/0301_add_missing_loan_cob_business_steps.xml::6::fineract
     -->
     <changeSet id="1" author="fineract">
         <preConditions onFail="MARK_RAN">
