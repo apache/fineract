@@ -28,14 +28,11 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDate;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.organisation.staff.domain.Staff;
@@ -56,8 +53,6 @@ import org.apache.fineract.organisation.staff.domain.Staff;
 @AllArgsConstructor
 @Accessors(chain = true)
 public class Cashier extends AbstractPersistableCustom<Long> {
-
-    private static final String IS_FULL_DAY_PARAM_NAME = "isFullDay";
 
     @Transient
     private Office office;
@@ -88,116 +83,21 @@ public class Cashier extends AbstractPersistableCustom<Long> {
     @Column(name = "end_time", nullable = true, length = 10)
     private String endTime;
 
-    public static Cashier fromJson(final Office cashierOffice, final Teller teller, final Staff staff, final String startTime,
-            final String endTime, final JsonCommand command) {
-        final String description = command.stringValueOfParameterNamed("description");
-        final LocalDate startDate = command.localDateValueOfParameterNamed("startDate");
-        final LocalDate endDate = command.localDateValueOfParameterNamed("endDate");
-        final Boolean isFullDay = command.booleanObjectValueOfParameterNamed(IS_FULL_DAY_PARAM_NAME);
-
-        return new Cashier().setOffice(cashierOffice).setTeller(teller).setStaff(staff).setDescription(description).setStartDate(startDate)
-                .setEndDate(endDate).setIsFullDay(isFullDay).setStartTime(startTime).setEndTime(endTime);
-    }
-
-    public Map<String, Object> update(final JsonCommand command) {
-        final Map<String, Object> actualChanges = new LinkedHashMap<>(7);
-
-        final String dateFormatAsInput = command.dateFormat();
-        final String localeAsInput = command.locale();
-
-        final String descriptionParamName = "description";
-        if (command.isChangeInStringParameterNamed(descriptionParamName, this.description)) {
-            final String newValue = command.stringValueOfParameterNamed(descriptionParamName);
-            actualChanges.put(descriptionParamName, newValue);
-            this.description = newValue;
-        }
-
-        final String startDateParamName = "startDate";
-        if (command.isChangeInLocalDateParameterNamed(startDateParamName, getStartDate())) {
-            final String valueAsInput = command.stringValueOfParameterNamed(startDateParamName);
-            actualChanges.put(startDateParamName, valueAsInput);
-            actualChanges.put("dateFormat", dateFormatAsInput);
-            actualChanges.put("locale", localeAsInput);
-
-            this.startDate = command.localDateValueOfParameterNamed(startDateParamName);
-        }
-
-        final String endDateParamName = "endDate";
-        if (command.isChangeInLocalDateParameterNamed(endDateParamName, getEndDate())) {
-            final String valueAsInput = command.stringValueOfParameterNamed(endDateParamName);
-            actualChanges.put(endDateParamName, valueAsInput);
-            actualChanges.put("dateFormat", dateFormatAsInput);
-            actualChanges.put("locale", localeAsInput);
-
-            this.endDate = command.localDateValueOfParameterNamed(endDateParamName);
-        }
-
-        final Boolean fullDayFlag = command.booleanObjectValueOfParameterNamed(IS_FULL_DAY_PARAM_NAME);
-        if (command.isChangeInBooleanParameterNamed(IS_FULL_DAY_PARAM_NAME, this.isFullDay)) {
-            final Boolean newValue = command.booleanObjectValueOfParameterNamed(IS_FULL_DAY_PARAM_NAME);
-            actualChanges.put(IS_FULL_DAY_PARAM_NAME, newValue);
-            this.isFullDay = newValue;
-        }
-
-        if (!fullDayFlag) {
-            String newStartHour = "";
-            String newStartMin = "";
-            String newEndHour = "";
-            String newEndMin = "";
-            final String hourStartTimeParamName = "hourStartTime";
-            final String minStartTimeParamName = "minStartTime";
-            final String hourEndTimeParamName = "hourEndTime";
-            final String minEndTimeParamName = "minEndTime";
-
-            if (command.isChangeInLongParameterNamed(hourStartTimeParamName, this.getHourFromStartTime())
-                    || command.isChangeInLongParameterNamed(minStartTimeParamName, this.getMinFromStartTime())) {
-                newStartHour = command.stringValueOfParameterNamed(hourStartTimeParamName);
-                if (newStartHour.equalsIgnoreCase("0")) {
-                    newStartHour = newStartHour + "0";
-                }
-                actualChanges.put(hourStartTimeParamName, newStartHour);
-                newStartMin = command.stringValueOfParameterNamed(minStartTimeParamName);
-                if (newStartMin.equalsIgnoreCase("0")) {
-                    newStartMin = newStartMin + "0";
-                }
-                actualChanges.put(minStartTimeParamName, newStartMin);
-                this.startTime = newStartHour + ":" + newStartMin;
-            }
-
-            if (command.isChangeInLongParameterNamed(hourEndTimeParamName, this.getHourFromEndTime())
-                    || command.isChangeInLongParameterNamed(minEndTimeParamName, this.getMinFromEndTime())) {
-                newEndHour = command.stringValueOfParameterNamed(hourEndTimeParamName);
-                if (newEndHour.equalsIgnoreCase("0")) {
-                    newEndHour = newEndHour + "0";
-                }
-                actualChanges.put(hourEndTimeParamName, newEndHour);
-                newEndMin = command.stringValueOfParameterNamed(minEndTimeParamName);
-                if (newEndMin.equalsIgnoreCase("0")) {
-                    newEndMin = newEndMin + "0";
-                }
-                actualChanges.put(minEndTimeParamName, newEndMin);
-                this.endTime = newEndHour + ":" + newEndMin;
-            }
-        }
-
-        return actualChanges;
-    }
-
     public Long getHourFromStartTime() {
-        return (this.startTime != null && !this.startTime.isEmpty()) ? Long.parseLong(Splitter.on(':').splitToList(this.startTime).get(0))
+        return (this.startTime != null && !this.startTime.isBlank()) ? Long.parseLong(Splitter.on(':').splitToList(this.startTime).get(0))
                 : null;
     }
 
     public Long getMinFromStartTime() {
-        return (this.startTime != null && !this.startTime.isEmpty()) ? Long.parseLong(Splitter.on(':').splitToList(this.startTime).get(1))
+        return (this.startTime != null && !this.startTime.isBlank()) ? Long.parseLong(Splitter.on(':').splitToList(this.startTime).get(1))
                 : null;
     }
 
     public Long getHourFromEndTime() {
-        return (this.endTime != null && !this.endTime.isEmpty()) ? Long.parseLong(Splitter.on(':').splitToList(this.endTime).get(0)) : null;
+        return (this.endTime != null && !this.endTime.isBlank()) ? Long.parseLong(Splitter.on(':').splitToList(this.endTime).get(0)) : null;
     }
 
     public Long getMinFromEndTime() {
-        return (this.endTime != null && !this.endTime.isEmpty()) ? Long.parseLong(Splitter.on(':').splitToList(this.endTime).get(1)) : null;
+        return (this.endTime != null && !this.endTime.isBlank()) ? Long.parseLong(Splitter.on(':').splitToList(this.endTime).get(1)) : null;
     }
 }
