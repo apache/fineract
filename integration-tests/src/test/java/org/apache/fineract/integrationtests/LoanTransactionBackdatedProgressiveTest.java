@@ -18,30 +18,51 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
+import org.apache.fineract.client.models.GetLoansLoanIdTransactions;
 import org.apache.fineract.client.models.PostLoansLoanIdTransactionsRequest;
+import org.apache.fineract.client.models.PostLoansLoanIdTransactionsResponse;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Slf4j
 public class LoanTransactionBackdatedProgressiveTest extends FeignLoanTestBase {
 
     private static final String DATETIME_PATTERN = LoanTestData.DATETIME_PATTERN;
+    private static final LocalDate REPAYMENT_DATE = LocalDate.of(2024, 6, 10);
+    private static final LocalDate BACKDATED_DATE = LocalDate.of(2024, 6, 5);
 
     private Long clientId;
+    private Long loanProductId;
     private Long loanId;
+
+    @BeforeAll
+    public void setupBackdatedProgressiveTest() {
+        clientId = createClient();
+        loanProductId = createLoanProduct(create4IProgressive());
+    }
 
     @BeforeEach
     public void beforeEach() {
         runAt("01 July 2024", () -> {
-            clientId = createClient();
-            final Long loanProductId = createLoanProduct(create4IProgressive());
             loanId = applyForLoan(applyLP2ProgressiveLoanRequest(clientId, loanProductId, "01 June 2024", 1000.0, 10.0, 4, null));
             approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, "01 June 2024"));
             disburseLoan(loanId, BigDecimal.valueOf(250.0), "01 June 2024");
@@ -69,47 +90,51 @@ public class LoanTransactionBackdatedProgressiveTest extends FeignLoanTestBase {
         });
     }
 
-    @Test
-    public void testProgressiveBackdatedMerchantIssuedRefund() {
+    private Stream<Arguments> backdatedCreditTransactions() {
+        return Stream.of(Arguments.of("Merchant Issued Refund", (CreditPoster) this::makeMerchantIssuedRefund),
+                Arguments.of("Payout Refund", (CreditPoster) this::makePayoutRefund),
+                Arguments.of("Goodwill Credit", (CreditPoster) this::makeGoodwillCredit),
+                Arguments.of("Interest Payment Waiver", (CreditPoster) this::makeInterestPaymentWaiver));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("backdatedCreditTransactions")
+    public void testProgressiveBackdatedCreditTransaction(String transactionType, CreditPoster poster) {
         runAt("01 July 2024", () -> {
-            makeMerchantIssuedRefund(loanId, new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN)
-                    .transactionDate("5 June 2024").locale("en").transactionAmount(100.0));
+            GetLoansLoanIdTransactions repaymentBefore = findActiveRepayment(getLoanDetails(loanId));
+
+            Long creditTransactionId = poster.post(loanId, new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN)
+                    .transactionDate("5 June 2024").locale("en").transactionAmount(100.0)).getResourceId();
 
             GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            Assertions.assertTrue(loanDetails.getTransactions().size() >= 2);
+            GetLoansLoanIdTransactions creditTransaction = loanDetails.getTransactions().stream()
+                    .filter(transaction -> creditTransactionId.equals(transaction.getId())).findFirst().orElseThrow();
+            assertEquals(transactionType, creditTransaction.getType().getValue());
+            assertEquals(BACKDATED_DATE, creditTransaction.getDate());
+            assertEquals(100.0, Utils.getDoubleValue(creditTransaction.getAmount()));
+            assertNotEquals(Boolean.TRUE, creditTransaction.getManuallyReversed());
+
+            // The backdated credit lowers the principal before 10 June, so the repayment balance after reprocessing is
+            // lower.
+            GetLoansLoanIdTransactions repaymentAfter = findActiveRepayment(loanDetails);
+            assertEquals(100.0, Utils.getDoubleValue(repaymentAfter.getAmount()));
+            assertTrue(Utils.getDoubleValue(repaymentAfter.getOutstandingLoanBalance()) < Utils
+                    .getDoubleValue(repaymentBefore.getOutstandingLoanBalance()), "Repayment on 10 June is not reprocessed");
         });
     }
 
-    @Test
-    public void testProgressiveBackdatedPayoutRefund() {
-        runAt("01 July 2024", () -> {
-            makePayoutRefund(loanId, new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN).transactionDate("5 June 2024")
-                    .locale("en").transactionAmount(100.0));
+    @FunctionalInterface
+    private interface CreditPoster {
 
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            Assertions.assertTrue(loanDetails.getTransactions().size() >= 2);
-        });
+        PostLoansLoanIdTransactionsResponse post(Long loanId, PostLoansLoanIdTransactionsRequest request);
     }
 
-    @Test
-    public void testProgressiveBackdatedGoodwillCredit() {
-        runAt("01 July 2024", () -> {
-            makeGoodwillCredit(loanId, new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN).transactionDate("5 June 2024")
-                    .locale("en").transactionAmount(100.0));
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            Assertions.assertTrue(loanDetails.getTransactions().size() >= 2);
-        });
-    }
-
-    @Test
-    public void testProgressiveBackdatedInterestPaymentWaiver() {
-        runAt("01 July 2024", () -> {
-            makeInterestPaymentWaiver(loanId, new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN)
-                    .transactionDate("5 June 2024").locale("en").transactionAmount(100.0));
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            Assertions.assertTrue(loanDetails.getTransactions().size() >= 2);
-        });
+    private GetLoansLoanIdTransactions findActiveRepayment(GetLoansLoanIdResponse loanDetails) {
+        List<GetLoansLoanIdTransactions> repayments = loanDetails.getTransactions().stream()
+                .filter(transaction -> "Repayment".equals(transaction.getType().getValue()))
+                .filter(transaction -> REPAYMENT_DATE.equals(transaction.getDate()))
+                .filter(transaction -> !Boolean.TRUE.equals(transaction.getManuallyReversed())).toList();
+        assertEquals(1, repayments.size(), "Expected one active repayment on 10 June 2024");
+        return repayments.get(0);
     }
 }
