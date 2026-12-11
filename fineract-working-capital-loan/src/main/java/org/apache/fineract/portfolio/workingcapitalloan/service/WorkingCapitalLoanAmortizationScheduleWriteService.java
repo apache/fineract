@@ -42,7 +42,10 @@ public interface WorkingCapitalLoanAmortizationScheduleWriteService {
     record PrincipalPayment(LocalDate date, BigDecimal amount, OffsetDateTime createdDate, Long transactionId) {
     }
 
-    /** Principal re-injected on a given date by an over-refunding credit balance refund. */
+    /**
+     * Principal re-injected on a given date by an over-refunding credit balance refund or by the principal part of a
+     * chargeback.
+     */
     record PrincipalAdjustment(LocalDate date, BigDecimal amount) {
     }
 
@@ -104,6 +107,16 @@ public interface WorkingCapitalLoanAmortizationScheduleWriteService {
      * the exception because the loan's own may never have dated the schedule: a model stored without one was daily.
      */
     void rebuildScheduleModelFromRecordedHistory(WorkingCapitalLoan loan);
+
+    /**
+     * Records principal owed again on {@code date} (the principal part of a chargeback) on the stored model, the same
+     * way an over-refunding credit balance refund is recorded: it raises the expected payment of its period and leaves
+     * the amortization alone.
+     */
+    void applyPrincipalAdjustment(WorkingCapitalLoan loan, LocalDate date, BigDecimal amount);
+
+    /** Takes back what {@link #applyPrincipalAdjustment(WorkingCapitalLoan, LocalDate, BigDecimal)} recorded. */
+    void undoPrincipalAdjustment(WorkingCapitalLoan loan, LocalDate date, BigDecimal amount);
 
     /**
      * After a discount fee adjustment: regenerates the projected schedule with the new loan-level discount (as on

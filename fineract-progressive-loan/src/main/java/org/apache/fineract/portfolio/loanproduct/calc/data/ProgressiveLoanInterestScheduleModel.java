@@ -422,8 +422,6 @@ public class ProgressiveLoanInterestScheduleModel {
 
     /**
      * Gives back the total due interest amount in the whole repayment schedule. Also includes credited interest amount.
-     *
-     * @return
      */
     public Money getTotalDueInterest() {
         return MathUtil.negativeToZero(repaymentPeriods().stream().map(RepaymentPeriod::getDueInterest).reduce(zero(), Money::plus), mc);
@@ -432,8 +430,6 @@ public class ProgressiveLoanInterestScheduleModel {
     /**
      * Gives back the total due principal amount in the whole repayment schedule based on disbursements. Do not contain
      * credited principal amount.
-     *
-     * @return
      */
     public Money getTotalDuePrincipal() {
         return MathUtil.negativeToZero(repaymentPeriods.stream().map(RepaymentPeriod::getCreditedAmounts).reduce(zero(), Money::plus), mc);
@@ -441,8 +437,6 @@ public class ProgressiveLoanInterestScheduleModel {
 
     /**
      * Gives back the total paid interest amount in the whole repayment schedule.
-     *
-     * @return
      */
     public Money getTotalPaidInterest() {
         return MathUtil.negativeToZero(repaymentPeriods().stream().map(RepaymentPeriod::getPaidInterest).reduce(zero, Money::plus), mc);
@@ -450,8 +444,6 @@ public class ProgressiveLoanInterestScheduleModel {
 
     /**
      * Gives back the total paid principal amount in the whole repayment schedule.
-     *
-     * @return
      */
     public Money getTotalPaidPrincipal() {
         return MathUtil.negativeToZero(repaymentPeriods().stream().map(RepaymentPeriod::getPaidPrincipal).reduce(zero, Money::plus), mc);
@@ -459,8 +451,6 @@ public class ProgressiveLoanInterestScheduleModel {
 
     /**
      * Gives back the total credited principal amount in the whole repayment schedule.
-     *
-     * @return
      */
     public Money getTotalCreditedPrincipal() {
         return MathUtil.negativeToZero(repaymentPeriods().stream().map(RepaymentPeriod::getCreditedPrincipal).reduce(zero, Money::plus),
@@ -479,8 +469,6 @@ public class ProgressiveLoanInterestScheduleModel {
 
     /**
      * Check if there is a disbursement in the model.
-     *
-     * @return
      */
     public boolean isEmpty() {
         return repaymentPeriods.stream() //

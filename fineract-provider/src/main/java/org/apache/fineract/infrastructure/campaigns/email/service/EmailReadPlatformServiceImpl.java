@@ -18,11 +18,11 @@
  */
 package org.apache.fineract.infrastructure.campaigns.email.service;
 
+import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.Date;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -33,15 +33,9 @@ import org.apache.fineract.infrastructure.campaigns.email.domain.EmailMessageEnu
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailMessageStatusType;
 import org.apache.fineract.infrastructure.campaigns.email.exception.EmailNotFoundException;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
-import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.query.QScheduledEmailMessagesOutbound;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,58 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class EmailReadPlatformServiceImpl implements EmailReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final EmailMapper emailRowMapper = new EmailMapper();
-    private final PaginationHelper paginationHelper;
     private final SQLQueryFactory queryFactory;
     private final QScheduledEmailMessagesOutbound emo = new QScheduledEmailMessagesOutbound("emo");
-
-    private static final class EmailMapper implements RowMapper<EmailData> {
-
-        private static final String EMAIL_SCHEMA = """
-                 emo.id as id,
-                emo.group_id as groupId,
-                emo.client_id as clientId,
-                emo.staff_id as staffId,
-                emo.campaign_name as campaignName,
-                emo.status_enum as statusId,
-                emo.email_address as emailAddress,
-                emo.submittedon_date as sentDate,
-                emo.email_subject as emailSubject,
-                emo.message as message,
-                emo.error_message as errorMessage
-                from scheduled_email_messages_outbound emo\s""";
-
-        EmailMapper() {}
-
-        private String schema() {
-            return EMAIL_SCHEMA;
-        }
-
-        @Override
-        public EmailData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = JdbcSupport.getLong(rs, "id");
-            final Long groupId = JdbcSupport.getLong(rs, "groupId");
-            final Long clientId = JdbcSupport.getLong(rs, "clientId");
-            final Long staffId = JdbcSupport.getLong(rs, "staffId");
-
-            final String emailAddress = rs.getString("emailAddress");
-            final String emailSubject = rs.getString("emailSubject");
-            final String message = rs.getString("message");
-            final String campaignName = rs.getString("campaignName");
-
-            final Integer statusId = JdbcSupport.getInteger(rs, "statusId");
-            final LocalDate sentDate = JdbcSupport.getLocalDate(rs, "sentDate");
-            final String errorMessage = rs.getString("errorMessage");
-
-            final EnumOptionData status = EmailMessageEnumerations.status(statusId);
-
-            return EmailData.instance(id, groupId, clientId, staffId, status, emailAddress, emailSubject, message, null, null, null, null,
-                    null, campaignName, sentDate, errorMessage);
-        }
-    }
 
     @Override
     public Collection<EmailData> retrieveAll() {
@@ -149,57 +93,74 @@ public class EmailReadPlatformServiceImpl implements EmailReadPlatformService {
 
     @Override
     public Collection<EmailData> retrieveAllPending(final SearchParameters searchParameters) {
-        return retrieveEmailByStatus(EmailMessageStatusType.PENDING.getValue(), searchParameters.getLimit());
+        return retrieveEmailByStatus(EmailMessageStatusType.PENDING.getValue(), searchParameters.getLimit(), searchParameters.getOffset());
     }
 
     @Override
     public Collection<EmailData> retrieveAllSent(final SearchParameters searchParameters) {
-        return retrieveEmailByStatus(EmailMessageStatusType.SENT.getValue(), searchParameters.getLimit());
+        return retrieveEmailByStatus(EmailMessageStatusType.SENT.getValue(), searchParameters.getLimit(), searchParameters.getOffset());
     }
 
     @Override
     public Collection<EmailData> retrieveAllDelivered(final Integer limit) {
-        return retrieveEmailByStatus(EmailMessageStatusType.DELIVERED.getValue(), limit);
+        return retrieveEmailByStatus(EmailMessageStatusType.DELIVERED.getValue(), limit, null);
     }
 
     @Override
     public Collection<EmailData> retrieveAllFailed(final SearchParameters searchParameters) {
-        return retrieveEmailByStatus(EmailMessageStatusType.FAILED.getValue(), searchParameters.getLimit());
+        return retrieveEmailByStatus(EmailMessageStatusType.FAILED.getValue(), searchParameters.getLimit(), searchParameters.getOffset());
     }
 
     @Override
     public Page<EmailData> retrieveEmailByStatus(final Integer limit, final Integer status, final LocalDate dateFrom,
             final LocalDate dateTo) {
-        final StringBuilder sqlBuilder = new StringBuilder(200);
-        sqlBuilder.append("select " + sqlGenerator.calcFoundRows() + " ");
-        sqlBuilder.append(this.emailRowMapper.schema());
+        final BooleanBuilder where = new BooleanBuilder();
         if (status != null) {
-            sqlBuilder.append(" where emo.status_enum= ? ");
+            where.and(emo.statusEnum.eq(status));
         }
-        String fromDateString = null;
-        String toDateString = null;
         if (dateFrom != null && dateTo != null) {
-            fromDateString = DateUtils.DEFAULT_DATE_FORMATTER.format(dateFrom);
-            toDateString = DateUtils.DEFAULT_DATE_FORMATTER.format(dateTo);
-            sqlBuilder.append(" and emo.submittedon_date >= ? and emo.submittedon_date <= ? ");
+            where.and(emo.submittedonDate.goe(Date.valueOf(dateFrom)));
+            where.and(emo.submittedonDate.loe(Date.valueOf(dateTo)));
         }
-        final String sqlPlusLimit = (limit > 0) ? " " + sqlGenerator.limit(limit) : "";
-        if (!sqlPlusLimit.isEmpty()) {
-            sqlBuilder.append(sqlPlusLimit);
+
+        final Long totalFilteredRecords = queryFactory.select(emo.id.count()).from(emo).where(where).fetchOne();
+
+        final SQLQuery<Tuple> query = queryFactory.select(emo.id, emo.groupId, emo.clientId, emo.staffId, emo.campaignName, emo.statusEnum,
+                emo.emailAddress, emo.submittedonDate, emo.emailSubject, emo.message, emo.errorMessage).from(emo).where(where);
+        if (limit != null && limit > 0) {
+            query.limit(limit);
         }
-        return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(),
-                new Object[] { status, fromDateString, toDateString }, this.emailRowMapper);
+
+        final List<Tuple> rows = query.fetch();
+        final List<EmailData> items = new ArrayList<>(rows.size());
+        for (Tuple row : rows) {
+            items.add(mapRow(row));
+        }
+
+        return new Page<>(items, Math.toIntExact(totalFilteredRecords != null ? totalFilteredRecords : 0));
     }
 
-    private Collection<EmailData> retrieveEmailByStatus(final Integer status, final Integer limit) {
-        StringBuilder sql = new StringBuilder("select " + this.emailRowMapper.schema() + " where emo.status_enum = ?");
-        List<Object> args = new ArrayList<>();
-        args.add(status);
-
+    /**
+     * Gives one page of the emails that have the given status. The emails are in the order of their IDs, thus the pages
+     * do not overlap.
+     */
+    private Collection<EmailData> retrieveEmailByStatus(final Integer status, final Integer limit, final Integer offset) {
+        final SQLQuery<Tuple> query = queryFactory
+                .select(emo.id, emo.groupId, emo.clientId, emo.staffId, emo.campaignName, emo.statusEnum, emo.emailAddress,
+                        emo.submittedonDate, emo.emailSubject, emo.message, emo.errorMessage)
+                .from(emo).where(emo.statusEnum.eq(status)).orderBy(emo.id.asc());
         if (limit != null && limit > 0) {
-            sql.append(" ").append(sqlGenerator.limit(limit));
+            query.limit(limit);
+        }
+        if (offset != null && offset > 0) {
+            query.offset(offset);
         }
 
-        return this.jdbcTemplate.query(sql.toString(), this.emailRowMapper, args.toArray());
+        final List<Tuple> rows = query.fetch();
+        final List<EmailData> result = new ArrayList<>(rows.size());
+        for (Tuple row : rows) {
+            result.add(mapRow(row));
+        }
+        return result;
     }
 }

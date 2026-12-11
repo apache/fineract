@@ -189,8 +189,8 @@ public class StandingInstructionApiResource {
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
         sqlValidator.validate(externalId);
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).externalId(externalId).offset(offset)
-                .orderBy(orderBy).sortOrder(sortOrder).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).externalId(externalId)
+                .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
 
         final LocalDate startDateRange = null;
         final LocalDate endDateRange = null;
@@ -219,8 +219,8 @@ public class StandingInstructionApiResource {
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
         StandingInstructionData standingInstructionData = standingInstructionReadService.retrieveOne(standingInstructionId);
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).externalId(externalId).offset(offset)
-                .orderBy(orderBy).sortOrder(sortOrder).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).externalId(externalId)
+                .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
         final Set<String> associationParameters = ApiParameterHelper.extractAssociationsForResponseIfProvided(uriInfo.getQueryParameters());
         if (!associationParameters.isEmpty()) {
             if (associationParameters.contains("all")) {

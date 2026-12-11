@@ -54,6 +54,11 @@ public class Office extends AbstractPersistableCustom<Long> implements Serializa
     @JoinColumn(name = "parent_id")
     private List<Office> children = new ArrayList<>();
 
+    /**
+     * The hierarchy of the head office. The hierarchy of each other office starts with this value.
+     */
+    public static final String ROOT_HIERARCHY = ".";
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
     private Office parent;
@@ -166,7 +171,7 @@ public class Office extends AbstractPersistableCustom<Long> implements Serializa
         if (this.parent != null) {
             this.hierarchy = this.parent.hierarchyOf(getId());
         } else {
-            this.hierarchy = ".";
+            this.hierarchy = ROOT_HIERARCHY;
         }
 
         for (final Office child : this.children) {

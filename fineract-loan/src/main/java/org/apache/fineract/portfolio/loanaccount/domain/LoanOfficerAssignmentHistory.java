@@ -91,9 +91,6 @@ public class LoanOfficerAssignmentHistory extends AbstractAuditableCustom {
 
     /**
      * If endDate is null then return false.
-     *
-     * @param compareDate
-     * @return
      */
     public boolean isEndDateAfter(final LocalDate compareDate) {
         return DateUtils.isAfter(this.endDate, compareDate);

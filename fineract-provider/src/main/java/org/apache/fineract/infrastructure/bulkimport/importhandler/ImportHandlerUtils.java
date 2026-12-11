@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.infrastructure.bulkimport.importhandler;
 
-import com.google.common.base.Splitter;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.time.LocalDate;
@@ -29,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
@@ -63,6 +63,7 @@ public final class ImportHandlerUtils {
     private static final String NOT_A_NUMBER = " must be a number";
     private static final String ROW_VALUE_MISSING = "A value in this row is missing or invalid";
     private static final String ROW_NUMBER_INVALID = "A number in this row is empty or not a number";
+    private static final Pattern WHOLE_NUMBER_WITH_EMPTY_DECIMAL = Pattern.compile("-?\\d+\\.0");
 
     private ImportHandlerUtils() {
 
@@ -96,6 +97,32 @@ public final class ImportHandlerUtils {
         final Row headerRow = sheet.getRow(TemplatePopulateImportConstants.ROWHEADER_INDEX);
         if (headerRow != null) {
             writeString(statusCol, headerRow, TemplatePopulateImportConstants.STATUS_COL_REPORT_HEADER);
+        }
+        return Count.instance(0, errorCount);
+    }
+
+    /**
+     * Like {@link #rejectUnauthorizedRows(Sheet, int, String, GlobalEntityType)}, for the templates that write the
+     * progress of a row to {@code statusCol} and its error to {@code failureCol} (groups and centers). A row whose
+     * entity an earlier run already created ({@value TemplatePopulateImportConstants#STATUS_MEETING_FAILED}) keeps that
+     * status, so a later run by a user with the permission does not create the entity again.
+     */
+    public static Count rejectUnauthorizedRows(final Sheet sheet, final int statusCol, final int failureCol,
+            final String authorizationMessage, final GlobalEntityType entityType) {
+        final int noOfEntries = BulkImportTemplateLayout.of(entityType).countRows(sheet);
+        int errorCount = 0;
+        for (int rowIndex = 1; rowIndex <= noOfEntries; rowIndex++) {
+            final Row row = sheet.getRow(rowIndex);
+            if (isNotImported(row, statusCol)) {
+                errorCount++;
+                final String status = TemplatePopulateImportConstants.STATUS_MEETING_FAILED.equals(readAsString(statusCol, row))
+                        ? TemplatePopulateImportConstants.STATUS_MEETING_FAILED
+                        : TemplatePopulateImportConstants.STATUS_CREATION_FAILED;
+                final Cell statusCell = row.createCell(statusCol);
+                statusCell.setCellValue(status);
+                statusCell.setCellStyle(getCellStyle(sheet.getWorkbook(), IndexedColors.RED));
+                row.createCell(failureCol).setCellValue(authorizationMessage);
+            }
         }
         return Count.instance(0, errorCount);
     }
@@ -310,7 +337,7 @@ public final class ImportHandlerUtils {
                         if (value.getCellType() == CellType.BLANK) {
                             return null;
                         } else if (value.getCellType() == CellType.STRING) {
-                            String res = trimEmptyDecimalPortion(value.getStringValue());
+                            String res = trimEmptyDecimalPortion(value.getStringValue().trim());
                             return StringUtils.isNotEmpty(res) ? res.trim() : null;
                         } else if (value.getCellType() == CellType.NUMERIC) {
                             return ((Double) value.getNumberValue()).intValue() + "";
@@ -348,8 +375,8 @@ public final class ImportHandlerUtils {
     }
 
     public static String trimEmptyDecimalPortion(String result) {
-        if (result != null && result.endsWith(".0")) {
-            return Splitter.on("\\.").split(result).iterator().next();
+        if (result != null && WHOLE_NUMBER_WITH_EMPTY_DECIMAL.matcher(result).matches()) {
+            return result.substring(0, result.length() - 2);
         } else {
             return result;
         }
@@ -658,11 +685,9 @@ public final class ImportHandlerUtils {
     public static String getErrorMessage(RuntimeException re) {
         if (re instanceof PlatformApiDataValidationException validationException && !validationException.getErrors().isEmpty()) {
             return getDefaultUserMessages(validationException.getErrors());
-        } else if (re instanceof AbstractPlatformException) {
-            AbstractPlatformException abstractPlatformException = (AbstractPlatformException) re;
+        } else if (re instanceof AbstractPlatformException abstractPlatformException) {
             return abstractPlatformException.getDefaultUserMessage();
-        } else if (re instanceof UnsupportedParameterException) {
-            UnsupportedParameterException unsupportedParameterException = (UnsupportedParameterException) re;
+        } else if (re instanceof UnsupportedParameterException unsupportedParameterException) {
             return getErrorList(unsupportedParameterException.getUnsupportedParameters());
         } else if (re instanceof NullPointerException) {
             return ROW_VALUE_MISSING;

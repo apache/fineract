@@ -116,6 +116,26 @@ public class EventAssertion {
     }
 
     /**
+     * Like {@link #assertEvent(Class, Long)}, but first waits until the latest received event of this type for the id
+     * meets the condition. Use it when the store can hold earlier events for the same id, and the event of the last
+     * action can arrive after them. If no event meets the condition in the wait time, the method continues with the
+     * latest event. Thus, the assertions on that event show the difference.
+     */
+    public <R, T extends Event<R>> EventAssertionBuilder<R> assertLatestEventMeeting(final Class<T> eventClazz, final Long id,
+            final Predicate<R> condition) {
+        if (eventProperties.isEventVerificationEnabled()) {
+            final T event = eventFactory.create(eventClazz);
+            try {
+                await().atMost(Duration.ofMillis(eventProperties.getWaitTimeoutInMillis()))
+                        .until(() -> eventStore.findEventById(event, id).map(EventMessage::getData).filter(condition).isPresent());
+            } catch (ConditionTimeoutException e) {
+                // Continue. The assertions on the latest event show the difference.
+            }
+        }
+        return assertEvent(eventClazz, id);
+    }
+
+    /**
      * Like {@link #assertEvent(Class, Long)}, but also accepts an event that an earlier step has already verified (and
      * so removed from the store), for steps that inspect the payload of an event raised by a previous action step.
      */

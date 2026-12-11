@@ -85,8 +85,49 @@ on the changelog files a PR changes. Run it locally with
    the build on the tables listed in `config/liquibase/critical-tables.txt`, and are
    warnings on other tables. `config/liquibase/dangerous-operations.txt` gives the reason for
    each. The check treats tables that the same PR creates as safe.
-4. The `ddl-safety-override` label makes the check report without blocking. Only a
+4. Some DDL reads or writes all rows of a table. On a high-volume table (see "DML safety"),
+   these operations block the build: `addForeignKeyConstraint`, `addUniqueConstraint`,
+   `addNotNullConstraint`, `modifyDataType`, an `addColumn` with a `value*` attribute, an
+   `addColumn` with a `defaultValueComputed` that is not `NULL` or a constant (for example
+   `CURRENT_TIMESTAMP` or a function call), and the same changes in raw `ALTER TABLE` SQL.
+   On PostgreSQL, add a foreign key with `NOT VALID`, then use `VALIDATE CONSTRAINT` in a
+   later changeset. Use `NULL` or a constant default value, and fill existing rows with a
+   batched backfill.
+5. The `ddl-safety-override` label makes the check report without blocking. Only a
    maintainer can add it, so explain in the PR why the operation is safe.
+
+## DML safety
+
+`.github/workflows/verify-liquibase-dml-safety.yml` runs `scripts/liquibase-dml-safety/check.py`
+on the changesets that a PR adds or changes. The check finds `INSERT`, `UPDATE`, `DELETE`,
+`SELECT` and `CREATE TABLE ... AS SELECT` statements with a run time that increases with the
+size of a high-volume table.
+
+1. The high-volume tables are the tables in `config/liquibase/high-volume-tables.txt` and
+   all tables with a foreign key to one of them. The check calculates this list again from
+   the schema in each run, so you do not add new child tables to the file.
+2. Layer 1 parses each statement and compares it with the schema that the PR makes on
+   PostgreSQL and on MySQL. A statement on a high-volume table blocks the build if it has no
+   `WHERE` clause, or if the filter cannot use an index. A correlated subquery, a backfill
+   from a join, and `GROUP BY`, `DISTINCT` or `ORDER BY` on all rows also block the build. The report gives the
+   rule (`DML-01` to `DML-12`) and the database for each finding.
+3. Layer 2 runs `EXPLAIN` on PostgreSQL. Before the run, the check sets the statistics of
+   the high-volume tables to the row counts in `config/liquibase/volume-profile.txt`. A
+   sequential scan of a high-volume table blocks the build. A row estimate above the
+   warning threshold gives a warning, and an estimate above the blocking threshold blocks
+   the build.
+4. A batched backfill gives only a warning. A batched backfill uses one changeset for each
+   database, `runInTransaction="false"`, keyset pagination on `id`, a `LIMIT` of about
+   10,000 rows, and a `COMMIT` after each batch.
+5. The check cannot parse `customChange`, `sqlFile` and some procedural SQL. If such a
+   changeset uses a high-volume table, the check blocks the build until a person examines it.
+6. The `dml-safety-override` label makes the check report without blocking. Only a
+   maintainer can add it, so explain in the PR why the statement is safe.
+
+To run the checker tests, use this command:
+`python3 -m unittest discover -s scripts/liquibase-dml-safety/tests`.
+The tests and the check need `sqlglot` from `scripts/liquibase-dml-safety/requirements.txt`.
+The workflow runs the tests on each PR, also when no changeset contains DML.
 
 ## Backward compatibility
 

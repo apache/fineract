@@ -164,7 +164,7 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             final List<RepaymentScheduleInstallmentData> installments) {
         final MathContext mc = scheduleModel.mc();
         final CurrencyData currency = scheduleModel.loanProductRelatedDetail().getCurrencyData();
-        final Map<RepaymentPeriod, PaidAmounts> paidAmountsByPeriod = new IdentityHashMap<>();
+        final IdentityHashMap<RepaymentPeriod, PaidAmounts> paidAmountsByPeriod = new IdentityHashMap<>();
         for (final RepaymentScheduleInstallmentData installment : installments) {
             if (installment.isDownPayment() || installment.isAdditional()) {
                 continue;
@@ -1790,11 +1790,6 @@ public final class ProgressiveEMICalculator implements EMICalculator {
 
     /**
      * Calculate Period fractions part based on how much year has in the period
-     *
-     * @param scheduleModel
-     * @param interestPeriodFromDate
-     * @param interestPeriodDueDate
-     * @return
      */
     public BigDecimal calculatePeriodFractions(ProgressiveLoanInterestScheduleModel scheduleModel, final LocalDate interestPeriodFromDate,
             final LocalDate interestPeriodDueDate, MathContext mc) {
@@ -1819,10 +1814,6 @@ public final class ProgressiveEMICalculator implements EMICalculator {
     /**
      * Determines the last date of the year for interest calculation depending on the
      * isInterestRecognitionOnDisbursementDate flag.
-     *
-     * @param scheduleModel
-     * @param year
-     * @return
      */
     private LocalDate getFractionPeriodDueDateForEndOfYear(ProgressiveLoanInterestScheduleModel scheduleModel, int year) {
         if (scheduleModel.loanProductRelatedDetail().isInterestRecognitionOnDisbursementDate()) {
@@ -1834,15 +1825,6 @@ public final class ProgressiveEMICalculator implements EMICalculator {
 
     /**
      * Calculate Rate Factor based on Repayment Frequency Type
-     *
-     * @param interestRate
-     * @param repaymentFrequency
-     * @param repaymentEvery
-     * @param daysInMonth
-     * @param daysInYear
-     * @param actualDaysInPeriod
-     * @param calculatedDaysInPeriod
-     * @return
      */
     private BigDecimal calculateRateFactorPerPeriodBasedOnRepaymentFrequency(final BigDecimal interestRate,
             final PeriodFrequencyType repaymentFrequency, final BigDecimal repaymentEvery, final BigDecimal daysInMonth,
@@ -2323,9 +2305,6 @@ public final class ProgressiveEMICalculator implements EMICalculator {
      * To calculate the function value for each period, we are going to use the next formula:
      *
      * fn = 1 + fnValueFrom * rateFactorEnd
-     *
-     * @param previousFnValue
-     * @param currentRateFactor
      *
      */
     BigDecimal fnValue(final BigDecimal previousFnValue, final BigDecimal currentRateFactor, final MathContext mc) {

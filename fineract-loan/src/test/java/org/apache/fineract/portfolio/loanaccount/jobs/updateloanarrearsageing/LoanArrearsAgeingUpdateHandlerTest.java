@@ -21,8 +21,11 @@ package org.apache.fineract.portfolio.loanaccount.jobs.updateloanarrearsageing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -119,13 +122,26 @@ class LoanArrearsAgeingUpdateHandlerTest {
     @MethodSource("templates")
     void bulkUpdateSelectsRequestedLoansInIdOrderAndPreservesEverySummaryValue(SQLTemplates templates) throws SQLException {
         long largeLoanId = 3_000_000_057L;
+        final String originalScheduleInsert = "INSERT INTO m_loan_arrears_aging (loan_id) VALUES (42)";
         givenBulkLoanIds(List.of(largeLoanId, 42L));
+        doAnswer(invocation -> {
+            final List<String> statements = invocation.getArgument(0);
+            statements.add(originalScheduleInsert);
+            return null;
+        }).when(loanArrearsAgingService).createInsertStatements(anyList(), anyMap(), eq(true));
         givenSchedule();
         givenRows(new Object[] { 42L, new BigDecimal("1234567890123.123456"), new BigDecimal("20.234567"), new BigDecimal("150.345678"),
                 new BigDecimal("10.456789"), new BigDecimal("3.567890"), new BigDecimal("1.678901"), new BigDecimal("2.789012"),
                 new BigDecimal("0.890123") }, zeroRow(largeLoanId));
 
         handler(templates).updateLoanArrearsAgeingDetailsForAllLoans();
+
+        final ArgumentCaptor<String[]> batch = ArgumentCaptor.forClass(String[].class);
+        verify(jdbcTemplate).batchUpdate(batch.capture());
+        final String[] statements = batch.getValue();
+        assertThat(statements).hasSize(2);
+        assertThat(statements[0]).contains("m_loan_repayment_schedule").doesNotContain("?");
+        assertThat(statements[1]).isEqualTo(originalScheduleInsert);
 
         List<Map<String, Object>> summaries = forwardedSummaries();
         assertThat(summaries).hasSize(2);
@@ -142,17 +158,34 @@ class LoanArrearsAgeingUpdateHandlerTest {
     @ParameterizedTest
     @MethodSource("templates")
     void cobUpdateBindsSingleLoanAndPreservesZeroBalances(SQLTemplates templates) throws SQLException {
+        when(jdbcTemplate.batchUpdate(contains("m_loan_repayment_schedule"), anyList())).thenReturn(new int[] { 1 });
         when(jdbcTemplate.queryForList(anyString(), any(Object[].class), any(int[].class), eq(Long.class)))
                 .thenReturn(List.of(42L));
-        when(jdbcTemplate.batchUpdate(anyString(), anyList())).thenReturn(new int[0]);
         givenSchedule();
         givenRows(zeroRow(42L));
 
         handler(templates).updateLoanArrearsAgeingDetails(List.of(42L));
 
+        final ArgumentCaptor<String> insertSql = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<List<Object[]>> batch = ArgumentCaptor.captor();
+        verify(jdbcTemplate).batchUpdate(insertSql.capture(), batch.capture());
+        assertThat(insertSql.getValue()).containsOnlyOnce("?").contains("id = ?");
+        assertThat(batch.getValue()).singleElement().satisfies(arguments -> assertThat(arguments).containsExactly(42L));
         assertThat(forwardedSummaries()).containsExactly(zeroSummary(42L));
         assertSummarySql("where ml.id = ? order by ml.id asc");
         verify(statement).setLong(1, 42L);
+    }
+
+    @Test
+    void targetedBatchBindsEachLoanIdInInputOrderIncludingDuplicates() {
+        when(jdbcTemplate.batchUpdate(contains("m_loan_repayment_schedule"), anyList())).thenReturn(new int[] { 0, 0, 0 });
+
+        handler(PostgreSQLTemplates.builder().build()).updateLoanArrearsAgeingDetails(List.of(43L, 42L, 43L));
+
+        final ArgumentCaptor<List<Object[]>> batch = ArgumentCaptor.captor();
+        verify(jdbcTemplate).batchUpdate(contains("m_loan_repayment_schedule"), batch.capture());
+        assertThat(batch.getValue()).satisfiesExactly(first -> assertThat(first).containsExactly(43L),
+                second -> assertThat(second).containsExactly(42L), third -> assertThat(third).containsExactly(43L));
     }
 
     @ParameterizedTest
@@ -228,6 +261,7 @@ class LoanArrearsAgeingUpdateHandlerTest {
     }
 
     private void givenRows(Object[]... rows) throws SQLException {
+        when(statement.executeQuery()).thenReturn(resultSet(rows));
         when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
             if (sql.contains("m_loan_repayment_schedule_history")) {
@@ -237,10 +271,9 @@ class LoanArrearsAgeingUpdateHandlerTest {
             executedSql = sql;
             return statement;
         });
-        when(statement.executeQuery()).thenReturn(resultSet(rows));
     }
 
-    private LoanArrearsAgeingUpdateHandler handler(SQLTemplates templates) {
+    private LoanArrearsAgeingUpdateHandler handler(final SQLTemplates templates) {
         return new LoanArrearsAgeingUpdateHandler(jdbcTemplate, sqlGenerator, loanArrearsAgingService,
                 new SQLQueryFactory(new Configuration(templates), () -> connection));
     }

@@ -98,10 +98,6 @@ public class BatchApiServiceImpl implements BatchApiService {
 
     /**
      * Run each request root step in a separated transaction
-     *
-     * @param requestList
-     * @param uriInfo
-     * @return
      */
     @Override
     public List<BatchResponse> handleBatchRequestsWithoutEnclosingTransaction(final List<BatchRequest> requestList, UriInfo uriInfo) {
@@ -110,10 +106,6 @@ public class BatchApiServiceImpl implements BatchApiService {
 
     /**
      * Run the batch request in transaction
-     *
-     * @param requestList
-     * @param uriInfo
-     * @return
      */
     @Override
     public List<BatchResponse> handleBatchRequestsWithEnclosingTransaction(final List<BatchRequest> requestList, final UriInfo uriInfo) {
@@ -136,7 +128,6 @@ public class BatchApiServiceImpl implements BatchApiService {
      *
      * @param request
      *            the enclosing supplier of the command
-     * @return
      */
     private List<BatchResponse> callInTransaction(Supplier<List<BatchResponse>> request) {
         Retry retry = retryConfigurationAssembler.getRetryConfigurationForBatchApiWithEnclosingTransaction();
@@ -173,8 +164,6 @@ public class BatchApiServiceImpl implements BatchApiService {
      * Returns the response list by getting a proper {@link CommandStrategy}. execute() method of acquired
      * commandStrategy is then provided with the separate Request.
      *
-     * @param requestList
-     * @param uriInfo
      * @return {@code List<BatchResponse>}
      */
     private List<BatchResponse> handleRequestNodes(final List<BatchRequest> requestList, final UriInfo uriInfo) {
@@ -230,10 +219,6 @@ public class BatchApiServiceImpl implements BatchApiService {
 
     /**
      * Execute the request
-     *
-     * @param request
-     * @param uriInfo
-     * @return
      */
     private BatchResponse executeRequest(BatchRequest request, UriInfo uriInfo) {
         final CommandStrategy commandStrategy = this.strategyProvider

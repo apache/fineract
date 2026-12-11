@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.command.core.CommandDispatcher;
 import org.apache.fineract.infrastructure.bulkimport.constants.OfficeConstants;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
@@ -53,7 +52,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
-@Slf4j
 public class OfficeImportHandler implements ImportHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(OfficeImportHandler.class);
@@ -195,7 +193,7 @@ public class OfficeImportHandler implements ImportHandler {
                         .build();
                 command.setPayload(request);
                 final Supplier<OfficeCreateResponse> response = dispatcher.dispatch(command);
-                log.debug("Imported office {}", response.get().getResourceId());
+                LOG.debug("Imported office {}", response.get().getResourceId());
                 successCount++;
                 Cell statusCell = officeSheet.getRow(office.getRowIndex()).createCell(OfficeConstants.STATUS_COL);
                 statusCell.setCellValue(TemplatePopulateImportConstants.STATUS_CELL_IMPORTED);

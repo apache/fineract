@@ -20,6 +20,12 @@ package org.apache.fineract.accounting.journalentry.service;
 
 import static java.util.Objects.requireNonNull;
 
+import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Expression;
+import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -64,11 +70,24 @@ import org.apache.fineract.portfolio.paymentdetail.data.PaymentDetailData;
 import org.apache.fineract.portfolio.paymenttype.data.PaymentTypeData;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountTransactionEnumData;
 import org.apache.fineract.portfolio.savings.service.SavingsEnumerations;
+import org.apache.fineract.query.QAccGlAccount;
+import org.apache.fineract.query.QAccGlJournalEntry;
+import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QMCurrency;
+import org.apache.fineract.query.QMExternalAssetOwner;
+import org.apache.fineract.query.QMExternalAssetOwnerJournalEntryMapping;
+import org.apache.fineract.query.QMLoanTransaction;
+import org.apache.fineract.query.QMNote;
+import org.apache.fineract.query.QMOffice;
+import org.apache.fineract.query.QMPaymentDetail;
+import org.apache.fineract.query.QMPaymentType;
+import org.apache.fineract.query.QMSavingsAccountTransaction;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 @RequiredArgsConstructor
@@ -84,6 +103,7 @@ public class JournalEntryReadPlatformServiceImpl implements JournalEntryReadPlat
 
     private final PaginationHelper paginationHelper;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
+    private final SQLQueryFactory sqlQueryFactory;
 
     protected static class GLJournalEntryMapper implements RowMapper<JournalEntryData> {
 
@@ -409,19 +429,99 @@ public class JournalEntryReadPlatformServiceImpl implements JournalEntryReadPlat
     }
 
     @Override
+    @Transactional(readOnly = true)
     public JournalEntryData retrieveGLJournalEntryById(final long glJournalEntryId,
-            JournalEntryAssociationParametersData associationParametersData, final String officeHierarchy) {
-        try {
+            final JournalEntryAssociationParametersData associationParametersData, final String officeHierarchy) {
+        final JournalEntryAssociationParametersData associations = Objects.requireNonNullElseGet(associationParametersData,
+                JournalEntryAssociationParametersData::new);
 
-            final GLJournalEntryMapper rm = getGlJournalEntryMapper(associationParametersData);
-            if (StringUtils.isBlank(officeHierarchy)) {
-                // Programmatic query, disable sonar issue
-                final String sql = "select " + rm.schema() + " where journalEntry.id = ?";
-                return this.jdbcTemplate.queryForObject(sql, rm, glJournalEntryId); // NOSONAR
-            }
-            // Programmatic query, disable sonar issue
-            final String sql = "select " + rm.schema() + " where journalEntry.id = ? and office.hierarchy like ?";
-            return this.jdbcTemplate.queryForObject(sql, rm, glJournalEntryId, officeHierarchy + "%"); // NOSONAR
+        final QAccGlJournalEntry journalEntry = new QAccGlJournalEntry("journalEntry");
+        final QAccGlAccount glAccount = new QAccGlAccount("glAccount");
+        final QMOffice office = new QMOffice("office");
+        final QMAppuser creatingUser = new QMAppuser("creatingUser");
+        final QMCurrency currency = new QMCurrency("currency");
+        final QMExternalAssetOwnerJournalEntryMapping ownerMapping = new QMExternalAssetOwnerJournalEntryMapping("ownerMapping");
+        final QMExternalAssetOwner assetOwner = new QMExternalAssetOwner("assetOwner");
+        final QMLoanTransaction loanTransaction = new QMLoanTransaction("loanTransaction");
+        final QMSavingsAccountTransaction savingsTransaction = new QMSavingsAccountTransaction("savingsTransaction");
+        final QMPaymentDetail paymentDetail = new QMPaymentDetail("paymentDetail");
+        final QMPaymentType paymentType = new QMPaymentType("paymentType");
+        final QMNote note = new QMNote("note");
+
+        final List<Expression<?>> columns = new ArrayList<>();
+        columns.add(journalEntry.id.as("id"));
+        columns.add(glAccount.classificationEnum.as("classification"));
+        columns.add(journalEntry.transactionId);
+        columns.add(glAccount.name.as("glAccountName"));
+        columns.add(glAccount.glCode.as("glAccountCode"));
+        columns.add(glAccount.id.as("glAccountId"));
+        columns.add(journalEntry.officeId.as("officeId"));
+        columns.add(office.name.as("officeName"));
+        columns.add(journalEntry.refNum.as("referenceNumber"));
+        columns.add(journalEntry.manualEntry.as("manualEntry"));
+        columns.add(journalEntry.entryDate.as("transactionDate"));
+        columns.add(journalEntry.typeEnum.as("entryType"));
+        columns.add(journalEntry.amount.as("amount"));
+        columns.add(journalEntry.transactionId.as("transactionId"));
+        columns.add(journalEntry.entityTypeEnum.as("entityType"));
+        columns.add(journalEntry.entityId.as("entityId"));
+        columns.add(creatingUser.id.as("createdByUserId"));
+        columns.add(creatingUser.username.as("createdByUserName"));
+        columns.add(journalEntry.description.as("comments"));
+        columns.add(journalEntry.submittedOnDate.as("submittedOnDate"));
+        columns.add(journalEntry.createdOnUtc.as("createdDate"));
+        columns.add(journalEntry.reversed.as("reversed"));
+        columns.add(journalEntry.currencyCode.as("currencyCode"));
+        columns.add(currency.name.as("currencyName"));
+        columns.add(currency.internationalizedNameCode.as("currencyNameCode"));
+        columns.add(currency.displaySymbol.as("currencyDisplaySymbol"));
+        columns.add(currency.decimalPlaces.as("currencyDigits"));
+        columns.add(currency.currencyMultiplesof.as("inMultiplesOf"));
+        columns.add(assetOwner.externalId.as("externalAssetOwner"));
+
+        if (associations.isRunningBalanceRequired()) {
+            columns.add(journalEntry.isRunningBalanceCalculated.as("runningBalanceComputed"));
+            columns.add(journalEntry.officeRunningBalance.as("officeRunningBalance"));
+            columns.add(journalEntry.organizationRunningBalance.as("organizationRunningBalance"));
+        }
+        if (associations.isTransactionDetailsRequired()) {
+            columns.add(paymentDetail.receiptNumber.as("receiptNumber"));
+            columns.add(paymentDetail.checkNumber.as("checkNumber"));
+            columns.add(paymentDetail.accountNumber.as("accountNumber"));
+            columns.add(paymentType.value.as("paymentTypeName"));
+            columns.add(paymentDetail.paymentTypeId.as("paymentTypeId"));
+            columns.add(paymentDetail.bankNumber.as("bankNumber"));
+            columns.add(paymentDetail.routingCode.as("routingCode"));
+            columns.add(note.id.as("noteId"));
+            columns.add(note.note.as("transactionNote"));
+            columns.add(loanTransaction.transactionTypeEnum.as("loanTransactionType"));
+            columns.add(savingsTransaction.transactionTypeEnum.as("savingsTransactionType"));
+        }
+
+        final SQLQuery<Tuple> query = this.sqlQueryFactory.select(columns.toArray(new Expression<?>[0])).from(journalEntry)
+                .leftJoin(glAccount).on(glAccount.id.eq(journalEntry.accountId)).leftJoin(office).on(office.id.eq(journalEntry.officeId))
+                .leftJoin(creatingUser).on(creatingUser.id.eq(journalEntry.createdBy)).innerJoin(currency)
+                .on(currency.code.eq(journalEntry.currencyCode)).leftJoin(ownerMapping).on(ownerMapping.journalEntryId.eq(journalEntry.id))
+                .leftJoin(assetOwner).on(assetOwner.id.eq(ownerMapping.ownerId));
+
+        if (associations.isTransactionDetailsRequired()) {
+            query.leftJoin(loanTransaction).on(loanTransaction.id.eq(journalEntry.loanTransactionId)).leftJoin(savingsTransaction)
+                    .on(savingsTransaction.id.eq(journalEntry.savingsTransactionId)).leftJoin(paymentDetail)
+                    .on(paymentDetail.id.eq(loanTransaction.paymentDetailId).or(paymentDetail.id.eq(savingsTransaction.paymentDetailId))
+                            .or(paymentDetail.id.eq(journalEntry.paymentDetailsId)))
+                    .leftJoin(paymentType).on(paymentType.id.eq(paymentDetail.paymentTypeId)).leftJoin(note)
+                    .on(note.loanTransactionId.eq(loanTransaction.id).or(note.savingsAccountTransactionId.eq(savingsTransaction.id)));
+        }
+
+        final BooleanBuilder where = new BooleanBuilder(journalEntry.id.eq(glJournalEntryId));
+        if (StringUtils.isNotBlank(officeHierarchy)) {
+            where.and(office.hierarchy.like(officeHierarchy + "%"));
+        }
+
+        final SQLBindings bindings = query.where(where).getSQL();
+        try {
+            final GLJournalEntryMapper rm = getGlJournalEntryMapper(associations);
+            return this.jdbcTemplate.queryForObject(bindings.getSQL(), rm, bindings.getNullFriendlyBindings().toArray());
         } catch (final EmptyResultDataAccessException e) {
             throw new JournalEntriesNotFoundException(glJournalEntryId, e);
         }
@@ -552,14 +652,70 @@ public class JournalEntryReadPlatformServiceImpl implements JournalEntryReadPlat
     }
 
     @Override
-    public Page<JournalEntryData> retrieveJournalEntriesByEntityId(String transactionId, Long entityId, Integer entityType) {
-        JournalEntryAssociationParametersData associationParametersData = new JournalEntryAssociationParametersData(true, true);
+    @Transactional(readOnly = true)
+    public Page<JournalEntryData> retrieveJournalEntriesByEntityId(final String transactionId, final Long entityId,
+            final Integer entityType) {
+        // QueryDSL does not accept null values in eq(); the native query never matched a row for a null filter either
+        if (transactionId == null || entityId == null || entityType == null) {
+            return new Page<>(List.of(), 0);
+        }
+
+        final QAccGlJournalEntry journalEntry = new QAccGlJournalEntry("journalEntry");
+        final QAccGlAccount glAccount = new QAccGlAccount("glAccount");
+        final QMOffice office = new QMOffice("office");
+        final QMAppuser creatingUser = new QMAppuser("creatingUser");
+        final QMCurrency currency = new QMCurrency("currency");
+        final QMExternalAssetOwnerJournalEntryMapping ownerMapping = new QMExternalAssetOwnerJournalEntryMapping("ownerMapping");
+        final QMExternalAssetOwner assetOwner = new QMExternalAssetOwner("assetOwner");
+        final QMLoanTransaction loanTransaction = new QMLoanTransaction("loanTransaction");
+        final QMSavingsAccountTransaction savingsTransaction = new QMSavingsAccountTransaction("savingsTransaction");
+        final QMPaymentDetail paymentDetail = new QMPaymentDetail("paymentDetail");
+        final QMPaymentType paymentType = new QMPaymentType("paymentType");
+        final QMNote note = new QMNote("note");
+
+        final JournalEntryAssociationParametersData associationParametersData = new JournalEntryAssociationParametersData(true, true);
         try {
+            // The query is built type-safely and selects its own columns, so the schema() of an overridden mapper is
+            // not used here.
+            // The rows are still read through that mapper and counted by PaginationHelper.
             final GLJournalEntryMapper rm = getGlJournalEntryMapper(associationParametersData);
-            final String sql = "select " + rm.schema()
-                    + " where journalEntry.transaction_id = ? and journalEntry.entity_id = ? and journalEntry.entity_type_enum = ?";
-            Object[] data = { transactionId, entityId, entityType };
-            return this.paginationHelper.fetchPage(this.jdbcTemplate, sql, data, rm);
+            final SQLBindings query = this.sqlQueryFactory
+                    .select(journalEntry.id.as("id"), glAccount.classificationEnum.as("classification"), glAccount.name.as("glAccountName"),
+                            glAccount.glCode.as("glAccountCode"), glAccount.id.as("glAccountId"), journalEntry.officeId.as("officeId"),
+                            office.name.as("officeName"), journalEntry.refNum.as("referenceNumber"),
+                            journalEntry.manualEntry.as("manualEntry"), journalEntry.entryDate.as("transactionDate"),
+                            journalEntry.typeEnum.as("entryType"), journalEntry.amount.as("amount"),
+                            journalEntry.transactionId.as("transactionId"), journalEntry.entityTypeEnum.as("entityType"),
+                            journalEntry.entityId.as("entityId"), creatingUser.id.as("createdByUserId"),
+                            creatingUser.username.as("createdByUserName"), journalEntry.description.as("comments"),
+                            journalEntry.submittedOnDate.as("submittedOnDate"), journalEntry.createdOnUtc.as("createdDate"),
+                            journalEntry.reversed.as("reversed"), journalEntry.currencyCode.as("currencyCode"),
+                            currency.name.as("currencyName"), currency.internationalizedNameCode.as("currencyNameCode"),
+                            currency.displaySymbol.as("currencyDisplaySymbol"), currency.decimalPlaces.as("currencyDigits"),
+                            currency.currencyMultiplesof.as("inMultiplesOf"), assetOwner.externalId.as("externalAssetOwner"),
+                            journalEntry.isRunningBalanceCalculated.as("runningBalanceComputed"),
+                            journalEntry.officeRunningBalance.as("officeRunningBalance"),
+                            journalEntry.organizationRunningBalance.as("organizationRunningBalance"),
+                            paymentDetail.receiptNumber.as("receiptNumber"), paymentDetail.checkNumber.as("checkNumber"),
+                            paymentDetail.accountNumber.as("accountNumber"), paymentType.value.as("paymentTypeName"),
+                            paymentDetail.paymentTypeId.as("paymentTypeId"), paymentDetail.bankNumber.as("bankNumber"),
+                            paymentDetail.routingCode.as("routingCode"), note.id.as("noteId"), note.note.as("transactionNote"),
+                            loanTransaction.transactionTypeEnum.as("loanTransactionType"),
+                            savingsTransaction.transactionTypeEnum.as("savingsTransactionType"))
+                    .from(journalEntry).leftJoin(glAccount).on(glAccount.id.eq(journalEntry.accountId)).leftJoin(office)
+                    .on(office.id.eq(journalEntry.officeId)).leftJoin(creatingUser).on(creatingUser.id.eq(journalEntry.createdBy))
+                    .innerJoin(currency).on(currency.code.eq(journalEntry.currencyCode)).leftJoin(ownerMapping)
+                    .on(ownerMapping.journalEntryId.eq(journalEntry.id)).leftJoin(assetOwner).on(assetOwner.id.eq(ownerMapping.ownerId))
+                    .leftJoin(loanTransaction).on(loanTransaction.id.eq(journalEntry.loanTransactionId)).leftJoin(savingsTransaction)
+                    .on(savingsTransaction.id.eq(journalEntry.savingsTransactionId)).leftJoin(paymentDetail)
+                    .on(paymentDetail.id.eq(loanTransaction.paymentDetailId).or(paymentDetail.id.eq(savingsTransaction.paymentDetailId))
+                            .or(paymentDetail.id.eq(journalEntry.paymentDetailsId)))
+                    .leftJoin(paymentType).on(paymentType.id.eq(paymentDetail.paymentTypeId)).leftJoin(note)
+                    .on(note.loanTransactionId.eq(loanTransaction.id).or(note.savingsAccountTransactionId.eq(savingsTransaction.id)))
+                    .where(journalEntry.transactionId.eq(transactionId), journalEntry.entityId.eq(entityId),
+                            journalEntry.entityTypeEnum.eq(entityType))
+                    .getSQL();
+            return this.paginationHelper.fetchPage(this.jdbcTemplate, query.getSQL(), query.getNullFriendlyBindings().toArray(), rm);
         } catch (final EmptyResultDataAccessException e) {
             throw new JournalEntriesNotFoundException(entityId, e);
         }

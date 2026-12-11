@@ -31,7 +31,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.fineract.infrastructure.campaigns.helper.SmsConfigUtils;
 import org.apache.fineract.infrastructure.campaigns.sms.constants.SmsCampaignConstants;
 import org.apache.fineract.infrastructure.campaigns.sms.exception.ConnectionFailureException;
-import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.domain.FineractContext;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.gcm.service.NotificationSenderService;
 import org.apache.fineract.infrastructure.sms.data.SmsMessageApiQueueResourceData;
@@ -96,7 +96,7 @@ public class SendMessageToSmsGatewayTasklet implements Tasklet {
                     if (!toSaveMessages.isEmpty()) {
                         smsMessageRepository.saveAll(toSaveMessages);
                         smsMessageRepository.flush();
-                        taskExecutor.execute(new SmsTask(ThreadLocalContextUtil.getTenant(), apiQueueResourceDataCollection));
+                        taskExecutor.execute(new SmsTask(ThreadLocalContextUtil.getContext(), apiQueueResourceDataCollection));
                     }
                     if (!toSendNotificationMessages.isEmpty()) {
                         notificationSenderService.sendNotification(toSendNotificationMessages);
@@ -113,18 +113,27 @@ public class SendMessageToSmsGatewayTasklet implements Tasklet {
 
     class SmsTask implements Runnable, ApplicationListener<ContextClosedEvent> {
 
-        private final FineractPlatformTenant tenant;
+        private final FineractContext context;
         private final Collection<SmsMessageApiQueueResourceData> apiQueueResourceDatas;
 
-        SmsTask(final FineractPlatformTenant tenant, final Collection<SmsMessageApiQueueResourceData> apiQueueResourceDatas) {
-            this.tenant = tenant;
+        SmsTask(final FineractContext context, final Collection<SmsMessageApiQueueResourceData> apiQueueResourceDatas) {
+            this.context = context;
             this.apiQueueResourceDatas = apiQueueResourceDatas;
         }
 
+        /**
+         * Carries the whole context over to the pool thread and clears it again afterwards. The executor is the
+         * application-wide default pool, shared with other jobs, so a context left behind would be read by whatever
+         * runs on the thread next.
+         */
         @Override
         public void run() {
-            ThreadLocalContextUtil.setTenant(tenant);
-            connectAndSendToIntermediateServer(apiQueueResourceDatas);
+            try {
+                ThreadLocalContextUtil.init(context);
+                connectAndSendToIntermediateServer(apiQueueResourceDatas);
+            } finally {
+                ThreadLocalContextUtil.reset();
+            }
         }
 
         @Override

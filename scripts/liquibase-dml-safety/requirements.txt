@@ -1,0 +1,2 @@
+sqlglot==30.38.0 \
+    --hash=sha256:14821a4d618c2882fee96dd10cf96ec04b6a6acc34eba01ed83292a06b47feb1

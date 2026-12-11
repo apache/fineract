@@ -443,9 +443,10 @@ public class ClientsApiResource {
         sqlValidator.validate(sortOrder);
         sqlValidator.validate(externalId);
         sqlValidator.validate(hierarchy);
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).officeId(officeId).externalId(externalId)
-                .name(displayName).hierarchy(hierarchy).firstname(firstname).lastname(lastname).status(status).orphansOnly(orphansOnly)
-                .offset(offset).orderBy(orderBy).sortOrder(sortOrder).legalForm(legalForm).staffId(staffId).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).officeId(officeId)
+                .externalId(externalId).name(displayName).hierarchy(hierarchy).firstname(firstname).lastname(lastname).status(status)
+                .orphansOnly(orphansOnly).offset(offset).orderBy(orderBy).sortOrder(sortOrder).legalForm(legalForm).staffId(staffId)
+                .build();
         return clientReadPlatformService.retrieveAll(searchParameters);
     }
 

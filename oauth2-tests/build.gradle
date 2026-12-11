@@ -25,7 +25,7 @@ apply from: 'dependencies.gradle'
 
 dependencies {
     testImplementation 'org.seleniumhq.selenium:selenium-java:4.54.0'
-    testImplementation 'io.github.bonigarcia:webdrivermanager:6.4.0'
+    testImplementation 'io.github.bonigarcia:webdrivermanager:6.4.1'
     testImplementation 'org.junit.jupiter:junit-jupiter'
 }
 

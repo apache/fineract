@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.BeanDescription;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.ws.rs.HttpMethod;
@@ -44,7 +45,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.exception.UnsupportedParameterException;
@@ -64,7 +64,6 @@ import org.springframework.stereotype.Component;
  */
 @Provider
 @Component
-@RequiredArgsConstructor
 public class PartialResponseFilter implements ContainerResponseFilter {
 
     private static final String FIELDS_PARAMETER = "fields";
@@ -80,6 +79,14 @@ public class PartialResponseFilter implements ContainerResponseFilter {
 
     @Context
     private ResourceInfo resourceInfo;
+
+    public PartialResponseFilter(final ObjectMapper objectMapper,
+            final UnsupportedParameterExceptionMapper unsupportedParameterExceptionMapper) {
+        // the pruned tree is what gets written, so it has to keep each BigDecimal as it was: by default Jackson
+        // strips the trailing zeros when it builds a tree, which turns 500.000000 into 5E+2
+        this.objectMapper = objectMapper.copy().configure(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES, false);
+        this.unsupportedParameterExceptionMapper = unsupportedParameterExceptionMapper;
+    }
 
     @Override
     public void filter(final ContainerRequestContext requestContext, final ContainerResponseContext responseContext) {

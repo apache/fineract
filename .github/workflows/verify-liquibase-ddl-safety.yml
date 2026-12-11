@@ -91,12 +91,15 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           REPORT_DIR: ${{ runner.temp }}/ddl-safety-report
         run: |
+          python3 scripts/liquibase-dml-safety/check.py high-volume-tables \
+            --output "$RUNNER_TEMP/high-volume-tables.txt"
           chmod +x scripts/check-liquibase-ddl-safety.sh
           ./scripts/check-liquibase-ddl-safety.sh \
             --base-ref "origin/$BASE_REF" \
             --head-ref HEAD \
             --config config/liquibase \
-            --output-dir "$REPORT_DIR"
+            --output-dir "$REPORT_DIR" \
+            --high-volume-tables "$RUNNER_TEMP/high-volume-tables.txt"
 
       - name: Write step summary
         if: always()

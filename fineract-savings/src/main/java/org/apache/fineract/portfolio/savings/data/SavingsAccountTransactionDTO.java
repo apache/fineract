@@ -36,12 +36,6 @@ public class SavingsAccountTransactionDTO {
 
     /**
      * This constructor is used for bulk deposit transactions
-     *
-     * @param formatter
-     * @param transactionDate
-     * @param transactionAmount
-     * @param paymentDetail
-     * @param savingsAccountId
      */
     public SavingsAccountTransactionDTO(DateTimeFormatter formatter, LocalDate transactionDate, BigDecimal transactionAmount,
             PaymentDetail paymentDetail, Long savingsAccountId, final Integer depositAccountType) {

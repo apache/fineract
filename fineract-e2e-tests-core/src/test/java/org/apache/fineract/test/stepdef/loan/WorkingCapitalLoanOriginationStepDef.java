@@ -35,8 +35,13 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.avro.loan.v1.OriginatorDetailsV1;
+import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanTransactionAdjustmentDataV1;
+import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanTransactionDataV1;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
+import org.apache.fineract.client.models.GetWorkingCapitalLoanTransactionIdResponse;
+import org.apache.fineract.client.models.GetWorkingCapitalLoanTransactionsResponse;
 import org.apache.fineract.client.models.GetWorkingCapitalLoansLoanIdOriginatorData;
 import org.apache.fineract.client.models.GetWorkingCapitalLoansLoanIdResponse;
 import org.apache.fineract.client.models.LoanOriginatorsResponse;
@@ -49,6 +54,10 @@ import org.apache.fineract.test.data.workingcapitalproduct.DefaultWorkingCapital
 import org.apache.fineract.test.data.workingcapitalproduct.WorkingCapitalLoanProductResolver;
 import org.apache.fineract.test.factory.WorkingCapitalLoanRequestFactory;
 import org.apache.fineract.test.helper.ErrorMessageHelper;
+import org.apache.fineract.test.messaging.EventAssertion;
+import org.apache.fineract.test.messaging.event.workingcapitalloan.charge.WorkingCapitalLoanAddChargeEvent;
+import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanAdjustTransactionBusinessEvent;
+import org.apache.fineract.test.messaging.event.workingcapitalloan.transaction.WorkingCapitalLoanRepaymentTransactionBusinessEvent;
 import org.apache.fineract.test.stepdef.AbstractStepDef;
 import org.apache.fineract.test.support.TestContextKey;
 
@@ -60,6 +69,7 @@ public class WorkingCapitalLoanOriginationStepDef extends AbstractStepDef {
     private final FineractFeignClient fineractClient;
     private final WorkingCapitalLoanRequestFactory workingCapitalLoanRequestFactory;
     private final WorkingCapitalLoanProductResolver workingCapitalLoanProductResolver;
+    private final EventAssertion eventAssertion;
 
     @When("Admin attaches the originator to the working capital loan")
     public void attachOriginator() {
@@ -333,6 +343,80 @@ public class WorkingCapitalLoanOriginationStepDef extends AbstractStepDef {
                 () -> fineractClient.workingCapitalLoans().submitWorkingCapitalLoanApplication(request));
         testContext().set(TestContextKey.LOAN_CREATE_RESPONSE, response);
         testContext().set(TestContextKey.WORKING_CAPITAL_LOAN_CREATE_RESPONSE, response);
+    }
+
+    @Then("Working Capital Loan Repayment transaction business event has the originator details")
+    public void repaymentEventHasOriginator() {
+        assertRepaymentEventOriginators(List.of(getExternalId(TestContextKey.ORIGINATOR_EXTERNAL_ID)));
+    }
+
+    @Then("Working Capital Loan Repayment transaction business event has no originator details")
+    public void repaymentEventHasNoOriginator() {
+        assertRepaymentEventOriginators(null);
+    }
+
+    @Then("Working Capital Loan Adjust Transaction business event has the originator details in {string}")
+    public void adjustEventHasOriginator(final String nestedField) {
+        assertAdjustEventOriginators(nestedField, List.of(getExternalId(TestContextKey.ORIGINATOR_EXTERNAL_ID)));
+    }
+
+    @Then("Working Capital Loan Adjust Transaction business event has no originator details in {string}")
+    public void adjustEventHasNoOriginator(final String nestedField) {
+        assertAdjustEventOriginators(nestedField, null);
+    }
+
+    @Then("Working Capital Loan Add Charge business event has the originator details")
+    public void addChargeEventHasOriginator() {
+        assertAddChargeEventOriginators(List.of(getExternalId(TestContextKey.ORIGINATOR_EXTERNAL_ID)));
+    }
+
+    @Then("Working Capital Loan Add Charge business event has no originator details")
+    public void addChargeEventHasNoOriginator() {
+        assertAddChargeEventOriginators(null);
+    }
+
+    private void assertRepaymentEventOriginators(final List<String> expectedExternalIds) {
+        final Long repaymentId = findLastTransaction("repayment", false).getId();
+        eventAssertion.assertEventReceived(WorkingCapitalLoanRepaymentTransactionBusinessEvent.class, repaymentId)//
+                .extractingData(data -> originatorExternalIds(data.getOriginators())).isEqualTo(expectedExternalIds);
+    }
+
+    private void assertAdjustEventOriginators(final String nestedField, final List<String> expectedExternalIds) {
+        final Long adjustedTransactionId = findLastTransaction("repayment", true).getId();
+        eventAssertion.assertEventReceived(WorkingCapitalLoanAdjustTransactionBusinessEvent.class, adjustedTransactionId)//
+                .extractingData(data -> originatorExternalIds(adjustmentField(data, nestedField).getOriginators()))
+                .isEqualTo(expectedExternalIds);
+    }
+
+    private void assertAddChargeEventOriginators(final List<String> expectedExternalIds) {
+        eventAssertion.assertEventReceived(WorkingCapitalLoanAddChargeEvent.class, getLoanId())//
+                .extractingData(data -> originatorExternalIds(data.getOriginators())).isEqualTo(expectedExternalIds);
+    }
+
+    private static WorkingCapitalLoanTransactionDataV1 adjustmentField(final WorkingCapitalLoanTransactionAdjustmentDataV1 data,
+            final String nestedField) {
+        final WorkingCapitalLoanTransactionDataV1 nested = switch (nestedField) {
+            case "transactionToAdjust" -> data.getTransactionToAdjust();
+            case "newTransactionDetail" -> data.getNewTransactionDetail();
+            default -> throw new IllegalArgumentException("Unknown adjustment field: " + nestedField);
+        };
+        assertThat(nested).as("Field '%s' in WorkingCapitalLoanAdjustTransactionBusinessEvent", nestedField).isNotNull();
+        return nested;
+    }
+
+    private static List<String> originatorExternalIds(final List<OriginatorDetailsV1> originators) {
+        return originators == null ? null : originators.stream().map(OriginatorDetailsV1::getExternalId).toList();
+    }
+
+    private GetWorkingCapitalLoanTransactionIdResponse findLastTransaction(final String transactionType, final boolean reversed) {
+        final long loanId = getLoanId();
+        final GetWorkingCapitalLoanTransactionsResponse transactions = ok(
+                () -> fineractClient.workingCapitalLoanTransactions().retrieveWorkingCapitalLoanTransactionsById(loanId));
+        final String expectedCode = "loanTransactionType." + transactionType;
+        return Optional.ofNullable(transactions.getContent()).orElse(List.of()).stream().filter(
+                t -> t.getType() != null && expectedCode.equals(t.getType().getCode()) && reversed == Boolean.TRUE.equals(t.getReversed()))
+                .reduce((first, second) -> second).orElseThrow(
+                        () -> new IllegalStateException("No " + (reversed ? "reversed " : "") + transactionType + " transaction found"));
     }
 
     private Long getLoanId() {

@@ -158,8 +158,9 @@ public class JournalEntriesApiResource {
 
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).officeId(officeId).offset(offset).orderBy(orderBy)
-                .sortOrder(sortOrder).loanId(loanId).savingsId(savingsId).hierarchy(currentUser.getOffice().getHierarchy()).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).officeId(officeId)
+                .offset(offset).orderBy(orderBy).sortOrder(sortOrder).loanId(loanId).savingsId(savingsId)
+                .hierarchy(currentUser.getOffice().getHierarchy()).build();
         JournalEntryAssociationParametersData associationParametersData = new JournalEntryAssociationParametersData(transactionDetails,
                 runningBalance);
 
@@ -260,7 +261,7 @@ public class JournalEntriesApiResource {
             @QueryParam("entryId") final Long entryId, @Context final UriInfo uriInfo) {
         this.context.authenticatedUser();
         String transactionId = "P" + entryId;
-        SearchParameters params = SearchParameters.builder().limit(limit).offset(offset).build();
+        SearchParameters params = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset).build();
         Page<JournalEntryData> entries = this.journalEntryReadPlatformService.retrieveAll(params, null, null, null, null, null, null, null,
                 transactionId, PortfolioProductType.PROVISIONING.getValue(), null);
         final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());

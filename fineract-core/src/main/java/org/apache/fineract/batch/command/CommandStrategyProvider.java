@@ -83,8 +83,6 @@ public class CommandStrategyProvider {
      * Constructs a CommandStrategyProvider with argument of ApplicationContext type. It also initializes
      * commandStrategies using init() function by filling it with available CommandStrategies in
      * {@link org.apache.fineract.batch.command.internal}.
-     *
-     * @param applicationContext
      */
     public CommandStrategyProvider(final ApplicationContext applicationContext) {
 
@@ -98,7 +96,6 @@ public class CommandStrategyProvider {
      * Returns an appropriate commandStrategy after determining it using the CommandContext of the request. If no such
      * Strategy is found then a default strategy is returned.
      *
-     * @param commandContext
      * @return CommandStrategy
      * @see org.apache.fineract.batch.command.internal.UnknownCommandStrategy
      */

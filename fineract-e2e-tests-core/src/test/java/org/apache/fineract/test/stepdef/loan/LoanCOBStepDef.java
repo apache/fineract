@@ -52,7 +52,7 @@ public class LoanCOBStepDef extends AbstractStepDef {
         Long targetLoanId = loanResponse.getLoanId();
 
         LoanAccountLockResponseDTO response = ok(
-                () -> fineractClient.loanAccountLock().retrieveLockedAccounts(Map.of("page", 0, "size", 1000)));
+                () -> fineractClient.loanAccountLock().retrieveLockedAccounts(Map.of("page", 0, "limit", 100)));
 
         Assertions.assertNotNull(response.getContent());
         Assertions.assertNotNull(targetLoanId);
@@ -70,7 +70,7 @@ public class LoanCOBStepDef extends AbstractStepDef {
         final Long targetLoanId = loanResponse.getLoanId();
 
         final LoanAccountLockResponseDTO response = ok(
-                () -> fineractClient.loanAccountLock().retrieveLockedAccounts(Map.of("page", 0, "size", 1000)));
+                () -> fineractClient.loanAccountLock().retrieveLockedAccounts(Map.of("page", 0, "limit", 100)));
 
         Assertions.assertNotNull(response.getContent());
         Assertions.assertNotNull(targetLoanId);
@@ -149,7 +149,7 @@ public class LoanCOBStepDef extends AbstractStepDef {
         final Long targetLoanId = loanResponse.getLoanId();
 
         final LoanAccountLockResponseDTO response = ok(
-                () -> fineractClient.loanAccountLock().retrieveLockedAccounts(Map.of("page", 0, "size", 1000)));
+                () -> fineractClient.loanAccountLock().retrieveLockedAccounts(Map.of("page", 0, "limit", 100)));
 
         Assertions.assertNotNull(response.getContent());
         Assertions.assertNotNull(targetLoanId);

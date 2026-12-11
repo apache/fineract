@@ -29,6 +29,8 @@ import org.mapstruct.Mapping;
 public interface WorkingCapitalLoanTransactionDataMapper {
 
     @Mapping(target = "reversed", expression = "java(isReversed(source))")
+    @Mapping(target = "customData", ignore = true)
+    @Mapping(target = "originators", ignore = true)
     WorkingCapitalLoanTransactionDataV1 map(WorkingCapitalLoanTransactionData source);
 
     default boolean isReversed(WorkingCapitalLoanTransactionData source) {

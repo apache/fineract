@@ -181,17 +181,6 @@ public interface WorkingCapitalLoanTransactionRepository extends JpaRepository<W
     List<TransactionDateAndAmountHolder> findActiveByTypesOrderByDateDesc(@Param("wcLoanId") Long wcLoanId,
             @Param("transactionTypes") List<LoanTransactionType> transactionTypes, Pageable pageable);
 
-    @Query("""
-            SELECT t.transactionDate, t.transactionAmount FROM WorkingCapitalLoanTransaction t
-            WHERE t.wcLoan.id = :wcLoanId
-            AND t.reversed = FALSE
-            AND t.transactionType in :transactionTypes
-                        AND t.allocation.overpaymentPortion > 0
-            ORDER BY t.transactionDate ASC, t.submittedOnDate ASC, t.createdDate ASC, t.id DESC
-            """)
-    List<TransactionDateAndAmountHolder> findFirstActiveTransactionDateAndAmountByLoanIdWithOverpaidPortion(
-            @Param("wcLoanId") Long wcLoanId, @Param("transactionTypes") List<LoanTransactionType> transactionTypes, Pageable pageable);
-
     /**
      * The date of the latest non-reversed transaction of the given types that was actually needed to meet the loan's
      * obligations - that is, whose allocation is not wholly overpayment - or {@code null} when there is none.

@@ -60,6 +60,10 @@ public class FeignSavingsProductHelper {
         return ok(() -> fineractClient.savingsProduct().updateSavingsProduct(productId, request));
     }
 
+    public CallFailedRuntimeException updateSavingsProductExpectingError(Long productId, PutSavingsProductsProductIdRequest request) {
+        return fail(() -> fineractClient.savingsProduct().updateSavingsProduct(productId, request));
+    }
+
     public List<GetSavingsProductsResponse> getAllSavingsProducts() {
         return ok(() -> fineractClient.savingsProduct().retrieveAllSavingsProducts());
     }

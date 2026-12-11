@@ -55,6 +55,7 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
     private static final String LOAN_SCHEDULE_TYPE = "loanScheduleType";
     private static final String ACCOUNTING_RULE = "accountingRule";
     private static final String ENABLE_CHARGE_AMORTIZATION = "enableChargeAmortization";
+    private static final String ENABLE_ACCRUAL_ACTIVITY_POSTING = "enableAccrualActivityPosting";
     private static final String DEFERRED_INCOME_LIABILITY_MAPPED = "deferredIncomeLiabilityMapped";
     private static final String ATTACH_CHARGE = "attachCharge";
     private static final String MULTI_DISBURSE = "multiDisburse";
@@ -91,6 +92,25 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
         assertFailure(fail(() -> fineractClient.loanProducts().updateLoanProduct(createdProductId(), request)), data);
     }
 
+    @When("Admin updates the loan product attaching the charge without the currency code in the request")
+    public void attachChargeWithoutCurrencyCode() {
+        ok(() -> fineractClient.loanProducts().updateLoanProduct(createdProductId(), attachChargeOnlyRequest()));
+    }
+
+    @Then("Updating the loan product attaching the charge without the currency code in the request results an error:")
+    public void attachChargeWithoutCurrencyCodeFails(final DataTable table) {
+        final PutLoanProductsProductIdRequest request = attachChargeOnlyRequest();
+        assertFailure(fail(() -> fineractClient.loanProducts().updateLoanProduct(createdProductId(), request)), table.asMaps().get(0));
+    }
+
+    @Then("The loan product has the charge attached: {string}")
+    public void verifyChargeAttached(final String attached) {
+        final GetLoanProductsProductIdResponse product = ok(() -> fineractClient.loanProducts().retrieveOneLoanProduct(createdProductId()));
+        final boolean found = product.getCharges() != null
+                && product.getCharges().stream().anyMatch(charge -> createdChargeId().equals(charge.getId()));
+        assertThat(found).as("charge attached to the loan product").isEqualTo(Boolean.parseBoolean(attached));
+    }
+
     @Then("The loan product has charge amortization {string} and the deferred income liability account mapped {string}")
     public void verifyLoanProduct(final String enabled, final String deferredIncomeLiabilityMapped) {
         final GetLoanProductsProductIdResponse product = ok(() -> fineractClient.loanProducts().retrieveOneLoanProduct(createdProductId()));
@@ -117,6 +137,10 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
                 // accrual activity posting may not even be sent for a product without accrual accounting
                 request.enableAccrualActivityPosting(null);
             }
+        }
+        final String enableAccrualActivityPosting = cell(data, ENABLE_ACCRUAL_ACTIVITY_POSTING);
+        if (enableAccrualActivityPosting != null) {
+            request.enableAccrualActivityPosting(Boolean.valueOf(enableAccrualActivityPosting));
         }
         final String enableChargeAmortization = cell(data, ENABLE_CHARGE_AMORTIZATION);
         request.enableChargeAmortization(enableChargeAmortization == null ? null : Boolean.valueOf(enableChargeAmortization)) //
@@ -146,6 +170,10 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
                     .charges(List.of(new LoanProductChargeData().id(createdChargeId())));
         }
         return request;
+    }
+
+    private PutLoanProductsProductIdRequest attachChargeOnlyRequest() {
+        return new PutLoanProductsProductIdRequest().locale(LOCALE_EN).charges(List.of(new LoanProductChargeData().id(createdChargeId())));
     }
 
     private Long deferredIncomeLiabilityAccountId(final Map<String, String> data) {

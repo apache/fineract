@@ -728,6 +728,7 @@ Feature: Capitalized Income - Part3
     When Loan Pay-off is made on "05 July 2026" with transfer external owner
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
+  @TestRailId:C132168
   Scenario: Verify Immediate Capitalized Income Amortization: Strategy attribute on a product without income capitalization is ignored - UC12
     # --- Product attribute setup on a product without income capitalization ---
     When Admin set external asset owner loan product attribute "CAPITALIZED_INCOME_AMORTIZATION_STRATEGY" value "IMMEDIATE" for loan product "LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALCULATION_DAILY_TILL_PRECLOSE"
@@ -749,3 +750,263 @@ Feature: Capitalized Income - Part3
     When Loan Pay-off is made on "02 January 2026"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
     When Admin set external asset owner loan product attribute "CAPITALIZED_INCOME_AMORTIZATION_STRATEGY" value "DEFERRED" for loan product "LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALCULATION_DAILY_TILL_PRECLOSE"
+
+  # Capitalized income after maturity: full recognition on the next COB (inverted amortization window).
+  @TestRailId:C132169
+  Scenario: Verify Shared FLAT Amortization Calculator - UC1: capitalized income added after maturity is fully amortized on the next COB
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                      | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALC_DAILY_CAPITALIZED_INCOME | 01 January 2026   | 600            | 0                      | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "600" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
+    Then Loan status will be "ACTIVE"
+    # Maturity is 01 May 2026; capitalized income after that date keeps maturity unchanged (inverted window).
+    When Admin sets the business date to "15 June 2026"
+    And Admin adds capitalized income with "AUTOPAY" payment type to the loan on "15 June 2026" with "100" EUR transaction amount
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement       | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 500.0        | false    |
+      | 15 June 2026     | Capitalized Income | 100.0  | 100.0     | 0.0      | 0.0  | 0.0       | 600.0        | false    |
+    And Loan Transactions tab has a "CAPITALIZED_INCOME" transaction with date "15 June 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | ASSET     | 112601       | Loans Receivable            | 100.0 |        |
+      | LIABILITY | 145024       | Deferred Capitalized Income |       | 100.0  |
+    And Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 100.0  | 0.0              | 100.0               | 0.0             | 0.0                |
+    # --- Inline COB amortizes on COB date (= business date - 1) ---
+    When Admin sets the business date to "16 June 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                    | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 500.0        | false    |
+      | 15 June 2026     | Capitalized Income              | 100.0  | 100.0     | 0.0      | 0.0  | 0.0       | 600.0        | false    |
+      | 15 June 2026     | Capitalized Income Amortization | 100.0  | 0.0       | 100.0    | 0.0  | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has a "CAPITALIZED_INCOME_AMORTIZATION" transaction with date "15 June 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | INCOME    | 404000       | Interest Income             |       | 100.0  |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 100.0 |        |
+    And Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 100.0  | 100.0            | 0.0                 | 0.0             | 0.0                |
+    # --- Next COB creates no new amortization ---
+    When Admin sets the business date to "17 June 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 100.0  | 100.0            | 0.0                 | 0.0             | 0.0                |
+    And Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                    | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 500.0        | false    |
+      | 15 June 2026     | Capitalized Income              | 100.0  | 100.0     | 0.0      | 0.0  | 0.0       | 600.0        | false    |
+      | 15 June 2026     | Capitalized Income Amortization | 100.0  | 0.0       | 100.0    | 0.0  | 0.0       | 0.0          | false    |
+
+  @TestRailId:C132170
+  Scenario: Verify Shared FLAT Amortization Calculator - UC2: buy down fee added after maturity is fully amortized on the next COB
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a fully customized loan with the following data:
+      | LoanProduct                                              | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_PROGRESSIVE_ADVANCED_PAYMENT_ALLOCATION_BUYDOWN_FEES | 01 January 2026   | 100            | 7                      | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 3                 | MONTHS                | 1              | MONTHS                 | 3                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "100" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "100" EUR transaction amount
+    Then Loan status will be "ACTIVE"
+    # --- Maturity is 01 April 2026; buy down fee after that date has an inverted amortization window ---
+    When Admin sets the business date to "15 May 2026"
+    And Admin runs inline COB job for Loan
+    And Admin adds buy down fee with "AUTOPAY" payment type to the loan on "15 May 2026" with "50" EUR transaction amount
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement     | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    |
+      | 15 May 2026      | Buy Down Fee     | 50.0   | 0.0       | 50.0     | 0.0  | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has a "BUY_DOWN_FEE" transaction with date "15 May 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | EXPENSE   | 450280       | Buy Down Expense            | 50.0  |        |
+      | LIABILITY | 145024       | Deferred Capitalized Income |       | 50.0   |
+    And Buy down fee contains the following data:
+      | Date        | Fee Amount | Amortized Amount | Not Yet Amortized Amount | Adjusted Amount | Charged Off Amount |
+      | 15 May 2026 | 50.0       | 0.0              | 50.0                     | 0.0             | 0.0                |
+    # --- Next COB recognizes the full remaining amount ---
+    When Admin sets the business date to "16 May 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type          | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement              | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    |
+      | 15 May 2026      | Buy Down Fee              | 50.0   | 0.0       | 50.0     | 0.0  | 0.0       | 0.0          | false    |
+      | 15 May 2026      | Buy Down Fee Amortization | 50.0   | 0.0       | 50.0     | 0.0  | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has a "BUY_DOWN_FEE_AMORTIZATION" transaction with date "15 May 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | INCOME    | 450281       | Income From Buy Down        |       | 50.0   |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 50.0  |        |
+    And Buy down fee contains the following data:
+      | Date        | Fee Amount | Amortized Amount | Not Yet Amortized Amount | Adjusted Amount | Charged Off Amount |
+      | 15 May 2026 | 50.0       | 50.0             | 0.0                      | 0.0             | 0.0                |
+    # --- Next COB creates no new amortization ---
+    When Admin sets the business date to "17 May 2026"
+    And Admin runs inline COB job for Loan
+    Then Buy down fee contains the following data:
+      | Date        | Fee Amount | Amortized Amount | Not Yet Amortized Amount | Adjusted Amount | Charged Off Amount |
+      | 15 May 2026 | 50.0       | 50.0             | 0.0                      | 0.0             | 0.0                |
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "17 May 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C132171
+  Scenario: Verify Shared FLAT Amortization Calculator - UC3: capitalized income added on the maturity date is fully recognized on the next COB
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                      | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALC_DAILY_CAPITALIZED_INCOME | 01 January 2026   | 600            | 0                      | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "600" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
+    Then Loan status will be "ACTIVE"
+    # --- Capitalized income exactly on the maturity date (zero-length window) ---
+    When Admin sets the business date to "01 May 2026"
+    And Admin runs inline COB job for Loan
+    And Admin adds capitalized income with "AUTOPAY" payment type to the loan on "01 May 2026" with "100" EUR transaction amount
+    Then Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 100.0  | 0.0              | 100.0               | 0.0             | 0.0                |
+    # --- Next COB books the remainder in full ---
+    When Admin sets the business date to "02 May 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                    | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 500.0        | false    |
+      | 01 May 2026      | Capitalized Income              | 100.0  | 100.0     | 0.0      | 0.0  | 0.0       | 600.0        | false    |
+      | 01 May 2026      | Capitalized Income Amortization | 100.0  | 0.0       | 100.0    | 0.0  | 0.0       | 0.0          | false    |
+    And Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 100.0  | 100.0            | 0.0                 | 0.0             | 0.0                |
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "02 May 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C132172
+  Scenario: Verify Shared FLAT Amortization Calculator - UC4: backdated capitalized income adjustment reverses over-recognized income via amortization adjustment
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                      | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALC_DAILY_CAPITALIZED_INCOME | 01 January 2026   | 600            | 0                      | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "600" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "480" EUR transaction amount
+    Then Loan status will be "ACTIVE"
+    # --- Capitalized income: 120 EUR over 120 days (01 Jan - 01 May) = 1.00 EUR/day ---
+    And Admin adds capitalized income with "AUTOPAY" payment type to the loan on "01 January 2026" with "120" EUR transaction amount
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 4.0              | 116.0               | 0.0             | 0.0                |
+    # --- Backdated adjustment on 03 January: daily rate drops to 110/120 = 0.9167; next COB posts a smaller amortization (0.75) ---
+    And Admin adds capitalized income adjustment of capitalized income transaction made on "01 January 2026" with "AUTOPAY" payment type to the loan on "03 January 2026" with "10" EUR transaction amount
+    When Admin sets the business date to "06 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                           | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                               | 480.0  | 0.0       | 0.0      | 0.0  | 0.0       | 480.0        | false    |
+      | 01 January 2026  | Capitalized Income                         | 120.0  | 120.0     | 0.0      | 0.0  | 0.0       | 600.0        | false    |
+      | 04 January 2026  | Capitalized Income Amortization            | 4.0    | 0.0       | 4.0      | 0.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Capitalized Income Adjustment              | 10.0   | 10.0      | 0.0      | 0.0  | 0.0       | 590.0        | false    |
+      | 05 January 2026  | Capitalized Income Amortization            | 0.75   | 0.0       | 0.75     | 0.0  | 0.0       | 0.0          | false    |
+    And Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 4.75             | 105.25              | 10.0            | 0.0                |
+    # --- COB through maturity: cumulative total = amount - adjustment ---
+    When Admin sets the business date to "02 May 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 110.0            | 0.0                 | 10.0            | 0.0                |
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "02 May 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C132173
+  Scenario: Verify Shared FLAT Amortization Calculator - UC5: maturity extension re-spreads the remaining capitalized income over the new window
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                      | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALC_DAILY_CAPITALIZED_INCOME | 01 January 2026   | 600            | 0                      | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "600" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "480" EUR transaction amount
+    Then Loan status will be "ACTIVE"
+    # --- Capitalized income: 120 EUR over 120 days (01 Jan - 01 May) = 1.00 EUR/day ---
+    And Admin adds capitalized income with "AUTOPAY" payment type to the loan on "01 January 2026" with "120" EUR transaction amount
+    When Admin sets the business date to "05 February 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 35.0             | 85.0                | 0.0             | 0.0                |
+    # --- Reschedule: 2 extra terms move maturity to 01 July 2026 (181-day window) ---
+    When Admin creates and approves Loan reschedule with the following data:
+      | rescheduleFromDate | submittedOnDate  | adjustedDueDate | graceOnPrincipal | graceOnInterest | extraTerms | newInterestRate |
+      | 01 March 2026      | 05 February 2026 |                 |                  |                 | 2          |                 |
+    # --- Next COB: recognizable is re-derived against the new window; the excess is reversed ---
+    When Admin sets the business date to "06 February 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                           | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                               | 480.0  | 0.0       | 0.0      | 0.0  | 0.0       | 480.0        | false    |
+      | 01 January 2026  | Capitalized Income                         | 120.0  | 120.0     | 0.0      | 0.0  | 0.0       | 600.0        | false    |
+      | 04 February 2026 | Capitalized Income Amortization            | 35.0   | 0.0       | 35.0     | 0.0  | 0.0       | 0.0          | false    |
+      | 05 February 2026 | Capitalized Income Amortization Adjustment | 11.13  | 0.0       | 11.13    | 0.0  | 0.0       | 0.0          | false    |
+    And Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 23.87            | 96.13               | 0.0             | 0.0                |
+    # --- COB through the new maturity: total recognized still equals the deferred amount ---
+    When Admin sets the business date to "02 July 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 120.0            | 0.0                 | 0.0             | 0.0                |
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "02 July 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C132174
+  Scenario: Verify Shared FLAT Amortization Calculator - UC6: rerunning COB for the same business date creates no new amortization transaction
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                      | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALC_DAILY_CAPITALIZED_INCOME | 01 January 2026   | 600            | 0                      | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "600" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "480" EUR transaction amount
+    Then Loan status will be "ACTIVE"
+    # --- Capitalized income: 120 EUR over 120 days (01 Jan - 01 May) = 1.00 EUR/day ---
+    And Admin adds capitalized income with "AUTOPAY" payment type to the loan on "01 January 2026" with "120" EUR transaction amount
+    When Admin sets the business date to "10 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                    | 480.0  | 0.0       | 0.0      | 0.0  | 0.0       | 480.0        | false    |
+      | 01 January 2026  | Capitalized Income              | 120.0  | 120.0     | 0.0      | 0.0  | 0.0       | 600.0        | false    |
+      | 09 January 2026  | Capitalized Income Amortization | 9.0    | 0.0       | 9.0      | 0.0  | 0.0       | 0.0          | false    |
+    And Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 9.0              | 111.0               | 0.0             | 0.0                |
+    # --- Rerunning COB for the same business date is idempotent ---
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                    | 480.0  | 0.0       | 0.0      | 0.0  | 0.0       | 480.0        | false    |
+      | 01 January 2026  | Capitalized Income              | 120.0  | 120.0     | 0.0      | 0.0  | 0.0       | 600.0        | false    |
+      | 09 January 2026  | Capitalized Income Amortization | 9.0    | 0.0       | 9.0      | 0.0  | 0.0       | 0.0          | false    |
+    And Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 9.0              | 111.0               | 0.0             | 0.0                |
+    # --- Next business date amortizes one more day ---
+    When Admin sets the business date to "11 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred Capitalized Income contains the following data:
+      | Amount | Amortized Amount | Unrecognized Amount | Adjusted Amount | Charged Off Amount |
+      | 120.0  | 10.0             | 110.0               | 0.0             | 0.0                |
+    # --- Closing the loan ---
+    When Loan Pay-off is made on "11 January 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met

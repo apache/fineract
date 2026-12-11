@@ -129,6 +129,11 @@ public class LoanAccrualTransactionServiceImpl implements LoanAccrualTransaction
         List<LoanCharge> loanCharges = new ArrayList<>();
         List<LoanInstallmentCharge> loanInstallmentCharges = new ArrayList<>();
         for (LoanCharge loanCharge : loan.getActiveCharges()) {
+            // Charge amortization is progressive-only; this method is not reached for progressive loans (income-posting
+            // / closure accrual paths exit earlier). Guard kept for consistency with other accrual filters.
+            if (loanCharge.isAmortized()) {
+                continue;
+            }
             boolean isDue = loanCharge.isDueInPeriod(fromDate, toDate, DateUtils.isEqual(fromDate, loan.getDisbursementDate()));
             if (isDue) {
                 if (loanCharge.isPenaltyCharge() && !loanCharge.isInstalmentFee()) {

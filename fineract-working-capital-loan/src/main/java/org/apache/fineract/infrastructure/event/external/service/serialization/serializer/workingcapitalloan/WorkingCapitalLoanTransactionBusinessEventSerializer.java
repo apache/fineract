@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.event.external.service.serialization.serializer.workingcapitalloan;
 
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.avro.generic.GenericContainer;
 import org.apache.fineract.avro.generator.ByteBufferSerializable;
@@ -25,17 +26,20 @@ import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanTransact
 import org.apache.fineract.infrastructure.event.business.domain.BusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.external.service.serialization.mapper.workingcapitalloan.WorkingCapitalLoanTransactionDataMapper;
-import org.apache.fineract.infrastructure.event.external.service.serialization.serializer.BusinessEventSerializer;
+import org.apache.fineract.infrastructure.event.external.service.serialization.serializer.AbstractBusinessEventWithCustomDataSerializer;
+import org.apache.fineract.infrastructure.event.external.service.serialization.serializer.ExternalEventCustomDataSerializer;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanTransactionData;
 import org.apache.fineract.portfolio.workingcapitalloan.service.WorkingCapitalLoanTransactionReadPlatformService;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class WorkingCapitalLoanTransactionBusinessEventSerializer implements BusinessEventSerializer {
+public class WorkingCapitalLoanTransactionBusinessEventSerializer
+        extends AbstractBusinessEventWithCustomDataSerializer<WorkingCapitalLoanTransactionBusinessEvent> {
 
     private final WorkingCapitalLoanTransactionReadPlatformService readPlatformService;
     private final WorkingCapitalLoanTransactionDataMapper mapper;
+    private final List<ExternalEventCustomDataSerializer<WorkingCapitalLoanTransactionBusinessEvent>> externalEventCustomDataSerializers;
 
     @Override
     public <T> boolean canSerialize(BusinessEvent<T> event) {
@@ -48,11 +52,18 @@ public class WorkingCapitalLoanTransactionBusinessEventSerializer implements Bus
         final Long wcLoanId = event.get().getWcLoan().getId();
         final Long wcLoanTransactionId = event.get().getId();
         final WorkingCapitalLoanTransactionData data = readPlatformService.retrieveTransaction(wcLoanId, wcLoanTransactionId);
-        return mapper.map(data);
+        final WorkingCapitalLoanTransactionDataV1 result = mapper.map(data);
+        result.setCustomData(collectCustomData(event));
+        return result;
     }
 
     @Override
     public Class<? extends GenericContainer> getSupportedSchema() {
         return WorkingCapitalLoanTransactionDataV1.class;
+    }
+
+    @Override
+    protected List<ExternalEventCustomDataSerializer<WorkingCapitalLoanTransactionBusinessEvent>> getExternalEventCustomDataSerializers() {
+        return externalEventCustomDataSerializers;
     }
 }

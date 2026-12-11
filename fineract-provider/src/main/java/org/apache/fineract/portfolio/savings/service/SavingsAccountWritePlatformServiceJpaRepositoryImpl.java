@@ -348,6 +348,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
     // Whatever getAsLong() already accepts is left alone, numeric strings included, so only the shapes that used to
     // throw become validation errors.
+    @SuppressWarnings("CheckReturnValue") // Successful conversion is the validation.
     private static boolean isReadableAsLong(final JsonElement element) {
         if (!element.isJsonPrimitive()) {
             return false;
@@ -1001,6 +1002,16 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         if (!account.allowModify()) {
             throw new PlatformServiceUnavailableException("error.msg.saving.account.transaction.update.not.allowed",
                     "Savings account transaction:" + transactionId + " update not allowed for this savings type", transactionId);
+        }
+
+        // Adjusting a transaction replaces it with a new one of the same type, so the account's blocked sub-status has
+        // to be honoured here the same way handleWithdrawal and handleDeposit honour it: the status checks above read
+        // the status, and the block is a sub-status, so a blocked account is still active. See FINERACT-3388.
+        account.validateForAccountBlock();
+        if (savingsAccountTransaction.isDeposit()) {
+            account.validateForCreditBlock();
+        } else {
+            account.validateForDebitBlock();
         }
         final Set<Long> existingTransactionIds = new HashSet<>();
         final Set<Long> existingReversedTransactionIds = new HashSet<>();

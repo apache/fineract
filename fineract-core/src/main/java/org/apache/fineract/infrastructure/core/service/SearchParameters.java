@@ -30,7 +30,15 @@ import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 @AllArgsConstructor
 public class SearchParameters {
 
-    public static final int DEFAULT_MAX_LIMIT = 200;
+    /**
+     * The number of rows that a list API returns when the request has no limit.
+     */
+    public static final int DEFAULT_PAGE_LIMIT = 10;
+
+    /**
+     * The maximum number of rows that a list API returns in one page.
+     */
+    public static final int MAX_PAGE_LIMIT = 100;
 
     private Long officeId;
     private String externalId;
@@ -73,9 +81,34 @@ public class SearchParameters {
         return SqlIdentifierValidator.validateSortOrder(sortOrder);
     }
 
+    /**
+     * Gives the page limit of a list API request.
+     * <ul>
+     * <li>If the request has no limit, this method gives {@link #DEFAULT_PAGE_LIMIT}.</li>
+     * <li>If the limit is more than {@link #MAX_PAGE_LIMIT}, this method gives {@link #MAX_PAGE_LIMIT}.</li>
+     * <li>If the limit is 0 or less, this method gives {@link #MAX_PAGE_LIMIT}. Thus a request cannot get all the rows
+     * in one page.</li>
+     * </ul>
+     * Use this method only in the API layer. Internal callers of the read services must get all the rows when they set
+     * no limit.
+     *
+     * @param limit
+     *            the limit of the request, or null
+     * @return the limit to use, from 1 to {@link #MAX_PAGE_LIMIT}
+     */
+    public static int pageLimit(final Integer limit) {
+        if (limit == null) {
+            return DEFAULT_PAGE_LIMIT;
+        }
+        if (limit <= 0 || limit > MAX_PAGE_LIMIT) {
+            return MAX_PAGE_LIMIT;
+        }
+        return limit;
+    }
+
     public Integer getLimit() {
         if (limit == null) {
-            return DEFAULT_MAX_LIMIT;
+            return DEFAULT_PAGE_LIMIT;
         }
 
         if (limit > 0) {

@@ -1,0 +1,2190 @@
+{
+ "dbms": "postgresql",
+ "tables": {
+  "c_configuration": {
+   "columns": {
+    "date_value": "date",
+    "description": "character varying(300)",
+    "enabled": "boolean",
+    "id": "bigint",
+    "is_trap_door": "boolean",
+    "name": "character varying(100)",
+    "string_value": "character varying(500)",
+    "value": "integer"
+   },
+   "foreign_keys": [],
+   "indexes": [
+    {
+     "columns": [
+      "name"
+     ],
+     "name": "c_configuration_name_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "c_configuration_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_appuser": {
+   "columns": {
+    "cannot_change_password": "boolean",
+    "email": "character varying(254)",
+    "enabled": "boolean",
+    "failed_login_attempts": "integer",
+    "firstname": "character varying(100)",
+    "firsttime_login_remaining": "boolean",
+    "id": "bigint",
+    "is_deleted": "boolean",
+    "is_login_retries_enabled": "boolean",
+    "is_password_reset_enabled": "boolean",
+    "last_time_password_updated": "date",
+    "lastname": "character varying(100)",
+    "nonexpired": "boolean",
+    "nonexpired_credentials": "boolean",
+    "nonlocked": "boolean",
+    "office_id": "bigint",
+    "password": "character varying(255)",
+    "password_never_expires": "boolean",
+    "password_reset_required": "boolean",
+    "staff_id": "bigint",
+    "temporary_password": "character varying(255)",
+    "temporary_password_expiry_time": "timestamp with time zone",
+    "username": "character varying(100)"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "staff_id"
+     ],
+     "name": "fk_m_appuser_002",
+     "references": "m_staff"
+    },
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "fkb3d587ce0dd567a",
+     "references": "m_office"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "staff_id"
+     ],
+     "name": "fk_m_appuser_002x",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "fkb3d587ce0dd567a",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "last_time_password_updated"
+     ],
+     "name": "last_time_password_updated",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_appuser_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    },
+    {
+     "columns": [
+      "username"
+     ],
+     "name": "username_org",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    }
+   ]
+  },
+  "m_client": {
+   "columns": {
+    "account_no": "character varying(20)",
+    "activatedon_userid": "bigint",
+    "activation_date": "date",
+    "client_classification_cv_id": "integer",
+    "client_type_cv_id": "integer",
+    "closedon_date": "date",
+    "closedon_userid": "bigint",
+    "closure_reason_cv_id": "integer",
+    "created_by": "bigint",
+    "created_on_utc": "timestamp with time zone",
+    "date_of_birth": "date",
+    "default_savings_account": "bigint",
+    "default_savings_product": "bigint",
+    "display_name": "character varying(160)",
+    "email_address": "character varying(254)",
+    "external_id": "character varying(100)",
+    "firstname": "character varying(50)",
+    "fullname": "character varying(160)",
+    "gender_cv_id": "integer",
+    "id": "bigint",
+    "image_id": "bigint",
+    "is_staff": "boolean",
+    "last_modified_by": "bigint",
+    "last_modified_on_utc": "timestamp with time zone",
+    "lastname": "character varying(50)",
+    "legal_form_enum": "integer",
+    "middlename": "character varying(50)",
+    "mobile_no": "character varying(50)",
+    "office_id": "bigint",
+    "office_joining_date": "date",
+    "proposed_transfer_date": "date",
+    "reactivated_on_date": "date",
+    "reactivated_on_userid": "bigint",
+    "reject_reason_cv_id": "integer",
+    "rejectedon_date": "date",
+    "rejectedon_userid": "bigint",
+    "reopened_by_userid": "bigint",
+    "reopened_on_date": "date",
+    "staff_id": "bigint",
+    "status_enum": "integer",
+    "sub_status": "integer",
+    "submittedon_date": "date",
+    "transfer_to_office_id": "bigint",
+    "updated_by": "bigint",
+    "updated_on": "date",
+    "withdraw_on_userid": "bigint",
+    "withdraw_reason_cv_id": "integer",
+    "withdrawn_on_date": "date"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "gender_cv_id"
+     ],
+     "name": "FK1_m_client_gender_m_code_value",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "created_by"
+     ],
+     "name": "FK_client_created_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "last_modified_by"
+     ],
+     "name": "FK_client_last_modified_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "client_classification_cv_id"
+     ],
+     "name": "FK_m_client_classification_m_code_value",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "closure_reason_cv_id"
+     ],
+     "name": "FK_m_client_m_code",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "transfer_to_office_id"
+     ],
+     "name": "FK_m_client_m_office",
+     "references": "m_office"
+    },
+    {
+     "columns": [
+      "default_savings_account"
+     ],
+     "name": "FK_m_client_m_savings_account",
+     "references": "m_savings_account"
+    },
+    {
+     "columns": [
+      "staff_id"
+     ],
+     "name": "FK_m_client_m_staff",
+     "references": "m_staff"
+    },
+    {
+     "columns": [
+      "sub_status"
+     ],
+     "name": "FK_m_client_substatus_m_code_value",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "client_type_cv_id"
+     ],
+     "name": "FK_m_client_type_m_code_value",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "withdraw_reason_cv_id"
+     ],
+     "name": "FK_m_client_type_m_code_value_withdraw",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "reject_reason_cv_id"
+     ],
+     "name": "FK_m_client_type_mcode_value_reject",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "fkce00cab3e0dd567a",
+     "references": "m_office"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "gender_cv_id"
+     ],
+     "name": "FK1_m_client_gender_m_code_value",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "client_classification_cv_id"
+     ],
+     "name": "FK_m_client_classification_m_code_value",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "closure_reason_cv_id"
+     ],
+     "name": "FK_m_client_m_code",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "image_id"
+     ],
+     "name": "FK_m_client_m_image",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "transfer_to_office_id"
+     ],
+     "name": "FK_m_client_m_office",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "default_savings_account"
+     ],
+     "name": "FK_m_client_m_savings_account",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "default_savings_product"
+     ],
+     "name": "FK_m_client_m_savings_product",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "sub_status"
+     ],
+     "name": "FK_m_client_substatus_m_code_value",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "client_type_cv_id"
+     ],
+     "name": "FK_m_client_type_m_code_value",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "withdraw_reason_cv_id"
+     ],
+     "name": "FK_m_client_type_m_code_value_withdraw",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "reject_reason_cv_id"
+     ],
+     "name": "FK_m_client_type_mcode_value_reject",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "staff_id"
+     ],
+     "name": "client_staff_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "fkce00cab3e0dd567a",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "account_no"
+     ],
+     "name": "m_client_account_no_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "m_client_external_id_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "mobile_no"
+     ],
+     "name": "m_client_mobile_no_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_client_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_code_value": {
+   "columns": {
+    "code_description": "character varying(500)",
+    "code_id": "integer",
+    "code_score": "integer",
+    "code_value": "character varying(100)",
+    "id": "integer",
+    "is_active": "boolean",
+    "is_mandatory": "boolean",
+    "order_position": "integer"
+   },
+   "foreign_keys": [],
+   "indexes": [
+    {
+     "columns": [
+      "code_id",
+      "code_value"
+     ],
+     "name": "code_value",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "code_id"
+     ],
+     "name": "fkcfcea42640be071z",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_code_value_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_loan": {
+   "columns": {
+    "account_no": "character varying(20)",
+    "accrued_till": "date",
+    "allow_full_term_for_tranche": "boolean",
+    "allow_partial_period_interest_calcualtion": "boolean",
+    "amortization_method_enum": "smallint",
+    "annual_nominal_interest_rate": "numeric(19,6)",
+    "approved_principal": "numeric(19,6)",
+    "approvedon_date": "date",
+    "approvedon_userid": "bigint",
+    "arrearstolerance_amount": "numeric(19,6)",
+    "buy_down_fee_calculation_type": "character varying(100)",
+    "buy_down_fee_income_type": "character varying(100)",
+    "buy_down_fee_strategy": "character varying(100)",
+    "capitalized_income_adjustment_derived": "numeric(19,6)",
+    "capitalized_income_calculation_type": "character varying(100)",
+    "capitalized_income_derived": "numeric(19,6)",
+    "capitalized_income_strategy": "character varying(100)",
+    "capitalized_income_type": "character varying(10)",
+    "charge_off_behaviour": "character varying(20)",
+    "charge_off_reason_cv_id": "bigint",
+    "charged_off_by_userid": "bigint",
+    "charged_off_on_date": "date",
+    "client_id": "bigint",
+    "closedon_date": "date",
+    "closedon_userid": "bigint",
+    "create_standing_instruction_at_disbursement": "boolean",
+    "created_by": "bigint",
+    "created_on_utc": "timestamp with time zone",
+    "currency_code": "character varying(3)",
+    "currency_digits": "smallint",
+    "currency_multiplesof": "smallint",
+    "days_in_month_enum": "smallint",
+    "days_in_year_custom_strategy": "character varying(100)",
+    "days_in_year_enum": "smallint",
+    "disbursed_amount_percentage_for_down_payment": "numeric(9,6)",
+    "disbursedon_date": "date",
+    "disbursedon_userid": "bigint",
+    "enable_accrual_activity_posting": "boolean",
+    "enable_auto_repayment_for_down_payment": "boolean",
+    "enable_buy_down_fee": "boolean",
+    "enable_charge_amortization": "boolean",
+    "enable_down_payment": "boolean",
+    "enable_income_capitalization": "boolean",
+    "enable_installment_level_delinquency": "boolean",
+    "expected_disbursedon_date": "date",
+    "expected_firstrepaymenton_date": "date",
+    "expected_maturedon_date": "date",
+    "external_id": "character varying(100)",
+    "fee_adjustments_derived": "numeric(19,6)",
+    "fee_charges_charged_derived": "numeric(19,6)",
+    "fee_charges_outstanding_derived": "numeric(19,6)",
+    "fee_charges_repaid_derived": "numeric(19,6)",
+    "fee_charges_waived_derived": "numeric(19,6)",
+    "fee_charges_writtenoff_derived": "numeric(19,6)",
+    "first_repayment_day_of_month": "smallint",
+    "fixed_emi_amount": "numeric(19,6)",
+    "fixed_length": "smallint",
+    "fixed_principal_percentage_per_installment": "numeric(5,2)",
+    "fund_id": "bigint",
+    "glim_id": "bigint",
+    "grace_interest_free_periods": "smallint",
+    "grace_on_arrears_ageing": "smallint",
+    "grace_on_interest_periods": "smallint",
+    "grace_on_principal_periods": "smallint",
+    "group_id": "bigint",
+    "guarantee_amount_derived": "numeric(19,6)",
+    "id": "bigint",
+    "installment_amount_in_multiples_of": "numeric(19,6)",
+    "interest_calculated_from_date": "date",
+    "interest_calculated_in_period_enum": "smallint",
+    "interest_charged_derived": "numeric(19,6)",
+    "interest_method_enum": "smallint",
+    "interest_outstanding_derived": "numeric(19,6)",
+    "interest_period_frequency_enum": "smallint",
+    "interest_rate_differential": "numeric(19,6)",
+    "interest_recalcualated_on": "date",
+    "interest_recalculation_enabled": "boolean",
+    "interest_recognition_on_disbursement_date": "boolean",
+    "interest_repaid_derived": "numeric(19,6)",
+    "interest_waived_derived": "numeric(19,6)",
+    "interest_writtenoff_derived": "numeric(19,6)",
+    "is_charged_off": "boolean",
+    "is_equal_amortization": "boolean",
+    "is_floating_interest_rate": "boolean",
+    "is_fraud": "boolean",
+    "is_merchant_buy_down_fee": "boolean",
+    "is_npa": "boolean",
+    "is_topup": "boolean",
+    "last_closed_business_date": "date",
+    "last_modified_by": "bigint",
+    "last_modified_on_utc": "timestamp with time zone",
+    "loan_counter": "smallint",
+    "loan_officer_id": "bigint",
+    "loan_product_counter": "smallint",
+    "loan_schedule_processing_type": "character varying(20)",
+    "loan_schedule_type": "character varying(20)",
+    "loan_status_id": "smallint",
+    "loan_sub_status_id": "smallint",
+    "loan_transaction_strategy_code": "character varying(100)",
+    "loan_transaction_strategy_id": "bigint",
+    "loan_transaction_strategy_name": "character varying(100)",
+    "loan_type_enum": "smallint",
+    "loanpurpose_cv_id": "integer",
+    "maturedon_date": "date",
+    "max_outstanding_loan_balance": "numeric(19,6)",
+    "month_end_due_date_strategy": "character varying(100)",
+    "net_disbursal_amount": "numeric(19,6)",
+    "nominal_interest_rate_per_period": "numeric(19,6)",
+    "number_of_repayments": "smallint",
+    "overpaidon_date": "date",
+    "penalty_adjustments_derived": "numeric(19,6)",
+    "penalty_charges_charged_derived": "numeric(19,6)",
+    "penalty_charges_outstanding_derived": "numeric(19,6)",
+    "penalty_charges_repaid_derived": "numeric(19,6)",
+    "penalty_charges_waived_derived": "numeric(19,6)",
+    "penalty_charges_writtenoff_derived": "numeric(19,6)",
+    "principal_adjustments_derived": "numeric(19,6)",
+    "principal_amount": "numeric(19,6)",
+    "principal_amount_proposed": "numeric(19,6)",
+    "principal_disbursed_derived": "numeric(19,6)",
+    "principal_outstanding_derived": "numeric(19,6)",
+    "principal_repaid_derived": "numeric(19,6)",
+    "principal_writtenoff_derived": "numeric(19,6)",
+    "product_id": "bigint",
+    "recurring_moratorium_principal_periods": "smallint",
+    "rejectedon_date": "date",
+    "rejectedon_userid": "bigint",
+    "repay_every": "smallint",
+    "repayment_period_frequency_enum": "smallint",
+    "repayment_start_date_type_enum": "smallint",
+    "rescheduledon_date": "date",
+    "rescheduledon_userid": "bigint",
+    "second_repayment_day_of_month": "smallint",
+    "submittedon_date": "date",
+    "supported_fee_refund_types": "text",
+    "supported_interest_refund_types": "text",
+    "sync_disbursement_with_meeting": "boolean",
+    "term_frequency": "smallint",
+    "term_period_frequency_enum": "smallint",
+    "total_charges_due_at_disbursement_derived": "numeric(19,6)",
+    "total_costofloan_derived": "numeric(19,6)",
+    "total_expected_costofloan_derived": "numeric(19,6)",
+    "total_expected_repayment_derived": "numeric(19,6)",
+    "total_outstanding_derived": "numeric(19,6)",
+    "total_overpaid_derived": "numeric(19,6)",
+    "total_principal_derived": "numeric(19,6)",
+    "total_recovered_derived": "numeric(19,6)",
+    "total_repayment_derived": "numeric(19,6)",
+    "total_waived_derived": "numeric(19,6)",
+    "total_writtenoff_derived": "numeric(19,6)",
+    "version": "integer",
+    "withdrawnon_date": "date",
+    "withdrawnon_userid": "bigint",
+    "writeoff_reason_cv_id": "integer",
+    "writtenoffon_date": "date"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "approvedon_userid"
+     ],
+     "name": "FK_approvedon_userid",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "closedon_userid"
+     ],
+     "name": "FK_closedon_userid",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "disbursedon_userid"
+     ],
+     "name": "FK_disbursedon_userid",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "created_by"
+     ],
+     "name": "FK_loan_created_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "last_modified_by"
+     ],
+     "name": "FK_loan_last_modified_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "loan_officer_id"
+     ],
+     "name": "FK_m_loan_m_staff",
+     "references": "m_staff"
+    },
+    {
+     "columns": [
+      "loanpurpose_cv_id"
+     ],
+     "name": "FK_m_loanpurpose_codevalue",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "rejectedon_userid"
+     ],
+     "name": "FK_rejectedon_userid",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "withdrawnon_userid"
+     ],
+     "name": "FK_withdrawnon_userid",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "writeoff_reason_cv_id"
+     ],
+     "name": "FK_writeoffreason_m_loan_m_code_value",
+     "references": "m_code_value"
+    },
+    {
+     "columns": [
+      "client_id"
+     ],
+     "name": "fkb6f935d87179a0cb",
+     "references": "m_client"
+    },
+    {
+     "columns": [
+      "product_id"
+     ],
+     "name": "fkb6f935d8c8d4b434",
+     "references": "m_product_loan"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "approvedon_userid"
+     ],
+     "name": "FK_approvedon_userid",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "closedon_userid"
+     ],
+     "name": "FK_closedon_userid",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "disbursedon_userid"
+     ],
+     "name": "FK_disbursedon_userid",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "glim_id"
+     ],
+     "name": "FK_glim_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "expected_maturedon_date"
+     ],
+     "name": "FK_loan_expected_maturedon_date",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "last_closed_business_date"
+     ],
+     "name": "FK_loan_last_closed_business_date",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "loan_transaction_strategy_id"
+     ],
+     "name": "FK_loan_ltp_strategy",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "overpaidon_date"
+     ],
+     "name": "FK_loan_overpaidon_date",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "loan_status_id"
+     ],
+     "name": "FK_loan_status_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "loan_officer_id"
+     ],
+     "name": "FK_m_loan_m_staff",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "loanpurpose_cv_id"
+     ],
+     "name": "FK_m_loanpurpose_codevalue",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "rejectedon_userid"
+     ],
+     "name": "FK_rejectedon_userid",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "withdrawnon_userid"
+     ],
+     "name": "FK_withdrawnon_userid",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "writeoff_reason_cv_id"
+     ],
+     "name": "FK_writeoffreason_m_loan_m_code_value",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "fund_id"
+     ],
+     "name": "fk7c885877240145",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "group_id",
+      "client_id"
+     ],
+     "name": "fk_m_group_client_001_idx",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "client_id"
+     ],
+     "name": "fkb6f935d87179a0cb",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "product_id"
+     ],
+     "name": "fkb6f935d8c8d4b434",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "group_id"
+     ],
+     "name": "group_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "account_no"
+     ],
+     "name": "m_loan_account_no_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "m_loan_external_id_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_loan_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_loan_charge": {
+   "columns": {
+    "amortization_calculation_type": "character varying(32)",
+    "amortization_days": "integer",
+    "amortization_income_type": "character varying(32)",
+    "amortization_period_type": "character varying(32)",
+    "amount": "numeric(19,6)",
+    "amount_outstanding_derived": "numeric(19,6)",
+    "amount_paid_derived": "numeric(19,6)",
+    "amount_waived_derived": "numeric(19,6)",
+    "amount_writtenoff_derived": "numeric(19,6)",
+    "calculation_on_amount": "numeric(19,6)",
+    "calculation_percentage": "numeric(19,6)",
+    "charge_amount_or_percentage": "numeric(19,6)",
+    "charge_calculation_enum": "smallint",
+    "charge_id": "bigint",
+    "charge_payment_mode_enum": "smallint",
+    "charge_time_enum": "smallint",
+    "created_by": "bigint",
+    "created_on_utc": "timestamp with time zone",
+    "due_for_collection_as_of_date": "date",
+    "external_id": "character varying(100)",
+    "id": "bigint",
+    "is_active": "boolean",
+    "is_down_payment_fee_override": "boolean",
+    "is_paid_derived": "boolean",
+    "is_penalty": "boolean",
+    "last_modified_by": "bigint",
+    "last_modified_on_utc": "timestamp with time zone",
+    "loan_disbursement_detail_id": "bigint",
+    "loan_id": "bigint",
+    "max_cap": "numeric(19,6)",
+    "min_cap": "numeric(19,6)",
+    "replaced_loan_charge_id": "bigint",
+    "submitted_on_date": "date",
+    "tax_amount": "numeric(19,6)",
+    "waived": "boolean"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "created_by"
+     ],
+     "name": "FK_loan_charge_created_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "last_modified_by"
+     ],
+     "name": "FK_loan_charge_last_modified_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "replaced_loan_charge_id"
+     ],
+     "name": "FK_m_loan_charge_replaced_loan_charge",
+     "references": "m_loan_charge"
+    },
+    {
+     "columns": [
+      "loan_id"
+     ],
+     "name": "m_loan_charge_ibfk_2",
+     "references": "m_loan"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "charge_id"
+     ],
+     "name": "charge_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "loan_disbursement_detail_id"
+     ],
+     "name": "idx_m_loan_charge_loan_disbursement_detail_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "replaced_loan_charge_id"
+     ],
+     "name": "idx_m_loan_charge_replaced_loan_charge_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "m_loan_charge_external_id_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "loan_id"
+     ],
+     "name": "m_loan_charge_ibfk_2",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_loan_charge_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_loan_repayment_schedule": {
+   "columns": {
+    "accrual_fee_charges_derived": "numeric(19,6)",
+    "accrual_interest_derived": "numeric(19,6)",
+    "accrual_penalty_charges_derived": "numeric(19,6)",
+    "completed_derived": "boolean",
+    "created_by": "bigint",
+    "created_date": "timestamp without time zone",
+    "created_on_utc": "timestamp with time zone",
+    "credited_fee": "numeric(19,6)",
+    "credited_interest": "numeric(19,6)",
+    "credited_penalty": "numeric(19,6)",
+    "credits_amount": "numeric(19,6)",
+    "duedate": "date",
+    "fee_charges_amount": "numeric(19,6)",
+    "fee_charges_completed_derived": "numeric(19,6)",
+    "fee_charges_waived_derived": "numeric(19,6)",
+    "fee_charges_writtenoff_derived": "numeric(19,6)",
+    "fromdate": "date",
+    "id": "bigint",
+    "installment": "smallint",
+    "interest_amount": "numeric(19,6)",
+    "interest_completed_derived": "numeric(19,6)",
+    "interest_waived_derived": "numeric(19,6)",
+    "interest_writtenoff_derived": "numeric(19,6)",
+    "is_additional": "boolean",
+    "is_down_payment": "boolean",
+    "is_re_aged": "boolean",
+    "last_modified_by": "bigint",
+    "last_modified_on_utc": "timestamp with time zone",
+    "lastmodified_date": "timestamp without time zone",
+    "loan_id": "bigint",
+    "obligations_met_on_date": "date",
+    "penalty_charges_amount": "numeric(19,6)",
+    "penalty_charges_completed_derived": "numeric(19,6)",
+    "penalty_charges_waived_derived": "numeric(19,6)",
+    "penalty_charges_writtenoff_derived": "numeric(19,6)",
+    "principal_amount": "numeric(19,6)",
+    "principal_completed_derived": "numeric(19,6)",
+    "principal_writtenoff_derived": "numeric(19,6)",
+    "recalculated_interest_component": "boolean",
+    "reschedule_interest_portion": "numeric(19,6)",
+    "total_paid_in_advance_derived": "numeric(19,6)",
+    "total_paid_late_derived": "numeric(19,6)"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "created_by"
+     ],
+     "name": "FK_loan_repayment_schedule_created_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "last_modified_by"
+     ],
+     "name": "FK_loan_repayment_schedule_last_modified_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "loan_id"
+     ],
+     "name": "fk488b92aa40be0710",
+     "references": "m_loan"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "loan_id"
+     ],
+     "name": "fk488b92aa40be0710",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_loan_repayment_schedule_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_loan_transaction": {
+   "columns": {
+    "amount": "numeric(19,6)",
+    "charge_refund_charge_type": "character varying(1)",
+    "classification_cv_id": "bigint",
+    "created_by": "bigint",
+    "created_date": "timestamp without time zone",
+    "created_on_utc": "timestamp with time zone",
+    "external_id": "character varying(100)",
+    "fee_charges_portion_derived": "numeric(19,6)",
+    "fee_refund_calculation": "boolean",
+    "id": "bigint",
+    "interest_portion_derived": "numeric(19,6)",
+    "is_foreclosure": "boolean",
+    "is_reversed": "boolean",
+    "last_modified_by": "bigint",
+    "last_modified_on_utc": "timestamp with time zone",
+    "loan_id": "bigint",
+    "manually_adjusted_or_reversed": "boolean",
+    "office_id": "bigint",
+    "outstanding_loan_balance_derived": "numeric(19,6)",
+    "overpayment_portion_derived": "numeric(19,6)",
+    "payment_detail_id": "bigint",
+    "penalty_charges_portion_derived": "numeric(19,6)",
+    "principal_portion_derived": "numeric(19,6)",
+    "reversal_external_id": "character varying(100)",
+    "reversed_on_date": "date",
+    "submitted_on_date": "date",
+    "transaction_date": "date",
+    "transaction_type_enum": "smallint",
+    "unrecognized_income_portion": "numeric(19,6)",
+    "version": "bigint"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "created_by"
+     ],
+     "name": "FK_loan_transaction_created_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "last_modified_by"
+     ],
+     "name": "FK_loan_transaction_last_modified_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "FK_m_loan_transaction_m_office",
+     "references": "m_office"
+    },
+    {
+     "columns": [
+      "payment_detail_id"
+     ],
+     "name": "FK_m_loan_transaction_m_payment_detail",
+     "references": "m_payment_detail"
+    },
+    {
+     "columns": [
+      "loan_id"
+     ],
+     "name": "fkcfcea42640be0710",
+     "references": "m_loan"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "FK_m_loan_transaction_m_office",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "payment_detail_id"
+     ],
+     "name": "FK_m_loan_transaction_m_payment_detail",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "loan_id"
+     ],
+     "name": "fkcfcea42640be0710",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "m_loan_transaction_external_id_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_loan_transaction_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    },
+    {
+     "columns": [
+      "reversal_external_id"
+     ],
+     "name": "unique_reversal_external_id_loan_transaction",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    }
+   ]
+  },
+  "m_loan_transaction_relation": {
+   "columns": {
+    "created_by": "bigint",
+    "created_on_utc": "timestamp with time zone",
+    "from_loan_transaction_id": "bigint",
+    "id": "bigint",
+    "last_modified_by": "bigint",
+    "last_modified_on_utc": "timestamp with time zone",
+    "relation_type_enum": "integer",
+    "to_loan_charge_id": "bigint",
+    "to_loan_transaction_id": "bigint"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "to_loan_charge_id"
+     ],
+     "name": "FK_m_loan_charge_to_relation",
+     "references": "m_loan_charge"
+    },
+    {
+     "columns": [
+      "from_loan_transaction_id"
+     ],
+     "name": "FK_m_loan_transaction_from_relation",
+     "references": "m_loan_transaction"
+    },
+    {
+     "columns": [
+      "to_loan_transaction_id"
+     ],
+     "name": "FK_m_loan_transaction_to_relation",
+     "references": "m_loan_transaction"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "from_loan_transaction_id"
+     ],
+     "name": "idx_m_loan_transaction_relation_from_loan_transaction_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "to_loan_charge_id"
+     ],
+     "name": "idx_m_loan_transaction_relation_to_loan_charge_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "to_loan_transaction_id"
+     ],
+     "name": "idx_m_loan_transaction_relation_to_loan_transaction_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_loan_transaction_relation_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_office": {
+   "columns": {
+    "external_id": "character varying(100)",
+    "hierarchy": "character varying(100)",
+    "id": "bigint",
+    "name": "character varying(50)",
+    "opening_date": "date",
+    "parent_id": "bigint"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "parent_id"
+     ],
+     "name": "fk2291c477e2551dcc",
+     "references": "m_office"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "parent_id"
+     ],
+     "name": "fk2291c477e2551dcc",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "m_office_external_id_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "name"
+     ],
+     "name": "m_office_name_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_office_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_payment_detail": {
+   "columns": {
+    "account_number": "character varying(100)",
+    "bank_number": "character varying(100)",
+    "check_number": "character varying(100)",
+    "id": "bigint",
+    "payment_type_id": "integer",
+    "receipt_number": "character varying(100)",
+    "routing_code": "character varying(100)"
+   },
+   "foreign_keys": [],
+   "indexes": [
+    {
+     "columns": [
+      "payment_type_id"
+     ],
+     "name": "FK_m_payment_detail_m_payment_type",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "check_number"
+     ],
+     "name": "idx_m_payment_detail_check_number",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "receipt_number"
+     ],
+     "name": "idx_m_payment_detail_receipt_number",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "routing_code"
+     ],
+     "name": "idx_m_payment_detail_routing_code",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_payment_detail_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_permission": {
+   "columns": {
+    "action_name": "character varying(100)",
+    "can_maker_checker": "boolean",
+    "code": "character varying(100)",
+    "entity_name": "character varying(100)",
+    "grouping": "character varying(45)",
+    "id": "bigint"
+   },
+   "foreign_keys": [],
+   "indexes": [
+    {
+     "columns": [
+      "code"
+     ],
+     "name": "m_permission_code_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_permission_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_portfolio_command_source": {
+   "columns": {
+    "action_name": "character varying(50)",
+    "api_get_url": "character varying(255)",
+    "checked_on_date": "timestamp without time zone",
+    "checked_on_date_utc": "timestamp with time zone",
+    "checker_id": "bigint",
+    "client_id": "bigint",
+    "client_ip": "character varying(100)",
+    "command_as_json": "text",
+    "creditbureau_id": "bigint",
+    "entity_name": "character varying(50)",
+    "group_id": "bigint",
+    "id": "bigint",
+    "idempotency_key": "character varying(63)",
+    "is_sanitized": "boolean",
+    "job_name": "character varying(100)",
+    "loan_external_id": "character varying(100)",
+    "loan_id": "bigint",
+    "made_on_date": "timestamp without time zone",
+    "made_on_date_utc": "timestamp with time zone",
+    "maker_id": "bigint",
+    "office_id": "bigint",
+    "organisation_creditbureau_id": "bigint",
+    "product_id": "bigint",
+    "resource_external_id": "character varying(100)",
+    "resource_id": "bigint",
+    "result": "text",
+    "result_client_id": "bigint",
+    "result_group_id": "bigint",
+    "result_ids_written": "boolean",
+    "result_loan_external_id": "character varying(100)",
+    "result_loan_id": "bigint",
+    "result_office_id": "bigint",
+    "result_product_id": "bigint",
+    "result_resource_external_id": "character varying(100)",
+    "result_resource_id": "bigint",
+    "result_savings_account_id": "bigint",
+    "result_status_code": "integer",
+    "result_subresource_external_id": "character varying(100)",
+    "result_subresource_id": "bigint",
+    "result_transaction_id": "character varying(100)",
+    "savings_account_id": "bigint",
+    "status": "smallint",
+    "submitted_ids_kept": "boolean",
+    "subresource_external_id": "character varying(100)",
+    "subresource_id": "bigint",
+    "transaction_id": "character varying(100)"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "checker_id"
+     ],
+     "name": "FK_m_checker_m_appuser",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "maker_id"
+     ],
+     "name": "FK_m_maker_m_appuser",
+     "references": "m_appuser"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "checker_id"
+     ],
+     "name": "FK_m_checker_m_appuser",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "maker_id"
+     ],
+     "name": "FK_m_maker_m_appuser",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "action_name"
+     ],
+     "name": "action_name",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "checked_on_date"
+     ],
+     "name": "checked_on_date",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "entity_name",
+      "resource_id"
+     ],
+     "name": "entity_name",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_portfolio_command_source_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    },
+    {
+     "columns": [
+      "made_on_date"
+     ],
+     "name": "made_on_date",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "action_name",
+      "entity_name",
+      "idempotency_key"
+     ],
+     "name": "portfolio_command_source_composite_index",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "portfolio_command_source_office_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "status"
+     ],
+     "name": "processing_result_enum",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "action_name",
+      "entity_name",
+      "idempotency_key"
+     ],
+     "name": "unique_portfolio_command_source",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    }
+   ]
+  },
+  "m_product_loan": {
+   "columns": {
+    "account_moves_out_of_npa_only_on_arrears_completion": "boolean",
+    "accounting_type": "smallint",
+    "allow_approved_disbursed_amounts_over_applied": "boolean",
+    "allow_full_term_for_tranche": "boolean",
+    "allow_multiple_disbursals": "boolean",
+    "allow_partial_period_interest_calcualtion": "boolean",
+    "allow_variabe_installments": "boolean",
+    "amortization_method_enum": "smallint",
+    "annual_nominal_interest_rate": "numeric(19,6)",
+    "arrearstolerance_amount": "numeric(19,6)",
+    "buy_down_fee_calculation_type": "character varying(100)",
+    "buy_down_fee_income_type": "character varying(100)",
+    "buy_down_fee_strategy": "character varying(100)",
+    "can_define_fixed_emi_amount": "boolean",
+    "can_use_for_topup": "boolean",
+    "capitalized_income_calculation_type": "character varying(100)",
+    "capitalized_income_strategy": "character varying(100)",
+    "capitalized_income_type": "character varying(10)",
+    "charge_off_behaviour": "character varying(20)",
+    "close_date": "date",
+    "currency_code": "character varying(3)",
+    "currency_digits": "smallint",
+    "currency_multiplesof": "smallint",
+    "days_in_month_enum": "smallint",
+    "days_in_year_custom_strategy": "character varying(100)",
+    "days_in_year_enum": "smallint",
+    "delinquency_bucket_id": "bigint",
+    "description": "character varying(500)",
+    "disallow_expected_disbursements": "boolean",
+    "disbursed_amount_percentage_for_down_payment": "numeric(9,6)",
+    "due_days_for_repayment_event": "integer",
+    "enable_accrual_activity_posting": "boolean",
+    "enable_auto_repayment_for_down_payment": "boolean",
+    "enable_buy_down_fee": "boolean",
+    "enable_charge_amortization": "boolean",
+    "enable_down_payment": "boolean",
+    "enable_income_capitalization": "boolean",
+    "enable_installment_level_delinquency": "boolean",
+    "external_id": "character varying(100)",
+    "first_repayment_day_of_month": "smallint",
+    "fixed_length": "smallint",
+    "fixed_principal_percentage_per_installment": "numeric(5,2)",
+    "fund_id": "bigint",
+    "grace_interest_free_periods": "smallint",
+    "grace_on_arrears_ageing": "smallint",
+    "grace_on_interest_periods": "smallint",
+    "grace_on_principal_periods": "smallint",
+    "hold_guarantee_funds": "boolean",
+    "id": "bigint",
+    "include_in_borrower_cycle": "boolean",
+    "installment_amount_in_multiples_of": "numeric(19,6)",
+    "interest_calculated_in_period_enum": "smallint",
+    "interest_method_enum": "smallint",
+    "interest_period_frequency_enum": "smallint",
+    "interest_recalculation_enabled": "boolean",
+    "interest_recognition_on_disbursement_date": "boolean",
+    "is_equal_amortization": "boolean",
+    "is_linked_to_floating_interest_rates": "boolean",
+    "is_merchant_buy_down_fee": "boolean",
+    "loan_schedule_processing_type": "character varying(20)",
+    "loan_schedule_type": "character varying(20)",
+    "loan_transaction_strategy_code": "character varying(100)",
+    "loan_transaction_strategy_id": "bigint",
+    "loan_transaction_strategy_name": "character varying(100)",
+    "max_disbursals": "integer",
+    "max_nominal_interest_rate_per_period": "numeric(19,6)",
+    "max_number_of_repayments": "smallint",
+    "max_outstanding_loan_balance": "numeric(19,6)",
+    "max_principal_amount": "numeric(19,6)",
+    "min_days_between_disbursal_and_first_repayment": "integer",
+    "min_nominal_interest_rate_per_period": "numeric(19,6)",
+    "min_number_of_repayments": "smallint",
+    "min_principal_amount": "numeric(19,6)",
+    "month_end_due_date_strategy": "character varying(100)",
+    "name": "character varying(100)",
+    "nominal_interest_rate_per_period": "numeric(19,6)",
+    "number_of_repayments": "smallint",
+    "over_applied_calculation_type": "character varying(10)",
+    "over_applied_number": "integer",
+    "overdue_days_for_npa": "smallint",
+    "overdue_days_for_repayment_event": "integer",
+    "principal_amount": "numeric(19,6)",
+    "principal_threshold_for_last_installment": "numeric(5,2)",
+    "recurring_moratorium_principal_periods": "smallint",
+    "repay_every": "smallint",
+    "repayment_period_frequency_enum": "smallint",
+    "repayment_start_date_type_enum": "smallint",
+    "second_repayment_day_of_month": "smallint",
+    "short_name": "character varying(8)",
+    "start_date": "date",
+    "supported_fee_refund_types": "text",
+    "supported_interest_refund_types": "text",
+    "sync_expected_with_disbursement_date": "boolean",
+    "use_borrower_cycle": "boolean"
+   },
+   "foreign_keys": [],
+   "indexes": [
+    {
+     "columns": [
+      "loan_transaction_strategy_id"
+     ],
+     "name": "FK_ltp_strategy",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "fund_id"
+     ],
+     "name": "fka6a8a7d77240145",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "m_product_loan_external_id_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "name"
+     ],
+     "name": "m_product_loan_name_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_product_loan_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    },
+    {
+     "columns": [
+      "short_name"
+     ],
+     "name": "m_product_loan_short_name_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    }
+   ]
+  },
+  "m_savings_account": {
+   "columns": {
+    "account_balance_derived": "numeric(19,6)",
+    "account_no": "character varying(20)",
+    "account_type_enum": "smallint",
+    "accrued_till_date": "date",
+    "activatedon_date": "date",
+    "activatedon_userid": "bigint",
+    "allow_overdraft": "boolean",
+    "approvedon_date": "date",
+    "approvedon_userid": "bigint",
+    "client_id": "bigint",
+    "closedon_date": "date",
+    "closedon_userid": "bigint",
+    "created_by": "bigint",
+    "created_on_utc": "timestamp with time zone",
+    "currency_code": "character varying(3)",
+    "currency_digits": "smallint",
+    "currency_multiplesof": "smallint",
+    "deposit_type_enum": "smallint",
+    "enforce_min_required_balance": "boolean",
+    "external_id": "character varying(100)",
+    "field_officer_id": "bigint",
+    "group_id": "bigint",
+    "gsim_id": "bigint",
+    "id": "bigint",
+    "interest_calculation_days_in_year_type_enum": "smallint",
+    "interest_calculation_type_enum": "smallint",
+    "interest_compounding_period_enum": "smallint",
+    "interest_posted_till_date": "date",
+    "interest_posting_period_enum": "smallint",
+    "is_lien_allowed": "boolean",
+    "last_closed_business_date": "date",
+    "last_interest_calculation_date": "date",
+    "last_modified_by": "bigint",
+    "last_modified_on_utc": "timestamp with time zone",
+    "lockedin_until_date_derived": "date",
+    "lockin_period_frequency": "numeric(19,6)",
+    "lockin_period_frequency_enum": "smallint",
+    "max_allowed_lien_limit": "numeric(19,6)",
+    "min_balance_for_interest_calculation": "numeric(19,6)",
+    "min_overdraft_for_interest_calculation": "numeric(19,6)",
+    "min_required_balance": "numeric(19,6)",
+    "min_required_opening_balance": "numeric(19,6)",
+    "nominal_annual_interest_rate": "numeric(19,6)",
+    "nominal_annual_interest_rate_overdraft": "numeric(19,6)",
+    "on_hold_funds_derived": "numeric(19,6)",
+    "overdraft_limit": "numeric(19,6)",
+    "product_id": "bigint",
+    "reason_for_block": "character varying(256)",
+    "rejectedon_date": "date",
+    "rejectedon_userid": "bigint",
+    "start_interest_calculation_date": "date",
+    "status_enum": "smallint",
+    "sub_status_enum": "smallint",
+    "submittedon_date": "date",
+    "submittedon_userid": "bigint",
+    "tax_group_id": "bigint",
+    "total_annual_fees_derived": "numeric(19,6)",
+    "total_deposits_derived": "numeric(19,6)",
+    "total_fees_charge_derived": "numeric(19,6)",
+    "total_interest_earned_derived": "numeric(19,6)",
+    "total_interest_posted_derived": "numeric(19,6)",
+    "total_overdraft_interest_derived": "numeric(19,6)",
+    "total_penalty_charge_derived": "numeric(19,6)",
+    "total_savings_amount_on_hold": "numeric(19,6)",
+    "total_withdrawal_fees_derived": "numeric(19,6)",
+    "total_withdrawals_derived": "numeric(19,6)",
+    "total_withhold_tax_derived": "numeric(19,6)",
+    "version": "integer",
+    "withdrawal_fee_for_transfer": "boolean",
+    "withdrawnon_date": "date",
+    "withdrawnon_userid": "bigint",
+    "withhold_tax": "boolean"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "created_by"
+     ],
+     "name": "FK_savings_account_created_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "last_modified_by"
+     ],
+     "name": "FK_savings_account_last_modified_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "client_id"
+     ],
+     "name": "fksa00000000000001",
+     "references": "m_client"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "gsim_id"
+     ],
+     "name": "FK_gsim_id",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "last_closed_business_date"
+     ],
+     "name": "FK_savings_account_last_closed_business_date",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "tax_group_id"
+     ],
+     "name": "FK_savings_account_tax_group",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "client_id"
+     ],
+     "name": "fksa00000000000001",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "group_id"
+     ],
+     "name": "fksa00000000000002",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "product_id"
+     ],
+     "name": "fksa00000000000003",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "account_no"
+     ],
+     "name": "m_savings_account_account_no_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "m_savings_account_external_id_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_savings_account_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  },
+  "m_savings_account_transaction": {
+   "columns": {
+    "amount": "numeric(19,6)",
+    "balance_end_date_derived": "date",
+    "balance_number_of_days_derived": "integer",
+    "created_by": "bigint",
+    "created_date": "timestamp without time zone",
+    "created_on_utc": "timestamp with time zone",
+    "cumulative_balance_derived": "numeric(19,6)",
+    "external_id": "character varying(100)",
+    "id": "bigint",
+    "is_force_transaction": "boolean",
+    "is_lien_transaction": "boolean",
+    "is_loan_disbursement": "boolean",
+    "is_manual": "boolean",
+    "is_reversal": "boolean",
+    "is_reversed": "boolean",
+    "last_modified_by": "bigint",
+    "last_modified_on_utc": "timestamp with time zone",
+    "office_id": "bigint",
+    "original_transaction_id": "bigint",
+    "overdraft_amount_derived": "numeric(19,6)",
+    "payment_detail_id": "bigint",
+    "reason_for_block": "character varying(256)",
+    "ref_no": "character varying(128)",
+    "release_id_of_hold_amount": "bigint",
+    "running_balance_derived": "numeric(19,6)",
+    "savings_account_id": "bigint",
+    "submitted_on_date": "date",
+    "transaction_date": "date",
+    "transaction_time": "time(6) without time zone",
+    "transaction_time_offset": "integer",
+    "transaction_type_enum": "smallint"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "FK_m_savings_account_transaction_m_office",
+     "references": "m_office"
+    },
+    {
+     "columns": [
+      "payment_detail_id"
+     ],
+     "name": "FK_m_savings_account_transaction_m_payment_detail",
+     "references": "m_payment_detail"
+    },
+    {
+     "columns": [
+      "created_by"
+     ],
+     "name": "FK_savings_account_transaction_created_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "last_modified_by"
+     ],
+     "name": "FK_savings_account_transaction_last_modified_by",
+     "references": "m_appuser"
+    },
+    {
+     "columns": [
+      "savings_account_id"
+     ],
+     "name": "fksat0000000001",
+     "references": "m_savings_account"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "FK_m_savings_account_transaction_m_office",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "payment_detail_id"
+     ],
+     "name": "FK_m_savings_account_transaction_m_payment_detail",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "savings_account_id"
+     ],
+     "name": "fksat0000000001",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_savings_account_transaction_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "uk_m_sat_external_id",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    }
+   ]
+  },
+  "m_staff": {
+   "columns": {
+    "display_name": "character varying(102)",
+    "email_address": "character varying(254)",
+    "external_id": "character varying(100)",
+    "firstname": "character varying(50)",
+    "id": "bigint",
+    "image_id": "bigint",
+    "is_active": "boolean",
+    "is_loan_officer": "boolean",
+    "joining_date": "date",
+    "lastname": "character varying(50)",
+    "mobile_no": "character varying(50)",
+    "office_id": "bigint",
+    "organisational_role_enum": "smallint",
+    "organisational_role_parent_staff_id": "bigint"
+   },
+   "foreign_keys": [
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "FK_m_staff_m_office",
+     "references": "m_office"
+    }
+   ],
+   "indexes": [
+    {
+     "columns": [
+      "image_id"
+     ],
+     "name": "FK_m_staff_m_image",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "office_id"
+     ],
+     "name": "FK_m_staff_m_office",
+     "partial": false,
+     "primary": false,
+     "unique": false
+    },
+    {
+     "columns": [
+      "display_name"
+     ],
+     "name": "m_staff_display_name_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "external_id"
+     ],
+     "name": "m_staff_external_id_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "mobile_no"
+     ],
+     "name": "m_staff_mobile_no_key",
+     "partial": false,
+     "primary": false,
+     "unique": true
+    },
+    {
+     "columns": [
+      "id"
+     ],
+     "name": "m_staff_pkey",
+     "partial": false,
+     "primary": true,
+     "unique": true
+    }
+   ]
+  }
+ }
+}

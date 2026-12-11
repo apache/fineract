@@ -1214,10 +1214,6 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
 
     /**
      * Handle chargeback journal entry creation
-     *
-     * @param loanDTO
-     * @param loanTransactionDTO
-     * @param office
      */
     private void createJournalEntriesForChargeback(LoanDTO loanDTO, LoanTransactionDTO loanTransactionDTO, Office office) {
         // loan properties
@@ -1328,10 +1324,6 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
 
     /**
      * Debit loan Portfolio and credit Fund source for Disbursement.
-     *
-     * @param loanDTO
-     * @param loanTransactionDTO
-     * @param office
      */
     private void createJournalEntriesForDisbursements(final LoanDTO loanDTO, final LoanTransactionDTO loanTransactionDTO,
             final Office office) {
@@ -1388,10 +1380,6 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
      *
      * <b>Penalty Repayment</b>: Debits "Fund Source" and Credits "Receivable Penalties" <br/>
      * <br/>
-     *
-     * @param loanTransactionDTO
-     * @param loanDTO
-     * @param office
      */
     private void createJournalEntriesForRepayments(final LoanDTO loanDTO, final LoanTransactionDTO loanTransactionDTO, final Office office,
             final boolean isIncomeFromFee) {
@@ -2034,10 +2022,6 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
      * <b>Fees:</b> Debit <i>Fees Receivable</i> and credit <i>Income from Fees</i> <br/>
      *
      * <b>Penalties:</b> Debit <i>Penalties Receivable</i> and credit <i>Income from Penalties</i>
-     *
-     * @param loanDTO
-     * @param loanTransactionDTO
-     * @param office
      */
     private void createJournalEntriesForAccruals(final LoanDTO loanDTO, final LoanTransactionDTO loanTransactionDTO, final Office office) {
         // loan properties

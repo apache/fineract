@@ -16,20 +16,20 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-package org.apache.fineract.portfolio.loanaccount.data;
+package org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction;
 
-import java.math.BigDecimal;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
 
-@AllArgsConstructor
-@Getter
-public class TransactionPortionsForForeclosure {
+public class WorkingCapitalLoanChargebackTransactionBusinessEvent extends WorkingCapitalLoanTransactionBusinessEvent {
 
-    private LoanTransactionType transactionType;
-    private BigDecimal interestPortion;
-    private BigDecimal feeChargesPortion;
-    private BigDecimal penaltyChargesPortion;
+    private static final String TYPE = "WorkingCapitalLoanChargebackTransactionBusinessEvent";
 
+    public WorkingCapitalLoanChargebackTransactionBusinessEvent(final WorkingCapitalLoanTransaction value, final Long aggregateRootId) {
+        super(value, aggregateRootId);
+    }
+
+    @Override
+    public String getType() {
+        return TYPE;
+    }
 }

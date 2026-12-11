@@ -56,8 +56,9 @@ public class WorkingCapitalLoanTransactionAllocation extends AbstractAuditableWi
 
     /**
      * The part of the transaction that moved the overpayment balance: for a repayment the amount paid beyond the
-     * outstanding, for a credit balance refund the amount taken back out of the overpayment. Disjoint from
-     * {@code principalPortion}, so the portions always sum to the transaction amount for money-moving transactions.
+     * outstanding, for a credit balance refund or a chargeback the amount taken back out of the overpayment. Disjoint
+     * from {@code principalPortion}, so the portions always sum to the transaction amount for money-moving
+     * transactions.
      */
     @Column(name = "overpayment_portion", scale = 6, precision = 19)
     @Setter
@@ -133,6 +134,21 @@ public class WorkingCapitalLoanTransactionAllocation extends AbstractAuditableWi
             final BigDecimal excessPrincipal, final BigDecimal overpaymentConsumed) {
         final WorkingCapitalLoanTransactionAllocation allocation = new WorkingCapitalLoanTransactionAllocation();
         allocation.principalPortion = MathUtil.nullToZero(excessPrincipal);
+        allocation.feeChargesPortion = BigDecimal.ZERO;
+        allocation.penaltyChargesPortion = BigDecimal.ZERO;
+        allocation.overpaymentPortion = MathUtil.nullToZero(overpaymentConsumed);
+        allocation.link(transaction);
+        return allocation;
+    }
+
+    /**
+     * A chargeback's split: the part the overpayment paid back at once and the principal that is owed again. Fee and
+     * penalty portions stay zero while the whole chargeback goes to principal ({@code PRINCIPAL_ONLY}).
+     */
+    public static WorkingCapitalLoanTransactionAllocation forChargeback(final WorkingCapitalLoanTransaction transaction,
+            final BigDecimal principalChargedBack, final BigDecimal overpaymentConsumed) {
+        final WorkingCapitalLoanTransactionAllocation allocation = new WorkingCapitalLoanTransactionAllocation();
+        allocation.principalPortion = MathUtil.nullToZero(principalChargedBack);
         allocation.feeChargesPortion = BigDecimal.ZERO;
         allocation.penaltyChargesPortion = BigDecimal.ZERO;
         allocation.overpaymentPortion = MathUtil.nullToZero(overpaymentConsumed);

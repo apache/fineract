@@ -34,12 +34,6 @@ public final class FinanicalFunctions {
      * the formula:
      *
      * c = (r / (1 - (1 + r)^-N))P
-     *
-     * @param interestRateFraction
-     * @param numberOfPayments
-     * @param principal
-     * @param futureValue
-     * @param type
      */
     public static double pmt(final double interestRateFraction, final double numberOfPayments, final double principal,
             final double futureValue, final boolean type) {

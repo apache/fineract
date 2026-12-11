@@ -125,12 +125,6 @@ public class JournalEntryCommand {
         }
     }
 
-    /**
-     * @param baseDataValidator
-     * @param i
-     * @param credit
-     * @param zeroAmountAllowed
-     */
     private void validateSingleDebitOrCredit(final DataValidatorBuilder baseDataValidator, final String paramSuffix, final int arrayPos,
             final SingleDebitOrCreditEntryCommand credit, final boolean zeroAmountAllowed) {
         baseDataValidator.reset().parameter(paramSuffix + "[" + arrayPos + "].glAccountId").value(credit.getGlAccountId()).notNull()

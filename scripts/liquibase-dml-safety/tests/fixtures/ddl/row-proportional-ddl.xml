@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!-- Test input of the row-proportional DDL rules of scripts/check-liquibase-ddl-safety.sh. -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+    <changeSet author="t" id="fk">
+        <addForeignKeyConstraint baseTableName="m_loan_transaction" baseColumnNames="x_id"
+                                 constraintName="fk_x" referencedTableName="m_code_value" referencedColumnNames="id"/>
+    </changeSet>
+    <changeSet author="t" id="uq">
+        <addUniqueConstraint tableName="m_loan" columnNames="a,b" constraintName="uq_a"/>
+    </changeSet>
+    <changeSet author="t" id="nn">
+        <addNotNullConstraint tableName="m_client" columnName="a" columnDataType="BIGINT"/>
+    </changeSet>
+    <changeSet author="t" id="type">
+        <modifyDataType tableName="m_savings_account" columnName="a" newDataType="DECIMAL(19,6)"/>
+    </changeSet>
+    <changeSet author="t" id="addcol-value">
+        <addColumn tableName="m_loan">
+            <column name="flag" type="BOOLEAN" valueBoolean="false"/>
+        </addColumn>
+    </changeSet>
+    <changeSet author="t" id="addcol-default-ok">
+        <addColumn tableName="m_loan">
+            <column name="flag2" type="BOOLEAN" defaultValueBoolean="false"/>
+        </addColumn>
+    </changeSet>
+    <changeSet author="t" id="addcol-computed">
+        <addColumn tableName="m_loan_transaction">
+            <column name="c" type="DATETIME(6)" defaultValueComputed="CURRENT_TIMESTAMP"/>
+        </addColumn>
+    </changeSet>
+    <changeSet author="t" id="addcol-computed-constant">
+        <addColumn tableName="m_loan_transaction">
+            <column name="n" type="BIGINT" defaultValueComputed="NULL"/>
+            <column name="d" type="DECIMAL(19,6)" defaultValueComputed="0.5"/>
+            <column name="b" type="BOOLEAN" defaultValueComputed="false"/>
+            <column name="s" type="VARCHAR(10)" defaultValueComputed="'x'"/>
+        </addColumn>
+        <addColumn tableName="m_client">
+            <column name="n" type="BIGINT" defaultValueComputed="null"/>
+        </addColumn>
+    </changeSet>
+    <changeSet author="t" id="addcol-computed-mixed">
+        <addColumn tableName="m_savings_account">
+            <column name="n" type="BIGINT" defaultValueComputed="NULL"/>
+            <column name="u" type="VARCHAR(36)" defaultValueComputed="gen_random_uuid()"/>
+        </addColumn>
+    </changeSet>
+    <changeSet author="t" id="raw" context="postgresql">
+        <sql>ALTER TABLE m_loan ADD CONSTRAINT fk_y FOREIGN KEY (y) REFERENCES m_office(id);
+ALTER TABLE m_loan ADD CONSTRAINT fk_z FOREIGN KEY (z) REFERENCES m_office(id) NOT VALID;
+ALTER TABLE m_loan ALTER COLUMN q TYPE BIGINT;
+ALTER TABLE m_loan ALTER COLUMN q SET NOT NULL;</sql>
+    </changeSet>
+    <changeSet author="t" id="small-table">
+        <addNotNullConstraint tableName="m_code_value" columnName="a" columnDataType="BIGINT"/>
+        <addForeignKeyConstraint baseTableName="m_product_loan" baseColumnNames="x_id"
+                                 constraintName="fk_q" referencedTableName="m_code_value" referencedColumnNames="id"/>
+    </changeSet>
+</databaseChangeLog>

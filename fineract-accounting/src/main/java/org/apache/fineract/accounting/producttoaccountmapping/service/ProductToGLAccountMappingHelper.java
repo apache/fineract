@@ -155,11 +155,6 @@ public class ProductToGLAccountMappingHelper {
     /**
      * Saves the payment type to Fund source mappings for a particular product/product type (also populates the changes
      * array if passed in)
-     *
-     * @param command
-     * @param element
-     * @param productId
-     * @param changes
      */
     public void savePaymentChannelToFundSourceMappings(final JsonCommand command, final JsonElement element, final Long productId,
             final Map<String, Object> changes, final PortfolioProductType portfolioProductType) {
@@ -192,11 +187,6 @@ public class ProductToGLAccountMappingHelper {
     /**
      * Saves the Charge to Income / Liability account mappings for a particular product/product type (also populates the
      * changes array if passed in)
-     *
-     * @param command
-     * @param element
-     * @param productId
-     * @param changes
      */
     public void saveChargesToGLAccountMappings(final JsonCommand command, final JsonElement element, final Long productId,
             final Map<String, Object> changes, final PortfolioProductType portfolioProductType, final boolean isPenalty) {
@@ -292,12 +282,6 @@ public class ProductToGLAccountMappingHelper {
         }
     }
 
-    /**
-     * @param command
-     * @param element
-     * @param productId
-     * @param changes
-     */
     public void updateChargeToIncomeAccountMappings(final JsonCommand command, final JsonElement element, final Long productId,
             final Map<String, Object> changes, final PortfolioProductType portfolioProductType, final boolean isPenalty) {
         // find all existing payment Channel to Fund source Mappings
@@ -377,12 +361,6 @@ public class ProductToGLAccountMappingHelper {
         }
     }
 
-    /**
-     * @param command
-     * @param element
-     * @param productId
-     * @param changes
-     */
     public void updatePaymentChannelToFundSourceMappings(final JsonCommand command, final JsonElement element, final Long productId,
             final Map<String, Object> changes, final PortfolioProductType portfolioProductType) {
         // find all existing payment Channel to Fund source Mappings
@@ -588,10 +566,6 @@ public class ProductToGLAccountMappingHelper {
         }
     }
 
-    /**
-     * @param productId
-     *
-     */
     private void savePaymentChannelToFundSourceMapping(final Long productId, final Long paymentTypeId,
             final Long paymentTypeSpecificFundAccountId, final PortfolioProductType portfolioProductType) {
         final PaymentType paymentType = this.paymentTypeRepository.findById(paymentTypeId)
@@ -603,10 +577,6 @@ public class ProductToGLAccountMappingHelper {
         this.accountMappingRepository.saveAndFlush(accountMapping);
     }
 
-    /**
-     * @param productId
-     *
-     */
     private void saveChargeToFundSourceMapping(final Long productId, final Long chargeId, final Long incomeAccountId,
             final PortfolioProductType portfolioProductType, final boolean isPenalty) {
         this.accountingChargeReadService.validateChargeForMapping(chargeId);
@@ -712,11 +682,6 @@ public class ProductToGLAccountMappingHelper {
     /**
      * Fetches account with a particular Id and throws and Exception it is not of the expected Account Category
      * ('ASSET','liability' etc)
-     *
-     * @param paramName
-     * @param expectedAccountType
-     * @param accountId
-     * @return
      */
     public GLAccount getAccountByIdAndType(final String paramName, final GLAccountType expectedAccountType, final Long accountId) {
         final GLAccount glAccount = this.accountRepositoryWrapper.findOneWithNotFoundDetection(accountId);

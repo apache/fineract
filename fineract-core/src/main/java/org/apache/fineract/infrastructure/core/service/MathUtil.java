@@ -47,7 +47,7 @@ public final class MathUtil {
         return isEmpty(value) ? null : value;
     }
 
-    /** Returns the parameter value or ZERO if it is negative. */
+    /** Returns the parameter value, or ZERO if it is null or negative. */
     public static Long negativeToZero(Long value) {
         return isGreaterThanZero(value) ? value : 0L;
     }
@@ -188,7 +188,7 @@ public final class MathUtil {
         return isEmpty(value) ? null : value;
     }
 
-    /** Returns the parameter value or ZERO if it is negative. */
+    /** Returns the parameter value, or ZERO if it is null or negative. */
     public static BigDecimal negativeToZero(BigDecimal value) {
         return isGreaterThanZero(value) ? value : BigDecimal.ZERO;
     }
@@ -242,7 +242,7 @@ public final class MathUtil {
      * Calculates the minimum of the two values considering null values.
      *
      * @param notNull
-     *            if true then null parameter is omitted, otherwise returns null
+     *            if true then a null parameter is omitted, otherwise a null is compared as zero
      * @return the minimum of the two values
      */
     public static BigDecimal min(BigDecimal first, BigDecimal second, boolean notNull) {
@@ -254,7 +254,7 @@ public final class MathUtil {
      * Calculates the minimum of the values considering null values.
      *
      * @param notNull
-     *            if true then null parameter is omitted, otherwise returns null
+     *            if true then a null parameter is omitted, otherwise a null is compared as zero
      * @return the minimum of the values
      */
     public static BigDecimal min(boolean notNull, BigDecimal first, BigDecimal... amounts) {
@@ -355,12 +355,12 @@ public final class MathUtil {
         return isEmpty(value) ? null : value;
     }
 
-    /** Returns the parameter value or ZERO if it is negative. */
+    /** Returns the parameter value, null if it is null, or ZERO if it is negative. */
     public static Money negativeToZero(Money value) {
         return value == null || isGreaterThanZero(value) ? value : Money.zero(value.getCurrencyData());
     }
 
-    /** Returns the parameter value or ZERO if it is negative. */
+    /** Returns the parameter value, null if it is null, or ZERO if it is negative. */
     public static Money negativeToZero(Money value, MathContext mc) {
         return value == null || isGreaterThanZero(value, mc) ? value : Money.zero(value.getCurrencyData(), mc);
     }
@@ -475,11 +475,6 @@ public final class MathUtil {
 
     /**
      * Calculate percentage of a value
-     *
-     * @param value
-     * @param percentage
-     * @param precision
-     * @return
      */
     public static BigDecimal percentageOf(final BigDecimal value, final BigDecimal percentage, final int precision) {
         return percentageOf(value, percentage, new MathContext(precision, MoneyHelper.getRoundingMode()));
@@ -487,11 +482,6 @@ public final class MathUtil {
 
     /**
      * Calculate percentage of a value
-     *
-     * @param value
-     * @param percentage
-     * @param mc
-     * @return
      */
     public static BigDecimal percentageOf(final BigDecimal value, final BigDecimal percentage, final MathContext mc) {
         BigDecimal percentageOf = BigDecimal.ZERO;
@@ -504,9 +494,6 @@ public final class MathUtil {
 
     /**
      * Remove unused zeros from end of BigDecimal fraction and keep the format "0.0"
-     *
-     * @param value
-     * @return
      */
     public static BigDecimal stripTrailingZeros(final BigDecimal value) {
         return value == null ? null : new BigDecimal(value.stripTrailingZeros().toPlainString());
@@ -516,7 +503,7 @@ public final class MathUtil {
      * Calculates the maximum of the two values considering null values.
      *
      * @param notNull
-     *            if true then null parameter is omitted, otherwise returns null
+     *            currently has no effect, a null parameter is always omitted
      * @return the maximum of the two values
      */
     public static Money max(Money first, Money second, boolean notNull) {

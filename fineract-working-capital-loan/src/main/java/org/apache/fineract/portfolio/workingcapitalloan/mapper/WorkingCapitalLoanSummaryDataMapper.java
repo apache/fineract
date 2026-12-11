@@ -37,6 +37,7 @@ public interface WorkingCapitalLoanSummaryDataMapper {
     @Mapping(target = "principal", source = "balance.totalPrincipalDue", qualifiedByName = "nullToZero")
     @Mapping(target = "principalPaid", source = "balance.principalPaid", qualifiedByName = "nullToZero")
     @Mapping(target = "principalAdjustment", source = "balance.principalAdjustment", qualifiedByName = "nullToZero")
+    @Mapping(target = "principalChargedBack", source = "balance.principalChargedBack", qualifiedByName = "nullToZero")
     @Mapping(target = "principalOutstanding", source = "balance.principalOutstanding", qualifiedByName = "nullToZero")
     // Fee
     @Mapping(target = "fee", source = "balance.fee", qualifiedByName = "nullToZero")

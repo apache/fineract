@@ -333,3 +333,71 @@ Feature: Working Capital Loan Origination
     Then Working capital loan details has 1 originator attached
     And Working capital loan details has the second originator attached
     And Working capital loan details does not have the originator attached
+
+  @TestRailId:C128057
+  Scenario: Originator details are present in the Working Capital loan repayment transaction business event
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a new loan originator with external ID and name "WC Repayment Event Originator"
+    And Admin creates a working capital loan with the following data:
+      | LoanProduct | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount |
+      | WCLP        | 01 January 2026 | 01 January 2026          | 9000            | 100000             | 18                | 0        |
+    Then Working capital loan creation was successful
+    When Admin attaches the originator to the working capital loan
+    And Admin successfully approves the working capital loan on "01 January 2026" with "9000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the Working Capital loan on "01 January 2026" with "9000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Customer makes repayment on "02 January 2026" with 100.0 transaction amount on Working Capital loan
+    Then Working Capital Loan Repayment transaction business event has the originator details
+
+  @TestRailId:C128058
+  Scenario: Originator details are present in both transactions of the Working Capital loan adjust transaction business event
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a new loan originator with external ID and name "WC Adjust Event Originator"
+    And Admin creates a working capital loan with the following data:
+      | LoanProduct | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount |
+      | WCLP        | 01 January 2026 | 01 January 2026          | 9000            | 100000             | 18                | 0        |
+    Then Working capital loan creation was successful
+    When Admin attaches the originator to the working capital loan
+    And Admin successfully approves the working capital loan on "01 January 2026" with "9000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the Working Capital loan on "01 January 2026" with "9000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Customer makes repayment on "02 January 2026" with 100.0 transaction amount on Working Capital loan
+    And Customer adjust "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan with amount "50"
+    Then Working Capital Loan Adjust Transaction business event has the originator details in "transactionToAdjust"
+    And Working Capital Loan Adjust Transaction business event has the originator details in "newTransactionDetail"
+
+  @TestRailId:C128059
+  Scenario: Originator details are present in the Working Capital loan add charge business event
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a new loan originator with external ID and name "WC Charge Event Originator"
+    And Admin creates a working capital loan with the following data:
+      | LoanProduct | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount |
+      | WCLP        | 01 January 2026 | 01 January 2026          | 9000            | 100000             | 18                | 0        |
+    Then Working capital loan creation was successful
+    When Admin attaches the originator to the working capital loan
+    And Admin successfully approves the working capital loan on "01 January 2026" with "9000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the Working Capital loan on "01 January 2026" with "9000" EUR transaction amount
+    When Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "15 January 2026" due date and 50.0 transaction amount
+    Then Working Capital Loan Add Charge business event has the originator details
+
+  @TestRailId:C128060
+  Scenario: No originator details are present in the Working Capital loan transaction, adjust transaction and add charge business events when the loan has no originator
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a working capital loan with the following data:
+      | LoanProduct | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount |
+      | WCLP        | 01 January 2026 | 01 January 2026          | 9000            | 100000             | 18                | 0        |
+    Then Working capital loan creation was successful
+    And Admin successfully approves the working capital loan on "01 January 2026" with "9000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the Working Capital loan on "01 January 2026" with "9000" EUR transaction amount
+    When Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "15 January 2026" due date and 50.0 transaction amount
+    Then Working Capital Loan Add Charge business event has no originator details
+    When Admin sets the business date to "02 January 2026"
+    And Customer makes repayment on "02 January 2026" with 100.0 transaction amount on Working Capital loan
+    Then Working Capital Loan Repayment transaction business event has no originator details
+    When Customer adjust "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan with amount "50"
+    Then Working Capital Loan Adjust Transaction business event has no originator details in "transactionToAdjust"
+    And Working Capital Loan Adjust Transaction business event has no originator details in "newTransactionDetail"

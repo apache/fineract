@@ -34,6 +34,7 @@ import org.apache.fineract.commands.data.AuditData;
 import org.apache.fineract.commands.data.request.AuditRequest;
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.service.Page;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.springframework.stereotype.Component;
 
@@ -62,6 +63,7 @@ public class AuditsV2ApiResource {
 
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
         final boolean includeJson = apiRequestParameterHelper.process(uriInfo.getQueryParameters()).isIncludeJson();
-        return delegate.retrieveAllAudits(uriInfo, auditRequest, offset, limit, orderBy, sortOrder, includeJson);
+        return delegate.retrieveAllAudits(uriInfo, auditRequest, offset, SearchParameters.pageLimit(limit), orderBy, sortOrder,
+                includeJson);
     }
 }

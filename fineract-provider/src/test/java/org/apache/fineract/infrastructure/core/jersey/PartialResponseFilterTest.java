@@ -44,6 +44,7 @@ import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 import java.lang.annotation.Annotation;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -79,6 +80,13 @@ class PartialResponseFilterTest {
     }
 
     private record WithOptions(Long id, Map<String, Nested> options) {
+    }
+
+    private record Loan(Long id, BigDecimal originalLoan) {
+    }
+
+    private record WithAmounts(Long id, Nested accountType, BigDecimal amountPaid, BigDecimal principal, Integer count, Long total,
+            Double rate, Loan loan, List<Loan> loans) {
     }
 
     @PartialResponseParameters({ "id", "options" })
@@ -321,6 +329,35 @@ class PartialResponseFilterTest {
         assertTrue(pruned.has("id"), "id is only in the annotation's set, which the declared set replaces");
         assertFalse(pruned.has("prefixCharacter"), "prefixCharacter is in the declared set but was not requested");
         assertTrue(pruned.has("prefixType"));
+    }
+
+    private static WithAmounts withAmounts() {
+        return new WithAmounts(1L, new Nested(2L, "code", "value"), new BigDecimal("500.000000"), new BigDecimal("1000"), 7,
+                9007199254740993L, 0.1, new Loan(3L, new BigDecimal("5300.000000")), List.of(new Loan(4L, new BigDecimal("10000.000000"))));
+    }
+
+    @Test
+    void aPrunedResponseKeepsTheScaleOfItsBigDecimalsAtEveryDepth() throws Exception {
+        withSupportedParameters(SUPPORTED);
+        queryParameters.putSingle("fields", "accountType");
+        when(responseContext.getEntity()).thenReturn(withAmounts());
+
+        underTest.filter(requestContext, responseContext);
+
+        assertEquals("{\"accountType\":{\"code\":\"code\",\"value\":\"value\"},\"amountPaid\":500.000000,\"principal\":1000,\"count\":7,"
+                + "\"total\":9007199254740993,\"rate\":0.1,\"loan\":{\"originalLoan\":5300.000000},"
+                + "\"loans\":[{\"originalLoan\":10000.000000}]}", objectMapper.writeValueAsString(capturePrunedEntity()));
+    }
+
+    @Test
+    void aResponseWithNothingToPruneIsWrittenAsTheUnfilteredOne() throws Exception {
+        withSupportedParameters(SUPPORTED);
+        queryParameters.putSingle("fields", String.join(",", SUPPORTED));
+        when(responseContext.getEntity()).thenReturn(withAmounts());
+
+        underTest.filter(requestContext, responseContext);
+
+        assertEquals(objectMapper.writeValueAsString(withAmounts()), objectMapper.writeValueAsString(capturePrunedEntity()));
     }
 
     @Test

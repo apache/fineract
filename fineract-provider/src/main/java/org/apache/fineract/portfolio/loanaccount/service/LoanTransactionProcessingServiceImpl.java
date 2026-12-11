@@ -190,6 +190,8 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
         // Without interest recalculation the termination prorates the interest of the installment it lands in
         // and drops the interest of the installments after it. This mirrors handleAccelerateMaturityDate and
         // recalculateInstallmentFeeCharges in AdvancedPaymentScheduleTransactionProcessor: keep the two in sync.
+        // Installment-fee slice inclusion (current + past-due vs due on/before the date) must also stay aligned with
+        // LoanForeclosureNonAmortizedFeeHelper when Accrual strips amortized fees from the same detail.
         final MonetaryCurrency currency = loan.getCurrency();
         Money principal = Money.zero(currency);
         Money interest = Money.zero(currency);
@@ -204,9 +206,11 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
             } else if (installment.equals(currentInstallment) || !DateUtils.isBefore(onDate, installment.getDueDate())) {
                 interest = interest.plus(installment.getInterestOutstanding(currency));
             } else {
-                // The termination drops the installment fees of the installments after it
+                // The termination drops the installment fees of the installments after it. Specified-due-date fee
+                // slices (created by equal-amortization re-age) stay: the processor carries them over
                 for (final LoanInstallmentCharge installmentCharge : installment.getInstallmentCharges()) {
-                    if (!installmentCharge.getLoanCharge().isPenaltyCharge()) {
+                    final LoanCharge loanCharge = installmentCharge.getLoanCharge();
+                    if (!loanCharge.isPenaltyCharge() && loanCharge.isInstalmentFee()) {
                         feeCharges = feeCharges.minus(installmentCharge.getAmountOutstanding(currency));
                     }
                 }
@@ -243,7 +247,9 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
                 : currentInstallment.getInterestCharged(currency);
         for (final LoanInstallmentCharge installmentCharge : currentInstallment.getInstallmentCharges()) {
             final LoanCharge loanCharge = installmentCharge.getLoanCharge();
-            if (loanCharge.isPenaltyCharge() != penalty || !loanCharge.isActive() || !loanCharge.getChargeCalculation().isPercentageBased()
+            // Re-aged specified-due-date fee slices are not installment fees: the processor does not recalculate them
+            if (loanCharge.isPenaltyCharge() != penalty || !loanCharge.isActive() || (!penalty && !loanCharge.isInstalmentFee())
+                    || !loanCharge.getChargeCalculation().isPercentageBased()
                     || !DateUtils.isBefore(loanCharge.getSubmittedOnDate(), onDate)) {
                 continue;
             }
