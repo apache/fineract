@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.configuration.service;
 
 import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLBindings;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -142,12 +143,9 @@ public class ExternalServicesPropertiesReadPlatformServiceImpl implements Extern
 
     @Override
     public MessageGatewayConfigurationData getSMSGateway() {
-        final ResultSetExtractor<MessageGatewayConfigurationData> resultSetExtractor = new MessageGatewayDataExtractor();
-        final String sql = "SELECT esp.name, esp.value FROM c_external_service_properties esp inner join c_external_service es on esp.external_service_id = es.id where es.name = '"
-                + ExternalServicesConstants.SMS_SERVICE_NAME + "'";
-        final MessageGatewayConfigurationData messageGatewayConfigurationData = this.jdbcTemplate.query(sql, resultSetExtractor,
-                new Object[] {});
-        return messageGatewayConfigurationData;
+        final SQLBindings bindings = queryFactory.select(esp.name, esp.value).from(esp).innerJoin(es).on(esp.externalServiceId.eq(es.id))
+                .where(es.name.eq(ExternalServicesConstants.SMS_SERVICE_NAME)).getSQL();
+        return jdbcTemplate.query(bindings.getSQL(), new MessageGatewayDataExtractor(), bindings.getNullFriendlyBindings().toArray());
     }
 
     @Override
