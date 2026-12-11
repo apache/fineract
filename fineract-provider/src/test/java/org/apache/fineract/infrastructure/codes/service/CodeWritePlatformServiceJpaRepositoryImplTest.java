@@ -36,6 +36,7 @@ import org.apache.fineract.infrastructure.codes.serialization.CodeCommandFromApi
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableColumnHeaderCache;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,12 +56,15 @@ class CodeWritePlatformServiceJpaRepositoryImplTest {
     private CodeRepository codeRepository;
     @Mock
     private CodeCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    @Mock
+    private DatatableColumnHeaderCache datatableColumnHeaderCache;
 
     private CodeWritePlatformServiceJpaRepositoryImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new CodeWritePlatformServiceJpaRepositoryImpl(context, codeRepository, fromApiJsonDeserializer);
+        service = new CodeWritePlatformServiceJpaRepositoryImpl(context, codeRepository, fromApiJsonDeserializer,
+                datatableColumnHeaderCache);
     }
 
     @Test
@@ -86,6 +90,19 @@ class CodeWritePlatformServiceJpaRepositoryImplTest {
         assertEquals(Map.of("name", "Client type"), result.getChanges());
         assertEquals("Client type", code.getName());
         verify(codeRepository).saveAndFlush(code);
+        // a _cd column's header carries the values of the code its name refers to
+        verify(datatableColumnHeaderCache).evictAll();
+    }
+
+    @Test
+    void deleteCodeEvictsTheDatatableColumnHeaders() {
+        final Code code = Code.createNew("Customer type");
+        when(codeRepository.findById(CODE_ID)).thenReturn(Optional.of(code));
+
+        service.deleteCode(CODE_ID);
+
+        verify(codeRepository).delete(code);
+        verify(datatableColumnHeaderCache).evictAll();
     }
 
     @Test
