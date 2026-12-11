@@ -26,24 +26,31 @@ import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
 import org.apache.fineract.client.models.GetLoansLoanIdTransactions;
 import org.apache.fineract.client.models.PutChargeTransactionChangesRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignStaffHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
+import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The stored interest of an overdue progressive installment must not depend on whether the LoanBalanceChanged external
- * event is posted (FINERACT-2910). Posting needs FINERACT_EXTERNAL_EVENTS_ENABLED=true and the event type enabled, so
- * the test runs with the event type both enabled and disabled; the expectations are the same in every combination.
+ * event is posted (FINERACT-2910), nor on whether the loan officer assignment events are posted (FINERACT-3369).
+ * Posting needs FINERACT_EXTERNAL_EVENTS_ENABLED=true and the event type enabled, so the tests run with the event type
+ * both enabled and disabled; the expectations are the same in every combination.
  */
 public class LoanChargeInterestRecalculationTest extends FeignLoanTestBase {
 
     private static final String LOAN_BALANCE_CHANGED_EVENT = "LoanBalanceChangedBusinessEvent";
+    private static final String LOAN_REASSIGN_OFFICER_EVENT = "LoanReassignOfficerBusinessEvent";
+    private static final String LOAN_REMOVE_OFFICER_EVENT = "LoanRemoveOfficerBusinessEvent";
 
     @AfterEach
-    public void disableLoanBalanceChangedEvent() {
+    public void disableEvents() {
         externalEventHelper.configureBusinessEvent(LOAN_BALANCE_CHANGED_EVENT, false);
+        externalEventHelper.configureBusinessEvent(LOAN_REASSIGN_OFFICER_EVENT, false);
+        externalEventHelper.configureBusinessEvent(LOAN_REMOVE_OFFICER_EVENT, false);
     }
 
     @ParameterizedTest(name = "event type enabled: {0}")
@@ -86,6 +93,38 @@ public class LoanChargeInterestRecalculationTest extends FeignLoanTestBase {
                     new PutChargeTransactionChangesRequest().id(waiveTransactionId[0]).loanId(loanId));
             assertInterestDue(loanId, 3, 0.43d);
         });
+    }
+
+    @ParameterizedTest(name = "event type enabled: {0}")
+    @ValueSource(booleans = { false, true })
+    public void assigningLoanOfficerDoesNotChangeStoredInterest(final boolean eventEnabled) {
+        externalEventHelper.configureBusinessEvent(LOAN_REASSIGN_OFFICER_EVENT, eventEnabled);
+        final Long loanId = createLoanWithOverdueSecondInstallment();
+        final Long officerId = createLoanOfficer();
+
+        runAt("10 March 2024", () -> {
+            loanHelper.assignLoanOfficer(loanId, LoanRequestBuilders.assignLoanOfficer(officerId, "10 March 2024"));
+            assertInterestDue(loanId, 3, 0.39d);
+        });
+    }
+
+    @ParameterizedTest(name = "event type enabled: {0}")
+    @ValueSource(booleans = { false, true })
+    public void unassigningLoanOfficerDoesNotChangeStoredInterest(final boolean eventEnabled) {
+        final Long loanId = createLoanWithOverdueSecondInstallment();
+        final Long officerId = createLoanOfficer();
+        runAt("01 February 2024",
+                () -> loanHelper.assignLoanOfficer(loanId, LoanRequestBuilders.assignLoanOfficer(officerId, "01 February 2024")));
+
+        externalEventHelper.configureBusinessEvent(LOAN_REMOVE_OFFICER_EVENT, eventEnabled);
+        runAt("10 March 2024", () -> {
+            loanHelper.unassignLoanOfficer(loanId, LoanRequestBuilders.unassignLoanOfficer("10 March 2024"));
+            assertInterestDue(loanId, 3, 0.39d);
+        });
+    }
+
+    private Long createLoanOfficer() {
+        return new FeignStaffHelper(FineractFeignClientHelper.getFineractFeignClient()).createStaff().getResourceId();
     }
 
     // 100 EUR, 7%, 6 monthly installments, 360/30 days, daily interest recalculation, disbursed on 01 January 2024.
