@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.savings.api;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -30,7 +31,10 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.boot.FineractProfiles;
+import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepository;
+import org.apache.fineract.portfolio.savings.domain.SavingsAccountStatusType;
+import org.apache.fineract.portfolio.savings.exception.SavingsAccountNotFoundException;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountWritePlatformService;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.annotation.Profile;
@@ -66,10 +70,21 @@ public class InternalSavingsAccountInformationApiResource implements Initializin
     public List<Long> getSavingsAccountsByStatus(@Context final UriInfo uriInfo, @PathParam("statusId") Integer statusId) {
         log.warn("------------------------------------------------------------");
         log.warn("                                                            ");
-        log.warn("Fetching loans by status {}", statusId);
+        log.warn("Fetching savings account by status {}", statusId);
         log.warn("                                                            ");
         log.warn("------------------------------------------------------------");
 
         return repository.findSavingsAccountIdsByStatusId(statusId);
+    }
+
+    @PUT
+    @Path("{accountId}/status/{statusId}")
+    public void updateSavingsAccountStatus(@PathParam("accountId") Long accountId, @PathParam("statusId") Integer statusId) {
+        log.warn("Updating savings account {} status to {}", accountId, statusId);
+
+        final SavingsAccountStatusType status = SavingsAccountStatusType.fromInt(statusId);
+        final SavingsAccount account = repository.findById(accountId).orElseThrow(() -> new SavingsAccountNotFoundException(accountId));
+        account.setStatus(status.getValue());
+        repository.save(account);
     }
 }
