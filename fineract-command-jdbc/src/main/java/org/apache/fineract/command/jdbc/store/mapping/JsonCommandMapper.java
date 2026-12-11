@@ -36,8 +36,7 @@ public final class JsonCommandMapper {
 
     private final ObjectMapper mapper;
 
-    @SuppressWarnings("unchecked")
-    public <T> T map(JsonNode source) {
+    public Object map(JsonNode source) {
         if (source == null) {
             return null;
         }
@@ -47,7 +46,7 @@ public final class JsonCommandMapper {
         try {
             // ClassUtils also resolves the canonical name of a nested type, which is what rows written before the
             // binary name was recorded carry
-            return (T) mapper.convertValue(source, ClassUtils.forName(typeName, JsonCommandMapper.class.getClassLoader()));
+            return mapper.convertValue(source, ClassUtils.forName(typeName, JsonCommandMapper.class.getClassLoader()));
         } catch (Exception e) {
             // returning null here would answer a repeated request with an empty body rather than with the answer it
             // was given the first time, and say so only in the log

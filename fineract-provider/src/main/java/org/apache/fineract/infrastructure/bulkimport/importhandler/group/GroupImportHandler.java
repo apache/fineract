@@ -272,7 +272,8 @@ public class GroupImportHandler implements ImportHandler {
         final CalendarCreateCommand command = new CalendarCreateCommand();
         command.setPayload(
                 ImportHandlerUtils.toCalendarCreateRequest(calendarData, CalendarEntityType.GROUPS, result.getGroupId(), dateFormat));
-        dispatcher.<CalendarCreateRequest, CalendarCreateResponse>dispatch(command).get();
+        final CalendarCreateResponse response = dispatcher.<CalendarCreateRequest, CalendarCreateResponse>dispatch(command).get();
+        LOG.debug("Imported calendar {}", response.getResourceId());
         return 2;
     }
 

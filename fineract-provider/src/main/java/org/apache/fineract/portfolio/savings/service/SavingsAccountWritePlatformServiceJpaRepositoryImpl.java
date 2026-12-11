@@ -348,6 +348,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
     // Whatever getAsLong() already accepts is left alone, numeric strings included, so only the shapes that used to
     // throw become validation errors.
+    @SuppressWarnings("CheckReturnValue") // Successful conversion is the validation.
     private static boolean isReadableAsLong(final JsonElement element) {
         if (!element.isJsonPrimitive()) {
             return false;

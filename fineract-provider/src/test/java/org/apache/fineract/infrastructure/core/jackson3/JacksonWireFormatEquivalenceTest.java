@@ -89,7 +89,7 @@ class JacksonWireFormatEquivalenceTest {
      * What the command store does to a command's request and result: object to a node carrying its type on the way into
      * the table, node back to an object of that type on the way out.
      */
-    private <T> T throughTheCommandStore(T value) {
+    private Object throughTheCommandStore(Object value) {
         return commandJsonMapper.map(commandJsonMapper.map(value));
     }
 
