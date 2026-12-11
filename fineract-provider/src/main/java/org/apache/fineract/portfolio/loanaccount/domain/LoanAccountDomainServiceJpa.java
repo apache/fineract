@@ -757,11 +757,6 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
         loanDownPaymentTransactionValidator.validateAccountStatus(loan, LoanEvent.LOAN_FORECLOSURE);
         handleForeClosureTransactions(loan, payment, scheduleGeneratorDTO);
 
-        loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
-            loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
-        }
-
         for (LoanTransaction newTransaction : newTransactions) {
             LoanTransaction savedNewTransaction = loanAccountService.saveLoanTransactionWithDataIntegrityViolationChecks(newTransaction);
             // The repayment handler already added the payment to the loan. Adding it again counts it twice in the paid
@@ -771,6 +766,14 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
             }
             journalEntryPoster.postJournalEntriesForLoanTransaction(newTransaction, false, false);
             transactionIds.add(savedNewTransaction.getId());
+        }
+
+        // Reprocess only after the foreclosure accrual is saved: reprocessing reads accruals from the database and
+        // updates the accrued amounts on the installments. Running it before the save hides the foreclosure accrual,
+        // so the accrual run on loan closure books the same interest again (FINERACT-3439).
+        loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
+        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+            loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
         }
         changes.put("transactions", transactionIds);
         changes.put("eventAmount", payPrincipal.getAmount().negate());
