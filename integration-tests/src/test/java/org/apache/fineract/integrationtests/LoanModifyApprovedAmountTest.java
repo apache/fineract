@@ -38,95 +38,119 @@ import org.apache.fineract.client.models.PutLoansAvailableDisbursementAmountResp
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.common.externalevents.LoanBusinessEvent;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
+
+    private static final String APPROVED_AMOUNT_CHANGED_EVENT = "LoanApprovedAmountChangedBusinessEvent";
+
+    private Long clientId;
+    private Long loanProductId;
+    private Long capitalizedIncomeProductId;
+    private Long expectedDisbursementsProductId;
+
+    @BeforeAll
+    public void createSharedClientAndProducts() {
+        clientId = createClient();
+        loanProductId = createLoanProduct(create4IProgressive());
+        capitalizedIncomeProductId = createLoanProduct(create4IProgressiveWithCapitalizedIncome());
+        expectedDisbursementsProductId = createLoanProduct(create4IProgressive().disallowExpectedDisbursements(false)
+                .allowApprovedDisbursedAmountsOverApplied(null).overAppliedCalculationType(null).overAppliedNumber(null));
+    }
 
     @Test
     public void testValidLoanApprovedAmountModification() {
         BigDecimal sixHundred = BigDecimal.valueOf(600.0);
         BigDecimal thousand = BigDecimal.valueOf(1000.0);
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
+        try {
+            externalEventHelper.enableBusinessEvent(APPROVED_AMOUNT_CHANGED_EVENT);
+            runAt("1 January 2024", () -> {
+                Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
-            disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
-            PutLoansApprovedAmountResponse putLoansApprovedAmountResponse = modifyLoanApprovedAmount(loanId, sixHundred);
+                disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
 
-            Assertions.assertEquals(loanId, putLoansApprovedAmountResponse.getResourceId());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges().getNewApprovedAmount());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges().getOldApprovedAmount());
-            Assertions.assertEquals(sixHundred,
-                    putLoansApprovedAmountResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(thousand,
-                    putLoansApprovedAmountResponse.getChanges().getOldApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-        });
+                deleteAllExternalEvents();
+                PutLoansApprovedAmountResponse putLoansApprovedAmountResponse = modifyLoanApprovedAmount(loanId, sixHundred);
+
+                Assertions.assertEquals(loanId, putLoansApprovedAmountResponse.getResourceId());
+                Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges());
+                Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges().getNewApprovedAmount());
+                Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges().getOldApprovedAmount());
+                Assertions.assertEquals(sixHundred,
+                        putLoansApprovedAmountResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+                Assertions.assertEquals(thousand,
+                        putLoansApprovedAmountResponse.getChanges().getOldApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+
+                verifyBusinessEvents(new LoanBusinessEvent(APPROVED_AMOUNT_CHANGED_EVENT, "01 January 2024", 300, 100.0, 100.0));
+            });
+        } finally {
+            externalEventHelper.disableBusinessEvent(APPROVED_AMOUNT_CHANGED_EVENT);
+        }
     }
 
     @Test
-    public void testLoanApprovedAmountModificationEvent() {
-        externalEventHelper.enableBusinessEvent("LoanApprovedAmountChangedBusinessEvent");
-        BigDecimal sixHundred = BigDecimal.valueOf(600.0);
-
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
-
-            disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
-
-            deleteAllExternalEvents();
-            modifyLoanApprovedAmount(loanId, sixHundred);
-
-            verifyBusinessEvents(new LoanBusinessEvent("LoanApprovedAmountChangedBusinessEvent", "01 January 2024", 300, 100.0, 100.0));
-        });
-    }
-
-    @Test
-    public void testValidLoanApprovedAmountModificationInvalidRequest() {
-        final Long clientId = createClient();
-
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-
+    public void testInvalidApprovedAndAvailableDisbursementAmountModificationsOnApprovedLoan() {
         runAt("1 January 2024", () -> {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
             CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
                     () -> modifyLoanApprovedAmount(loanId, null));
-
             assertEquals(400, exception.getStatus());
             assertTrue(exception.getMessage().contains("validation.msg.loan.approved.amount.amount.cannot.be.blank"));
+
+            exception = assertThrows(CallFailedRuntimeException.class, () -> modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(2000.0)));
+            assertEquals(403, exception.getStatus());
+            assertTrue(exception.getMessage()
+                    .contains("validation.msg.loan.approved.amount.amount.can't.be.greater.than.maximum.applied.loan.amount.calculation"));
+
+            exception = assertThrows(CallFailedRuntimeException.class,
+                    () -> modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(600.0).negate()));
+            assertEquals(403, exception.getStatus());
+            assertTrue(exception.getMessage().contains("validation.msg.loan.approved.amount.amount.not.greater.than.zero"));
+
+            exception = assertThrows(CallFailedRuntimeException.class, () -> modifyLoanAvailableDisbursementAmount(loanId, null));
+            assertEquals(400, exception.getStatus());
+            assertTrue(exception.getMessage().contains("validation.msg.loan.available.disbursement.amount.amount.cannot.be.blank"));
+
+            exception = assertThrows(CallFailedRuntimeException.class,
+                    () -> modifyLoanAvailableDisbursementAmount(loanId, BigDecimal.valueOf(2000.0)));
+            assertEquals(403, exception.getStatus());
+            assertTrue(exception.getMessage().contains(
+                    "validation.msg.loan.available.disbursement.amount.amount.can't.be.greater.than.maximum.available.disbursement.amount.calculation"));
+
+            exception = assertThrows(CallFailedRuntimeException.class,
+                    () -> modifyLoanAvailableDisbursementAmount(loanId, BigDecimal.valueOf(600.0).negate()));
+            assertEquals(403, exception.getStatus());
+            assertTrue(exception.getMessage().contains("validation.msg.loan.available.disbursement.amount.amount.not.zero.or.greater"));
         });
     }
 
     @Test
-    public void testValidLoanApprovedAmountModificationInvalidLoanStatus() {
+    public void testApprovedAndAvailableDisbursementAmountModificationOnSubmittedLoanIsRejected() {
         BigDecimal sixHundred = BigDecimal.valueOf(600.0);
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
         runAt("1 January 2024", () -> {
             Long appliedLoanId = applyForLoan(
                     applyLP2ProgressiveLoanRequest(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null));
 
             CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
                     () -> modifyLoanApprovedAmount(appliedLoanId, sixHundred));
-
             assertEquals(403, exception.getStatus());
             assertTrue(exception.getMessage()
                     .contains("validation.msg.loan.approved.amount.loan.status.not.valid.for.approved.amount.modification"));
+
+            exception = assertThrows(CallFailedRuntimeException.class,
+                    () -> modifyLoanAvailableDisbursementAmount(appliedLoanId, sixHundred));
+            assertEquals(403, exception.getStatus());
+            assertTrue(
+                    exception.getMessage().contains("validation.msg.loan.available.disbursement.amount.loan.must.be.approved.or.active"));
         });
     }
 
     @Test
     public void testShouldFailWhenApprovedAmountIsSame() {
-
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-
         runAt("1 January 2024", () -> {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
@@ -145,30 +169,10 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testModifyLoanApprovedAmountTooHigh() {
-        BigDecimal twoThousand = BigDecimal.valueOf(2000.0);
-
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
-
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                    () -> modifyLoanApprovedAmount(loanId, twoThousand));
-
-            assertEquals(403, exception.getStatus());
-            assertTrue(exception.getMessage()
-                    .contains("validation.msg.loan.approved.amount.amount.can't.be.greater.than.maximum.applied.loan.amount.calculation"));
-        });
-    }
-
-    @Test
     public void testModifyLoanApprovedAmountHigherButInRange() {
         BigDecimal thousand = BigDecimal.valueOf(1000.0);
         BigDecimal fifteenHundred = BigDecimal.valueOf(1500.0);
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
         runAt("1 January 2024", () -> {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
@@ -186,28 +190,9 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testModifyLoanApprovedAmountWithNegativeAmount() {
-        BigDecimal sixHundred = BigDecimal.valueOf(600.0);
-
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
-
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                    () -> modifyLoanApprovedAmount(loanId, sixHundred.negate()));
-
-            assertEquals(403, exception.getStatus());
-            assertTrue(exception.getMessage().contains("validation.msg.loan.approved.amount.amount.not.greater.than.zero"));
-        });
-    }
-
-    @Test
     public void testModifyLoanApprovedAmountCapitalizedIncomeCountsAsPrincipal() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressiveWithCapitalizedIncome());
         runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
+            Long loanId = applyAndApproveProgressiveLoan(clientId, capitalizedIncomeProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
             disburseLoan(loanId, BigDecimal.valueOf(500), "1 January 2024");
             PostLoansLoanIdTransactionsResponse capitalizedIncomeResponse = addCapitalizedIncomeTransaction(loanId, "1 January 2024",
@@ -228,11 +213,8 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
 
     @Test
     public void testModifyLoanApprovedAmountFutureExpectedDisbursementsCountAsPrincipal() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive().disallowExpectedDisbursements(false)
-                .allowApprovedDisbursedAmountsOverApplied(null).overAppliedCalculationType(null).overAppliedNumber(null));
         runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 7.0, 6,
+            Long loanId = applyAndApproveProgressiveLoan(clientId, expectedDisbursementsProductId, "1 January 2024", 1000.0, 7.0, 6,
                     (request) -> request.disbursementData(List.of(new PostLoansDisbursementData().expectedDisbursementDate("1 January 2024")
                             .principal(BigDecimal.valueOf(1000.0)))));
 
@@ -252,8 +234,6 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
         BigDecimal eightHundred = BigDecimal.valueOf(800.0);
         BigDecimal thousand = BigDecimal.valueOf(1000.0);
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
         runAt("1 January 2024", () -> {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
@@ -284,8 +264,6 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
         // Test that disbursement validation properly respects reduced approved amounts
         // Scenario: Reduce approved amount and verify disbursements are limited to new amount
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
         runAt("1 January 2024", () -> {
             // Create loan with applied amount $1000
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
@@ -312,51 +290,12 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testProgressiveDisbursementsWithDynamicApprovedAmountChanges() {
-        // Test multiple disbursements with increasing and decreasing approved amount modifications
-        // Validates that each disbursement respects the current approved amount limits
-
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            // Create loan with $1000 applied amount
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
-
-            // First disbursement: $300
-            disburseLoan(loanId, BigDecimal.valueOf(300), "1 January 2024");
-
-            // Increase approved amount to $1200
-            PutLoansApprovedAmountResponse increaseResponse = modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(1200.0));
-            assertEquals(BigDecimal.valueOf(1200.0),
-                    increaseResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-
-            // Second disbursement: $400 (total $700, within $1200)
-            Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(400), "1 January 2024"));
-
-            // Reduce approved amount to $800
-            PutLoansApprovedAmountResponse reduceResponse = modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(800.0));
-            assertEquals(BigDecimal.valueOf(800.0), reduceResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-
-            // Third disbursement: $100 (total $800, within proposed $1000 × 150% = $1500)
-            Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024"));
-
-            // Fourth disbursement: $800 (total $1600, should fail as it exceeds $1000 × 150% = $1500)
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                    () -> disburseLoan(loanId, BigDecimal.valueOf(800), "1 January 2024"));
-            assertEquals(403, exception.getStatus());
-            assertTrue(exception.getMessage().contains("amount.can't.be.greater.than.maximum.applied.loan.amount.calculation"));
-        });
-    }
-
-    @Test
     public void testApprovedAmountModificationWithCapitalizedIncomeScenario() {
         // Test approved amount modification interaction with capitalized income
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressiveWithCapitalizedIncome());
         runAt("1 January 2024", () -> {
             // Create loan with $1000 applied amount
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
+            Long loanId = applyAndApproveProgressiveLoan(clientId, capitalizedIncomeProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
             // Disburse $300
             disburseLoan(loanId, BigDecimal.valueOf(300), "1 January 2024");
@@ -382,8 +321,6 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
     @Test
     public void testUndoDisbursementAfterApprovedAmountReduction() {
         // Test undo disbursement functionality after approved amount reduction
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
         runAt("1 January 2024", () -> {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
@@ -418,16 +355,31 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
     @Test
     public void testUndoLastDisbursementWithMultipleDisbursements() {
         // Test undo last disbursement in multi-disbursement scenario with approved amount modifications
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
         runAt("1 January 2024", () -> {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
             disburseLoan(loanId, BigDecimal.valueOf(300), "1 January 2024");
-            modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(1200.0));
-            disburseLoan(loanId, BigDecimal.valueOf(400), "1 January 2024");
-            modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(800.0));
-            disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
+
+            // Increase approved amount to $1200
+            PutLoansApprovedAmountResponse increaseResponse = modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(1200.0));
+            assertEquals(BigDecimal.valueOf(1200.0),
+                    increaseResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+
+            // Second disbursement: $400 (total $700, within $1200)
+            Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(400), "1 January 2024"));
+
+            // Reduce approved amount to $800
+            PutLoansApprovedAmountResponse reduceResponse = modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(800.0));
+            assertEquals(BigDecimal.valueOf(800.0), reduceResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+
+            // Third disbursement: $100 (total $800, within proposed $1000 × 150% = $1500)
+            Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024"));
+
+            // Fourth disbursement: $800 (total $1600) fails, because it exceeds $1000 × 150% = $1500
+            CallFailedRuntimeException overLimit = assertThrows(CallFailedRuntimeException.class,
+                    () -> disburseLoan(loanId, BigDecimal.valueOf(800), "1 January 2024"));
+            assertEquals(403, overLimit.getStatus());
+            assertTrue(overLimit.getMessage().contains("amount.can't.be.greater.than.maximum.applied.loan.amount.calculation"));
 
             GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
             if (loanDetails.getSummary() != null && loanDetails.getSummary().getPrincipalDisbursed() != null) {
@@ -460,8 +412,6 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
     @Test
     public void testDisbursementValidationAfterUndoWithReducedApprovedAmount() {
         // Test disbursement validation after undo disbursement with reduced approved amount
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
         runAt("1 January 2024", () -> {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
@@ -489,128 +439,43 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
         BigDecimal nineHundred = BigDecimal.valueOf(900.0);
         BigDecimal thousand = BigDecimal.valueOf(1000.0);
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
+        try {
+            externalEventHelper.enableBusinessEvent(APPROVED_AMOUNT_CHANGED_EVENT);
+            runAt("1 January 2024", () -> {
+                Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
-            disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
-            PutLoansAvailableDisbursementAmountResponse putLoansAvailableDisbursementAmountResponse = modifyLoanAvailableDisbursementAmount(
-                    loanId, sixHundred);
+                disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
 
-            Assertions.assertEquals(loanId, putLoansAvailableDisbursementAmountResponse.getResourceId());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getNewApprovedAmount());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getOldApprovedAmount());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getOldAvailableDisbursementAmount());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getNewAvailableDisbursementAmount());
-            Assertions.assertEquals(sevenHundred,
-                    putLoansAvailableDisbursementAmountResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(thousand,
-                    putLoansAvailableDisbursementAmountResponse.getChanges().getOldApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(sixHundred, putLoansAvailableDisbursementAmountResponse.getChanges().getNewAvailableDisbursementAmount()
-                    .setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(nineHundred, putLoansAvailableDisbursementAmountResponse.getChanges()
-                    .getOldAvailableDisbursementAmount().setScale(1, RoundingMode.HALF_UP));
-        });
-    }
+                deleteAllExternalEvents();
+                PutLoansAvailableDisbursementAmountResponse putLoansAvailableDisbursementAmountResponse = modifyLoanAvailableDisbursementAmount(
+                        loanId, sixHundred);
 
-    @Test
-    public void testLoanAvailableDisbursementAmountModificationEvent() {
-        externalEventHelper.enableBusinessEvent("LoanApprovedAmountChangedBusinessEvent");
-        BigDecimal sixHundred = BigDecimal.valueOf(600.0);
+                Assertions.assertEquals(loanId, putLoansAvailableDisbursementAmountResponse.getResourceId());
+                Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges());
+                Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getNewApprovedAmount());
+                Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getOldApprovedAmount());
+                Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getOldAvailableDisbursementAmount());
+                Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getNewAvailableDisbursementAmount());
+                Assertions.assertEquals(sevenHundred,
+                        putLoansAvailableDisbursementAmountResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+                Assertions.assertEquals(thousand,
+                        putLoansAvailableDisbursementAmountResponse.getChanges().getOldApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+                Assertions.assertEquals(sixHundred, putLoansAvailableDisbursementAmountResponse.getChanges()
+                        .getNewAvailableDisbursementAmount().setScale(1, RoundingMode.HALF_UP));
+                Assertions.assertEquals(nineHundred, putLoansAvailableDisbursementAmountResponse.getChanges()
+                        .getOldAvailableDisbursementAmount().setScale(1, RoundingMode.HALF_UP));
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
-
-            disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
-
-            deleteAllExternalEvents();
-            modifyLoanAvailableDisbursementAmount(loanId, sixHundred);
-
-            verifyBusinessEvents(new LoanBusinessEvent("LoanApprovedAmountChangedBusinessEvent", "01 January 2024", 300, 100.0, 100.0));
-        });
-    }
-
-    @Test
-    public void testValidLoanAvailableDisbursementAmountModificationInvalidRequest() {
-        final Long clientId = createClient();
-
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
-
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                    () -> modifyLoanAvailableDisbursementAmount(loanId, null));
-
-            assertEquals(400, exception.getStatus());
-            assertTrue(exception.getMessage().contains("validation.msg.loan.available.disbursement.amount.amount.cannot.be.blank"));
-        });
-    }
-
-    @Test
-    public void testValidLoanAvailableDisbursementAmountModificationInvalidLoanStatus() {
-        BigDecimal sixHundred = BigDecimal.valueOf(600.0);
-
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long appliedLoanId = applyForLoan(
-                    applyLP2ProgressiveLoanRequest(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null));
-
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                    () -> modifyLoanAvailableDisbursementAmount(appliedLoanId, sixHundred));
-
-            assertEquals(403, exception.getStatus());
-            assertTrue(
-                    exception.getMessage().contains("validation.msg.loan.available.disbursement.amount.loan.must.be.approved.or.active"));
-        });
-    }
-
-    @Test
-    public void testModifyLoanAvailableDisbursementAmountHigherThanApprovedAmount() {
-        BigDecimal twoThousand = BigDecimal.valueOf(2000.0);
-
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
-
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                    () -> modifyLoanAvailableDisbursementAmount(loanId, twoThousand));
-
-            assertEquals(403, exception.getStatus());
-            assertTrue(exception.getMessage().contains(
-                    "validation.msg.loan.available.disbursement.amount.amount.can't.be.greater.than.maximum.available.disbursement.amount.calculation"));
-        });
-    }
-
-    @Test
-    public void testModifyLoanAvailableDisbursementAmountWithNegativeAmount() {
-        BigDecimal sixHundred = BigDecimal.valueOf(600.0);
-
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
-
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                    () -> modifyLoanAvailableDisbursementAmount(loanId, sixHundred.negate()));
-
-            assertEquals(403, exception.getStatus());
-            assertTrue(exception.getMessage().contains("validation.msg.loan.available.disbursement.amount.amount.not.zero.or.greater"));
-        });
+                verifyBusinessEvents(new LoanBusinessEvent(APPROVED_AMOUNT_CHANGED_EVENT, "01 January 2024", 300, 100.0, 100.0));
+            });
+        } finally {
+            externalEventHelper.disableBusinessEvent(APPROVED_AMOUNT_CHANGED_EVENT);
+        }
     }
 
     @Test
     public void testModifyLoanAvailableDisbursementAmountCapitalizedIncomeCountsAsPrincipal() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressiveWithCapitalizedIncome());
         runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
+            Long loanId = applyAndApproveProgressiveLoan(clientId, capitalizedIncomeProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
             disburseLoan(loanId, BigDecimal.valueOf(500), "1 January 2024");
             PostLoansLoanIdTransactionsResponse capitalizedIncomeResponse = addCapitalizedIncomeTransaction(loanId, "1 January 2024",
@@ -635,11 +500,8 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
         BigDecimal eightHundred = BigDecimal.valueOf(800.0);
         BigDecimal thousand = BigDecimal.valueOf(1000.0);
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive().disallowExpectedDisbursements(false)
-                .allowApprovedDisbursedAmountsOverApplied(null).overAppliedCalculationType(null).overAppliedNumber(null));
         runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 7.0, 6,
+            Long loanId = applyAndApproveProgressiveLoan(clientId, expectedDisbursementsProductId, "1 January 2024", 1000.0, 7.0, 6,
                     (request) -> request.disbursementData(List.of(new PostLoansDisbursementData().expectedDisbursementDate("1 January 2024")
                             .principal(BigDecimal.valueOf(800.0)))));
 
@@ -666,8 +528,6 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
         BigDecimal eightHundred = BigDecimal.valueOf(800.0);
         BigDecimal thousand = BigDecimal.valueOf(1000.0);
 
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
         runAt("1 January 2024", () -> {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 

@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -52,10 +53,10 @@ import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Loan withdrawal behaves like a contract termination under its own transaction type, sub-status, events and
@@ -69,8 +70,26 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     private static final String LOAN_COB_JOB = "LOAN_CLOSE_OF_BUSINESS";
     private static final String CAPITALIZED_INCOME_AMORTIZATION_STEP = "CAPITALIZED_INCOME_AMORTIZATION";
 
+    private Long clientId;
+    private Long progressiveProductId;
+    private Long noInterestRecalculationProductId;
+    private final Map<String, Long> interestFirstProductIds = new HashMap<>();
+
+    @BeforeAll
+    public void createSharedClientAndProducts() {
+        clientId = createClient();
+        progressiveProductId = createLoanProduct(create4IProgressive());
+        noInterestRecalculationProductId = createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false));
+        for (String processingType : List.of("HORIZONTAL", "VERTICAL")) {
+            interestFirstProductIds.put(processingType, createLoanProduct(create4IProgressive().loanScheduleProcessingType(processingType)
+                    .paymentAllocation(List.of(LoanRequestBuilders.paymentAllocation("DEFAULT", "NEXT_INSTALLMENT", "PAST_DUE_PENALTY",
+                            "PAST_DUE_FEE", "PAST_DUE_INTEREST", "PAST_DUE_PRINCIPAL", "DUE_PENALTY", "DUE_FEE", "DUE_PRINCIPAL",
+                            "DUE_INTEREST", "IN_ADVANCE_PENALTY", "IN_ADVANCE_FEE", "IN_ADVANCE_PRINCIPAL", "IN_ADVANCE_INTEREST")))));
+        }
+    }
+
     @Test
-    public void futureDatedLoanWithdrawalChargesInterestUntilTheWithdrawalDate() {
+    public void futureDatedLoanWithdrawalChargesInterestUntilTheWithdrawalDateAndBlocksOtherActions() {
         final Long loanId = disburseSpecSheetLoan();
 
         runAt("1 March 2024", () -> {
@@ -93,6 +112,54 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
             validateLoanSummaryBalances(loanDetails, 84.53, 17.01, 83.57, 16.43, null);
 
             assertNoAccrualAfter(loanId, LocalDate.of(2024, 3, 1));
+
+            // The Loan Withdrawal transaction is flagged and can be excluded from the transaction list
+            GetLoansLoanIdLoanTransactionEnumData withdrawalType = transactionType(loanId, LOAN_WITHDRAWAL);
+            assertEquals(Boolean.valueOf(true), withdrawalType.getLoanWithdrawal(),
+                    "Loan Withdrawal transaction has the loanWithdrawal flag");
+            assertEquals(Boolean.valueOf(false), withdrawalType.getContractTermination(),
+                    "Loan Withdrawal transaction has no contractTermination flag");
+            assertEquals(Boolean.valueOf(false), transactionType(loanId, "Repayment").getLoanWithdrawal(),
+                    "Repayment transaction has no loanWithdrawal flag");
+
+            assertEquals(3L, getLoanTransactions(loanId).getTotalElements(), "Disbursement, Repayment and Loan Withdrawal");
+            GetLoansLoanIdTransactionsResponse filtered = getLoanTransactions(loanId, List.of(TransactionType.LOAN_WITHDRAWAL));
+            assertEquals(2L, filtered.getTotalElements(), "Disbursement and Repayment remain after excluding loanWithdrawal");
+            assertTrue(filtered.getContent().stream().noneMatch(tr -> "loanTransactionType.loanWithdrawal".equals(tr.getType().getCode())),
+                    "excludedTypes=loanWithdrawal must drop the Loan Withdrawal transaction");
+
+            // A second loan withdrawal is rejected
+            CallFailedRuntimeException secondWithdrawal = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> applyLoanWithdrawal(loanId, "15 March 2024"));
+            assertErrorGlobalisationCode(secondWithdrawal, "error.msg.loan.account.is.already.loan.withdrawal.substate");
+
+            // Contract termination and its undo are rejected
+            CallFailedRuntimeException terminate = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> applyContractTermination(loanId, "15 March 2024"));
+            assertErrorGlobalisationCode(terminate, "error.msg.loan.account.is.already.loan.withdrawal.substate");
+
+            CallFailedRuntimeException undoTermination = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> undoContractTermination(loanId));
+            assertErrorGlobalisationCode(undoTermination, "error.msg.loan.is.not.contract.terminated");
+
+            // Re-age and re-amortize are rejected
+            CallFailedRuntimeException reAge = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> reAgeLoan(loanId, "MONTHS", 1, "01 April 2024", 3, null));
+            assertErrorGlobalisationCode(reAge, "error.msg.loan.reage.not.allowed.on.loan.withdrawal");
+
+            CallFailedRuntimeException reAmortize = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> reAmortizeLoan(loanId, null));
+            assertErrorGlobalisationCode(reAmortize, "error.msg.loan.reamortize.not.allowed.on.loan.withdrawal");
+
+            verifyTransactions(loanId, //
+                    transaction(100.0, "Disbursement", "01 January 2024"), //
+                    transaction(17.01, "Repayment", "01 February 2024"), //
+                    transaction(84.53, LOAN_WITHDRAWAL, "31 March 2024"));
+            loanDetails = getLoanDetails(loanId);
+            assertEquals(LOAN_WITHDRAWAL, loanDetails.getSubStatus().getValue(), "Loan sub-status");
+            assertTrue(loanDetails.getTransactions().stream().noneMatch(tr -> "Contract Termination".equals(tr.getType().getValue())),
+                    "A withdrawn loan must not get a Contract Termination transaction");
+            verifyTransactionPortions(loanId, LOAN_WITHDRAWAL, "31 March 2024", 84.53, 83.57, 0.96, 0.0, 0.0);
         });
     }
 
@@ -117,7 +184,7 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void backdatedLoanWithdrawalBeforeTheLastTransactionIsRejected() {
+    public void invalidLoanWithdrawalRequestsAreRejected() {
         final Long loanId = disburseSpecSheetLoan();
 
         runAt("1 March 2024", () -> {
@@ -125,6 +192,30 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
                     () -> applyLoanWithdrawal(loanId, "31 January 2024"));
             assertErrorGlobalisationCode(exception,
                     "validation.msg.loan.withdrawal.transactionDate.cannot.be.before.last.transaction.date");
+
+            assertEquals(LocalDate.of(2024, 7, 1), getLoanDetails(loanId).getTimeline().getActualMaturityDate(), "Loan maturity date");
+
+            exception = Assertions.assertThrows(CallFailedRuntimeException.class, () -> applyLoanWithdrawal(loanId, "01 July 2024"));
+            assertErrorGlobalisationCode(exception, "validation.msg.loan.withdrawal.transactionDate.must.be.before.maturity.date");
+
+            exception = Assertions.assertThrows(CallFailedRuntimeException.class, () -> applyLoanWithdrawal(loanId, "15 July 2024"));
+            assertErrorGlobalisationCode(exception, "validation.msg.loan.withdrawal.transactionDate.must.be.before.maturity.date");
+
+            exception = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> moveLoanState(loanId, new PostLoansLoanIdRequest().paymentTypeId(1), "loanWithdrawal"));
+            assertErrorGlobalisationCode(exception, "error.msg.parameter.unsupported");
+
+            for (String unparseableValue : List.of("null", "\"\"", "\"   \"", "[\"31 March 2024\"]", "{\"date\":\"31 March 2024\"}")) {
+                String body = "{\"dateFormat\":\"dd MMMM yyyy\",\"locale\":\"en\",\"note\":\"Loan Withdrawal\",\"transactionDate\":"
+                        + unparseableValue + "}";
+
+                RuntimeException unparseable = Assertions.assertThrows(RuntimeException.class,
+                        () -> FeignRawHttpHelper.post("/loans/" + loanId + "?command=loanWithdrawal", body));
+
+                assertTrue(unparseable.getMessage().startsWith("HTTP 400 "), "Expected HTTP 400 for " + body + " but got " + unparseable);
+                assertTrue(unparseable.getMessage().contains("validation.msg.loan.withdrawal.transactionDate.invalid.date.format"),
+                        "Expected the unparseable date error code for " + body + " but got " + unparseable);
+            }
 
             assertNoLoanWithdrawal(loanId);
         });
@@ -174,66 +265,6 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void futureDatedLoanWithdrawalOnTheMaturityDateIsRejected() {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> {
-            assertEquals(LocalDate.of(2024, 7, 1), getLoanDetails(loanId).getTimeline().getActualMaturityDate(), "Loan maturity date");
-
-            CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> applyLoanWithdrawal(loanId, "01 July 2024"));
-            assertErrorGlobalisationCode(exception, "validation.msg.loan.withdrawal.transactionDate.must.be.before.maturity.date");
-
-            assertNoLoanWithdrawal(loanId);
-        });
-    }
-
-    @Test
-    public void futureDatedLoanWithdrawalAfterTheMaturityDateIsRejected() {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> {
-            CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> applyLoanWithdrawal(loanId, "15 July 2024"));
-            assertErrorGlobalisationCode(exception, "validation.msg.loan.withdrawal.transactionDate.must.be.before.maturity.date");
-
-            assertNoLoanWithdrawal(loanId);
-        });
-    }
-
-    @Test
-    public void unsupportedLoanWithdrawalParameterIsRejected() {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> {
-            CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> moveLoanState(loanId, new PostLoansLoanIdRequest().paymentTypeId(1), "loanWithdrawal"));
-            assertErrorGlobalisationCode(exception, "error.msg.parameter.unsupported");
-
-            assertNoLoanWithdrawal(loanId);
-        });
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = { "null", "\"\"", "\"   \"", "[\"31 March 2024\"]", "{\"date\":\"31 March 2024\"}" })
-    public void loanWithdrawalWithAnUnparseableTransactionDateIsRejected(String unparseableValue) {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> {
-            String body = "{\"dateFormat\":\"dd MMMM yyyy\",\"locale\":\"en\",\"note\":\"Loan Withdrawal\",\"transactionDate\":"
-                    + unparseableValue + "}";
-
-            RuntimeException exception = Assertions.assertThrows(RuntimeException.class,
-                    () -> FeignRawHttpHelper.post("/loans/" + loanId + "?command=loanWithdrawal", body));
-
-            assertTrue(exception.getMessage().startsWith("HTTP 400 "), "Expected HTTP 400 for " + body + " but got " + exception);
-            assertTrue(exception.getMessage().contains("validation.msg.loan.withdrawal.transactionDate.invalid.date.format"),
-                    "Expected the unparseable date error code for " + body + " but got " + exception);
-            assertNoLoanWithdrawal(loanId);
-        });
-    }
-
-    @Test
     public void futureDatedLoanWithdrawalKeepsAccruingDailyUntilTheWithdrawalDate() {
         final Long loanId = disburseSpecSheetLoan();
 
@@ -248,7 +279,7 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void futureDatedLoanWithdrawalAccruesNoInterestBeyondTheWithdrawalDate() {
+    public void futureDatedLoanWithdrawalAccruesNoInterestBeyondTheWithdrawalDateAndPostsNoJournalEntriesOfItsOwn() {
         final Long loanId = disburseSpecSheetLoan();
 
         runAt("1 March 2024", () -> applyLoanWithdrawal(loanId, "31 March 2024"));
@@ -270,35 +301,11 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
             assertEquals(1.54, Utils.getDoubleValue(loanDetails.getSummary().getInterestCharged()),
                     "Interest charged up to the withdrawal date");
             validateLoanSummaryBalances(loanDetails, 84.53, 17.01, 83.57, 16.43, null);
-        });
-    }
 
-    @Test
-    public void undoOfAFutureDatedLoanWithdrawalRestoresTheOriginalSchedule() {
-        final Long loanId = disburseSpecSheetLoan();
+            verifyTRJournalEntries(getTransactionId(loanId, LOAN_WITHDRAWAL, "31 March 2024"));
 
-        runAt("1 March 2024", () -> {
-            applyLoanWithdrawal(loanId, "31 March 2024");
-            undoLoanWithdrawal(loanId);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0, "Disbursement", "01 January 2024"), //
-                    transaction(17.01, "Repayment", "01 February 2024"), //
-                    reversedTransaction(84.53, LOAN_WITHDRAWAL, "31 March 2024"));
-
-            verifyRepaymentSchedule(loanId, //
-                    installment(100.0, null, "01 January 2024"), //
-                    installment(16.43, 0.58, 0.0, 0.0, 0.0, true, "01 February 2024"), //
-                    installment(16.52, 0.49, 0.0, 0.0, 17.01, false, "01 March 2024"), //
-                    installment(16.62, 0.39, 0.0, 0.0, 17.01, false, "01 April 2024"), //
-                    installment(16.72, 0.29, 0.0, 0.0, 17.01, false, "01 May 2024"), //
-                    installment(16.81, 0.2, 0.0, 0.0, 17.01, false, "01 June 2024"), //
-                    installment(16.9, 0.1, 0.0, 0.0, 17.0, false, "01 July 2024"));
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            verifyLoanStatus(loanDetails, GetLoansLoanIdStatus::getActive);
-            assertNull(loanDetails.getSubStatus());
-            validateLoanSummaryBalances(loanDetails, 85.04, 17.01, 83.57, 16.43, null);
+            assertEquals(1.54, interimJournalBalance(loanId, getIncomeAccountId("interestIncome"), LocalDate.of(2024, 4, 15), false),
+                    "Interest income booked up to 15 April 2024");
         });
     }
 
@@ -386,11 +393,8 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
 
     @Test
     public void loanWithdrawalOnANotActiveLoanIsRejected() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-
         runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 500.0, 7.0, 3, null);
+            Long loanId = applyAndApproveProgressiveLoan(clientId, progressiveProductId, "1 January 2024", 500.0, 7.0, 3, null);
 
             CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
                     () -> applyLoanWithdrawal(loanId));
@@ -400,7 +404,6 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
 
     @Test
     public void loanWithdrawalOnANonProgressiveLoanIsRejected() {
-        final Long clientId = createClient();
         final Long loanProductId = createLoanProduct(
                 createOnePeriod30DaysPeriodicAccrualProduct(12.4).transactionProcessingStrategyCode(LoanProductTestBuilder.DEFAULT_STRATEGY)
                         .loanScheduleType(LoanScheduleType.CUMULATIVE.toString()));
@@ -431,47 +434,6 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void secondLoanWithdrawalOnAWithdrawnLoanIsRejected() {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> {
-            applyLoanWithdrawal(loanId, "31 March 2024");
-
-            CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> applyLoanWithdrawal(loanId, "15 March 2024"));
-            assertErrorGlobalisationCode(exception, "error.msg.loan.account.is.already.loan.withdrawal.substate");
-
-            verifyTransactions(loanId, //
-                    transaction(100.0, "Disbursement", "01 January 2024"), //
-                    transaction(17.01, "Repayment", "01 February 2024"), //
-                    transaction(84.53, LOAN_WITHDRAWAL, "31 March 2024"));
-        });
-    }
-
-    @Test
-    public void contractTerminationIsRejectedOnAWithdrawnLoan() {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> {
-            applyLoanWithdrawal(loanId, "31 March 2024");
-
-            CallFailedRuntimeException terminate = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> applyContractTermination(loanId, "15 March 2024"));
-            assertErrorGlobalisationCode(terminate, "error.msg.loan.account.is.already.loan.withdrawal.substate");
-
-            CallFailedRuntimeException undoTermination = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> undoContractTermination(loanId));
-            assertErrorGlobalisationCode(undoTermination, "error.msg.loan.is.not.contract.terminated");
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            assertEquals(LOAN_WITHDRAWAL, loanDetails.getSubStatus().getValue(), "Loan sub-status");
-            assertTrue(loanDetails.getTransactions().stream().noneMatch(tr -> "Contract Termination".equals(tr.getType().getValue())),
-                    "A withdrawn loan must not get a Contract Termination transaction");
-            verifyTransactionPortions(loanId, LOAN_WITHDRAWAL, "31 March 2024", 84.53, 83.57, 0.96, 0.0, 0.0);
-        });
-    }
-
-    @Test
     public void loanWithdrawalIsRejectedOnAContractTerminatedLoan() {
         final Long loanId = disburseSpecSheetLoan();
 
@@ -493,64 +455,7 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void reAgeAndReAmortizeAreRejectedOnAWithdrawnLoan() {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> {
-            applyLoanWithdrawal(loanId, "31 March 2024");
-
-            CallFailedRuntimeException reAge = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> reAgeLoan(loanId, "MONTHS", 1, "01 April 2024", 3, null));
-            assertErrorGlobalisationCode(reAge, "error.msg.loan.reage.not.allowed.on.loan.withdrawal");
-
-            CallFailedRuntimeException reAmortize = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> reAmortizeLoan(loanId, null));
-            assertErrorGlobalisationCode(reAmortize, "error.msg.loan.reamortize.not.allowed.on.loan.withdrawal");
-        });
-    }
-
-    @Test
-    public void loanWithdrawalPostsNoJournalEntriesOfItsOwn() {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> applyLoanWithdrawal(loanId, "31 March 2024"));
-        runAt("31 March 2024", () -> executeInlineCOB(loanId));
-
-        runAt("15 April 2024", () -> {
-            executeInlineCOB(loanId);
-
-            verifyTRJournalEntries(getTransactionId(loanId, LOAN_WITHDRAWAL, "31 March 2024"));
-
-            assertEquals(1.54, interimJournalBalance(loanId, getIncomeAccountId("interestIncome"), LocalDate.of(2024, 4, 15), false),
-                    "Interest income booked up to 15 April 2024");
-        });
-    }
-
-    @Test
-    public void loanWithdrawalTransactionIsFlaggedAndCanBeExcludedFromTheTransactionList() {
-        final Long loanId = disburseSpecSheetLoan();
-
-        runAt("1 March 2024", () -> {
-            applyLoanWithdrawal(loanId, "31 March 2024");
-
-            GetLoansLoanIdLoanTransactionEnumData withdrawalType = transactionType(loanId, LOAN_WITHDRAWAL);
-            assertEquals(Boolean.valueOf(true), withdrawalType.getLoanWithdrawal(),
-                    "Loan Withdrawal transaction has the loanWithdrawal flag");
-            assertEquals(Boolean.valueOf(false), withdrawalType.getContractTermination(),
-                    "Loan Withdrawal transaction has no contractTermination flag");
-            assertEquals(Boolean.valueOf(false), transactionType(loanId, "Repayment").getLoanWithdrawal(),
-                    "Repayment transaction has no loanWithdrawal flag");
-
-            assertEquals(3L, getLoanTransactions(loanId).getTotalElements(), "Disbursement, Repayment and Loan Withdrawal");
-            GetLoansLoanIdTransactionsResponse filtered = getLoanTransactions(loanId, List.of(TransactionType.LOAN_WITHDRAWAL));
-            assertEquals(2L, filtered.getTotalElements(), "Disbursement and Repayment remain after excluding loanWithdrawal");
-            assertTrue(filtered.getContent().stream().noneMatch(tr -> "loanTransactionType.loanWithdrawal".equals(tr.getType().getCode())),
-                    "excludedTypes=loanWithdrawal must drop the Loan Withdrawal transaction");
-        });
-    }
-
-    @Test
-    public void loanWithdrawalAndItsUndoRaiseTheirOwnBusinessEvents() {
+    public void loanWithdrawalAndItsUndoRaiseTheirOwnBusinessEventsAndUndoRestoresTheOriginalSchedule() {
         Map<String, Boolean> enabledByEventType = externalEventHelper.getEnabledByEventType();
         assertEquals(Boolean.valueOf(false), enabledByEventType.get(WITHDRAWAL_POST_EVENT),
                 WITHDRAWAL_POST_EVENT + " is registered, disabled by default");
@@ -577,6 +482,26 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
                 undoLoanWithdrawal(loanId);
 
                 verifyBusinessEvents(new BusinessEvent(WITHDRAWAL_UNDO_EVENT, "01 March 2024"));
+
+                // The undo restores the original schedule
+                verifyTransactions(loanId, //
+                        transaction(100.0, "Disbursement", "01 January 2024"), //
+                        transaction(17.01, "Repayment", "01 February 2024"), //
+                        reversedTransaction(84.53, LOAN_WITHDRAWAL, "31 March 2024"));
+
+                verifyRepaymentSchedule(loanId, //
+                        installment(100.0, null, "01 January 2024"), //
+                        installment(16.43, 0.58, 0.0, 0.0, 0.0, true, "01 February 2024"), //
+                        installment(16.52, 0.49, 0.0, 0.0, 17.01, false, "01 March 2024"), //
+                        installment(16.62, 0.39, 0.0, 0.0, 17.01, false, "01 April 2024"), //
+                        installment(16.72, 0.29, 0.0, 0.0, 17.01, false, "01 May 2024"), //
+                        installment(16.81, 0.2, 0.0, 0.0, 17.01, false, "01 June 2024"), //
+                        installment(16.9, 0.1, 0.0, 0.0, 17.0, false, "01 July 2024"));
+
+                GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
+                verifyLoanStatus(loanDetails, GetLoansLoanIdStatus::getActive);
+                assertNull(loanDetails.getSubStatus());
+                validateLoanSummaryBalances(loanDetails, 85.04, 17.01, 83.57, 16.43, null);
             });
         } finally {
             externalEventHelper.disableBusinessEvent(WITHDRAWAL_POST_EVENT);
@@ -590,11 +515,7 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     public void repaymentOnTheEarlyTerminationDatePaysTheAcceleratedInterestFirst(final String processingType, final String command) {
         // Past due interest before principal, but due principal before interest: the early termination makes what it
         // accelerates past due on its own date, so the repayment pays the interest first
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(createClient(),
-                createLoanProduct(create4IProgressive().loanScheduleProcessingType(processingType)
-                        .paymentAllocation(List.of(LoanRequestBuilders.paymentAllocation("DEFAULT", "NEXT_INSTALLMENT", "PAST_DUE_PENALTY",
-                                "PAST_DUE_FEE", "PAST_DUE_INTEREST", "PAST_DUE_PRINCIPAL", "DUE_PENALTY", "DUE_FEE", "DUE_PRINCIPAL",
-                                "DUE_INTEREST", "IN_ADVANCE_PENALTY", "IN_ADVANCE_FEE", "IN_ADVANCE_PRINCIPAL", "IN_ADVANCE_INTEREST")))));
+        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, interestFirstProductIds.get(processingType));
         final boolean withdrawal = "loanWithdrawal".equals(command);
 
         runAt("1 March 2024", () -> {
@@ -629,11 +550,7 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
 
     @Test
     public void repaymentMadeBeforeTheWithdrawalOnItsDateKeepsItsAllocationWhenReprocessed() {
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(createClient(),
-                createLoanProduct(create4IProgressive()
-                        .paymentAllocation(List.of(LoanRequestBuilders.paymentAllocation("DEFAULT", "NEXT_INSTALLMENT", "PAST_DUE_PENALTY",
-                                "PAST_DUE_FEE", "PAST_DUE_INTEREST", "PAST_DUE_PRINCIPAL", "DUE_PENALTY", "DUE_FEE", "DUE_PRINCIPAL",
-                                "DUE_INTEREST", "IN_ADVANCE_PENALTY", "IN_ADVANCE_FEE", "IN_ADVANCE_PRINCIPAL", "IN_ADVANCE_INTEREST")))));
+        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, interestFirstProductIds.get("HORIZONTAL"));
 
         runAt("1 March 2024", () -> {
             addRepaymentForLoan(loanId, 5.0, "01 March 2024");
@@ -672,11 +589,9 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     @Test
     public void withdrawalPreviewWithInstallmentFeesMatchesThePostedWithdrawal() {
         final Long chargeId = chargesHelper.createCharge(ChargeRequestBuilders.loanInstallmentFee(1.0).currencyCode("EUR")).getResourceId();
-        final Long productId = createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false));
-        final Long clientId = createClient();
         final AtomicReference<Long> loanIdRef = new AtomicReference<>();
         runAt("1 January 2024", () -> {
-            final Long loanId = applyAndApproveProgressiveLoan(clientId, productId, "1 January 2024", 500.0, 7.0, 6,
+            final Long loanId = applyAndApproveProgressiveLoan(clientId, noInterestRecalculationProductId, "1 January 2024", 500.0, 7.0, 6,
                     request -> request.charges(List.of(new PostLoansRequestChargeData().chargeId(chargeId).amount(BigDecimal.ONE))));
             disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
             loanIdRef.set(loanId);
@@ -713,7 +628,7 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     }
 
     private void verifyBackdatedWithdrawalAfterCapitalizedIncomeAmortization() {
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(createClient(),
+        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId,
                 createLoanProduct(create4IProgressiveWithCapitalizedIncome()));
         runAt("1 February 2024", () -> addCapitalizedIncome(loanId, "01 February 2024", 10.0));
 
@@ -768,12 +683,11 @@ public class LoanWithdrawalTest extends FeignLoanTestBase {
     }
 
     private Long disburseSpecSheetLoanWithoutInterestRecalculation() {
-        return disburseSpecSheetLoanAndRepayFirstInstallment(createClient(),
-                createLoanProduct(create4IProgressive().isInterestRecalculationEnabled(false)));
+        return disburseSpecSheetLoanAndRepayFirstInstallment(clientId, noInterestRecalculationProductId);
     }
 
     private Long disburseSpecSheetLoan() {
-        return disburseSpecSheetLoanAndRepayFirstInstallment(createClient(), createLoanProduct(create4IProgressive()));
+        return disburseSpecSheetLoanAndRepayFirstInstallment(clientId, progressiveProductId);
     }
 
     private void verifyBusinessDateWithdrawal(Long loanId) {

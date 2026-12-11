@@ -45,28 +45,17 @@ public class LoanProductExternalIdTest extends FeignLoanTestBase {
         assertEquals(loanProductId, getLoanProductsProductIdResponse.getId());
         assertEquals(externalId, getLoanProductsProductIdResponse.getExternalId());
 
+        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+                () -> loanHelper.retrieveLoanProductByExternalId(externalId.substring(2)));
+        assertEquals(404, exception.getStatus());
+        assertErrorGlobalisationCode(exception, "error.msg.loanproduct.id.invalid");
+
         final PutLoanProductsProductIdRequest requestModifyLoan = new PutLoanProductsProductIdRequest()
                 .shortName(Utils.uniqueRandomStringGenerator("", 8));
         PutLoanProductsProductIdResponse putLoanProductsProductIdResponse = loanHelper.updateLoanProductByExternalId(externalId,
                 requestModifyLoan);
         assertNotNull(putLoanProductsProductIdResponse.getResourceId());
         assertEquals(loanProductId, putLoanProductsProductIdResponse.getResourceId());
-    }
-
-    @Test
-    public void testLoanProductWithInvalidExternalId() {
-        String externalId = UUID.randomUUID().toString();
-        Long loanProductId = createLoanProduct(new LoanProductTestBuilder().withExternalId(externalId).buildRequest(null, null));
-        assertNotNull(loanProductId);
-
-        GetLoanProductsProductIdResponse getLoanProductsProductIdResponse = loanHelper.retrieveLoanProductByExternalId(externalId);
-        assertNotNull(getLoanProductsProductIdResponse.getId());
-        assertEquals(loanProductId, getLoanProductsProductIdResponse.getId());
-
-        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> loanHelper.retrieveLoanProductByExternalId(externalId.substring(2)));
-        assertEquals(404, exception.getStatus());
-        assertErrorGlobalisationCode(exception, "error.msg.loanproduct.id.invalid");
     }
 
 }

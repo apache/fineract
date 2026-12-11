@@ -191,12 +191,6 @@ public class LoanRescheduleRequestTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testCreateLoanRescheduleRequest() {
-        this.createRequiredEntities();
-        this.createLoanRescheduleRequest();
-    }
-
-    @Test
     public void testRetrieveAllRescheduleRequestsFiltersAndMapsRows() {
         runAt(dateString, () -> {
             List<Long> existingRequests = rescheduleRequestIds(retrieveRescheduleRequests(null, null));
@@ -207,6 +201,7 @@ public class LoanRescheduleRequestTest extends FeignLoanTestBase {
             Long rejectedRequestId = createRescheduleRequest(defaultRescheduleRequest(loanId));
             loanHelper.rejectRescheduleRequest(rejectedRequestId, new PostUpdateRescheduleLoansRequest().rejectedOnDate(dateString)
                     .locale(LoanTestData.LOCALE).dateFormat(LoanTestData.DATETIME_PATTERN));
+            assertTrue(loanHelper.readRescheduleRequest(rejectedRequestId, "statusEnum").getStatusEnum().getRejected());
             createLoanRescheduleRequest();
             Long pendingLoanId = loanId;
             Long pendingRequestId = loanRescheduleRequestId;
@@ -218,6 +213,11 @@ public class LoanRescheduleRequestTest extends FeignLoanTestBase {
             Long approvedRequestId = loanRescheduleRequestId;
             approveRescheduleRequest(approvedRequestId, LoanRequestBuilders.approveReschedule(dateString));
             GetLoanRescheduleRequestResponse approvedRequest = loanHelper.readRescheduleRequest(approvedRequestId, null);
+            assertTrue(loanHelper.readRescheduleRequest(approvedRequestId, "statusEnum").getStatusEnum().getApproved());
+            GetLoansLoanIdResponse approvedLoanDetails = getLoanDetails(approvedLoanId);
+            assertEquals(12, approvedLoanDetails.getNumberOfRepayments(), "NUMBER OF REPAYMENTS is NOK");
+            assertEquals(0, BigDecimal.valueOf(118000).compareTo(approvedLoanDetails.getSummary().getTotalExpectedRepayment()),
+                    "TOTAL EXPECTED REPAYMENT is NOK");
 
             createRequiredEntities();
             Long loanWithoutRequestsId = loanId;
@@ -299,41 +299,6 @@ public class LoanRescheduleRequestTest extends FeignLoanTestBase {
         assertEquals(expected.getStatusEnum(), actual.getStatusEnum());
         assertEquals(expected.getRescheduleFromDate(), actual.getRescheduleFromDate());
         assertEquals(expected.getRescheduleReasonCodeValue(), actual.getRescheduleReasonCodeValue());
-    }
-
-    @Test
-    public void testRejectLoanRescheduleRequest() {
-        this.createRequiredEntities();
-        this.createLoanRescheduleRequest();
-
-        LOG.info("-----------------------------REJECTING LOAN RESCHEDULE REQUEST--------------------------");
-
-        loanHelper.rejectRescheduleRequest(this.loanRescheduleRequestId, new PostUpdateRescheduleLoansRequest().rejectedOnDate(dateString)
-                .locale(LoanTestData.LOCALE).dateFormat(LoanTestData.DATETIME_PATTERN));
-
-        assertTrue(loanHelper.readRescheduleRequest(loanRescheduleRequestId, "statusEnum").getStatusEnum().getRejected());
-
-        LOG.info("Successfully rejected loan reschedule request (ID: {} )", this.loanRescheduleRequestId);
-    }
-
-    @Test
-    public void testApproveLoanRescheduleRequest() {
-        this.createRequiredEntities();
-        this.createLoanRescheduleRequest();
-
-        LOG.info("-----------------------------APPROVING LOAN RESCHEDULE REQUEST--------------------------");
-
-        approveRescheduleRequest(this.loanRescheduleRequestId, LoanRequestBuilders.approveReschedule(dateString));
-
-        assertTrue(loanHelper.readRescheduleRequest(loanRescheduleRequestId, "statusEnum").getStatusEnum().getApproved());
-
-        GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-
-        assertEquals(12, loanDetails.getNumberOfRepayments(), "NUMBER OF REPAYMENTS is NOK");
-        assertEquals(0, BigDecimal.valueOf(118000).compareTo(loanDetails.getSummary().getTotalExpectedRepayment()),
-                "TOTAL EXPECTED REPAYMENT is NOK");
-
-        LOG.info("Successfully approved loan reschedule request (ID: {})", this.loanRescheduleRequestId);
     }
 
     @Test
