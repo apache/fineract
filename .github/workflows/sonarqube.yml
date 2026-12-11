@@ -17,17 +17,26 @@ permissions:
   contents: read
 jobs:
   build:
+    # Pushes to the main branches, and pull requests opened from a branch of this repository.
+    # Pull requests from forks get no secrets, so the analysis cannot authenticate there.
     if: >-
       ${{
-        github.event_name == 'push' &&
         (
-          github.ref_name == 'develop' ||
-          startsWith(github.ref_name, 'release/') ||
-          startsWith(github.ref_name, '1.')
+          github.event_name == 'push' &&
+          (
+            github.ref_name == 'develop' ||
+            startsWith(github.ref_name, 'release/') ||
+            startsWith(github.ref_name, '1.')
+          )
+        ) ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
         )
       }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    # Includes building the JaCoCo reports from the PostgreSQL shards' coverage data.
+    timeout-minutes: 120
     env:
         TZ: Asia/Kolkata
         SONAR_ORGANIZATION: ${{ secrets.SONAR_ORGANIZATION }}
@@ -81,8 +90,50 @@ jobs:
           max-heap: '6g'
           workers-max: '2'
 
+      # Coverage comes from the JUnit tests run by the PostgreSQL shards (build-postgresql.yml).
+      # Each shard uploads a tar of its <module>/build/jacoco/test-postgresql-shard-<n>.exec files.
+      - name: Download coverage data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: coverage-postgresql-shard-*
+          path: ${{ runner.temp }}/coverage
+
+      - name: Unpack coverage data
+        run: |
+          shopt -s nullglob
+          archives=("${RUNNER_TEMP}"/coverage/*/coverage.tar)
+          echo "Found ${#archives[@]} coverage archive(s)"
+          for archive in "${archives[@]}"; do
+            tar -xf "$archive"
+          done
+
+      # Builds each module's build/reports/jacoco/test/jacocoTestReport.xml, which the sonar task
+      # reports as coverage. -x test keeps the tests from running again here; modules without
+      # coverage data skip the report. A shard killed while writing can leave a truncated .exec
+      # file that fails its module's report; --continue still builds the other modules' reports
+      # and continue-on-error lets the analysis run with the coverage that could be read.
+      - name: Coverage report
+        continue-on-error: true
+        run: ./gradlew --no-daemon --console=plain --continue jacocoTestReport -x test -x buildJavaSdk
+
       - name: Sonar
         # --no-parallel is required: the sonar task resolves every subproject's
         # compileClasspath, and Gradle 9 rejects that cross-project resolution
         # unless the task holds the lock of all projects (parallel execution off).
-        run: ./gradlew --no-daemon --no-parallel --console=plain -Dsonar.verbose=true -Dsonar.token=$SONAR_TOKEN -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.organization=$SONAR_ORGANIZATION -Dsonar.projectKey=$SONAR_PROJECT_KEY -Dsonar.java.binaries=$JAVA_BINARIES --info --stacktrace sonar -x buildJavaSdk
+        # On a pull request the analysis is reported as a pull request analysis (decorated on
+        # the pull request and compared with its base branch) instead of a branch analysis.
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          pr_args=()
+          if [ -n "$PR_NUMBER" ]; then
+            pr_args=(
+              "-Dsonar.pullrequest.key=$PR_NUMBER"
+              "-Dsonar.pullrequest.branch=$PR_BRANCH"
+              "-Dsonar.pullrequest.base=$PR_BASE"
+            )
+          fi
+          ./gradlew --no-daemon --no-parallel --console=plain -Dsonar.verbose=true -Dsonar.token=$SONAR_TOKEN -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.organization=$SONAR_ORGANIZATION -Dsonar.projectKey=$SONAR_PROJECT_KEY -Dsonar.java.binaries=$JAVA_BINARIES "${pr_args[@]}" --info --stacktrace sonar -x buildJavaSdk
