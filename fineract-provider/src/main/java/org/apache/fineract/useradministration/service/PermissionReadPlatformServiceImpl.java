@@ -33,9 +33,9 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class PermissionReadPlatformServiceImpl implements PermissionReadPlatformService {
 
-    private final PlatformSecurityContext context;
-    private final JdbcTemplate jdbcTemplate;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final PlatformSecurityContext context;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
 
     @Override
     public Collection<PermissionData> retrieveAllPermissions() {

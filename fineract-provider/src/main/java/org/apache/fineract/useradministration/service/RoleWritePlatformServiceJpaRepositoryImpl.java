@@ -60,11 +60,11 @@ public class RoleWritePlatformServiceJpaRepositoryImpl implements RoleWritePlatf
     private static final String ALL_FUNCTIONS_READ = "ALL_FUNCTIONS_READ";
     private static final String READ_PREFIX = "READ_";
 
-    private final PlatformSecurityContext context;
-    private final RoleRepository roleRepository;
-    private final PermissionRepository permissionRepository;
-    private final RoleDataValidator roleCommandFromApiJsonDeserializer;
-    private final PermissionsCommandFromApiJsonDeserializer permissionsFromApiJsonDeserializer;
+    protected final PlatformSecurityContext context;
+    protected final RoleRepository roleRepository;
+    protected final PermissionRepository permissionRepository;
+    protected final RoleDataValidator roleCommandFromApiJsonDeserializer;
+    protected final PermissionsCommandFromApiJsonDeserializer permissionsFromApiJsonDeserializer;
 
     @Transactional
     @Override

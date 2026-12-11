@@ -76,16 +76,16 @@ import org.springframework.util.ObjectUtils;
 @RequiredArgsConstructor
 public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWritePlatformService {
 
-    private final PlatformSecurityContext context;
-    private final UserDomainService userDomainService;
-    private final PlatformPasswordEncoder platformPasswordEncoder;
-    private final AppUserRepository appUserRepository;
-    private final OfficeRepositoryWrapper officeRepositoryWrapper;
-    private final RoleRepository roleRepository;
-    private final UserDataValidator fromApiJsonDeserializer;
-    private final AppUserPreviousPasswordRepository appUserPreviewPasswordRepository;
-    private final StaffRepository staffRepository;
-    private final ConfigurationDomainService configurationDomainService;
+    protected final PlatformSecurityContext context;
+    protected final UserDomainService userDomainService;
+    protected final PlatformPasswordEncoder platformPasswordEncoder;
+    protected final AppUserRepository appUserRepository;
+    protected final OfficeRepositoryWrapper officeRepositoryWrapper;
+    protected final RoleRepository roleRepository;
+    protected final UserDataValidator fromApiJsonDeserializer;
+    protected final AppUserPreviousPasswordRepository appUserPreviewPasswordRepository;
+    protected final StaffRepository staffRepository;
+    protected final ConfigurationDomainService configurationDomainService;
 
     @Override
     @Transactional

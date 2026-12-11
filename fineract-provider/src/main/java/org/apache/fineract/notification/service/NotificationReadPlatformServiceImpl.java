@@ -46,14 +46,14 @@ public class NotificationReadPlatformServiceImpl implements NotificationReadPlat
 
     // Shared by every request thread (the basic-auth filter calls hasUnreadNotifications on each request), so both
     // maps are concurrent: concurrent puts into a plain HashMap can corrupt it.
-    private final ConcurrentMap<UserKey, CachedUnreadCheck> unreadCheckCache = new ConcurrentHashMap<>();
+    protected final ConcurrentMap<UserKey, CachedUnreadCheck> unreadCheckCache = new ConcurrentHashMap<>();
     // Per user, bumped by every mark-read (at once and again after its commit). An answer is cached with the generation
     // its query started in and served only while that is still the user's generation, so a poll that queried before the
     // mark-read committed can never put a stale "unread" back, whatever order its put lands in.
-    private final ConcurrentMap<UserKey, Long> unreadCheckGenerations = new ConcurrentHashMap<>();
+    protected final ConcurrentMap<UserKey, Long> unreadCheckGenerations = new ConcurrentHashMap<>();
 
-    private final PlatformSecurityContext context;
-    private final NotificationMapperRepository notificationMapperRepository;
+    protected final PlatformSecurityContext context;
+    protected final NotificationMapperRepository notificationMapperRepository;
 
     private record UserKey(Long tenantId, Long appUserId) {
     }

@@ -58,14 +58,14 @@ import org.springframework.util.CollectionUtils;
 @RequiredArgsConstructor
 public class TellerManagementReadPlatformServiceImpl implements TellerManagementReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final PlatformSecurityContext context;
-    private final OfficeReadPlatformService officeReadPlatformService;
-    private final StaffReadService staffReadPlatformService;
-    private final CurrencyReadPlatformService currencyReadPlatformService;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final PaginationHelper paginationHelper;
-    private final SqlValidator sqlValidator;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final PlatformSecurityContext context;
+    protected final OfficeReadPlatformService officeReadPlatformService;
+    protected final StaffReadService staffReadPlatformService;
+    protected final CurrencyReadPlatformService currencyReadPlatformService;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final PaginationHelper paginationHelper;
+    protected final SqlValidator sqlValidator;
 
     private static final class TellerMapper implements RowMapper<TellerData> {
 

@@ -70,16 +70,16 @@ public class TellerWritePlatformServiceJpaImpl implements TellerWritePlatformSer
             TellerCommandFromApiJsonDeserializer.HOUR_START_TIME, TellerCommandFromApiJsonDeserializer.MIN_START_TIME,
             TellerCommandFromApiJsonDeserializer.HOUR_END_TIME, TellerCommandFromApiJsonDeserializer.MIN_END_TIME);
 
-    private final PlatformSecurityContext context;
-    private final TellerCommandFromApiJsonDeserializer fromApiJsonDeserializer;
-    private final TellerRepositoryWrapper tellerRepositoryWrapper;
-    private final OfficeRepositoryWrapper officeRepositoryWrapper;
-    private final StaffRepository staffRepository;
-    private final CashierRepository cashierRepository;
-    private final CashierTransactionRepository cashierTxnRepository;
-    private final JournalEntryRepository glJournalEntryRepository;
-    private final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
-    private final CashierTransactionDataValidator cashierTransactionDataValidator;
+    protected final PlatformSecurityContext context;
+    protected final TellerCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    protected final TellerRepositoryWrapper tellerRepositoryWrapper;
+    protected final OfficeRepositoryWrapper officeRepositoryWrapper;
+    protected final StaffRepository staffRepository;
+    protected final CashierRepository cashierRepository;
+    protected final CashierTransactionRepository cashierTxnRepository;
+    protected final JournalEntryRepository glJournalEntryRepository;
+    protected final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
+    protected final CashierTransactionDataValidator cashierTransactionDataValidator;
 
     @Override
     @Transactional
