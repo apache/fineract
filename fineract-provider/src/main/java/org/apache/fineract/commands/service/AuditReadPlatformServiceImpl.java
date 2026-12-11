@@ -122,9 +122,6 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     private static final QREnumValue PROCESSING_RESULT = new QREnumValue("ev");
     private static final QMOffice SCOPE_OFFICE = new QMOffice("o2");
     private static final QMPermission PERMISSION = new QMPermission("p");
-    private static final QMRolePermission ROLE_PERMISSION = new QMRolePermission("rp");
-    private static final QMRole ROLE = new QMRole("r");
-    private static final QMAppuserRole APPUSER_ROLE = new QMAppuserRole("ur");
 
     private static final Expression<Long> RESOURCE_ID = AuditColumns.returned(AUD, AUD.resultResourceId, AUD.resourceId);
     private static final Expression<Long> SUBRESOURCE_ID = AuditColumns.returned(AUD, AUD.resultSubresourceId, AUD.subresourceId);
@@ -748,17 +745,23 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
         return sql;
     }
 
+    /**
+     * QueryDSL form of {@link #makercheckerCapabilityOnly}.
+     */
     private void addMakerCheckerCapabilityOnly(final SQLQuery<?> query, final QMPermission p, final String useType,
             final AppUser currentUser) {
         final boolean isLimitedChecker = useType.equals("makerchecker")
                 && currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER");
         if (isLimitedChecker) {
-            query.join(ROLE_PERMISSION).on(ROLE_PERMISSION.permissionId.eq(p.id)).join(ROLE)
-                    .on(ROLE.id.eq(ROLE_PERMISSION.roleId)).join(APPUSER_ROLE)
-                    .on(APPUSER_ROLE.roleId.eq(ROLE.id).and(APPUSER_ROLE.appuserId.eq(currentUser.getId())));
+            final QMRolePermission rp = new QMRolePermission("rp");
+            final QMRole r = new QMRole("r");
+            final QMAppuserRole ur = new QMAppuserRole("ur");
+            query.join(rp).on(rp.permissionId.eq(p.id)).join(r).on(r.id.eq(rp.roleId)).join(ur)
+                    .on(ur.roleId.eq(r.id).and(ur.appuserId.eq(currentUser.getId())));
         }
-        query.where(p.actionName.isNotNull().and(p.actionName.ne("READ")));
+        query.where(p.actionName.isNotNull(), p.actionName.ne("READ"));
         if (isLimitedChecker) {
+            // '!' as the escape character: MySQL and MariaDB read escape '\' as an escaped quote
             query.where(p.code.like("%!_CHECKER", '!'));
         }
     }
