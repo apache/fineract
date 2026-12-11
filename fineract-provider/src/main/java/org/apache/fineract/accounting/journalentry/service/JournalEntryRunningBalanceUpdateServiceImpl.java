@@ -19,10 +19,12 @@
 package org.apache.fineract.accounting.journalentry.service;
 
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.dml.SQLUpdateClause;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -118,15 +120,15 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
 
         for (Map<String, Object> entries : list) {
             Long accountId = Long.parseLong(entries.get("accountId").toString()); // Drizzle
-                                                                                  // is
-                                                                                  // returning
-                                                                                  // Big
-                                                                                  // Integer
-                                                                                  // where
-                                                                                  // as
-                                                                                  // MySQL
-                                                                                  // returns
-                                                                                  // Long.
+            // is
+            // returning
+            // Big
+            // Integer
+            // where
+            // as
+            // MySQL
+            // returns
+            // Long.
             if (!runningBalanceMap.containsKey(accountId)) {
                 runningBalanceMap.put(accountId, (BigDecimal) entries.get("runningBalance"));
             }
@@ -159,10 +161,10 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
         if (entryDataList.size() > 0) {
             // run a batch update of 1000 SQL statements at a time
             final int batchUpdateSize = 1000;
-            List<Object[]> params = new ArrayList<>();
             int batchIndex = 0;
-            String sql = "UPDATE acc_gl_journal_entry SET is_running_balance_calculated=?, organization_running_balance=?,"
-                    + "office_running_balance=?, last_modified_by=?, last_modified_on_utc=?  WHERE  id=?";
+            final QAccGlJournalEntry glJournalEntry = new QAccGlJournalEntry("glJournalEntry");
+            SQLUpdateClause update = null;
+
             for (int index = 0; index < entryDataList.size(); index++) {
                 JournalEntryData entryData = entryDataList.get(index);
                 Map<Long, BigDecimal> officeRunningBalanceMap;
@@ -175,14 +177,22 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
                 BigDecimal officeRunningBalance = calculateRunningBalance(entryData, officeRunningBalanceMap);
                 BigDecimal runningBalance = calculateRunningBalance(entryData, runningBalanceMap);
 
-                params.add(new Object[] { true, runningBalance, officeRunningBalance, platformSecurityContext.authenticatedUser().getId(),
-                        DateUtils.getAuditOffsetDateTime(), entryData.getId() });
+                if (update == null) {
+                    update = this.queryFactory.update(glJournalEntry);
+                }
+
+                update.set(glJournalEntry.isRunningBalanceCalculated, true).set(glJournalEntry.organizationRunningBalance, runningBalance)
+                        .set(glJournalEntry.officeRunningBalance, officeRunningBalance)
+                        .set(glJournalEntry.lastModifiedBy, platformSecurityContext.authenticatedUser().getId())
+                        .set(glJournalEntry.lastModifiedOnUtc, Timestamp.valueOf(DateUtils.getAuditOffsetDateTime().toLocalDateTime()))
+                        .where(glJournalEntry.id.eq(entryData.getId())).addBatch();
+
                 batchIndex++;
                 if (batchIndex == batchUpdateSize || index == entryDataList.size() - 1) {
-                    this.jdbcTemplate.batchUpdate(sql, params);
-                    // reset counter and string array
+                    update.execute();
+                    // reset batch counter and clear update builder reference
                     batchIndex = 0;
-                    params.clear();
+                    update = null;
                 }
             }
         }
