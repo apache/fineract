@@ -56,6 +56,10 @@ a|
 - *% disbursement amount*: Percentage charged on each disbursement tranche amount
 |===
 
+=== Disbursement Charges in the Loan Summary
+
+Disbursement and tranche disbursement charges are due at disbursement and are not spread over the repayment installments. Once collected, both are counted in the fee charges paid of the loan summary. Undoing the last disbursement removes that tranche's charge from the fee charges of the loan.
+
 == API Endpoints
 
 === Charge Product Management

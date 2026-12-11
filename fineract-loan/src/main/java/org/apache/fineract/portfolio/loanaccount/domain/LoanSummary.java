@@ -497,7 +497,7 @@ public class LoanSummary {
         }
         for (final LoanCharge loanCharge : charges) {
             if (!loanCharge.isPenaltyCharge() && loanCharge.getAmountPaid(currency).isGreaterThanZero()
-                    && loanCharge.isDisbursementCharge()) {
+                    && loanCharge.isDueAtDisbursement()) {
                 total = total.plus(loanCharge.getAmountPaid(currency));
             }
         }
