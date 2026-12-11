@@ -95,6 +95,7 @@ import org.apache.fineract.portfolio.savings.SavingsInterestCalculationDaysInYea
 import org.apache.fineract.portfolio.savings.SavingsInterestCalculationType;
 import org.apache.fineract.portfolio.savings.SavingsPeriodFrequencyType;
 import org.apache.fineract.portfolio.savings.SavingsPostingInterestPeriodType;
+import org.apache.fineract.portfolio.savings.data.RecurringDepositAccountValidator;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountTransactionDTO;
 import org.apache.fineract.portfolio.savings.exception.DepositAccountApplicationDateException;
 import org.apache.fineract.portfolio.savings.exception.FixedDepositProductNotFoundException;
@@ -348,7 +349,7 @@ public class DepositAccountAssembler {
 
             accountTermAndPreClosure.updateAccountReference(rdAccount);
             accountRecurringDetail.updateAccountReference(rdAccount);
-            rdAccount.validateDomainRules();
+            RecurringDepositAccountValidator.validateRecurringDepositAccount(rdAccount);
             account = rdAccount;
         }
 
