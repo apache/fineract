@@ -28,17 +28,12 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
-import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
-import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.organisation.monetary.domain.Money;
-import org.apache.fineract.portfolio.savings.DepositsApiConstants;
 
 @Entity
 @Table(name = "m_deposit_account_recurring_detail")
@@ -106,7 +101,7 @@ public class DepositAccountRecurringDetail extends AbstractPersistableCustom<Lon
 
     /**
      * Updates the recommended deposit amount and the schedule installments from {@code effectiveDate}. The caller must
-     * recalculate the maturity date and amount of the underlying account afterwards.
+     * check that the underlying account is active first, and recalculate its maturity date and amount afterwards.
      */
     public Map<String, Object> updateMandatoryRecommendedDepositAmount(BigDecimal newMandatoryRecommendedDepositAmount,
             LocalDate effectiveDate) {
@@ -114,14 +109,6 @@ public class DepositAccountRecurringDetail extends AbstractPersistableCustom<Lon
         actualChanges.put(mandatoryRecommendedDepositAmountParamName, newMandatoryRecommendedDepositAmount);
         this.mandatoryRecommendedDepositAmount = newMandatoryRecommendedDepositAmount;
         RecurringDepositAccount depositAccount = (RecurringDepositAccount) this.account;
-        if (depositAccount.isNotActive()) {
-            final String defaultUserMessage = "Updates to the recommended deposit amount are allowed only when the underlying account is active.";
-            final ApiParameterError error = ApiParameterError.generalError(
-                    "error.msg." + DepositsApiConstants.RECURRING_DEPOSIT_ACCOUNT_RESOURCE_NAME + ".is.not.active", defaultUserMessage);
-            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-            dataValidationErrors.add(error);
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
         depositAccount.updateScheduleInstallmentsWithNewRecommendedDepositAmount(newMandatoryRecommendedDepositAmount, effectiveDate);
         depositAccount.updateOverduePayments(DateUtils.getBusinessLocalDate());
         return actualChanges;
