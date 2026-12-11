@@ -28,7 +28,10 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.campaigns.constants.CampaignType;
@@ -39,7 +42,6 @@ import org.apache.fineract.infrastructure.campaigns.sms.data.SmsCampaignTimeLine
 import org.apache.fineract.infrastructure.campaigns.sms.data.SmsProviderData;
 import org.apache.fineract.infrastructure.campaigns.sms.domain.SmsCampaignStatusEnumerations;
 import org.apache.fineract.infrastructure.campaigns.sms.exception.SmsCampaignNotFound;
-import org.apache.fineract.infrastructure.campaigns.sms.mapper.BusinessRuleMapper;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
@@ -47,8 +49,9 @@ import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.portfolio.calendar.service.CalendarDropdownReadPlatformService;
 import org.apache.fineract.query.QMAppuser;
 import org.apache.fineract.query.QSmsCampaign;
+import org.apache.fineract.query.QStretchyParameter;
 import org.apache.fineract.query.QStretchyReport;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.apache.fineract.query.QStretchyReportParameter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,10 +59,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SmsCampaignReadPlatformServiceImpl implements SmsCampaignReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
     private final SmsCampaignDropdownReadPlatformService smsCampaignDropdownReadPlatformService;
     private final CalendarDropdownReadPlatformService calendarDropdownReadPlatformService;
-    private final BusinessRuleMapper businessRuleMapper;
     private final SQLQueryFactory sqlQueryFactory;
 
     @Override
@@ -114,15 +115,30 @@ public class SmsCampaignReadPlatformServiceImpl implements SmsCampaignReadPlatfo
     }
 
     @Override
+    @Transactional(readOnly = true)
     public SmsCampaignData retrieveTemplate(final String reportType) {
-        final StringBuilder sqlBuilder = new StringBuilder();
-        sqlBuilder.append("select ").append(this.businessRuleMapper.schema());
-        if (StringUtils.isNotBlank(reportType)) {
-            sqlBuilder.append(" where sr.report_type = ?");
+        final QStretchyReport report = new QStretchyReport("sr");
+        final QStretchyParameter sp = new QStretchyParameter("sp");
+        final QStretchyReportParameter srp = new QStretchyReportParameter("srp");
+
+        final SQLQuery<Tuple> query = sqlQueryFactory
+                .select(report.id, report.reportName, report.reportType, report.reportSubtype, report.description, sp.parameterLabel,
+                        sp.parameterName)
+                .from(report).leftJoin(srp).on(srp.reportId.eq(report.id)).leftJoin(sp).on(sp.id.eq(srp.parameterId));
+
+        query.where(StringUtils.isNotBlank(reportType) ? report.reportType.eq(reportType) : null);
+
+        final Map<Long, SmsBusinessRulesData> byReport = new LinkedHashMap<>();
+        for (final Tuple row : query.fetch()) {
+            final Long id = row.get(report.id).longValue();
+
+            byReport.computeIfAbsent(id,
+                    k -> SmsBusinessRulesData.instance(k, row.get(report.reportName), row.get(report.reportType),
+                            row.get(report.reportSubtype), new HashMap<>(), row.get(report.description)))
+                    .reportParamName().put(row.get(sp.parameterLabel), row.get(sp.parameterName));
         }
-        final Collection<SmsBusinessRulesData> businessRulesOptions = this.jdbcTemplate.query(sqlBuilder.toString(),
-                this.businessRuleMapper, // NOSONAR
-                reportType);
+
+        final Collection<SmsBusinessRulesData> businessRulesOptions = byReport.values();
         final Collection<SmsProviderData> smsProviderOptions = this.smsCampaignDropdownReadPlatformService.retrieveSmsProviders();
         final Collection<EnumOptionData> campaignTypeOptions = this.smsCampaignDropdownReadPlatformService.retrieveCampaignTypes();
         final Collection<EnumOptionData> campaignTriggerTypeOptions = this.smsCampaignDropdownReadPlatformService
