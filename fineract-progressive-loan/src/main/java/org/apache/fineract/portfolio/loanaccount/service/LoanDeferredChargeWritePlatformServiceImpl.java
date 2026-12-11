@@ -44,6 +44,7 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
     private final LoanDeferredChargeBalanceRepository deferredChargeBalanceRepository;
     private final BusinessEventNotifierService businessEventNotifierService;
     private final ExternalIdFactory externalIdFactory;
+    private final LoanJournalEntryPoster journalEntryPoster;
 
     @Override
     @Transactional
@@ -82,6 +83,8 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         balance.setIncomeType(loanCharge.getAmortizationIncomeType());
         balance.setWindowEndDate(resolveWindowEndDate(loanCharge, transactionDate));
         deferredChargeBalanceRepository.saveAndFlush(balance);
+
+        journalEntryPoster.postJournalEntriesForLoanTransaction(deferredChargeTransaction, false, false);
 
         businessEventNotifierService
                 .notifyPostBusinessEvent(new LoanDeferredChargeTransactionCreatedBusinessEvent(deferredChargeTransaction));
