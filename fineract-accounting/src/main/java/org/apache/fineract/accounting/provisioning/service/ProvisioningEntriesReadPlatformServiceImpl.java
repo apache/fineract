@@ -32,6 +32,7 @@ import static org.apache.fineract.query.QMProvisioningHistory.mProvisioningHisto
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.QueryFlag.Position;
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Ops;
 import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.NumberExpression;
@@ -106,10 +107,19 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
 
     @Override
     public ProvisioningEntryData retrieveProvisioningEntryData(Long entryId) {
-        ProvisioningEntryDataMapperWithSumReserved mapper1 = new ProvisioningEntryDataMapperWithSumReserved();
-        // Programmatic query, disable sonar
-        final String sql = "select" + mapper1.getSchema() + " where entry.id = ? group by entry.id, created.username, modified.username";
-        return this.jdbcTemplate.queryForObject(sql, mapper1, entryId);// NOSONAR
+        final QMAppuser created = new QMAppuser("created");
+        final QMAppuser modified = new QMAppuser("modified");
+        final QMLoanproductProvisioningEntry reserved = new QMLoanproductProvisioningEntry("reserved");
+
+        final List<ProvisioningEntryData> history = queryFactory.select(new ProvisioningEntryProjection(created, modified))
+                .from(mProvisioningHistory).leftJoin(created).on(created.id.eq(mProvisioningHistory.createdbyId)).leftJoin(modified)
+                .on(modified.id.eq(mProvisioningHistory.lastmodifiedbyId)).where(mProvisioningHistory.id.eq(entryId)).fetch();
+        final ProvisioningEntryData data = DataAccessUtils.requiredSingleResult(history);
+
+        final BigDecimal totalReserved = queryFactory
+                .select(Expressions.numberOperation(BigDecimal.class, Ops.AggOps.SUM_AGG, reserved.reseveAmount)).from(reserved)
+                .where(reserved.historyId.eq(entryId)).fetchOne();
+        return data.setReservedAmount(totalReserved);
     }
 
     private static final class ProvisioningEntryDataMapperWithSumReserved implements RowMapper<ProvisioningEntryData> {
