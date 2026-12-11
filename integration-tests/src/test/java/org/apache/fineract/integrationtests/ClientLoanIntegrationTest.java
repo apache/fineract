@@ -211,24 +211,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     @Test
     public void checkClientLoanCreateAndDisburseFlow() {
         final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
-        List<PostLoansRequestCollateralData> collaterals = new ArrayList<>();
-
-        final Long clientID = createClient();
-
-        verifyClientCreatedOnServer(clientID);
-
-        final Long clientCollateralId = collateralHelper.createClientCollateral(clientID, collateralId).getResourceId();
-        collaterals.add(collateral(clientCollateralId, BigDecimal.ONE));
-
-        final Long loanProductID = createLoanProduct(false, NONE);
-        final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00", collaterals);
-        final List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
-        verifyLoanRepaymentSchedule(loanSchedule);
-    }
-
-    @Test
-    public void checkClientCollateralQuantityIsDecrementedExactlyOnceOnLoanSubmission() {
-        final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
+        final CollateralManagementData collateralProduct = collateralHelper.getCollateralProduct(collateralId);
         final Long clientID = createClient();
         verifyClientCreatedOnServer(clientID);
 
@@ -242,40 +225,26 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         final Long loanProductID = createLoanProduct(false, NONE);
         final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00", collaterals);
         assertNotNull(loanID);
+        final List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
+        verifyLoanRepaymentSchedule(loanSchedule);
 
         final BigDecimal remainingClientCollateralQuantity = getClientCollateralQuantity(clientID, clientCollateralId);
         assertEquals(0, initialClientCollateralQuantity.subtract(loanCollateralQuantity).compareTo(remainingClientCollateralQuantity),
                 "Client collateral quantity should be reduced by the requested amount exactly once, not twice: expected "
                         + initialClientCollateralQuantity.subtract(loanCollateralQuantity) + " but was "
                         + remainingClientCollateralQuantity);
+
+        final List<GetLoansLoanIdCollateralData> loanCollaterals = getLoanDetails(loanID).getCollateral();
+        assertEquals(1, loanCollaterals.size());
+        final GetLoansLoanIdCollateralData loanCollateral = loanCollaterals.get(0);
+        assertEquals(clientCollateralId, loanCollateral.getClientCollateralId());
+        assertEquals(collateralProduct.getName(), loanCollateral.getName());
+        assertEquals(0, collateralProduct.getBasePrice().compareTo(loanCollateral.getUnitPrice()));
+        assertEquals(0, collateralProduct.getPctToBase().compareTo(loanCollateral.getPctToBase()));
     }
 
     @Test
     public void checkModifyLoanApplicationPersistsGenuineCollateralQuantityChange() {
-        final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
-        final Long clientID = createClient();
-        verifyClientCreatedOnServer(clientID);
-        final Long clientCollateralId = collateralHelper.createClientCollateral(clientID, collateralId).getResourceId();
-
-        final List<PostLoansRequestCollateralData> collaterals = List.of(collateral(clientCollateralId, BigDecimal.valueOf(10)));
-        final Long loanProductID = createLoanProduct(false, NONE);
-        final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00", collaterals);
-        final Long loanCollateralId = getLoanDetails(loanID).getCollateral().get(0).getId();
-
-        final PutLoansLoanIdRequest request = updateLoanRequest(clientID, loanProductID, null, null, List.of())
-                .collateral(List.of(existingCollateral(loanCollateralId, clientCollateralId, BigDecimal.valueOf(20))));
-        modifyLoanApplication(loanID, null, request);
-
-        final List<GetLoansLoanIdCollateralData> loanCollateral = getLoanDetails(loanID).getCollateral();
-        assertEquals(1, loanCollateral.size());
-        assertEquals(0, BigDecimal.valueOf(20).compareTo(loanCollateral.get(0).getQuantity()),
-                "The new collateral quantity must actually be persisted against the loan");
-        assertEquals(0, BigDecimal.valueOf(80).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)),
-                "The client collateral must be reduced by the new loan quantity, not the old one");
-    }
-
-    @Test
-    public void checkModifyLoanApplicationWithUnchangedCollateralQuantityStaysConsistent() {
         final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
         final Long clientID = createClient();
         verifyClientCreatedOnServer(clientID);
@@ -287,16 +256,27 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         final Long loanID = applyForLoanApplication(clientID, loanProductID, null, null, "12,000.00", collaterals);
         final Long loanCollateralId = getLoanDetails(loanID).getCollateral().get(0).getId();
 
-        final PutLoansLoanIdRequest request = updateLoanRequest(clientID, loanProductID, null, null, List.of())
-                .collateral(List.of(existingCollateral(loanCollateralId, clientCollateralId, loanCollateralQuantity)));
-        modifyLoanApplication(loanID, null, request);
+        // Resubmit the same quantity first.
+        modifyLoanApplication(loanID, null, updateLoanRequest(clientID, loanProductID, null, null, List.of())
+                .collateral(List.of(existingCollateral(loanCollateralId, clientCollateralId, loanCollateralQuantity))));
 
-        final List<GetLoansLoanIdCollateralData> loanCollateral = getLoanDetails(loanID).getCollateral();
+        List<GetLoansLoanIdCollateralData> loanCollateral = getLoanDetails(loanID).getCollateral();
         assertEquals(1, loanCollateral.size());
         assertEquals(0, loanCollateralQuantity.compareTo(loanCollateral.get(0).getQuantity()),
                 "Resubmitting an unchanged collateral quantity must not alter the loan's persisted collateral quantity");
         assertEquals(0, BigDecimal.valueOf(90).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)),
                 "Resubmitting an unchanged collateral quantity must not alter the client's remaining collateral quantity");
+
+        // Then change the quantity.
+        modifyLoanApplication(loanID, null, updateLoanRequest(clientID, loanProductID, null, null, List.of())
+                .collateral(List.of(existingCollateral(loanCollateralId, clientCollateralId, BigDecimal.valueOf(20)))));
+
+        loanCollateral = getLoanDetails(loanID).getCollateral();
+        assertEquals(1, loanCollateral.size());
+        assertEquals(0, BigDecimal.valueOf(20).compareTo(loanCollateral.get(0).getQuantity()),
+                "The new collateral quantity must actually be persisted against the loan");
+        assertEquals(0, BigDecimal.valueOf(80).compareTo(getClientCollateralQuantity(clientID, clientCollateralId)),
+                "The client collateral must be reduced by the new loan quantity, not the old one");
     }
 
     @Test
@@ -606,33 +586,6 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         validateCharge(interestPercentage, loanCharges, "1.0", "0.0", "5.05", "0.0");
         validateCharge(amountPlusInterestPercentage, loanCharges, "1.0", "0.0", "105.05", "0.0");
         validateNumberForEqual("210.1", String.valueOf(disbursementDetail.getFeeChargesDue()));
-
-    }
-
-    @Test
-    public void testLoanDisbursedTodayIsRetrieved() {
-
-        final Long clientID = createClient();
-        verifyClientCreatedOnServer(clientID);
-        final Long loanProductID = createLoanProduct(false, NONE);
-
-        final Long loanID = applyForLoanApplication(clientID, loanProductID, 5, null);
-        Assertions.assertNotNull(loanID);
-
-        verifyLoanIsPending(loanID);
-
-        final String LOAN_DISBURSEMENT_DATE = "2 June 2014";
-
-        LOG.info("-----------------------------------APPROVE LOAN-----------------------------------------");
-        verifyLoanIsApprovedAndWaitingForDisbursal(approveLoan(LOAN_DISBURSEMENT_DATE, loanID));
-
-        // DISBURSE on todays date so that loan can't be in arrears
-        verifyLoanIsActive(disburseLoanWithNetDisbursalAmount(LOAN_DISBURSEMENT_DATE, loanID, "10000"));
-        GetLoansLoanIdResponse loanDetails = getLoanDetails(loanID);
-        // Test added because loans created without arrears were failing to be retrieved (associations=all) due to inner
-        // join on m_loan_arrears_aging (now left join)
-        Assertions.assertNotNull(loanDetails, "Empty Loan Details");
-        Assertions.assertNotNull(loanDetails.getId(), "No id Found");
 
     }
 
@@ -1190,6 +1143,9 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
         List<PostLoansRequestChargeData> charges = new ArrayList<>();
         Long disbursementFee = chargesHelper.createLoanDisbursementCharge(ChargeCalculationType.PERCENT_OF_INTEREST, 5.0).getResourceId();
         addCharges(charges, disbursementFee, 5.0, null);
+        Long amountAndInterestDisbursementFee = chargesHelper
+                .createLoanDisbursementCharge(ChargeCalculationType.PERCENT_OF_AMOUNT_AND_INTEREST, 2.0).getResourceId();
+        addCharges(charges, amountAndInterestDisbursementFee, 2.0, null);
 
         List<PostLoansRequestCollateralData> collaterals = new ArrayList<>();
         final Long loanID = applyForLoanApplicationWithPaymentStrategyAndPastMonth(clientID, loanProductID, charges, null, "1000",
@@ -1203,10 +1159,14 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         // check for disbursement fee: Principal 1,000 with 24% Annual Rate for 6 Months we have Total Interest of:
         // 120.00
+        // Disbursement fee 1: 5% of 120.00 = 6.00
+        // Disbursement fee 2: 2% of 1,120.00 = 22.40
+        List<GetLoansLoanIdChargesChargeIdResponse> loanCharges = getLoanCharges(loanID);
+        validateNumberForEqual("6.00", String.valueOf(getloanCharge(disbursementFee, loanCharges).getAmount()));
+        validateNumberForEqual("22.40", String.valueOf(getloanCharge(amountAndInterestDisbursementFee, loanCharges).getAmount()));
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         GetLoansLoanIdRepaymentPeriod disbursementDetail = loanSchedule.get(0);
-        // Disbursement Fee: 5% of 120.00 = 6.00
-        validateNumberForEqual("6.00", String.valueOf(disbursementDetail.getFeeChargesDue()));
+        validateNumberForEqual("28.40", String.valueOf(disbursementDetail.getFeeChargesDue()));
     }
 
     @Test
@@ -3520,60 +3480,6 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testInteroperationLoanRepaymentAPI() {
-        try {
-            DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
-            dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
-            globalConfigurationHelper.updateGlobalConfiguration(
-                    GlobalConfigurationConstants.IS_INTEREST_TO_BE_RECOVERED_FIRST_WHEN_GREATER_THAN_EMI,
-                    new PutGlobalConfigurationsRequest().enabled(true));
-            Calendar startDate = Utils.getCalendarOfTenant();
-            startDate.add(Calendar.MONTH, -8);
-
-            Calendar firstRepaymentDate = (Calendar) startDate.clone();
-            firstRepaymentDate.add(Calendar.MONTH, 1);
-            firstRepaymentDate.add(Calendar.DAY_OF_MONTH,
-                    firstRepaymentDate.getActualMaximum(Calendar.DAY_OF_MONTH) - Calendar.DAY_OF_MONTH);
-            String firstRepayment = dateFormat.format(firstRepaymentDate.getTime());
-
-            final String loanDisbursementDate = dateFormat.format(startDate.getTime());
-            final Long clientID = createClient();
-            verifyClientCreatedOnServer(clientID);
-            final Long loanProductID = createLoanProductWithInterestRecalculationAndInstallmentAmount(
-                    INTEREST_PRINCIPAL_PENALTIES_FEES_ORDER_STRATEGY, LoanTestData.InterestRecalculationCompoundingMethod.NONE,
-                    LoanTestData.RescheduleStrategyMethod.REDUCE_NUMBER_OF_INSTALLMENTS,
-                    LoanTestData.PreClosureInterestCalculationStrategy.TILL_PRE_CLOSE_DATE, null, 12);
-
-            final Long loanID = applyForLoanApplicationForInterestRecalculationWithFirstRepaymentDate(clientID, loanProductID,
-                    loanDisbursementDate, INTEREST_PRINCIPAL_PENALTIES_FEES_ORDER_STRATEGY, firstRepayment);
-
-            Assertions.assertNotNull(loanID);
-            verifyLoanIsPending(loanID);
-
-            LOG.info("-----------------------------------APPROVE LOAN-----------------------------------------");
-            verifyLoanIsApprovedAndWaitingForDisbursal(approveLoan(loanDisbursementDate, loanID));
-
-            LOG.info("-------------------------------DISBURSE LOAN-------------------------------------------");
-            verifyLoanIsActive(disburseLoanWithNetDisbursalAmount(loanDisbursementDate, loanID));
-
-            List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
-            Assertions.assertNotNull(loanSchedule);
-            startDate.add(Calendar.DAY_OF_MONTH, 2);
-            String loanFirstRepaymentDate = dateFormat.format(startDate.getTime());
-
-            Float earlyPayment = Float.parseFloat("3000");
-            String accountNo = getLoanDetails(loanID).getAccountNo();
-
-            CommandProcessingResult loanRepayment = makeRepaymentByAccountNo(accountNo, loanFirstRepaymentDate, earlyPayment);
-            assertNotNull(loanRepayment);
-        } finally {
-            globalConfigurationHelper.updateGlobalConfiguration(
-                    GlobalConfigurationConstants.IS_INTEREST_TO_BE_RECOVERED_FIRST_WHEN_GREATER_THAN_EMI,
-                    new PutGlobalConfigurationsRequest().enabled(false));
-        }
-    }
-
-    @Test
     public void testLoanScheduleWithInterestRecalculation_WITH_REST_WEEKLY_INTEREST_COMPOUND_INTEREST_FEE_STRATEGY_REDUCE_NEXT_INSTALLMENTS() {
 
         DateFormat dateFormat = new SimpleDateFormat(DATETIME_PATTERN, Locale.US);
@@ -4905,9 +4811,11 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
             Assertions.assertNotNull(loanSchedule);
             startDate.add(Calendar.DAY_OF_MONTH, 2);
             String loanFirstRepaymentDate = dateFormat.format(startDate.getTime());
-            //
+
             Float earlyPayment = Float.parseFloat("3000");
-            makeRepayment(loanFirstRepaymentDate, earlyPayment, loanID);
+            String accountNo = getLoanDetails(loanID).getAccountNo();
+            CommandProcessingResult loanRepayment = makeRepaymentByAccountNo(accountNo, loanFirstRepaymentDate, earlyPayment);
+            assertNotNull(loanRepayment);
 
             GetLoansLoanIdTransactionsTemplateResponse prepayDetail = getPrepayAmount(loanID);
             String prepayAmount = String.valueOf(prepayDetail.getAmount());
@@ -4995,45 +4903,6 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testCollateralDataIsAvailableWhenRequested() {
-        // given
-
-        Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
-        List<PostLoansRequestCollateralData> collaterals = new ArrayList<>();
-        Long clientId = createClient();
-        verifyClientCreatedOnServer(clientId);
-
-        Long clientCollateralId = collateralHelper.createClientCollateral(clientId, collateralId).getResourceId();
-        collaterals.add(collateral(clientCollateralId, BigDecimal.ONE));
-
-        Long loanProductId = createLoanProduct(false, NONE);
-
-        // when
-        Long loanId = applyForLoanApplication(clientId, loanProductId, null, null, "12,000.00", collaterals);
-
-        // then
-        List<GetLoansLoanIdCollateralData> loanCollateral = getLoanDetails(loanId).getCollateral();
-        assertEquals(clientCollateralId, loanCollateral.get(0).getClientCollateralId());
-    }
-
-    @Test
-    public void testLoanCollateralIncludesNameUnitPriceAndPercentageToBase() {
-        Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
-        CollateralManagementData collateralProduct = collateralHelper.getCollateralProduct(collateralId);
-        Long clientId = createClient();
-        Long clientCollateralId = collateralHelper.createClientCollateral(clientId, collateralId).getResourceId();
-        Long loanProductId = createLoanProduct(false, NONE);
-
-        Long loanId = applyForLoanApplication(clientId, loanProductId, null, null, "12,000.00",
-                List.of(collateral(clientCollateralId, BigDecimal.ONE)));
-
-        GetLoansLoanIdCollateralData loanCollateral = getLoanDetails(loanId).getCollateral().get(0);
-        assertEquals(collateralProduct.getName(), loanCollateral.getName());
-        assertEquals(0, collateralProduct.getBasePrice().compareTo(loanCollateral.getUnitPrice()));
-        assertEquals(0, collateralProduct.getPctToBase().compareTo(loanCollateral.getPctToBase()));
-    }
-
-    @Test
     public void undoWaivedChargeTransactionDoesNotExist() {
         CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
                 () -> undoWaiveLoanCharge(-1L, -2L, new PutChargeTransactionChangesRequest().id(-2L).loanId(-1L)));
@@ -5059,60 +4928,6 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
                 () -> chargeAdjustment(1L, 1L, new PostLoansLoanIdChargesChargeIdRequest().amount(0.0)));
         assertEquals(400, exception.getStatus());
         assertTrue(exception.getMessage().contains("validation.msg.loan.charge.adjustment.request.amount.not.greater.than.zero"));
-    }
-
-    @Test
-    public void chargeAdjustmentChargeDoesNotExist() {
-        final Account assetAccount = accountHelper.createAssetAccount();
-        final Account incomeAccount = accountHelper.createIncomeAccount();
-        final Account expenseAccount = accountHelper.createExpenseAccount();
-        final Account overpaymentAccount = accountHelper.createLiabilityAccount();
-
-        final Long loanProductID = createLoanProductWithPeriodicAccrualAccountingNoInterest(assetAccount, incomeAccount, expenseAccount,
-                overpaymentAccount);
-
-        final Long clientID = createClient("01 January 2011");
-
-        final Long loanID = applyForLoanApplication(clientID, loanProductID);
-
-        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> chargeAdjustment((long) loanID, 1L, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0)));
-        assertEquals(404, exception.getStatus());
-        assertTrue(exception.getMessage().contains("error.msg.loanCharge.id.invalid"));
-    }
-
-    @Test
-    public void chargeAdjustmentChargeDoesNotExistForLoan() {
-        final Account assetAccount = accountHelper.createAssetAccount();
-        final Account incomeAccount = accountHelper.createIncomeAccount();
-        final Account expenseAccount = accountHelper.createExpenseAccount();
-        final Account overpaymentAccount = accountHelper.createLiabilityAccount();
-
-        final Long loanProductID = createLoanProductWithPeriodicAccrualAccountingNoInterest(assetAccount, incomeAccount, expenseAccount,
-                overpaymentAccount);
-
-        final Long clientID = createClient("01 January 2011");
-
-        final Long loanID = applyForLoanApplication(clientID, loanProductID);
-
-        verifyLoanIsPending(loanID);
-
-        verifyLoanIsApprovedAndWaitingForDisbursal(approveLoan("02 September 2022", loanID));
-
-        GetLoansLoanIdResponse loanStatusHashMap = disburseLoanWithNetDisbursalAmount("03 September 2022", loanID, "1000");
-        verifyLoanIsActive(loanStatusHashMap);
-
-        Long penalty = chargesHelper.createLoanSpecifiedDueDateCharge(ChargeCalculationType.FLAT, 10.0, true).getResourceId();
-        LocalDate targetDate = LocalDate.of(2022, 9, 7);
-        final String penaltyCharge1AddedDate = dateTimeFormatter.format(targetDate);
-        Long penalty1LoanChargeId = addLoanCharge(loanID, penalty, penaltyCharge1AddedDate, 10.0).getResourceId();
-
-        final Long loanID2 = applyForLoanApplication(clientID, loanProductID);
-
-        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> chargeAdjustment(loanID2, penalty1LoanChargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0)));
-        assertEquals(404, exception.getStatus());
-        assertTrue(exception.getMessage().contains("error.msg.loanCharge.id.invalid.for.given.loan"));
     }
 
     @Test
@@ -5167,6 +4982,17 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
             assertEquals(0.0f, loanSummary.getPenaltyChargesWaived().floatValue());
             assertEquals(1010.0f, loanSummary.getTotalOutstanding().floatValue());
             assertEquals(0.0f, loanSummary.getTotalWaived().floatValue());
+
+            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+                    () -> chargeAdjustment(loanID, Long.MAX_VALUE, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0)));
+            assertEquals(404, exception.getStatus());
+            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.id.invalid");
+
+            final Long otherLoanID = applyForLoanApplication(clientID, loanProductID);
+            exception = assertThrows(CallFailedRuntimeException.class,
+                    () -> chargeAdjustment(otherLoanID, penalty1LoanChargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(1.0)));
+            assertEquals(404, exception.getStatus());
+            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.id.invalid.for.given.loan");
 
             String externalId = UUID.randomUUID().toString();
             PostLoansLoanIdChargesChargeIdResponse chargeAdjustmentResponse = chargeAdjustment((long) loanID, (long) penalty1LoanChargeId,
@@ -5686,35 +5512,6 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void undoWaivedChargeWaiveTransactionDoesNotExist() {
-        final Account assetAccount = accountHelper.createAssetAccount();
-        final Account incomeAccount = accountHelper.createIncomeAccount();
-        final Account expenseAccount = accountHelper.createExpenseAccount();
-        final Account overpaymentAccount = accountHelper.createLiabilityAccount();
-
-        final Long loanProductID = createLoanProductWithPeriodicAccrualAccountingNoInterest(assetAccount, incomeAccount, expenseAccount,
-                overpaymentAccount);
-
-        final Long clientID = createClient("01 January 2011");
-
-        final Long loanID = applyForLoanApplication(clientID, loanProductID);
-
-        verifyLoanIsPending(loanID);
-
-        verifyLoanIsApprovedAndWaitingForDisbursal(approveLoan("02 September 2022", loanID));
-
-        GetLoansLoanIdResponse loanStatusHashMap = disburseLoanWithNetDisbursalAmount("03 September 2022", loanID, "1000");
-        verifyLoanIsActive(loanStatusHashMap);
-        GetLoansLoanIdResponse loanDetails = getLoanDetails(loanID);
-        final Long loanTransactionId = loanDetails.getTransactions().get(0).getId();
-        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class, () -> undoWaiveLoanCharge(loanID,
-                loanTransactionId, new PutChargeTransactionChangesRequest().id(loanTransactionId).loanId(loanID)));
-        assertEquals(403, exception.getStatus());
-        assertTrue(exception.getMessage().contains("error.msg.loan.transaction.undo.waive.charge"));
-        assertTrue(exception.getMessage().contains("Transaction is not a waive charge type."));
-    }
-
-    @Test
     public void undoWaivedCharge() {
         final Account assetAccount = accountHelper.createAssetAccount();
         final Account incomeAccount = accountHelper.createIncomeAccount();
@@ -5735,6 +5532,13 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
 
         GetLoansLoanIdResponse loanStatusHashMap = disburseLoanWithNetDisbursalAmount("03 September 2022", loanID, "1000");
         verifyLoanIsActive(loanStatusHashMap);
+
+        final Long disbursementTransactionId = getLoanDetails(loanID).getTransactions().get(0).getId();
+        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class, () -> undoWaiveLoanCharge(loanID,
+                disbursementTransactionId, new PutChargeTransactionChangesRequest().id(disbursementTransactionId).loanId(loanID)));
+        assertEquals(403, exception.getStatus());
+        assertTrue(exception.getMessage().contains("error.msg.loan.transaction.undo.waive.charge"));
+        assertTrue(exception.getMessage().contains("Transaction is not a waive charge type."));
 
         List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
         assertEquals(2, loanSchedule.size());
@@ -6804,43 +6608,6 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
                     GlobalConfigurationConstants.IS_INTEREST_TO_BE_RECOVERED_FIRST_WHEN_GREATER_THAN_EMI,
                     new PutGlobalConfigurationsRequest().enabled(false));
         }
-    }
-
-    @Test
-    public void testLoanCharges_DISBURSEMENT_WITH_AMOUNT_AND_INTEREST() {
-
-        Calendar fourMonthsfromNowCalendar = Utils.getCalendarOfTenant();
-        fourMonthsfromNowCalendar.add(Calendar.MONTH, -4);
-        if (fourMonthsfromNowCalendar.get(Calendar.DAY_OF_MONTH) > 27) {
-            fourMonthsfromNowCalendar.add(Calendar.DAY_OF_MONTH, 4);
-        }
-
-        String fourMonthsfromNow = Utils.convertDateToURLFormat(fourMonthsfromNowCalendar);
-        final Long clientID = createClient();
-        verifyClientCreatedOnServer(clientID);
-        final Long loanProductID = createLoanProduct(false, NONE);
-
-        List<PostLoansRequestChargeData> charges = new ArrayList<>();
-        Long disbursementFee = chargesHelper.createLoanDisbursementCharge(ChargeCalculationType.PERCENT_OF_AMOUNT_AND_INTEREST, 2.0)
-                .getResourceId();
-        addCharges(charges, disbursementFee, 2.0, null);
-
-        List<PostLoansRequestCollateralData> collaterals = new ArrayList<>();
-        final Long loanID = applyForLoanApplicationWithPaymentStrategyAndPastMonth(clientID, loanProductID, charges, null, "1000",
-                DEFAULT_STRATEGY, fourMonthsfromNow, collaterals);
-        Assertions.assertNotNull(loanID);
-
-        approveLoan(fourMonthsfromNow, loanID);
-
-        getLoanDetails(loanID);
-        disburseLoanWithNetDisbursalAmount(fourMonthsfromNow, loanID);
-
-        // check for disbursement fee: Principal 1,000 with 24% Annual Rate for 6 Months we have Total Interest of:
-        // 120.00
-        List<GetLoansLoanIdRepaymentPeriod> loanSchedule = getLoanRepaymentSchedule(loanID);
-        GetLoansLoanIdRepaymentPeriod disbursementDetail = loanSchedule.get(0);
-        // Disbursement Fee: 2% of 1,120.00 = 22.40
-        validateNumberForEqual("22.40", String.valueOf(disbursementDetail.getFeeChargesDue()));
     }
 
     private void checkLoanTransactionOrder(Long loanId, String... transactionUUIDs) {

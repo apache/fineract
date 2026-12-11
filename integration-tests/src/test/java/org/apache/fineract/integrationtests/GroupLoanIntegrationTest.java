@@ -65,7 +65,7 @@ public class GroupLoanIntegrationTest extends FeignLoanTestBase {
     private static FeignGroupHelper groupHelper;
     private static FeignGlimHelper glimHelper;
 
-    /** The group id created by the most recent {@link #applyGlim()} call (GLIM retrieval tests need it). */
+    /** The group id created by the most recent {@link #applyGlim()} call (the GLIM retrieval by group needs it). */
     private Long currentGroupId;
 
     @BeforeAll
@@ -94,6 +94,9 @@ public class GroupLoanIntegrationTest extends FeignLoanTestBase {
         final Long glimId = glim.glimId();
         final Long childLoanId = glim.loanId();
 
+        assertReferencesGlim(glimHelper.retrieveGlimAccountsByGroup(currentGroupId), glimId);
+        assertReferencesGlim(glimHelper.retrieveGlimAccountByGlimId(glimId), glimId);
+
         glimHelper.approveGlim(glimId, childLoanId, LOAN_DATE, GLIM_PRINCIPAL);
         assertFalse(loanStatus(childLoanId).getPendingApproval(), "GLIM account should be approved");
 
@@ -108,18 +111,6 @@ public class GroupLoanIntegrationTest extends FeignLoanTestBase {
 
         glimHelper.rejectGlim(glimId, REJECT_DATE);
         assertEquals(LOAN_STATUS_REJECTED, loanStatus(childLoanId).getId(), "GLIM account should be rejected");
-    }
-
-    @Test
-    public void getGlimAccountByGroupId() {
-        final FeignGlimHelper.GlimApplication glim = applyGlim();
-        assertReferencesGlim(glimHelper.retrieveGlimAccountsByGroup(currentGroupId), glim.glimId());
-    }
-
-    @Test
-    public void getGlimAccountByGlimId() {
-        final FeignGlimHelper.GlimApplication glim = applyGlim();
-        assertReferencesGlim(glimHelper.retrieveGlimAccountByGlimId(glim.glimId()), glim.glimId());
     }
 
     /** Applies a group loan and returns its loan id. */
