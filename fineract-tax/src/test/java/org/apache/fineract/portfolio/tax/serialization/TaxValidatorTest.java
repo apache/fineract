@@ -156,9 +156,7 @@ class TaxValidatorTest {
     @Test
     void unlinkedComponentRejectsMovingAScheduledRateOntoThePreviousRate() {
         final TaxComponent taxComponent = component(LocalDate.of(2024, 2, 1));
-        taxComponent.update(command("""
-                {"percentage": 7, "startDate": "01 March 2024", "dateFormat": "dd MMMM yyyy", "locale": "en"}
-                """));
+        taxComponent.updatePercentage(BigDecimal.valueOf(7), LocalDate.of(2024, 3, 1));
 
         assertThat(rejectionCodes(taxComponent, """
                 {"startDate": "01 February 2024", "dateFormat": "dd MMMM yyyy", "locale": "en"}

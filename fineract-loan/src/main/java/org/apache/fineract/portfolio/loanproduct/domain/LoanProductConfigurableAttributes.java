@@ -25,7 +25,6 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.util.Objects;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.portfolio.loanproduct.LoanProductConstants;
 
@@ -67,33 +66,9 @@ public class LoanProductConfigurableAttributes extends AbstractPersistableCustom
             LoanProductConstants.repaymentEveryParamName, LoanProductConstants.graceOnPrincipalAndInterestPaymentParamName,
             LoanProductConstants.GRACE_ON_ARREARS_AGEING_PARAMETER_NAME };
 
-    public static LoanProductConfigurableAttributes createFrom(JsonCommand command) {
-
-        final Boolean amortization = command.parsedJson().getAsJsonObject()
-                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName)
-                .getAsJsonPrimitive(LoanProductConstants.amortizationTypeParamName).getAsBoolean();
-        final Boolean interestMethod = command.parsedJson().getAsJsonObject()
-                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName)
-                .getAsJsonPrimitive(LoanProductConstants.interestTypeParamName).getAsBoolean();
-        final Boolean transactionProcessingStrategy = command.parsedJson().getAsJsonObject()
-                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName)
-                .getAsJsonPrimitive(LoanProductConstants.transactionProcessingStrategyCodeParamName).getAsBoolean();
-        final Boolean interestCalcPeriod = command.parsedJson().getAsJsonObject()
-                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName)
-                .getAsJsonPrimitive(LoanProductConstants.interestCalculationPeriodTypeParamName).getAsBoolean();
-        final Boolean arrearsTolerance = command.parsedJson().getAsJsonObject()
-                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName)
-                .getAsJsonPrimitive(LoanProductConstants.inArrearsToleranceParamName).getAsBoolean();
-        final Boolean repaymentEvery = command.parsedJson().getAsJsonObject()
-                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName)
-                .getAsJsonPrimitive(LoanProductConstants.repaymentEveryParamName).getAsBoolean();
-        final Boolean graceOnPrincipalAndInterestPayment = command.parsedJson().getAsJsonObject()
-                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName)
-                .getAsJsonPrimitive(LoanProductConstants.graceOnPrincipalAndInterestPaymentParamName).getAsBoolean();
-        final Boolean graceOnArrearsAging = command.parsedJson().getAsJsonObject()
-                .getAsJsonObject(LoanProductConstants.allowAttributeOverridesParamName)
-                .getAsJsonPrimitive(LoanProductConstants.GRACE_ON_ARREARS_AGEING_PARAMETER_NAME).getAsBoolean();
-
+    public static LoanProductConfigurableAttributes createNew(final Boolean amortization, final Boolean interestMethod,
+            final Boolean transactionProcessingStrategy, final Boolean interestCalcPeriod, final Boolean arrearsTolerance,
+            final Boolean repaymentEvery, final Boolean graceOnPrincipalAndInterestPayment, final Boolean graceOnArrearsAging) {
         return new LoanProductConfigurableAttributes(amortization, interestMethod, transactionProcessingStrategy, interestCalcPeriod,
                 arrearsTolerance, repaymentEvery, graceOnPrincipalAndInterestPayment, graceOnArrearsAging);
     }

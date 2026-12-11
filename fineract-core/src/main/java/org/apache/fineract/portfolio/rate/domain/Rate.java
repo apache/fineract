@@ -26,10 +26,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractAuditableCustom;
 import org.apache.fineract.portfolio.charge.exception.ChargeParameterUpdateNotSupportedException;
 import org.apache.fineract.useradministration.domain.AppUser;
@@ -125,60 +123,31 @@ public class Rate extends AbstractAuditableCustom {
         return new Rate(name, percentage, productApply, active);
     }
 
-    public static Rate fromJson(final JsonCommand command, AppUser user) {
-
-        final String name = command.stringValueOfParameterNamed("name");
-
-        final BigDecimal percentage = command.bigDecimalValueOfParameterNamed("percentage");
-
-        final RateAppliesTo productApply = RateAppliesTo.fromInt(command.integerValueOfParameterNamed("productApply"));
-
-        final boolean active = command.booleanPrimitiveValueOfParameterNamed("active");
-
-        return new Rate(name, percentage, productApply, active, user);
+    public static Rate createNew(final String name, final BigDecimal percentage, final RateAppliesTo productApply, final boolean active,
+            final AppUser approveUser) {
+        return new Rate(name, percentage, productApply, active, approveUser);
     }
 
-    public Map<String, Object> update(final JsonCommand command) {
+    public void updateName(final String newName) {
+        this.name = StringUtils.defaultIfEmpty(newName, null);
+    }
 
-        final Map<String, Object> actualChanges = new LinkedHashMap<>(7);
+    public void updatePercentage(final BigDecimal newPercentage) {
+        this.percentage = newPercentage;
+    }
 
-        final String nameParamName = "name";
-        if (command.isChangeInStringParameterNamed(nameParamName, this.name)) {
-            final String newValue = command.stringValueOfParameterNamed(nameParamName);
-            actualChanges.put(nameParamName, newValue);
-            this.name = StringUtils.defaultIfEmpty(newValue, null);
-        }
-
-        final String percentageParamName = "percentage";
-        if (command.isChangeInBigDecimalParameterNamed(percentageParamName, this.percentage)) {
-            final BigDecimal newValue = command.bigDecimalValueOfParameterNamed(percentageParamName);
-            actualChanges.put(percentageParamName, newValue);
-            this.percentage = newValue;
-        }
-
-        final String productApplyParamName = "productApply";
-        if (command.isChangeInIntegerParameterNamed(productApplyParamName, this.productApply)) {
+    public void updateProductApply(final Integer newProductApply) {
+        if (!Objects.equals(this.productApply, newProductApply)) {
             final String errorMessage = "Update of Rate applies to is not supported";
             throw new ChargeParameterUpdateNotSupportedException("rate.applies.to", errorMessage);
         }
-
-        final String activeParamName = "active";
-        if (command.isChangeInBooleanParameterNamed(activeParamName, this.active)) {
-            final boolean newValue = command.booleanPrimitiveValueOfParameterNamed(activeParamName);
-            actualChanges.put(activeParamName, newValue);
-            this.active = newValue;
-        }
-
-        final String approveUserParamName = "approveUserId";
-        if (command.isChangeInLongParameterNamed(approveUserParamName, getApproveUserId())) {
-            final Long newValue = command.longValueOfParameterNamed(approveUserParamName);
-            actualChanges.put(approveUserParamName, newValue);
-        }
-
-        return actualChanges;
     }
 
-    private Long getApproveUserId() {
+    public void updateActive(final boolean newActive) {
+        this.active = newActive;
+    }
+
+    public Long getApproveUserId() {
         Long approveUserId = null;
         if (this.approveUser != null) {
             approveUserId = this.approveUser.getId();

@@ -19,6 +19,9 @@
 package org.apache.fineract.portfolio.tax.service;
 
 import jakarta.persistence.PersistenceException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +33,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.tax.api.TaxApiConstants;
 import org.apache.fineract.portfolio.tax.domain.TaxComponent;
 import org.apache.fineract.portfolio.tax.domain.TaxComponentRepository;
@@ -72,7 +76,7 @@ public class TaxWritePlatformServiceImpl implements TaxWritePlatformService {
         this.validator.validateForTaxComponentUpdate(command.json());
         final TaxComponent taxComponent = this.taxComponentRepositoryWrapper.findOneWithNotFoundDetection(id);
         this.validator.validateTaxComponentChanges(taxComponent, command, this.taxComponentRepository.isLinked(id));
-        Map<String, Object> changes = taxComponent.update(command);
+        Map<String, Object> changes = applyTaxComponentChanges(taxComponent, command);
         if (command.parameterExists(TaxApiConstants.debitAccountTypeParamName)
                 || command.parameterExists(TaxApiConstants.debitAccountIdParamName)) {
             changes.putAll(taxComponent.updateDebitAccount(
@@ -114,13 +118,64 @@ public class TaxWritePlatformServiceImpl implements TaxWritePlatformService {
         final boolean isUpdate = true;
         Set<TaxGroupMappings> groupMappings = this.taxAssembler.assembleTaxGroupMappingsFrom(command, isUpdate);
         this.validator.validateTaxGroupEndDateAndTaxComponent(taxGroup, groupMappings, this.taxGroupRepository.isLinked(id));
-        Map<String, Object> changes = taxGroup.update(command, groupMappings);
+        Map<String, Object> changes = applyTaxGroupChanges(taxGroup, command, groupMappings);
         this.validator.validateTaxGroup(taxGroup);
         saveAndFlushTaxGroup(taxGroup, command);
         return new CommandProcessingResultBuilder() //
                 .withEntityId(id) //
                 .with(changes) //
                 .build();
+    }
+
+    private Map<String, Object> applyTaxComponentChanges(final TaxComponent taxComponent, final JsonCommand command) {
+        final Map<String, Object> changes = new HashMap<>();
+
+        if (command.isChangeInStringParameterNamed(TaxApiConstants.nameParamName, taxComponent.getName())) {
+            final String newValue = command.stringValueOfParameterNamed(TaxApiConstants.nameParamName);
+            changes.put(TaxApiConstants.nameParamName, newValue);
+            taxComponent.updateName(newValue);
+        }
+
+        if (command.isChangeInBigDecimalParameterNamed(TaxApiConstants.percentageParamName, taxComponent.getPercentage())) {
+            final BigDecimal newValue = command.bigDecimalValueOfParameterNamed(TaxApiConstants.percentageParamName);
+            changes.put(TaxApiConstants.percentageParamName, newValue);
+
+            final LocalDate effectiveStartDate = resolveStartDateForPercentageChange(command);
+            changes.put(TaxApiConstants.startDateParamName, effectiveStartDate);
+            taxComponent.updatePercentage(newValue, effectiveStartDate);
+        } else if (command.isChangeInLocalDateParameterNamed(TaxApiConstants.startDateParamName, taxComponent.getStartDate())) {
+            final LocalDate newStartDate = command.localDateValueOfParameterNamed(TaxApiConstants.startDateParamName);
+            if (newStartDate != null) {
+                taxComponent.rescheduleStartDate(newStartDate);
+                changes.put(TaxApiConstants.startDateParamName, newStartDate);
+            }
+        }
+
+        return changes;
+    }
+
+    private LocalDate resolveStartDateForPercentageChange(final JsonCommand command) {
+        if (command.parameterExists(TaxApiConstants.startDateParamName)) {
+            final LocalDate startDateFromUi = command.localDateValueOfParameterNamed(TaxApiConstants.startDateParamName);
+            if (startDateFromUi != null) {
+                return startDateFromUi;
+            }
+        }
+        return DateUtils.getBusinessLocalDate();
+    }
+
+    private Map<String, Object> applyTaxGroupChanges(final TaxGroup taxGroup, final JsonCommand command,
+            final Set<TaxGroupMappings> groupMappings) {
+        final Map<String, Object> changes = new HashMap<>();
+
+        if (command.isChangeInStringParameterNamed(TaxApiConstants.nameParamName, taxGroup.getName())) {
+            final String newValue = command.stringValueOfParameterNamed(TaxApiConstants.nameParamName);
+            changes.put(TaxApiConstants.nameParamName, newValue);
+            taxGroup.updateName(newValue);
+        }
+
+        changes.putAll(taxGroup.updateMappings(groupMappings));
+        return changes;
     }
 
     private void saveAndFlushTaxComponent(final TaxComponent taxComponent, final JsonCommand command) {

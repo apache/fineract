@@ -28,16 +28,12 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.guarantor.GuarantorConstants.GuarantorJSONinputParams;
 
 @Entity
 @Table(name = "m_guarantor")
@@ -61,39 +57,51 @@ public class Guarantor extends AbstractPersistableCustom<Long> {
     @Column(name = "entity_id")
     private Long entityId;
 
+    @Getter
     @Column(name = "firstname", length = 50)
     private String firstname;
 
+    @Getter
     @Column(name = "lastname", length = 50)
     private String lastname;
 
+    @Getter
     @Column(name = "dob")
     private LocalDate dateOfBirth;
 
+    @Getter
     @Column(name = "address_line_1", length = 500)
     private String addressLine1;
 
+    @Getter
     @Column(name = "address_line_2", length = 500)
     private String addressLine2;
 
+    @Getter
     @Column(name = "city", length = 50)
     private String city;
 
+    @Getter
     @Column(name = "state", length = 50)
     private String state;
 
+    @Getter
     @Column(name = "country", length = 50)
     private String country;
 
+    @Getter
     @Column(name = "zip", length = 20)
     private String zip;
 
+    @Getter
     @Column(name = "house_phone_number", length = 20)
     private String housePhoneNumber;
 
+    @Getter
     @Column(name = "mobile_number", length = 20)
     private String mobilePhoneNumber;
 
+    @Getter
     @Column(name = "comment", length = 500)
     private String comment;
 
@@ -133,57 +141,19 @@ public class Guarantor extends AbstractPersistableCustom<Long> {
         this.guarantorFundDetails.addAll(guarantorFundDetails);
     }
 
-    public static Guarantor fromJson(final Loan loan, final CodeValue clientRelationshipType, final JsonCommand command,
+    public static Guarantor createNew(final Loan loan, final CodeValue clientRelationshipType, final Integer guarantorType,
+            final Long entityId, final String firstname, final String lastname, final LocalDate dateOfBirth, final String addressLine1,
+            final String addressLine2, final String city, final String state, final String country, final String zip,
+            final String housePhoneNumber, final String mobilePhoneNumber, final String comment, final boolean active,
             final List<GuarantorFundingDetails> fundingDetails) {
-        final Integer gurantorType = command.integerValueSansLocaleOfParameterNamed(GuarantorJSONinputParams.GUARANTOR_TYPE_ID.getValue());
-        final Long entityId = command.longValueOfParameterNamed(GuarantorJSONinputParams.ENTITY_ID.getValue());
-        final boolean active = true;
-        if (GuarantorType.EXTERNAL.getValue().equals(gurantorType)) {
-            final String firstname = command.stringValueOfParameterNamed(GuarantorJSONinputParams.FIRSTNAME.getValue());
-            final String lastname = command.stringValueOfParameterNamed(GuarantorJSONinputParams.LASTNAME.getValue());
-            final LocalDate dateOfBirth = command.localDateValueOfParameterNamed(GuarantorJSONinputParams.DATE_OF_BIRTH.getValue());
-            final String addressLine1 = command.stringValueOfParameterNamed(GuarantorJSONinputParams.ADDRESS_LINE_1.getValue());
-            final String addressLine2 = command.stringValueOfParameterNamed(GuarantorJSONinputParams.ADDRESS_LINE_2.getValue());
-            final String city = command.stringValueOfParameterNamed(GuarantorJSONinputParams.CITY.getValue());
-            final String state = command.stringValueOfParameterNamed(GuarantorJSONinputParams.STATE.getValue());
-            final String country = command.stringValueOfParameterNamed(GuarantorJSONinputParams.COUNTRY.getValue());
-            final String zip = command.stringValueOfParameterNamed(GuarantorJSONinputParams.ZIP.getValue());
-            final String housePhoneNumber = command.stringValueOfParameterNamed(GuarantorJSONinputParams.PHONE_NUMBER.getValue());
-            final String mobilePhoneNumber = command.stringValueOfParameterNamed(GuarantorJSONinputParams.MOBILE_NUMBER.getValue());
-            final String comment = command.stringValueOfParameterNamed(GuarantorJSONinputParams.COMMENT.getValue());
-
-            return new Guarantor(loan, clientRelationshipType, gurantorType, entityId, firstname, lastname, dateOfBirth, addressLine1,
-                    addressLine2, city, state, country, zip, housePhoneNumber, mobilePhoneNumber, comment, active, fundingDetails);
+        final List<GuarantorFundingDetails> details = fundingDetails != null ? fundingDetails : List.of();
+        if (GuarantorType.EXTERNAL.getValue().equals(guarantorType)) {
+            return new Guarantor(loan, clientRelationshipType, guarantorType, entityId, firstname, lastname, dateOfBirth, addressLine1,
+                    addressLine2, city, state, country, zip, housePhoneNumber, mobilePhoneNumber, comment, active, details);
         }
 
-        return new Guarantor(loan, clientRelationshipType, gurantorType, entityId, null, null, null, null, null, null, null, null, null,
-                null, null, null, active, fundingDetails);
-
-    }
-
-    public Map<String, Object> update(final JsonCommand command) {
-
-        final Map<String, Object> actualChanges = new LinkedHashMap<>();
-
-        handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.CLIENT_RELATIONSHIP_TYPE_ID.getValue(), 0, true);
-
-        if (isExternalGuarantor()) {
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.FIRSTNAME.getValue(), this.firstname);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.LASTNAME.getValue(), this.lastname);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.DATE_OF_BIRTH.getValue(), this.dateOfBirth);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.ADDRESS_LINE_1.getValue(), this.addressLine1);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.ADDRESS_LINE_2.getValue(), this.addressLine2);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.CITY.getValue(), this.city);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.STATE.getValue(), this.state);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.COUNTRY.getValue(), this.country);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.ZIP.getValue(), this.zip);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.PHONE_NUMBER.getValue(), this.housePhoneNumber);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.MOBILE_NUMBER.getValue(), this.mobilePhoneNumber);
-            handlePropertyUpdate(command, actualChanges, GuarantorJSONinputParams.COMMENT.getValue(), this.comment);
-            updateExistingEntityToNull();
-        }
-
-        return actualChanges;
+        return new Guarantor(loan, clientRelationshipType, guarantorType, entityId, null, null, null, null, null, null, null, null, null,
+                null, null, null, active, details);
     }
 
     public boolean isExistingCustomer() {
@@ -202,70 +172,6 @@ public class Guarantor extends AbstractPersistableCustom<Long> {
         return GuarantorType.EXTERNAL.getValue().equals(this.gurantorType);
     }
 
-    private void handlePropertyUpdate(final JsonCommand command, final Map<String, Object> actualChanges, final String paramName,
-            Integer propertyToBeUpdated, final boolean sansLocale) {
-        if (command.isChangeInIntegerParameterNamed(paramName, propertyToBeUpdated)) {
-            Integer newValue = null;
-            if (sansLocale) {
-                newValue = command.integerValueSansLocaleOfParameterNamed(paramName);
-            } else {
-                newValue = command.integerValueOfParameterNamed(paramName);
-            }
-            actualChanges.put(paramName, newValue);
-
-            // now update actual property
-            if (paramName.equals(GuarantorJSONinputParams.GUARANTOR_TYPE_ID.getValue())) {
-                this.gurantorType = newValue;
-            }
-        }
-    }
-
-    private void handlePropertyUpdate(final JsonCommand command, final Map<String, Object> actualChanges, final String paramName,
-            String propertyToBeUpdated) {
-        if (command.isChangeInStringParameterNamed(paramName, propertyToBeUpdated)) {
-            final String newValue = command.stringValueOfParameterNamed(paramName);
-            actualChanges.put(paramName, newValue);
-
-            // now update actual property
-            if (paramName.equals(GuarantorJSONinputParams.FIRSTNAME.getValue())) {
-                this.firstname = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.LASTNAME.getValue())) {
-                this.lastname = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.ADDRESS_LINE_1.getValue())) {
-                this.addressLine1 = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.ADDRESS_LINE_2.getValue())) {
-                this.addressLine2 = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.CITY.getValue())) {
-                this.city = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.STATE.getValue())) {
-                this.state = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.COUNTRY.getValue())) {
-                this.country = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.ZIP.getValue())) {
-                this.zip = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.PHONE_NUMBER.getValue())) {
-                this.housePhoneNumber = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.MOBILE_NUMBER.getValue())) {
-                this.mobilePhoneNumber = newValue;
-            } else if (paramName.equals(GuarantorJSONinputParams.COMMENT.getValue())) {
-                this.comment = newValue;
-            }
-        }
-    }
-
-    private void handlePropertyUpdate(final JsonCommand command, final Map<String, Object> actualChanges, final String paramName,
-            LocalDate propertyToBeUpdated) {
-        if (command.isChangeInDateParameterNamed(paramName, propertyToBeUpdated)) {
-            final LocalDate newValue = command.localDateValueOfParameterNamed(paramName);
-            actualChanges.put(paramName, newValue);
-
-            // now update actual property
-            if (paramName.equals(GuarantorJSONinputParams.DATE_OF_BIRTH.getValue())) {
-                this.dateOfBirth = newValue;
-            }
-        }
-    }
-
     public Long getLoanId() {
         return this.loan.getId();
     }
@@ -282,8 +188,82 @@ public class Guarantor extends AbstractPersistableCustom<Long> {
         this.clientRelationshipType = clientRelationshipType;
     }
 
-    private void updateExistingEntityToNull() {
-        this.entityId = null;
+    public void clearEntityId() {
+        if (isExternalGuarantor()) {
+            this.entityId = null;
+        }
+    }
+
+    public void updateFirstname(final String firstname) {
+        if (isExternalGuarantor()) {
+            this.firstname = firstname;
+        }
+    }
+
+    public void updateLastname(final String lastname) {
+        if (isExternalGuarantor()) {
+            this.lastname = lastname;
+        }
+    }
+
+    public void updateDateOfBirth(final LocalDate dateOfBirth) {
+        if (isExternalGuarantor()) {
+            this.dateOfBirth = dateOfBirth;
+        }
+    }
+
+    public void updateAddressLine1(final String addressLine1) {
+        if (isExternalGuarantor()) {
+            this.addressLine1 = addressLine1;
+        }
+    }
+
+    public void updateAddressLine2(final String addressLine2) {
+        if (isExternalGuarantor()) {
+            this.addressLine2 = addressLine2;
+        }
+    }
+
+    public void updateCity(final String city) {
+        if (isExternalGuarantor()) {
+            this.city = city;
+        }
+    }
+
+    public void updateState(final String state) {
+        if (isExternalGuarantor()) {
+            this.state = state;
+        }
+    }
+
+    public void updateCountry(final String country) {
+        if (isExternalGuarantor()) {
+            this.country = country;
+        }
+    }
+
+    public void updateZip(final String zip) {
+        if (isExternalGuarantor()) {
+            this.zip = zip;
+        }
+    }
+
+    public void updateHousePhoneNumber(final String housePhoneNumber) {
+        if (isExternalGuarantor()) {
+            this.housePhoneNumber = housePhoneNumber;
+        }
+    }
+
+    public void updateMobilePhoneNumber(final String mobilePhoneNumber) {
+        if (isExternalGuarantor()) {
+            this.mobilePhoneNumber = mobilePhoneNumber;
+        }
+    }
+
+    public void updateComment(final String comment) {
+        if (isExternalGuarantor()) {
+            this.comment = comment;
+        }
     }
 
     public boolean isActive() {
