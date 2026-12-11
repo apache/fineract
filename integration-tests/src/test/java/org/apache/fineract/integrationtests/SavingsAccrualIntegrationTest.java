@@ -59,37 +59,25 @@ public class SavingsAccrualIntegrationTest extends FeignSavingsTestBase {
     private static final BigDecimal PERCENT = new BigDecimal("100");
 
     @Test
-    public void testAccrualsAreGeneratedForTenDayPeriod() {
-        businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final LocalDate startDate = TODAY.minusDays(DAYS_TO_TEST);
-            final Long savingsAccountId = createFundedSavingsAccount(startDate);
-
-            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
-
-            final List<SavingsAccountTransactionData> accrualTransactions = savingsTransactionHelper
-                    .getAccrualTransactions(savingsAccountId);
-            assertFalse(accrualTransactions.isEmpty(), "No accrual transactions were found.");
-
-            final long daysBetween = ChronoUnit.DAYS.between(startDate, TODAY);
-            final long actualNumberOfTransactions = accrualTransactions.size();
-            assertTrue(actualNumberOfTransactions >= daysBetween && actualNumberOfTransactions <= daysBetween + 1, "For a period of "
-                    + daysBetween + " days, a close number of transactions was expected, but found " + actualNumberOfTransactions);
-
-            final BigDecimal expectedTotalAccrual = dailyInterest(new BigDecimal(DEPOSIT_AMOUNT), 8)
-                    .multiply(BigDecimal.valueOf(actualNumberOfTransactions)).setScale(2, RoundingMode.HALF_EVEN);
-
-            SavingsTestValidators.verifyAmount(expectedTotalAccrual, savingsTransactionHelper.getTotalAccrualAmount(savingsAccountId),
-                    "Verifying the total accrual");
-        });
-    }
-
-    @Test
     public void testAccrualsAreReversedAndRecalculatedAfterBackdatedTransaction() {
         businessDateHelper.runAt(BUSINESS_DATE, () -> {
             final LocalDate startDate = TODAY.minusDays(DAYS_TO_TEST);
             final Long savingsAccountId = createFundedSavingsAccount(startDate);
 
             schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+
+            final List<SavingsAccountTransactionData> initialAccruals = savingsTransactionHelper.getAccrualTransactions(savingsAccountId);
+            assertFalse(initialAccruals.isEmpty(), "No accrual transactions were found.");
+
+            final long daysBetween = ChronoUnit.DAYS.between(startDate, TODAY);
+            final long actualNumberOfTransactions = initialAccruals.size();
+            assertTrue(actualNumberOfTransactions >= daysBetween && actualNumberOfTransactions <= daysBetween + 1, "For a period of "
+                    + daysBetween + " days, a close number of transactions was expected, but found " + actualNumberOfTransactions);
+
+            final BigDecimal expectedTotalAccrual = dailyInterest(new BigDecimal(DEPOSIT_AMOUNT), 8)
+                    .multiply(BigDecimal.valueOf(actualNumberOfTransactions)).setScale(2, RoundingMode.HALF_EVEN);
+            SavingsTestValidators.verifyAmount(expectedTotalAccrual, savingsTransactionHelper.getTotalAccrualAmount(savingsAccountId),
+                    "Verifying the total accrual");
 
             final LocalDate backdatedTransactionDate = startDate.plusDays(DAYS_UNTIL_TRANSACTION);
             final BigDecimal withdrawalAmount = new BigDecimal("1000");

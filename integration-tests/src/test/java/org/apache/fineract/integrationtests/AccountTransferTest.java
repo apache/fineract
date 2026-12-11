@@ -147,6 +147,10 @@ public class AccountTransferTest extends FeignSavingsTestBase {
                 .createAccountTransfer(savingsToSavings(fromClientId, fromSavingsId, fromClientId, toSavingsId, ACCOUNT_TRANSFER_AMOUNT));
         assertReturnedTransferTransactionId(response);
 
+        List<GetAccountTransfersPageItems> transfers = accountTransferHelper.retrieveTransfersByAccountDetailId(response.getResourceId());
+        assertEquals(1, transfers.size());
+        assertNull(transfers.get(0).getPaymentDetailData(), "A transfer made without payment details should report none");
+
         BigDecimal openingBalance = new BigDecimal(MINIMUM_OPENING_BALANCE);
         BigDecimal transferred = new BigDecimal(ACCOUNT_TRANSFER_AMOUNT);
         SavingsTestValidators.verifyAmount(openingBalance.subtract(transferred),
@@ -157,19 +161,6 @@ public class AccountTransferTest extends FeignSavingsTestBase {
                 "Verifying To Savings Account Balance after Account Transfer");
 
         verifyLiabilityTransferEntries(fromOfficeId, toOfficeId, ACCOUNT_TRANSFER_AMOUNT);
-    }
-
-    @Test
-    public void testFromSavingsToSavingsAccountTransferWithoutPaymentDetailsReadResponseRemainsCompatible() {
-        SavingsTransferFixture fixture = createSavingsTransferFixture();
-
-        PostAccountTransfersResponse response = accountTransferHelper.createAccountTransfer(savingsToSavings(fixture.fromClientId,
-                fixture.fromSavingsId, fixture.toClientId, fixture.toSavingsId, ACCOUNT_TRANSFER_AMOUNT));
-        assertReturnedTransferTransactionId(response);
-
-        List<GetAccountTransfersPageItems> transfers = accountTransferHelper.retrieveTransfersByAccountDetailId(response.getResourceId());
-        assertEquals(1, transfers.size());
-        assertNull(transfers.get(0).getPaymentDetailData(), "A transfer made without payment details should report none");
     }
 
     @Test

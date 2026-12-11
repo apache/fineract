@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.integrationtests.client.feign.tests;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,80 +35,6 @@ import org.slf4j.LoggerFactory;
 class FeignSavingsLifecycleTest extends FeignSavingsTestBase {
 
     private static final Logger LOG = LoggerFactory.getLogger(FeignSavingsLifecycleTest.class);
-
-    @Test
-    @Order(1)
-    void testCreateSavingsProduct() {
-        Long productId = createDefaultSavingsProduct().getResourceId();
-        assertNotNull(productId, "Savings product ID should not be null");
-        LOG.info("Created savings product with ID: {}", productId);
-
-        var product = getSavingsProduct(productId);
-        assertNotNull(product.getName(), "Savings product name should not be null");
-    }
-
-    @Test
-    @Order(2)
-    void testSubmitSavingsApplication() {
-        Long clientId = createClient();
-        Long productId = createDefaultSavingsProduct().getResourceId();
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        Long savingsId = submitSavingsApplication(clientId, productId, today).getSavingsId();
-        assertNotNull(savingsId, "Savings account ID should not be null");
-
-        verifySavingsStatus(savingsId, status -> status.getSubmittedAndPendingApproval());
-        LOG.info("Submitted savings application with ID: {}", savingsId);
-    }
-
-    @Test
-    @Order(3)
-    void testApproveSavingsApplication() {
-        Long clientId = createClient();
-        Long productId = createDefaultSavingsProduct().getResourceId();
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        Long savingsId = submitSavingsApplication(clientId, productId, today).getSavingsId();
-        approveSavings(savingsId, today);
-
-        verifySavingsStatus(savingsId, status -> status.getApproved());
-        LOG.info("Approved savings application with ID: {}", savingsId);
-    }
-
-    @Test
-    @Order(4)
-    void testActivateSavingsAccount() {
-        Long clientId = createClient();
-        Long productId = createDefaultSavingsProduct().getResourceId();
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        Long savingsId = submitSavingsApplication(clientId, productId, today).getSavingsId();
-        approveSavings(savingsId, today);
-        activateSavings(savingsId, today);
-
-        verifySavingsStatus(savingsId, status -> status.getActive());
-        LOG.info("Activated savings account with ID: {}", savingsId);
-    }
-
-    @Test
-    @Order(5)
-    void testDepositAndWithdraw() {
-        Long clientId = createClient();
-        Long productId = createDefaultSavingsProduct().getResourceId();
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        Long savingsId = createApproveActivateSavings(clientId, productId, today);
-
-        deposit(savingsId, "5000", today);
-        withdraw(savingsId, "2000", today);
-
-        SavingsAccountData details = getSavingsDetails(savingsId);
-        BigDecimal balance = details.getSummary().getAvailableBalance();
-        assertNotNull(balance, "Available balance should not be null");
-        assertEquals(0, new BigDecimal("3000").compareTo(balance),
-                "Expected balance of 3000 after depositing 5000 and withdrawing 2000, but got " + balance);
-        LOG.info("Deposit/withdraw test passed. Account {} balance: {}", savingsId, balance);
-    }
 
     @Test
     @Order(6)
@@ -149,9 +74,11 @@ class FeignSavingsLifecycleTest extends FeignSavingsTestBase {
 
         Long clientId = createClient();
         Long productId = createDefaultSavingsProduct().getResourceId();
+        assertNotNull(getSavingsProduct(productId).getName(), "Savings product name should not be null");
         String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
 
         Long savingsId = submitSavingsApplication(clientId, productId, today).getSavingsId();
+        assertNotNull(savingsId, "Savings account ID should not be null");
         verifySavingsStatus(savingsId, status -> status.getSubmittedAndPendingApproval());
 
         approveSavings(savingsId, today);

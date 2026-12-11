@@ -29,9 +29,12 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.accounting.common.AccountingConstants.FinancialActivity;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
@@ -64,6 +67,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Slf4j
 public class RecurringDepositTest extends FeignDepositTestBase {
@@ -102,9 +108,37 @@ public class RecurringDepositTest extends FeignDepositTestBase {
     // and then to compare the exact results
     public static final BigDecimal THRESHOLD = BigDecimal.ONE;
 
+    private final Map<String, Long> rateChartProductIds = new HashMap<>();
+    private Long sharedClientId;
+    private Long sharedNoneProductId;
+
     @BeforeEach
     public void setup() {
         TimeZone.setDefault(TimeZone.getTimeZone(Utils.TENANT_TIME_ZONE));
+    }
+
+    /** A client for the tests that do not change the client. */
+    private Long sharedClientId() {
+        if (sharedClientId == null) {
+            sharedClientId = clientHelper.createClient();
+            Assertions.assertNotNull(sharedClientId);
+        }
+        return sharedClientId;
+    }
+
+    /** A product without accounting for the application lifecycle tests, valid from 3 months ago for 10 years. */
+    private Long sharedNoneProductId() {
+        if (sharedNoneProductId == null) {
+            DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
+            Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
+            todaysDate.add(Calendar.MONTH, -3);
+            final String validFrom = dateFormat.format(todaysDate.getTime());
+            todaysDate.add(Calendar.YEAR, 10);
+            final String validTo = dateFormat.format(todaysDate.getTime());
+            sharedNoneProductId = createRecurringDepositProduct(validFrom, validTo, NONE);
+            Assertions.assertNotNull(sharedNoneProductId);
+        }
+        return sharedNoneProductId;
     }
 
     /***
@@ -136,7 +170,8 @@ public class RecurringDepositTest extends FeignDepositTestBase {
 
         Integer currentDate = Integer.valueOf(currentDateFormat.format(todaysDate.getTime()));
         Integer daysInMonth = todaysDate.getActualMaximum(Calendar.DATE);
-        todaysDate.add(Calendar.DATE, daysInMonth - currentDate + 1);
+        int daysOfInterest = daysInMonth - currentDate + 1;
+        todaysDate.add(Calendar.DATE, daysOfInterest);
         final String INTEREST_POSTED_DATE = dateFormat.format(todaysDate.getTime());
         final String CLOSED_ON_DATE = dateFormat.format(Utils.getCalendarOfTenant(TimeZone.getDefault()).getTime());
 
@@ -159,7 +194,8 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         recurringDepositHelper.activate(recurringDepositAccountId, ACTIVATION_DATE);
         DepositTestValidators.verifyRecurringDepositIsActive(statusOf(recurringDepositAccountId));
 
-        BigDecimal depositAmount = recurringDepositHelper.getAccount(recurringDepositAccountId).getMandatoryRecommendedDepositAmount();
+        GetRecurringDepositAccountsAccountIdResponse account = recurringDepositHelper.getAccount(recurringDepositAccountId);
+        BigDecimal depositAmount = account.getMandatoryRecommendedDepositAmount();
 
         Assertions.assertNotNull(
                 recurringDepositHelper.deposit(recurringDepositAccountId, expectedFirstDepositOnDate, depositAmount).getResourceId());
@@ -168,10 +204,21 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, expectedFirstDepositOnDate,
                 credit(liabilityAccount, depositAmount));
 
+        BigDecimal principal = recurringDepositHelper.getSummary(recurringDepositAccountId).getTotalDeposits();
+        Set<GetInterestRateChartsChartSlabs> chartSlabs = interestRateChartHelper.getChartSlabsByProduct(recurringDepositProductId);
+        BigDecimal interestRate = DepositInterestCalculator.interestRateFor(chartSlabs, account.getDepositPeriod());
+        double interestPerDay = interestRate.doubleValue() / 100 / account.getInterestCalculationDaysInYearType().getId();
+        BigDecimal interestToBePosted = BigDecimal.valueOf(interestPerDay * principal.doubleValue() * daysOfInterest);
+
         Assertions.assertNotNull(recurringDepositHelper.calculateInterest(recurringDepositAccountId));
         Assertions.assertNotNull(recurringDepositHelper.postInterest(recurringDepositAccountId).getResourceId());
 
-        BigDecimal totalInterestPosted = recurringDepositHelper.getSummary(recurringDepositAccountId).getTotalInterestPosted();
+        GetRecurringDepositAccountsSummary summary = recurringDepositHelper.getSummary(recurringDepositAccountId);
+        BigDecimal totalInterestPosted = summary.getTotalInterestPosted();
+        Assertions.assertNotNull(totalInterestPosted);
+        assertWithinThreshold(interestToBePosted, totalInterestPosted, "Verifying Amount of Interest Posted to Recurring Deposit Account");
+        assertWithinThreshold(principal.add(interestToBePosted), summary.getAccountBalance(),
+                "Verifying Principal Amount after Interest Posting");
 
         journalEntryHelper.checkJournalEntryForAssetAccount(expenseAccount, INTEREST_POSTED_DATE,
                 debit(expenseAccount, totalInterestPosted));
@@ -179,6 +226,12 @@ public class RecurringDepositTest extends FeignDepositTestBase {
                 credit(liabilityAccount, totalInterestPosted));
 
         recurringDepositHelper.calculatePrematureAmount(recurringDepositAccountId, CLOSED_ON_DATE);
+
+        // a premature closure cannot reinvest the deposit
+        CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
+                () -> recurringDepositHelper.prematureClose(recurringDepositAccountId, CLOSED_ON_DATE, CLOSURE_TYPE_REINVEST, null));
+        assertEquals("validation.msg.recurringdepositaccount.onAccountClosureId.reinvest.not.allowed",
+                FeignErrors.errorGlobalisationCode(exception));
 
         Assertions.assertNotNull(recurringDepositHelper
                 .prematureClose(recurringDepositAccountId, CLOSED_ON_DATE, CLOSURE_TYPE_WITHDRAW_DEPOSIT, null).getResourceId());
@@ -442,103 +495,17 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         DepositTestValidators.verifyRecurringDepositAccountIsMatured(statusOf(recurringDepositAccountId));
     }
 
-    /***
-     * Test case for Recurring Deposit Account premature closure with transaction type ReInvest and Cash Based
-     * accounting enabled
-     */
-    @Test
-    public void testRecurringDepositAccountWithPrematureClosureTypeReinvest() {
-        final Account assetAccount = accountHelper.createAssetAccount();
-        final Account incomeAccount = accountHelper.createIncomeAccount();
-        final Account expenseAccount = accountHelper.createExpenseAccount();
-        final Account liabilityAccount = accountHelper.createLiabilityAccount();
-
-        DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
-        DateFormat currentDateFormat = new SimpleDateFormat("dd");
-
-        Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -1);
-        final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
-        final String APPROVED_ON_DATE = dateFormat.format(todaysDate.getTime());
-        final String ACTIVATION_DATE = dateFormat.format(todaysDate.getTime());
-        final String expectedFirstDepositOnDate = dateFormat.format(todaysDate.getTime());
-
-        Integer currentDate = Integer.valueOf(currentDateFormat.format(todaysDate.getTime()));
-        Integer daysInMonth = todaysDate.getActualMaximum(Calendar.DATE);
-        todaysDate.add(Calendar.DATE, daysInMonth - currentDate + 1);
-        final String INTEREST_POSTED_DATE = dateFormat.format(todaysDate.getTime());
-        final String CLOSED_ON_DATE = dateFormat.format(Utils.getCalendarOfTenant(TimeZone.getDefault()).getTime());
-
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, CASH_BASED, assetAccount, liabilityAccount,
-                incomeAccount, expenseAccount);
-        Assertions.assertNotNull(recurringDepositProductId);
-
-        Long recurringDepositAccountId = applyForRecurringDepositApplication(clientId, recurringDepositProductId, SUBMITTED_ON_DATE,
-                WHOLE_TERM, expectedFirstDepositOnDate);
-        Assertions.assertNotNull(recurringDepositAccountId);
-
-        DepositTestValidators.verifyRecurringDepositIsPending(statusOf(recurringDepositAccountId));
-
-        recurringDepositHelper.approve(recurringDepositAccountId, APPROVED_ON_DATE);
-        DepositTestValidators.verifyRecurringDepositIsApproved(statusOf(recurringDepositAccountId));
-
-        recurringDepositHelper.activate(recurringDepositAccountId, ACTIVATION_DATE);
-        DepositTestValidators.verifyRecurringDepositIsActive(statusOf(recurringDepositAccountId));
-
-        BigDecimal depositAmount = recurringDepositHelper.getAccount(recurringDepositAccountId).getMandatoryRecommendedDepositAmount();
-        Assertions.assertNotNull(
-                recurringDepositHelper.deposit(recurringDepositAccountId, expectedFirstDepositOnDate, depositAmount).getResourceId());
-
-        journalEntryHelper.checkJournalEntryForAssetAccount(assetAccount, expectedFirstDepositOnDate, debit(assetAccount, depositAmount));
-        journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, expectedFirstDepositOnDate,
-                credit(liabilityAccount, depositAmount));
-
-        Assertions.assertNotNull(recurringDepositHelper.calculateInterest(recurringDepositAccountId));
-        Assertions.assertNotNull(recurringDepositHelper.postInterest(recurringDepositAccountId).getResourceId());
-
-        BigDecimal totalInterestPosted = recurringDepositHelper.getSummary(recurringDepositAccountId).getTotalInterestPosted();
-        journalEntryHelper.checkJournalEntryForAssetAccount(expenseAccount, INTEREST_POSTED_DATE,
-                debit(expenseAccount, totalInterestPosted));
-        journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, INTEREST_POSTED_DATE,
-                credit(liabilityAccount, totalInterestPosted));
-
-        recurringDepositHelper.calculatePrematureAmount(recurringDepositAccountId, CLOSED_ON_DATE);
-
-        CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                () -> recurringDepositHelper.prematureClose(recurringDepositAccountId, CLOSED_ON_DATE, CLOSURE_TYPE_REINVEST, null));
-        assertEquals("validation.msg.recurringdepositaccount.onAccountClosureId.reinvest.not.allowed",
-                FeignErrors.errorGlobalisationCode(exception));
-    }
-
     @Test
     public void testRecurringDepositAccountUpdation() {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         String submittedOnDate = dateFormat.format(todaysDate.getTime());
         final String expectedFirstDepositOnDate = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(recurringDepositProductId);
+        Long clientId = sharedClientId();
+        Long recurringDepositProductId = sharedNoneProductId();
 
         recurringDepositProductHelper.getAllProducts();
         recurringDepositProductHelper.getProduct(recurringDepositProductId);
@@ -561,17 +528,11 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String submittedOnDate = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, NONE);
+        Long clientId = sharedClientId();
+        Long recurringDepositProductId = sharedNoneProductId();
         Long recurringDepositAccountId = recurringDepositHelper.submitApplication(DepositRequestBuilders
                 .recurringDepositAccount(clientId, recurringDepositProductId, submittedOnDate, submittedOnDate, WHOLE_TERM)
                 .recurringFrequency(2)).getSavingsId();
@@ -592,22 +553,13 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String APPROVED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String expectedFirstDepositOnDate = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(recurringDepositProductId);
+        Long clientId = sharedClientId();
+        Long recurringDepositProductId = sharedNoneProductId();
 
         Long recurringDepositAccountId = applyForRecurringDepositApplication(clientId, recurringDepositProductId, SUBMITTED_ON_DATE,
                 WHOLE_TERM, expectedFirstDepositOnDate);
@@ -627,22 +579,13 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String REJECTED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String expectedFirstDepositOnDate = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(recurringDepositProductId);
+        Long clientId = sharedClientId();
+        Long recurringDepositProductId = sharedNoneProductId();
 
         Long recurringDepositAccountId = applyForRecurringDepositApplication(clientId, recurringDepositProductId, SUBMITTED_ON_DATE,
                 WHOLE_TERM, expectedFirstDepositOnDate);
@@ -660,22 +603,13 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String WITHDRAWN_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String expectedFirstDepositOnDate = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(recurringDepositProductId);
+        Long clientId = sharedClientId();
+        Long recurringDepositProductId = sharedNoneProductId();
 
         Long recurringDepositAccountId = applyForRecurringDepositApplication(clientId, recurringDepositProductId, SUBMITTED_ON_DATE,
                 WHOLE_TERM, expectedFirstDepositOnDate);
@@ -693,21 +627,12 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String expectedFirstDepositOnDate = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(recurringDepositProductId);
+        Long clientId = sharedClientId();
+        Long recurringDepositProductId = sharedNoneProductId();
 
         Long recurringDepositAccountId = applyForRecurringDepositApplication(clientId, recurringDepositProductId, SUBMITTED_ON_DATE,
                 WHOLE_TERM, expectedFirstDepositOnDate);
@@ -794,77 +719,6 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         expectedBalanceAfter = expectedBalanceAfter.subtract(updatedTransactionAmount);
         balanceAfter = recurringDepositHelper.getSummary(recurringDepositAccountId).getAccountBalance();
         assertBalance(expectedBalanceAfter, balanceAfter, "Verifying account balance after Undo Transaction");
-    }
-
-    @Test
-    public void testPostInterestForRecurringDeposit() {
-        final Account assetAccount = accountHelper.createAssetAccount();
-        final Account incomeAccount = accountHelper.createIncomeAccount();
-        final Account expenseAccount = accountHelper.createExpenseAccount();
-        final Account liabilityAccount = accountHelper.createLiabilityAccount();
-
-        DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
-        DateFormat currentDateFormat = new SimpleDateFormat("dd");
-
-        Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -1);
-        final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
-        final String APPROVED_ON_DATE = dateFormat.format(todaysDate.getTime());
-        final String ACTIVATION_DATE = dateFormat.format(todaysDate.getTime());
-        final String expectedFirstDepositOnDate = dateFormat.format(todaysDate.getTime());
-
-        Integer currentDate = Integer.valueOf(currentDateFormat.format(todaysDate.getTime()));
-        Integer daysInMonth = todaysDate.getActualMaximum(Calendar.DATE);
-        int daysOfInterest = daysInMonth - currentDate + 1;
-        todaysDate.add(Calendar.DATE, daysOfInterest);
-        final String INTEREST_POSTED_DATE = dateFormat.format(todaysDate.getTime());
-
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, CASH_BASED, assetAccount, liabilityAccount,
-                incomeAccount, expenseAccount);
-        Assertions.assertNotNull(recurringDepositProductId);
-
-        Long recurringDepositAccountId = applyForRecurringDepositApplication(clientId, recurringDepositProductId, SUBMITTED_ON_DATE,
-                WHOLE_TERM, expectedFirstDepositOnDate);
-        Assertions.assertNotNull(recurringDepositAccountId);
-
-        recurringDepositHelper.approve(recurringDepositAccountId, APPROVED_ON_DATE);
-        recurringDepositHelper.activate(recurringDepositAccountId, ACTIVATION_DATE);
-        DepositTestValidators.verifyRecurringDepositIsActive(statusOf(recurringDepositAccountId));
-
-        GetRecurringDepositAccountsAccountIdResponse account = recurringDepositHelper.getAccount(recurringDepositAccountId);
-        BigDecimal depositAmount = account.getMandatoryRecommendedDepositAmount();
-        Assertions.assertNotNull(
-                recurringDepositHelper.deposit(recurringDepositAccountId, expectedFirstDepositOnDate, depositAmount).getResourceId());
-
-        BigDecimal principal = recurringDepositHelper.getSummary(recurringDepositAccountId).getTotalDeposits();
-        Set<GetInterestRateChartsChartSlabs> chartSlabs = interestRateChartHelper.getChartSlabsByProduct(recurringDepositProductId);
-        BigDecimal interestRate = DepositInterestCalculator.interestRateFor(chartSlabs, account.getDepositPeriod());
-        double interestPerDay = interestRate.doubleValue() / 100 / account.getInterestCalculationDaysInYearType().getId();
-        BigDecimal interestToBePosted = BigDecimal.valueOf(interestPerDay * principal.doubleValue() * daysOfInterest);
-
-        Assertions.assertNotNull(recurringDepositHelper.calculateInterest(recurringDepositAccountId));
-        Assertions.assertNotNull(recurringDepositHelper.postInterest(recurringDepositAccountId).getResourceId());
-
-        GetRecurringDepositAccountsSummary summary = recurringDepositHelper.getSummary(recurringDepositAccountId);
-        BigDecimal totalInterestPosted = summary.getTotalInterestPosted();
-        Assertions.assertNotNull(totalInterestPosted);
-        assertWithinThreshold(interestToBePosted, totalInterestPosted, "Verifying Amount of Interest Posted to Recurring Deposit Account");
-        assertWithinThreshold(principal.add(interestToBePosted), summary.getAccountBalance(),
-                "Verifying Principal Amount after Interest Posting");
-
-        journalEntryHelper.checkJournalEntryForAssetAccount(expenseAccount, INTEREST_POSTED_DATE,
-                debit(expenseAccount, totalInterestPosted));
-        journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, INTEREST_POSTED_DATE,
-                credit(liabilityAccount, totalInterestPosted));
     }
 
     @Test
@@ -1197,78 +1051,35 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         assertWithinThreshold(expectedPrematureAmount, maturityAmount, "Verifying Pre-Closure maturity amount");
     }
 
-    @Test
-    public void testRecurringDepositAccountWithPeriodInterestRateChart() {
-        verifyInterestRateForChart("period", new BigDecimal("1000"), 12, new BigDecimal("6.0"));
+    private static Stream<Arguments> interestRateChartCases() {
+        return Stream.of(Arguments.of("period", new BigDecimal("1000"), 12, new BigDecimal("6.0")),
+                Arguments.of("period", new BigDecimal("10000"), 12, new BigDecimal("6.0")),
+                Arguments.of("period", new BigDecimal("1000"), 18, new BigDecimal("7.0")),
+                Arguments.of("amount", new BigDecimal("1000"), 12, new BigDecimal("8.0")),
+                Arguments.of("amount", new BigDecimal("500"), 12, new BigDecimal("7.0")),
+                Arguments.of("amount", new BigDecimal("500"), 10, new BigDecimal("5.0")),
+                Arguments.of("period_amount", new BigDecimal("1000"), 12, new BigDecimal("7.0")),
+                Arguments.of("period_amount", new BigDecimal("400"), 12, new BigDecimal("6.0")),
+                Arguments.of("period_amount", new BigDecimal("1000"), 14, new BigDecimal("8.0")),
+                Arguments.of("amount_period", new BigDecimal("1000"), 12, new BigDecimal("8.0")),
+                Arguments.of("amount_period", new BigDecimal("100"), 12, new BigDecimal("6.0")),
+                Arguments.of("amount_period", new BigDecimal("1000"), 6, new BigDecimal("7.0")));
     }
 
-    @Test
-    public void testRecurringDepositAccountWithPeriodInterestRateChart_AMOUNT_VARIATION() {
-        verifyInterestRateForChart("period", new BigDecimal("10000"), 12, new BigDecimal("6.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithPeriodInterestRateChart_PERIOD_VARIATION() {
-        verifyInterestRateForChart("period", new BigDecimal("1000"), 18, new BigDecimal("7.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithAmountInterestRateChart() {
-        verifyInterestRateForChart("amount", new BigDecimal("1000"), 12, new BigDecimal("8.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithAmountInterestRateChart_AMOUNT_VARIATION() {
-        verifyInterestRateForChart("amount", new BigDecimal("500"), 12, new BigDecimal("7.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithAmountInterestRateChart_PERIOD_VARIATION() {
-        verifyInterestRateForChart("amount", new BigDecimal("500"), 10, new BigDecimal("5.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithPeriodAndAmountInterestRateChart() {
-        verifyInterestRateForChart("period_amount", new BigDecimal("1000"), 12, new BigDecimal("7.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithPeriodAndAmountInterestRateChart_AMOUNT_VARIATION() {
-        verifyInterestRateForChart("period_amount", new BigDecimal("400"), 12, new BigDecimal("6.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithPeriodAndAmountInterestRateChart_PERIOD_VARIATION() {
-        verifyInterestRateForChart("period_amount", new BigDecimal("1000"), 14, new BigDecimal("8.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithAmountAndPeriodInterestRateChart() {
-        verifyInterestRateForChart("amount_period", new BigDecimal("1000"), 12, new BigDecimal("8.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithAmountAndPeriodInterestRateChart_AMOUNT_VARIATION() {
-        verifyInterestRateForChart("amount_period", new BigDecimal("100"), 12, new BigDecimal("6.0"));
-    }
-
-    @Test
-    public void testRecurringDepositAccountWithAmountAndPeriodInterestRateChart_PERIOD_VARIATION() {
-        verifyInterestRateForChart("amount_period", new BigDecimal("1000"), 6, new BigDecimal("7.0"));
-    }
-
-    private void verifyInterestRateForChart(final String chartToUse, final BigDecimal depositAmount, final int depositPeriod,
-            final BigDecimal interestRate) {
+    @ParameterizedTest(name = "{0} chart, deposit {1} for {2} months")
+    @MethodSource("interestRateChartCases")
+    public void testRecurringDepositAccountWithInterestRateChart(final String chartToUse, final BigDecimal depositAmount,
+            final int depositPeriod, final BigDecimal interestRate) {
         final String VALID_FROM = "01 March 2014";
         final String VALID_TO = "01 March 2016";
         final String SUBMITTED_ON_DATE = "01 March 2015";
         final String APPROVED_ON_DATE = "01 March 2015";
         final String ACTIVATION_DATE = "01 March 2015";
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long recurringDepositProductId = createRecurringDepositProduct(VALID_FROM, VALID_TO, NONE, chartToUse);
+        Long clientId = sharedClientId();
+        // the tests only read the rate that the chart gives, so one product for each chart type is sufficient
+        Long recurringDepositProductId = rateChartProductIds.computeIfAbsent(chartToUse,
+                chart -> createRecurringDepositProduct(VALID_FROM, VALID_TO, NONE, chart));
         Assertions.assertNotNull(recurringDepositProductId);
 
         Long recurringDepositAccountId = applyForRecurringDepositApplication(clientId, recurringDepositProductId, SUBMITTED_ON_DATE,
