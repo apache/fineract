@@ -82,6 +82,15 @@ public class SavingsAccountStepDef extends AbstractStepDef {
         testContext().set(TestContextKey.DEFAULT_SAVINGS_PRODUCT_CREATE_RESPONSE_EUR, savingsProductResponse);
     }
 
+    @And("Admin creates a EUR savings product with dormancy tracking")
+    public void createEurSavingsProductWithDormancyTracking() {
+        PostSavingsProductsRequest savingsProductRequest = SavingsProductRequestFactory.defaultSavingsProductRequest()
+                .isDormancyTrackingActive(true).daysToInactive(30L).daysToDormancy(365L).daysToEscheat(730L);
+        PostSavingsProductsResponse savingsProductResponse = ok(
+                () -> fineractClient.savingsProduct().createSavingsProduct(savingsProductRequest));
+        testContext().set(TestContextKey.DEFAULT_SAVINGS_PRODUCT_CREATE_RESPONSE_EUR, savingsProductResponse);
+    }
+
     @After("@SavingsProductOfficeRestrictionFeature")
     public void restoreOfficeSpecificProductRestrictionConfig() {
         globalConfigurationHelper.disableGlobalConfiguration("restrict-products-to-user-office", 0L);
@@ -340,6 +349,24 @@ public class SavingsAccountStepDef extends AbstractStepDef {
         checkSavingsTransactions(data, transactions, header, resourceId);
     }
 
+    @Then("{string} EUR savings account has no transactions")
+    public void namedSavingsAccountHasNoTransactions(String accountAlias) {
+        Long savingsAccountId = getNamedSavingsAccountId(EUR, accountAlias);
+        List<SavingsAccountTransactionData> transactions = ok(
+                () -> fineractClient.savingsAccount().retrieveSavingsAccount(savingsAccountId, Map.of("associations", "transactions")))
+                .getTransactions();
+        assertThat(transactions).as("Transactions of savings account %s", savingsAccountId).isNullOrEmpty();
+    }
+
+    @Then("{string} EUR savings account has sub-status {string}")
+    public void namedSavingsAccountHasSubStatus(String accountAlias, String subStatusExpected) {
+        Long savingsAccountId = getNamedSavingsAccountId(EUR, accountAlias);
+        SavingsAccountData savingsAccount = ok(() -> fineractClient.savingsAccount().retrieveSavingsAccount(savingsAccountId, Map.of()));
+        assertThat(savingsAccount.getSubStatus()).as("Sub-status of savings account %s", savingsAccountId).isNotNull();
+        assertThat(savingsAccount.getSubStatus().getValue()).as("Sub-status of savings account %s", savingsAccountId)
+                .isEqualTo(subStatusExpected);
+    }
+
     public void checkSavingsTransactions(List<List<String>> data, List<SavingsAccountTransactionData> transactions, List<String> header,
             String resourceId) {
         checkLoanTransaction(data, transactions, header, resourceId);
@@ -398,7 +425,7 @@ public class SavingsAccountStepDef extends AbstractStepDef {
         return savingsAccountResponse.getSavingsId();
     }
 
-    private String namedSavingsAccountCreateKey(String currency, String accountAlias) {
+    public static String namedSavingsAccountCreateKey(String currency, String accountAlias) {
         return currency + "_SAVINGS_ACCOUNT_CREATE_RESPONSE_" + accountAlias;
     }
 
