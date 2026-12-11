@@ -50,6 +50,7 @@ import org.apache.fineract.portfolio.savings.SavingsInterestCalculationType;
 import org.apache.fineract.portfolio.savings.SavingsPeriodFrequencyType;
 import org.apache.fineract.portfolio.savings.SavingsPostingInterestPeriodType;
 import org.apache.fineract.portfolio.savings.data.DepositAccountDataValidator;
+import org.apache.fineract.portfolio.savings.data.DepositAccountValidator;
 import org.apache.fineract.portfolio.savings.data.DepositProductDataValidator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -469,7 +470,7 @@ class DepositAccountRateChartOverriddenTest {
 
         FixedDepositAccount account = createFixedDepositAccount(new BigDecimal("7.50"), true, null, chart);
 
-        assertDoesNotThrow(account::validateDomainRules);
+        assertDoesNotThrow(() -> DepositAccountValidator.validateFixedDepositAccount(account));
     }
 
     @Test
@@ -480,7 +481,7 @@ class DepositAccountRateChartOverriddenTest {
 
         FixedDepositAccount account = createFixedDepositAccount(new BigDecimal("7.50"), false, null, chart);
 
-        assertThrows(PlatformApiDataValidationException.class, account::validateDomainRules);
+        assertThrows(PlatformApiDataValidationException.class, () -> DepositAccountValidator.validateFixedDepositAccount(account));
     }
 
     @Test
