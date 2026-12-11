@@ -81,19 +81,14 @@ public class PartDayCashierTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void partDayCashierIsCreated() {
-        create(partDay(9, 13));
-        assertEquals(1, cashiers().size());
-        assertEquals(Boolean.valueOf(false), cashiers().get(0).getIsFullDay());
-    }
-
-    @Test
     public void overlappingPartDayCashierIsRejectedAndSeparateShiftIsCreated() {
         create(partDay(9, 13));
         assertAlreadyAllocated(
                 FeignCalls.fail(() -> fineractClient().tellerCashManagement().createCashierForTeller(tellerId, partDay(12, 17))));
         create(partDay(14, 17));
-        assertEquals(2, cashiers().size());
+        final List<CashierData> created = cashiers();
+        assertEquals(2, created.size());
+        created.forEach(cashier -> assertEquals(Boolean.valueOf(false), cashier.getIsFullDay()));
     }
 
     @Test

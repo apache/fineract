@@ -35,6 +35,8 @@ import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 public class StaffTest extends FeignIntegrationTest {
 
@@ -103,31 +105,23 @@ public class StaffTest extends FeignIntegrationTest {
         Assertions.assertEquals(1L, response.getId());
     }
 
-    @Test
-    public void testStaffListFetch() {
-        Assertions.assertNotNull(staffHelper.retrieveAllStaff(new RetrieveAllStaffQueryParams()));
-    }
-
-    @Test
-    public void testStaffListStatusAll() {
-        Assertions.assertNotNull(staffHelper.retrieveAllStaff(new RetrieveAllStaffQueryParams().status("all")));
-    }
-
-    @Test
-    public void testStaffListStatusActive() {
-        List<StaffData> responseActive = staffHelper.retrieveAllStaff(new RetrieveAllStaffQueryParams().status("active"));
-        for (final StaffData staff : responseActive) {
-            Assertions.assertNotNull(staff.getId());
-            Assertions.assertEquals(true, staff.getIsActive());
+    @ParameterizedTest(name = "status={0}")
+    @CsvSource(nullValues = "NONE", value = { "NONE,", "all,", "active,true", "inactive,false" })
+    public void testStaffList(String status, Boolean expectedActive) {
+        RetrieveAllStaffQueryParams queryParams = new RetrieveAllStaffQueryParams();
+        if (status != null) {
+            queryParams.status(status);
         }
-    }
-
-    @Test
-    public void testStaffListStatusInactive() {
-        List<StaffData> responseInactive = staffHelper.retrieveAllStaff(new RetrieveAllStaffQueryParams().status("inactive"));
-        for (final StaffData staff : responseInactive) {
-            Assertions.assertNotNull(staff.getId());
-            Assertions.assertEquals(false, staff.getIsActive());
+        List<StaffData> staffList = staffHelper.retrieveAllStaff(queryParams);
+        Assertions.assertNotNull(staffList);
+        if (Boolean.TRUE.equals(expectedActive)) {
+            Assertions.assertFalse(staffList.isEmpty());
+        }
+        if (expectedActive != null) {
+            for (final StaffData staff : staffList) {
+                Assertions.assertNotNull(staff.getId());
+                Assertions.assertEquals(expectedActive, staff.getIsActive());
+            }
         }
     }
 

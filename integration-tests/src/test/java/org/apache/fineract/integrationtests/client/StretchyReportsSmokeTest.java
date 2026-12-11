@@ -75,9 +75,18 @@ public class StretchyReportsSmokeTest extends FeignIntegrationTest {
 
     private static final String PAR_COLUMN = "Portfolio at Risk %";
 
+    /** The report list is large and does not change during the test, so it is read once. */
+    private List<GetReportsResponse> reports;
+
+    private List<GetReportsResponse> reports() {
+        if (reports == null) {
+            reports = ok(() -> fineractClient().reports().retrieveAllReports());
+        }
+        return reports;
+    }
+
     Stream<String> tableReports() {
-        return ok(() -> fineractClient().reports().retrieveAllReports()).stream()
-                .filter(report -> Boolean.TRUE.equals(report.getUseReport()) && "Table".equals(report.getReportType()))
+        return reports().stream().filter(report -> Boolean.TRUE.equals(report.getUseReport()) && "Table".equals(report.getReportType()))
                 .map(GetReportsResponse::getReportName).filter(name -> !NOT_RUNNABLE.contains(name)).sorted();
     }
 
@@ -128,8 +137,7 @@ public class StretchyReportsSmokeTest extends FeignIntegrationTest {
     }
 
     private Map<String, String> parametersOf(String reportName) {
-        GetReportsResponse report = ok(() -> fineractClient().reports().retrieveAllReports()).stream()
-                .filter(r -> reportName.equals(r.getReportName())).findFirst().orElseThrow();
+        GetReportsResponse report = reports().stream().filter(r -> reportName.equals(r.getReportName())).findFirst().orElseThrow();
         Map<String, String> parameters = new HashMap<>();
         List<Object> reportParameters = Objects.requireNonNullElse(report.getReportParameters(), List.of());
         for (Object reportParameter : reportParameters) {

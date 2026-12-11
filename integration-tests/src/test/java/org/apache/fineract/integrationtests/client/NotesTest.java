@@ -72,152 +72,42 @@ public class NotesTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testCreateClientNote() {
-        String noteText = "this is a test note";
-
+    public void testClientNoteCrud() {
         Long clientId = createClient(DEFAULT_ACTIVATION_DATE);
         Assertions.assertNotNull(clientId);
 
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(CLIENTS, clientId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(CLIENTS, clientId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
+        verifyNoteCrud(CLIENTS, clientId, "this is a test note");
     }
 
     @Test
-    public void testUpdateClientNote() {
-        String noteText = "this is a test note";
-
-        Long clientId = createClient(DEFAULT_ACTIVATION_DATE);
-        Assertions.assertNotNull(clientId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(CLIENTS, clientId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(CLIENTS, clientId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-
-        String updatedNoteText = "this is an updated test note";
-
-        NoteUpdateResponse noteUpdateResponse = noteHelper.updateNote(CLIENTS, clientId, noteId, updatedNoteText);
-        Assertions.assertNotNull(noteUpdateResponse);
-
-        noteData = noteHelper.getNote(CLIENTS, clientId, noteId);
-        Assertions.assertEquals(updatedNoteText, noteData.getNote());
-    }
-
-    @Test
-    public void testDeleteClientNote() {
-        String noteText = "this is a test note";
-
-        Long clientId = createClient(DEFAULT_ACTIVATION_DATE);
-        Assertions.assertNotNull(clientId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(CLIENTS, clientId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(CLIENTS, clientId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-
-        NoteDeleteResponse noteDeleteResponse = noteHelper.deleteNote(CLIENTS, clientId, noteId);
-        Assertions.assertNotNull(noteDeleteResponse);
-
-        Assertions.assertEquals(NOT_FOUND, noteHelper.getNoteExpectingError(CLIENTS, clientId, noteId).getStatus());
-    }
-
-    @Test
-    public void testCreateGroupNote() {
-        String noteText = "this is a test group note";
-
+    public void testGroupNoteCrud() {
         Long groupId = groupHelper.createGroup().getGroupId();
         Assertions.assertNotNull(groupId);
 
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(GROUPS, groupId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(GROUPS, groupId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
+        verifyNoteCrud(GROUPS, groupId, "this is a test group note");
     }
 
     @Test
-    public void testUpdateGroupNote() {
-        String noteText = "this is a test group note";
+    public void testLoanNoteCrud() {
+        final Long loanId = createLoanApplication();
 
-        Long groupId = groupHelper.createGroup().getGroupId();
-        Assertions.assertNotNull(groupId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(GROUPS, groupId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(GROUPS, groupId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-
-        String updatedNoteText = "this is an updated test group note";
-
-        NoteUpdateResponse noteUpdateResponse = noteHelper.updateNote(GROUPS, groupId, noteId, updatedNoteText);
-        Assertions.assertNotNull(noteUpdateResponse);
-
-        noteData = noteHelper.getNote(GROUPS, groupId, noteId);
-        Assertions.assertEquals(updatedNoteText, noteData.getNote());
+        verifyNoteCrud(LOANS, loanId, "this is a test loan note");
     }
 
     @Test
-    public void testDeleteGroupNote() {
-        String noteText = "this is a test group note";
+    public void testLoanTransactionNoteCrud() {
+        final Long loanId = createLoanApplication();
+        Long loanTransactionId = createActiveLoanTransaction(loanId);
+        Assertions.assertNotNull(loanTransactionId);
 
-        Long groupId = groupHelper.createGroup().getGroupId();
-        Assertions.assertNotNull(groupId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(GROUPS, groupId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(GROUPS, groupId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-
-        NoteDeleteResponse noteDeleteResponse = noteHelper.deleteNote(GROUPS, groupId, noteId);
-        Assertions.assertNotNull(noteDeleteResponse);
-
-        Assertions.assertEquals(NOT_FOUND, noteHelper.getNoteExpectingError(GROUPS, groupId, noteId).getStatus());
+        verifyNoteCrud(LOAN_TRANSACTIONS, loanTransactionId, "this is a test loan transaction note");
     }
 
     @Test
-    public void testCreateLoanNote() {
-        String noteText = "this is a test loan note";
-
-        final Long clientID = createClient(LOAN_CLIENT_ACTIVATION_DATE);
-        final Long loanProductID = createLoanProduct(new LoanProductTestBuilder().buildRequest());
-        final Long loanId = applyForLoanApplication(clientID, loanProductID);
-        Assertions.assertNotNull(loanId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(LOANS, loanId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(LOANS, loanId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-    }
-
-    @Test
-    public void testCreateSavingsNote() {
-        final String noteText = "this is a test Savings note";
+    public void testSavingsNoteCrud() {
         final String testDate = "01 January 2012";
 
         final Long clientID = createClient(testDate);
-        // Savings Account
         final Long savingsProductId = savingsProductHelper
                 .createSavingsProduct(SavingsRequestBuilders.savingsProduct(SavingsTestData.InterestCompoundingPeriodType.DAILY,
                         SavingsTestData.InterestPostingPeriodType.DAILY, SavingsTestData.InterestCalculationType.DAILY_BALANCE))
@@ -225,66 +115,44 @@ public class NotesTest extends FeignLoanTestBase {
         final Long savingsId = savingsHelper.submitApplication(clientID, savingsProductId, testDate).getSavingsId();
         Assertions.assertNotNull(savingsId);
 
-        // Notes
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(SAVINGS, savingsId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(SAVINGS, savingsId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
+        verifyNoteCrud(SAVINGS, savingsId, "this is a test Savings note");
     }
 
     @Test
-    public void testCreateGroupSavingsNote() {
-        final String noteText = "this is a test group Savings note";
-
+    public void testGroupSavingsNoteCrud() {
         final Long savingsId = createGroupSavingsApplication();
 
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(SAVINGS, savingsId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(SAVINGS, savingsId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
+        verifyNoteCrud(SAVINGS, savingsId, "this is a test group Savings note");
     }
 
-    @Test
-    public void testUpdateGroupSavingsNote() {
-        final String noteText = "this is a test group Savings note";
-
-        final Long savingsId = createGroupSavingsApplication();
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(SAVINGS, savingsId, noteText);
+    private void verifyNoteCrud(String resourceType, Long resourceId, String noteText) {
+        NoteCreateResponse noteCreateResponse = noteHelper.addNote(resourceType, resourceId, noteText);
         Assertions.assertNotNull(noteCreateResponse);
         Long noteId = noteCreateResponse.getResourceId();
         Assertions.assertNotNull(noteId);
 
-        String updatedNoteText = "this is an updated test group Savings note";
+        NoteData noteData = noteHelper.getNote(resourceType, resourceId, noteId);
+        Assertions.assertEquals(noteText, noteData.getNote());
 
-        NoteUpdateResponse noteUpdateResponse = noteHelper.updateNote(SAVINGS, savingsId, noteId, updatedNoteText);
+        String updatedNoteText = "updated " + noteText;
+        NoteUpdateResponse noteUpdateResponse = noteHelper.updateNote(resourceType, resourceId, noteId, updatedNoteText);
         Assertions.assertNotNull(noteUpdateResponse);
 
-        NoteData noteData = noteHelper.getNote(SAVINGS, savingsId, noteId);
+        noteData = noteHelper.getNote(resourceType, resourceId, noteId);
         Assertions.assertEquals(updatedNoteText, noteData.getNote());
-    }
 
-    @Test
-    public void testDeleteGroupSavingsNote() {
-        final String noteText = "this is a test group Savings note";
-
-        final Long savingsId = createGroupSavingsApplication();
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(SAVINGS, savingsId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteDeleteResponse noteDeleteResponse = noteHelper.deleteNote(SAVINGS, savingsId, noteId);
+        NoteDeleteResponse noteDeleteResponse = noteHelper.deleteNote(resourceType, resourceId, noteId);
         Assertions.assertNotNull(noteDeleteResponse);
 
-        Assertions.assertEquals(NOT_FOUND, noteHelper.getNoteExpectingError(SAVINGS, savingsId, noteId).getStatus());
+        Assertions.assertEquals(NOT_FOUND, noteHelper.getNoteExpectingError(resourceType, resourceId, noteId).getStatus());
+    }
+
+    private Long createLoanApplication() {
+        final Long clientID = createClient(LOAN_CLIENT_ACTIVATION_DATE);
+        final Long loanProductID = createLoanProduct(new LoanProductTestBuilder().buildRequest());
+        final Long loanId = applyForLoanApplication(clientID, loanProductID);
+        Assertions.assertNotNull(loanId);
+        return loanId;
     }
 
     private Long createGroupSavingsApplication() {
@@ -324,130 +192,4 @@ public class NotesTest extends FeignLoanTestBase {
                         .note(DISBURSE_NOTE));
         return makeLoanRepayment(loanId, "repayment", LOAN_TRANSACTION_DATE, 100.0).getResourceId();
     }
-
-    @Test
-    public void testUpdateLoanNote() {
-        String noteText = "this is a test loan note";
-
-        final Long clientID = createClient(LOAN_CLIENT_ACTIVATION_DATE);
-        final Long loanProductID = createLoanProduct(new LoanProductTestBuilder().buildRequest());
-        final Long loanId = applyForLoanApplication(clientID, loanProductID);
-        Assertions.assertNotNull(loanId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(LOANS, loanId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(LOANS, loanId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-
-        String updatedNoteText = "this is an updated test loan note";
-
-        NoteUpdateResponse noteUpdateResponse = noteHelper.updateNote(LOANS, loanId, noteId, updatedNoteText);
-        Assertions.assertNotNull(noteUpdateResponse);
-
-        noteData = noteHelper.getNote(LOANS, loanId, noteId);
-        Assertions.assertEquals(updatedNoteText, noteData.getNote());
-    }
-
-    @Test
-    public void testDeleteLoanNote() {
-        String noteText = "this is a test loan note";
-
-        final Long clientID = createClient(LOAN_CLIENT_ACTIVATION_DATE);
-        final Long loanProductID = createLoanProduct(new LoanProductTestBuilder().buildRequest());
-        final Long loanId = applyForLoanApplication(clientID, loanProductID);
-        Assertions.assertNotNull(loanId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(LOANS, loanId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(LOANS, loanId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-
-        NoteDeleteResponse noteDeleteResponse = noteHelper.deleteNote(LOANS, loanId, noteId);
-        Assertions.assertNotNull(noteDeleteResponse);
-
-        Assertions.assertEquals(NOT_FOUND, noteHelper.getNoteExpectingError(LOANS, loanId, noteId).getStatus());
-    }
-
-    @Test
-    public void testCreateLoanTransactionNote() {
-        String noteText = "this is a test loan transaction note";
-
-        final Long clientID = createClient(LOAN_CLIENT_ACTIVATION_DATE);
-        final Long loanProductID = createLoanProduct(new LoanProductTestBuilder().buildRequest());
-        final Long loanId = applyForLoanApplication(clientID, loanProductID);
-        Assertions.assertNotNull(loanId);
-
-        Long loanTransactionId = createActiveLoanTransaction(loanId);
-        Assertions.assertNotNull(loanTransactionId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(LOAN_TRANSACTIONS, loanTransactionId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(LOAN_TRANSACTIONS, loanTransactionId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-    }
-
-    @Test
-    public void testUpdateLoanTransactionNote() {
-        String noteText = "this is a test loan transaction note";
-
-        final Long clientID = createClient(LOAN_CLIENT_ACTIVATION_DATE);
-        final Long loanProductID = createLoanProduct(new LoanProductTestBuilder().buildRequest());
-        final Long loanId = applyForLoanApplication(clientID, loanProductID);
-        Assertions.assertNotNull(loanId);
-
-        Long loanTransactionId = createActiveLoanTransaction(loanId);
-        Assertions.assertNotNull(loanTransactionId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(LOAN_TRANSACTIONS, loanTransactionId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(LOAN_TRANSACTIONS, loanTransactionId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-
-        String updatedNoteText = "this is an updated test loan transaction note";
-
-        NoteUpdateResponse noteUpdateResponse = noteHelper.updateNote(LOAN_TRANSACTIONS, loanTransactionId, noteId, updatedNoteText);
-        Assertions.assertNotNull(noteUpdateResponse);
-
-        noteData = noteHelper.getNote(LOAN_TRANSACTIONS, loanTransactionId, noteId);
-        Assertions.assertEquals(updatedNoteText, noteData.getNote());
-    }
-
-    @Test
-    public void testDeleteLoanTransactionNote() {
-        String noteText = "this is a test loan transaction note";
-
-        final Long clientID = createClient(LOAN_CLIENT_ACTIVATION_DATE);
-        final Long loanProductID = createLoanProduct(new LoanProductTestBuilder().buildRequest());
-        final Long loanId = applyForLoanApplication(clientID, loanProductID);
-        Assertions.assertNotNull(loanId);
-
-        Long loanTransactionId = createActiveLoanTransaction(loanId);
-        Assertions.assertNotNull(loanTransactionId);
-
-        NoteCreateResponse noteCreateResponse = noteHelper.addNote(LOAN_TRANSACTIONS, loanTransactionId, noteText);
-        Assertions.assertNotNull(noteCreateResponse);
-        Long noteId = noteCreateResponse.getResourceId();
-        Assertions.assertNotNull(noteId);
-
-        NoteData noteData = noteHelper.getNote(LOAN_TRANSACTIONS, loanTransactionId, noteId);
-        Assertions.assertEquals(noteText, noteData.getNote());
-
-        NoteDeleteResponse noteDeleteResponse = noteHelper.deleteNote(LOAN_TRANSACTIONS, loanTransactionId, noteId);
-        Assertions.assertNotNull(noteDeleteResponse);
-
-        Assertions.assertEquals(NOT_FOUND, noteHelper.getNoteExpectingError(LOAN_TRANSACTIONS, loanTransactionId, noteId).getStatus());
-    }
-
 }
