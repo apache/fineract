@@ -84,122 +84,96 @@ public class SavingsInterestPostingTest extends FeignSavingsTestBase {
         closeTrackedSavingsAccounts();
     }
 
+    /**
+     * Four accounts of one overdraft product: in credit, overdrawn, in credit then overdrawn, overdrawn then in credit.
+     * One run of the accrual and post interest jobs serves all of them.
+     */
     @Test
-    public void testPostInterestWithOverdraftProduct() {
+    public void testInterestAndOverdraftPostingWithOverdraftProduct() {
         businessDateHelper.runAt("2025-03-12", () -> {
             final BigDecimal amount = new BigDecimal("10000");
+            final BigDecimal largeAmount = new BigDecimal("20000");
             final LocalDate startDate = LocalDate.of(2025, Month.FEBRUARY, 1);
+            final LocalDate midMonthDate = LocalDate.of(2025, Month.FEBRUARY, 16);
             final LocalDate postingDate = LocalDate.of(2025, Month.MARCH, 2).minusDays(1);
+            final String startDateString = DATE_FORMATTER.format(startDate);
+            final String midMonthDateString = DATE_FORMATTER.format(midMonthDate);
 
-            final Long accountId = createActiveOverdraftAccount(startDate);
-            deposit(accountId, amount.toPlainString(), DATE_FORMATTER.format(startDate));
+            final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
+            assertNotNull(clientId);
+            final Long productId = createOverdraftAccrualProduct();
+
+            final Long inCreditAccountId = createActiveOverdraftAccount(clientId, productId, startDate);
+            deposit(inCreditAccountId, amount.toPlainString(), startDateString);
+
+            final Long overdrawnAccountId = createActiveOverdraftAccount(clientId, productId, startDate);
+            withdraw(overdrawnAccountId, amount.toPlainString(), startDateString);
+
+            final Long becomesOverdrawnAccountId = createActiveOverdraftAccount(clientId, productId, startDate);
+            deposit(becomesOverdrawnAccountId, amount.toPlainString(), startDateString);
+            withdraw(becomesOverdrawnAccountId, largeAmount.toPlainString(), midMonthDateString);
+
+            final Long becomesInCreditAccountId = createActiveOverdraftAccount(clientId, productId, startDate);
+            withdraw(becomesInCreditAccountId, amount.toPlainString(), startDateString);
+            deposit(becomesInCreditAccountId, largeAmount.toPlainString(), midMonthDateString);
 
             runAccrualAndPostInterestJobs();
 
+            // in credit for the whole period: interest only
             final long days = ChronoUnit.DAYS.between(startDate, postingDate);
-            final List<SavingsAccountTransactionData> interestTransactions = getInterestTransactions(accountId);
-            assertFalse(interestTransactions.isEmpty(), "No interest postings were found");
-            SavingsTestValidators.verifyAmount(interestForPeriod(INTEREST_RATE, amount, days), interestTransactions.get(0).getAmount(),
+            final List<SavingsAccountTransactionData> inCreditPostings = getInterestTransactions(inCreditAccountId);
+            assertFalse(inCreditPostings.isEmpty(), "No interest postings were found");
+            SavingsTestValidators.verifyAmount(interestForPeriod(INTEREST_RATE, amount, days), inCreditPostings.get(0).getAmount(),
                     "Verifying the posted interest");
+            assertEquals(1L, countInterestPostingsOn(inCreditAccountId, postingDate),
+                    "Expected exactly one INTEREST posting on posting date");
+            assertEquals(0L, countOverdraftPostingsOn(inCreditAccountId, postingDate), "Expected NO OVERDRAFT posting on posting date");
+            assertNoAccrualReversals(inCreditAccountId);
 
-            assertEquals(1L, countInterestPostingsOn(accountId, postingDate), "Expected exactly one INTEREST posting on posting date");
-            assertEquals(0L, countOverdraftPostingsOn(accountId, postingDate), "Expected NO OVERDRAFT posting on posting date");
-
-            assertNoAccrualReversals(accountId);
-        });
-    }
-
-    @Test
-    public void testOverdraftInterestWithOverdraftProduct() {
-        businessDateHelper.runAt("2025-03-12", () -> {
-            final BigDecimal amount = new BigDecimal("10000");
-            final LocalDate startDate = LocalDate.of(2025, Month.FEBRUARY, 1);
-            final LocalDate postingDate = LocalDate.of(2025, Month.MARCH, 2).minusDays(1);
-
-            final Long accountId = createActiveOverdraftAccount(startDate);
-            withdraw(accountId, amount.toPlainString(), DATE_FORMATTER.format(startDate));
-
-            runAccrualAndPostInterestJobs();
-
-            final long days = ChronoUnit.DAYS.between(startDate, postingDate);
-            final List<SavingsAccountTransactionData> interestTransactions = getInterestTransactions(accountId);
-            assertFalse(interestTransactions.isEmpty(), "No interest postings were found");
+            // overdrawn for the whole period: overdraft interest only
+            final List<SavingsAccountTransactionData> overdrawnPostings = getInterestTransactions(overdrawnAccountId);
+            assertFalse(overdrawnPostings.isEmpty(), "No interest postings were found");
             SavingsTestValidators.verifyAmount(interestForPeriod(OVERDRAFT_INTEREST_RATE, amount, days),
-                    interestTransactions.get(0).getAmount(), "Verifying the posted overdraft interest");
+                    overdrawnPostings.get(0).getAmount(), "Verifying the posted overdraft interest");
+            assertTrue(overdrawnPostings.get(0).getRunningBalance().signum() < 0, "Running balance is not less than zero");
+            assertEquals(0L, countInterestPostingsOn(overdrawnAccountId, postingDate), "Expected NO INTEREST posting on posting date");
+            assertEquals(1L, countOverdraftPostingsOn(overdrawnAccountId, postingDate),
+                    "Expected exactly one OVERDRAFT posting on posting date");
+            assertNoAccrualReversals(overdrawnAccountId);
 
-            assertTrue(interestTransactions.get(0).getRunningBalance().signum() < 0, "Running balance is not less than zero");
-
-            assertEquals(0L, countInterestPostingsOn(accountId, postingDate), "Expected NO INTEREST posting on posting date");
-            assertEquals(1L, countOverdraftPostingsOn(accountId, postingDate), "Expected exactly one OVERDRAFT posting on posting date");
-
-            assertNoAccrualReversals(accountId);
-        });
-    }
-
-    @Test
-    public void testOverdraftAndInterestPosting_WithOverdraftProduct_WhitBalanceLessZero() {
-        businessDateHelper.runAt("2025-03-12", () -> {
-            final BigDecimal amountDeposit = new BigDecimal("10000");
-            final BigDecimal amountWithdrawal = new BigDecimal("20000");
-            final LocalDate startDate = LocalDate.of(2025, Month.FEBRUARY, 1);
-            final LocalDate withdrawalDate = LocalDate.of(2025, Month.FEBRUARY, 16);
-            final LocalDate postingDate = LocalDate.of(2025, Month.MARCH, 2).minusDays(1);
-
-            final Long accountId = createActiveOverdraftAccount(startDate);
-            deposit(accountId, amountDeposit.toPlainString(), DATE_FORMATTER.format(startDate));
-            withdraw(accountId, amountWithdrawal.toPlainString(), DATE_FORMATTER.format(withdrawalDate));
-
-            runAccrualAndPostInterestJobs();
-
-            for (SavingsAccountTransactionData transaction : getInterestTransactions(accountId)) {
+            // in credit, then overdrawn from the middle of the month
+            for (SavingsAccountTransactionData transaction : getInterestTransactions(becomesOverdrawnAccountId)) {
                 final BigDecimal expected;
                 if (Boolean.TRUE.equals(transaction.getTransactionType().getInterestPosting())) {
-                    expected = interestForPeriod(INTEREST_RATE, amountDeposit, ChronoUnit.DAYS.between(startDate, withdrawalDate));
+                    expected = interestForPeriod(INTEREST_RATE, amount, ChronoUnit.DAYS.between(startDate, midMonthDate));
                 } else {
-                    expected = interestForPeriod(OVERDRAFT_INTEREST_RATE, amountWithdrawal.subtract(amountDeposit),
-                            ChronoUnit.DAYS.between(withdrawalDate, postingDate));
+                    expected = interestForPeriod(OVERDRAFT_INTEREST_RATE, largeAmount.subtract(amount),
+                            ChronoUnit.DAYS.between(midMonthDate, postingDate));
                 }
                 SavingsTestValidators.verifyAmount(expected, transaction.getAmount(), "Verifying the posting of " + transaction.getDate());
             }
+            assertEquals(1L, countInterestPostingsOn(becomesOverdrawnAccountId, postingDate),
+                    "Expected exactly one INTEREST posting on posting date");
+            assertEquals(1L, countOverdraftPostingsOn(becomesOverdrawnAccountId, postingDate),
+                    "Expected exactly one OVERDRAFT posting on posting date");
+            assertNoAccrualReversals(becomesOverdrawnAccountId);
 
-            assertEquals(1L, countInterestPostingsOn(accountId, postingDate), "Expected exactly one INTEREST posting on posting date");
-            assertEquals(1L, countOverdraftPostingsOn(accountId, postingDate), "Expected exactly one OVERDRAFT posting on posting date");
-
-            assertNoAccrualReversals(accountId);
-        });
-    }
-
-    @Test
-    public void testOverdraftAndInterestPosting_WithOverdraftProduct_WhitBalanceGreaterZero() {
-        businessDateHelper.runAt("2025-03-12", () -> {
-            final BigDecimal amountDeposit = new BigDecimal("20000");
-            final BigDecimal amountWithdrawal = new BigDecimal("10000");
-            final LocalDate startDate = LocalDate.of(2025, Month.FEBRUARY, 1);
-            final LocalDate depositDate = LocalDate.of(2025, Month.FEBRUARY, 16);
-            final LocalDate postingDate = LocalDate.of(2025, Month.MARCH, 2).minusDays(1);
-
-            final Long accountId = createActiveOverdraftAccount(startDate);
-            withdraw(accountId, amountWithdrawal.toPlainString(), DATE_FORMATTER.format(startDate));
-            deposit(accountId, amountDeposit.toPlainString(), DATE_FORMATTER.format(depositDate));
-
-            runAccrualAndPostInterestJobs();
-
-            for (SavingsAccountTransactionData transaction : getInterestTransactions(accountId)) {
+            // overdrawn, then in credit from the middle of the month
+            for (SavingsAccountTransactionData transaction : getInterestTransactions(becomesInCreditAccountId)) {
                 final BigDecimal expected;
                 if (Boolean.TRUE.equals(transaction.getTransactionType().getOverDraftInterestPosting())) {
-                    expected = interestForPeriod(OVERDRAFT_INTEREST_RATE, amountWithdrawal,
-                            ChronoUnit.DAYS.between(startDate, depositDate));
+                    expected = interestForPeriod(OVERDRAFT_INTEREST_RATE, amount, ChronoUnit.DAYS.between(startDate, midMonthDate));
                 } else {
-                    expected = interestForPeriod(INTEREST_RATE, amountDeposit.subtract(amountWithdrawal),
-                            ChronoUnit.DAYS.between(depositDate, postingDate));
+                    expected = interestForPeriod(INTEREST_RATE, largeAmount.subtract(amount),
+                            ChronoUnit.DAYS.between(midMonthDate, postingDate));
                 }
                 SavingsTestValidators.verifyAmount(expected, transaction.getAmount(), "Verifying the posting of " + transaction.getDate());
             }
-
-            assertEquals(1L, countOverdraftPostingsOn(accountId, postingDate), "Expected exactly one OVERDRAFT posting on posting date");
-            assertEquals(1L, countInterestPostingsOn(accountId, postingDate), "Expected exactly one INTEREST posting on posting date");
-
-            assertNoAccrualReversals(accountId);
+            assertEquals(1L, countOverdraftPostingsOn(becomesInCreditAccountId, postingDate),
+                    "Expected exactly one OVERDRAFT posting on posting date");
+            assertEquals(1L, countInterestPostingsOn(becomesInCreditAccountId, postingDate),
+                    "Expected exactly one INTEREST posting on posting date");
+            assertNoAccrualReversals(becomesInCreditAccountId);
         });
     }
 
@@ -388,8 +362,10 @@ public class SavingsInterestPostingTest extends FeignSavingsTestBase {
     private Long createActiveOverdraftAccount(final LocalDate startDate) {
         final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         assertNotNull(clientId);
+        return createActiveOverdraftAccount(clientId, createOverdraftAccrualProduct(), startDate);
+    }
 
-        final Long productId = createOverdraftAccrualProduct();
+    private Long createActiveOverdraftAccount(final Long clientId, final Long productId, final LocalDate startDate) {
         final String startDateString = DATE_FORMATTER.format(startDate);
         final Long accountId = createTrackedSavingsAccount(clientId, productId, startDateString);
 

@@ -92,21 +92,6 @@ public class SavingsInterestPostingJobIntegrationTest extends FeignSavingsTestBa
     private final FeignTaxGroupHelper taxGroupHelper = new FeignTaxGroupHelper(FineractFeignClientHelper.getFineractFeignClient());
 
     @Test
-    public void testSavingsBalanceCheckAfterDailyInterestPostingJob() {
-        businessDateHelper.runAt(POSTING_JOB_BUSINESS_DATE.toString(), () -> {
-            final Long savingsId = createActiveDailyPostingSavings(START_DATE);
-            deposit(savingsId, DEPOSIT_AMOUNT, START_DATE);
-
-            schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB_NAME);
-
-            final List<SavingsAccountTransactionData> transactions = savingsTransactionHelper.getTransactions(savingsId);
-            // The RestAssured version read this through JsonPath, which narrowed it to a float and saw "10129.582".
-            SavingsTestValidators.verifyAmount(new BigDecimal("10129.5818"), transactions.get(transactions.size() - 48).getRunningBalance(),
-                    "Equality check for Balance");
-        });
-    }
-
-    @Test
     public void testSavingsDailyInterestPostingJobWithAccountingNone() {
         final Long savingsId = createActiveSavings(START_DATE, minimumOpeningBalanceProduct());
 
@@ -243,6 +228,9 @@ public class SavingsInterestPostingJobIntegrationTest extends FeignSavingsTestBa
             schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB_NAME);
 
             final List<SavingsAccountTransactionData> transactions = savingsTransactionHelper.getTransactions(savingsId);
+            // The RestAssured version read this through JsonPath, which narrowed it to a float and saw "10129.582".
+            SavingsTestValidators.verifyAmount(new BigDecimal("10129.5818"), transactions.get(transactions.size() - 48).getRunningBalance(),
+                    "Equality check for Balance");
             final SavingsAccountTransactionData interestPosting = transactions.get(transactions.size() - 3);
 
             SavingsTestValidators.verifyAmount(new BigDecimal("2.7405"), interestPosting.getAmount(),
@@ -316,25 +304,13 @@ public class SavingsInterestPostingJobIntegrationTest extends FeignSavingsTestBa
             deposit(savingsId, DEPOSIT_AMOUNT, START_DATE);
 
             schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB_NAME);
-            schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB_NAME);
-
-            assertEquals(1, countActiveTransactionsOn(savingsId, LocalDate.of(2022, Month.APRIL, 12)),
-                    "Running job twice must not create duplicate interest postings on the same date");
-        });
-    }
-
-    @Test
-    public void testAccountBalanceUnchangedAfterRunningPostInterestJobTwice() {
-        businessDateHelper.runAt("2022-04-13", () -> {
-            final Long savingsId = createActiveDailyPostingSavings(START_DATE);
-            deposit(savingsId, DEPOSIT_AMOUNT, START_DATE);
-
-            schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB_NAME);
             final BigDecimal balanceAfterFirstRun = savingsHelper.getSavingsSummary(savingsId).getAccountBalance();
 
             schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB_NAME);
             final BigDecimal balanceAfterSecondRun = savingsHelper.getSavingsSummary(savingsId).getAccountBalance();
 
+            assertEquals(1, countActiveTransactionsOn(savingsId, LocalDate.of(2022, Month.APRIL, 12)),
+                    "Running job twice must not create duplicate interest postings on the same date");
             SavingsTestValidators.verifyAmount(balanceAfterFirstRun, balanceAfterSecondRun,
                     "Account balance must not change when job runs twice on the same business date");
         });

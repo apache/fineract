@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.fineract.client.models.GlobalConfigurationPropertyData;
@@ -49,6 +48,7 @@ import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestB
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestData;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestValidators;
 import org.apache.fineract.integrationtests.common.accounting.Account;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -84,42 +84,16 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     private static final int DIGITS_AFTER_DECIMAL = 4;
 
     private final List<Long> createdSavingsAccountIds = new ArrayList<>();
+    private AccrualAccounts accounts;
 
-    @Test
-    public void testPositiveAccrualPostsCorrectJournalEntries() {
-        runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
-            final PostSavingsProductsRequest product = withMappings(accrualProduct(INTEREST_RATE), accounts);
-
-            final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
-            assertNotNull(savingsProductId, "Failed to create savings product.");
-
-            final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
-            deposit(savingsAccountId, AMOUNT, startDateString());
-
-            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
-
-            final List<SavingsAccountTransactionData> accrualTransactions = savingsTransactionHelper
-                    .getAccrualTransactions(savingsAccountId);
-            assertFalse(accrualTransactions.isEmpty(), "No accrual transactions were found.");
-
-            final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(accrualTransactions.get(0));
-            assertFalse(journalEntries.isEmpty(), "No journal entries found for positive accrual.");
-            assertHasEntry(journalEntries, DEBIT, accounts.interestOnSavings(),
-                    "DEBIT to Interest on Savings (Expense) Account not found for positive accrual.");
-            assertHasEntry(journalEntries, CREDIT, accounts.interestPayable(),
-                    "CREDIT to Interest Payable (Liability) Account not found for positive accrual.");
-
-            verifyEveryAccrualIsOneDayOfInterest(accrualTransactions, INTEREST_RATE);
-        });
+    @BeforeAll
+    public void createAccrualAccounts() {
+        accounts = createDistinctAccrualAccounts();
     }
 
     @Test
     public void testNegativeAccrualPostsCorrectJournalEntries() {
         runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             final PostSavingsProductsRequest product = withMappings(accrualProduct(OVERDRAFT_INTEREST_RATE).allowOverdraft(true), accounts)
                     .overdraftLimit(OVERDRAFT_LIMIT)//
                     .nominalAnnualInterestRateOverdraft(BigDecimal.valueOf(OVERDRAFT_INTEREST_RATE));
@@ -150,8 +124,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     @Test
     public void testPostInterestJobPostsCashBasedJournalEntries() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             final PostSavingsProductsRequest product = withCashMappings(accrualProduct(INTEREST_RATE), accounts);
 
             final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
@@ -171,19 +143,8 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     }
 
     @Test
-    public void testPostInterestJobPostsCashBasedOverdraftJournalEntries() {
-        verifyCashBasedOverdraftInterestJournalEntries(savingsAccountId -> schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB));
-    }
-
-    @Test
     public void testPostInterestCommandPostsCashBasedOverdraftJournalEntries() {
-        verifyCashBasedOverdraftInterestJournalEntries(savingsAccountId -> savingsHelper.postInterest(savingsAccountId));
-    }
-
-    private void verifyCashBasedOverdraftInterestJournalEntries(final Consumer<Long> postInterest) {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             final PostSavingsProductsRequest product = withCashMappings(accrualProduct(OVERDRAFT_INTEREST_RATE), accounts)//
                     .allowOverdraft(true)//
                     .overdraftLimit(OVERDRAFT_LIMIT)//
@@ -195,7 +156,7 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
             final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
             withdraw(savingsAccountId, AMOUNT, startDateString());
 
-            postInterest.accept(savingsAccountId);
+            savingsHelper.postInterest(savingsAccountId);
 
             // the account is overdrawn, so the interest the client owes is added to the overdraft portfolio
             final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(overdraftInterestPostingOf(savingsAccountId));
@@ -209,8 +170,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     @Test
     public void testPostInterestJobPostsAccrualJournalEntries() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             final PostSavingsProductsRequest product = withMappings(accrualProduct(INTEREST_RATE), accounts);
 
             final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
@@ -236,8 +195,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     @Test
     public void testPostInterestJobPostsAccrualJournalEntriesWithPivotDateConfiguration() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             final PostSavingsProductsRequest product = withMappings(accrualProduct(INTEREST_RATE), accounts);
 
             final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
@@ -280,7 +237,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     private void verifyBackdatedTransactionWithPivotDateConfiguration(final BiConsumer<Long, String> backdatedTransaction,
             final BigDecimal expectedBeforePosting, final BigDecimal expectedOnOrAfterPosting) {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
             final Long savingsProductId = savingsProductHelper.createSavingsProduct(withMappings(accrualProduct(INTEREST_RATE), accounts))
                     .getResourceId();
             final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
@@ -384,79 +340,27 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     }
 
     @Test
-    public void testPostInterestJobCreditsInterestThatPaysDownAnOverdraftToOverdraftPortfolioControl() {
-        runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
-            final PostSavingsProductsRequest product = withCashMappings(accrualProduct(INTEREST_RATE), accounts);
-            final Long savingsAccountId = createAccountOverdrawnAtPostingDate(product);
-
-            schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB);
-
-            final SavingsAccountTransactionData posting = interestPostingOf(savingsAccountId);
-            final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(posting);
-            assertHasEntry(journalEntries, CREDIT, accounts.overdraftPortfolioControl(), OVERDRAWN_BY,
-                    "CREDIT to Overdraft Portfolio Control (Asset) Account not found for the interest that paid down the overdraft.");
-            assertHasEntry(journalEntries, CREDIT, accounts.savingsControl(), posting.getAmount().subtract(OVERDRAWN_BY),
-                    "CREDIT to Savings Control (Liability) Account not found for the rest of the interest.");
-            assertHasEntry(journalEntries, DEBIT, accounts.interestOnSavings(), OVERDRAWN_BY,
-                    "DEBIT to Interest on Savings (Expense) Account not found for the interest that paid down the overdraft.");
-            assertHasEntry(journalEntries, DEBIT, accounts.interestOnSavings(), posting.getAmount().subtract(OVERDRAWN_BY),
-                    "DEBIT to Interest on Savings (Expense) Account not found for the rest of the interest.");
-        });
-    }
-
-    @Test
-    public void testPostInterestJobCreditsAccrualInterestThatPaysDownAnOverdraftToOverdraftPortfolioControl() {
-        runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
-            final PostSavingsProductsRequest product = withMappings(accrualProduct(INTEREST_RATE), accounts);
-            final Long savingsAccountId = createAccountOverdrawnAtPostingDate(product);
-
-            schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB);
-
-            final SavingsAccountTransactionData posting = interestPostingOf(savingsAccountId);
-            final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(posting);
-            assertHasEntry(journalEntries, CREDIT, accounts.overdraftPortfolioControl(), OVERDRAWN_BY,
-                    "CREDIT to Overdraft Portfolio Control (Asset) Account not found for the interest that paid down the overdraft.");
-            assertHasEntry(journalEntries, CREDIT, accounts.savingsControl(), posting.getAmount().subtract(OVERDRAWN_BY),
-                    "CREDIT to Savings Control (Liability) Account not found for the rest of the interest.");
-            // the interest was already expensed when it accrued, so both parts still come out of Interest Payable
-            assertHasEntry(journalEntries, DEBIT, accounts.interestPayable(), OVERDRAWN_BY,
-                    "DEBIT to Interest Payable (Liability) Account not found for the interest that paid down the overdraft.");
-            assertHasEntry(journalEntries, DEBIT, accounts.interestPayable(), posting.getAmount().subtract(OVERDRAWN_BY),
-                    "DEBIT to Interest Payable (Liability) Account not found for the rest of the interest.");
-        });
-    }
-
-    @Test
     public void testReversingACashBasedJobPostingThatPaysDownAnOverdraftNetsEveryAccountToZero() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             final Long savingsAccountId = createAccountOverdrawnAtPostingDate(withCashMappings(accrualProduct(INTEREST_RATE), accounts));
 
-            verifyReversedJobPostingNetsEveryAccountToZero(savingsAccountId, accounts);
+            verifyReversedJobPostingNetsEveryAccountToZero(savingsAccountId, accounts, accounts.interestOnSavings());
         });
     }
 
     @Test
     public void testReversingAnAccrualJobPostingThatPaysDownAnOverdraftNetsEveryAccountToZero() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             final Long savingsAccountId = createAccountOverdrawnAtPostingDate(withMappings(accrualProduct(INTEREST_RATE), accounts));
 
-            verifyReversedJobPostingNetsEveryAccountToZero(savingsAccountId, accounts);
+            // the interest was already expensed when it accrued, so both parts still come out of Interest Payable
+            verifyReversedJobPostingNetsEveryAccountToZero(savingsAccountId, accounts, accounts.interestPayable());
         });
     }
 
     @Test
     public void testReversingAJobPostedOverdraftInterestPostingNetsEveryAccountToZero() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             final PostSavingsProductsRequest product = withCashMappings(accrualProduct(OVERDRAFT_INTEREST_RATE), accounts)//
                     .allowOverdraft(true)//
                     .overdraftLimit(OVERDRAFT_LIMIT)//
@@ -468,6 +372,8 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
 
             schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB);
             final SavingsAccountTransactionData posting = overdraftInterestPostingOf(savingsAccountId);
+            assertHasEntry(journalEntriesOf(posting), CREDIT, accounts.incomeFromInterest(),
+                    "CREDIT to Overdraft Interest Income Account not found for the job's overdraft interest posting.");
 
             // the deposit lowers the overdraft, and with it the overdraft interest of the period, so the posting is
             // reversed and posted again
@@ -485,8 +391,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     @Test
     public void testUndoingCashBasedDepositsAndWithdrawalsNetsEveryAccountToZero() {
         runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             verifyUndoingDepositsAndWithdrawalsNetsEveryAccountToZero(withCashMappings(accrualProduct(INTEREST_RATE), accounts), accounts);
         });
     }
@@ -494,8 +398,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     @Test
     public void testUndoingAccrualDepositsAndWithdrawalsNetsEveryAccountToZero() {
         runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             verifyUndoingDepositsAndWithdrawalsNetsEveryAccountToZero(withMappings(accrualProduct(INTEREST_RATE), accounts), accounts);
         });
     }
@@ -503,8 +405,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     @Test
     public void testReversingACashBasedDepositAfterInterestPostingNetsEveryAccountToZero() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             verifyReversingADepositAfterInterestPostingNetsEveryAccountToZero(withCashMappings(accrualProduct(INTEREST_RATE), accounts),
                     accounts);
         });
@@ -513,8 +413,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     @Test
     public void testReversingAnAccrualDepositAfterInterestPostingNetsEveryAccountToZero() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
-
             verifyReversingADepositAfterInterestPostingNetsEveryAccountToZero(withMappings(accrualProduct(INTEREST_RATE), accounts),
                     accounts);
         });
@@ -580,12 +478,25 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     }
 
     /**
-     * Reversals don't go through the job: the accounting processor reverses the entries stored for the reversed
-     * posting, so they cancel the job's entries whichever rules booked them.
+     * The job posts the interest that pays down the overdraft to Overdraft Portfolio Control and the rest to Savings
+     * Control. Reversals don't go through the job: the accounting processor reverses the entries stored for the
+     * reversed posting, so they cancel the job's entries whichever rules booked them.
      */
-    private void verifyReversedJobPostingNetsEveryAccountToZero(final Long savingsAccountId, final AccrualAccounts accounts) {
+    private void verifyReversedJobPostingNetsEveryAccountToZero(final Long savingsAccountId, final AccrualAccounts accounts,
+            final Account interestDebitAccount) {
         schedulerHelper.executeAndAwaitJob(POST_INTEREST_JOB);
         final SavingsAccountTransactionData posting = interestPostingOf(savingsAccountId);
+
+        final List<JournalEntryTransactionItem> postingEntries = journalEntriesOf(posting);
+        final BigDecimal restOfInterest = posting.getAmount().subtract(OVERDRAWN_BY);
+        assertHasEntry(postingEntries, CREDIT, accounts.overdraftPortfolioControl(), OVERDRAWN_BY,
+                "CREDIT to Overdraft Portfolio Control (Asset) Account not found for the interest that paid down the overdraft.");
+        assertHasEntry(postingEntries, CREDIT, accounts.savingsControl(), restOfInterest,
+                "CREDIT to Savings Control (Liability) Account not found for the rest of the interest.");
+        assertHasEntry(postingEntries, DEBIT, interestDebitAccount, OVERDRAWN_BY,
+                "DEBIT to the interest expense side not found for the interest that paid down the overdraft.");
+        assertHasEntry(postingEntries, DEBIT, interestDebitAccount, restOfInterest,
+                "DEBIT to the interest expense side not found for the rest of the interest.");
 
         // the deposit changes the interest of the posting period, so the posting is reversed and posted again
         deposit(savingsAccountId, BACKDATED_DEPOSIT, BACKDATED_DEPOSIT_DATE);
@@ -652,7 +563,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
      */
     private void verifyAccrualsAreReversedWithTheDeposit(final BiConsumer<Long, Long> takeBackDeposit) {
         runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
-            final AccrualAccounts accounts = createDistinctAccrualAccounts();
             final Long savingsProductId = savingsProductHelper.createSavingsProduct(withMappings(accrualProduct(INTEREST_RATE), accounts))
                     .getResourceId();
             final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
@@ -661,6 +571,12 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
             schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
             final List<SavingsAccountTransactionData> accruals = savingsTransactionHelper.getAccrualTransactions(savingsAccountId);
             assertFalse(accruals.isEmpty(), "No accrual transactions were found.");
+            final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(accruals.get(0));
+            assertHasEntry(journalEntries, DEBIT, accounts.interestOnSavings(),
+                    "DEBIT to Interest on Savings (Expense) Account not found for positive accrual.");
+            assertHasEntry(journalEntries, CREDIT, accounts.interestPayable(),
+                    "CREDIT to Interest Payable (Liability) Account not found for positive accrual.");
+            verifyEveryAccrualIsOneDayOfInterest(accruals, INTEREST_RATE);
             assertTrue(interestPayableBalance(accruals, accounts).signum() > 0, "The accruals did not credit Interest Payable.");
 
             takeBackDeposit.accept(savingsAccountId, depositId);
