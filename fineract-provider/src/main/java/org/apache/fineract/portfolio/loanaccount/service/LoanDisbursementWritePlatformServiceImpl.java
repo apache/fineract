@@ -380,14 +380,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             createStandingInstruction(loan);
         }
 
-        final Set<LoanCharge> loanCharges = loan.getActiveCharges();
-        final Map<Long, BigDecimal> disBuLoanCharges = new HashMap<>();
-        for (final LoanCharge loanCharge : loanCharges) {
-            if (loanCharge.isDueAtDisbursement() && loanCharge.getChargePaymentMode().isPaymentModeAccountTransfer()
-                    && loanCharge.isChargePending()) {
-                disBuLoanCharges.put(loanCharge.getId(), loanCharge.amountOutstanding());
-            }
-        }
+        final Map<Long, BigDecimal> disBuLoanCharges = findChargesToTransferAtDisbursement(loan, actualDisbursementDate);
 
         for (final Map.Entry<Long, BigDecimal> entrySet : disBuLoanCharges.entrySet()) {
             final PortfolioAccountData savingAccountData = this.accountAssociationsReadPlatformService.retriveLoanLinkedAssociation(loanId);
@@ -524,6 +517,22 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
     private void updatePostDatedChecks(Set<PostDatedChecks> postDatedChecks) {
         this.postDatedChecksRepository.saveAll(postDatedChecks);
+    }
+
+    /**
+     * Fees to collect from the linked savings account for this disbursement. A tranche fee is left alone until its own
+     * tranche is disbursed.
+     */
+    private Map<Long, BigDecimal> findChargesToTransferAtDisbursement(final Loan loan, final LocalDate disbursedOn) {
+        final Map<Long, BigDecimal> charges = new HashMap<>();
+        for (final LoanCharge loanCharge : loan.getActiveCharges()) {
+            if (loanCharge.isDueAtDisbursement() && loanCharge.getChargePaymentMode().isPaymentModeAccountTransfer()
+                    && loanCharge.isChargePending()
+                    && (!loanCharge.isTrancheDisbursementCharge() || disbursedOn.equals(loan.getActualDisbursementDate(loanCharge)))) {
+                charges.put(loanCharge.getId(), loanCharge.amountOutstanding());
+            }
+        }
+        return charges;
     }
 
     /**
@@ -679,14 +688,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                 this.loanUtilService.createNote(loan, command, changes);
                 loan = this.loanAccountService.saveAndFlushLoanAndInstallmentsWithDataIntegrityViolationChecks(loan);
             }
-            final Set<LoanCharge> loanCharges = loan.getActiveCharges();
-            final Map<Long, BigDecimal> disBuLoanCharges = new HashMap<>();
-            for (final LoanCharge loanCharge : loanCharges) {
-                if (loanCharge.isDueAtDisbursement() && loanCharge.getChargePaymentMode().isPaymentModeAccountTransfer()
-                        && loanCharge.isChargePending()) {
-                    disBuLoanCharges.put(loanCharge.getId(), loanCharge.amountOutstanding());
-                }
-            }
+            final Map<Long, BigDecimal> disBuLoanCharges = findChargesToTransferAtDisbursement(loan, actualDisbursementDate);
             final Locale locale = command.extractLocale();
             final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
             for (final Map.Entry<Long, BigDecimal> entrySet : disBuLoanCharges.entrySet()) {
