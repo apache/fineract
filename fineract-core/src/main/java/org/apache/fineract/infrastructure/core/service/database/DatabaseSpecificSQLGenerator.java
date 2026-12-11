@@ -26,6 +26,7 @@ import com.querydsl.sql.SQLTemplates;
 import java.math.BigInteger;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -144,6 +145,24 @@ public class DatabaseSpecificSQLGenerator {
             return format("TIMESTAMP('%s')", DateUtils.getLocalDateTimeOfTenant().format(DateUtils.DEFAULT_DATETIME_FORMATTER));
         } else if (databaseTypeResolver.isPostgreSQL()) {
             return format("TIMESTAMP '%s'", DateUtils.getLocalDateTimeOfTenant().format(DateUtils.DEFAULT_DATETIME_FORMATTER));
+        } else {
+            throw new IllegalStateException("Database type is not supported for current date time" + databaseTypeResolver.databaseType());
+        }
+    }
+
+    /**
+     * Now, as a report reads it: the business date at the tenant's current time of day. Where the business date has not
+     * been moved away from the tenant's own date, which is the usual case, this is the tenant date and time. Where it
+     * has been moved, the date part still agrees with {@link #currentBusinessDate()}, so SQL that asks for today twice
+     * - once as a date and once as a timestamp - is answered from one day.
+     */
+    public String currentBusinessDateTime() {
+        final LocalDateTime businessDateTime = LocalDateTime.of(DateUtils.getBusinessLocalDate(),
+                DateUtils.getLocalDateTimeOfTenant().toLocalTime());
+        if (databaseTypeResolver.isMySQL()) {
+            return format("TIMESTAMP('%s')", businessDateTime.format(DateUtils.DEFAULT_DATETIME_FORMATTER));
+        } else if (databaseTypeResolver.isPostgreSQL()) {
+            return format("TIMESTAMP '%s'", businessDateTime.format(DateUtils.DEFAULT_DATETIME_FORMATTER));
         } else {
             throw new IllegalStateException("Database type is not supported for current date time" + databaseTypeResolver.databaseType());
         }
