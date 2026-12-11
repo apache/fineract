@@ -23,8 +23,10 @@ import static org.apache.fineract.commands.domain.CommandProcessingResultType.RE
 import static org.apache.fineract.commands.domain.CommandProcessingResultType.UNDER_PROCESSING;
 
 import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.SimpleExpression;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -129,5 +131,46 @@ public final class AuditColumns {
             sub.addCriteria(RESULT_IDS_WRITTEN + " =", true, WhereLogicalOperator.OR);
             NEVER_OVERWRITTEN.forEach(status -> sub.addCriteria(STATUS + " =", status, WhereLogicalOperator.OR));
         });
+    }
+
+    /**
+     * QueryDSL form of {@link #addReturnedCriteria(SQLBuilder, String, Object)}: an equality filter on the returned
+     * value of the given request column, or null (no filter) if the value is null.
+     *
+     * @param aud
+     *            the command source table
+     * @param resultColumn
+     *            the {@code result_*} column
+     * @param column
+     *            the request column
+     * @param value
+     *            the value to filter on, may be null
+     */
+    public static <T> BooleanExpression returnedEquals(final QMPortfolioCommandSource aud, final SimpleExpression<T> resultColumn,
+            final SimpleExpression<T> column, final T value) {
+        if (value == null) {
+            return null;
+        }
+        // rows where result_ids_written is null match neither branch, as before
+        return aud.resultIdsWritten.eq(true).and(resultColumn.eq(value)).or(aud.resultIdsWritten.eq(false).and(column.eq(value)));
+    }
+
+    /**
+     * QueryDSL form of {@link #addSubmittedCriteria(SQLBuilder, String, Object)}: an equality filter on the submitted
+     * value of the given request column, or null (no filter) if the value is null.
+     *
+     * @param aud
+     *            the command source table
+     * @param column
+     *            the request column
+     * @param value
+     *            the value to filter on, may be null
+     */
+    public static <T> BooleanExpression submittedEquals(final QMPortfolioCommandSource aud, final SimpleExpression<T> column,
+            final T value) {
+        if (value == null) {
+            return null;
+        }
+        return column.eq(value).and(aud.submittedIdsKept.eq(true).or(aud.resultIdsWritten.eq(true)).or(aud.status.in(NEVER_OVERWRITTEN)));
     }
 }
