@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.loanaccount.starter;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.cob.service.LoanAccountLockService;
 import org.apache.fineract.infrastructure.accountnumberformat.domain.AccountNumberFormatRepositoryWrapper;
 import org.apache.fineract.infrastructure.accountnumberformat.service.AccountNumberGeneratorService;
@@ -281,9 +282,10 @@ public class LoanAccountConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(LoanArrearsAgingService.class)
-    public LoanArrearsAgingService loanArrearsAgingService(JdbcTemplate jdbcTemplate,
-            BusinessEventNotifierService businessEventNotifierService, DatabaseSpecificSQLGenerator sqlGenerator) {
-        return new LoanArrearsAgingServiceImpl(jdbcTemplate, businessEventNotifierService, sqlGenerator);
+    public LoanArrearsAgingService loanArrearsAgingService(final JdbcTemplate jdbcTemplate,
+            final BusinessEventNotifierService businessEventNotifierService, final DatabaseSpecificSQLGenerator sqlGenerator,
+            final SQLQueryFactory queryFactory) {
+        return new LoanArrearsAgingServiceImpl(jdbcTemplate, businessEventNotifierService, sqlGenerator, queryFactory);
     }
 
     @Bean
