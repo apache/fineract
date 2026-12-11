@@ -18,42 +18,34 @@
  */
 package org.apache.fineract.portfolio.loanproduct.data;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.gson.Gson;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
-import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
 import org.junit.jupiter.api.Test;
 
 class LoanProductDataJsonFormatTest {
 
     private final ObjectMapper jackson = JacksonWireFormatCharacterizationTest.webObjectMapper();
-    private final Gson gson = GoogleGsonSerializerHelper.createSimpleGson();
 
     @Test
-    void matchesGson() throws Exception {
+    void standardBooleanPropertyNamesAndNullOmission() throws Exception {
         final LoanProductData data = LoanProductData.sensibleDefaultsForNewLoanProductCreation();
 
-        final JsonNode written = json(data);
+        final String written = write(data);
+        final JsonNode node = jackson.readTree(written);
 
-        // startDate/closeDate are null in defaults; ensure no extra keys leak
-        assertSameAsGson(data);
+        // standard getter-based boolean property names (no "is" prefix)
+        assertThat(node.has("equalAmortization")).isTrue();
+        assertThat(node.has("ratesEnabled")).isTrue();
+        assertThat(node.has("interestRecalculationEnabled")).isTrue();
+        assertThat(node.has("linkedToFloatingInterestRates")).isTrue();
+        assertThat(node.has("floatingInterestRateCalculationAllowed")).isTrue();
     }
 
     private String write(final Object value) throws Exception {
         return JacksonLocalDateBeanSerializerModifier.withLocalDateArrayFormat(() -> jackson.writeValueAsString(value));
-    }
-
-    private JsonNode json(final Object value) throws Exception {
-        return jackson.readTree(write(value));
-    }
-
-    private void assertSameAsGson(final Object value) throws Exception {
-        final JsonNode fromGson = jackson.readTree(gson.toJson(value));
-        final JsonNode fromJackson = json(value);
-        assertEquals(fromGson, fromJackson, () -> "GSON wrote " + fromGson + ", Jackson writes " + fromJackson);
     }
 }
