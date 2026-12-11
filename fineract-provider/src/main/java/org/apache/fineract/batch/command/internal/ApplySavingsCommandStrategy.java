@@ -23,6 +23,8 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.batch.command.CommandStrategy;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.savings.api.SavingsAccountsApiResource;
 import org.apache.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -45,14 +47,15 @@ import org.springframework.stereotype.Component;
 public class ApplySavingsCommandStrategy implements CommandStrategy {
 
     private final SavingsAccountsApiResource savingsAccountsApiResource;
+    private final DefaultToApiJsonSerializer<CommandProcessingResult> toApiJsonSerializer;
 
     @Override
     public BatchResponse execute(BatchRequest request, @SuppressWarnings("unused") UriInfo uriInfo) {
         // Calls 'submitApplication' function from 'SavingsAccountsApiResource' to Apply Savings to an existing client
-        String responseBody = savingsAccountsApiResource.submitApplication(request.getBody());
+        final CommandProcessingResult result = savingsAccountsApiResource.submitApplication(request.getBody());
 
         // Sets the body of the response after savings is successfully applied
-        return new BatchResponse().setRequestId(request.getRequestId()).setStatusCode(HttpStatus.SC_OK).setBody(responseBody)
-                .setHeaders(request.getHeaders());
+        return new BatchResponse().setRequestId(request.getRequestId()).setStatusCode(HttpStatus.SC_OK)
+                .setBody(toApiJsonSerializer.serialize(result)).setHeaders(request.getHeaders());
     }
 }

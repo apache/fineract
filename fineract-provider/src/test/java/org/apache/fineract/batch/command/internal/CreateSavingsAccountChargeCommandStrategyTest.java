@@ -28,6 +28,8 @@ import jakarta.ws.rs.core.UriInfo;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.savings.api.SavingsAccountChargesApiResource;
 import org.apache.http.HttpStatus;
 import org.junit.jupiter.api.Test;
@@ -47,10 +49,12 @@ public class CreateSavingsAccountChargeCommandStrategyTest {
         final TestContext testContext = new TestContext();
         final Long savingsAccountId = Long.valueOf(RandomStringUtils.secure().nextNumeric(4));
         final BatchRequest batchRequest = getBatchRequest(savingsAccountId);
+        final CommandProcessingResult result = CommandProcessingResult.resourceResult(1L, null);
         final String responseBody = "myResponseBody";
 
         when(testContext.savingsAccountChargesApiResource.addSavingsAccountCharge(savingsAccountId, batchRequest.getBody()))
-                .thenReturn(responseBody);
+                .thenReturn(result);
+        when(testContext.toApiJsonSerializer.serialize(result)).thenReturn(responseBody);
 
         BatchResponse batchResponse = testContext.subjectToTest.execute(batchRequest, testContext.uriInfo);
 
@@ -101,6 +105,12 @@ public class CreateSavingsAccountChargeCommandStrategyTest {
         private SavingsAccountChargesApiResource savingsAccountChargesApiResource;
 
         /**
+         * Mock serializer of the command processing result.
+         */
+        @Mock
+        private DefaultToApiJsonSerializer<CommandProcessingResult> toApiJsonSerializer;
+
+        /**
          * The {@link CreateSavingsAccountChargeCommandStrategy} under test.
          */
         private final CreateSavingsAccountChargeCommandStrategy subjectToTest;
@@ -110,7 +120,7 @@ public class CreateSavingsAccountChargeCommandStrategyTest {
          */
         TestContext() {
             MockitoAnnotations.openMocks(this);
-            subjectToTest = new CreateSavingsAccountChargeCommandStrategy(savingsAccountChargesApiResource);
+            subjectToTest = new CreateSavingsAccountChargeCommandStrategy(savingsAccountChargesApiResource, toApiJsonSerializer);
         }
     }
 }
