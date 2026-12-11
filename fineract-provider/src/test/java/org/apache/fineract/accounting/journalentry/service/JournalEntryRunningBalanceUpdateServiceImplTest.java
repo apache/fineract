@@ -18,14 +18,12 @@
  */
 package org.apache.fineract.accounting.journalentry.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -62,7 +60,6 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
     private final ResultSet resultSet = mock(ResultSet.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
     private final DatabaseSpecificSQLGenerator sqlGenerator = mock(DatabaseSpecificSQLGenerator.class);
-    private String executedSql;
 
     @Test
     void updatesFromTheEarliestUncalculatedEntryDateOnPostgreSQL() throws SQLException {
@@ -76,38 +73,37 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
     @Test
     void passesNullWhenAllEntriesAreCalculated() throws SQLException {
-        JournalEntryRunningBalanceUpdateService service = service(PostgreSQLTemplates.builder().build(), null);
+        final JournalEntryRunningBalanceUpdateService service = service(PostgreSQLTemplates.builder().build(), null);
 
         service.updateRunningBalance();
 
-        verify(jdbcTemplate, times(2)).queryForList(anyString(), (Object) isNull(), (Object) isNull());
+        verify(jdbcTemplate).queryForList(anyString(), (Object) isNull(), (Object) isNull());
         verify(jdbcTemplate).query(anyString(), any(RowMapper.class), (Object) isNull());
     }
 
-    private void assertUpdatesFrom(SQLTemplates templates) throws SQLException {
-        LocalDate entryDate = LocalDate.of(2026, 3, 14);
-        JournalEntryRunningBalanceUpdateService service = service(templates, Date.valueOf(entryDate));
+    private void assertUpdatesFrom(final SQLTemplates templates) throws SQLException {
+        final LocalDate entryDate = LocalDate.of(2026, 3, 14);
+        final JournalEntryRunningBalanceUpdateService service = service(templates, Date.valueOf(entryDate));
 
         service.updateRunningBalance();
 
-        assertEquals(EXPECTED_SQL, executedSql);
         verify(statement).setBoolean(1, false);
-        verify(jdbcTemplate, times(2)).queryForList(anyString(), eq(entryDate), eq(entryDate));
+        verify(jdbcTemplate).queryForList(anyString(), eq(entryDate), eq(entryDate));
         verify(jdbcTemplate).query(anyString(), any(RowMapper.class), eq(entryDate));
     }
 
-    private JournalEntryRunningBalanceUpdateService service(SQLTemplates templates, Date minEntryDate) throws SQLException {
-        when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
-            executedSql = invocation.getArgument(0);
-            return statement;
-        });
+    private JournalEntryRunningBalanceUpdateService service(final SQLTemplates templates, final Date minEntryDate) throws SQLException {
+        final PreparedStatement openingBalances = mock(PreparedStatement.class);
+        when(connection.prepareStatement(anyString())).thenReturn(openingBalances);
+        when(openingBalances.executeQuery()).thenReturn(mock(ResultSet.class));
+        when(connection.prepareStatement(EXPECTED_SQL)).thenReturn(statement);
         when(statement.executeQuery()).thenReturn(resultSet);
         when(resultSet.next()).thenReturn(true, false);
         when(resultSet.getDate(1)).thenReturn(minEntryDate);
         when(sqlGenerator.limit(anyInt(), anyInt())).thenReturn("");
 
-        return new JournalEntryRunningBalanceUpdateServiceImpl(jdbcTemplate, new SQLQueryFactory(new Configuration(templates), () -> connection),
-                mock(OfficeRepositoryWrapper.class), mock(JournalEntryDataValidator.class), mock(FromJsonHelper.class), sqlGenerator,
-                mock(PlatformSecurityContext.class));
+        return new JournalEntryRunningBalanceUpdateServiceImpl(jdbcTemplate,
+                new SQLQueryFactory(new Configuration(templates), () -> connection), mock(OfficeRepositoryWrapper.class),
+                mock(JournalEntryDataValidator.class), mock(FromJsonHelper.class), sqlGenerator, mock(PlatformSecurityContext.class));
     }
 }
