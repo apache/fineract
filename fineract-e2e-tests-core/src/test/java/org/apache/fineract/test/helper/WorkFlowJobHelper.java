@@ -21,14 +21,17 @@ package org.apache.fineract.test.helper;
 import static org.apache.fineract.client.feign.util.FeignCalls.executeVoid;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.models.BusinessStep;
+import org.apache.fineract.client.models.BusinessStepDetail;
 import org.apache.fineract.client.models.BusinessStepRequest;
 import org.apache.fineract.client.models.ConfiguredJobNamesDTO;
 import org.apache.fineract.client.models.JobBusinessStepConfigData;
@@ -42,22 +45,37 @@ public class WorkFlowJobHelper {
 
     private static final String WORKFLOW_NAME_LOAN_CLOSE_OF_BUSINESS = "LOAN_CLOSE_OF_BUSINESS";
 
+    // Desired COB order. Steps missing from the server's available list (e.g. develop without a new step bean)
+    // are skipped so regression-safety hybrid/baseline instances can still configure the job.
+    private static final List<String> LOAN_COB_STEP_NAMES = List.of(//
+            "APPLY_CHARGE_TO_OVERDUE_LOANS", //
+            "LOAN_DELINQUENCY_CLASSIFICATION", //
+            "CHECK_LOAN_REPAYMENT_DUE", //
+            "CHECK_LOAN_REPAYMENT_OVERDUE", //
+            "CHECK_DUE_INSTALLMENTS", //
+            "UPDATE_LOAN_ARREARS_AGING", //
+            "ADD_PERIODIC_ACCRUAL_ENTRIES", //
+            "ACCRUAL_ACTIVITY_POSTING", //
+            "CAPITALIZED_INCOME_AMORTIZATION", //
+            "BUY_DOWN_FEE_AMORTIZATION", //
+            "DEFERRED_CHARGE_AMORTIZATION", //
+            "LOAN_INTEREST_RECALCULATION", //
+            "EXTERNAL_ASSET_OWNER_TRANSFER");
+
     private final FineractFeignClient fineractClient;
 
     public void setWorkflowJobs() {
-        List<BusinessStep> businessSteps = List.of(new BusinessStep().stepName("APPLY_CHARGE_TO_OVERDUE_LOANS").order(1L), //
-                new BusinessStep().stepName("LOAN_DELINQUENCY_CLASSIFICATION").order(2L), //
-                new BusinessStep().stepName("CHECK_LOAN_REPAYMENT_DUE").order(3L), //
-                new BusinessStep().stepName("CHECK_LOAN_REPAYMENT_OVERDUE").order(4L), //
-                new BusinessStep().stepName("CHECK_DUE_INSTALLMENTS").order(5L), //
-                new BusinessStep().stepName("UPDATE_LOAN_ARREARS_AGING").order(6L), //
-                new BusinessStep().stepName("ADD_PERIODIC_ACCRUAL_ENTRIES").order(7L), //
-                new BusinessStep().stepName("ACCRUAL_ACTIVITY_POSTING").order(8L), //
-                new BusinessStep().stepName("CAPITALIZED_INCOME_AMORTIZATION").order(9L), //
-                new BusinessStep().stepName("BUY_DOWN_FEE_AMORTIZATION").order(10L), //
-                new BusinessStep().stepName("LOAN_INTEREST_RECALCULATION").order(11L), //
-                new BusinessStep().stepName("EXTERNAL_ASSET_OWNER_TRANSFER").order(12L)//
-        );
+        final Set<String> availableStepNames = getAvailableWorkflowSteps(WORKFLOW_NAME_LOAN_CLOSE_OF_BUSINESS).getAvailableBusinessSteps()
+                .stream().map(BusinessStepDetail::getStepName).collect(Collectors.toSet());
+        final List<BusinessStep> businessSteps = new ArrayList<>();
+        long order = 1L;
+        for (String stepName : LOAN_COB_STEP_NAMES) {
+            if (availableStepNames.contains(stepName)) {
+                businessSteps.add(new BusinessStep().stepName(stepName).order(order++));
+            } else {
+                log.debug("Skipping unavailable LOAN_CLOSE_OF_BUSINESS step: {}", stepName);
+            }
+        }
         BusinessStepRequest request = new BusinessStepRequest().businessSteps(businessSteps);
         executeVoid(() -> fineractClient.businessStepConfiguration().updateJobBusinessStepConfig(WORKFLOW_NAME_LOAN_CLOSE_OF_BUSINESS,
                 request, Map.of()));
