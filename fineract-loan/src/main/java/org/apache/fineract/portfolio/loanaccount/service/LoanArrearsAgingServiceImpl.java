@@ -18,10 +18,17 @@
  */
 package org.apache.fineract.portfolio.loanaccount.service;
 
+import static org.apache.fineract.query.QMLoanArrearsAging.mLoanArrearsAging;
+
+import com.querydsl.core.types.ConstantImpl;
+import com.querydsl.core.types.ExpressionUtils;
+import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQueryFactory;
 import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -74,6 +81,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     protected final JdbcTemplate jdbcTemplate;
     protected final BusinessEventNotifierService businessEventNotifierService;
     protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    private final SQLQueryFactory queryFactory;
 
     @PostConstruct
     public void registerForNotification() {
@@ -143,12 +151,17 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
                     Integer.class, loan.getId());
             String updateStatement = constructUpdateStatement(loan, count == 0);
             if (updateStatement == null) {
-                String deletestatement = "DELETE FROM m_loan_arrears_aging WHERE  loan_id=?";
-                this.jdbcTemplate.update(deletestatement, loan.getId()); // NOSONAR
+                final SQLBindings delete = currentScheduleArrearsDelete(queryFactory, loan.getId());
+                jdbcTemplate.update(delete.getSQL(), delete.getNullFriendlyBindings().toArray(), new int[] { Types.BIGINT });
             } else {
                 this.jdbcTemplate.update(updateStatement);
             }
         }
+    }
+
+    static SQLBindings currentScheduleArrearsDelete(final SQLQueryFactory queryFactory, final Long loanId) {
+        return queryFactory.delete(mLoanArrearsAging)
+                .where(ExpressionUtils.eq(mLoanArrearsAging.loanId, ConstantImpl.create(Long.class, loanId))).getSQL().getFirst();
     }
 
     @Override
