@@ -258,17 +258,43 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
             // August and September are posted together, and only August is accrued
             savingsHelper.postInterest(accountId.get(0));
 
-            final List<SavingsAccountTransactionData> transactions = savingsTransactionHelper.getTransactions(accountId.get(0));
-            final List<JournalEntryTransactionItem> journalEntries = transactions.stream()
-                    .flatMap(transaction -> journalEntriesOf(transaction).stream()).toList();
-            assertEquals(0, balanceOf(journalEntries, accounts.interestReceivable()).signum(),
-                    () -> "The postings did not clear exactly what was accrued: " + journalEntries);
-            final BigDecimal posted = transactions.stream()
-                    .filter(transaction -> Boolean.TRUE.equals(transaction.getTransactionType().getOverdraftInterest()))
-                    .map(SavingsAccountTransactionData::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-            assertEquals(0, posted.negate().compareTo(balanceOf(journalEntries, accounts.incomeFromInterest())),
-                    () -> "Income is not the posted interest " + posted + ", entries " + journalEntries);
+            assertPostingsClearedWhatIsAccrued(accountId.get(0), accounts);
         });
+    }
+
+    @Test
+    public void testPostInterestCommandRepostedAfterABackdatedDepositClearsOnlyWhatIsStillAccrued() {
+        runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+            final Long savingsAccountId = createOverdrawnAccrualAccount(accounts);
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+            savingsHelper.postInterest(savingsAccountId);
+            final SavingsAccountTransactionData posting = overdraftInterestPostingOf(savingsAccountId);
+
+            // the deposit reverses the posting and the accruals from its date, and posts the interest again in the
+            // same batch: the reversals must be booked before the new posting looks up what is accrued
+            deposit(savingsAccountId, BACKDATED_DEPOSIT, BACKDATED_DEPOSIT_DATE);
+
+            assertReversed(savingsAccountId, posting);
+            assertPostingsClearedWhatIsAccrued(savingsAccountId, accounts);
+        });
+    }
+
+    /**
+     * Interest Receivable holds nothing once more is posted than accrued, and income is then the interest posted.
+     */
+    private void assertPostingsClearedWhatIsAccrued(final Long savingsAccountId, final AccrualAccounts accounts) {
+        final List<SavingsAccountTransactionData> transactions = savingsTransactionHelper.getTransactions(savingsAccountId);
+        final List<JournalEntryTransactionItem> journalEntries = transactions.stream()
+                .flatMap(transaction -> journalEntriesOf(transaction).stream()).toList();
+        assertEquals(0, balanceOf(journalEntries, accounts.interestReceivable()).signum(),
+                () -> "The postings did not clear exactly what was accrued: " + journalEntries);
+        final BigDecimal posted = transactions.stream()
+                .filter(transaction -> Boolean.TRUE.equals(transaction.getTransactionType().getOverdraftInterest())
+                        && !Boolean.TRUE.equals(transaction.getReversed()))
+                .map(SavingsAccountTransactionData::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, posted.negate().compareTo(balanceOf(journalEntries, accounts.incomeFromInterest())),
+                () -> "Income is not the posted interest " + posted + ", entries " + journalEntries);
     }
 
     @Test
