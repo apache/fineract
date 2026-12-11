@@ -29,6 +29,8 @@ import org.apache.fineract.infrastructure.jobs.exception.JobExecutionException;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountData;
 
 /**
+ * Task that posts the interest of savings accounts using the savings interest poster.
+ *
  * @author manoj
  */
 

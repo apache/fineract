@@ -60,6 +60,8 @@ public final class ExternalAssetOwnerLoanProductAttributeProvider {
     }
 
     /**
+     * Returns every discovered attribute instance.
+     *
      * @return every discovered attribute instance; enum implementations are expanded to their constants.
      */
     public List<ExternalAssetOwnerLoanProductAttribute> retrieveAll() {

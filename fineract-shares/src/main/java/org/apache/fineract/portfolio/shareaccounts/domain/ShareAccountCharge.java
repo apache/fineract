@@ -291,6 +291,8 @@ public class ShareAccountCharge extends AbstractPersistableCustom<Long> {
     }
 
     /**
+     * Pays off this charge by the given amount.
+     *
      * @param incrementBy
      *            Amount used to pay off this charge
      * @return Actual amount paid on this charge
