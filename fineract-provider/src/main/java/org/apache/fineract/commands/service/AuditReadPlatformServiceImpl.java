@@ -631,7 +631,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
                 .otherwise(PERMISSION.entityName);
         final SQLQuery<Tuple> entityNamesQuery = this.queryFactory.select(PERMISSION.entityName, classifier.as("classifier"))
                 .distinct().from(PERMISSION);
-        applyMakercheckerCapabilityOnly(entityNamesQuery, useType, currentUser);
+        addMakerCheckerCapabilityOnly(entityNamesQuery, PERMISSION, useType, currentUser);
         final List<String> entityNames = entityNamesQuery
                 .orderBy(Expressions.stringPath("classifier").asc(), PERMISSION.entityName.asc()).fetch()
                 .stream().map(row -> row.get(PERMISSION.entityName)).toList();
@@ -748,17 +748,18 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
         return sql;
     }
 
-    private void applyMakercheckerCapabilityOnly(final SQLQuery<?> query, final String useType, final AppUser currentUser) {
+    private void addMakerCheckerCapabilityOnly(final SQLQuery<?> query, final QMPermission p, final String useType,
+            final AppUser currentUser) {
         final boolean isLimitedChecker = useType.equals("makerchecker")
                 && currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER");
         if (isLimitedChecker) {
-            query.join(ROLE_PERMISSION).on(ROLE_PERMISSION.permissionId.eq(PERMISSION.id)).join(ROLE)
+            query.join(ROLE_PERMISSION).on(ROLE_PERMISSION.permissionId.eq(p.id)).join(ROLE)
                     .on(ROLE.id.eq(ROLE_PERMISSION.roleId)).join(APPUSER_ROLE)
                     .on(APPUSER_ROLE.roleId.eq(ROLE.id).and(APPUSER_ROLE.appuserId.eq(currentUser.getId())));
         }
-        query.where(PERMISSION.actionName.isNotNull().and(PERMISSION.actionName.ne("READ")));
+        query.where(p.actionName.isNotNull().and(p.actionName.ne("READ")));
         if (isLimitedChecker) {
-            query.where(PERMISSION.code.like("%!_CHECKER", '!'));
+            query.where(p.code.like("%!_CHECKER", '!'));
         }
     }
 
