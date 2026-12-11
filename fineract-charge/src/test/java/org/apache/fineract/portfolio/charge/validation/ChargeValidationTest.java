@@ -201,6 +201,32 @@ public class ChargeValidationTest {
     }
 
     @Test
+    public void createSavingsActivationPercentageOfAmountFails() {
+        final ChargeCreateRequest request = withdrawalFeeRequest();
+        request.setChargeTimeType(ChargeTimeType.SAVINGS_ACTIVATION.getValue());
+        request.setChargeCalculationType(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue());
+
+        assertThat(validate(request)).containsExactly(CHARGE_CALCULATION_TYPE_PERCENTAGE_ONLY);
+    }
+
+    @Test
+    public void createSavingsWithdrawalPercentageOfAmountHasNoViolations() {
+        final ChargeCreateRequest request = withdrawalFeeRequest();
+        request.setChargeCalculationType(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue());
+
+        assertThat(validate(request)).isEmpty();
+    }
+
+    @Test
+    public void createSavingsNoActivityPercentageOfAmountHasNoViolations() {
+        final ChargeCreateRequest request = withdrawalFeeRequest();
+        request.setChargeTimeType(ChargeTimeType.SAVINGS_NOACTIVITY_FEE.getValue());
+        request.setChargeCalculationType(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue());
+
+        assertThat(validate(request)).isEmpty();
+    }
+
+    @Test
     public void createValidSavingsMonthlyFeeHasNoViolations() {
         assertThat(validate(savingsMonthlyFeeRequest())).isEmpty();
     }
@@ -386,11 +412,11 @@ public class ChargeValidationTest {
     }
 
     @Test
-    public void createSavingsMonthlyFeeWithPercentageOfAmountHasNoViolations() {
+    public void createSavingsMonthlyFeeWithPercentageOfAmountFails() {
         final ChargeCreateRequest request = savingsMonthlyFeeRequest();
         request.setChargeCalculationType(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue());
 
-        assertThat(validate(request)).isEmpty();
+        assertThat(validate(request)).containsExactly(CHARGE_CALCULATION_TYPE_PERCENTAGE_ONLY);
     }
 
     @Test

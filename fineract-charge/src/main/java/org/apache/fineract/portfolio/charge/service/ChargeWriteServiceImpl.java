@@ -292,7 +292,7 @@ public class ChargeWriteServiceImpl implements ChargeWriteService {
         final ChargeTimeType chargeTime = ChargeTimeType.fromInt(request.getChargeTimeType());
         final ChargeCalculationType chargeCalculationType = ChargeCalculationType.fromInt(request.getChargeCalculationType());
         final boolean penalty = Boolean.TRUE.equals(request.getPenalty());
-        ChargeDefinitionValidator.validateForCreate(request.getName(), chargeAppliesTo, chargeTime, chargeCalculationType, penalty);
+        ChargeDefinitionValidator.validatePenaltyRules(request.getName(), chargeAppliesTo, chargeTime, penalty);
 
         final Charge charge = new Charge(request.getName(), amount, request.getCurrencyCode(), chargeAppliesTo, chargeTime,
                 chargeCalculationType, penalty, Boolean.TRUE.equals(request.getActive()), paymentMode, request.feeOnMonthDayAsMonthDay(),
