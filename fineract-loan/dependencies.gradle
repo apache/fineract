@@ -87,6 +87,7 @@ dependencies {
     //
     testImplementation testFixtures(project(':fineract-querydsl'))
     testImplementation( 'io.github.classgraph:classgraph' )
+    testImplementation(testFixtures(project(':fineract-querydsl')))
     testImplementation ('org.springframework.boot:spring-boot-starter-test') {
         exclude group: 'com.jayway.jsonpath', module: 'json-path'
         exclude group: 'org.junit.vintage', module: 'junit-vintage-engine'
