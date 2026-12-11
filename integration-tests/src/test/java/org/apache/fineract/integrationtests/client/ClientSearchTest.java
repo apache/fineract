@@ -61,7 +61,7 @@ public class ClientSearchTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testClientSearchWorks_WithLastnameText_WithPaging() {
+    public void testClientSearchWorks_WithLastnameText_WithPagingAndOrdering() {
         // given
         String lastname = Utils.randomStringGenerator("Client_LastName_", 5);
         PostClientsRequest request1 = ClientRequestBuilders.defaultClient();
@@ -75,12 +75,30 @@ public class ClientSearchTest extends FeignIntegrationTest {
         PostClientsRequest request3 = ClientRequestBuilders.defaultClient();
         request3.setLastname(lastname);
         clientHelper.createClient(request3);
-        // when
+
+        // when: paging
         PageClientSearchData result = clientHelper.searchClients(lastname, 0, 1);
         // then
         assertThat(result.getTotalElements()).isEqualTo(3);
         assertThat(result.getNumberOfElements()).isEqualTo(1);
         assertThat(result.getTotalPages()).isEqualTo(3);
+
+        // when: default ordering
+        result = clientHelper.searchClients(lastname);
+        // then
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getContent().get(0).getExternalId().getValue()).isEqualTo(request3.getExternalId());
+        assertThat(result.getContent().get(1).getExternalId().getValue()).isEqualTo(request2.getExternalId());
+        assertThat(result.getContent().get(2).getExternalId().getValue()).isEqualTo(request1.getExternalId());
+
+        // when: ordered by id ascending
+        SortOrder sortOrder = new SortOrder().property("id").direction(SortOrder.DirectionEnum.ASC);
+        result = clientHelper.searchClients(lastname, sortOrder);
+        // then
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getContent().get(0).getExternalId().getValue()).isEqualTo(request1.getExternalId());
+        assertThat(result.getContent().get(1).getExternalId().getValue()).isEqualTo(request2.getExternalId());
+        assertThat(result.getContent().get(2).getExternalId().getValue()).isEqualTo(request3.getExternalId());
     }
 
     @Test
@@ -110,56 +128,6 @@ public class ClientSearchTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testClientSearchWorks_WithLastnameTextOnDefaultOrdering() {
-        // given
-        String lastname = Utils.randomStringGenerator("Client_LastName_", 5);
-        PostClientsRequest request1 = ClientRequestBuilders.defaultClient();
-        request1.setLastname(lastname);
-        clientHelper.createClient(request1);
-
-        PostClientsRequest request2 = ClientRequestBuilders.defaultClient();
-        request2.setLastname(lastname);
-        clientHelper.createClient(request2);
-
-        PostClientsRequest request3 = ClientRequestBuilders.defaultClient();
-        request3.setLastname(lastname);
-        clientHelper.createClient(request3);
-        // when
-        PageClientSearchData result = clientHelper.searchClients(lastname);
-        // then
-        assertThat(result.getTotalElements()).isEqualTo(3);
-        assertThat(result.getContent().get(0).getExternalId().getValue()).isEqualTo(request3.getExternalId());
-        assertThat(result.getContent().get(1).getExternalId().getValue()).isEqualTo(request2.getExternalId());
-        assertThat(result.getContent().get(2).getExternalId().getValue()).isEqualTo(request1.getExternalId());
-    }
-
-    @Test
-    public void testClientSearchWorks_WithLastnameText_OrderedByIdAsc() {
-        // given
-        String lastname = Utils.randomStringGenerator("Client_LastName_", 5);
-        PostClientsRequest request1 = ClientRequestBuilders.defaultClient();
-        request1.setLastname(lastname);
-        clientHelper.createClient(request1);
-
-        PostClientsRequest request2 = ClientRequestBuilders.defaultClient();
-        request2.setLastname(lastname);
-        clientHelper.createClient(request2);
-
-        PostClientsRequest request3 = ClientRequestBuilders.defaultClient();
-        request3.setLastname(lastname);
-        clientHelper.createClient(request3);
-
-        SortOrder sortOrder = new SortOrder().property("id").direction(SortOrder.DirectionEnum.ASC);
-        // when
-        PageClientSearchData result = clientHelper.searchClients(lastname, sortOrder);
-        // then
-        assertThat(result.getTotalElements()).isEqualTo(3);
-        assertThat(result.getContent().get(0).getExternalId().getValue()).isEqualTo(request1.getExternalId());
-        assertThat(result.getContent().get(1).getExternalId().getValue()).isEqualTo(request2.getExternalId());
-        assertThat(result.getContent().get(2).getExternalId().getValue()).isEqualTo(request3.getExternalId());
-    }
-
-    @Test
     public void testClientSearchWorks_ByExternalId() {
         // given
         PostClientsRequest request1 = ClientRequestBuilders.defaultClient();
@@ -172,27 +140,12 @@ public class ClientSearchTest extends FeignIntegrationTest {
         clientHelper.createClient(request3);
         // when
         PageClientSearchData result = clientHelper.searchClients(request2.getExternalId());
+        PageClientSearchData upperCaseResult = clientHelper.searchClients(request2.getExternalId().toUpperCase(Locale.ROOT));
         // then
         assertThat(result.getTotalElements()).isEqualTo(1);
         assertThat(result.getContent().get(0).getExternalId().getValue()).isEqualTo(request2.getExternalId());
-    }
-
-    @Test
-    public void testClientSearchWorks_ByExternalId_CaseInsensitive() {
-        // given
-        PostClientsRequest request1 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request1);
-
-        PostClientsRequest request2 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request2);
-
-        PostClientsRequest request3 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request3);
-        // when
-        PageClientSearchData result = clientHelper.searchClients(request2.getExternalId().toUpperCase(Locale.ROOT));
-        // then
-        assertThat(result.getTotalElements()).isEqualTo(1);
-        assertThat(result.getContent().get(0).getExternalId().getValue()).isEqualTo(request2.getExternalId());
+        assertThat(upperCaseResult.getTotalElements()).isEqualTo(1);
+        assertThat(upperCaseResult.getContent().get(0).getExternalId().getValue()).isEqualTo(request2.getExternalId());
     }
 
     @Test
@@ -232,32 +185,12 @@ public class ClientSearchTest extends FeignIntegrationTest {
         clientHelper.createClient(request3);
         // when
         PageClientSearchData result = clientHelper.searchClients(client2DisplayName);
+        PageClientSearchData lowerCaseResult = clientHelper.searchClients(client2DisplayName.toLowerCase(Locale.ROOT));
         // then
         assertThat(result.getTotalElements()).isEqualTo(1);
         assertThat(result.getContent().get(0).getDisplayName()).isEqualTo(client2DisplayName);
-    }
-
-    @Test
-    public void testClientSearchWorks_ByDisplayName_CaseInsensitive() {
-        // given
-        PostClientsRequest request1 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request1);
-
-        PostClientsRequest request2 = ClientRequestBuilders.defaultClient();
-        String uniqueFirstName = Utils.randomStringGenerator("FN_", 10);
-        String uniqueLastName = Utils.randomStringGenerator("LN_", 10);
-        request2.setFirstname(uniqueFirstName);
-        request2.setLastname(uniqueLastName);
-        clientHelper.createClient(request2);
-        String client2DisplayName = "%s %s".formatted(uniqueFirstName, uniqueLastName);
-
-        PostClientsRequest request3 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request3);
-        // when
-        PageClientSearchData result = clientHelper.searchClients(client2DisplayName.toLowerCase(Locale.ROOT));
-        // then
-        assertThat(result.getTotalElements()).isEqualTo(1);
-        assertThat(result.getContent().get(0).getDisplayName()).isEqualTo(client2DisplayName);
+        assertThat(lowerCaseResult.getTotalElements()).isEqualTo(1);
+        assertThat(lowerCaseResult.getContent().get(0).getDisplayName()).isEqualTo(client2DisplayName);
     }
 
     @Test
@@ -282,15 +215,6 @@ public class ClientSearchTest extends FeignIntegrationTest {
 
     @Test
     public void testClientSearchDoesntReturnAnything_ByMobileNo() {
-        // given
-        PostClientsRequest request1 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request1);
-
-        PostClientsRequest request2 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request2);
-
-        PostClientsRequest request3 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request3);
         // when
         PageClientSearchData result = clientHelper.searchClients(Utils.randomNumberGenerator(8).toString());
         // then
@@ -317,32 +241,12 @@ public class ClientSearchTest extends FeignIntegrationTest {
         clientHelper.createClient(request3);
         // when
         PageClientSearchData result = clientHelper.searchClients(documentKey);
+        PageClientSearchData lowerCaseResult = clientHelper.searchClients(documentKey.toLowerCase(Locale.ROOT));
         // then
         assertThat(result.getTotalElements()).isEqualTo(1);
         assertThat(result.getContent().get(0).getMobileNo()).isEqualTo(request1.getMobileNo());
-    }
-
-    @Test
-    public void testClientSearchWorks_ByClientIdentifier_CaseInsensitive() {
-        // given
-        PostClientsRequest request1 = ClientRequestBuilders.defaultClient();
-        request1.setMobileNo(Utils.randomStringGenerator("", 8, Utils.SOURCE_SET_NUMBERS));
-        PostClientsResponse clientResponse = clientHelper.createClient(request1);
-        final Long documentType = 1L;
-        ClientIdentifierCreateRequest identifierRequest = clientIdentifier(documentType);
-        final String documentKey = identifierRequest.getDocumentKey();
-        clientHelper.createClientIdentifier(clientResponse.getClientId(), identifierRequest);
-
-        PostClientsRequest request2 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request2);
-
-        PostClientsRequest request3 = ClientRequestBuilders.defaultClient();
-        clientHelper.createClient(request3);
-        // when
-        PageClientSearchData result = clientHelper.searchClients(documentKey.toLowerCase(Locale.ROOT));
-        // then
-        assertThat(result.getTotalElements()).isEqualTo(1);
-        assertThat(result.getContent().get(0).getMobileNo()).isEqualTo(request1.getMobileNo());
+        assertThat(lowerCaseResult.getTotalElements()).isEqualTo(1);
+        assertThat(lowerCaseResult.getContent().get(0).getMobileNo()).isEqualTo(request1.getMobileNo());
     }
 
     @Test

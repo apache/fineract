@@ -22,8 +22,6 @@ import java.util.Optional;
 import org.apache.fineract.client.models.GetClientsResponse;
 import org.apache.fineract.client.models.PostClientsRequest;
 import org.apache.fineract.integrationtests.common.Utils;
-import org.junit.jupiter.api.Order;
-import org.junit.jupiter.api.Test;
 
 /**
  * Integration Test for /clients API.
@@ -31,20 +29,6 @@ import org.junit.jupiter.api.Test;
  * @author Michael Vorburger.ch
  */
 public class ClientTest extends FeignIntegrationTest {
-
-    @Test
-    @Order(1)
-    void createOne() {
-        assertThat(create()).isGreaterThan(0);
-    }
-
-    @Test
-    @Order(2)
-    void retrieveAnyExisting() {
-        assertThat(retrieveFirst()).isPresent();
-    }
-
-    // The following are not tests, but helpful utilities for other tests
 
     public Long getClientId() {
         return retrieveFirst().orElseGet(this::create);

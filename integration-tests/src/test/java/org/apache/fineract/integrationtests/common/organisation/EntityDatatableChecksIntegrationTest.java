@@ -107,25 +107,6 @@ public class EntityDatatableChecksIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void validateCreateDeleteEntityDatatableCheck() {
-        // creating datatable
-        String datatableName = createAndVerifyDatatable(CLIENT_APP_TABLE_NAME);
-
-        // creating new entity datatable check
-        Long entityDatatableCheckId = EntityDatatableChecksHelper
-                .createEntityDatatableCheck(CLIENT_APP_TABLE_NAME, datatableName, 100L, null).getResourceId();
-        assertNotNull(entityDatatableCheckId, "ERROR IN CREATING THE ENTITY DATATABLE CHECK");
-
-        // deleting entity datatable check
-        EntityDatatableChecksHelper.deleteEntityDatatableCheck(entityDatatableCheckId);
-        assertNotNull(entityDatatableCheckId, "ERROR IN DELETING THE ENTITY DATATABLE CHECK");
-
-        // deleting the datatable
-        String deletedDataTableName = this.datatableHelper.deleteDatatable(datatableName).getResourceIdentifier();
-        assertEquals(datatableName, deletedDataTableName, "ERROR IN DELETING THE DATATABLE");
-    }
-
-    @Test
     public void validateRetriveEntityDatatableChecksList() {
         // retrieving entity datatable check
         List<GetEntityDatatableChecksResponse> entityDatatableChecksList = EntityDatatableChecksHelper.retrieveEntityDatatableCheck();

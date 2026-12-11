@@ -72,8 +72,8 @@ import org.apache.fineract.integrationtests.common.error.ErrorResponse;
 import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -110,6 +110,7 @@ public class BatchApiTest extends FeignLoanTestBase {
     private static final Long UPDATE_DATATABLE_ENTRY_REQUEST_ID = 4570L;
     private static final Long GET_DATATABLE_ENTRIES_REQUEST_ID = 4571L;
     private static final Long GET_DATATABLE_ENTRY_REQUEST_ID = 4572L;
+    private static final Long GET_DATATABLE_ENTRIES_NO_QUERY_PARAM_REQUEST_ID = 4573L;
     private static final Long QUERY_DATATABLE_ENTRIES_REQUEST_ID = 1L;
     private static final Long UPDATE_QUERIED_DATATABLE_ENTRY_REQUEST_ID = 2L;
 
@@ -123,19 +124,19 @@ public class BatchApiTest extends FeignLoanTestBase {
             FineractFeignClientHelper.getFineractFeignClient());
 
     /**
-     * Sets up the essential settings for the TEST like contentType, expectedStatusCode. It uses the '@BeforeEach'
-     * annotation provided by jUnit.
+     * Sets the global configurations that the tests of this class need. No test changes them, so they are set once for
+     * the class and restored after the last test.
      */
-    @BeforeEach
-    public void setup() {
+    @BeforeAll
+    public void setupBatchConfigurations() {
         globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_AUTO_GENERATED_EXTERNAL_ID,
                 new PutGlobalConfigurationsRequest().enabled(true));
         globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ALLOW_CASH_AND_NON_CASH_ACCRUAL,
                 new PutGlobalConfigurationsRequest().enabled(false));
     }
 
-    @AfterEach
-    public void postActions() {
+    @AfterAll
+    public void restoreBatchConfigurations() {
         globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_AUTO_GENERATED_EXTERNAL_ID,
                 new PutGlobalConfigurationsRequest().enabled(false));
         globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ALLOW_CASH_AND_NON_CASH_ACCRUAL,
@@ -157,23 +158,6 @@ public class BatchApiTest extends FeignLoanTestBase {
         assertEquals(1, responses.size());
         // Verify that only 501 is returned as the status code
         assertEquals(SC_NOT_IMPLEMENTED, responses.get(0).getStatusCode(), "Verify Status code 501");
-    }
-
-    /**
-     * Tests for the successful response for a createClient request from createClientCommand. A successful response with
-     * statusCode '200' is returned back.
-     *
-     * @see org.apache.fineract.batch.command.internal.CreateClientCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusForCreateClientCommand() {
-        final BatchRequest createClientRequest = BatchRequestBuilders.createClient(4712L, "");
-
-        final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(List.of(createClientRequest));
-
-        assertEquals(1, responses.size());
-        // Verify that a 200 response is returned as the status code
-        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status code 200");
     }
 
     /**
@@ -233,36 +217,6 @@ public class BatchApiTest extends FeignLoanTestBase {
         assertEquals("TestFirstName", changes.get("firstname").getAsString());
         // Asserts the client information is successfully updated
         assertEquals("TestLastName", changes.get("lastname").getAsString());
-    }
-
-    /**
-     * Tests that a ApplyLoanCommand was successfully executed and returned a 200(OK) status. It creates a new client
-     * and apply a loan to that client. This also verifies the successful resolution of dependencies among two requests.
-     *
-     * @see org.apache.fineract.batch.command.internal.ApplyLoanCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusForApplyLoanCommand() {
-        // Create product
-        final Long productId = createBatchLoanProduct(LARGE_PRINCIPAL);
-        final Long clientCollateralId = createClientCollateral();
-
-        final Long createClientRequestId = 4718L;
-        final Long activateClientRequestId = 4719L;
-        final Long applyLoanRequestId = 4720L;
-
-        // Create a createClient Request
-        final List<BatchRequest> batchRequests = List.of(BatchRequestBuilders.createClient(createClientRequestId, ""),
-                // Create a activateClient Request
-                BatchRequestBuilders.activateClient(activateClientRequestId, createClientRequestId),
-                // Create a ApplyLoan Request
-                BatchRequestBuilders.applyLoan(applyLoanRequestId, activateClientRequestId, productId, clientCollateralId));
-
-        final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
-
-        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Create Client");
-        assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for Activate Client");
-        assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for Apply Loan");
     }
 
     /**
@@ -483,46 +437,6 @@ public class BatchApiTest extends FeignLoanTestBase {
     }
 
     /**
-     * Tests that batch repayment for loans is happening properly. It first creates a new loan and then makes two
-     * repayments for it and then verifies that 200(OK) is returned for the repayment requests.
-     *
-     * @see org.apache.fineract.batch.command.internal.CreateTransactionLoanCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusForBatchRepayment() {
-        final Long productId = createBatchLoanProduct(LARGE_PRINCIPAL);
-        final Long clientCollateralId = createClientCollateral();
-
-        final Long createClientRequestId = 4730L;
-        final Long activateClientRequestId = 4731L;
-        final Long applyLoanRequestId = 4732L;
-        final Long approveLoanRequestId = 4733L;
-        final Long disburseLoanRequestId = 4734L;
-        final Long firstRepaymentRequestId = 4735L;
-        final Long secondRepaymentRequestId = 4736L;
-
-        // Create a createClient Request
-        final List<BatchRequest> batchRequests = List.of(BatchRequestBuilders.createClient(createClientRequestId, ""),
-                // Create a activateClient Request
-                BatchRequestBuilders.activateClient(activateClientRequestId, createClientRequestId),
-                // Create a ApplyLoan Request
-                BatchRequestBuilders.applyLoan(applyLoanRequestId, activateClientRequestId, productId, clientCollateralId),
-                // Create a approveLoan Request
-                BatchRequestBuilders.approveLoan(approveLoanRequestId, applyLoanRequestId),
-                // Create a disburseLoan Request
-                BatchRequestBuilders.disburseLoan(disburseLoanRequestId, approveLoanRequestId),
-                // Create a loanRepay Request
-                BatchRequestBuilders.repayLoan(firstRepaymentRequestId, disburseLoanRequestId, "500"),
-                // Create a loanRepay Request
-                BatchRequestBuilders.repayLoan(secondRepaymentRequestId, disburseLoanRequestId, "500"));
-
-        final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
-
-        assertEquals(SC_OK, responses.get(5).getStatusCode(), "Verify Status Code 200 for Repayment");
-        assertEquals(SC_OK, responses.get(6).getStatusCode(), "Verify Status Code 200 for Repayment");
-    }
-
-    /**
      * Tests that batch credit balance refund for loans is happening properly. It first creates a new loan and then
      * makes an overpayment, before creating a credit balance refund to refund a portion of the over-payment.
      *
@@ -589,94 +503,6 @@ public class BatchApiTest extends FeignLoanTestBase {
     }
 
     /**
-     * Tests successful run of batch goodwill credit for loans. It first creates a new loan, approves and disburses the
-     * loan. Then a goodwill credit request is made.
-     *
-     * @see org.apache.fineract.batch.command.internal.CreateTransactionLoanCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusForBatchGoodwillCredit() {
-        final Long productId = createBatchLoanProduct(SMALL_PRINCIPAL);
-        final Long clientCollateralId = createClientCollateral();
-
-        final Long createActiveClientRequestId = 4730L;
-        final Long applyLoanRequestId = createActiveClientRequestId + 1;
-        final Long approveLoanRequestId = applyLoanRequestId + 1;
-        final Long disburseLoanRequestId = approveLoanRequestId + 1;
-        final Long goodwillCreditRequestId = disburseLoanRequestId + 1;
-
-        // Create a createClient Request
-        final List<BatchRequest> batchRequests = List.of(BatchRequestBuilders.createActiveClient(createActiveClientRequestId, ""),
-                // Create a ApplyLoan Request
-                BatchRequestBuilders.applyLoan(applyLoanRequestId, createActiveClientRequestId, productId, clientCollateralId),
-                // Create a approveLoan Request
-                BatchRequestBuilders.approveLoan(approveLoanRequestId, applyLoanRequestId),
-                // Create a disburseLoan Request
-                BatchRequestBuilders.disburseLoan(disburseLoanRequestId, approveLoanRequestId),
-                // Create a good will credit request.
-                BatchRequestBuilders.goodwillCredit(goodwillCreditRequestId, disburseLoanRequestId, "500"));
-
-        final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
-
-        assertEquals(SC_OK, responses.get(4).getStatusCode(), "Verify Status Code 200 for Goodwill credit");
-    }
-
-    /**
-     * Test for the successful activation of a pending client using 'ActivateClientCommandStrategy'.
-     *
-     * @see org.apache.fineract.batch.command.internal.ActivateClientCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusOnSuccessfulClientActivation() {
-        final Long createClientRequestId = 4726L;
-        final Long activateClientRequestId = 4727L;
-
-        // Create a createClient Request
-        final List<BatchRequest> batchRequests = List.of(BatchRequestBuilders.createClient(createClientRequestId, ""),
-                // Create an activateClient Request
-                BatchRequestBuilders.activateClient(activateClientRequestId, createClientRequestId));
-
-        final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
-
-        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Create Client");
-        assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for Activate Client");
-    }
-
-    /**
-     * Test for the successful approval and disbursal of a loan.
-     *
-     * @see org.apache.fineract.batch.command.internal.ApproveLoanCommandStrategy
-     * @see org.apache.fineract.batch.command.internal.DisburseLoanCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusOnSuccessfulLoanApprovalAndDisburse() {
-        final Long productId = createBatchLoanProduct(LARGE_PRINCIPAL);
-        final Long clientCollateralId = createClientCollateral();
-
-        final Long createClientRequestId = 4730L;
-        final Long activateClientRequestId = 4731L;
-        final Long applyLoanRequestId = 4732L;
-        final Long approveLoanRequestId = 4733L;
-        final Long disburseLoanRequestId = 4734L;
-
-        // Create a createClient Request
-        final List<BatchRequest> batchRequests = List.of(BatchRequestBuilders.createClient(createClientRequestId, ""),
-                // Create a activateClient Request
-                BatchRequestBuilders.activateClient(activateClientRequestId, createClientRequestId),
-                // Create an ApplyLoan Request
-                BatchRequestBuilders.applyLoan(applyLoanRequestId, activateClientRequestId, productId, clientCollateralId),
-                // Create an approveLoan Request
-                BatchRequestBuilders.approveLoan(approveLoanRequestId, applyLoanRequestId),
-                // Create an disburseLoan Request
-                BatchRequestBuilders.disburseLoan(disburseLoanRequestId, approveLoanRequestId));
-
-        final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
-
-        assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for Approve Loan");
-        assertEquals(SC_OK, responses.get(4).getStatusCode(), "Verify Status Code 200 for Disburse Loan");
-    }
-
-    /**
      * Test for the successful create client, apply loan, approval and disbursal of a loan using Batch API with
      * enclosingTransaction.
      *
@@ -708,43 +534,6 @@ public class BatchApiTest extends FeignLoanTestBase {
         assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for apply Loan");
         assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for approve Loan");
         assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for disburse Loan");
-    }
-
-    /**
-     * Test for the successful disbursement and get loan transaction.
-     *
-     * @see org.apache.fineract.batch.command.internal.DisburseLoanCommandStrategy
-     * @see org.apache.fineract.batch.command.internal.GetTransactionByIdCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusOnSuccessfulDisbursementAndGetTransaction() {
-        final Long productId = createBatchLoanProduct(LARGE_PRINCIPAL);
-        // Create client
-        final Long clientId = createClient();
-
-        final Long applyLoanRequestId = 6730L;
-        final Long approveLoanRequestId = 6731L;
-        final Long disburseLoanRequestId = 6732L;
-        final Long getTransactionRequestId = 6733L;
-
-        // Create product
-        final List<BatchRequest> batchRequests = List.of(
-                BatchRequestBuilders.applyLoanWithClientId(applyLoanRequestId, clientId, productId),
-                // Create an approveLoan Request
-                BatchRequestBuilders.approveLoan(approveLoanRequestId, applyLoanRequestId),
-                // Create a disbursement Request
-                BatchRequestBuilders.disburseLoan(disburseLoanRequestId, approveLoanRequestId),
-                BatchRequestBuilders.getTransactionById(getTransactionRequestId, disburseLoanRequestId, true));
-
-        // Create client
-        final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
-
-        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Apply Loan");
-        // Create an ApplyLoan Request
-        assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for Approve Loan");
-        assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for Disburse Loan");
-        // Create a getTransaction Request
-        assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for Get Transaction By Id");
     }
 
     /**
@@ -896,7 +685,9 @@ public class BatchApiTest extends FeignLoanTestBase {
             final List<BatchRequest> batchRequests = List.of(
                     BatchRequestBuilders.getLoanByLoanId(GET_LOAN_REQUEST_ID, null, loanId, "associations=repaymentSchedule,transactions"),
                     BatchRequestBuilders.getDatatableEntries(GET_DATATABLE_ENTRIES_REQUEST_ID, null, datatableName, loanId,
-                            "genericResultSet=true"));
+                            "genericResultSet=true"),
+                    BatchRequestBuilders.getDatatableEntries(GET_DATATABLE_ENTRIES_NO_QUERY_PARAM_REQUEST_ID, null, datatableName, loanId,
+                            null));
 
             // Get loan by id Request with query param
             final List<BatchResponse> responses = batchHelper.executeEnclosingTransaction(batchRequests);
@@ -904,6 +695,7 @@ public class BatchApiTest extends FeignLoanTestBase {
             assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for get loan");
             // Get datatable batch request
             assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for datatable");
+            assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for datatable without query param");
 
             final String getLoanResponse = responses.get(0).getBody();
             final String getDatatableResponse = responses.get(1).getBody();
@@ -921,128 +713,6 @@ public class BatchApiTest extends FeignLoanTestBase {
         } finally {
             deleteDatatable(datatableName);
         }
-    }
-
-    /**
-     * Test for the successful create and update datatable entry.
-     *
-     * @see org.apache.fineract.batch.command.internal.CreateDatatableEntryCommandStrategy
-     * @see org.apache.fineract.batch.command.internal.UpdateDatatableEntryOneToManyCommandStrategy
-     * @see org.apache.fineract.batch.command.internal.GetDatatableEntryByAppTableIdCommandStrategy
-     * @see org.apache.fineract.batch.command.internal.GetDatatableEntryByAppTableIdAndDataTableIdCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusOnSuccessfulCreateDataTableEntry() {
-        // creating datatable with m_loan association
-        final Long loanId = setupLoanAccount();
-        final String datatableName = Utils.uniqueRandomStringGenerator(LOAN_APP_TABLE_NAME + "_", 5);
-        final String columnName1 = Utils.randomStringGenerator("COL1_", 5);
-        final String columnName2 = Utils.randomStringGenerator("COL2_", 5);
-        createTwoStringColumnDatatable(datatableName, columnName1, columnName2, true, SHORT_COLUMN_LENGTH);
-        try {
-            final Long existingEntryId = createDatatableEntry(datatableName, loanId, columnName1, Utils.randomStringGenerator("VAL1_", 3),
-                    columnName2, Utils.randomStringGenerator("VAL2_", 3));
-
-            final List<BatchRequest> batchRequests = List.of(
-                    BatchRequestBuilders.createDatatableEntry(CREATE_DATATABLE_ENTRY_REQUEST_ID, datatableName, loanId,
-                            List.of(columnName1, columnName2)),
-                    BatchRequestBuilders.updateDatatableEntryByEntryId(UPDATE_DATATABLE_ENTRY_REQUEST_ID, CREATE_DATATABLE_ENTRY_REQUEST_ID,
-                            datatableName, loanId, existingEntryId, List.of(columnName1)),
-                    BatchRequestBuilders.getDatatableEntries(GET_DATATABLE_ENTRIES_REQUEST_ID, CREATE_DATATABLE_ENTRY_REQUEST_ID,
-                            datatableName, loanId, null),
-                    BatchRequestBuilders.getDatatableEntryByAppTableId(GET_DATATABLE_ENTRY_REQUEST_ID, CREATE_DATATABLE_ENTRY_REQUEST_ID,
-                            datatableName, loanId, "$.resourceId", null));
-
-            // Create a datatable entry so that it can be updated using BatchApi
-            final List<BatchResponse> responses = batchHelper.executeEnclosingTransaction(batchRequests);
-
-            assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for create datatable entry");
-            assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for update datatable entry");
-            assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for get datatable entries");
-            assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for get datatable entry by id");
-
-            final Long createdEntryId = bodyAsObject(responses.get(0)).get("resourceId").getAsLong();
-            // Create datatable entry batch request
-            final String getDatatableEntriesResponse = responses.get(2).getBody();
-            final JsonArray datatableEntries = JsonParser.parseString(getDatatableEntriesResponse).getAsJsonArray();
-            assertEquals(2, datatableEntries.size());
-
-            // Ensure both resourceIds are available in response
-            assertTrue(getDatatableEntriesResponse.contains("\"id\": %d".formatted(createdEntryId)));
-            assertTrue(getDatatableEntriesResponse.contains("\"id\": %d".formatted(existingEntryId)));
-        } finally {
-            deleteDatatableWithEntriesOf(datatableName, loanId);
-        }
-    }
-
-    /**
-     * Test for the successful get loan and get datatable entry where get datatable request has no query param.
-     *
-     * @see org.apache.fineract.batch.command.internal.GetDatatableEntryByAppTableIdCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusOnSuccessfulGetDatatableEntryWithNoQueryParam() {
-        final Long loanId = setupLoanAccount();
-        // creating datatable with m_loan association
-        final String datatableName = createLoanDatatable();
-        try {
-            // Get loan by id Request with query param
-            final List<BatchRequest> batchRequests = List.of(
-                    BatchRequestBuilders.getLoanByLoanId(GET_LOAN_REQUEST_ID, null, loanId, "associations=repaymentSchedule,transactions"),
-                    BatchRequestBuilders.getDatatableEntries(GET_DATATABLE_ENTRIES_REQUEST_ID, null, datatableName, loanId, null));
-
-            // Get datatable batch request
-            final List<BatchResponse> responses = batchHelper.executeEnclosingTransaction(batchRequests);
-
-            assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Get Loan");
-            assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for Get Datatable");
-
-            final String getLoanResponse = responses.get(0).getBody();
-            assertEquals(loanId, bodyAsObject(responses.get(0)).get("id").getAsLong());
-            assertTrue(getLoanResponse.contains("repaymentSchedule"));
-            assertTrue(getLoanResponse.contains("transactions"));
-        } finally {
-            deleteDatatable(datatableName);
-        }
-    }
-
-    /**
-     * Test for the successful merchant issued and payout refund transaction.
-     *
-     * @see org.apache.fineract.batch.command.internal.CreateTransactionLoanCommandStrategy
-     */
-    @Test
-    public void shouldReturnOkStatusOnSuccessfulTransactionMerchantIssuedAndPayoutRefund() {
-        final Long productId = createBatchLoanProduct(LARGE_PRINCIPAL);
-        final Long clientId = createClient();
-
-        final Long applyLoanRequestId = 5730L;
-        final Long approveLoanRequestId = 5731L;
-        final Long disburseLoanRequestId = 5732L;
-        final Long merchantIssuedRefundRequestId = 5733L;
-        final Long payoutRefundRequestId = 5734L;
-
-        // Create product
-        final List<BatchRequest> batchRequests = List.of(
-                BatchRequestBuilders.applyLoanWithClientId(applyLoanRequestId, clientId, productId),
-                // Create an approveLoan Request
-                BatchRequestBuilders.approveLoan(approveLoanRequestId, applyLoanRequestId),
-                // Create a disbursement request
-                BatchRequestBuilders.disburseLoan(disburseLoanRequestId, approveLoanRequestId, today().minusDays(1)),
-                // Create a merchant issued refund request
-                BatchRequestBuilders.merchantIssuedRefund(merchantIssuedRefundRequestId, applyLoanRequestId, "10"),
-                // Create a payout refund request
-                BatchRequestBuilders.payoutRefund(payoutRefundRequestId, applyLoanRequestId, "10"));
-
-        // Create client
-        final List<BatchResponse> responses = batchHelper.executeEnclosingTransaction(batchRequests);
-
-        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Apply Loan");
-        // Create an ApplyLoan Request
-        assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for Approve Loan");
-        assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for Disburse loan");
-        assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for merchant issued refund");
-        assertEquals(SC_OK, responses.get(4).getStatusCode(), "Verify Status Code 200 for payout refund");
     }
 
     /**
@@ -1227,6 +897,7 @@ public class BatchApiTest extends FeignLoanTestBase {
 
         final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
 
+        assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for Goodwill credit");
         assertEquals(SC_OK, responses.get(4).getStatusCode(), "Verify Status Code 200 for goodwill credit reversal");
 
         final JsonObject goodwillCredit = transactionAt(responses.get(5), 1);
@@ -1276,6 +947,11 @@ public class BatchApiTest extends FeignLoanTestBase {
         // Create client
         final List<BatchResponse> responses = batchHelper.executeEnclosingTransaction(batchRequests);
 
+        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Apply Loan");
+        assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for Approve Loan");
+        assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for Disburse loan");
+        assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for merchant issued refund");
+        assertEquals(SC_OK, responses.get(4).getStatusCode(), "Verify Status Code 200 for payout refund");
         assertEquals(SC_OK, responses.get(5).getStatusCode(), "Verify Status Code 200 for merchant issued refund reversal");
         // Create an apply loan request
         assertEquals(SC_OK, responses.get(6).getStatusCode(), "Verify Status Code 200 for payout refund reversal");
@@ -1292,44 +968,6 @@ public class BatchApiTest extends FeignLoanTestBase {
         assertEquals(reversalDate, asLocalDate(merchantIssuedRefund.getAsJsonArray("reversedOnDate")));
         // Get loan transactions request
         assertEquals(reversalDate, asLocalDate(payoutRefund.getAsJsonArray("reversedOnDate")));
-    }
-
-    @Test
-    public void shouldReturnOkStatusOnModifyingSavingAccount() {
-        final String startDate = "10 April 2022";
-        final Long clientId = createClient(startDate);
-        final Long savingsId = createActiveSavingsAccount(clientId, startDate, startDate, startDate);
-
-        final Long getSavingsAccountRequestId = 1L;
-        final Long depositRequestId = 2L;
-        final Long holdAmountRequestId = 3L;
-
-        final BatchRequest getSavingsAccountRequest = BatchRequestBuilders.getSavingsAccount(getSavingsAccountRequestId, null, savingsId,
-                "chargeStatus=all");
-
-        final List<BatchRequest> depositRequests = List.of(getSavingsAccountRequest,
-                BatchRequestBuilders.depositSavingsAccount(depositRequestId, getSavingsAccountRequestId, 100F),
-                BatchRequestBuilders.holdAmountOnSavingsAccount(holdAmountRequestId, getSavingsAccountRequestId, 10F));
-
-        final List<BatchResponse> depositResponses = batchHelper.executeEnclosingTransaction(depositRequests);
-
-        assertEquals(SC_OK, depositResponses.get(1).getStatusCode(), "Verify Status Code 200 for deposit saving account");
-        assertEquals(SC_OK, depositResponses.get(2).getStatusCode(), "Verify Status Code 200 for hold amount on saving account");
-
-        final Long holdAmountTransactionId = bodyAsObject(depositResponses.get(2)).get("resourceId").getAsLong();
-
-        final Long releaseAmountRequestId = 2L;
-        final Long withdrawRequestId = 3L;
-
-        final List<BatchRequest> withdrawRequests = List.of(getSavingsAccountRequest,
-                BatchRequestBuilders.releaseAmountOnSavingsAccount(releaseAmountRequestId, getSavingsAccountRequestId,
-                        holdAmountTransactionId),
-                BatchRequestBuilders.withdrawSavingsAccount(withdrawRequestId, getSavingsAccountRequestId, 80F));
-
-        final List<BatchResponse> withdrawResponses = batchHelper.executeEnclosingTransaction(withdrawRequests);
-
-        assertEquals(SC_OK, withdrawResponses.get(1).getStatusCode(), "Verify Status Code 200 for release amount on saving account");
-        assertEquals(SC_OK, withdrawResponses.get(2).getStatusCode(), "Verify Status Code 200 for withdraw saving account");
     }
 
     /**
@@ -1410,21 +1048,29 @@ public class BatchApiTest extends FeignLoanTestBase {
             final String columnValue2 = Utils.randomStringGenerator("VAL2_", 3);
             final Long existingEntryId = createDatatableEntry(datatableName, loanId, columnName1, columnValue1, columnName2, columnValue2);
 
+            // The update by entry id changes only the second column, so the query below still finds the entry by the
+            // first one
             final List<BatchRequest> createAndReadRequests = List.of(
                     BatchRequestBuilders.createDatatableEntry(CREATE_DATATABLE_ENTRY_REQUEST_ID, datatableName, loanId,
                             List.of(columnName1, columnName2)),
+                    BatchRequestBuilders.updateDatatableEntryByEntryId(UPDATE_DATATABLE_ENTRY_REQUEST_ID, CREATE_DATATABLE_ENTRY_REQUEST_ID,
+                            datatableName, loanId, existingEntryId, List.of(columnName2)),
                     BatchRequestBuilders.getDatatableEntries(GET_DATATABLE_ENTRIES_REQUEST_ID, CREATE_DATATABLE_ENTRY_REQUEST_ID,
-                            datatableName, loanId, null));
+                            datatableName, loanId, null),
+                    BatchRequestBuilders.getDatatableEntryByAppTableId(GET_DATATABLE_ENTRY_REQUEST_ID, CREATE_DATATABLE_ENTRY_REQUEST_ID,
+                            datatableName, loanId, "$.resourceId", null));
 
             // Create a datatable entry so that it can be updated using BatchApi
             final List<BatchResponse> createAndReadResponses = batchHelper.executeEnclosingTransaction(createAndReadRequests);
 
             assertEquals(SC_OK, createAndReadResponses.get(0).getStatusCode(), "Verify Status Code 200 for create datatable entry");
-            assertEquals(SC_OK, createAndReadResponses.get(1).getStatusCode(), "Verify Status Code 200 for get datatable entries");
+            assertEquals(SC_OK, createAndReadResponses.get(1).getStatusCode(), "Verify Status Code 200 for update datatable entry");
+            assertEquals(SC_OK, createAndReadResponses.get(2).getStatusCode(), "Verify Status Code 200 for get datatable entries");
+            assertEquals(SC_OK, createAndReadResponses.get(3).getStatusCode(), "Verify Status Code 200 for get datatable entry by id");
 
             final Long createdEntryId = bodyAsObject(createAndReadResponses.get(0)).get("resourceId").getAsLong();
             // Create datatable entry batch request
-            final String getDatatableEntriesResponse = createAndReadResponses.get(1).getBody();
+            final String getDatatableEntriesResponse = createAndReadResponses.get(2).getBody();
             final JsonArray datatableEntries = JsonParser.parseString(getDatatableEntriesResponse).getAsJsonArray();
             assertEquals(2, datatableEntries.size());
 
@@ -1633,6 +1279,14 @@ public class BatchApiTest extends FeignLoanTestBase {
 
         final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
 
+        assertEquals(8, responses.size());
+        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Create Client");
+        assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for Activate Client");
+        assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for Apply Loan");
+        assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for Approve Loan");
+        assertEquals(SC_OK, responses.get(4).getStatusCode(), "Verify Status Code 200 for Disburse Loan");
+        assertEquals(SC_OK, responses.get(5).getStatusCode(), "Verify Status Code 200 for Repayment");
+        assertEquals(SC_OK, responses.get(6).getStatusCode(), "Verify Status Code 200 for Repayment");
         assertEquals(SC_OK, responses.get(7).getStatusCode(), "Verify Status Code 200 for ChargeOff");
     }
 

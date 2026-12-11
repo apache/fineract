@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.PostCreditBureauConfigurationRequest;
@@ -33,10 +34,10 @@ import org.apache.fineract.integrationtests.client.feign.helpers.FeignCreditBure
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignLoanHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
 import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Slf4j
 public class CreditBureauConfigurationValidationTest extends FeignIntegrationTest {
@@ -47,8 +48,8 @@ public class CreditBureauConfigurationValidationTest extends FeignIntegrationTes
     private Long validLoanProductId;
     private FeignCreditBureauHelper creditBureauHelper;
 
-    @BeforeEach
-    public void setup() {
+    @BeforeAll
+    public void setupCreditBureauFixtures() {
         creditBureauHelper = new FeignCreditBureauHelper(fineractClient());
         ensureOrganisationCreditBureauExists();
         this.validLoanProductId = createTestLoanProduct();
@@ -67,21 +68,10 @@ public class CreditBureauConfigurationValidationTest extends FeignIntegrationTes
         assertValidationErrorFor(ex, fieldToOmit);
     }
 
-    @Test
-    void testCreateConfiguration_BlankConfigKey_ShouldFail400() {
-        final PostCreditBureauConfigurationRequest request = new PostCreditBureauConfigurationRequest().configkey("").value("testValue")
-                .description("testDescription");
-
-        CallFailedRuntimeException ex = creditBureauHelper.createConfigurationExpectingError(validOrganisationCreditBureauId, request);
-
-        assertEquals(400, ex.getStatus());
-        assertValidationErrorFor(ex, "configkey");
-    }
-
-    @Test
-    void testCreateConfiguration_ExceedingLength_ShouldFail400() {
-        final String longValue = "a".repeat(101);
-        final PostCreditBureauConfigurationRequest request = new PostCreditBureauConfigurationRequest().configkey(longValue)
+    @ParameterizedTest(name = "Create configuration with invalid configkey [{index}] should return 400")
+    @MethodSource("invalidNames")
+    void testCreateConfiguration_InvalidConfigKey_ShouldFail400(String configkey) {
+        final PostCreditBureauConfigurationRequest request = new PostCreditBureauConfigurationRequest().configkey(configkey)
                 .value("testValue").description("testDescription");
 
         CallFailedRuntimeException ex = creditBureauHelper.createConfigurationExpectingError(validOrganisationCreditBureauId, request);
@@ -90,9 +80,13 @@ public class CreditBureauConfigurationValidationTest extends FeignIntegrationTes
         assertValidationErrorFor(ex, "configkey");
     }
 
-    @Test
-    void testAddOrganisationCreditBureau_MissingAlias_ShouldFail400() {
+    @ParameterizedTest(name = "Add organisation credit bureau with missing or invalid alias [{index}] should return 400")
+    @MethodSource("missingOrInvalidNames")
+    void testAddOrganisationCreditBureau_InvalidAlias_ShouldFail400(String alias) {
         final PostOrganisationCreditBureauRequest request = new PostOrganisationCreditBureauRequest().isActive(true);
+        if (alias != null) {
+            request.alias(alias);
+        }
 
         CallFailedRuntimeException ex = creditBureauHelper.addOrganisationCreditBureauExpectingError(VALID_CREDIT_BUREAU_ID, request);
 
@@ -100,29 +94,18 @@ public class CreditBureauConfigurationValidationTest extends FeignIntegrationTes
         assertValidationErrorFor(ex, "alias");
     }
 
-    @Test
-    void testAddOrganisationCreditBureau_BlankAlias_ShouldFail400() {
-        final PostOrganisationCreditBureauRequest request = new PostOrganisationCreditBureauRequest().alias("").isActive(true);
-
-        CallFailedRuntimeException ex = creditBureauHelper.addOrganisationCreditBureauExpectingError(VALID_CREDIT_BUREAU_ID, request);
-
-        assertEquals(400, ex.getStatus());
-        assertValidationErrorFor(ex, "alias");
+    /** A blank value and a value longer than 100 characters. */
+    static Stream<String> invalidNames() {
+        return Stream.of("", "a".repeat(101));
     }
 
-    @Test
-    void testAddOrganisationCreditBureau_ExceedingAliasLength_ShouldFail400() {
-        final String longAlias = "a".repeat(101);
-        final PostOrganisationCreditBureauRequest request = new PostOrganisationCreditBureauRequest().alias(longAlias).isActive(true);
-
-        CallFailedRuntimeException ex = creditBureauHelper.addOrganisationCreditBureauExpectingError(VALID_CREDIT_BUREAU_ID, request);
-
-        assertEquals(400, ex.getStatus());
-        assertValidationErrorFor(ex, "alias");
+    /** A missing value, a blank value and a value longer than 100 characters. */
+    static Stream<String> missingOrInvalidNames() {
+        return Stream.of(null, "", "a".repeat(101));
     }
 
     @ParameterizedTest(name = "Create mapping missing {0} should return 400")
-    @CsvSource({ "isCreditcheckMandatory", "skipCreditcheckInFailure", "stalePeriod" })
+    @CsvSource({ "loanProductId", "isCreditcheckMandatory", "skipCreditcheckInFailure", "stalePeriod" })
     void testCreateMapping_MissingMandatoryFields(String fieldToOmit) {
         final PostCreditBureauLoanProductMappingRequest request = buildMappingRequestOmitting(fieldToOmit);
 
@@ -130,16 +113,6 @@ public class CreditBureauConfigurationValidationTest extends FeignIntegrationTes
 
         assertEquals(400, ex.getStatus());
         assertValidationErrorFor(ex, fieldToOmit);
-    }
-
-    @Test
-    void testCreateMapping_MissingLoanProductId_ShouldFail400() {
-        final PostCreditBureauLoanProductMappingRequest request = buildMappingRequestOmitting("loanProductId");
-
-        CallFailedRuntimeException ex = creditBureauHelper.createLoanProductMappingExpectingError(validOrganisationCreditBureauId, request);
-
-        assertEquals(400, ex.getStatus());
-        assertValidationErrorFor(ex, "loanProductId");
     }
 
     private void ensureOrganisationCreditBureauExists() {

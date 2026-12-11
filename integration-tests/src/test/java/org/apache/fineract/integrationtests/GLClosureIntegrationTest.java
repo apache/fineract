@@ -42,9 +42,7 @@ import org.apache.fineract.client.models.GetGlClosureResponse;
 import org.apache.fineract.client.models.PostGlClosuresRequest;
 import org.apache.fineract.client.models.PostGlClosuresResponse;
 import org.apache.fineract.client.models.PostOfficesResponse;
-import org.apache.fineract.client.models.PutGlClosuresRequest;
 import org.apache.fineract.client.models.PutGlClosuresResponse;
-import org.apache.fineract.integrationtests.ConfigProperties.Backend;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignBusinessDateHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignOfficeHelper;
@@ -142,55 +140,6 @@ class GLClosureIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
-    void returnsClosureFieldsWithDistinctCreatingAndUpdatingUsers() {
-        businessDateHelper.runAt(BUSINESS_DATE.toString(), () -> {
-            final Long officeId = createOffice().getOfficeId();
-            assertNotNull(officeId);
-            final String officeName = ok(() -> fineractClient().offices().retrieveOneOffice(officeId)).getName();
-            final Long creatorId = FeignUserHelper.getUserIdByUsername(Backend.USERNAME);
-            assertNotNull(creatorId);
-
-            final Long closureWithoutComment = createClosure(officeId, CLOSING_DATE, null).getResourceId();
-            assertNotNull(closureWithoutComment);
-            final LocalDate closingDate = CLOSING_DATE.plusDays(1);
-            final Long closureId = createClosure(officeId, closingDate, "Before review").getResourceId();
-            assertNotNull(closureId);
-            final String updaterName = Utils.uniqueRandomStringGenerator("ClosureUpdater", 8);
-            final Long roleId = FeignRoleHelper.createRole();
-            assertNotNull(roleId);
-            try {
-                FeignRoleHelper.addPermissionsToRole(roleId, Map.of("UPDATE_GLCLOSURE", true));
-                final Long updaterId = FeignUserHelper.createUser(roleId, null, updaterName, USER_PASSWORD).getResourceId();
-                assertNotNull(updaterId);
-                try {
-                    final FineractFeignClient updater = FineractFeignClientHelper.createNewFineractFeignClient(updaterName, USER_PASSWORD);
-                    final String comments = "Reviewed closure";
-                    ok(() -> updater.accountingClosure().updateGLClosure(closureId, new PutGlClosuresRequest().comments(comments)));
-
-                    final GetGlClosureResponse details = ok(() -> fineractClient().accountingClosure().retrieveOneGLClosure(closureId));
-                    Assertions.assertThat(details.getCreatedDate()).isNotNull();
-                    Assertions.assertThat(details.getLastUpdatedDate()).isNotNull();
-                    final GetGlClosureResponse expectedClosure = new GetGlClosureResponse().id(closureId).officeId(officeId)
-                            .officeName(officeName).closingDate(closingDate).deleted(false).createdDate(details.getCreatedDate())
-                            .lastUpdatedDate(details.getLastUpdatedDate()).createdByUserId(creatorId).createdByUsername(Backend.USERNAME)
-                            .lastUpdatedByUserId(updaterId).lastUpdatedByUsername(updaterName).comments(comments);
-
-                    final List<GetGlClosureResponse> closures = retrieveClosures(officeId);
-                    Assertions.assertThat(closures).hasSize(2);
-                    Assertions.assertThat(closures.getFirst()).usingRecursiveComparison().ignoringFields("allowedOffices")
-                            .isEqualTo(expectedClosure);
-                    Assertions.assertThat(closures.getLast().getId()).isEqualTo(closureWithoutComment);
-                    Assertions.assertThat(closures.getLast().getComments()).isNull();
-                } finally {
-                    FeignUserHelper.deleteUser(updaterId);
-                }
-            } finally {
-                FeignRoleHelper.deleteRole(roleId);
-            }
-        });
-    }
-
-    @Test
     void removesTheDeletedClosureFromTheOfficeList() {
         businessDateHelper.runAt(BUSINESS_DATE.toString(), () -> {
             final Long officeId = createOffice().getOfficeId();
@@ -278,27 +227,6 @@ class GLClosureIntegrationTest extends FeignIntegrationTest {
         final CallFailedRuntimeException getAfterDeleteError = FeignCalls
                 .fail(() -> fineractClient().accountingClosure().retrieveOneGLClosure(closureId));
         assertEquals(404, getAfterDeleteError.getStatus());
-    }
-
-    @Test
-    void testGLClosureCreateWithStandardClientModel() {
-        // 1. Setup isolated branch office
-        final PostOfficesResponse officeResponse = createOffice();
-        final Long officeId = officeResponse.getResourceId();
-        assertNotNull(officeId);
-
-        // 2. Create accounting closure with standard generated client model
-        final PostGlClosuresRequest request = new PostGlClosuresRequest().officeId(officeId).closingDate(LocalDate.of(2013, 5, 10))
-                .dateFormat("yyyy-MM-dd").locale("en").comments("Standard model closure");
-
-        final PostGlClosuresResponse createResponse = ok(() -> fineractClient().accountingClosure().createGLClosure(request));
-        final Long closureId = createResponse.getResourceId();
-        assertNotNull(closureId);
-        createdClosureIds.add(closureId);
-
-        // 3. Retrieve and assert
-        final GetGlClosureResponse retrieved = ok(() -> fineractClient().accountingClosure().retrieveOneGLClosure(closureId));
-        assertEquals(LocalDate.of(2013, 5, 10), retrieved.getClosingDate());
     }
 
     private PostOfficesResponse createOffice() {

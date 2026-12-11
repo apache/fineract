@@ -79,26 +79,6 @@ public class SmsCampaignIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testCreateCampaignWithUniqueNameShouldSucceed() {
-        String reportName = "Prospective Clients";
-        long triggerType = 1L;
-        String campaignName1 = "Unique_Campaign_1_" + System.currentTimeMillis();
-        String campaignName2 = "Unique_Campaign_2_" + System.currentTimeMillis();
-
-        // Create first campaign
-        Long firstCampaignId = campaignsHelper.createCampaign(reportName, triggerType, campaignName1);
-        assertNotNull(firstCampaignId, "First campaign should be created successfully");
-
-        // Create second campaign with different name - should succeed
-        Long secondCampaignId = campaignsHelper.createCampaign(reportName, triggerType, campaignName2);
-        assertNotNull(secondCampaignId, "Second campaign with different name should be created successfully");
-
-        // Verify both campaigns exist
-        assertEquals(firstCampaignId, campaignsHelper.retrieveCampaign(firstCampaignId).getId(), "ERROR IN CREATING THE CAMPAIGN");
-        assertEquals(secondCampaignId, campaignsHelper.retrieveCampaign(secondCampaignId).getId(), "ERROR IN CREATING THE CAMPAIGN");
-    }
-
-    @Test
     public void testRetrieveAllCampaignsReturnsCreatedCampaignsWithPaging() {
         String reportName = "Prospective Clients";
         long triggerType = 1L;
