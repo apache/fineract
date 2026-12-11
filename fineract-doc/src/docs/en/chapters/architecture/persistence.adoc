@@ -89,6 +89,28 @@ The switch from Flyway (1.6.x) to Liquibase (1.7.x) was planned to be as smooth 
 * If the database contains the latest Fineract 1.6.x database structure which was previously migrated with Flyway. Liquibase will seamlessly upgrade it to the latest version. Note: the Flyway related 2 database tables are left as they are and are not deleted.
 * If the database contains an earlier version of the database structure than Fineract 1.6.x. Liquibase will *NOT* do anything and *will fail the application during startup*. The proper approach in this case is to first upgrade your application version to the latest Fineract 1.6.x so that the latest Flyway changes are executed and then upgrade to the newer Fineract version where Liquibase will seamlessly take over the database upgrades.
 
+=== Changesets that Liquibase must not run
+
+An operator can tell Liquibase not to run a changeset. Liquibase then records the changeset as `MARK_RAN`, as for a precondition with `onFail="MARK_RAN"`. Use this when the database already has the change, or when the change must not occur on this database.
+
+To stop Liquibase from running a changeset, do these steps:
+
+. Find the file path, the ID and the author of the changeset. Liquibase writes these values to the `FILENAME`, `ID` and `AUTHOR` columns of the `DATABASECHANGELOG` table.
+. Write the changeset as `<FILENAME>::<ID>::<AUTHOR>`, for example `db/changelog/tenant/parts/0301_add_missing_loan_cob_business_steps.xml::1::fineract`.
+. Add the changeset to the `FINERACT_LIQUIBASE_SKIP_CHANGESETS` environment variable (property `fineract.liquibase.skip-changesets`). Use a comma between two changesets.
+. Start Fineract.
+
+The list applies to the tenant store and to all tenants.
+
+[CAUTION]
+====
+Do not remove a changeset from the list to make Liquibase run it. Liquibase does not run a changeset that has the `MARK_RAN` status. To run the changeset, delete its row from the `DATABASECHANGELOG` table first.
+
+Make sure that the subsequent changesets do not need the changes of a changeset in the list. If they need these changes, the upgrade can fail.
+====
+
+The list has no effect on a changeset that ran before. If an entry does not identify a changeset of the changelog, Fineract writes a warning to the log. If an entry does not have three parts, Fineract does not start.
+
 === Troubleshooting
 
 1. During upgrade from Fineract 1.5.0 to 1.6.0, Liquibase fails

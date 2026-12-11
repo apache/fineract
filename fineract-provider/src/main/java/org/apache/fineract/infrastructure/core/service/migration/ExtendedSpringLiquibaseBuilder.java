@@ -43,6 +43,7 @@ public class ExtendedSpringLiquibaseBuilder {
     private final String databaseChangeLogLockTable;
     private final boolean shouldRun;
     private final List<String> labelFilter = new ArrayList<>();
+    private final List<String> skippedChangeSets = new ArrayList<>();
     private final File rollbackFile;
     private final boolean testRollbackOnUpdate;
     private final String tag;
@@ -97,6 +98,13 @@ public class ExtendedSpringLiquibaseBuilder {
         return this;
     }
 
+    public ExtendedSpringLiquibaseBuilder withSkippedChangeSets(Collection<String> skippedChangeSets) {
+        if (skippedChangeSets != null) {
+            this.skippedChangeSets.addAll(skippedChangeSets);
+        }
+        return this;
+    }
+
     public ExtendedSpringLiquibaseBuilder withResourceLoader(ResourceLoader resourceLoader) {
         this.resourceLoader = resourceLoader;
         return this;
@@ -122,6 +130,7 @@ public class ExtendedSpringLiquibaseBuilder {
         result.setRollbackFile(rollbackFile);
         result.setTestRollbackOnUpdate(testRollbackOnUpdate);
         result.setTag(tag);
+        result.setSkippedChangeSets(skippedChangeSets);
         return result;
     }
 }
