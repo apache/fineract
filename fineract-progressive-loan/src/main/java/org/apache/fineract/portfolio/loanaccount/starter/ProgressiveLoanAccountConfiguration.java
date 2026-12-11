@@ -100,9 +100,10 @@ public class ProgressiveLoanAccountConfiguration {
     @ConditionalOnMissingBean(LoanDeferredChargeWritePlatformService.class)
     public LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService(
             LoanTransactionRepository loanTransactionRepository, LoanDeferredChargeBalanceRepository deferredChargeBalanceRepository,
-            BusinessEventNotifierService businessEventNotifierService, ExternalIdFactory externalIdFactory) {
+            BusinessEventNotifierService businessEventNotifierService, ExternalIdFactory externalIdFactory,
+            LoanJournalEntryPoster journalEntryPoster) {
         return new LoanDeferredChargeWritePlatformServiceImpl(loanTransactionRepository, deferredChargeBalanceRepository,
-                businessEventNotifierService, externalIdFactory);
+                businessEventNotifierService, externalIdFactory, journalEntryPoster);
     }
 
 }

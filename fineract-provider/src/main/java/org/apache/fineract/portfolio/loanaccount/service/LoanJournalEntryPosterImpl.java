@@ -40,11 +40,13 @@ import org.apache.fineract.accounting.journalentry.data.LoanChargePaidByDTO;
 import org.apache.fineract.accounting.journalentry.service.ExternalOwnerJournalEntryWriteService;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
+import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.investor.domain.ExternalAssetOwner;
 import org.apache.fineract.investor.domain.ExternalAssetOwnerTransfer;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
+import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationIncomeType;
 import org.apache.fineract.portfolio.loanaccount.domain.AmortizationType;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMapping;
@@ -53,11 +55,13 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargePaidBy;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargeTaxDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCreditAllocationRule;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanDeferredChargeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelation;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationTypeEnum;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationStrategy;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.springframework.stereotype.Component;
@@ -81,6 +85,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
     private final ExternalOwnerJournalEntryWriteService externalOwnerJournalEntryWriteService;
     private final LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository;
     private final LoanTransactionRepository loanTransactionRepository;
+    private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
 
     @Override
     public void postJournalEntriesForLoanTransaction(final LoanTransaction loanTransaction, final boolean isAccountTransfer,
@@ -218,6 +223,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
                 loanChargePaidData.setLoanChargeId(lc.getId());
                 loanChargePaidData.setAmount(chargePaidBy.getAmount());
                 loanChargePaidData.setInstallmentNumber(chargePaidBy.getInstallmentNumber());
+                loanChargePaidData.setAmortized(lc.isAmortized());
 
                 final List<ChargeTaxDetailDTO> taxDetails = chargeTaxes.get(chargePaidBy);
                 if (taxDetails != null) {
@@ -227,6 +233,8 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
                 loanChargesPaidData.add(loanChargePaidData);
             }
             transactionDTO.setLoanChargesPaid(loanChargesPaidData);
+        } else if (loanTransaction.isDeferredChargeAmortization() || loanTransaction.isDeferredChargeAmortizationAdjustment()) {
+            transactionDTO.setLoanChargesPaid(buildDeferredChargeAmortizationFeePayments(loanTransaction));
         }
 
         // Handle chargeback principalPaid/interestPaid/feePaid/penaltyPaid
@@ -256,18 +264,57 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
             transactionDTO.setPenaltyPaid(penaltyPaid);
         }
 
-        // Populate loanChargeDTO for CHARGE_ADJUSTMENT transactions
+        // Populate loanChargeDTO for CHARGE_ADJUSTMENT and WAIVE_CHARGES
         LoanTransactionRelation loanTransactionRelation = loanTransaction.getLoanTransactionRelations().stream()
                 .filter(e -> LoanTransactionRelationTypeEnum.CHARGE_ADJUSTMENT.equals(e.getRelationType())).findAny().orElse(null);
         if (loanTransactionRelation != null) {
-            LoanCharge loanCharge = loanTransactionRelation.getToCharge();
-            transactionDTO.setLoanChargeDTO(new LoanChargeDTO(loanCharge.getCharge().getId(), loanCharge.isPenaltyCharge()));
+            transactionDTO.setLoanChargeDTO(toLoanChargeDTO(loanTransactionRelation.getToCharge()));
+        } else if (loanTransaction.isWaiveCharge() && !loanTransaction.getLoanChargesPaid().isEmpty()) {
+            final LoanCharge loanCharge = loanTransaction.getLoanChargesPaid().iterator().next().getLoanCharge();
+            transactionDTO.setLoanChargeDTO(toLoanChargeDTO(loanCharge));
         }
 
         // Set loanToLoanTransfer
         transactionDTO.setLoanToLoanTransfer(false);
 
         return transactionDTO;
+    }
+
+    private LoanChargeDTO toLoanChargeDTO(final LoanCharge loanCharge) {
+        final boolean deferredReceivableBooked = loanCharge.isAmortized()
+                && loanDeferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(loanCharge.getId()).isPresent();
+        return new LoanChargeDTO(loanCharge.getCharge().getId(), loanCharge.isPenaltyCharge(), loanCharge.isAmortized(),
+                deferredReceivableBooked);
+    }
+
+    /**
+     * Fee-income allocation rows for deferred-charge AM / AM_ADJ, resolved from amortization mappings → deferred
+     * balance → charge (same place CI loads classification advanced mappings).
+     */
+    private List<LoanChargePaidByDTO> buildDeferredChargeAmortizationFeePayments(final LoanTransaction loanTransaction) {
+        final List<LoanChargePaidByDTO> feePayments = new ArrayList<>();
+        final List<LoanAmortizationAllocationMapping> allocations = loanAmortizationAllocationMappingRepository
+                .fetchLoanTransactionAllocationByAmortizationLoanTransactionId(loanTransaction.getId(), loanTransaction.getLoan().getId());
+        for (final LoanAmortizationAllocationMapping allocation : allocations) {
+            final LoanDeferredChargeBalance deferredBalance = loanDeferredChargeBalanceRepository
+                    .findByLoanTransactionId(allocation.getBaseLoanTransactionId())
+                    .orElseThrow(() -> new PlatformDataIntegrityException("error.msg.deferred.charge.balance.missing.for.amortization",
+                            "Missing deferred charge balance for base loan transaction " + allocation.getBaseLoanTransactionId()
+                                    + " while posting journal entries for amortization transaction " + loanTransaction.getId(),
+                            allocation.getBaseLoanTransactionId(), loanTransaction.getId()));
+            if (deferredBalance.getIncomeType() != ChargeAmortizationIncomeType.FEE) {
+                continue;
+            }
+            final LoanCharge loanCharge = deferredBalance.getLoanCharge();
+            final LoanChargePaidByDTO dto = new LoanChargePaidByDTO();
+            dto.setChargeId(loanCharge.getCharge().getId());
+            dto.setIsPenalty(false);
+            dto.setLoanChargeId(loanCharge.getId());
+            dto.setAmount(allocation.getAmount());
+            dto.setAmortized(true);
+            feePayments.add(dto);
+        }
+        return feePayments;
     }
 
     /**

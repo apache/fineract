@@ -27,4 +27,15 @@ public class LoanChargeDTO {
 
     private final Long chargeId;
     private final boolean penalty;
+    private final boolean amortized;
+    /** True when a non-deleted deferred-charge balance exists for the loan charge (receivable already booked). */
+    private final boolean deferredReceivableBooked;
+
+    public LoanChargeDTO(final Long chargeId, final boolean penalty) {
+        this(chargeId, penalty, false, false);
+    }
+
+    public LoanChargeDTO(final Long chargeId, final boolean penalty, final boolean amortized) {
+        this(chargeId, penalty, amortized, false);
+    }
 }
