@@ -33,6 +33,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -208,6 +209,43 @@ class JournalEntryWritePlatformServiceImplTest {
         final IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> service.defineOpeningBalance(command));
 
         assertThat(thrown).isSameAs(passedValidation);
+    }
+
+    @Test
+    void createJournalEntryPostsForOfficeAndUserIdsBeyondTheRangeOfALong() {
+        final JsonCommand command = commandFor(new SingleDebitOrCreditEntryCommand[] { line(10L, "5") },
+                new SingleDebitOrCreditEntryCommand[] { line(20L, "5") });
+        when(command.longValueOfParameterNamed("officeId")).thenReturn(765432L);
+        when(command.longValueOfParameterNamed("accountingRule")).thenReturn(null);
+        when(officeRepositoryWrapper.findOneWithNotFoundDetection(765432L)).thenReturn(mock(Office.class));
+        authenticateUserWithId(4321L);
+        final GLAccount glAccount = mock(GLAccount.class);
+        when(glAccount.isManualEntriesAllowed()).thenReturn(true);
+        when(glAccountRepository.findById(any())).thenReturn(Optional.of(glAccount));
+
+        final String transactionId = service.createJournalEntry(command).getTransactionId();
+
+        assertThat(transactionId).matches("[0-9a-f]{1,50}");
+        verify(helper, times(2)).persistJournalEntry(any(JournalEntry.class));
+    }
+
+    @Test
+    void revertJournalEntryPostsForOfficeAndUserIdsBeyondTheRangeOfALong() {
+        authenticateUserWithId(4321L);
+        final Office office = mock(Office.class);
+        when(office.getId()).thenReturn(765432L);
+        final JournalEntry entry = mock(JournalEntry.class);
+        when(entry.getOffice()).thenReturn(office);
+
+        assertThat(service.revertJournalEntry(List.of(entry), "reversal")).matches("[0-9a-f]{1,50}");
+
+        verify(helper, times(2)).persistJournalEntry(any(JournalEntry.class));
+    }
+
+    private void authenticateUserWithId(final Long userId) {
+        final AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(userId);
+        when(context.authenticatedUser()).thenReturn(user);
     }
 
     private JsonCommand commandWithLines(final BigDecimal creditAmount, final BigDecimal debitAmount) {
