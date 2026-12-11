@@ -51,6 +51,35 @@ IGNORED_COMMANDS = re.compile(
     re.I,
 )
 LOOP = re.compile(r"\b(LOOP|WHILE|REPEAT|FOR)\b", re.I)
+# Statements in a procedural block that read or write rows, or that run SQL the checker cannot see.
+ROW_ACCESS = re.compile(
+    r"\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|SELECT|COPY|LOAD|TRUNCATE|CALL|EXECUTE|PREPARE|FROM)\b"
+    r"|\bREPLACE\b(?!\s*\()|\bLOCK\b(?!\s*=)|\bHANDLER\s+[\w`\".]+\s+(OPEN|READ)\b",
+    re.I,
+)
+# DDL clauses that contain DML words but do not read or write rows: ON UPDATE and ON DELETE of a
+# foreign key or a column, and CREATE OR REPLACE. LOCK=NONE of a MySQL ALTER TABLE and the
+# REPLACE() function are excluded in ROW_ACCESS.
+DDL_CLAUSES = re.compile(r"\bON\s+(UPDATE|DELETE)\b|\bOR\s+REPLACE\b", re.I)
+# A function can run DML that the checker cannot see. Thus a DDL-only block calls only these
+# functions. The list also has type names and keywords that can come before "(".
+SAFE_CALLS = frozenset(
+    """
+    pg_sleep set_config current_setting sleep concat concat_ws format coalesce nullif ifnull if
+    greatest least now clock_timestamp current_timestamp length char_length lower upper trim
+    substring substr replace round abs mod cast convert to_char
+    varchar char character numeric decimal dec binary varbinary bit float double real
+    int integer tinyint smallint mediumint bigint timestamp datetime time
+    elsif elseif when and or not in while until return
+    """.split()
+)
+CALL = re.compile(r"([\w.$]+)\s*\(")
+# Words that start or end a part of a procedural block. The call check splits the block at them.
+BLOCK_PARTS = re.compile(r";|\b(BEGIN|THEN|ELSE|LOOP|DO|REPEAT|DECLARE|EXCEPTION)\b", re.I)
+# Statements that change the schema. The DDL safety check examines them, so the call check
+# ignores them (for example REFERENCES m_office (id) or VARCHAR(255)).
+DDL_STATEMENT = re.compile(r"^\s*(ALTER|CREATE|DROP|COMMENT|RENAME|GRANT|REVOKE)\b", re.I)
+DOLLAR_QUOTE = re.compile(r"(?<![\w$])\$([A-Za-z_][\w]*)?\$")
 
 
 @dataclass
@@ -375,12 +404,102 @@ def mentioned_tables(text, tables):
     return sorted(t for t in tables if re.search(r"(?<![\w$])" + re.escape(t) + r"(?![\w$])", text, re.I))
 
 
-def analyze_procedural(cs, stmt, high_volume, exempt):
+def code_without_literals(text, db):
+    """The code of a procedural block without comments and string literals, for one database.
+
+    The function follows the lexical rules of the database, so that a quote in a comment or in a
+    string cannot hide code. It keeps text when it is not sure:
+
+    - PostgreSQL: the content of a dollar-quoted string ($$ or $tag$) is examined as code, because
+      the body of a DO block or a function is one. A backslash is an escape character only in E'...'.
+    - MySQL: # and "-- " start a comment. A backslash is an escape character in a string.
+    - MySQL: a backslash is also an escape character in "...", which is a string without ANSI_QUOTES.
+    - Both: text in double quotes or backticks is kept, and a string with no end keeps the
+      remaining text.
+    """
+    mysql = db == "mysql"
+    result, i = [], 0
+    while i < len(text):
+        ch = text[i]
+        dollar = None if mysql else DOLLAR_QUOTE.match(text, i)
+        if dollar:
+            tag = dollar.group(0)
+            end = text.find(tag, dollar.end())
+            if end < 0:
+                result.append(" " + code_without_literals(text[dollar.end() :], db))
+                break
+            result.append(" " + code_without_literals(text[dollar.end() : end], db) + " ")
+            i = end + len(tag)
+        elif ch == "'":
+            escapes = mysql or (i > 0 and text[i - 1] in "eE" and (i < 2 or not re.match(r"[\w$]", text[i - 2])))
+            j = i + 1
+            while j < len(text):
+                if text[j] == "\\" and escapes:
+                    j += 2
+                elif text.startswith("''", j):
+                    j += 2
+                elif text[j] == "'":
+                    break
+                else:
+                    j += 1
+            if j >= len(text):
+                result.append(text[i + 1 :])
+                break
+            result.append("''")
+            i = j + 1
+        elif ch in ('"', "`"):
+            # MySQL reads "..." as a string with backslash escapes (without ANSI_QUOTES). The text
+            # is kept in both cases, so that DML words in it are examined.
+            j = i + 1
+            while j < len(text) and text[j] != ch:
+                j += 2 if mysql and ch == '"' and text[j] == "\\" else 1
+            end = min(j + 1, len(text))
+            result.append(text[i:end])
+            i = end
+        elif text.startswith("--", i) and (not mysql or i + 2 == len(text) or text[i + 2].isspace()):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+        elif mysql and ch == "#":
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = len(text) if end < 0 else end + 2
+            result.append(" ")
+        else:
+            result.append(ch)
+            i += 1
+    return "".join(result)
+
+
+def unknown_calls(code):
+    """Names of the functions that the code calls and that are not in SAFE_CALLS. DDL statements are ignored."""
+    names = set()
+    for part in BLOCK_PARTS.split(code):
+        if not part or DDL_STATEMENT.match(part):
+            continue
+        names |= {name.lower() for name in CALL.findall(part) if name.lower() not in SAFE_CALLS}
+    return names
+
+
+def is_ddl_only(text, db):
+    """True if the block has no statement that reads or writes rows, no dynamic SQL and no unknown function.
+
+    Such a block can only change the schema, for example ALTER TABLE in a loop that tries again
+    when it cannot get the lock. The DDL safety check examines that DDL.
+    """
+    code = DDL_CLAUSES.sub(" ", code_without_literals(text, db))
+    return not ROW_ACCESS.search(code) and not unknown_calls(code)
+
+
+def analyze_procedural(cs, stmt, db, high_volume, exempt):
     """Rules for PL/pgSQL DO blocks and stored procedures."""
     tables = [t for t in mentioned_tables(stmt.sql, high_volume) if t not in exempt]
     if not tables:
         return []
     text = stmt.sql
+    if is_ddl_only(text, db):
+        return []
     has_loop = bool(LOOP.search(text)) and re.search(r"\bLIMIT\b", text, re.I)
     has_commit = re.search(r"\bCOMMIT\b", text, re.I)
     table = ", ".join(tables)
@@ -410,7 +529,7 @@ def analyze_changesets(changesets, catalogs, high_volume_by_db):
                     continue
                 high_volume = high_volume_by_db[db]
                 if stmt.procedural:
-                    for rule, table, detail in analyze_procedural(cs, stmt, high_volume, exempt):
+                    for rule, table, detail in analyze_procedural(cs, stmt, db, high_volume, exempt):
                         add(merged, cs, rule, table, db, detail, stmt.sql)
                     continue
                 for rule, table, detail in analyze_sql(stmt, db, catalogs[db], high_volume, exempt):
