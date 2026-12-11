@@ -25,7 +25,6 @@ import static java.time.temporal.ChronoUnit.WEEKS;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
@@ -34,17 +33,14 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.temporal.ChronoField;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
@@ -57,8 +53,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Shared test data generators and tenant date helpers for the integration tests.
+ * <p>
+ * All random generators return a value that no other generator of this class returned before in the same JVM. Use
+ * {@link #unique(Supplier)} to make other generated values unique in the same way.
  */
-@SuppressWarnings("unchecked")
 public final class Utils {
 
     public static final String TENANT_PARAM_NAME = "tenantIdentifier";
@@ -68,14 +66,21 @@ public final class Utils {
     public static final String DATE_FORMAT = "dd MMMM yyyy";
     public static final String DATE_TIME_FORMAT = "dd MMMM yyyy HH:mm";
     public static final String LOCALE = "en";
-    public static final DateTimeFormatter dateFormatter = new DateTimeFormatterBuilder().appendPattern(DATE_FORMAT).toFormatter();
+    public static final DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern(DATE_FORMAT);
+
+    public static final String SOURCE_SET_NUMBERS = "0123456789";
+    public static final String SOURCE_SET_LOWERCASE_LETTERS = "abcdefghijklmnopqrstuvwxyz";
+    public static final String SOURCE_SET_NUMBERS_AND_LETTERS = SOURCE_SET_NUMBERS + "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
     private static final Logger LOG = LoggerFactory.getLogger(Utils.class);
     private static final SecureRandom random = new SecureRandom();
     private static final Gson gson = new Gson();
 
-    private static final ConcurrentHashMap<String, Set<String>> uniqueRandomStringContainer = new ConcurrentHashMap<>();
-    public static final String SOURCE_SET_NUMBERS_AND_LETTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    public static final String SOURCE_SET_NUMBERS = "1234567890";
+    private static final int MAX_UNIQUE_ATTEMPTS = 10_000;
+    private static final Set<String> issuedValues = ConcurrentHashMap.newKeySet();
+    private static final LocalDate RANDOM_DATE_FROM = LocalDate.of(2000, 1, 1);
+    private static final LocalDate RANDOM_DATE_TO = LocalDate.of(2030, 12, 31);
+    private static final int NAME_SUFFIX_LENGTH = 4;
 
     private static final List<String> firstNames = List.of("Aarav", "Abel", "Abner", "Abram", "Ace", "Aden", "Adler", "Adonis", "Ainsley",
             "Alaric", "Alastair", "Alberto", "Alden", "Alecander", "Alessandro", "Alfonso", "Alfredo", "Alistair", "Alonzo", "Amari",
@@ -170,6 +175,99 @@ public final class Utils {
     private Utils() {}
 
     /**
+     * Calls the generator until it returns a value that was not returned before in this JVM, by any generator of this
+     * class. Two values are the same when their {@link String#valueOf(Object)} forms are equal.
+     *
+     * @param generator
+     *            a generator of random values
+     * @return a value that is unique in this JVM
+     * @throws IllegalStateException
+     *             if the generator gives no new value in 10,000 attempts
+     */
+    public static <T> T unique(final Supplier<T> generator) {
+        for (int attempt = 0; attempt < MAX_UNIQUE_ATTEMPTS; attempt++) {
+            final T value = generator.get();
+            if (issuedValues.add(String.valueOf(value))) {
+                return value;
+            }
+        }
+        throw new IllegalStateException("No unique value after " + MAX_UNIQUE_ATTEMPTS + " attempts. Use a longer random part.");
+    }
+
+    /** A unique string: the prefix, followed by {@code length} random characters from the source set. */
+    public static String randomStringGenerator(final String prefix, final int length, final String sourceSet) {
+        return unique(() -> prefix + randomCharacters(length, sourceSet));
+    }
+
+    /** A unique string: the prefix, followed by {@code length} random digits and uppercase letters. */
+    public static String randomStringGenerator(final String prefix, final int length) {
+        return randomStringGenerator(prefix, length, SOURCE_SET_NUMBERS_AND_LETTERS);
+    }
+
+    /** A unique positive number with exactly {@code length} digits (1 to 9). */
+    public static Integer randomNumberGenerator(final int length) {
+        if (length < 1 || length > 9) {
+            throw new IllegalArgumentException("A random Integer must have 1 to 9 digits, not " + length);
+        }
+        final int lowest = (int) Math.pow(10, length - 1);
+        return unique(() -> random.nextInt(lowest, lowest * 10));
+    }
+
+    /** The same as {@link #randomStringGenerator(String, int)}: all generated values are unique. */
+    public static String uniqueRandomStringGenerator(final String prefix, final int length) {
+        return randomStringGenerator(prefix, length);
+    }
+
+    /** The same as {@link #randomNumberGenerator(int)}: all generated values are unique. */
+    public static Integer uniqueRandomNumberGenerator(final int length) {
+        return randomNumberGenerator(length);
+    }
+
+    /** A unique decimal with at most {@code wholeLength} digits before and {@code fractionLength} after the point. */
+    public static Float randomDecimalGenerator(final int wholeLength, final int fractionLength) {
+        return unique(() -> Float.parseFloat(
+                randomCharacters(wholeLength, SOURCE_SET_NUMBERS) + "." + randomCharacters(fractionLength, SOURCE_SET_NUMBERS)));
+    }
+
+    /** A unique date from 2000 to 2030, in the given format. */
+    public static String randomDateGenerator(final String dateFormat) {
+        final DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat);
+        return unique(() -> formatter.format(randomDate()));
+    }
+
+    /** A unique date and time from 2000 to 2030, in the given date format followed by {@code HH:mm:ss}. */
+    public static String randomDateTimeGenerator(final String dateFormat) {
+        final DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat + " HH:mm:ss");
+        return unique(() -> formatter.format(randomDate().atTime(LocalTime.ofSecondOfDay(random.nextInt(24 * 60 * 60)))));
+    }
+
+    /** A unique first name: a real first name followed by a random lowercase suffix. */
+    public static String randomFirstNameGenerator() {
+        return randomNameGenerator(firstNames);
+    }
+
+    /** A unique last name: a real last name followed by a random lowercase suffix. */
+    public static String randomLastNameGenerator() {
+        return randomNameGenerator(lastNames);
+    }
+
+    private static String randomNameGenerator(final List<String> names) {
+        return unique(() -> names.get(random.nextInt(names.size())) + randomCharacters(NAME_SUFFIX_LENGTH, SOURCE_SET_LOWERCASE_LETTERS));
+    }
+
+    private static String randomCharacters(final int length, final String sourceSet) {
+        final StringBuilder sb = new StringBuilder(length);
+        for (int i = 0; i < length; i++) {
+            sb.append(sourceSet.charAt(random.nextInt(sourceSet.length())));
+        }
+        return sb.toString();
+    }
+
+    private static LocalDate randomDate() {
+        return RANDOM_DATE_FROM.plusDays(random.nextLong(DAYS.between(RANDOM_DATE_FROM, RANDOM_DATE_TO) + 1));
+    }
+
+    /**
      * Wait until the given condition is true or the maxRun is reached.
      *
      * @param maxRun
@@ -188,7 +286,7 @@ public final class Utils {
 
     private static void sleep(int seconds) {
         try {
-            Thread.sleep(seconds * 1000);
+            Thread.sleep(seconds * 1000L);
         } catch (InterruptedException e) {
             LOG.warn("Unexpected InterruptedException", e);
             throw new IllegalStateException("Unexpected InterruptedException", e);
@@ -198,83 +296,17 @@ public final class Utils {
     public static String convertDateToURLFormat(final String dateToBeConvert) throws ParseException {
         final SimpleDateFormat oldFormat = new SimpleDateFormat("dd MMMMMM yyyy", Locale.US);
         final SimpleDateFormat newFormat = new SimpleDateFormat("yyyy-MM-dd");
-        String reformattedStr = newFormat.format(oldFormat.parse(dateToBeConvert));
-
-        return reformattedStr;
-    }
-
-    @SuppressFBWarnings(value = {
-            "DMI_RANDOM_USED_ONLY_ONCE" }, justification = "False positive for random object created and used only once")
-    public static String randomStringGenerator(final String prefix, final int len, final String sourceSetString) {
-        final int lengthOfSource = sourceSetString.length();
-        final StringBuilder sb = new StringBuilder(len);
-        for (int i = 0; i < len; i++) {
-            sb.append(sourceSetString.charAt(random.nextInt(lengthOfSource)));
-        }
-        return prefix + sb;
-    }
-
-    public static String randomStringGenerator(final String prefix, final int len) {
-        return randomStringGenerator(prefix, len, SOURCE_SET_NUMBERS_AND_LETTERS);
-    }
-
-    public static String uniqueRandomStringGenerator(final String prefix, final int lenOfRandomSuffix) {
-        return uniqueRandomGenerator(prefix, lenOfRandomSuffix, SOURCE_SET_NUMBERS_AND_LETTERS);
-    }
-
-    public static Integer uniqueRandomNumberGenerator(final int lenOfRandomSuffix) {
-        return Integer.parseInt(uniqueRandomGenerator("", lenOfRandomSuffix, SOURCE_SET_NUMBERS));
-    }
-
-    public static String uniqueRandomGenerator(final String prefix, final int lenOfRandomSuffix, String sourceSet) {
-        String response;
-        String key = prefix + lenOfRandomSuffix;
-        int i = 0;
-        do {
-            response = randomStringGenerator(prefix, lenOfRandomSuffix, sourceSet);
-            uniqueRandomStringContainer.putIfAbsent(key, new HashSet<>());
-            i++;
-
-            if (i == 10000) {
-                throw new IllegalStateException("Possible endless loop for: " + key);
-            }
-        } while (!uniqueRandomStringContainer.get(key).add(response));
-
-        return response;
-    }
-
-    @SuppressFBWarnings(value = {
-            "DMI_RANDOM_USED_ONLY_ONCE" }, justification = "False positive for random object created and used only once")
-    public static Integer randomNumberGenerator(final int expectedLength) {
-        String response = randomStringGenerator("", expectedLength, SOURCE_SET_NUMBERS);
-        return Integer.parseInt(response);
-    }
-
-    public static Float randomDecimalGenerator(final int expectedWholeLength, final int expectedFractionLength) {
-        final String source = SOURCE_SET_NUMBERS;
-        final int lengthOfSource = source.length();
-
-        StringBuilder stringBuilder = new StringBuilder(expectedWholeLength + expectedFractionLength + 1);
-        for (int i = 0; i < expectedWholeLength; i++) {
-            stringBuilder.append(source.charAt(random.nextInt(lengthOfSource)));
-        }
-        stringBuilder.append(".");
-        for (int i = 0; i < expectedFractionLength; i++) {
-            stringBuilder.append(source.charAt(random.nextInt(lengthOfSource)));
-        }
-        return Float.parseFloat(stringBuilder.toString());
+        return newFormat.format(oldFormat.parse(dateToBeConvert));
     }
 
     public static String convertDateToURLFormat(final Calendar dateToBeConvert) {
-        DateFormat dateFormat = new SimpleDateFormat("dd MMMMMM yyyy");
-        dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
-        return dateFormat.format(dateToBeConvert.getTime());
+        return convertDateToURLFormat(dateToBeConvert, "dd MMMMMM yyyy");
     }
 
-    public static String convertDateToURLFormat(final Calendar dateToBeConvert, final String dateGormat) {
-        DateFormat dateFormat = new SimpleDateFormat(dateGormat);
-        dateFormat.setTimeZone(Utils.getTimeZoneOfTenant());
-        return dateFormat.format(dateToBeConvert.getTime());
+    public static String convertDateToURLFormat(final Calendar dateToBeConvert, final String dateFormat) {
+        DateFormat format = new SimpleDateFormat(dateFormat);
+        format.setTimeZone(getTimeZoneOfTenant());
+        return format.format(dateToBeConvert.getTime());
     }
 
     @NonNull
@@ -344,71 +376,23 @@ public final class Utils {
         return null;
     }
 
-    public static String randomDateGenerator(String dateFormat) {
-        DateTimeFormatter dateTimeFormatterBuilder = new DateTimeFormatterBuilder().parseCaseInsensitive().parseLenient()
-                .appendPattern(dateFormat).optionalStart().appendPattern(" HH:mm:ss").optionalEnd()
-                .parseDefaulting(ChronoField.HOUR_OF_DAY, 0).parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0)
-                .parseDefaulting(ChronoField.SECOND_OF_MINUTE, 0).toFormatter();
-        LocalDate localDate = LocalDate.of(getYear(), getMonth(), getDay());
-        return dateTimeFormatterBuilder.format(localDate);
+    /** A {@code [year, month, day]} JSON array as {@code yyyy-MM-dd}. */
+    public static String arrayDateToString(final List<?> dateArray) {
+        return LocalDate.of(intAt(dateArray, 0), intAt(dateArray, 1), intAt(dateArray, 2)).toString();
     }
 
-    public static String randomDateTimeGenerator(String dateFormat) {
-        DateTimeFormatter dateTimeFormatterBuilder = new DateTimeFormatterBuilder().parseCaseInsensitive().parseLenient()
-                .appendPattern(dateFormat).optionalStart().appendPattern(" HH:mm:ss").optionalEnd()
-                .parseDefaulting(ChronoField.HOUR_OF_DAY, 0).parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0)
-                .parseDefaulting(ChronoField.SECOND_OF_MINUTE, 0).toFormatter();
-        LocalDateTime localDate = LocalDateTime.of(getYear(), getMonth(), getDay(), getHour(), getMinute(), getSecond());
-        return dateTimeFormatterBuilder.format(localDate);
+    /**
+     * A {@code [year, month, day, hour, minute, second]} JSON array as {@code yyyy-MM-dd HH:mm:ss}. Zero seconds can be
+     * left out of the array.
+     */
+    public static String arrayDateTimeToString(final List<?> dateTimeArray) {
+        final int second = dateTimeArray.size() > 5 ? intAt(dateTimeArray, 5) : 0;
+        return LocalDateTime.of(intAt(dateTimeArray, 0), intAt(dateTimeArray, 1), intAt(dateTimeArray, 2), intAt(dateTimeArray, 3),
+                intAt(dateTimeArray, 4), second).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
-    private static int getYear() {
-        return 2000 + random.nextInt(31);
-    }
-
-    private static int getMonth() {
-        return 10 + random.nextInt(3);
-    }
-
-    private static int getDay() {
-        return 10 + random.nextInt(16);
-    }
-
-    private static int getHour() {
-        return 10 + random.nextInt(14);
-    }
-
-    private static int getMinute() {
-        return 10 + random.nextInt(50);
-    }
-
-    private static int getSecond() {
-        return 10 + random.nextInt(50);
-    }
-
-    public static String arrayDateToString(List intArray) {
-        String[] strArray = (String[]) intArray.stream().map(String::valueOf).toArray(String[]::new);
-        return String.join("-", strArray);
-    }
-
-    public static String arrayDateTimeToString(List<Integer> integerList) {
-        StringBuilder stringBuilder = new StringBuilder();
-        for (int i = 0; i < 6; i++) {
-            if (i < 2) {
-                stringBuilder.append(integerList.get(i)).append("-");
-            } else if (i == 2) {
-                stringBuilder.append(integerList.get(i)).append(" ");
-            } else if (i == 3) {
-                stringBuilder.append(integerList.get(i));
-            } else {
-                stringBuilder.append(":").append(integerList.get(i));
-            }
-        }
-        return stringBuilder.toString();
-    }
-
-    public static String convertToJson(Map<String, Object> map) {
-        return new Gson().toJson(map);
+    private static int intAt(final List<?> values, final int index) {
+        return ((Number) values.get(index)).intValue();
     }
 
     public static String convertToJson(Object o) {
@@ -433,13 +417,5 @@ public final class Utils {
 
     public static Double getDoubleValue(BigDecimal amount) {
         return amount == null ? null : amount.setScale(2, RoundingMode.HALF_UP).doubleValue();
-    }
-
-    public static String randomFirstNameGenerator() {
-        return firstNames.get(random.nextInt(firstNames.size()));
-    }
-
-    public static String randomLastNameGenerator() {
-        return lastNames.get(random.nextInt(lastNames.size()));
     }
 }
