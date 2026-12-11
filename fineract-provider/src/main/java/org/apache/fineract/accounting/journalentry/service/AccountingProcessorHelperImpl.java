@@ -86,6 +86,7 @@ import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatfor
 import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
 import org.apache.fineract.portfolio.client.domain.ClientTransactionRepository;
 import org.apache.fineract.portfolio.paymentdetail.domain.PaymentDetail;
+import org.apache.fineract.portfolio.savings.SavingsAccountTransactionType;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountTransactionEnumData;
 import org.apache.fineract.portfolio.shareaccounts.data.ShareAccountTransactionEnumData;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -487,6 +488,22 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
         }
         createJournalEntriesForSavings(office, currencyCode, accountTypeToDebitId, accountTypeToCreditId, savingsProductId, paymentTypeId,
                 loanId, transactionId, transactionDate, amount);
+    }
+
+    @Override
+    public BigDecimal getUnpostedAccruedOverdraftInterest(final Long savingsProductId, final Long savingsId) {
+        final ProductToGLAccountMapping receivable = this.accountMappingRepository.findCoreProductToFinAccountMapping(savingsProductId,
+                PortfolioProductType.SAVING.getValue(), AccountingConstants.AccrualAccountsForSavings.INTEREST_RECEIVABLE.getValue());
+        // the mapping is optional, and nothing is accrued without it
+        if (receivable == null) {
+            return BigDecimal.ZERO;
+        }
+        // postings booked straight to income used their accrual too, so what they left in the receivable stays there
+        final GLAccount income = getLinkedGLAccountForSavingsProduct(savingsProductId,
+                AccountingConstants.AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(), null);
+        return this.glJournalEntryRepository.findUnpostedAccruedOverdraftInterest(savingsId, receivable.getGlAccount().getId(),
+                income.getId(), SavingsAccountTransactionType.ACCRUAL.getValue(),
+                SavingsAccountTransactionType.OVERDRAFT_INTEREST.getValue());
     }
 
     /**
