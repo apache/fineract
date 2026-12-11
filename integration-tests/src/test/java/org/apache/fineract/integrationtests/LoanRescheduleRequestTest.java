@@ -274,6 +274,28 @@ public class LoanRescheduleRequestTest extends FeignLoanTestBase {
         });
     }
 
+    @Test
+    public void testReadRescheduleRequestByIdReturnsAllTopLevelTermVariations() {
+        runAt(dateString, () -> {
+            createRequiredEntities();
+            createLoanRescheduleRequest();
+
+            GetLoanRescheduleRequestResponse request = loanHelper.readRescheduleRequest(loanRescheduleRequestId, null);
+
+            assertEquals(loanRescheduleRequestId, request.getId());
+            assertEquals(loanId, request.getLoanId());
+            assertEquals(clientId, request.getClientId());
+            assertTrue(request.getStatusEnum().getPendingApproval());
+            assertEquals(LocalDate.of(2014, 12, 4), request.getRescheduleFromDate());
+            assertNotNull(request.getTimeline().getSubmittedByUsername());
+            // graceOnPrincipal, graceOnInterest and extraTerms each add one top-level variation; the extra-terms
+            // variation derived from the principal grace has a parent and must be filtered out.
+            assertEquals(Set.of(7L, 8L, 9L), request.getLoanTermVariationsData().stream().map(variation -> variation.getTermType().getId())
+                    .collect(Collectors.toSet()));
+            assertEquals(3, request.getLoanTermVariationsData().size());
+        });
+    }
+
     private List<GetLoanRescheduleRequestResponse> retrieveRescheduleRequests(String command, Long loanId) {
         return ok(() -> fineractClient().rescheduleLoans().retrieveAllRescheduleLoans(command, loanId));
     }

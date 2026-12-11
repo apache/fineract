@@ -26,6 +26,7 @@ import static org.apache.fineract.query.QMLoanRescheduleRequestTermVariationsMap
 import static org.apache.fineract.query.QMLoanTermVariations.mLoanTermVariations;
 
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
@@ -52,7 +53,6 @@ import org.apache.fineract.portfolio.loanaccount.rescheduleloan.data.LoanResched
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.apache.fineract.query.QMAppuser;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -206,11 +206,7 @@ public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanResched
 
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<LoanRescheduleRequestData> readLoanRescheduleRequests(Long loanId) {
-        this.loanRepositoryWrapper.findOneWithNotFoundDetection(loanId);
-
+    private List<LoanRescheduleRequestData> readRescheduleRequests(final Predicate filter) {
         final List<Tuple> rows = queryFactory
                 .select(mLoanRescheduleRequest.id, mLoanRescheduleRequest.loanId, mLoanRescheduleRequest.statusEnum, mClient.displayName,
                         mClient.id, mLoan.accountNo, mLoanRescheduleRequest.rescheduleFromInstallment,
@@ -233,7 +229,7 @@ public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanResched
                 .innerJoin(mLoanTermVariations)
                 .on(mLoanTermVariations.id.eq(mLoanRescheduleRequestTermVariationsMapping.loanTermVariationsId)
                         .and(mLoanTermVariations.parentId.isNull())) //
-                .where(mLoanRescheduleRequest.loanId.eq(loanId)) //
+                .where(filter) //
                 .orderBy(mLoanRescheduleRequest.id.asc(), mLoanTermVariations.id.asc()) //
                 .fetch();
 
@@ -244,6 +240,13 @@ public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanResched
         }
         return rowsByRequestId.values().stream().map(LoanRescheduleRequestReadPlatformServiceImpl::mapRescheduleRequestWithTermVariations)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LoanRescheduleRequestData> readLoanRescheduleRequests(Long loanId) {
+        this.loanRepositoryWrapper.findOneWithNotFoundDetection(loanId);
+        return readRescheduleRequests(mLoanRescheduleRequest.loanId.eq(loanId));
     }
 
     private static LoanRescheduleRequestData mapRescheduleRequestWithTermVariations(final List<Tuple> requestRows) {
@@ -285,17 +288,13 @@ public class LoanRescheduleRequestReadPlatformServiceImpl implements LoanResched
     }
 
     @Override
+    @Transactional(readOnly = true)
     public LoanRescheduleRequestData readLoanRescheduleRequest(Long requestId) {
-
-        try {
-            final String sql = "select " + LOAN_RESCHEDULE_REQUEST_ROW_MAPPER.schema() + " where lr.id = ?";
-
-            return this.jdbcTemplate.queryForObject(sql, LOAN_RESCHEDULE_REQUEST_ROW_MAPPER, requestId); // NOSONAR
-        }
-
-        catch (final EmptyResultDataAccessException e) {
+        final List<LoanRescheduleRequestData> requests = readRescheduleRequests(mLoanRescheduleRequest.id.eq(requestId));
+        if (requests.isEmpty()) {
             return null;
         }
+        return requests.get(0);
     }
 
     @Override
