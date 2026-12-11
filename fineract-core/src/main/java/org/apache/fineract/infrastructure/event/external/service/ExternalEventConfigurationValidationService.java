@@ -19,7 +19,10 @@
 package org.apache.fineract.infrastructure.event.external.service;
 
 import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
+import static org.apache.fineract.query.QMExternalEventConfiguration.mExternalEventConfiguration;
 
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ClassInfoList;
 import io.github.classgraph.ScanResult;
@@ -38,6 +41,7 @@ import org.apache.fineract.infrastructure.event.business.domain.NoExternalEvent;
 import org.apache.fineract.infrastructure.event.external.exception.ExternalEventConfigurationNotFoundException;
 import org.apache.fineract.infrastructure.event.external.service.validation.ExternalEventSourceService;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -51,6 +55,7 @@ public class ExternalEventConfigurationValidationService implements Initializing
     private final TenantDetailsService tenantDetailsService;
     private final JdbcTemplateFactory jdbcTemplateFactory;
     private final ExternalEventSourceService externalEventSourceService;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public void afterPropertiesSet() throws Exception {
@@ -85,12 +90,13 @@ public class ExternalEventConfigurationValidationService implements Initializing
         }
     }
 
-    private List<String> getExternalEventConfigurationsForTenant(FineractPlatformTenant tenant) {
+    List<String> getExternalEventConfigurationsForTenant(FineractPlatformTenant tenant) {
+        // Runs at startup, outside a transaction, where the SQLQueryFactory bean refuses to give a connection,
+        // so the query runs on a connection of the tenant's JdbcTemplate
         final JdbcTemplate jdbcTemplate = jdbcTemplateFactory.create(tenant);
-        final StringBuilder eventConfigurations = new StringBuilder();
-        eventConfigurations.append("select me.type as type from m_external_event_configuration me");
-        List<String> configuredEventTypes = jdbcTemplate.queryForList(eventConfigurations.toString(), String.class);
-        return configuredEventTypes;
+        return jdbcTemplate
+                .execute((ConnectionCallback<List<String>>) connection -> new SQLQuery<Void>(connection, queryFactory.getConfiguration())
+                        .select(mExternalEventConfiguration.type).from(mExternalEventConfiguration).fetch());
     }
 
     private List<String> getAllEventClasses() {
