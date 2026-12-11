@@ -19,17 +19,22 @@
 package org.apache.fineract.portfolio.loanproduct.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.List;
+import java.util.Set;
 import org.apache.fineract.accounting.common.AccountingDropdownReadPlatformService;
 import org.apache.fineract.accounting.producttoaccountmapping.service.ProductToGLAccountMappingReadPlatformService;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -69,6 +74,8 @@ class LoanProductsApiResourceTemplateDatatablesTest {
     private EntityDatatableChecksReadService entityDatatableChecksReadService;
     @Mock
     private UriInfo uriInfo;
+    @Mock
+    private ContainerRequestContext requestContext;
 
     private LoanProductsApiResource resource;
 
@@ -81,7 +88,9 @@ class LoanProductsApiResourceTemplateDatatablesTest {
                 mock(ProductMixReadPlatformService.class), mock(DropdownReadPlatformService.class), mock(PaymentTypeReadService.class),
                 mock(FloatingRatesReadService.class), mock(RateReadService.class), mock(ConfigurationDomainService.class),
                 mock(DelinquencyReadPlatformService.class), mock(CodeValueReadPlatformService.class), entityDatatableChecksReadService);
+    }
 
+    private void stubDefaultTemplateContext() {
         when(context.authenticatedUser()).thenReturn(appUser);
         when(loanProductReadPlatformService.retrieveNewLoanProductDetails())
                 .thenReturn(LoanProductData.sensibleDefaultsForNewLoanProductCreation());
@@ -89,23 +98,32 @@ class LoanProductsApiResourceTemplateDatatablesTest {
 
     @Test
     void templateCarriesTheLoanProductCreateCheckDatatables() {
+        stubDefaultTemplateContext();
         final List<DatatableData> createCheckDatatables = List
                 .of(DatatableData.create("m_product_loan", "dt_loan_product_extra", null, List.of()));
         when(entityDatatableChecksReadService.retrieveTemplates(StatusEnum.CREATE.getValue(), EntityTables.LOAN_PRODUCT.getName(), null))
                 .thenReturn(createCheckDatatables);
 
-        final LoanProductData result = (LoanProductData) resource.retrieveTemplate(uriInfo, false);
+        final LoanProductData result = (LoanProductData) resource.retrieveTemplate(uriInfo, false, requestContext);
 
         assertEquals(createCheckDatatables, result.getDatatables());
     }
 
     @Test
     void templateHasNoDatatablesWhenNoCreateCheckExists() {
+        stubDefaultTemplateContext();
         when(entityDatatableChecksReadService.retrieveTemplates(StatusEnum.CREATE.getValue(), EntityTables.LOAN_PRODUCT.getName(), null))
                 .thenReturn(null);
 
-        final LoanProductData result = (LoanProductData) resource.retrieveTemplate(uriInfo, false);
+        final LoanProductData result = (LoanProductData) resource.retrieveTemplate(uriInfo, false, requestContext);
 
         assertNull(result.getDatatables());
+    }
+
+    @Test
+    void partialResponseParametersIncludeDatatables() {
+        final PartialResponseParameters annotation = LoanProductsApiResource.class.getAnnotation(PartialResponseParameters.class);
+        assertNotNull(annotation);
+        assertTrue(Set.of(annotation.value()).contains("datatables"));
     }
 }

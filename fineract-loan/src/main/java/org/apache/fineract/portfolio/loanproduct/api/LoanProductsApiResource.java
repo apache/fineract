@@ -35,6 +35,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
@@ -125,11 +126,31 @@ import org.springframework.stereotype.Component;
 @Component
 @Tag(name = "Loan Products", description = "A Loan product is a template that is used when creating a loan. Much of the template definition can be overridden during loan creation.")
 @RequiredArgsConstructor
+@PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
+        "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
+        "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
+        "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
+        "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
+        "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
+        "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId", "datatables",
+        "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions", "currencyOptions",
+        "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions", "interestTypeOptions",
+        "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions", "accountingOptions",
+        "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions", "isLinkedToFloatingInterestRates", "floatingRatesId",
+        "interestRateDifferential", "minDifferentialLendingRate", "defaultDifferentialLendingRate", "maxDifferentialLendingRate",
+        "isFloatingInterestRateCalculationAllowed", "canUseForTopup", "isEqualAmortization", "rates",
+        "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent", "overDueDaysForRepaymentEvent", "enableDownPayment",
+        "disbursedAmountPercentageForDownPayment", "enableAutoRepaymentForDownPayment", "repaymentStartDateType",
+        "daysInYearCustomStrategy", "monthEndDueDateStrategy", "enableIncomeCapitalization", "capitalizedIncomeCalculationType",
+        "capitalizedIncomeStrategy", "capitalizedIncomeType", "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy",
+        "buyDownFeeIncomeType", "enableChargeAmortization" })
 public class LoanProductsApiResource {
 
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "LOANPRODUCT";
     public static final String PRODUCTMIX = "PRODUCTMIX";
     public static final String PRODUCT_MIXES = "productMixes";
+    private static final Set<String> PRODUCT_MIX_DATA_PARAMETERS = Set.of("productId", "productName", "restrictedProducts",
+            "allowedProducts", "productOptions");
 
     private final PlatformSecurityContext context;
     private final LoanProductReadPlatformService loanProductReadPlatformService;
@@ -187,32 +208,14 @@ public class LoanProductsApiResource {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = LoanProductsApiResourceSwagger.GetLoanProductsResponse.class)))) })
     @JsonLocalDateArrayFormat
-    @PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
-            "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
-            "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
-            "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
-            "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
-            "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
-            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
-            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
-            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
-            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
-            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
-            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
-            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed", "canUseForTopup",
-            "isEqualAmortization", "rates", "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent",
-            "overDueDaysForRepaymentEvent", "enableDownPayment", "disbursedAmountPercentageForDownPayment",
-            "enableAutoRepaymentForDownPayment", "repaymentStartDateType", "daysInYearCustomStrategy", "monthEndDueDateStrategy",
-            "enableIncomeCapitalization", "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "capitalizedIncomeType",
-            "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "enableChargeAmortization",
-            "productId", "productName", "restrictedProducts", "allowedProducts", "productOptions" })
-    public Object retrieveAllLoanProducts(@Context final UriInfo uriInfo) {
+    public Object retrieveAllLoanProducts(@Context final UriInfo uriInfo, @Context final ContainerRequestContext requestContext) {
 
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
         final Set<String> associationParameters = ApiParameterHelper.extractAssociationsForResponseIfProvided(uriInfo.getQueryParameters());
 
         if (!associationParameters.isEmpty() && associationParameters.contains(PRODUCT_MIXES)) {
             this.context.authenticatedUser().validateHasReadPermission(PRODUCTMIX);
+            requestContext.setProperty(PartialResponseParameters.SUPPORTED_PARAMETERS_PROPERTY, Set.copyOf(PRODUCT_MIX_DATA_PARAMETERS));
             final Collection<ProductMixData> productMixes = this.productMixReadPlatformService.retrieveAllProductMixes();
             return productMixes;
         }
@@ -231,32 +234,15 @@ public class LoanProductsApiResource {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.GetLoanProductsTemplateResponse.class))) })
     @JsonLocalDateArrayFormat
-    @PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
-            "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
-            "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
-            "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
-            "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
-            "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
-            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
-            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
-            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
-            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
-            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
-            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
-            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed", "canUseForTopup",
-            "isEqualAmortization", "rates", "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent",
-            "overDueDaysForRepaymentEvent", "enableDownPayment", "disbursedAmountPercentageForDownPayment",
-            "enableAutoRepaymentForDownPayment", "repaymentStartDateType", "daysInYearCustomStrategy", "monthEndDueDateStrategy",
-            "enableIncomeCapitalization", "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "capitalizedIncomeType",
-            "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "enableChargeAmortization",
-            "productId", "productName", "restrictedProducts", "allowedProducts", "productOptions" })
     public Object retrieveTemplate(@Context final UriInfo uriInfo,
-            @QueryParam("isProductMixTemplate") @Parameter(description = "isProductMixTemplate") final boolean isProductMixTemplate) {
+            @QueryParam("isProductMixTemplate") @Parameter(description = "isProductMixTemplate") final boolean isProductMixTemplate,
+            @Context final ContainerRequestContext requestContext) {
 
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
         if (isProductMixTemplate) {
             this.context.authenticatedUser().validateHasReadPermission(PRODUCTMIX);
+            requestContext.setProperty(PartialResponseParameters.SUPPORTED_PARAMETERS_PROPERTY, Set.copyOf(PRODUCT_MIX_DATA_PARAMETERS));
 
             final Collection<LoanProductData> productOptions = this.loanProductReadPlatformService.retrieveAvailableLoanProductsForMix();
             final ProductMixData productMixData = ProductMixData.builder().productOptions(productOptions).build();
@@ -282,25 +268,6 @@ public class LoanProductsApiResource {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.GetLoanProductsProductIdResponse.class))) })
     @JsonLocalDateArrayFormat
-    @PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
-            "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
-            "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
-            "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
-            "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
-            "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
-            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
-            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
-            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
-            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
-            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
-            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
-            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed", "canUseForTopup",
-            "isEqualAmortization", "rates", "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent",
-            "overDueDaysForRepaymentEvent", "enableDownPayment", "disbursedAmountPercentageForDownPayment",
-            "enableAutoRepaymentForDownPayment", "repaymentStartDateType", "daysInYearCustomStrategy", "monthEndDueDateStrategy",
-            "enableIncomeCapitalization", "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "capitalizedIncomeType",
-            "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "enableChargeAmortization",
-            "productId", "productName", "restrictedProducts", "allowedProducts", "productOptions" })
     public LoanProductData retrieveLoanProductDetails(@PathParam("productId") @Parameter(description = "productId") final Long productId,
             @Context final UriInfo uriInfo) {
 
@@ -334,25 +301,6 @@ public class LoanProductsApiResource {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanProductsApiResourceSwagger.GetLoanProductsProductIdResponse.class))) })
     @JsonLocalDateArrayFormat
-    @PartialResponseParameters({ "id", "name", "shortName", "description", "fundId", "fundName", "includeInBorrowerCycle", "currency",
-            "principal", "minPrincipal", "maxPrincipal", "numberOfRepayments", "minNumberOfRepayments", "maxNumberOfRepayments",
-            "repaymentEvery", "repaymentFrequencyType", "firstRepaymentDayOfMonth", "secondRepaymentDayOfMonth", "graceOnPrincipalPayment",
-            "recurringMoratoriumOnPrincipalPeriods", "graceOnInterestPayment", "graceOnInterestCharged", "interestRatePerPeriod",
-            "minInterestRatePerPeriod", "maxInterestRatePerPeriod", "interestRateFrequencyType", "annualInterestRate", "amortizationType",
-            "interestType", "interestCalculationPeriodType", "allowPartialPeriodInterestCalculation", "inArrearsTolerance",
-            "transactionProcessingStrategyCode", "transactionProcessingStrategyName", "charges", "accountingRule", "externalId",
-            "datatables", "accountingMappings", "paymentChannelToFundSourceMappings", "fundOptions", "paymentTypeOptions",
-            "currencyOptions", "repaymentFrequencyTypeOptions", "interestRateFrequencyTypeOptions", "amortizationTypeOptions",
-            "interestTypeOptions", "interestCalculationPeriodTypeOptions", "transactionProcessingStrategyOptions", "chargeOptions",
-            "accountingOptions", "accountingRuleOptions", "accountingMappingOptions", "floatingRateOptions",
-            "isLinkedToFloatingInterestRates", "floatingRatesId", "interestRateDifferential", "minDifferentialLendingRate",
-            "defaultDifferentialLendingRate", "maxDifferentialLendingRate", "isFloatingInterestRateCalculationAllowed", "canUseForTopup",
-            "isEqualAmortization", "rates", "fixedPrincipalPercentagePerInstallment", "dueDaysForRepaymentEvent",
-            "overDueDaysForRepaymentEvent", "enableDownPayment", "disbursedAmountPercentageForDownPayment",
-            "enableAutoRepaymentForDownPayment", "repaymentStartDateType", "daysInYearCustomStrategy", "monthEndDueDateStrategy",
-            "enableIncomeCapitalization", "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "capitalizedIncomeType",
-            "enableBuyDownFee", "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "enableChargeAmortization",
-            "productId", "productName", "restrictedProducts", "allowedProducts", "productOptions" })
     public LoanProductData retrieveLoanProductDetails(
             @PathParam("externalProductId") @Parameter(description = "externalProductId") final String externalProductId,
             @Context final UriInfo uriInfo) {

@@ -43,6 +43,7 @@ import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.CommandWrapperBuilder;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.exception.UnrecognizedQueryParamException;
 import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
@@ -58,6 +59,7 @@ import org.springframework.stereotype.Component;
 @Component
 @Tag(name = "Reschedule Loans", description = "")
 @RequiredArgsConstructor
+@PartialResponseParameters({})
 public class RescheduleLoansApiResource {
 
     private final PlatformSecurityContext platformSecurityContext;

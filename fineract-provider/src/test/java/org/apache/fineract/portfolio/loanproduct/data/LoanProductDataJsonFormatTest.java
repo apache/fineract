@@ -18,11 +18,13 @@
  */
 package org.apache.fineract.portfolio.loanproduct.data;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.Gson;
+import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
@@ -34,13 +36,30 @@ class LoanProductDataJsonFormatTest {
     private final Gson gson = GoogleGsonSerializerHelper.createSimpleGson();
 
     @Test
-    void matchesGson() throws Exception {
+    void defaultsMatchGson() throws Exception {
         final LoanProductData data = LoanProductData.sensibleDefaultsForNewLoanProductCreation();
 
-        final JsonNode written = json(data);
+        final JsonNode node = json(data);
 
-        // startDate/closeDate are null in defaults; ensure no extra keys leak
+        assertThat(node.has("isEqualAmortization")).isTrue();
+        assertThat(node.has("isRatesEnabled")).isTrue();
+        assertThat(node.has("isInterestRecalculationEnabled")).isTrue();
+        assertThat(node.has("isLinkedToFloatingInterestRates")).isTrue();
+        assertThat(node.has("isFloatingInterestRateCalculationAllowed")).isTrue();
         assertSameAsGson(data);
+    }
+
+    @Test
+    void interestRecalculationDataMatchesGson() throws Exception {
+        final EnumOptionData option = new EnumOptionData(1L, "option.code", "Option");
+        final LoanProductInterestRecalculationData recalculation = new LoanProductInterestRecalculationData(1L, 2L, option, option, option,
+                1, option, option, 15, option, 1, option, option, 15, true, false, option, true, Boolean.FALSE);
+
+        final JsonNode node = json(recalculation);
+
+        assertThat(node.has("isArrearsBasedOnOriginalSchedule")).isTrue();
+        assertThat(node.has("isCompoundingToBePostedAsTransaction")).isTrue();
+        assertSameAsGson(recalculation);
     }
 
     private String write(final Object value) throws Exception {

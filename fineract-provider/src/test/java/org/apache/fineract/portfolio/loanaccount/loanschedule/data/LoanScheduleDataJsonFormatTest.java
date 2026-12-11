@@ -19,9 +19,11 @@
 package org.apache.fineract.portfolio.loanaccount.loanschedule.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.Gson;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -32,6 +34,7 @@ import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
+import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
@@ -45,11 +48,11 @@ class LoanScheduleDataJsonFormatTest {
     private static final LocalDate DUE_DATE = LocalDate.of(2026, 12, 31);
 
     private final ObjectMapper jackson = JacksonWireFormatCharacterizationTest.webObjectMapper();
+    private final Gson gson = GoogleGsonSerializerHelper.createSimpleGson();
 
     @BeforeEach
     void setUp() {
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
-        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, FROM_DATE)));
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, FROM_DATE)));
         MoneyHelper.initializeTenantRoundingMode("default", RoundingMode.HALF_EVEN.ordinal());
     }
@@ -76,7 +79,9 @@ class LoanScheduleDataJsonFormatTest {
         final JsonNode written = json(data);
 
         assertThat(written.get("periods").get(0).get("fromDate").toString()).isEqualTo("[2026,12,1]");
-        assertThat(written.get("periods").get(0).get("principalDisbursed").asInt()).isEqualTo(0);
+        assertThat(written.get("periods").get(0).get("principalDisbursed")).isNull();
+        assertThat(written.get("periods").get(0).get("principalDue").asInt()).isEqualTo(100);
+        assertSameAsGson(data);
     }
 
     private String write(final Object value) throws Exception {
@@ -85,5 +90,11 @@ class LoanScheduleDataJsonFormatTest {
 
     private JsonNode json(final Object value) throws Exception {
         return jackson.readTree(write(value));
+    }
+
+    private void assertSameAsGson(final Object value) throws Exception {
+        final JsonNode fromGson = jackson.readTree(gson.toJson(value));
+        final JsonNode fromJackson = json(value);
+        assertEquals(fromGson, fromJackson, () -> "GSON wrote " + fromGson + ", Jackson writes " + fromJackson);
     }
 }

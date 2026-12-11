@@ -34,6 +34,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
@@ -45,6 +46,7 @@ import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.exception.ResourceNotFoundException;
+import org.apache.fineract.infrastructure.core.jersey.PartialResponseFilter;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
@@ -74,10 +76,11 @@ public class ProductsApiResource {
     @AlternativeOperationId("retrieveTemplate_13")
     @ApiResponse(content = @Content(schema = @Schema(implementation = String.class)))
     public ProductData retrieveTemplate(@PathParam("type") @Parameter(description = "type") final String productType,
-            @Context final UriInfo uriInfo) {
+            @Context final UriInfo uriInfo, @Context final ContainerRequestContext requestContext) {
         String serviceName = productType + ProductsApiConstants.READPLATFORM_NAME;
         try {
             ShareProductReadPlatformService service = (ShareProductReadPlatformService) this.applicationContext.getBean(serviceName);
+            PartialResponseFilter.setSupportedParameters(requestContext, service.getResponseDataParams());
             ProductData data = service.retrieveTemplate();
             return data;
         } catch (BeansException e) {
@@ -94,10 +97,12 @@ public class ProductsApiResource {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ProductsApiResourceSwagger.GetProductsTypeProductIdResponse.class))) })
     public ProductData retrieveProduct(@PathParam("productId") @Parameter(description = "productId") final Long productId,
-            @PathParam("type") @Parameter(description = "type") final String productType, @Context final UriInfo uriInfo) {
+            @PathParam("type") @Parameter(description = "type") final String productType, @Context final UriInfo uriInfo,
+            @Context final ContainerRequestContext requestContext) {
         try {
             String serviceName = productType + ProductsApiConstants.READPLATFORM_NAME;
             ShareProductReadPlatformService service = (ShareProductReadPlatformService) this.applicationContext.getBean(serviceName);
+            PartialResponseFilter.setSupportedParameters(requestContext, service.getResponseDataParams());
             final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
             ProductData data = service.retrieveOne(productId, settings.isTemplate());
             return data;
@@ -115,10 +120,12 @@ public class ProductsApiResource {
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ProductsApiResourceSwagger.GetProductsTypeResponse.class))) })
     public Page<ProductData> retrieveAllProducts(@PathParam("type") @Parameter(description = "type") final String productType,
             @QueryParam("offset") @Parameter(description = "offset") final Integer offset,
-            @QueryParam("limit") @Parameter(description = "limit") final Integer limit, @Context final UriInfo uriInfo) {
+            @QueryParam("limit") @Parameter(description = "limit") final Integer limit, @Context final UriInfo uriInfo,
+            @Context final ContainerRequestContext requestContext) {
         try {
             String serviceName = productType + ProductsApiConstants.READPLATFORM_NAME;
             ShareProductReadPlatformService service = (ShareProductReadPlatformService) this.applicationContext.getBean(serviceName);
+            PartialResponseFilter.setSupportedParameters(requestContext, service.getResponseDataParams());
             Page<ProductData> data = service.retrieveAllProducts(offset, SearchParameters.pageLimit(limit));
             return data;
         } catch (BeansException e) {
