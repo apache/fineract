@@ -22,6 +22,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.springframework.core.annotation.AliasFor;
 
 @Target(ElementType.PARAMETER)
@@ -29,10 +30,10 @@ import org.springframework.core.annotation.AliasFor;
 public @interface Pagination {
 
     @AliasFor("size")
-    int value() default 50;
+    int value() default SearchParameters.DEFAULT_PAGE_LIMIT;
 
     @AliasFor("value")
-    int size() default 50;
+    int size() default SearchParameters.DEFAULT_PAGE_LIMIT;
 
-    int maximumSize() default 10000;
+    int maximumSize() default SearchParameters.MAX_PAGE_LIMIT;
 }

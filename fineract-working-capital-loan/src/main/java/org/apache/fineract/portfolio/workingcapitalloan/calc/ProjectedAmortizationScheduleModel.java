@@ -385,6 +385,27 @@ public final class ProjectedAmortizationScheduleModel {
         rebuildPayments();
     }
 
+    /**
+     * Removes a principal adjustment recorded by {@link #applyPrincipalAdjustment(LocalDate, BigDecimal)} and rebuilds
+     * the payment list. The date is clamped the same way, so the same arguments find the same adjustment; when the
+     * clamp has moved since (the first period offset changed), the latest adjustment of the same amount is taken.
+     */
+    public void undoPrincipalAdjustment(final LocalDate adjustmentDate, final BigDecimal amount) {
+        Objects.requireNonNull(adjustmentDate, "adjustmentDate");
+        Objects.requireNonNull(amount, "amount");
+        if (amount.signum() == 0) {
+            return;
+        }
+        final LocalDate allocationDate = calculateAllocationDate(adjustmentDate, currentFirstPeriodDayOffset());
+        final PrincipalAdjustment adjustment = principalAdjustments.stream()
+                .filter(a -> a.date().equals(allocationDate) && a.amount().getAmount().compareTo(amount) == 0).findFirst()
+                .or(() -> principalAdjustments.reversed().stream().filter(a -> a.amount().getAmount().compareTo(amount) == 0).findFirst())
+                .orElseThrow(() -> new IllegalStateException(
+                        "principal adjustment not found: date=" + adjustmentDate + " with amount=" + amount));
+        principalAdjustments.remove(adjustment);
+        rebuildPayments();
+    }
+
     /** Snapshot of repayments already applied; used when restating the schedule after a discount fee adjustment. */
     public List<ActualPayment> snapshotActualPayments() {
         return List.copyOf(actualPayments);

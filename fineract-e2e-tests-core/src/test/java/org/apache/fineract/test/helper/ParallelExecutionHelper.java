@@ -32,7 +32,7 @@ public final class ParallelExecutionHelper {
 
     private static final int CLEANUP_THREAD_COUNT = 10;
 
-    public static <T, R> void runInParallel(List<T> items, Consumer<T> action) {
+    public static <T> void runInParallel(List<T> items, Consumer<T> action) {
         mapInParallel(items, id -> {
             action.accept(id);
             return null;

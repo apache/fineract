@@ -78,10 +78,8 @@ public final class CashierData implements Serializable {
      *            the primary key of the related staff
      * @param staffId
      *            the primary key of the related teller
-     * @param staffName
      * @param tellerId
      *            the primary key of the related teller
-     * @param tellerName
      * @param description
      *            the description of this cashier
      * @param startDate
@@ -94,7 +92,6 @@ public final class CashierData implements Serializable {
      *            the start time of this cashier
      * @param endTime
      *            the end time of this cashier
-     * @return
      */
     public static CashierData instance(final Long id, final Long officeId, String officeName, final Long staffId, final String staffName,
             final Long tellerId, final String tellerName, final String description, final LocalDate startDate, final LocalDate endDate,

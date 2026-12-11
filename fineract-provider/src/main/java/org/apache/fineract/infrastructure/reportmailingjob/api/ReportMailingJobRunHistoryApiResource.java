@@ -70,8 +70,8 @@ public class ReportMailingJobRunHistoryApiResource {
                 .validateHasReadPermission(ReportMailingJobConstants.REPORT_MAILING_JOB_ENTITY_NAME);
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).offset(offset).orderBy(orderBy)
-                .sortOrder(sortOrder).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset)
+                .orderBy(orderBy).sortOrder(sortOrder).build();
 
         return this.reportMailingJobRunHistoryReadPlatformService.retrieveRunHistoryByJobId(reportMailingJobId, searchParameters);
     }

@@ -225,9 +225,13 @@ public class CentersApiResource {
         sqlValidator.validate(sortOrder);
         sqlValidator.validate(externalId);
         sqlValidator.validate(hierarchy);
-        final PaginationParameters parameters = PaginationParameters.builder().paged(Boolean.TRUE.equals(paged)).limit(limit).offset(offset)
-                .orderBy(orderBy).sortOrder(sortOrder).build();
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).officeId(officeId).externalId(externalId)
+        // The default and the maximum page size apply only to a paged request. A request that is not paged does not
+        // give
+        // the total, thus it keeps its limit. If it has no limit, it gives all the rows.
+        final Integer pageLimit = Boolean.TRUE.equals(paged) ? Integer.valueOf(SearchParameters.pageLimit(limit)) : limit;
+        final PaginationParameters parameters = PaginationParameters.builder().paged(Boolean.TRUE.equals(paged)).limit(pageLimit)
+                .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(pageLimit).officeId(officeId).externalId(externalId)
                 .name(name).hierarchy(hierarchy).offset(offset).orderBy(orderBy).sortOrder(sortOrder).staffId(staffId).build();
         if (parameters.isPaged()) {
             return this.centerReadPlatformService.retrievePagedAll(searchParameters, parameters);

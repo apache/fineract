@@ -202,10 +202,6 @@ public class AccountDetailsReadPlatformServiceJpaRepositoryImpl
         return this.jdbcTemplate.query(sql, rm, inputs); // NOSONAR
     }
 
-    /**
-     * @param entityId
-     * @return
-     */
     private List<SavingsAccountSummaryData> retrieveAccountDetails(final String savingswhereClause, final Object[] inputs) {
         final SavingsAccountSummaryDataMapper savingsAccountSummaryDataMapper = new SavingsAccountSummaryDataMapper();
         final String savingsSql = "select " + savingsAccountSummaryDataMapper.schema() + savingswhereClause;

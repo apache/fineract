@@ -65,14 +65,14 @@ public class WorkingCapitalLoanTransactionFinder {
 
     /**
      * Transaction types a credit balance refund cannot be dated before: every payment-like type, a refund for an active
-     * loan, an earlier credit balance refund, and a discount-fee adjustment. Mirrors the filter of
-     * {@code Loan#possibleNextRefundDate()}; the discount-fee adjustment is the working capital counterpart of the
-     * capitalized income adjustment counted there - it pays principal down, so it can create the overpayment being
-     * refunded.
+     * loan, an earlier credit balance refund, a chargeback (it uses up overpayment too), and a discount-fee adjustment.
+     * Mirrors the filter of {@code Loan#possibleNextRefundDate()}; the discount-fee adjustment is the working capital
+     * counterpart of the capitalized income adjustment counted there - it pays principal down, so it can create the
+     * overpayment being refunded.
      */
     private static final List<LoanTransactionType> REFUND_DATE_FLOOR_TYPES = Stream
             .concat(PAYMENT_TYPES.stream(), Stream.of(LoanTransactionType.REFUND_FOR_ACTIVE_LOAN, LoanTransactionType.CREDIT_BALANCE_REFUND,
-                    LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT))
+                    LoanTransactionType.CHARGEBACK, LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT))
             .distinct().toList();
 
     /** Charge accruals, the income a credit balance refund that closes the loan must not be dated before. */
@@ -107,6 +107,16 @@ public class WorkingCapitalLoanTransactionFinder {
         }
         return findChargedOffTransaction(loan)
                 .map(chargeOff -> WorkingCapitalLoanTransactionComparator.TRANSACTION_ORDER.compare(txn, chargeOff) < 0).orElse(false);
+    }
+
+    /**
+     * True when {@code txn} sorts before an active chargeback in
+     * {@link WorkingCapitalLoanTransactionComparator#TRANSACTION_ORDER}. The split of a chargeback depends on the
+     * overpayment in front of it, so a payment slotted in before one has to go through a replay.
+     */
+    public boolean isBeforeActiveChargeback(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn) {
+        return transactionRepository.findActiveByTypeOrderByIdDesc(loan.getId(), LoanTransactionType.CHARGEBACK).stream()
+                .anyMatch(chargeback -> WorkingCapitalLoanTransactionComparator.TRANSACTION_ORDER.compare(txn, chargeback) < 0);
     }
 
     /**

@@ -21,6 +21,7 @@ package org.apache.fineract.commands.service;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.any;
@@ -57,8 +58,10 @@ import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.infrastructure.core.domain.BatchRequestContextHolder;
 import org.apache.fineract.infrastructure.core.domain.FineractRequestContextHolder;
+import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessSucceedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessUnderProcessingException;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.ToApiJsonSerializer;
@@ -77,8 +80,12 @@ import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.mockito.Spy;
 import org.springframework.context.ApplicationContext;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.orm.jpa.JpaOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -467,7 +474,7 @@ public class SynchronousCommandProcessingServiceTest {
 
     @Test
     public void failedCommandPublishesHookEventWithExceptionStatusAndErrorResponse() {
-        Map<String, Object> payload = failCommandAndCaptureHookPayload(
+        Map<?, ?> payload = failCommandAndCaptureHookPayload(
                 new ErrorInfo(404, 4001, "{\"developerMessage\":\"Not found\",\"errors\":[]}", null));
 
         assertEquals("Exception", payload.get("status"));
@@ -479,7 +486,7 @@ public class SynchronousCommandProcessingServiceTest {
 
     @Test
     public void failedCommandPublishesHookEventWithErrorMessageThatIsNotJsonAsIs() {
-        Map<String, Object> payload = failCommandAndCaptureHookPayload(new ErrorInfo(500, null, "Failed", null));
+        Map<?, ?> payload = failCommandAndCaptureHookPayload(new ErrorInfo(500, null, "Failed", null));
 
         assertEquals("Exception", payload.get("status"));
         Map<?, ?> response = (Map<?, ?>) payload.get("response");
@@ -490,14 +497,13 @@ public class SynchronousCommandProcessingServiceTest {
     @Test
     public void failedCommandPublishesHookEventWhenErrorHasNoBody() {
         // ErrorHandler serializes a response without an entity to the JSON literal null
-        Map<String, Object> payload = failCommandAndCaptureHookPayload(new ErrorInfo(500, null, "null", null));
+        Map<?, ?> payload = failCommandAndCaptureHookPayload(new ErrorInfo(500, null, "null", null));
 
         assertEquals("Exception", payload.get("status"));
         assertEquals(500, ((Map<?, ?>) payload.get("response")).get("statusCode"));
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> failCommandAndCaptureHookPayload(ErrorInfo errorInfo) {
+    private Map<?, ?> failCommandAndCaptureHookPayload(ErrorInfo errorInfo) {
         CommandWrapper commandWrapper = getCommandWrapper();
         when(commandWrapper.entityName()).thenReturn("CLIENT");
         when(commandWrapper.actionName()).thenReturn("CREATE");
@@ -530,9 +536,7 @@ public class SynchronousCommandProcessingServiceTest {
 
         assertEquals(failure, assertThrows(RuntimeException.class, () -> underTest.executeCommand(commandWrapper, jsonCommand, false)));
 
-        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
-        verify(toApiJsonSerializer).serialize(payload.capture());
-        return (Map<String, Object>) payload.getValue();
+        return singlePublishedHook();
     }
 
     @NonNull
@@ -933,6 +937,183 @@ public class SynchronousCommandProcessingServiceTest {
         assertEquals(failure, thrown);
         verify(commandSourceService).saveRecoverableErrorResult(commandSource);
         verify(commandSourceService).saveResult(commandSource);
+    }
+
+    @Test
+    public void commitFailureOfCommittedCommand_returnsItsStoredResultAndPublishesSuccessHook() {
+        CommandSource commandSource = failingCommand(null);
+        CommandProcessingResult result = new CommandProcessingResultBuilder().withEntityId(5L).withClientId(5L).build();
+        commitFailsAfterTheHandlerRan(result);
+        when(commandSourceService.saveResult(commandSource))
+                .thenThrow(new ObjectOptimisticLockingFailureException(CommandSource.class, 1L));
+        rowReadAfterTheConflict(CommandProcessingResultType.PROCESSED);
+        publishHooks();
+
+        IdempotentCommandProcessSucceedException thrown = assertThrows(IdempotentCommandProcessSucceedException.class,
+                () -> underTest.executeCommand(commandWrapper, jsonCommand, false));
+
+        assertEquals(200, thrown.getStatusCode());
+        assertEquals("{\"resourceId\":5}", thrown.getResponse());
+        verify(commandSourceService).saveResult(commandSource);
+        verify(commandSourceService).getCommandSource(1L);
+        Map<?, ?> hook = singlePublishedHook();
+        assertNull(hook.get("status"));
+        assertEquals(5L, ((CommandProcessingResult) hook.get("response")).getResourceId());
+    }
+
+    @Test
+    public void versionConflictOnRowThatWasNotProcessed_keepsTheOriginalFailure() {
+        CommandSource commandSource = failingCommand(null);
+        RuntimeException commitFailure = commitFailsAfterTheHandlerRan(new CommandProcessingResultBuilder().withEntityId(5L).build());
+        when(commandSourceService.saveResult(commandSource))
+                .thenThrow(new JpaOptimisticLockingFailureException(new jakarta.persistence.OptimisticLockException("stale")));
+        rowReadAfterTheConflict(CommandProcessingResultType.ERROR);
+        publishHooks();
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, () -> underTest.executeCommand(commandWrapper, jsonCommand, false));
+
+        assertEquals(commitFailure, thrown);
+        verify(commandSourceService).getCommandSource(1L);
+        assertEquals("Exception", singlePublishedHook().get("status"));
+    }
+
+    @Test
+    public void recoverableFailureWithVersionConflict_doesNotFallBackToPlainSave() {
+        CommandSource commandSource = failingCommand(null);
+        commitFailsAfterTheHandlerRan(new CommandProcessingResultBuilder().withEntityId(5L).build());
+        when(recoverableErrorClassifier.isRecoverable(any())).thenReturn(true);
+        when(commandSourceService.saveRecoverableErrorResult(commandSource))
+                .thenThrow(new ObjectOptimisticLockingFailureException(CommandSource.class, 1L));
+        rowReadAfterTheConflict(CommandProcessingResultType.PROCESSED);
+
+        assertThrows(IdempotentCommandProcessSucceedException.class, () -> underTest.executeCommand(commandWrapper, jsonCommand, false));
+
+        verify(commandSourceService).saveRecoverableErrorResult(commandSource);
+        verify(commandSourceService, never()).saveResult(any(CommandSource.class));
+    }
+
+    @Test
+    public void rolledBackAttemptThenRowProcessedByAnotherRequest_publishesNoSuccessHook() {
+        CommandSource commandSource = failingCommand(null);
+        when(failingHandler.processCommand(jsonCommand)).thenReturn(new CommandProcessingResultBuilder().withEntityId(5L).build());
+        // The first attempt runs the handler, then rolls back on a retryable conflict: another request processed the
+        // row
+        when(commandSourceService.processCommandAndSaveResult(any(NewCommandSourceHandler.class), any(JsonCommand.class),
+                any(CommandSource.class), any(AppUser.class), Mockito.anyBoolean(),
+                Mockito.<BiConsumer<CommandSource, CommandProcessingResult>>any())).thenAnswer(invocation -> {
+                    NewCommandSourceHandler handler = invocation.getArgument(0);
+                    BiConsumer<CommandSource, CommandProcessingResult> resultUpdater = invocation.getArgument(5);
+                    inTransaction(() -> resultUpdater.accept(invocation.getArgument(2), handler.processCommand(invocation.getArgument(1))),
+                            false);
+                    throw new RetryException();
+                });
+        CommandSource processedByOther = mock(CommandSource.class);
+        when(processedByOther.getId()).thenReturn(1L);
+        when(processedByOther.getIdempotencyKey()).thenReturn(IDK);
+        when(processedByOther.getStatus()).thenReturn(CommandProcessingResultType.PROCESSED.getValue());
+        when(processedByOther.getStatusEnum()).thenReturn(CommandProcessingResultType.PROCESSED);
+        when(processedByOther.isProcessed()).thenReturn(true);
+        when(processedByOther.getResult()).thenReturn("{\"resourceId\":4}");
+        when(processedByOther.getResultStatusCode()).thenReturn(200);
+        // The second attempt finds the row processed, and so does the read after the version conflict
+        when(commandSourceService.findCommandSource(commandWrapper, IDK)).thenReturn(null).thenReturn(processedByOther);
+        when(commandSourceService.getCommandSource(1L)).thenReturn(processedByOther);
+        when(commandSourceService.saveResult(commandSource))
+                .thenThrow(new ObjectOptimisticLockingFailureException(CommandSource.class, 1L));
+        publishHooks();
+
+        IdempotentCommandProcessSucceedException thrown = assertThrows(IdempotentCommandProcessSucceedException.class,
+                () -> underTest.executeCommand(commandWrapper, jsonCommand, false));
+
+        assertEquals("{\"resourceId\":4}", thrown.getResponse());
+        verify(toApiJsonSerializer, never()).serialize(any());
+    }
+
+    @Test
+    public void lastAttemptFailsBeforeCommitWhileAnotherRequestProcessedTheRow_publishesNoSuccessHook() {
+        CommandSource commandSource = failingCommand(null);
+        when(failingHandler.processCommand(jsonCommand)).thenReturn(new CommandProcessingResultBuilder().withEntityId(5L).build());
+        // The handler ran, then saving the row failed on its version: another request processed it. Not retried.
+        RuntimeException conflict = new ObjectOptimisticLockingFailureException(CommandSource.class, 1L);
+        when(commandSourceService.processCommandAndSaveResult(any(NewCommandSourceHandler.class), any(JsonCommand.class),
+                any(CommandSource.class), any(AppUser.class), Mockito.anyBoolean(),
+                Mockito.<BiConsumer<CommandSource, CommandProcessingResult>>any())).thenAnswer(invocation -> {
+                    NewCommandSourceHandler handler = invocation.getArgument(0);
+                    BiConsumer<CommandSource, CommandProcessingResult> resultUpdater = invocation.getArgument(5);
+                    inTransaction(() -> resultUpdater.accept(invocation.getArgument(2), handler.processCommand(invocation.getArgument(1))),
+                            false);
+                    throw conflict;
+                });
+        when(commandSourceService.saveResult(commandSource))
+                .thenThrow(new ObjectOptimisticLockingFailureException(CommandSource.class, 1L));
+        rowReadAfterTheConflict(CommandProcessingResultType.PROCESSED);
+        publishHooks();
+
+        assertThrows(IdempotentCommandProcessSucceedException.class, () -> underTest.executeCommand(commandWrapper, jsonCommand, false));
+
+        verify(toApiJsonSerializer, never()).serialize(any());
+    }
+
+    /**
+     * The command's transaction ran the handler and set the row to processed, then its commit threw, as it does when the
+     * acknowledgement of a successful COMMIT is lost with the connection.
+     */
+    private RuntimeException commitFailsAfterTheHandlerRan(CommandProcessingResult result) {
+        when(failingHandler.processCommand(jsonCommand)).thenReturn(result);
+        RuntimeException commitFailure = new TransactionSystemException("JPA transaction rolled back during commit");
+        when(commandSourceService.processCommandAndSaveResult(any(NewCommandSourceHandler.class), any(JsonCommand.class),
+                any(CommandSource.class), any(AppUser.class), Mockito.anyBoolean(),
+                Mockito.<BiConsumer<CommandSource, CommandProcessingResult>>any())).thenAnswer(invocation -> {
+                    NewCommandSourceHandler handler = invocation.getArgument(0);
+                    BiConsumer<CommandSource, CommandProcessingResult> resultUpdater = invocation.getArgument(5);
+                    inTransaction(() -> resultUpdater.accept(invocation.getArgument(2), handler.processCommand(invocation.getArgument(1))),
+                            true);
+                    throw commitFailure;
+                });
+        return commitFailure;
+    }
+
+    /**
+     * Runs the work as the body of a transaction, then, if the transaction reaches its COMMIT, the synchronizations
+     * that run before the commit. The commit itself is left to the caller to fail.
+     */
+    private static void inTransaction(Runnable work, boolean reachesCommit) {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            work.run();
+            if (reachesCommit) {
+                TransactionSynchronizationUtils.triggerBeforeCommit(false);
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    private void rowReadAfterTheConflict(CommandProcessingResultType status) {
+        CommandSource current = mock(CommandSource.class);
+        when(current.getId()).thenReturn(1L);
+        when(current.getIdempotencyKey()).thenReturn(IDK);
+        when(current.getStatusEnum()).thenReturn(status);
+        when(current.isProcessed()).thenReturn(status == CommandProcessingResultType.PROCESSED);
+        when(current.getResult()).thenReturn("{\"resourceId\":5}");
+        when(current.getResultStatusCode()).thenReturn(200);
+        when(commandSourceService.getCommandSource(1L)).thenReturn(current);
+    }
+
+    private void publishHooks() {
+        when(commandWrapper.entityName()).thenReturn("CLIENT");
+        when(commandWrapper.actionName()).thenReturn("CREATE");
+        when(jsonCommand.json()).thenReturn("{\"firstname\":\"John\"}");
+        when(context.authenticatedUser()).thenReturn(appUser);
+        // Both serializers have the same erasure, so the constructor injection can swap them
+        ReflectionTestUtils.setField(underTest, "toApiJsonSerializer", toApiJsonSerializer);
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 1, 1))));
+    }
+
+    private Map<?, ?> singlePublishedHook() {
+        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+        verify(toApiJsonSerializer).serialize(payload.capture());
+        return (Map<?, ?>) payload.getValue();
     }
 
     private CommandSource failingCommand(Long approvedCommandId) {

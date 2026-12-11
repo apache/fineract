@@ -294,11 +294,6 @@ public class LoanProductToGLAccountMappingHelper extends ProductToGLAccountMappi
 
     /**
      * Examines and updates each account mapping for given loan product with changes passed in from the Json element
-     *
-     * @param loanProductId
-     * @param changes
-     * @param element
-     * @param accountingRuleType
      */
     public void handleChangesToLoanProductToGLAccountMappings(final Long loanProductId, final Map<String, Object> changes,
             final JsonElement element, final AccountingRuleType accountingRuleType, final boolean enableIncomeCapitalization,

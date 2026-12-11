@@ -103,13 +103,6 @@ public class CalendarsApiResource {
         return calendarData;
     }
 
-    /**
-     * @param entityType
-     * @param entityId
-     * @param uriInfo
-     * @param calendarType
-     * @return
-     */
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve Calendars by Entity", operationId = "retrieveCalendarsByEntityId")

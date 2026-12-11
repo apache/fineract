@@ -47,7 +47,6 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
@@ -1561,8 +1560,10 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 processTransaction = transaction.copyTransactionPropertiesAndMappings();
                 ctx.getChangedTransactionDetail().addTransactionChange(new TransactionChangeData(transaction, processTransaction));
             }
-            processTransaction.setOverPayments(overpayment = MathUtil.minus(overpayment, processAmount));
-            overpaymentHolder.setMoneyObject(ctxOverpayment = MathUtil.minus(ctxOverpayment, processAmount));
+            overpayment = MathUtil.minus(overpayment, processAmount);
+            processTransaction.setOverPayments(overpayment);
+            ctxOverpayment = MathUtil.minus(ctxOverpayment, processAmount);
+            overpaymentHolder.setMoneyObject(ctxOverpayment);
 
             List<LoanTransactionToRepaymentScheduleMapping> transactionMappings = new ArrayList<>();
             Balances balances = new Balances(zero, zero, zero, zero);
@@ -1976,7 +1977,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             final AtomicInteger installmentCounter = new AtomicInteger();
             final ILoanConfigurationDetails loanProductRelatedDetail = model.loanProductRelatedDetail();
 
-            List<LoanRepaymentScheduleInstallment> newInstallments = new LinkedList<>();
+            List<LoanRepaymentScheduleInstallment> newInstallments = new ArrayList<>();
 
             model.repaymentPeriods().forEach(rm -> {
                 LoanRepaymentScheduleInstallment installment = null;
@@ -2361,9 +2362,14 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 BigDecimal::add);
     }
 
+    /**
+     * Installment charges that end with the installment when the maturity is accelerated: installment fees and every
+     * penalty installment charge. Re-aged specified-due-date fee slices are not counted: they are carried over.
+     */
     private static BigDecimal activeInstallmentChargesOf(final LoanRepaymentScheduleInstallment installment, final boolean penalty) {
         return installment.getInstallmentCharges().stream()
-                .filter(charge -> charge.getLoanCharge().isActive() && charge.getLoanCharge().isPenaltyCharge() == penalty)
+                .filter(charge -> charge.getLoanCharge().isActive() && charge.getLoanCharge().isPenaltyCharge() == penalty
+                        && (penalty || charge.getLoanCharge().isInstalmentFee()))
                 .map(LoanInstallmentCharge::getAmount).filter(Objects::nonNull).reduce(ZERO, BigDecimal::add);
     }
 
@@ -2406,8 +2412,8 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             final BigDecimal futurePrincipal = futureInstallments.stream().map(LoanRepaymentScheduleInstallment::getPrincipal)
                     .filter(Objects::nonNull).reduce(ZERO, BigDecimal::add);
 
-            // The installment fees and penalties of the removed installments end with them; only the charges with a due
-            // date are carried over
+            // The installment fees and penalties of the removed installments end with them. Specified-due-date fees
+            // (including equal-amortization re-age slices that sit in installmentCharges) are carried over.
             final BigDecimal futureFee = futureInstallments.stream().map(installment -> MathUtil
                     .nullToZero(installment.getFeeChargesCharged()).subtract(activeInstallmentChargesOf(installment, false)).max(ZERO))
                     .reduce(ZERO, BigDecimal::add);
@@ -2453,14 +2459,31 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 final Optional<LocalDate> latestDueDate = loan.getCharges().stream()
                         .filter(loanCharge -> loanCharge.isActive() && loanCharge.isNotFullyPaid() && loanCharge.getDueDate() != null)
                         .map(LoanCharge::getDueDate).max(LocalDate::compareTo);
-
-                if (latestDueDate.isPresent()) {
-                    final LoanRepaymentScheduleInstallment lastInstallment = installmentsUpToTransactionDate.getLast();
-
+                final LoanRepaymentScheduleInstallment lastInstallment = installmentsUpToTransactionDate.getLast();
+                if (latestDueDate.isPresent() && DateUtils.isAfter(latestDueDate.get(), currentInstallment.getDueDate())) {
+                    // Future-dated charges keep a trailing additional installment after acceleration.
                     final LoanRepaymentScheduleInstallment installmentForCharges = new LoanRepaymentScheduleInstallment(loan,
                             lastInstallment.getInstallmentNumber() + 1, currentInstallment.getDueDate(), latestDueDate.get(), ZERO, ZERO,
                             futureFee, futurePenalty, null, null, null, null, true, false, false);
                     installmentsUpToTransactionDate.add(installmentForCharges);
+                } else {
+                    // Re-aged specified-due-date slices often keep their original (already past) due date. Carry them
+                    // onto the accelerated installment instead of creating an additional period that ends before it
+                    // starts. Re-link the installment charges so Accrual Activity can still tell amortized from
+                    // non-amortized by explicit charge→installment links (not only by schedule fee totals).
+                    for (final LoanRepaymentScheduleInstallment futureInstallment : futureInstallments) {
+                        for (final LoanInstallmentCharge installmentCharge : List.copyOf(futureInstallment.getInstallmentCharges())) {
+                            final LoanCharge loanCharge = installmentCharge.getLoanCharge();
+                            if (loanCharge == null || loanCharge.isInstalmentFee() || loanCharge.isPenaltyCharge()) {
+                                continue;
+                            }
+                            futureInstallment.getInstallmentCharges().remove(installmentCharge);
+                            installmentCharge.setInstallment(lastInstallment);
+                            lastInstallment.getInstallmentCharges().add(installmentCharge);
+                        }
+                    }
+                    lastInstallment.setFeeChargesCharged(MathUtil.nullToZero(lastInstallment.getFeeChargesCharged()).add(futureFee));
+                    lastInstallment.setPenaltyCharges(MathUtil.nullToZero(lastInstallment.getPenaltyCharges()).add(futurePenalty));
                 }
             }
 

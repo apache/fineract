@@ -67,11 +67,11 @@ public class GroupsV2ApiResource {
         sqlValidator.validate(sortOrder);
         sqlValidator.validate(externalId);
         sqlValidator.validate(hierarchy);
-        final PaginationParameters parameters = PaginationParameters.builder().paged(true).limit(limit).offset(offset).orderBy(orderBy)
-                .sortOrder(sortOrder).build();
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).officeId(officeId).externalId(externalId)
-                .name(name).hierarchy(hierarchy).offset(offset).orderBy(orderBy).sortOrder(sortOrder).staffId(staffId)
-                .orphansOnly(orphansOnly).build();
+        final PaginationParameters parameters = PaginationParameters.builder().paged(true).limit(SearchParameters.pageLimit(limit))
+                .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).officeId(officeId)
+                .externalId(externalId).name(name).hierarchy(hierarchy).offset(offset).orderBy(orderBy).sortOrder(sortOrder)
+                .staffId(staffId).orphansOnly(orphansOnly).build();
         return delegate.retrieveAllGroups(searchParameters, parameters);
     }
 }

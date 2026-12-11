@@ -86,8 +86,8 @@ class LoanReadPlatformServiceListDelinquencyTagTest {
 
     @SuppressWarnings("unchecked")
     private void stubPage(final List<LoanAccountData> loans) {
-        when(paginationHelper.fetchPage(any(JdbcTemplate.class), anyString(), any(Object[].class), any(RowMapper.class)))
-                .thenReturn(new Page<>(loans, loans.size()));
+        when(paginationHelper.fetchPage(any(JdbcTemplate.class), anyString(), anyString(), any(Object[].class), any(RowMapper.class),
+                any(), any())).thenReturn(new Page<>(loans, loans.size()));
     }
 
     @Test

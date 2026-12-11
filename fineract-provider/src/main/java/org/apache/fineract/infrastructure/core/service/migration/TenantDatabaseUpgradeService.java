@@ -182,9 +182,6 @@ public class TenantDatabaseUpgradeService implements InitializingBean {
      *
      * Good to know: Each tenant's identifier is provided as a context variable to avoid caching of the liquibase
      * migration (it was introduced as part of v4.21.0)
-     *
-     * @param tenant
-     * @throws LiquibaseException
      */
     private void upgradeIndividualTenant(FineractPlatformTenant tenant) throws LiquibaseException {
         try {

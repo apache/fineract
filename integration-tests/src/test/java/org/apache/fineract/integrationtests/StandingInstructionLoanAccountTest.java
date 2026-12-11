@@ -180,6 +180,31 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
     }
 
     @Test
+    public void undoLastDisbursalKeepsTheStandingInstruction() {
+        Long[] ids = new Long[1];
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            ids[0] = createDisbursedLoanWithStandingInstruction(clientId, 600);
+            Long instructionId = listStandingInstructions(null, clientId, ids[0]).get(0).getId();
+            disburseLoan(ids[0], BigDecimal.valueOf(400), "10 March 2023");
+
+            undoLastDisbursement(ids[0]);
+
+            assertEquals(0, BigDecimal.valueOf(600).compareTo(getLoanDetails(ids[0]).getSummary().getPrincipalDisbursed()));
+            List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, ids[0]);
+            assertEquals(1, instructions.size());
+            assertEquals(instructionId, instructions.get(0).getId());
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), instructions.get(0).getStatus().getId());
+        });
+
+        runAt("31 March 2023", () -> {
+            SchedulerJobHelper.executeAndAwaitJob("Execute Standing Instruction");
+
+            assertTrue(getLoanDetails(ids[0]).getStatus().getClosedObligationsMet(), "The instruction should repay the first tranche");
+        });
+    }
+
+    @Test
     public void secondTrancheLeavesADisabledStandingInstructionDisabled() {
         runAt("10 March 2023", () -> {
             Long clientId = createClient();

@@ -58,13 +58,6 @@ public final class JLGClientData {
         return new JLGClientData(clientId, clientName, loans, savings, attendanceType);
     }
 
-    /**
-     * @param clientId
-     * @param clientName
-     * @param loans
-     * @param savings
-     * @param attendanceType
-     */
     private JLGClientData(Long clientId, String clientName, Collection<LoanDueData> loans, Collection<SavingsDueData> savings,
             EnumOptionData attendanceType) {
         this.clientId = clientId;

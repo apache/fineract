@@ -430,7 +430,7 @@ class ClientDataValidatorTest {
 
     private static void assertDateError(ApiParameterError error, LocalDate validityDate) {
         assertEquals("error.msg.clients.incorpValidityTill.after.incorp.date", error.getUserMessageGlobalisationCode());
-        assertEquals("incorpvaliditytill date cannot be after the incorporation date", error.getDefaultUserMessage());
+        assertEquals("The incorporation validity date cannot be before the incorporation date.", error.getDefaultUserMessage());
         assertEquals(ClientApiConstants.incorpValidityTillParamName, error.getParameterName());
         assertEquals(1, error.getArgs().size());
         assertEquals(validityDate.toString(), error.getArgs().get(0).getValue());

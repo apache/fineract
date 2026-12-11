@@ -33,10 +33,25 @@
         loan is found. Orphans without such an ancestor, or with ancestors linked to different charges, are left as they
         are.
     -->
-    <changeSet author="fineract" id="1036-1">
-        <sql>
-            INSERT INTO m_loan_transaction_relation (from_loan_transaction_id, to_loan_transaction_id, to_loan_charge_id,
-                relation_type_enum, created_by, created_on_utc, last_modified_by, last_modified_on_utc)
+    <!--
+        PostgreSQL: the single statement below (MySQL and MariaDB) can get a nested loop over all of m_loan_transaction,
+        because the planner cannot estimate the size of the recursive CTE. On a large tenant the upgrade then stops.
+        The PostgreSQL version follows each chain from the orphans with index lookups and keeps the chains in a
+        temporary table. ANALYZE gives the planner the real row count of this table for the final INSERT.
+        MySQL and MariaDB: the same steps, but MariaDB has no LATERAL. Thus each kind of link is a separate recursive
+        SELECT. STRAIGHT_JOIN makes each step start from the chain rows, because MariaDB otherwise reads all REPLAYED
+        relations and all ADJUST commands again in each step.
+        With REPEATABLE READ, a SELECT in a statement that writes (CREATE TABLE ... SELECT, INSERT ... SELECT) sets a
+        shared lock on each row that it reads. This blocks the writes to most of m_loan_transaction. With READ COMMITTED,
+        InnoDB reads these rows without locks. ANALYZE TABLE also commits the open transaction. Thus the changeSet does
+        not run in one transaction: the isolation level changes for the session, and then it goes back to the value
+        from before.
+        The checksum of the first version stays valid, so a database that ran it does not run it again.
+    -->
+    <changeSet author="fineract" id="1036-1" runInTransaction="false">
+        <validCheckSum>9:acfec686994bcede089c62daaecf065c</validCheckSum>
+        <sql dbms="postgresql">
+            CREATE TEMPORARY TABLE tmp_1036_chain AS
             WITH RECURSIVE orphans AS (
                 SELECT lt.id, lt.loan_id
                 FROM m_loan_transaction lt
@@ -44,29 +59,36 @@
                   AND NOT EXISTS (SELECT 1 FROM m_loan_transaction_relation r
                                   WHERE r.from_loan_transaction_id = lt.id AND r.relation_type_enum = 2
                                     AND r.to_loan_charge_id IS NOT NULL)
-            ), edges AS (
-                SELECT r.from_loan_transaction_id AS child_id, r.to_loan_transaction_id AS parent_id
-                FROM m_loan_transaction_relation r
-                WHERE r.relation_type_enum = 3 AND r.to_loan_transaction_id IS NOT NULL
-                UNION ALL
-                SELECT cs.resource_id AS child_id, original.id AS parent_id
-                FROM m_portfolio_command_source cs
-                JOIN m_loan_transaction original ON original.loan_id = cs.loan_id
-                     AND cs.api_get_url = CONCAT('/loans/', original.loan_id, '/transactions/', original.id)
-                WHERE cs.action_name = 'ADJUST' AND cs.entity_name = 'LOAN' AND cs.resource_id IS NOT NULL
-                  AND cs.resource_id &lt;&gt; original.id
             ), chain AS (
                 SELECT o.id AS orphan_id, o.loan_id, o.id AS ancestor_id, 0 AS depth
                 FROM orphans o
                 UNION ALL
                 SELECT c.orphan_id, c.loan_id, e.parent_id, c.depth + 1
                 FROM chain c
-                JOIN edges e ON e.child_id = c.ancestor_id
+                JOIN LATERAL (
+                    SELECT r.to_loan_transaction_id AS parent_id
+                    FROM m_loan_transaction_relation r
+                    WHERE r.from_loan_transaction_id = c.ancestor_id AND r.relation_type_enum = 3
+                      AND r.to_loan_transaction_id IS NOT NULL
+                    UNION ALL
+                    SELECT original.id
+                    FROM m_portfolio_command_source cs
+                    JOIN m_loan_transaction original ON original.loan_id = cs.loan_id
+                         AND cs.api_get_url = CONCAT('/loans/', original.loan_id, '/transactions/', original.id)
+                    WHERE cs.entity_name = 'LOAN' AND cs.resource_id = c.ancestor_id AND cs.action_name = 'ADJUST'
+                      AND cs.resource_id &lt;&gt; original.id
+                ) e ON true
                 WHERE c.depth &lt; 100
             )
+            SELECT orphan_id, loan_id, ancestor_id FROM chain
+        </sql>
+        <sql dbms="postgresql">ANALYZE tmp_1036_chain</sql>
+        <sql dbms="postgresql">
+            INSERT INTO m_loan_transaction_relation (from_loan_transaction_id, to_loan_transaction_id, to_loan_charge_id,
+                relation_type_enum, created_by, created_on_utc, last_modified_by, last_modified_on_utc)
             SELECT c.orphan_id, NULL, MIN(r.to_loan_charge_id), 2, orphan.created_by, orphan.created_on_utc,
                 orphan.last_modified_by, orphan.last_modified_on_utc
-            FROM chain c
+            FROM tmp_1036_chain c
             JOIN m_loan_transaction ancestor ON ancestor.id = c.ancestor_id AND ancestor.loan_id = c.loan_id
                  AND ancestor.transaction_type_enum = 26
             JOIN m_loan_transaction_relation r ON r.from_loan_transaction_id = ancestor.id AND r.relation_type_enum = 2
@@ -75,5 +97,54 @@
             GROUP BY c.orphan_id, orphan.created_by, orphan.created_on_utc, orphan.last_modified_by, orphan.last_modified_on_utc
             HAVING COUNT(DISTINCT r.to_loan_charge_id) = 1
         </sql>
+        <sql dbms="postgresql">DROP TABLE tmp_1036_chain</sql>
+        <sql dbms="mysql,mariadb">SET @fineract_1036_isolation = @@SESSION.transaction_isolation</sql>
+        <sql dbms="mysql,mariadb">SET SESSION transaction_isolation = 'READ-COMMITTED'</sql>
+        <sql dbms="mysql,mariadb">
+            CREATE TEMPORARY TABLE tmp_1036_chain AS
+            WITH RECURSIVE orphans AS (
+                SELECT lt.id, lt.loan_id
+                FROM m_loan_transaction lt
+                WHERE lt.transaction_type_enum = 26 AND lt.is_reversed = false
+                  AND NOT EXISTS (SELECT 1 FROM m_loan_transaction_relation r
+                                  WHERE r.from_loan_transaction_id = lt.id AND r.relation_type_enum = 2
+                                    AND r.to_loan_charge_id IS NOT NULL)
+            ), chain AS (
+                SELECT o.id AS orphan_id, o.loan_id, o.id AS ancestor_id, 0 AS depth
+                FROM orphans o
+                UNION ALL
+                SELECT c.orphan_id, c.loan_id, r.to_loan_transaction_id, c.depth + 1
+                FROM chain c
+                STRAIGHT_JOIN m_loan_transaction_relation r ON r.from_loan_transaction_id = c.ancestor_id AND r.relation_type_enum = 3
+                     AND r.to_loan_transaction_id IS NOT NULL
+                WHERE c.depth &lt; 100
+                UNION ALL
+                SELECT c.orphan_id, c.loan_id, original.id, c.depth + 1
+                FROM chain c
+                STRAIGHT_JOIN m_portfolio_command_source cs ON cs.entity_name = 'LOAN' AND cs.resource_id = c.ancestor_id AND cs.action_name = 'ADJUST'
+                STRAIGHT_JOIN m_loan_transaction original ON original.loan_id = cs.loan_id
+                     AND cs.api_get_url = CONCAT('/loans/', original.loan_id, '/transactions/', original.id)
+                     AND cs.resource_id &lt;&gt; original.id
+                WHERE c.depth &lt; 100
+            )
+            SELECT orphan_id, loan_id, ancestor_id FROM chain
+        </sql>
+        <sql dbms="mysql,mariadb">ANALYZE TABLE tmp_1036_chain</sql>
+        <sql dbms="mysql,mariadb">
+            INSERT INTO m_loan_transaction_relation (from_loan_transaction_id, to_loan_transaction_id, to_loan_charge_id,
+                relation_type_enum, created_by, created_on_utc, last_modified_by, last_modified_on_utc)
+            SELECT c.orphan_id, NULL, MIN(r.to_loan_charge_id), 2, orphan.created_by, orphan.created_on_utc,
+                orphan.last_modified_by, orphan.last_modified_on_utc
+            FROM tmp_1036_chain c
+            JOIN m_loan_transaction ancestor ON ancestor.id = c.ancestor_id AND ancestor.loan_id = c.loan_id
+                 AND ancestor.transaction_type_enum = 26
+            JOIN m_loan_transaction_relation r ON r.from_loan_transaction_id = ancestor.id AND r.relation_type_enum = 2
+            JOIN m_loan_charge lc ON lc.id = r.to_loan_charge_id AND lc.loan_id = c.loan_id
+            JOIN m_loan_transaction orphan ON orphan.id = c.orphan_id
+            GROUP BY c.orphan_id, orphan.created_by, orphan.created_on_utc, orphan.last_modified_by, orphan.last_modified_on_utc
+            HAVING COUNT(DISTINCT r.to_loan_charge_id) = 1
+        </sql>
+        <sql dbms="mysql,mariadb">DROP TEMPORARY TABLE tmp_1036_chain</sql>
+        <sql dbms="mysql,mariadb">SET SESSION transaction_isolation = @fineract_1036_isolation</sql>
     </changeSet>
 </databaseChangeLog>

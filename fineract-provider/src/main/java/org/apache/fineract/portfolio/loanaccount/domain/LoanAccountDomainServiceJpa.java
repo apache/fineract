@@ -764,7 +764,11 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
 
         for (LoanTransaction newTransaction : newTransactions) {
             LoanTransaction savedNewTransaction = loanAccountService.saveLoanTransactionWithDataIntegrityViolationChecks(newTransaction);
-            loan.addLoanTransaction(savedNewTransaction);
+            // The repayment handler already added the payment to the loan. Adding it again counts it twice in the paid
+            // total, so the loan looks overpaid and the closure Accrual Activity is skipped
+            if (!newTransaction.equals(payment)) {
+                loan.addLoanTransaction(savedNewTransaction);
+            }
             journalEntryPoster.postJournalEntriesForLoanTransaction(newTransaction, false, false);
             transactionIds.add(savedNewTransaction.getId());
         }

@@ -76,6 +76,18 @@ final class LoanAccountDataMapper implements RowMapper<LoanAccountData> {
     }
 
     public String loanSchema() {
+        return loanSchema("m_loan l");
+    }
+
+    /**
+     * Gives the columns and the joins of a loan query.
+     *
+     * @param loanSource
+     *            the source of the loan rows in the from clause. It must give the alias {@code l} to {@code m_loan},
+     *            for example {@code "m_loan l"}, or a derived table of loan IDs joined to {@code m_loan l}.
+     * @return the columns and the joins, without the {@code select} keyword and without a where clause
+     */
+    public String loanSchema(final String loanSource) {
         return "l.id as id, l.account_no as accountNo, l.external_id as externalId, l.fund_id as fundId, f.name as fundName,"
                 + " l.loan_type_enum as loanType, l.loanpurpose_cv_id as loanPurposeId, cv.code_value as loanPurposeName,"
                 + " lp.id as loanProductId, lp.name as loanProductName, lp.description as loanProductDescription,"
@@ -167,7 +179,7 @@ final class LoanAccountDataMapper implements RowMapper<LoanAccountData> {
                 + " l.is_charged_off as isChargedOff, l.charge_off_reason_cv_id as chargeOffReasonId, codec.code_value as chargeOffReason, l.charged_off_on_date as chargedOffOnDate, l.enable_down_payment as enableDownPayment, l.disbursed_amount_percentage_for_down_payment as disbursedAmountPercentageForDownPayment, l.enable_auto_repayment_for_down_payment as enableAutoRepaymentForDownPayment,"
                 + " cobu.username as chargedOffByUsername, cobu.firstname as chargedOffByFirstname, cobu.lastname as chargedOffByLastname, l.loan_schedule_type as loanScheduleType, l.loan_schedule_processing_type as loanScheduleProcessingType, "
                 + " l.charge_off_behaviour as chargeOffBehaviour, l.interest_recognition_on_disbursement_date as interestRecognitionOnDisbursementDate, l.allow_full_term_for_tranche as allowFullTermForTranche, l.repayment_start_date_type_enum as repaymentStartDateType " //
-                + " from m_loan l" //
+                + " from " + loanSource //
                 + " join m_product_loan lp on lp.id = l.product_id" //
                 + " left join m_loan_recalculation_details lir on lir.loan_id = l.id join m_currency rc on rc."
                 + sqlGenerator.escape("code") + " = l.currency_code" //

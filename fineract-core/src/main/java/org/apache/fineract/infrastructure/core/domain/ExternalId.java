@@ -50,21 +50,27 @@ public class ExternalId implements Serializable {
     }
 
     /**
-     * @return Create a new ExternalId object where value is a newly generated UUID
+     * Creates a new ExternalId with a newly generated UUID as its value.
+     *
+     * @return the new ExternalId object
      */
     public static ExternalId generate() {
         return new ExternalId(UUID.randomUUID().toString());
     }
 
     /**
-     * @return Create and return an empty ExternalId object
+     * Returns the shared empty ExternalId object, whose value is null.
+     *
+     * @return the empty ExternalId object
      */
     public static ExternalId empty() {
         return empty;
     }
 
     /**
-     * @return whether value is null for the ExternalId object (return true if value is null)
+     * Checks whether the value is null for this ExternalId.
+     *
+     * @return true if the value is null
      */
     public boolean isEmpty() {
         return value == null;

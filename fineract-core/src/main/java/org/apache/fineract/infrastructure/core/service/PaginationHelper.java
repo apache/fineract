@@ -55,6 +55,45 @@ public class PaginationHelper {
         return new Page<>(items, totalFilteredRecords);
     }
 
+    /**
+     * Fetches one page of rows and the total number of rows that match the filters.
+     *
+     * <p>
+     * The caller gives a count query of its own. The count query must apply the same filters as the page query and use
+     * the same arguments, but it must not have the joins, columns, order or limit that only the page needs. Thus the
+     * database counts the matching rows without the cost of the full page query.
+     *
+     * <p>
+     * The count query does not run when the page itself gives the total: when there is no limit, or when the page has
+     * fewer rows than the limit and is not empty or starts at the first row.
+     *
+     * @param jt
+     *            the JDBC template
+     * @param sqlFetchRows
+     *            the page query, with its limit and offset
+     * @param sqlCountRows
+     *            the count query, which returns one number
+     * @param args
+     *            the arguments of both queries
+     * @param rowMapper
+     *            the mapper for the rows of the page
+     * @param offset
+     *            the offset of the page query, or {@code null} if it has no offset
+     * @param limit
+     *            the limit of the page query, or {@code null} if it has no limit
+     * @return the page and the total number of matching rows
+     */
+    public <E> Page<E> fetchPage(final JdbcTemplate jt, final String sqlFetchRows, final String sqlCountRows, final Object[] args,
+            final RowMapper<E> rowMapper, final Integer offset, final Integer limit) {
+        final List<E> items = jt.query(sqlFetchRows, rowMapper, args); // NOSONAR
+        final int firstRow = offset == null ? 0 : offset;
+        if (limit == null || (items.size() < limit && (!items.isEmpty() || firstRow == 0))) {
+            return new Page<>(items, firstRow + items.size());
+        }
+        final Integer totalFilteredRecords = jt.queryForObject(sqlCountRows, Integer.class, args); // NOSONAR
+        return new Page<>(items, Objects.requireNonNullElse(totalFilteredRecords, 0));
+    }
+
     public <E> Page<Long> fetchPage(JdbcTemplate jdbcTemplate, String sql, Class<Long> type) {
         final List<Long> items = jdbcTemplate.queryForList(sql, type);
 

@@ -118,9 +118,6 @@ public class AdHocApiResource {
 
     /**
      * Delete AdHocQuery
-     *
-     * @param adHocId
-     * @return
      */
     @DELETE
     @Path("{adHocId}")

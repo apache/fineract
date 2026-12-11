@@ -1,0 +1,313 @@
+name: Verify Liquibase DML Safety
+
+on:
+  workflow_call:
+    inputs:
+      upload_artifacts:
+        description: Upload reports and logs even when the job succeeds
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      DEVELOCITY_ACCESS_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    outputs:
+      has_statements: ${{ steps.extract.outputs.has_statements }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Fetch base branch
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: git fetch origin "$BASE_REF" --no-tags
+
+      - name: Find changed changesets
+        id: extract
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          python3 scripts/liquibase-dml-safety/check.py extract \
+            --base-ref "origin/$BASE_REF" \
+            --head-ref HEAD \
+            --output "$RUNNER_TEMP/dml-safety/changesets.json"
+
+      - name: Upload changesets
+        if: steps.extract.outputs.has_statements == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dml-safety-changesets
+          path: ${{ runner.temp }}/dml-safety/changesets.json
+          retention-days: 1
+
+  schema:
+    needs: detect
+    if: ${{ needs.detect.outputs.has_statements == 'true' }}
+    name: Schema (${{ matrix.dbms }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dbms: postgresql
+            image: postgres:18.3
+            port: 5432
+            health: pg_isready -q -d postgres -U root
+            create_db_task: createPGDB
+            driver: org.postgresql.Driver
+            jdbc_url: jdbc:postgresql://localhost:5432/fineract_tenants
+            password: postgres
+            db_cli: psql -X -U root -d fineract_default
+          - dbms: mysql
+            image: mysql:8
+            port: 3306
+            health: mysqladmin ping -h 127.0.0.1 -uroot -pmysql
+            create_db_task: createMySQLDB
+            driver: com.mysql.cj.jdbc.Driver
+            jdbc_url: jdbc:mysql://localhost:3306/fineract_tenants
+            password: mysql
+            db_cli: mysql -uroot -pmysql fineract_default
+
+    services:
+      database:
+        image: ${{ matrix.image }}
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        env:
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: postgres
+          MYSQL_ROOT_PASSWORD: mysql
+        options: --health-cmd="${{ matrix.health }}" --health-interval=5s --health-timeout=2s --health-retries=24
+
+    env:
+      TZ: Asia/Kolkata
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+      DB_CLI: ${{ matrix.db_cli }}
+      DBMS: ${{ matrix.dbms }}
+
+    steps:
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+
+      - name: Download workspace
+        id: download-workspace
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: fineract-workspace-${{ github.run_id }}
+          path: .
+
+      - name: Extract workspace
+        if: steps.download-workspace.outcome == 'success'
+        run: tar -xf fineract-workspace.tar
+
+      - name: Checkout
+        if: steps.download-workspace.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Build workspace fallback
+        if: steps.download-workspace.outcome != 'success'
+        uses: $/.github/actions/setup-and-build-fineract
+        with:
+          cache-read-only: false
+
+      - name: Setup Gradle and Validate Wrapper
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Apply Gradle memory budget
+        uses: $/.github/actions/gradle-memory-budget
+        with:
+          max-heap: '4g'
+          workers-max: '2'
+
+      - name: Download changesets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dml-safety-changesets
+          path: ${{ runner.temp }}/dml-safety
+
+      - name: Install the SQL parser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dml-venv"
+          "$RUNNER_TEMP/dml-venv/bin/pip" install --quiet --require-hashes -r scripts/liquibase-dml-safety/requirements.txt
+
+      - name: Initialise databases
+        env:
+          CREATE_DB_TASK: ${{ matrix.create_db_task }}
+        run: |
+          ./gradlew --no-daemon -q "$CREATE_DB_TASK" -PdbName=fineract_tenants -x buildJavaSdk
+          ./gradlew --no-daemon -q "$CREATE_DB_TASK" -PdbName=fineract_default -x buildJavaSdk
+
+      - name: Run the Liquibase migrations of the PR
+        env:
+          FINERACT_DEFAULT_TENANTDB_CONN_PARAMS: ""
+          FINERACT_DEFAULT_TENANTDB_DESCRIPTION: "Default Demo Tenant"
+          FINERACT_DEFAULT_TENANTDB_HOSTNAME: "localhost"
+          FINERACT_DEFAULT_TENANTDB_IDENTIFIER: "default"
+          FINERACT_DEFAULT_TENANTDB_NAME: "fineract_default"
+          FINERACT_DEFAULT_TENANTDB_PORT: ${{ matrix.port }}
+          FINERACT_DEFAULT_TENANTDB_PWD: ${{ matrix.password }}
+          FINERACT_DEFAULT_TENANTDB_TIMEZONE: "Asia/Kolkata"
+          FINERACT_DEFAULT_TENANTDB_UID: "root"
+          FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME: ${{ matrix.driver }}
+          FINERACT_HIKARI_JDBC_URL: ${{ matrix.jdbc_url }}
+          FINERACT_HIKARI_PASSWORD: ${{ matrix.password }}
+          FINERACT_HIKARI_USERNAME: "root"
+          SPRING_PROFILES_ACTIVE: "liquibase-only"
+        run: ./gradlew --no-daemon fineract-provider:bootRun -x buildJavaSdk
+
+      - name: Read the schema catalog
+        env:
+          DB_CONTAINER: ${{ job.services.database.id }}
+        run: |
+          "$RUNNER_TEMP/dml-venv/bin/python" scripts/liquibase-dml-safety/check.py catalog \
+            --dbms "$DBMS" \
+            --db-cli "docker exec -i $DB_CONTAINER $DB_CLI" \
+            --output "$RUNNER_TEMP/dml-safety/catalog-$DBMS.json"
+
+      - name: Run the plan check
+        if: matrix.dbms == 'postgresql'
+        env:
+          DB_CONTAINER: ${{ job.services.database.id }}
+        run: |
+          "$RUNNER_TEMP/dml-venv/bin/python" scripts/liquibase-dml-safety/check.py plan \
+            --changesets "$RUNNER_TEMP/dml-safety/changesets.json" \
+            --catalog "$RUNNER_TEMP/dml-safety/catalog-$DBMS.json" \
+            --psql "docker exec -i $DB_CONTAINER $DB_CLI" \
+            --output "$RUNNER_TEMP/dml-safety/plan-findings.json"
+
+      - name: Upload schema results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dml-safety-schema-${{ matrix.dbms }}
+          path: |
+            ${{ runner.temp }}/dml-safety/catalog-*.json
+            ${{ runner.temp }}/dml-safety/plan-findings.json
+          if-no-files-found: error
+          retention-days: 1
+
+  report:
+    needs: [detect, schema]
+    if: ${{ always() && needs.detect.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+
+    env:
+      HAS_STATEMENTS: ${{ needs.detect.outputs.has_statements }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Skip when there is no changed DML
+        if: env.HAS_STATEMENTS != 'true'
+        run: |
+          {
+            echo "## Liquibase DML Safety Check - SKIPPED"
+            echo ""
+            echo "No changed Liquibase changeset contains DML."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stop when the schema jobs failed
+        if: env.HAS_STATEMENTS == 'true' && needs.schema.result != 'success'
+        run: |
+          echo "::error::The schema jobs of the DML safety check failed. See the 'Schema' job logs."
+          exit 1
+
+      # The unit tests run on every PR, also when no changeset has DML: a PR that changes
+      # only the checker, its configuration or an existing changeset can break them.
+      - name: Install the SQL parser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dml-venv"
+          "$RUNNER_TEMP/dml-venv/bin/pip" install --quiet --require-hashes -r scripts/liquibase-dml-safety/requirements.txt
+
+      - name: Test the checker
+        run: |
+          "$RUNNER_TEMP/dml-venv/bin/python" -m unittest discover -s scripts/liquibase-dml-safety/tests
+
+      - name: Download changesets and schema results
+        if: env.HAS_STATEMENTS == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dml-safety-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/dml-safety
+
+      - name: Check for override label
+        if: env.HAS_STATEMENTS == 'true'
+        id: override
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          LABELS=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' 2>/dev/null || true)
+          if grep -qx "dml-safety-override" <<< "$LABELS"; then
+            echo "override=true" >> "$GITHUB_OUTPUT"
+            echo "Override label found - the check reports but does not block."
+          else
+            echo "override=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run DML safety check
+        if: env.HAS_STATEMENTS == 'true'
+        id: dml-check
+        continue-on-error: true
+        run: |
+          "$RUNNER_TEMP/dml-venv/bin/python" scripts/liquibase-dml-safety/check.py analyze \
+            --changesets "$RUNNER_TEMP/dml-safety/changesets.json" \
+            --catalog-postgresql "$RUNNER_TEMP/dml-safety/catalog-postgresql.json" \
+            --catalog-mysql "$RUNNER_TEMP/dml-safety/catalog-mysql.json" \
+            --plan-findings "$RUNNER_TEMP/dml-safety/plan-findings.json" \
+            --output-dir "$RUNNER_TEMP/dml-safety-report"
+
+      - name: Write step summary
+        if: always() && env.HAS_STATEMENTS == 'true'
+        run: |
+          if [ -f "$RUNNER_TEMP/dml-safety-report/report.md" ]; then
+            cat "$RUNNER_TEMP/dml-safety-report/report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Liquibase DML Safety Check - ERROR" >> "$GITHUB_STEP_SUMMARY"
+            echo "The check did not write a report. See the job log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Archive report
+        if: ${{ always() && env.HAS_STATEMENTS == 'true' && (steps.dml-check.outcome == 'failure' || inputs.upload_artifacts) }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dml-safety-report
+          path: ${{ runner.temp }}/dml-safety-report/
+          retention-days: 5
+          compression-level: 9
+
+      - name: Fail if blocking findings found (unless overridden)
+        if: env.HAS_STATEMENTS == 'true' && steps.dml-check.outcome == 'failure' && steps.override.outputs.override != 'true'
+        run: |
+          echo "::error::Liquibase DML safety findings detected. See the report in the job summary."
+          echo "::error::A maintainer can add the 'dml-safety-override' label after a review of the change."
+          exit 1

@@ -255,6 +255,24 @@ public class FeignWorkingCapitalLoanHelper {
                 transactionId, "undo", request));
     }
 
+    /** Charges back the repayment {@code transactionId}; returns the id of the chargeback transaction. */
+    public Long chargeback(Long loanId, Long transactionId, ExecuteWorkingCapitalLoanTransactionCommandRequest request) {
+        ExecuteWorkingCapitalLoanTransactionCommandResponse response = ok(() -> fineractClient.workingCapitalLoanTransactions()
+                .executeWorkingCapitalLoanTransactionCommandByLoanIdTransactionId(loanId, transactionId, "chargeback", request));
+        return response.getResourceId();
+    }
+
+    public CallFailedRuntimeException chargebackExpectingFailure(Long loanId, Long transactionId,
+            ExecuteWorkingCapitalLoanTransactionCommandRequest request) {
+        return fail(() -> fineractClient.workingCapitalLoanTransactions()
+                .executeWorkingCapitalLoanTransactionCommandByLoanIdTransactionId(loanId, transactionId, "chargeback", request));
+    }
+
+    public CallFailedRuntimeException undoTransactionExpectingFailure(Long loanId, Long transactionId) {
+        return fail(() -> fineractClient.workingCapitalLoanTransactions().executeWorkingCapitalLoanTransactionCommandByLoanIdTransactionId(
+                loanId, transactionId, "undo", new ExecuteWorkingCapitalLoanTransactionCommandRequest()));
+    }
+
     public ProjectedAmortizationScheduleData getAmortizationSchedule(Long loanId) {
         return ok(() -> fineractClient.workingCapitalLoans().retrieveAmortizationSchedule(loanId));
     }

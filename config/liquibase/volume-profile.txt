@@ -1,0 +1,27 @@
+# Synthetic volume profile for the plan check of the Liquibase DML safety check.
+#
+# No row counts of real tenants are available. The plan check gives each
+# high-volume table (high-volume-tables.txt) the row count of its tier, imports
+# the statistics into an empty PostgreSQL schema and reads EXPLAIN of each new
+# statement.
+#
+# Format: key|value. Lines starting with # are comments.
+
+# Rows of the tables in each tier
+tier.entity|10000000
+tier.n+1|500000000
+
+# Rows of one table, instead of its tier (example)
+# table.m_note|100000000
+
+# Estimated rows of one scan node of a high-volume table
+threshold.warning|10000
+threshold.blocking|100000
+
+# Distinct values of a column (n_distinct) when no other rule applies:
+# status, type and flag columns, and references to small tables
+ndistinct.low_selectivity|10
+# Date and timestamp columns (about ten years of days)
+ndistinct.date|3650
+# Other columns, as a percent of the rows
+ndistinct.other_percent|10

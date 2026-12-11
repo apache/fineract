@@ -42,7 +42,6 @@ import org.apache.fineract.test.querydsl.QuerydslDatabaseTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -57,7 +56,6 @@ class CustomExternalEventRepositoryDatabaseTest extends QuerydslDatabaseTest {
     private static final Timestamp CREATED_AT = Timestamp.valueOf("2026-01-15 09:00:00");
     private static final long MISSING_ID = Long.MAX_VALUE - 1;
 
-    private final JdbcTemplate jdbcTemplate;
     private final SQLQueryFactory queryFactory;
     private final PlatformTransactionManager transactionManager;
 

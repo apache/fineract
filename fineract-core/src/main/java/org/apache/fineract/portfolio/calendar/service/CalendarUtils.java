@@ -684,9 +684,6 @@ public final class CalendarUtils {
 
     /**
      * function returns a comma separated list of calendar_type_enum values ex. 1,2,3,4
-     *
-     * @param calendarTypeOptions
-     * @return
      */
     public static String getSqlCalendarTypeOptionsInString(final List<Integer> calendarTypeOptions) {
         StringBuilder sb = new StringBuilder();

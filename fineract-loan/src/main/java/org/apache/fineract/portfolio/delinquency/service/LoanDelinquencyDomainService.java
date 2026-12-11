@@ -29,9 +29,6 @@ public interface LoanDelinquencyDomainService {
     /**
      * This method is to calculate the Overdue date and other properties, If the loan is overdue or If there is some
      * Charge back transaction
-     *
-     * @param loan
-     * @param effectiveDelinquencyList
      */
     CollectionData getOverdueCollectionData(Loan loan, List<LoanDelinquencyActionData> effectiveDelinquencyList);
 

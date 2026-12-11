@@ -128,9 +128,6 @@ public class ClientChargesTest extends FeignIntegrationTest {
 
     /**
      * It checks whether the client charge transaction is reversed or not.
-     *
-     * @param clientId
-     * @param transactionId
      */
     private void isReversedTransaction(Long clientId, Long transactionId) {
         Assertions.assertTrue(clientHelper.getClientTransaction(clientId, transactionId).getReversed());
@@ -139,10 +136,6 @@ public class ClientChargesTest extends FeignIntegrationTest {
     /**
      * Check whether the outStandingAmount is equal to expected Amount or not after paying or after waiving off the
      * client charge.
-     *
-     * @param clientId
-     * @param clientChargeId
-     * @param expectedAmount
      */
     private void isValidOutstandingAmount(Long clientId, Long clientChargeId, BigDecimal expectedAmount) {
         BigDecimal outstandingAmount = chargesHelper.getClientCharge(clientId, clientChargeId).getAmountOutstanding();

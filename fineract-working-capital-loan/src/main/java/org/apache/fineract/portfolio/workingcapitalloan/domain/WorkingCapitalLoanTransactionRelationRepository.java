@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.workingcapitalloan.domain;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.workingcapitalloan.data.ChargeIdAndAmountHolder;
@@ -43,6 +44,25 @@ public interface WorkingCapitalLoanTransactionRelationRepository
      */
     List<WorkingCapitalLoanTransactionRelation> findAllByToTransactionAndFromTransactionTransactionType(
             WorkingCapitalLoanTransaction toTransaction, LoanTransactionType transactionType);
+
+    /** The relations from the given transactions, in creation order. */
+    @Query("""
+            SELECT r FROM WorkingCapitalLoanTransactionRelation r
+            WHERE r.fromTransaction.id IN :transactionIds
+            ORDER BY r.id
+            """)
+    List<WorkingCapitalLoanTransactionRelation> findAllFromTransactionIds(@Param("transactionIds") Collection<Long> transactionIds);
+
+    /** The amount of the non-reversed transactions of the given type linked to {@code toTransaction}. */
+    @Query("""
+            SELECT COALESCE(SUM(r.fromTransaction.transactionAmount), 0)
+            FROM WorkingCapitalLoanTransactionRelation r
+            WHERE r.toTransaction = :toTransaction
+            AND r.fromTransaction.reversed = FALSE
+            AND r.fromTransaction.transactionType = :transactionType
+            """)
+    BigDecimal sumActiveTransactionAmountLinkedTo(@Param("toTransaction") WorkingCapitalLoanTransaction toTransaction,
+            @Param("transactionType") LoanTransactionType transactionType);
 
     List<WorkingCapitalLoanTransactionRelation> findAllByToChargeAndFromTransactionReversedAndFromTransactionTransactionType(
             WorkingCapitalLoanCharge toCharge, boolean reversed, LoanTransactionType transactionType);

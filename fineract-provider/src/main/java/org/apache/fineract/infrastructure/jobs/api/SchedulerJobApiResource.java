@@ -144,7 +144,7 @@ public class SchedulerJobApiResource {
     @GET
     @Path(SHORT_NAME_PARAM + "/{shortName}/" + SchedulerJobApiConstants.JOB_RUN_HISTORY)
     @Operation(summary = "Retrieve Job Run History", description = "Example Requests:\n" + "\n"
-            + "jobs/short-name/SA_PINT/runhistory?offset=0&limit=200")
+            + "jobs/short-name/SA_PINT/runhistory?offset=0&limit=100")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SchedulerJobApiResourceSwagger.GetJobsJobIDJobRunHistoryResponse.class)))
     @PartialResponseParameters({ SchedulerJobApiConstants.idParamName, SchedulerJobApiConstants.versionParamName,
             SchedulerJobApiConstants.jobRunStartTimeParamName, SchedulerJobApiConstants.jobRunEndTimeParamName,
@@ -236,8 +236,8 @@ public class SchedulerJobApiResource {
     private Page<JobDetailHistoryData> retrieveHistory(@NotNull IdTypeResolver.IdType idType, String identifier, Integer offset,
             Integer limit, String orderBy, String sortOrder) {
         context.authenticatedUser().validateHasReadPermission(SCHEDULER_RESOURCE_NAME);
-        final SearchParameters searchParameters = SearchParameters.builder().limit(limit).offset(offset).orderBy(orderBy)
-                .sortOrder(sortOrder).build();
+        final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset)
+                .orderBy(orderBy).sortOrder(sortOrder).build();
         return schedulerJobRunnerReadService.retrieveJobHistory(idType, identifier, searchParameters);
     }
 

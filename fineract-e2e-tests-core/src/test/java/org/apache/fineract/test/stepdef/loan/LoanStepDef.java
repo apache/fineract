@@ -2374,6 +2374,15 @@ public class LoanStepDef extends AbstractStepDef {
                 .isEqualTo(loanId).extractingData(LoanTransactionDataV1::getId).isEqualTo(chargeOffResponse.getResourceId());
     }
 
+    @When("Admin forecloses the loan on {string}")
+    public void forecloseLoan(final String transactionDate) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final long loanId = loanResponse.getLoanId();
+        final PostLoansLoanIdTransactionsRequest request = new PostLoansLoanIdTransactionsRequest().transactionDate(transactionDate)
+                .dateFormat(DATE_FORMAT).locale(DEFAULT_LOCALE);
+        ok(() -> fineractClient.loanTransactions().handleCommandsLoanTransaction(loanId, request, Map.of("command", "foreclosure")));
+    }
+
     @Then("Backdated charge-off on a date {string} is forbidden")
     public void chargeOffBackdatedForbidden(String transactionDate) {
         PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
@@ -3226,11 +3235,20 @@ public class LoanStepDef extends AbstractStepDef {
         final LocalDate latestAllowedDate = LocalDate.parse(dateLimit, FORMATTER);
         final String transactionTypeCode = "loanTransactionType." + StringUtils.uncapitalize(transactionTypeValue.replace(" ", ""));
 
-        final GetLoansLoanIdTransactionsResponse transactionsResponse = ok(() -> fineractClient.loanTransactions()
-                .retrieveTransactionsByLoanId(loanId, Map.<String, Object>of("page", 0, "size", 200), Map.of()));
-        assert transactionsResponse != null && transactionsResponse.getContent() != null;
+        // A page has at most 100 transactions, thus read all the pages.
+        final List<GetLoansLoanIdTransactionsTransactionIdResponse> transactions = new ArrayList<>();
+        List<GetLoansLoanIdTransactionsTransactionIdResponse> pageContent;
+        int page = 0;
+        do {
+            final int pageNumber = page++;
+            final GetLoansLoanIdTransactionsResponse transactionsResponse = ok(() -> fineractClient.loanTransactions()
+                    .retrieveTransactionsByLoanId(loanId, Map.<String, Object>of("page", pageNumber, "size", 100), Map.of()));
+            assert transactionsResponse != null && transactionsResponse.getContent() != null;
+            pageContent = transactionsResponse.getContent();
+            transactions.addAll(pageContent);
+        } while (pageContent.size() == 100);
 
-        final List<String> offendingTransactions = transactionsResponse.getContent().stream()
+        final List<String> offendingTransactions = transactions.stream()
                 .filter(t -> t.getType() != null && transactionTypeCode.equals(t.getType().getCode()))
                 .filter(t -> t.getDate() != null && t.getDate().isAfter(latestAllowedDate))
                 .map(t -> "id=%s, date=%s, submittedOnDate=%s, reversed=%s".formatted(t.getId(), t.getDate(), t.getSubmittedOnDate(),

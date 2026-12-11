@@ -109,9 +109,6 @@ public enum CalendarFrequencyType {
 
     /**
      * To convert from period frequency type tp calendar frequency type. This method requires code refactoring.
-     *
-     * @param frequencyType
-     * @return
      */
     public static PeriodFrequencyType from(final CalendarFrequencyType frequencyType) {
         return switch (frequencyType) {

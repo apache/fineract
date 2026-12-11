@@ -101,7 +101,10 @@ public class PageableParamProvider implements ValueParamProvider {
                 }
             }
 
-            return PageRequest.of(page.get(), size.get(), Sort.by(sortingOrders));
+            // A request cannot ask for more rows than the maximum size. A size of 0 or less gives the maximum size.
+            final int requestedSize = size.get();
+            final int pageLimit = requestedSize <= 0 || requestedSize > pagination.maximumSize() ? pagination.maximumSize() : requestedSize;
+            return PageRequest.of(page.get(), pageLimit, Sort.by(sortingOrders));
         }
     }
 }

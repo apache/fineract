@@ -23,6 +23,7 @@ import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.core.config.MapstructMapperConfig;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionEnumData;
+import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionRelationData;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.apache.fineract.portfolio.paymentdetail.data.PaymentDetailData;
@@ -32,6 +33,7 @@ import org.apache.fineract.portfolio.paymenttype.domain.PaymentType;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanTransactionData;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionRelation;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
@@ -51,7 +53,17 @@ public interface WorkingCapitalLoanTransactionMapper {
     @Mapping(target = "overpaymentPortion", source = "allocation.overpaymentPortion")
     @Mapping(target = "currency", source = "wcLoan", qualifiedByName = "currencyData")
     @Mapping(target = "chargePaidByList", ignore = true)
+    // Filled by WorkingCapitalLoanTransactionDataFactory with one query for all the transactions it maps, not with one
+    // lazy load of the relation collection for each transaction.
+    @Mapping(target = "transactionRelations", ignore = true)
     WorkingCapitalLoanTransactionData toData(WorkingCapitalLoanTransaction transaction);
+
+    default LoanTransactionRelationData relationToData(final WorkingCapitalLoanTransactionRelation relation) {
+        final WorkingCapitalLoanTransaction to = relation.getToTransaction();
+        return new LoanTransactionRelationData(relation.getFromTransaction().getId(), to == null ? null : to.getId(),
+                relation.getToCharge() == null ? null : relation.getToCharge().getId(), relation.getRelationType(),
+                to == null ? null : to.getTransactionAmount(), null);
+    }
 
     @Named("loanTransactionTypeToEnumData")
     default LoanTransactionEnumData loanTransactionTypeToEnumData(final LoanTransactionType type) {
