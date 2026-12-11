@@ -44,8 +44,6 @@ import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
 import java.sql.Date;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -70,7 +68,6 @@ import org.apache.fineract.query.QMProvisioningHistory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -120,39 +117,6 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
                 .select(Expressions.numberOperation(BigDecimal.class, Ops.AggOps.SUM_AGG, reserved.reseveAmount)).from(reserved)
                 .where(reserved.historyId.eq(entryId)).fetchOne();
         return data.setReservedAmount(totalReserved);
-    }
-
-    private static final class ProvisioningEntryDataMapperWithSumReserved implements RowMapper<ProvisioningEntryData> {
-
-        private static final String PROVISIONING_ENTRY_SUM_RESERVED_SCHEMA = """
-                 entry.id, journal_entry_created, createdby_id, created_date, created.username as createduser,
-                lastmodifiedby_id, modified.username as modifieduser, lastmodified_date, SUM(reserved.reseve_amount) as totalreserved
-                from m_provisioning_history entry
-                LEFT JOIN m_loanproduct_provisioning_entry reserved on entry.id = reserved.history_id
-                left JOIN m_appuser created ON created.id = entry.createdby_id
-                left JOIN m_appuser modified ON modified.id = entry.lastmodifiedby_id\s""";
-
-        @Override
-        @SuppressWarnings("unused")
-        public ProvisioningEntryData mapRow(ResultSet rs, int rowNum) throws SQLException {
-            Long id = rs.getLong("id");
-            Boolean journalEntry = rs.getBoolean("journal_entry_created");
-            Long createdById = rs.getLong("createdby_id");
-            String createdUser = rs.getString("createduser");
-            Date createdDate = rs.getDate("created_date");
-            Long modifiedById = rs.getLong("lastmodifiedby_id");
-            String modifieUser = rs.getString("modifieduser");
-            BigDecimal totalReservedAmount = rs.getBigDecimal("totalreserved");
-            LocalDate createdLocalDate = createdDate != null ? createdDate.toLocalDate() : null;
-            return new ProvisioningEntryData().setId(id).setJournalEntry(journalEntry).setCreatedById(createdById)
-                    .setCreatedUser(createdUser).setCreatedDate(createdLocalDate).setModifiedById(modifiedById).setModifiedUser(modifieUser)
-                    .setReservedAmount(totalReservedAmount);
-        }
-
-        private String getSchema() {
-            return PROVISIONING_ENTRY_SUM_RESERVED_SCHEMA;
-        }
-
     }
 
     @Override
