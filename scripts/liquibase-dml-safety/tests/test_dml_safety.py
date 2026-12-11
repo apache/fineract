@@ -35,7 +35,8 @@ sys.path.insert(0, os.path.dirname(HERE))
 from catalog import Catalog, HighVolumeConfig, compute_high_volume  # noqa: E402
 from changesets import find_changed_changesets, parse_changelog, target_databases  # noqa: E402
 from plan_check import evaluate_plan  # noqa: E402
-from static_rules import analyze_changesets  # noqa: E402
+from report import write_reports  # noqa: E402
+from static_rules import BLOCKING, REVIEW, Finding, analyze_changesets, is_ddl_only  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 CONFIG = os.path.join(REPO, "config", "liquibase", "high-volume-tables.txt")
@@ -143,6 +144,100 @@ class RulesTest(unittest.TestCase):
         found = {(f.rule, tuple(f.databases)) for f in self.findings if f.changeset == "per-database-index"}
         self.assertIn(("DML-02", ("postgresql",)), found)
         self.assertIn(("DML-04", ("mysql",)), found)
+
+
+class ProceduralBlockTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.findings = findings_for([os.path.join(FIXTURES, "db/changelog/procedural-blocks.xml")])
+        cls.rules = rules_by_changeset(cls.findings)
+
+    def test_ddl_retry_loops_are_quiet(self):
+        # The DDL retry loops of 0299_add_version_to_command_source.xml (FINERACT-3230) have no DML.
+        for changeset in ("add-version-postgresql", "add-version-mysql"):
+            self.assertNotIn(changeset, self.rules, changeset)
+
+    def test_dml_words_in_literals_comments_and_ddl_clauses_are_quiet(self):
+        for changeset in ("safe-ddl-only-message-with-dml-words", "safe-ddl-only-mysql-clauses"):
+            self.assertNotIn(changeset, self.rules, changeset)
+
+    def test_blocks_with_dml_or_dynamic_sql_need_review(self):
+        for changeset, database in (
+            ("dml-12-unbatched-update", "postgresql"),
+            ("dml-12-mysql-unbatched-update", "mysql"),
+            ("dml-12-dynamic-sql", "postgresql"),
+            ("dml-12-perform-query", "postgresql"),
+            ("dml-12-mysql-hash-comment-apostrophe", "mysql"),
+            ("dml-12-dollar-quote-apostrophe", "postgresql"),
+            ("dml-12-perform-unknown-function", "postgresql"),
+            ("dml-12-mysql-do-unknown-function", "mysql"),
+            ("dml-12-mysql-double-quote-escape", "mysql"),
+        ):
+            found = [f for f in self.findings if f.changeset == changeset]
+            self.assertEqual(
+                [("DML-12", REVIEW, "m_loan", [database])],
+                [(f.rule, f.severity, f.table, f.databases) for f in found],
+                changeset,
+            )
+
+    def test_quotes_follow_the_rules_of_the_database(self):
+        update = "UPDATE m_loan SET is_npa = false;"
+        # PostgreSQL: a backslash is an escape character only in E'...'.
+        self.assertFalse(is_ddl_only(f"DO $$ BEGIN RAISE NOTICE 'C:\\'; {update} END $$;", "postgresql"))
+        self.assertFalse(is_ddl_only(f"DO $$ BEGIN RAISE NOTICE E'it\\'s'; {update} END $$;", "postgresql"))
+        # MySQL: a backslash is an escape character, and a quote in a # comment does not start a string.
+        self.assertFalse(is_ddl_only(f"CREATE PROCEDURE p() BEGIN SET @m = 'it\\'s'; {update} END;", "mysql"))
+        self.assertFalse(is_ddl_only(f"CREATE PROCEDURE p() BEGIN # it's\n {update} END;", "mysql"))
+        # MySQL: a backslash is an escape character in a double-quoted string too.
+        double_quoted = "SET @m = \"say \\\" don't\";"
+        self.assertFalse(is_ddl_only(f"CREATE PROCEDURE p() BEGIN {double_quoted} {update} SET @x = 'y'; END;", "mysql"))
+        # A quote in a backtick or double-quoted identifier does not start a string.
+        self.assertFalse(is_ddl_only(f"CREATE PROCEDURE p() BEGIN SET @`it's` = 1; {update} SET @m = 'x'; END;", "mysql"))
+        # A string with no end keeps the remaining text.
+        self.assertFalse(is_ddl_only(f"DO $$ BEGIN RAISE NOTICE 'x; {update} END $$;", "postgresql"))
+        # DML words in strings and comments are not code.
+        alter = "ALTER TABLE m_loan ADD COLUMN x INT;"
+        self.assertTrue(is_ddl_only(f"DO $$ BEGIN RAISE NOTICE 'it''s an UPDATE'; {alter} END $$;", "postgresql"))
+        self.assertTrue(is_ddl_only(f"CREATE PROCEDURE p() BEGIN # UPDATE m_loan\n {alter} END;", "mysql"))
+
+    def test_only_known_functions_are_safe(self):
+        alter = "ALTER TABLE m_loan ADD COLUMN x INT;"
+        retry = f"DO $$ BEGIN PERFORM set_config('lock_timeout', '3s', true); {alter} PERFORM pg_sleep(5); END $$;"
+        self.assertTrue(is_ddl_only(retry, "postgresql"))
+        self.assertTrue(is_ddl_only(f"CREATE PROCEDURE p() BEGIN DECLARE v VARCHAR(255); {alter} DO SLEEP(5); END;", "mysql"))
+        self.assertFalse(is_ddl_only(f"DO $$ DECLARE v INT := fill_test_flag(); BEGIN {alter} END $$;", "postgresql"))
+        self.assertFalse(is_ddl_only(f"CREATE PROCEDURE p() BEGIN {alter} SET @v = fill_test_flag(); END;", "mysql"))
+
+
+class ReportTest(unittest.TestCase):
+    def report(self, severities):
+        findings = [
+            Finding(rule="DML-12" if s == REVIEW else "DML-02", severity=s, file="f.xml", changeset="1", line=1, table="m_loan")
+            for s in severities
+        ]
+        with tempfile.TemporaryDirectory() as out:
+            with open(os.devnull, "w", encoding="utf-8") as devnull:
+                stdout, sys.stdout = sys.stdout, devnull
+                try:
+                    blocked = write_reports(out, ["cs"], findings, [], "")
+                finally:
+                    sys.stdout = stdout
+            with open(os.path.join(out, "report.md"), encoding="utf-8") as handle:
+                return blocked, handle.read()
+
+    def test_review_findings_block_and_the_report_says_so(self):
+        blocked, md = self.report([REVIEW])
+        self.assertTrue(blocked)
+        self.assertIn("0 blocking and 1 review finding(s)", md)
+        self.assertIn("Review findings also block the PR.", md)
+        self.assertIn("cannot analyse", md)
+        self.assertNotIn("can run for a long time", md)
+
+    def test_blocking_findings_are_explained(self):
+        blocked, md = self.report([BLOCKING])
+        self.assertTrue(blocked)
+        self.assertIn("can run for a long time", md)
+        self.assertNotIn("cannot analyse", md)
 
 
 class ChangesetDetectionTest(unittest.TestCase):

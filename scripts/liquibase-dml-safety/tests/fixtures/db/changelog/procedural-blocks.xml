@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!--
+    Test input of the Liquibase DML safety check for procedural blocks. Each changeSet id names the
+    result it expects. The changesets add-version-postgresql and add-version-mysql are copies of
+    0299_add_version_to_command_source.xml (FINERACT-3230): they contain only DDL in a retry loop.
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.3.xsd">
+
+    <changeSet author="fineract" id="add-version-postgresql" context="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="m_portfolio_command_source" columnName="version"/>
+            </not>
+        </preConditions>
+        <sql splitStatements="false">
+            DO $$
+            DECLARE
+                v_attempt INTEGER := 0;
+                v_max_attempts CONSTANT INTEGER := 40;
+            BEGIN
+                PERFORM set_config('lock_timeout', '3s', true);
+                LOOP
+                    v_attempt := v_attempt + 1;
+                    BEGIN
+                        ALTER TABLE m_portfolio_command_source ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 1;
+                        RETURN;
+                    EXCEPTION WHEN lock_not_available THEN
+                        IF v_attempt >= v_max_attempts THEN
+                            RAISE EXCEPTION 'Could not lock m_portfolio_command_source to add the version column after % attempts', v_attempt;
+                        END IF;
+                        RAISE NOTICE 'm_portfolio_command_source is locked, attempt % of % failed, trying again in 5 seconds', v_attempt, v_max_attempts;
+                        PERFORM pg_sleep(5);
+                    END;
+                END LOOP;
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="fineract" id="add-version-mysql" context="mysql" runInTransaction="false">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="m_portfolio_command_source" columnName="version"/>
+            </not>
+        </preConditions>
+        <sql>DROP PROCEDURE IF EXISTS add_version_to_command_source;</sql>
+        <!--
+            ALGORITHM=INSTANT makes the statement fail if the database must copy the table.
+            A copy of a large table that is in use is not safe.
+        -->
+        <sql splitStatements="false">
+            CREATE PROCEDURE add_version_to_command_source()
+            BEGIN
+                DECLARE v_attempt INT DEFAULT 0;
+                DECLARE v_max_attempts INT DEFAULT 40;
+                DECLARE v_lock_failed BOOLEAN DEFAULT FALSE;
+                DECLARE v_message VARCHAR(255);
+                DECLARE v_old_lock_wait_timeout BIGINT DEFAULT @@SESSION.lock_wait_timeout;
+                DECLARE CONTINUE HANDLER FOR 1205 SET v_lock_failed = TRUE;
+                DECLARE EXIT HANDLER FOR SQLEXCEPTION
+                BEGIN
+                    SET SESSION lock_wait_timeout = v_old_lock_wait_timeout;
+                    RESIGNAL;
+                END;
+
+                SET SESSION lock_wait_timeout = 3;
+                attempts: LOOP
+                    SET v_attempt = v_attempt + 1;
+                    SET v_lock_failed = FALSE;
+                    ALTER TABLE m_portfolio_command_source ADD COLUMN version BIGINT NOT NULL DEFAULT 1, ALGORITHM=INSTANT;
+                    IF NOT v_lock_failed THEN
+                        LEAVE attempts;
+                    END IF;
+                    IF v_attempt >= v_max_attempts THEN
+                        SET v_message = CONCAT('Could not lock m_portfolio_command_source to add the version column after ',
+                            v_attempt, ' attempts');
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_message;
+                    END IF;
+                    DO SLEEP(5);
+                END LOOP attempts;
+                SET SESSION lock_wait_timeout = v_old_lock_wait_timeout;
+            END;
+        </sql>
+        <sql>CALL add_version_to_command_source();</sql>
+        <sql>DROP PROCEDURE add_version_to_command_source;</sql>
+    </changeSet>
+
+    <changeSet author="test" id="safe-ddl-only-message-with-dml-words" context="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                -- The message must not UPDATE or DELETE anything.
+                ALTER TABLE m_loan ADD COLUMN IF NOT EXISTS test_flag BOOLEAN NOT NULL DEFAULT FALSE;
+            EXCEPTION WHEN lock_not_available THEN
+                RAISE EXCEPTION 'Could not lock m_loan; it''s in use, do not UPDATE or SELECT FROM it now';
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="safe-ddl-only-mysql-clauses" context="mysql">
+        <sql splitStatements="false">
+            CREATE PROCEDURE add_test_columns()
+            BEGIN
+                /* ON UPDATE, ON DELETE and LOCK=NONE are DDL clauses. */
+                ALTER TABLE m_loan ADD COLUMN test_changed_on TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    ALGORITHM=INPLACE, LOCK=NONE;
+                ALTER TABLE m_loan ADD CONSTRAINT fk_test_office FOREIGN KEY (test_office_id) REFERENCES m_office (id)
+                    ON DELETE CASCADE ON UPDATE CASCADE;
+                SET @test_name = REPLACE('a-b', '-', '_');
+            END;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-12-unbatched-update" context="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                ALTER TABLE m_loan ADD COLUMN IF NOT EXISTS test_flag BOOLEAN;
+                UPDATE m_loan SET test_flag = is_npa;
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-12-mysql-unbatched-update" context="mysql">
+        <sql splitStatements="false">
+            CREATE PROCEDURE fill_test_flag()
+            BEGIN
+                ALTER TABLE m_loan ADD COLUMN test_flag BOOLEAN, ALGORITHM=INSTANT;
+                UPDATE m_loan SET test_flag = is_npa;
+            END;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-12-dynamic-sql" context="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                EXECUTE format('UPDATE %I SET is_npa = false', 'm_loan');
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-12-perform-query" context="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                PERFORM 1 FROM m_loan WHERE is_npa;
+                IF FOUND THEN
+                    ALTER TABLE m_loan ADD COLUMN IF NOT EXISTS test_flag BOOLEAN;
+                END IF;
+            END $$;
+        </sql>
+    </changeSet>
+    <changeSet author="test" id="dml-12-mysql-hash-comment-apostrophe" context="mysql">
+        <sql splitStatements="false">
+            CREATE PROCEDURE fill_test_flag()
+            BEGIN
+                # don't run this twice
+                UPDATE m_loan SET test_flag = is_npa;
+                SET @done = 'yes';
+            END;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-12-dollar-quote-apostrophe" context="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                RAISE NOTICE $m$it's starting$m$;
+                UPDATE m_loan SET test_flag = is_npa;
+                RAISE NOTICE 'done';
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-12-perform-unknown-function" context="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                ALTER TABLE m_loan ADD COLUMN IF NOT EXISTS test_flag BOOLEAN;
+                PERFORM fill_test_flag();
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="test" id="dml-12-mysql-do-unknown-function" context="mysql">
+        <sql splitStatements="false">
+            CREATE PROCEDURE add_test_flag()
+            BEGIN
+                ALTER TABLE m_loan ADD COLUMN test_flag BOOLEAN, ALGORITHM=INSTANT;
+                DO fill_test_flag();
+            END;
+        </sql>
+    </changeSet>
+    <changeSet author="test" id="dml-12-mysql-double-quote-escape" context="mysql">
+        <sql splitStatements="false">
+            CREATE PROCEDURE p()
+            BEGIN
+                SET @m = "say \" don't";
+                UPDATE m_loan SET test_flag = is_npa;
+                SET @x = 'y';
+            END;
+        </sql>
+    </changeSet>
+</databaseChangeLog>
