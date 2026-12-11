@@ -29,6 +29,7 @@ import com.google.gson.JsonObject;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.ActionContext;
@@ -41,8 +42,12 @@ import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanproduct.domain.AllocationType;
+import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationStrategy;
+import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationTransactionType;
 import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanConstants;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanTransactionAlreadyUndoneException;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionRepository;
@@ -181,6 +186,24 @@ class WorkingCapitalLoanDataValidatorChargebackTest {
     void shouldRejectLoanStatus(final LoanStatus status) {
         when(loan.getLoanStatus()).thenReturn(status);
         assertRejected(body("10.00"), BigDecimal.ZERO, "chargeback.not.allowed.for.loan.status");
+    }
+
+    @Test
+    void shouldAcceptChargebackWhenTheLoanHasAPrincipalOnlyRule() {
+        when(loan.getCreditAllocationRules()).thenReturn(List.of(new WorkingCapitalLoanCreditAllocationRule(loan,
+                CreditAllocationTransactionType.CHARGEBACK, CreditAllocationStrategy.PRINCIPAL_ONLY, List.of())));
+        assertDoesNotThrow(() -> validate(body("10.00"), BigDecimal.ZERO));
+    }
+
+    @Test
+    void shouldRejectChargebackWhenTheLoanHasARuleBasedRule() {
+        // The rule based split is not implemented yet.
+        when(loan.getCreditAllocationRules()).thenReturn(List.of(new WorkingCapitalLoanCreditAllocationRule(loan,
+                CreditAllocationTransactionType.CHARGEBACK, CreditAllocationStrategy.RULE_BASED,
+                List.of(AllocationType.PENALTY, AllocationType.FEE, AllocationType.PRINCIPAL))));
+        final GeneralPlatformDomainRuleException ex = assertThrows(GeneralPlatformDomainRuleException.class,
+                () -> validate(body("10.00"), BigDecimal.ZERO));
+        assertThat(ex.getGlobalisationMessageCode()).isEqualTo("error.msg.wc.loan.chargeback.credit.allocation.strategy.not.supported");
     }
 
     private static JsonObject body(final String amount) {
