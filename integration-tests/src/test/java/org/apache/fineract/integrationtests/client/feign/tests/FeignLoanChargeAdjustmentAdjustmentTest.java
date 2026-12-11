@@ -131,10 +131,7 @@ public class FeignLoanChargeAdjustmentAdjustmentTest extends FeignLoanTransactio
     @Test
     void adjustedChargeAdjustmentPostsToFeeIncomeAccount() {
         runAt(BUSINESS_DATE, () -> {
-            Long clientId = createClient(DISBURSEMENT_DATE);
-            Long productId = createProduct(
-                    customizeProduct(fourInstallmentsProgressiveWithAdvancedAllocation(), product -> product.interestRatePerPeriod(0.0)));
-            Long loanId = applyAndApproveProgressiveLoan(clientId, productId, DISBURSEMENT_DATE, PRINCIPAL, 0.0, 4, null);
+            Long loanId = applyAndApproveProgressiveLoan(client(), zeroInterestProduct(), DISBURSEMENT_DATE, PRINCIPAL, 0.0, 4, null);
             disburseLoan(loanId, BigDecimal.valueOf(PRINCIPAL), DISBURSEMENT_DATE);
             addCharge(loanId);
 
@@ -161,9 +158,7 @@ public class FeignLoanChargeAdjustmentAdjustmentTest extends FeignLoanTransactio
     }
 
     private Long createLoanWithCharge() {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createProduct(LoanVariant.PROGRESSIVE);
-        Long loanId = createDisbursedLoan(clientId, productId, LoanVariant.PROGRESSIVE);
+        Long loanId = createDisbursedLoan(client(), product(LoanVariant.PROGRESSIVE), LoanVariant.PROGRESSIVE);
         addCharge(loanId);
         return loanId;
     }

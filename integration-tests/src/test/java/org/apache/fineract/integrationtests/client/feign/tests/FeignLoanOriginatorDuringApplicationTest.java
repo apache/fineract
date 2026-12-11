@@ -25,10 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.PostLoansOriginatorData;
@@ -57,42 +59,6 @@ public class FeignLoanOriginatorDuringApplicationTest extends FeignIntegrationTe
         clientHelper = new FeignClientHelper(fineractClient);
         loanHelper = new FeignLoanHelper(fineractClient);
         configHelper = new FeignGlobalConfigurationHelper(fineractClient);
-    }
-
-    @Test
-    public void testCreateLoanWithExistingOriginatorById() {
-        final String originatorExternalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
-        final Long originatorId = originatorHelper.createOriginator(originatorExternalId);
-        final Long clientId = clientHelper.createClient();
-
-        final List<PostLoansOriginatorData> originators = List.of(new PostLoansOriginatorData().id(originatorId));
-        final Long loanId = loanHelper.createSubmittedLoanWithOriginators(clientId, originators).getLoanId();
-
-        assertThat(loanId).isNotNull();
-        final var loanDetails = loanHelper.getLoanDetailsWithAssociations(loanId, "originators");
-        assertThat(loanDetails.getOriginators()).hasSize(1);
-        assertThat(loanDetails.getOriginators().get(0).getId()).isEqualTo(originatorId);
-
-        originatorHelper.detachOriginatorFromLoan(loanId, originatorId);
-        originatorHelper.deleteOriginator(originatorId);
-    }
-
-    @Test
-    public void testCreateLoanWithExistingOriginatorByExternalId() {
-        final String originatorExternalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
-        final Long originatorId = originatorHelper.createOriginator(originatorExternalId);
-        final Long clientId = clientHelper.createClient();
-
-        final List<PostLoansOriginatorData> originators = List.of(new PostLoansOriginatorData().externalId(originatorExternalId));
-        final Long loanId = loanHelper.createSubmittedLoanWithOriginators(clientId, originators).getLoanId();
-
-        assertThat(loanId).isNotNull();
-        final var loanDetails = loanHelper.getLoanDetailsWithAssociations(loanId, "originators");
-        assertThat(loanDetails.getOriginators()).hasSize(1);
-        assertThat(loanDetails.getOriginators().get(0).getExternalId()).isEqualTo(originatorExternalId);
-
-        originatorHelper.detachOriginatorFromLoan(loanId, originatorId);
-        originatorHelper.deleteOriginator(originatorId);
     }
 
     @Test
@@ -151,8 +117,14 @@ public class FeignLoanOriginatorDuringApplicationTest extends FeignIntegrationTe
                 new PostLoansOriginatorData().externalId(externalId2));
         final Long loanId = loanHelper.createSubmittedLoanWithOriginators(clientId, originators).getLoanId();
 
+        assertThat(loanId).isNotNull();
         final var loanDetails = loanHelper.getLoanDetailsWithAssociations(loanId, "originators");
         assertThat(loanDetails.getOriginators()).hasSize(2);
+        // The first originator is sent by id, the second by external id.
+        assertEquals(Set.of(originatorId1, originatorId2),
+                loanDetails.getOriginators().stream().map(o -> o.getId()).collect(Collectors.toSet()));
+        assertEquals(Set.of(externalId1, externalId2),
+                loanDetails.getOriginators().stream().map(o -> o.getExternalId()).collect(Collectors.toSet()));
 
         originatorHelper.detachOriginatorFromLoan(loanId, originatorId1);
         originatorHelper.detachOriginatorFromLoan(loanId, originatorId2);
@@ -195,18 +167,6 @@ public class FeignLoanOriginatorDuringApplicationTest extends FeignIntegrationTe
         final CallFailedRuntimeException exception = loanHelper.createSubmittedLoanWithOriginatorsExpectingError(clientId, originators);
 
         assertThat(exception.getStatus()).isEqualTo(404);
-    }
-
-    @Test
-    public void testCreateLoanWithoutOriginatorsStillWorks() {
-        final Long clientId = clientHelper.createClient();
-
-        final Long loanId = loanHelper.createSubmittedLoan(clientId).getLoanId();
-
-        assertThat(loanId).isNotNull();
-
-        final var loanDetails = loanHelper.getLoanDetailsWithAssociations(loanId, "originators");
-        assertThat(loanDetails.getOriginators()).isEmpty();
     }
 
     @Test

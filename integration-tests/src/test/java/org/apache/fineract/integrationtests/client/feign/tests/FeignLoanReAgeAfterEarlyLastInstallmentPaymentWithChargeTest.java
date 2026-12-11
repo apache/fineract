@@ -72,6 +72,10 @@ public class FeignLoanReAgeAfterEarlyLastInstallmentPaymentWithChargeTest extend
     private static final String CREDIT_BALANCE_REFUND_TYPE_CODE = "loanTransactionType.creditBalanceRefund";
     private static final String RE_AGE_TYPE_CODE = "loanTransactionType.reAge";
 
+    private Long clientId;
+    private Long productId;
+    private Long interestFirstChargebackProductId;
+
     /**
      * The charge is due after maturity, so it lives on an additional (N+1) installment when the loan is re-aged.
      */
@@ -430,11 +434,13 @@ public class FeignLoanReAgeAfterEarlyLastInstallmentPaymentWithChargeTest extend
      * after maturity by a product whose chargeback allocation puts interest first.
      */
     private Long createDisbursedLoanWithInterestChargebackAfterMaturity(String chargebackDate) {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createLoanProduct(customizeProduct(payMonthlyInterestBearingProduct(), p -> p//
-                .creditAllocation(List.of(LoanRequestBuilders.creditAllocation("CHARGEBACK", "INTEREST", "PRINCIPAL", "PENALTY", "FEE")))));
-        Long loanId = applyAndApproveProgressiveLoan(clientId, productId, DISBURSEMENT_DATE, PRINCIPAL, INTEREST_RATE, NUMBER_OF_REPAYMENTS,
-                null);
+        if (interestFirstChargebackProductId == null) {
+            interestFirstChargebackProductId = createLoanProduct(customizeProduct(payMonthlyInterestBearingProduct(), p -> p//
+                    .creditAllocation(
+                            List.of(LoanRequestBuilders.creditAllocation("CHARGEBACK", "INTEREST", "PRINCIPAL", "PENALTY", "FEE")))));
+        }
+        Long loanId = applyAndApproveProgressiveLoan(sharedClient(), interestFirstChargebackProductId, DISBURSEMENT_DATE, PRINCIPAL,
+                INTEREST_RATE, NUMBER_OF_REPAYMENTS, null);
         disburseLoan(loanId, BigDecimal.valueOf(PRINCIPAL), DISBURSEMENT_DATE);
 
         String firstDueDate = "14 May 2026";
@@ -552,12 +558,20 @@ public class FeignLoanReAgeAfterEarlyLastInstallmentPaymentWithChargeTest extend
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private Long createDisbursedLoan() {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createLoanProduct(payMonthlyInterestBearingProduct());
+    private Long sharedClient() {
+        if (clientId == null) {
+            clientId = createClient(DISBURSEMENT_DATE);
+        }
+        return clientId;
+    }
 
-        Long loanId = applyAndApproveProgressiveLoan(clientId, productId, DISBURSEMENT_DATE, PRINCIPAL, INTEREST_RATE, NUMBER_OF_REPAYMENTS,
-                null);
+    private Long createDisbursedLoan() {
+        if (productId == null) {
+            productId = createLoanProduct(payMonthlyInterestBearingProduct());
+        }
+
+        Long loanId = applyAndApproveProgressiveLoan(sharedClient(), productId, DISBURSEMENT_DATE, PRINCIPAL, INTEREST_RATE,
+                NUMBER_OF_REPAYMENTS, null);
         disburseLoan(loanId, BigDecimal.valueOf(PRINCIPAL), DISBURSEMENT_DATE);
 
         verifyLoanStatus(getLoanDetails(loanId), GetLoansLoanIdStatus::getActive);
