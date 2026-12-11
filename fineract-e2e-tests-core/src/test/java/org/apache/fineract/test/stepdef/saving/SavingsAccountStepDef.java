@@ -96,6 +96,15 @@ public class SavingsAccountStepDef extends AbstractStepDef {
 
     @And("Client creates a new EUR savings account with {string} submitted on date")
     public void createSavingsAccountEUR(String submittedOnDate) {
+        submitEurSavingsAccount(submittedOnDate, null);
+    }
+
+    @And("Client creates a new EUR savings account with {string} submitted on date and a random external id")
+    public void createSavingsAccountEURWithExternalId(String submittedOnDate) {
+        submitEurSavingsAccount(submittedOnDate, Utils.randomStringGenerator("SAV_", 10));
+    }
+
+    private void submitEurSavingsAccount(String submittedOnDate, String externalId) {
         PostClientsResponse clientResponse = testContext().get(TestContextKey.CLIENT_CREATE_RESPONSE);
         long clientId = clientResponse.getClientId();
 
@@ -103,7 +112,7 @@ public class SavingsAccountStepDef extends AbstractStepDef {
         long productId = savingsProductResponse.getResourceId();
 
         PostSavingsAccountsRequest createSavingsAccountRequest = SavingsAccountRequestFactory.defaultEURSavingsAccountRequest()
-                .clientId(clientId).productId(productId).submittedOnDate(submittedOnDate);
+                .clientId(clientId).productId(productId).submittedOnDate(submittedOnDate).externalId(externalId);
 
         PostSavingsAccountsResponse createSavingsAccountResponse = ok(
                 () -> fineractClient.savingsAccount().submitSavingsApplication(createSavingsAccountRequest));
@@ -208,6 +217,38 @@ public class SavingsAccountStepDef extends AbstractStepDef {
         PostSavingsAccountsAccountIdResponse activateSavingsAccountResponse = ok(() -> fineractClient.savingsAccount()
                 .handleCommandsSavingsAccount(savingsAccountID, activateSavingsAccountRequest, Map.of("command", "activate")));
         testContext().set(namedSavingsAccountActivateKey(EUR, accountAlias), activateSavingsAccountResponse);
+    }
+
+    @And("Admin blocks debit transactions on the savings account")
+    public void blockDebitTransactions() {
+        handleBlockCommand("blockDebit");
+    }
+
+    @And("Admin blocks the savings account")
+    public void blockSavingsAccount() {
+        handleBlockCommand("block");
+    }
+
+    private void handleBlockCommand(String command) {
+        PostSavingsAccountsResponse savingsAccountResponse = testContext().get(TestContextKey.EUR_SAVINGS_ACCOUNT_CREATE_RESPONSE);
+        long savingsAccountID = savingsAccountResponse.getSavingsId();
+
+        PostSavingsAccountsAccountIdRequest blockRequest = new PostSavingsAccountsAccountIdRequest().reasonForBlock("e2e test");
+        ok(() -> fineractClient.savingsAccount().handleCommandsSavingsAccount(savingsAccountID, blockRequest, Map.of("command", command)));
+    }
+
+    @Then("The savings account has {double} EUR on hold and {double} EUR available balance")
+    public void checkOnHoldAndAvailableBalance(double expectedOnHold, double expectedAvailableBalance) {
+        PostSavingsAccountsResponse savingsAccountResponse = testContext().get(TestContextKey.EUR_SAVINGS_ACCOUNT_CREATE_RESPONSE);
+        long savingsAccountID = savingsAccountResponse.getSavingsId();
+
+        SavingsAccountData savingsAccountData = ok(
+                () -> fineractClient.savingsAccount().retrieveSavingsAccount(savingsAccountID, Map.of()));
+        BigDecimal onHold = savingsAccountData.getSavingsAmountOnHold() == null ? BigDecimal.ZERO
+                : savingsAccountData.getSavingsAmountOnHold();
+        assertThat(onHold).as("amount on hold").isEqualByComparingTo(BigDecimal.valueOf(expectedOnHold));
+        assertThat(savingsAccountData.getSummary().getAvailableBalance()).as("available balance")
+                .isEqualByComparingTo(BigDecimal.valueOf(expectedAvailableBalance));
     }
 
     @And("Client successfully deposits {double} EUR to the savings account on {string} date")
