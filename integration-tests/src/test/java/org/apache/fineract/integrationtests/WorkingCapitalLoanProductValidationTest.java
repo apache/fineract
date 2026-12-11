@@ -27,6 +27,8 @@ import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetWorkingCapitalLoanProductsTemplateResponse;
 import org.apache.fineract.client.models.PaymentAllocationOrder;
@@ -39,6 +41,9 @@ import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.Wor
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class WorkingCapitalLoanProductValidationTest {
 
@@ -50,18 +55,112 @@ public class WorkingCapitalLoanProductValidationTest {
         this.wclProductHelper = new WorkingCapitalLoanProductHelper();
     }
 
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingName() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withName(null).build();
-        request.setName(null); // Explicitly set to null
+    private static Stream<Arguments> invalidCreateRequests() {
+        return Stream.of(row("missing name", () -> builder().withName(null).build(), mandatory("name")),
+                row("missing currencyCode", () -> builder().withCurrencyCode(null).build(), mandatory("currencyCode")),
+                row("missing digitsAfterDecimal", () -> builder().withDecimalPlace(null).build(), mandatory("digitsAfterDecimal")),
+                row("negative digitsAfterDecimal", () -> builder().withDecimalPlace(-1).build(),
+                        "Validation errors: [digitsAfterDecimal] The parameter `digitsAfterDecimal` must be between 0 and 6."),
+                row("digitsAfterDecimal above 6", () -> builder().withDecimalPlace(7).build(),
+                        "Validation errors: [digitsAfterDecimal] The parameter `digitsAfterDecimal` must be between 0 and 6."),
+                row("missing inMultiplesOf", () -> builder().withCurrencyInMultiplesOf(null).build(), mandatory("inMultiplesOf")),
+                row("negative inMultiplesOf", () -> builder().withCurrencyInMultiplesOf(-1).build(),
+                        "Validation errors: [inMultiplesOf] The parameter `inMultiplesOf` must be zero or greater."),
+                row("missing npvDayCount", () -> builder().withNpvDayCount(null).build(), mandatory("npvDayCount")),
+                row("zero npvDayCount", () -> builder().withNpvDayCount(0).build(),
+                        "Validation errors: [npvDayCount] The parameter `npvDayCount` must be greater than 0."),
+                row("missing principal", () -> builder().withPrincipalAmountDefault(null).build(), mandatory("principal")),
+                row("negative principal", () -> builder().withPrincipalAmountDefault(BigDecimal.valueOf(-100)).build(),
+                        "Validation errors: [principal] The parameter `principal` must be greater than 0."),
+                row("zero principal", () -> builder().withPrincipalAmountDefault(BigDecimal.ZERO).build(),
+                        "Validation errors: [principal] The parameter `principal` must be greater than 0."),
+                row("negative fundId", () -> builder().withFundId(-1L).build(),
+                        "Validation errors: [fundId] The parameter `fundId` must be greater than 0."),
+                row("negative delinquencyBucketId", () -> builder().withDelinquencyBucketId(-1L).build(),
+                        "Validation errors: [delinquencyBucketId] The parameter `delinquencyBucketId` must be greater than 0."),
+                row("zero breachId", () -> builder().withBreachId(0L).build(),
+                        "Validation errors: [breachId] The parameter `breachId` must be greater than 0."),
+                row("negative discount", () -> builder().withDiscount(BigDecimal.valueOf(-1)).build(),
+                        "Validation errors: [discount] The parameter `discount` must be greater than or equal to 0."),
+                row("zero minPrincipal", () -> builder().withPrincipalAmountMin(BigDecimal.ZERO).build(),
+                        "Validation errors: [minPrincipal] The parameter `minPrincipal` must be greater than 0."),
+                row("zero maxPrincipal", () -> builder().withPrincipalAmountMax(BigDecimal.ZERO).build(),
+                        "Validation errors: [maxPrincipal] The parameter `maxPrincipal` must be greater than 0."),
+                row("negative minPeriodPaymentRate", () -> builder().withMinPeriodPaymentRate(BigDecimal.valueOf(-1)).build(),
+                        "Validation errors: [minPeriodPaymentRate] The parameter `minPeriodPaymentRate` must be greater than or equal to 0."),
+                row("negative maxPeriodPaymentRate", () -> builder().withMaxPeriodPaymentRate(BigDecimal.valueOf(-1)).build(),
+                        "Validation errors: [maxPeriodPaymentRate] The parameter `maxPeriodPaymentRate` must be greater than or equal to 0."),
+                row("missing periodPaymentRate", () -> builder().withPeriodPaymentRate(null).build(), mandatory("periodPaymentRate")),
+                row("negative periodPaymentRate", () -> builder().withPeriodPaymentRate(BigDecimal.valueOf(-1.0)).build(),
+                        "Validation errors: [periodPaymentRate] The parameter `periodPaymentRate` must be greater than or equal to 0."),
+                row("missing repaymentEvery", () -> builder().withRepaymentEvery(null).build(), mandatory("repaymentEvery")),
+                row("zero repaymentEvery", () -> builder().withRepaymentEvery(0).build(),
+                        "Validation errors: [repaymentEvery] The parameter `repaymentEvery` must be greater than 0."),
+                row("missing repaymentFrequencyType", () -> builder().withRepaymentFrequencyType(null).build(),
+                        mandatory("repaymentFrequencyType")),
+                row("empty payment allocation order", () -> {
+                    final PostWorkingCapitalLoanProductsRequest request = builder().build();
+                    request.getPaymentAllocation().get(0).setPaymentAllocationOrder(List.of());
+                    return request;
+                }, "Validation errors: [id] Payment allocation order cannot be empty"), //
+                row("payment allocation with one rule", () -> {
+                    final PostWorkingCapitalLoanProductsRequest request = builder().build();
+                    request.getPaymentAllocation().get(0).setPaymentAllocationOrder(
+                            List.of(new PaymentAllocationOrder().order(1).paymentAllocationRule("DUE_PRINCIPAL")));
+                    return request;
+                }, "Validation errors: [id] Each provided payment allocation must contain exactly 6 allocation rules, but 1 were provided"),
+                row("minPrincipal greater than maxPrincipal",
+                        () -> principalRange(BigDecimal.valueOf(2000), BigDecimal.valueOf(2000), BigDecimal.valueOf(1000)),
+                        "Validation errors: [minPrincipal] Failed data validation due to: must.be.less.than.or.equal.to.max.; "
+                                + "[principal] Failed data validation due to: must.be.less.than.or.equal.to.max."),
+                row("principal less than minPrincipal",
+                        () -> principalRange(BigDecimal.valueOf(1000), BigDecimal.valueOf(500), BigDecimal.valueOf(2000)),
+                        "Validation errors: [principal] Failed data validation due to: must.be.greater.than.or.equal.to.min."),
+                row("principal greater than maxPrincipal",
+                        () -> principalRange(BigDecimal.valueOf(1000), BigDecimal.valueOf(3000), BigDecimal.valueOf(2000)),
+                        "Validation errors: [principal] Failed data validation due to: must.be.less.than.or.equal.to.max."),
+                row("minPeriodPaymentRate greater than maxPeriodPaymentRate",
+                        () -> rateRange(BigDecimal.valueOf(30), BigDecimal.valueOf(30), BigDecimal.valueOf(20)),
+                        "Validation errors: [minPeriodPaymentRate] Failed data validation due to: must.be.less.than.or.equal.to.max.; "
+                                + "[periodPaymentRate] Failed data validation due to: must.be.less.than.or.equal.to.max."),
+                row("periodPaymentRate less than minPeriodPaymentRate",
+                        () -> rateRange(BigDecimal.valueOf(10), BigDecimal.valueOf(5), BigDecimal.valueOf(25)),
+                        "Validation errors: [periodPaymentRate] Failed data validation due to: must.be.greater.than.or.equal.to.min."),
+                row("periodPaymentRate greater than maxPeriodPaymentRate",
+                        () -> rateRange(BigDecimal.valueOf(5), BigDecimal.valueOf(30), BigDecimal.valueOf(25)),
+                        "Validation errors: [periodPaymentRate] Failed data validation due to: must.be.less.than.or.equal.to.max."));
+    }
 
-        // When & Then - Should throw CallFailedRuntimeException with status 400
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidCreateRequests")
+    public void testCreateWorkingCapitalLoanProductWithInvalidField(final String scenario,
+            final Supplier<PostWorkingCapitalLoanProductsRequest> request, final String expectedMessage) {
+        final PostWorkingCapitalLoanProductsRequest body = request.get();
         final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
+                () -> wclProductHelper.createWorkingCapitalLoanProduct(body));
         assertEquals(400, exception.getStatus());
         assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [name] The parameter `name` is mandatory.", exception.getDeveloperMessage());
+        assertEquals(expectedMessage, exception.getDeveloperMessage());
+    }
+
+    private static Stream<Arguments> validBoundaryCreateRequests() {
+        // A zero discount and a zero min or max rate are valid. The rate must stay in its range, so it is zero too.
+        return Stream.of(Arguments.of("zero discount", (Supplier<PostWorkingCapitalLoanProductsRequest>) () -> uniqueBuilder() //
+                .withDiscount(BigDecimal.ZERO).build()),
+                Arguments.of("zero minPeriodPaymentRate", (Supplier<PostWorkingCapitalLoanProductsRequest>) () -> uniqueBuilder() //
+                        .withMinPeriodPaymentRate(BigDecimal.ZERO).withPeriodPaymentRate(BigDecimal.ZERO).build()),
+                Arguments.of("zero maxPeriodPaymentRate", (Supplier<PostWorkingCapitalLoanProductsRequest>) () -> uniqueBuilder() //
+                        .withMaxPeriodPaymentRate(BigDecimal.ZERO).withPeriodPaymentRate(BigDecimal.ZERO).build()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("validBoundaryCreateRequests")
+    public void testCreateWorkingCapitalLoanProductWithValidBoundaryValue(final String scenario,
+            final Supplier<PostWorkingCapitalLoanProductsRequest> request) {
+        final Long productId = wclProductHelper.createWorkingCapitalLoanProduct(request.get()).getResourceId();
+        assertTrue(productId != null && productId > 0);
+
+        wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
@@ -76,93 +175,6 @@ public class WorkingCapitalLoanProductValidationTest {
         assertEquals(400, exception.getStatus());
         assertTrue(exception.getMessage().contains("validation") || exception.getMessage().contains("required")
                 || exception.getDeveloperMessage() != null);
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingCurrencyCode() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withCurrencyCode(null).build();
-        request.setCurrencyCode(null); // Explicitly set to null
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [currencyCode] The parameter `currencyCode` is mandatory.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingDecimalPlace() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withDecimalPlace(null).build();
-        request.setDigitsAfterDecimal(null); // Explicitly set to null
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [digitsAfterDecimal] The parameter `digitsAfterDecimal` is mandatory.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidDecimalPlace() {
-        // Given - decimalPlace must be in range 0-6 (as per LoanProduct logic)
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withDecimalPlace(-1).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [digitsAfterDecimal] The parameter `digitsAfterDecimal` must be between 0 and 6.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithDecimalPlaceOutOfRange() {
-        // Given - decimalPlace must be in range 0-6
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withDecimalPlace(7).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [digitsAfterDecimal] The parameter `digitsAfterDecimal` must be between 0 and 6.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingCurrencyInMultiplesOf() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withCurrencyInMultiplesOf(null)
-                .build();
-        request.setInMultiplesOf(null); // Explicitly set to null
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [inMultiplesOf] The parameter `inMultiplesOf` is mandatory.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidCurrencyInMultiplesOf() {
-        // Given - currencyInMultiplesOf must be >= 0 (as per LoanProduct logic)
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withCurrencyInMultiplesOf(-1)
-                .build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [inMultiplesOf] The parameter `inMultiplesOf` must be zero or greater.",
-                exception.getDeveloperMessage());
     }
 
     @Test
@@ -199,454 +211,6 @@ public class WorkingCapitalLoanProductValidationTest {
         assertNotNull(exceptionNull.getDeveloperMessage());
         assertEquals("Validation errors: [amortizationType] The parameter `amortizationType` is mandatory.",
                 exceptionNull.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingNpvDayCount() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withNpvDayCount(null).build();
-        request.setNpvDayCount(null); // Explicitly set to null
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [npvDayCount] The parameter `npvDayCount` is mandatory.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidNpvDayCount() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withNpvDayCount(0).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [npvDayCount] The parameter `npvDayCount` must be greater than 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingPrincipalAmountDefault() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withPrincipalAmountDefault(null)
-                .build();
-        request.setPrincipal(null); // Explicitly set to null
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [principal] The parameter `principal` is mandatory.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithNegativePrincipalAmountDefault() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder()
-                .withPrincipalAmountDefault(BigDecimal.valueOf(-100)).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [principal] The parameter `principal` must be greater than 0.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithZeroPrincipalAmountDefault() {
-        // Given - principal must be > 0 (positiveAmount, not zeroOrPositiveAmount)
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder()
-                .withPrincipalAmountDefault(BigDecimal.ZERO).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [principal] The parameter `principal` must be greater than 0.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidFundId() {
-        // Given - fundId must be > 0 if provided
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withFundId(-1L).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [fundId] The parameter `fundId` must be greater than 0.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidDelinquencyBucket() {
-        // Given - delinquencyBucket must be > 0 if provided
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withDelinquencyBucketId(-1L)
-                .build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [delinquencyBucketId] The parameter `delinquencyBucketId` must be greater than 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidBreachId() {
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withBreachId(0L).build();
-
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [breachId] The parameter `breachId` must be greater than 0.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithNegativeDiscountDefault() {
-        // Given - discount must be >= 0 if provided
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder()
-                .withDiscount(BigDecimal.valueOf(-1)).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [discount] The parameter `discount` must be greater than or equal to 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithZeroDiscountDefault() {
-        // Given - discount can be 0 (zeroOrPositiveAmount)
-        final String uniqueName = "Test wcl Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).withDiscount(BigDecimal.ZERO).build();
-
-        // When & Then - Should succeed (0 is valid)
-        final Long productId = wclProductHelper.createWorkingCapitalLoanProduct(request).getResourceId();
-        assertTrue(productId != null && productId > 0);
-
-        wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidPrincipalAmountMin() {
-        // Given - minPrincipal must be > 0 if provided
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder()
-                .withPrincipalAmountMin(BigDecimal.ZERO).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [minPrincipal] The parameter `minPrincipal` must be greater than 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidPrincipalAmountMax() {
-        // Given - maxPrincipal must be > 0 if provided
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder()
-                .withPrincipalAmountMax(BigDecimal.ZERO).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [maxPrincipal] The parameter `maxPrincipal` must be greater than 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithZeroPeriodPaymentRateMin() {
-        // Given - minPeriodPaymentRate can be 0 (zeroOrPositiveAmount)
-        // Note: periodPaymentRate must be >= min, so we set it to 0 as well
-        final String uniqueName = "Test wcl Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).withMinPeriodPaymentRate(BigDecimal.ZERO).withPeriodPaymentRate(BigDecimal.ZERO).build();
-
-        // When & Then - Should succeed (0 is valid for rate)
-        final Long productId = wclProductHelper.createWorkingCapitalLoanProduct(request).getResourceId();
-        assertTrue(productId != null && productId > 0);
-
-        wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithZeroPeriodPaymentRateMax() {
-        // Given - maxPeriodPaymentRate can be 0 (zeroOrPositiveAmount)
-        // Note: periodPaymentRate must be <= max, so we set it to 0 as well
-        final String uniqueName = "Test wcl Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).withMaxPeriodPaymentRate(BigDecimal.ZERO).withPeriodPaymentRate(BigDecimal.ZERO).build();
-
-        // When & Then - Should succeed (0 is valid for rate)
-        final Long productId = wclProductHelper.createWorkingCapitalLoanProduct(request).getResourceId();
-        assertTrue(productId != null && productId > 0);
-
-        wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithNegativePeriodPaymentRateMin() {
-        // Given - minPeriodPaymentRate must be >= 0 if provided
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder()
-                .withMinPeriodPaymentRate(BigDecimal.valueOf(-1)).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [minPeriodPaymentRate] The parameter `minPeriodPaymentRate` must be greater than or equal to 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithNegativePeriodPaymentRateMax() {
-        // Given - maxPeriodPaymentRate must be >= 0 if provided
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder()
-                .withMaxPeriodPaymentRate(BigDecimal.valueOf(-1)).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [maxPeriodPaymentRate] The parameter `maxPeriodPaymentRate` must be greater than or equal to 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingPeriodPaymentRateDefault() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withPeriodPaymentRate(null)
-                .build();
-        request.setPeriodPaymentRate(null); // Explicitly set to null
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [periodPaymentRate] The parameter `periodPaymentRate` is mandatory.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithNegativePeriodPaymentRateDefault() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder()
-                .withPeriodPaymentRate(BigDecimal.valueOf(-1.0)).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [periodPaymentRate] The parameter `periodPaymentRate` must be greater than or equal to 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingPeriodPaymentFrequency() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withRepaymentEvery(null).build();
-        request.setRepaymentEvery(null); // Explicitly set to null
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [repaymentEvery] The parameter `repaymentEvery` is mandatory.", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidPeriodPaymentFrequency() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withRepaymentEvery(0).build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [repaymentEvery] The parameter `repaymentEvery` must be greater than 0.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingPeriodPaymentFrequencyType() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withRepaymentFrequencyType(null)
-                .build();
-        request.setRepaymentFrequencyType(null); // Explicitly set to null
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [repaymentFrequencyType] The parameter `repaymentFrequencyType` is mandatory.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMissingPaymentAllocationTypes() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest baseRequest = new WorkingCapitalLoanProductTestBuilder().build();
-        // Set paymentAllocation with empty paymentAllocationOrder
-        baseRequest.getPaymentAllocation().get(0).setPaymentAllocationOrder(List.of());
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(baseRequest));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [id] Payment allocation order cannot be empty", exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithInvalidPaymentAllocationType() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest baseRequest = new WorkingCapitalLoanProductTestBuilder().build();
-        // Set paymentAllocation with invalid allocation type
-        PaymentAllocationOrder paymentAllocationOrder = new PaymentAllocationOrder().order(1).paymentAllocationRule("DUE_PRINCIPAL");
-        baseRequest.getPaymentAllocation().get(0).setPaymentAllocationOrder(List.of(paymentAllocationOrder));
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(baseRequest));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals(
-                "Validation errors: [id] Each provided payment allocation must contain exactly 6 allocation rules, but 1 were provided",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMinGreaterThanMaxPrincipalAmount() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder() //
-                .withPrincipalAmountMin(BigDecimal.valueOf(1000)) //
-                .withPrincipalAmountDefault(BigDecimal.valueOf(500)) //
-                .withPrincipalAmountMax(BigDecimal.valueOf(2000)) //
-                .build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [principal] Failed data validation due to: must.be.greater.than.or.equal.to.min.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithDefaultLessThanMinPrincipalAmount() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder() //
-                .withPrincipalAmountMin(BigDecimal.valueOf(1000)) //
-                .withPrincipalAmountDefault(BigDecimal.valueOf(500)) //
-                .withPrincipalAmountMax(BigDecimal.valueOf(2000)) //
-                .build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [principal] Failed data validation due to: must.be.greater.than.or.equal.to.min.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithDefaultGreaterThanMaxPrincipalAmount() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder() //
-                .withPrincipalAmountMin(BigDecimal.valueOf(1000)) //
-                .withPrincipalAmountDefault(BigDecimal.valueOf(3000)) //
-                .withPrincipalAmountMax(BigDecimal.valueOf(2000)) //
-                .build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [principal] Failed data validation due to: must.be.less.than.or.equal.to.max.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithMinGreaterThanMaxPeriodPaymentRate() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder() //
-                .withMinPeriodPaymentRate(BigDecimal.valueOf(20)) //
-                .withPeriodPaymentRate(BigDecimal.valueOf(10)) //
-                .withMaxPeriodPaymentRate(BigDecimal.valueOf(30)) //
-                .build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [periodPaymentRate] Failed data validation due to: must.be.greater.than.or.equal.to.min.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithDefaultLessThanMinPeriodPaymentRate() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder() //
-                .withMinPeriodPaymentRate(BigDecimal.valueOf(10)) //
-                .withPeriodPaymentRate(BigDecimal.valueOf(5)) //
-                .withMaxPeriodPaymentRate(BigDecimal.valueOf(25)) //
-                .build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [periodPaymentRate] Failed data validation due to: must.be.greater.than.or.equal.to.min.",
-                exception.getDeveloperMessage());
-    }
-
-    @Test
-    public void testCreateWorkingCapitalLoanProductWithDefaultGreaterThanMaxPeriodPaymentRate() {
-        // Given
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder() //
-                .withMinPeriodPaymentRate(BigDecimal.valueOf(5)) //
-                .withPeriodPaymentRate(BigDecimal.valueOf(30)) //
-                .withMaxPeriodPaymentRate(BigDecimal.valueOf(25)) //
-                .build();
-
-        // When & Then - Should throw CallFailedRuntimeException with status 400
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> wclProductHelper.createWorkingCapitalLoanProduct(request));
-        assertEquals(400, exception.getStatus());
-        assertNotNull(exception.getDeveloperMessage());
-        assertEquals("Validation errors: [periodPaymentRate] Failed data validation due to: must.be.less.than.or.equal.to.max.",
-                exception.getDeveloperMessage());
     }
 
     @Test
@@ -769,5 +333,32 @@ public class WorkingCapitalLoanProductValidationTest {
         assertNotNull(exception.getDeveloperMessage());
         assertEquals("Validation errors: [breachGraceDays] The parameter `breachGraceDays` must be zero or greater.",
                 exception.getDeveloperMessage());
+    }
+
+    private static Arguments row(final String scenario, final Supplier<PostWorkingCapitalLoanProductsRequest> request,
+            final String expectedMessage) {
+        return Arguments.of(scenario, request, expectedMessage);
+    }
+
+    private static String mandatory(final String parameter) {
+        return "Validation errors: [" + parameter + "] The parameter `" + parameter + "` is mandatory.";
+    }
+
+    private static WorkingCapitalLoanProductTestBuilder builder() {
+        return new WorkingCapitalLoanProductTestBuilder();
+    }
+
+    private static WorkingCapitalLoanProductTestBuilder uniqueBuilder() {
+        return builder().withName("Test wcl Product " + UUID.randomUUID().toString().substring(0, 8))
+                .withShortName(Utils.uniqueRandomStringGenerator("", 8));
+    }
+
+    private static PostWorkingCapitalLoanProductsRequest principalRange(final BigDecimal min, final BigDecimal principal,
+            final BigDecimal max) {
+        return builder().withPrincipalAmountMin(min).withPrincipalAmountDefault(principal).withPrincipalAmountMax(max).build();
+    }
+
+    private static PostWorkingCapitalLoanProductsRequest rateRange(final BigDecimal min, final BigDecimal rate, final BigDecimal max) {
+        return builder().withMinPeriodPaymentRate(min).withPeriodPaymentRate(rate).withMaxPeriodPaymentRate(max).build();
     }
 }

@@ -57,26 +57,6 @@ public class WorkingCapitalLoanDelinquencyActionEffectiveEndDateTest {
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
 
     @Test
-    public void testPauseCreatesDelinquencyActionWithNoEffectiveEndDate() {
-        BusinessDateHelper.runAt("01 July 2026", () -> {
-            final Long loanId = createActiveLoan(LocalDate.of(2026, Month.JULY, 1));
-
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, "pause", LocalDate.of(2026, Month.JULY, 1),
-                    LocalDate.of(2026, Month.JULY, 10));
-
-            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                    .retrieveDelinquencyActions(loanId);
-            assertEquals(1, actions.size());
-
-            final WorkingCapitalLoanDelinquencyActionData pause = actions.getFirst();
-            assertEquals(WorkingCapitalLoanDelinquencyActionData.ActionEnum.PAUSE, pause.getAction());
-            assertEquals(LocalDate.of(2026, Month.JULY, 1), pause.getStartDate());
-            assertEquals(LocalDate.of(2026, Month.JULY, 10), pause.getEndDate());
-            assertNull(pause.getEffectiveEndDate(), "effectiveEndDate must be null when the pause has not been resumed");
-        });
-    }
-
-    @Test
     public void testResumeCreatesResumeActionAndSetsEffectiveEndDateOnPause() {
         final Long[] loanIdHolder = new Long[1];
         BusinessDateHelper.runAt("01 July 2026", () -> {
@@ -84,6 +64,16 @@ public class WorkingCapitalLoanDelinquencyActionEffectiveEndDateTest {
 
             WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", LocalDate.of(2026, Month.JULY, 1),
                     LocalDate.of(2026, Month.JULY, 10));
+
+            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
+                    .retrieveDelinquencyActions(loanIdHolder[0]);
+            assertEquals(1, actions.size());
+
+            final WorkingCapitalLoanDelinquencyActionData pause = actions.getFirst();
+            assertEquals(WorkingCapitalLoanDelinquencyActionData.ActionEnum.PAUSE, pause.getAction());
+            assertEquals(LocalDate.of(2026, Month.JULY, 1), pause.getStartDate());
+            assertEquals(LocalDate.of(2026, Month.JULY, 10), pause.getEndDate());
+            assertNull(pause.getEffectiveEndDate(), "effectiveEndDate must be null when the pause has not been resumed");
         });
 
         BusinessDateHelper.runAt("05 July 2026", () -> {
@@ -106,30 +96,6 @@ public class WorkingCapitalLoanDelinquencyActionEffectiveEndDateTest {
             assertEquals(LocalDate.of(2026, Month.JULY, 5), pause.getEffectiveEndDate());
 
             assertEquals(LocalDate.of(2026, Month.JULY, 10), pause.getEndDate(), "original endDate must be unchanged");
-        });
-    }
-
-    @Test
-    public void testEffectiveEndDateMatchesEarliestResumeWithinPauseWindow() {
-        final Long[] loanIdHolder = new Long[1];
-        BusinessDateHelper.runAt("01 July 2026", () -> {
-            loanIdHolder[0] = createActiveLoan(LocalDate.of(2026, Month.JULY, 1));
-
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", LocalDate.of(2026, Month.JULY, 1),
-                    LocalDate.of(2026, Month.JULY, 20));
-        });
-
-        BusinessDateHelper.runAt("05 July 2026", () -> {
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "resume", LocalDate.of(2026, Month.JULY, 5),
-                    null);
-
-            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                    .retrieveDelinquencyActions(loanIdHolder[0]);
-            final WorkingCapitalLoanDelinquencyActionData pause = actions.stream()
-                    .filter(a -> WorkingCapitalLoanDelinquencyActionData.ActionEnum.PAUSE == a.getAction()).findFirst().orElseThrow();
-
-            assertEquals(LocalDate.of(2026, Month.JULY, 5), pause.getEffectiveEndDate());
-            assertEquals(LocalDate.of(2026, Month.JULY, 20), pause.getEndDate(), "original endDate must be unchanged");
         });
     }
 
