@@ -18,8 +18,14 @@
  */
 package org.apache.fineract.portfolio.loanaccount.service;
 
+import static org.apache.fineract.query.QMLoanArrearsAging.mLoanArrearsAging;
+
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.dml.SQLInsertClause;
 import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -74,6 +80,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     protected final JdbcTemplate jdbcTemplate;
     protected final BusinessEventNotifierService businessEventNotifierService;
     protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    private final SQLQueryFactory queryFactory;
 
     @PostConstruct
     public void registerForNotification() {
@@ -270,20 +277,17 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
         }
     }
 
-    private String constructInsertStatement(final Long loanId, BigDecimal principalOverdue, BigDecimal interestOverdue,
-            BigDecimal feeOverdue, BigDecimal penaltyOverdue, LocalDate overDueSince) {
-        final StringBuilder insertStatementBuilder = new StringBuilder(900);
-        insertStatementBuilder.append("INSERT INTO m_loan_arrears_aging(loan_id,principal_overdue_derived,interest_overdue_derived,")
-                .append("fee_charges_overdue_derived,penalty_charges_overdue_derived,total_overdue_derived,overdue_since_date_derived) VALUES(");
-        insertStatementBuilder.append(loanId).append(",");
-        insertStatementBuilder.append(principalOverdue).append(",");
-        insertStatementBuilder.append(interestOverdue).append(",");
-        insertStatementBuilder.append(feeOverdue).append(",");
-        insertStatementBuilder.append(penaltyOverdue).append(",");
-        BigDecimal totalOverDue = principalOverdue.add(interestOverdue).add(feeOverdue).add(penaltyOverdue);
-        insertStatementBuilder.append(totalOverDue).append(",'");
-        insertStatementBuilder.append(this.formatter.format(overDueSince)).append("')");
-        return insertStatementBuilder.toString();
+    private String constructInsertStatement(final Long loanId, final BigDecimal principalOverdue, final BigDecimal interestOverdue,
+            final BigDecimal feeOverdue, final BigDecimal penaltyOverdue, final LocalDate overDueSince) {
+        final BigDecimal totalOverdue = principalOverdue.add(interestOverdue).add(feeOverdue).add(penaltyOverdue);
+        final SQLInsertClause insert = queryFactory.insert(mLoanArrearsAging).set(mLoanArrearsAging.loanId, loanId)
+                .set(mLoanArrearsAging.principalOverdueDerived, principalOverdue)
+                .set(mLoanArrearsAging.interestOverdueDerived, interestOverdue).set(mLoanArrearsAging.feeChargesOverdueDerived, feeOverdue)
+                .set(mLoanArrearsAging.penaltyChargesOverdueDerived, penaltyOverdue)
+                .set(mLoanArrearsAging.totalOverdueDerived, totalOverdue).set(mLoanArrearsAging.overdueSinceDateDerived,
+                        Expressions.dateTemplate(Date.class, "{0}", Expressions.constant(overDueSince)));
+        insert.setUseLiterals(true);
+        return insert.getSQL().getFirst().getSQL();
     }
 
     private String constructUpdateStatement(final Long loanId, BigDecimal principalOverdue, BigDecimal interestOverdue,
