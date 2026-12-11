@@ -64,14 +64,18 @@ import org.apache.fineract.integrationtests.common.workingcapitalloannearbreach.
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
 import org.apache.http.HttpStatus;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 
 /**
  * Integration tests for the Working Capital Loan Batch API endpoints. Tests that the batch command strategies for
  * working capital loans correctly process submit, modify, approve, disburse, repayment, delete, and GET requests
  * through the batch API, as well as the breach, delinquency and near breach actions.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class BatchWorkingCapitalLoanIntegrationTest {
 
     private final FeignClientHelper clientHelper = new FeignClientHelper(FineractFeignClientHelper.getFineractFeignClient());
@@ -91,6 +95,24 @@ public class BatchWorkingCapitalLoanIntegrationTest {
     private final List<Long> createdDelinquencyRangeIds = new ArrayList<>();
 
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
+
+    private Long sharedClientId;
+    private Long sharedProductId;
+
+    @BeforeAll
+    void createSharedFixtures() {
+        sharedClientId = createClient();
+        sharedProductId = createProduct();
+    }
+
+    @AfterAll
+    void deleteSharedProduct() {
+        try {
+            productHelper.deleteWorkingCapitalLoanProductById(sharedProductId);
+        } catch (final CallFailedRuntimeException ignored) {
+            // best-effort cleanup
+        }
+    }
 
     @AfterEach
     void cleanupEntities() {
@@ -166,48 +188,15 @@ public class BatchWorkingCapitalLoanIntegrationTest {
     }
 
     /**
-     * Tests that a working capital loan can be submitted via the Batch API.
-     */
-    @Test
-    public void testSubmitWorkingCapitalLoanViaBatchApi() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-
-        final String submitBody = new Gson().toJson(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
-                .withPrincipal(BigDecimal.valueOf(5000)) //
-                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
-                .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
-                .buildSubmitRequest());
-
-        final BatchRequest submitRequest = buildBatchRequest(1L, null, "v1/working-capital-loans", "POST", submitBody);
-
-        final List<BatchResponse> responses = batchServiceHelper.handleBatch(submitRequest, false);
-
-        assertEquals(1, responses.size());
-        assertEquals(HttpStatus.SC_OK, responses.get(0).getStatusCode(), "Expected HTTP 200 for submit working capital loan via batch");
-        assertNotNull(responses.get(0).getBody());
-
-        final Long loanId = extractResourceId(responses.get(0).getBody());
-        assertNotNull(loanId, "Expected a loanId in batch response body");
-
-        createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
-    }
-
-    /**
      * Tests the full lifecycle: submit → approve → disburse → repayment via the Batch API by loan ID.
      */
     @Test
     public void testWorkingCapitalLoanLifecycleViaBatchApiByLoanId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final LocalDate today = Utils.getLocalDateOfTenant();
 
         final String submitBody = new Gson().toJson(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
@@ -270,7 +259,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
                 "Expected HTTP 200 for repayment on working capital loan via batch");
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -279,15 +267,13 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testWorkingCapitalLoanLifecycleViaSingleBatchApiCallByLoanId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final LocalDate today = Utils.getLocalDateOfTenant();
 
         List<BatchRequest> batchRequests = new ArrayList<>();
 
         final String submitBody = new Gson().toJson(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
@@ -340,7 +326,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
                 "Expected a repayment date in repayment batch response body");
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -348,12 +333,10 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testModifyWorkingCapitalLoanViaBatchApiByLoanId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
 
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
@@ -372,7 +355,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
         assertEquals(HttpStatus.SC_OK, responses.get(0).getStatusCode(), "Expected HTTP 200 for modify working capital loan via batch");
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -380,13 +362,11 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testModifyWorkingCapitalLoanViaBatchApiByExternalId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final String externalId = "wcl-batch-" + UUID.randomUUID().toString().substring(0, 8);
 
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withExternalId(externalId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
@@ -408,7 +388,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
                 "Expected HTTP 200 for modify working capital loan by external id via batch");
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -416,13 +395,11 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testMarkWorkingCapitalLoanAsFraudViaBatchApiByLoanId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final LocalDate today = Utils.getLocalDateOfTenant();
 
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
@@ -446,7 +423,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
         assertEquals(Boolean.TRUE, loanHelper.retrieveById(loanId).getFraud());
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -454,14 +430,12 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testMarkWorkingCapitalLoanAsFraudViaBatchApiByExternalId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final String externalId = "wcl-batch-" + UUID.randomUUID().toString().substring(0, 8);
         final LocalDate today = Utils.getLocalDateOfTenant();
 
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withExternalId(externalId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
@@ -486,7 +460,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
         assertEquals(Boolean.TRUE, loanHelper.retrieveById(loanId).getFraud());
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -494,12 +467,10 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testDeleteWorkingCapitalLoanViaBatchApiByLoanId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
 
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
@@ -514,7 +485,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
         assertEquals(HttpStatus.SC_OK, responses.get(0).getStatusCode(), "Expected HTTP 200 for delete working capital loan via batch");
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -522,13 +492,11 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testDeleteWorkingCapitalLoanViaBatchApiByExternalId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final String externalId = "wcl-del-batch-" + UUID.randomUUID().toString().substring(0, 8);
 
         Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withExternalId(externalId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
@@ -545,7 +513,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
                 "Expected HTTP 200 for delete working capital loan by external id via batch");
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -553,12 +520,10 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testGetWorkingCapitalLoanByIdViaBatchApi() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
 
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
@@ -573,7 +538,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
         assertNotNull(responses.get(0).getBody());
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -581,13 +545,11 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testGetWorkingCapitalLoanByExternalIdViaBatchApi() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final String externalId = "wcl-get-batch-" + UUID.randomUUID().toString().substring(0, 8);
 
         Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withExternalId(externalId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
@@ -604,7 +566,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
         assertNotNull(responses.get(0).getBody());
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
@@ -612,14 +573,12 @@ public class BatchWorkingCapitalLoanIntegrationTest {
      */
     @Test
     public void testWorkingCapitalLoanLifecycleViaBatchApiByExternalId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final String externalId = "wcl-lc-batch-" + UUID.randomUUID().toString().substring(0, 8);
         final LocalDate today = Utils.getLocalDateOfTenant();
 
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withExternalId(externalId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
@@ -659,161 +618,47 @@ public class BatchWorkingCapitalLoanIntegrationTest {
                 "Expected HTTP 200 for repayment by external id via batch");
 
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
     }
 
     /**
-     * Tests that a working capital loan transaction can be retrieved via the Batch API by loan ID and transaction ID.
+     * Tests that a working capital loan transaction can be retrieved via the Batch API by loan ID or loan external ID,
+     * and by transaction ID or transaction external ID.
      */
     @Test
-    public void testGetWorkingCapitalLoanTransactionByIdViaBatchApi() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final LocalDate today = Utils.getLocalDateOfTenant();
-
-        final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
-                .withPrincipal(BigDecimal.valueOf(5000)) //
-                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
-                .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
-                .withSubmittedOnDate(today) //
-                .buildSubmitRequest());
-
-        loanHelper.approveById(loanId, WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(today, BigDecimal.valueOf(5000), null));
-        loanHelper.disburseById(loanId, WorkingCapitalLoanDisbursementTestBuilder.buildDisburseRequest(today, BigDecimal.valueOf(5000)));
-
-        final long transactionId = loanHelper.retrieveTransactionsByLoanId(loanId).getContent().getFirst().getId();
-
-        final BatchRequest getTransactionRequest = buildBatchRequest(1L, null,
-                "v1/working-capital-loans/" + loanId + "/transactions/" + transactionId, "GET", null);
-
-        final List<BatchResponse> responses = batchServiceHelper.handleBatch(getTransactionRequest, false);
-
-        assertEquals(1, responses.size());
-        assertEquals(HttpStatus.SC_OK, responses.get(0).getStatusCode(),
-                "Expected HTTP 200 for get working capital loan transaction by id via batch");
-        assertNotNull(responses.get(0).getBody());
-
-        createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
-    }
-
-    /**
-     * Tests that a working capital loan transaction can be retrieved via the Batch API by loan ID and external
-     * transaction ID.
-     */
-    @Test
-    public void testGetWorkingCapitalLoanTransactionByIdAndExternalTransactionIdViaBatchApi() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
+    public void testGetWorkingCapitalLoanTransactionViaBatchApi() {
+        final String loanExternalId = "wcl-txn-batch-" + UUID.randomUUID().toString().substring(0, 8);
         final String txnExternalId = "wcl-txn-ext-" + UUID.randomUUID().toString().substring(0, 8);
         final LocalDate today = Utils.getLocalDateOfTenant();
 
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
-                .withPrincipal(BigDecimal.valueOf(5000)) //
-                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
-                .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
-                .withSubmittedOnDate(today) //
-                .buildSubmitRequest());
-
-        loanHelper.approveById(loanId, WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(today, BigDecimal.valueOf(5000), null));
-        loanHelper.disburseById(loanId, WorkingCapitalLoanDisbursementTestBuilder.buildDisburseRequest(today, BigDecimal.valueOf(5000),
-                null, null, null, null, null, null, null, null, txnExternalId));
-
-        final BatchRequest getTransactionRequest = buildBatchRequest(1L, null,
-                "v1/working-capital-loans/" + loanId + "/transactions/external-id/" + txnExternalId, "GET", null);
-
-        final List<BatchResponse> responses = batchServiceHelper.handleBatch(getTransactionRequest, false);
-
-        assertEquals(1, responses.size());
-        assertEquals(HttpStatus.SC_OK, responses.get(0).getStatusCode(),
-                "Expected HTTP 200 for get working capital loan transaction by id via batch");
-        assertNotNull(responses.get(0).getBody());
-
-        createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
-    }
-
-    /**
-     * Tests that a working capital loan transaction can be retrieved via the Batch API by loan ID and transaction ID.
-     */
-    @Test
-    public void testGetWorkingCapitalLoanTransactionByLoanExternalIdAndTransactionIdViaBatchApi() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final String loanExternalId = "wcl-txn-batch-" + UUID.randomUUID().toString().substring(0, 8);
-        final LocalDate today = Utils.getLocalDateOfTenant();
-
-        final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
+                .withClientId(sharedClientId) //
+                .withProductId(sharedProductId) //
                 .withExternalId(loanExternalId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
                 .withSubmittedOnDate(today) //
                 .buildSubmitRequest());
-
-        loanHelper.approveById(loanId, WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(today, BigDecimal.valueOf(5000), null));
-        loanHelper.disburseById(loanId, WorkingCapitalLoanDisbursementTestBuilder.buildDisburseRequest(today, BigDecimal.valueOf(5000)));
-
-        final long transactionId = loanHelper.retrieveTransactionsByLoanId(loanId).getContent().getFirst().getId();
-
-        final BatchRequest getTransactionRequest = buildBatchRequest(1L, null,
-                "v1/working-capital-loans/external-id/" + loanExternalId + "/transactions/" + transactionId, "GET", null);
-
-        final List<BatchResponse> responses = batchServiceHelper.handleBatch(getTransactionRequest, false);
-
-        assertEquals(1, responses.size());
-        assertEquals(HttpStatus.SC_OK, responses.get(0).getStatusCode(),
-                "Expected HTTP 200 for get working capital loan transaction by id via batch");
-        assertNotNull(responses.get(0).getBody());
-
         createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
-    }
-
-    /**
-     * Tests that a working capital loan transaction can be retrieved via the Batch API by loan external ID and
-     * transaction external ID.
-     */
-    @Test
-    public void testGetWorkingCapitalLoanTransactionByExternalIdViaBatchApi() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final String loanExternalId = "wcl-txn-batch-" + UUID.randomUUID().toString().substring(0, 8);
-        final String txnExternalId = "wcl-txn-ext-" + UUID.randomUUID().toString().substring(0, 8);
-        final LocalDate today = Utils.getLocalDateOfTenant();
-
-        final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
-                .withExternalId(loanExternalId) //
-                .withPrincipal(BigDecimal.valueOf(5000)) //
-                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
-                .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
-                .withSubmittedOnDate(today) //
-                .buildSubmitRequest());
 
         loanHelper.approveById(loanId, WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(today, BigDecimal.valueOf(5000), null));
         loanHelper.disburseById(loanId, WorkingCapitalLoanDisbursementTestBuilder.buildDisburseRequest(today, BigDecimal.valueOf(5000),
                 null, null, null, null, null, null, null, null, txnExternalId));
 
-        final BatchRequest getTransactionRequest = buildBatchRequest(1L, null,
-                "v1/working-capital-loans/external-id/" + loanExternalId + "/transactions/external-id/" + txnExternalId, "GET", null);
+        final long transactionId = loanHelper.retrieveTransactionsByLoanId(loanId).getContent().getFirst().getId();
 
-        final List<BatchResponse> responses = batchServiceHelper.handleBatch(getTransactionRequest, false);
+        for (final String relativeUrl : List.of("v1/working-capital-loans/" + loanId + "/transactions/" + transactionId,
+                "v1/working-capital-loans/" + loanId + "/transactions/external-id/" + txnExternalId,
+                "v1/working-capital-loans/external-id/" + loanExternalId + "/transactions/" + transactionId,
+                "v1/working-capital-loans/external-id/" + loanExternalId + "/transactions/external-id/" + txnExternalId)) {
+            final List<BatchResponse> responses = batchServiceHelper.handleBatch(buildBatchRequest(1L, null, relativeUrl, "GET", null),
+                    false);
 
-        assertEquals(1, responses.size());
-        assertEquals(HttpStatus.SC_OK, responses.get(0).getStatusCode(),
-                "Expected HTTP 200 for get working capital loan transaction by external id via batch");
-        assertNotNull(responses.get(0).getBody());
-
-        createdLoanIds.add(loanId);
-        createdProductIds.add(productId);
+            assertEquals(1, responses.size());
+            assertEquals(HttpStatus.SC_OK, responses.get(0).getStatusCode(),
+                    "Expected HTTP 200 for get working capital loan transaction via batch: " + relativeUrl);
+            assertNotNull(responses.get(0).getBody());
+        }
     }
 
     /**
@@ -823,10 +668,9 @@ public class BatchWorkingCapitalLoanIntegrationTest {
     @Test
     public void testDelinquencyActionViaSingleBatchApiCallByLoanId() {
         final Long productId = createProductWithDelinquencyBucket();
-        final Long clientId = createClient();
         final LocalDate today = Utils.getLocalDateOfTenant();
 
-        final List<BatchRequest> batchRequests = buildActiveLoanBatchRequests(clientId, productId, null, today);
+        final List<BatchRequest> batchRequests = buildActiveLoanBatchRequests(sharedClientId, productId, null, today);
         final String pauseBody = new Gson()
                 .toJson(WorkingCapitalLoanDelinquencyActionHelper.buildActionRequest("pause", today, today.plusDays(10)));
         batchRequests.add(buildBatchRequest(4L, 1L, "v1/working-capital-loans/$.resourceId/delinquency-actions", "POST", pauseBody));
@@ -849,11 +693,10 @@ public class BatchWorkingCapitalLoanIntegrationTest {
     @Test
     public void testBreachActionViaSingleBatchApiCallByLoanExternalId() {
         final Long productId = createProductWithBreach(null);
-        final Long clientId = createClient();
         final String externalId = UUID.randomUUID().toString();
         final LocalDate today = Utils.getLocalDateOfTenant();
 
-        final List<BatchRequest> batchRequests = buildActiveLoanBatchRequests(clientId, productId, externalId, today);
+        final List<BatchRequest> batchRequests = buildActiveLoanBatchRequests(sharedClientId, productId, externalId, today);
         final PostWorkingCapitalLoansBreachActionRequest pauseRequest = new PostWorkingCapitalLoansBreachActionRequest();
         pauseRequest.setAction("pause");
         pauseRequest.setStartDate(today.toString());
@@ -885,10 +728,9 @@ public class BatchWorkingCapitalLoanIntegrationTest {
                 .getResourceId();
         createdNearBreachIds.add(nearBreachId);
         final Long productId = createProductWithBreach(nearBreachId);
-        final Long clientId = createClient();
         final LocalDate today = Utils.getLocalDateOfTenant();
 
-        final List<BatchRequest> batchRequests = buildActiveLoanBatchRequests(clientId, productId, null, today);
+        final List<BatchRequest> batchRequests = buildActiveLoanBatchRequests(sharedClientId, productId, null, today);
         final String rescheduleBody = new Gson().toJson(Map.of("action", "RESCHEDULE", "nearBreachThreshold", BigDecimal.valueOf(40),
                 "nearBreachFrequency", 15, "nearBreachFrequencyType", "DAYS", "locale", "en"));
         batchRequests.add(buildBatchRequest(4L, 1L, "v1/working-capital-loans/$.resourceId/near-breach-actions", "POST", rescheduleBody));
@@ -971,7 +813,6 @@ public class BatchWorkingCapitalLoanIntegrationTest {
                         new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
                 .getResourceId();
         assertNotNull(productId);
-        createdProductIds.add(productId);
         return productId;
     }
 

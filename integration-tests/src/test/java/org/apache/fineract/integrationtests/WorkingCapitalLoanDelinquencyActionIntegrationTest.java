@@ -28,6 +28,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.feign.util.FeignCalls;
@@ -53,9 +54,16 @@ import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCap
 import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCapitalLoanHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestInstance.Lifecycle;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Slf4j
+@TestInstance(Lifecycle.PER_CLASS)
 public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
 
     private static final int PERIOD_FREQUENCY_DAYS = 30;
@@ -70,78 +78,80 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
 
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
 
-    /**
-     * Happy path: activate loan -> initial range period generated -> POST pause -> periods shifted by pause duration ->
-     * GET returns saved action.
-     */
-    @Test
-    public void testCreatePauseExtendsPeriods() {
-        // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
+    private Long sharedClientId;
+    private Long sharedProductId;
+    private Long rejectionLoanId;
+    private LocalDate rejectionLoanDisbursementDate;
 
-        final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
-        WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
-
-        // verify initial period was generated
-        final List<WorkingCapitalLoanDelinquencyRangeScheduleData> periodsAfterActivation = getRangeSchedule(loanId);
-        assertEquals(1, periodsAfterActivation.size(), "Expected 1 initial period after activation");
-
-        final LocalDate expectedPeriodToDate = periodsAfterActivation.getFirst().getToDate();
-        log.info("Initial period toDate: {}", expectedPeriodToDate);
-
-        // when - create a 10-day pause starting from disbursement date
-        final LocalDate pauseStart = disbursementDate;
-        final LocalDate pauseEnd = disbursementDate.plusDays(10);
-        final PostWorkingCapitalLoansDelinquencyActionResponse createResult = WorkingCapitalLoanDelinquencyActionHelper
-                .createDelinquencyAction(loanId, "pause", pauseStart, pauseEnd);
-        assertNotNull(createResult);
-        log.info("Create pause response resourceId={}", createResult.getResourceId());
-
-        // then - range schedule periods should be shifted by 11 days (inclusive pause length)
-        final List<WorkingCapitalLoanDelinquencyRangeScheduleData> periodsAfterPause = getRangeSchedule(loanId);
-        assertEquals(1, periodsAfterPause.size());
-
-        final LocalDate newToDate = periodsAfterPause.getFirst().getToDate();
-        assert expectedPeriodToDate != null;
-        assertEquals(expectedPeriodToDate.plusDays(11), newToDate,
-                "Period toDate should be extended by 11 days (the inclusive pause duration)");
-
-        // and - GET returns the saved action
-        final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                .retrieveDelinquencyActions(loanId);
-        assertEquals(1, actions.size());
-        assertEquals(WorkingCapitalLoanDelinquencyActionData.ActionEnum.PAUSE, actions.getFirst().getAction());
-        assertEquals(pauseStart, actions.getFirst().getStartDate());
-        assertEquals(pauseEnd, actions.getFirst().getEndDate());
+    @BeforeAll
+    public void setupDelinquencyActionFixtures() {
+        sharedClientId = createClient();
+        sharedProductId = createProduct(createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS));
+        // This loan only gets rejected requests, so its state does not change.
+        rejectionLoanDisbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
+        rejectionLoanId = submitAndApproveLoan(sharedClientId, sharedProductId);
+        WorkingCapitalLoanDelinquencyActionHelper.activateLoan(rejectionLoanId, rejectionLoanDisbursementDate);
     }
 
     /**
-     * A pause action should publish a WorkingCapitalLoanDelinquencyPauseBusinessEvent for the loan.
+     * Happy path: activate loan -> initial range period generated, no actions -> POST pause at the disbursement date ->
+     * business event published, periods shifted by pause duration -> GET returns saved action.
      */
     @Test
-    public void testCreatePausePublishesExternalBusinessEvent() {
+    public void testCreatePauseExtendsPeriods() {
         externalEventHelper.enableBusinessEvent(WC_DELINQUENCY_PAUSE_EVENT);
         try {
-            final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-            final Long productId = createProduct(bucketId);
-            final Long clientId = createClient();
-            final Long loanId = submitAndApproveLoan(clientId, productId);
+            // given
+            final Long loanId = submitAndApproveLoan(sharedClientId, sharedProductId);
 
             final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
             WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
 
-            externalEventHelper.deleteAllExternalEvents();
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, "pause", disbursementDate,
-                    disbursementDate.plusDays(10));
+            // verify initial period was generated
+            final List<WorkingCapitalLoanDelinquencyRangeScheduleData> periodsAfterActivation = getRangeSchedule(loanId);
+            assertEquals(1, periodsAfterActivation.size(), "Expected 1 initial period after activation");
 
+            final LocalDate expectedPeriodToDate = periodsAfterActivation.getFirst().getToDate();
+            log.info("Initial period toDate: {}", expectedPeriodToDate);
+
+            // verify GET returns an empty list before any action
+            final List<WorkingCapitalLoanDelinquencyActionData> actionsBeforePause = WorkingCapitalLoanDelinquencyActionHelper
+                    .retrieveDelinquencyActions(loanId);
+            assertNotNull(actionsBeforePause);
+            assertTrue(actionsBeforePause.isEmpty(), "No actions should exist for a fresh loan");
+
+            // when - create a 10-day pause starting from disbursement date
+            final LocalDate pauseStart = disbursementDate;
+            final LocalDate pauseEnd = disbursementDate.plusDays(10);
+            externalEventHelper.deleteAllExternalEvents();
+            final PostWorkingCapitalLoansDelinquencyActionResponse createResult = WorkingCapitalLoanDelinquencyActionHelper
+                    .createDelinquencyAction(loanId, "pause", pauseStart, pauseEnd);
+            assertNotNull(createResult, "Pause starting at disbursement date should be accepted");
+            log.info("Create pause response resourceId={}", createResult.getResourceId());
+
+            // then - a delinquency pause business event is published for the loan
             final List<ExternalEventResponse> events = externalEventHelper.getExternalEventsByType(WC_DELINQUENCY_PAUSE_EVENT);
             final ExternalEventResponse event = events.stream().filter(e -> loanId.equals(e.getAggregateRootId())).findFirst().orElse(null);
             assertNotNull(event, "Expected delinquency pause external event for loan");
             assertEquals(WC_DELINQUENCY_PAUSE_EVENT, event.getType());
             assertEquals(loanId, event.getAggregateRootId());
+
+            // and - range schedule periods should be shifted by 11 days (inclusive pause length)
+            final List<WorkingCapitalLoanDelinquencyRangeScheduleData> periodsAfterPause = getRangeSchedule(loanId);
+            assertEquals(1, periodsAfterPause.size());
+
+            final LocalDate newToDate = periodsAfterPause.getFirst().getToDate();
+            assert expectedPeriodToDate != null;
+            assertEquals(expectedPeriodToDate.plusDays(11), newToDate,
+                    "Period toDate should be extended by 11 days (the inclusive pause duration)");
+
+            // and - GET returns the saved action
+            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
+                    .retrieveDelinquencyActions(loanId);
+            assertEquals(1, actions.size());
+            assertEquals(WorkingCapitalLoanDelinquencyActionData.ActionEnum.PAUSE, actions.getFirst().getAction());
+            assertEquals(pauseStart, actions.getFirst().getStartDate());
+            assertEquals(pauseEnd, actions.getFirst().getEndDate());
         } finally {
             externalEventHelper.disableBusinessEvent(WC_DELINQUENCY_PAUSE_EVENT);
         }
@@ -157,8 +167,7 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
         final int periodDays = 15;
         final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(periodDays);
         final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
+        final Long loanId = submitAndApproveLoan(sharedClientId, productId);
 
         // 20 days ago with 15-day frequency: period 1 [d0-d14], period 2 [d15-d29], period 2 toDate is still in future
         final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(20);
@@ -201,45 +210,12 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
     }
 
     /**
-     * Overlapping pause is rejected with 400.
-     */
-    @Test
-    public void testOverlappingPauseIsRejected() {
-        // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
-
-        final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
-        WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
-
-        // Create first pause
-        final LocalDate pause1Start = disbursementDate;
-        final LocalDate pause1End = disbursementDate.plusDays(10);
-        WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, "pause", pause1Start, pause1End);
-
-        // when - try to create an overlapping pause (starts during the first pause)
-        final LocalDate pause2Start = disbursementDate.plusDays(5);
-        final LocalDate pause2End = disbursementDate.plusDays(15);
-
-        // then - should fail with 400
-        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, "pause", pause2Start, pause2End));
-        assertEquals(400, exception.getStatus());
-        log.info("Expected 400 for overlapping pause: {}", exception.getMessage());
-    }
-
-    /**
      * Pause on a non-active (submitted/approved) WC loan is rejected with 400.
      */
     @Test
     public void testPauseOnNonActiveLoanIsRejected() {
         // given - loan is only approved, not active
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
+        final Long loanId = submitAndApproveLoan(sharedClientId, sharedProductId);
 
         // when - try to create a pause on an approved (not active) loan
         final LocalDate pauseStart = Utils.getLocalDateOfTenant();
@@ -257,22 +233,13 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
      */
     @Test
     public void testMissingEndDateIsRejected() {
-        // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
-
-        final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
-        WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
-
         // when - send pause without endDate
         final PostWorkingCapitalLoansDelinquencyActionRequest request = WorkingCapitalLoanDelinquencyActionHelper
-                .buildActionRequest("pause", disbursementDate, null);
+                .buildActionRequest("pause", rejectionLoanDisbursementDate, null);
 
         // then - should fail with 400
         CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, request));
+                () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(rejectionLoanId, request));
         assertEquals(400, exception.getStatus());
         log.info("Expected 400 for missing endDate: {}", exception.getMessage());
     }
@@ -282,20 +249,11 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
      */
     @Test
     public void testInvalidActionTypeIsRejected() {
-        // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
-
-        final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
-        WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
-
         // when - send unsupported action type
         // then - should fail with 400
         CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, "invalid", disbursementDate,
-                        disbursementDate.plusDays(10)));
+                () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(rejectionLoanId, "invalid",
+                        rejectionLoanDisbursementDate, rejectionLoanDisbursementDate.plusDays(10)));
         assertEquals(400, exception.getStatus());
         log.info("Expected 400 for unsupported action 'invalid': {}", exception.getMessage());
     }
@@ -305,20 +263,11 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
      */
     @Test
     public void testStartDateAfterEndDateIsRejected() {
-        // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
-
-        final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
-        WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
-
         // when - startDate is after endDate
         // then - should fail with 400
         CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, "pause", disbursementDate.plusDays(5),
-                        disbursementDate));
+                () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(rejectionLoanId, "pause",
+                        rejectionLoanDisbursementDate.plusDays(5), rejectionLoanDisbursementDate));
         assertEquals(400, exception.getStatus());
         log.info("Expected 400 for startDate after endDate: {}", exception.getMessage());
     }
@@ -329,10 +278,7 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
     @Test
     public void testConsecutiveNonOverlappingPausesAreAccepted() {
         // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
+        final Long loanId = submitAndApproveLoan(sharedClientId, sharedProductId);
 
         final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
         WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
@@ -353,30 +299,6 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
     }
 
     /**
-     * Pause with startDate == disbursementDate is accepted (boundary case).
-     */
-    @Test
-    public void testPauseStartingAtDisbursementDateIsAccepted() {
-        // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
-
-        final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
-        WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
-
-        // when - pause starts exactly on disbursement date
-        final LocalDate pauseStart = disbursementDate;
-        final LocalDate pauseEnd = disbursementDate.plusDays(3);
-        final PostWorkingCapitalLoansDelinquencyActionResponse result = WorkingCapitalLoanDelinquencyActionHelper
-                .createDelinquencyAction(loanId, "pause", pauseStart, pauseEnd);
-
-        // then
-        assertNotNull(result, "Pause starting at disbursement date should be accepted");
-    }
-
-    /**
      * A pause whose startDate falls inside a delinquency range period that has already been evaluated by COB
      * (minPaymentCriteriaMet set) must be accepted, shift the period boundaries, and reprocess/re-evaluate the schedule
      * so the period is no longer prematurely closed.
@@ -387,10 +309,7 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
         final LocalDate[] originalPeriodToDateHolder = new LocalDate[1];
 
         BusinessDateHelper.runAt("01 June 2026", () -> {
-            final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-            final Long productId = createProduct(bucketId);
-            final Long clientId = createClient();
-            loanIdHolder[0] = submitAndApproveLoan(clientId, productId);
+            loanIdHolder[0] = submitAndApproveLoan(sharedClientId, sharedProductId);
 
             WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanIdHolder[0], LocalDate.of(2026, 6, 1));
 
@@ -440,39 +359,13 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
     }
 
     /**
-     * GET delinquency actions returns empty list for a loan with no actions.
-     */
-    @Test
-    public void testGetActionsReturnsEmptyListWhenNoneExist() {
-        // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
-
-        final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
-        WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
-
-        // when
-        final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                .retrieveDelinquencyActions(loanId);
-
-        // then
-        assertNotNull(actions);
-        assertTrue(actions.isEmpty(), "No actions should exist for a fresh loan");
-    }
-
-    /**
      * Create a pause via external ID and retrieve via external ID — verifies both external ID endpoints work correctly.
      */
     @Test
     public void testCreateAndRetrieveDelinquencyActionByExternalId() {
         // given
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
         final String externalId = Utils.randomStringGenerator("WCL_EXT_", 12);
-        final Long loanId = submitAndApproveLoanWithExternalId(clientId, productId, externalId);
+        final Long loanId = submitAndApproveLoanWithExternalId(sharedClientId, sharedProductId, externalId);
 
         final LocalDate disbursementDate = Utils.getLocalDateOfTenant().minusDays(5);
         WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
@@ -519,198 +412,45 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
         assertEquals(404, getException.getStatus());
     }
 
+    static Stream<Arguments> overlappingPauses() {
+        // Day offsets relative to the business date 01 July 2026; the loan is disbursed on day -14.
+        return Stream.of(Arguments.of("pause starting inside an existing pause", -14, -4, -9, 1),
+                Arguments.of("future-dated pause with same start and longer end", 61, 68, 61, 74),
+                Arguments.of("future-dated identical duplicate pause", 61, 68, 61, 68),
+                Arguments.of("backdated pause with same start and different end", -10, -5, -10, -1),
+                Arguments.of("backdated pause starting on existing pause end", -10, -5, -5, 3),
+                Arguments.of("pause ending on existing pause start", 10, 15, 5, 10),
+                Arguments.of("pause fully containing existing pause", 10, 15, 5, 20),
+                Arguments.of("pause fully inside existing pause", 5, 20, 10, 15));
+    }
+
     /**
-     * With an existing future-dated pause, a second future-dated pause sharing the same startDate but a longer endDate
-     * must be rejected with 400 and the overlap message.
+     * A new pause that overlaps an existing pause (inclusive intervals) must be rejected with 400 and the overlap
+     * message, and the existing pause must stay unchanged.
      */
-    @Test
-    public void testFutureDatedOverlappingPauseSameStartLongerEndIsRejected() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("overlappingPauses")
+    public void testOverlappingPauseIsRejected(final String scenario, final int existingStartOffset, final int existingEndOffset,
+            final int newStartOffset, final int newEndOffset) {
         final Long[] loanIdHolder = new Long[1];
         final LocalDate businessDate = LocalDate.of(2026, 7, 1);
 
         BusinessDateHelper.runAt("17 June 2026", () -> loanIdHolder[0] = createActiveLoan(businessDate.minusDays(14)));
 
         BusinessDateHelper.runAt("01 July 2026", () -> {
-            // given - an existing pause entirely in the future relative to the business date
-            final LocalDate pause1Start = businessDate.plusDays(61);
-            final LocalDate pause1End = businessDate.plusDays(68);
+            // given
+            final LocalDate pause1Start = businessDate.plusDays(existingStartOffset);
+            final LocalDate pause1End = businessDate.plusDays(existingEndOffset);
             WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", pause1Start, pause1End);
 
-            // when - a second future-dated pause with the same start but a longer end
-            // then - rejected with 400 + overlap message
-            assertPauseRejectedAsOverlapping(loanIdHolder[0], pause1Start, businessDate.plusDays(74));
+            // when / then - the overlapping pause is rejected
+            assertPauseRejectedAsOverlapping(loanIdHolder[0], businessDate.plusDays(newStartOffset), businessDate.plusDays(newEndOffset));
 
             // and - only the original pause is persisted, with its dates unchanged
             final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
                     .retrieveDelinquencyActions(loanIdHolder[0]);
             assertEquals(1, actions.size(), "The rejected overlapping pause must not be persisted");
             assertEquals(WorkingCapitalLoanDelinquencyActionData.ActionEnum.PAUSE, actions.getFirst().getAction());
-            assertEquals(pause1Start, actions.getFirst().getStartDate(), "Existing pause startDate must be unchanged");
-            assertEquals(pause1End, actions.getFirst().getEndDate(), "Existing pause endDate must be unchanged");
-        });
-    }
-
-    /**
-     * A future-dated pause identical to an existing one (same startDate and endDate) must be rejected with 400 and the
-     * overlap message.
-     */
-    @Test
-    public void testFutureDatedIdenticalDuplicatePauseIsRejected() {
-        final Long[] loanIdHolder = new Long[1];
-        final LocalDate businessDate = LocalDate.of(2026, 7, 1);
-
-        BusinessDateHelper.runAt("17 June 2026", () -> loanIdHolder[0] = createActiveLoan(businessDate.minusDays(14)));
-
-        BusinessDateHelper.runAt("01 July 2026", () -> {
-            // given
-            final LocalDate pause1Start = businessDate.plusDays(61);
-            final LocalDate pause1End = businessDate.plusDays(68);
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", pause1Start, pause1End);
-
-            // when / then - an identical duplicate pause is rejected
-            assertPauseRejectedAsOverlapping(loanIdHolder[0], pause1Start, pause1End);
-
-            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                    .retrieveDelinquencyActions(loanIdHolder[0]);
-            assertEquals(1, actions.size(), "The rejected duplicate pause must not be persisted");
-            assertEquals(pause1Start, actions.getFirst().getStartDate(), "Existing pause startDate must be unchanged");
-            assertEquals(pause1End, actions.getFirst().getEndDate(), "Existing pause endDate must be unchanged");
-        });
-    }
-
-    /**
-     * With an existing backdated pause, a second backdated pause sharing the same startDate but a different endDate
-     * must be rejected with 400 and the overlap message.
-     */
-    @Test
-    public void testBackdatedOverlappingPauseSameStartDifferentEndIsRejected() {
-        final Long[] loanIdHolder = new Long[1];
-        final LocalDate businessDate = LocalDate.of(2026, 7, 1);
-
-        BusinessDateHelper.runAt("17 June 2026", () -> loanIdHolder[0] = createActiveLoan(businessDate.minusDays(14)));
-
-        BusinessDateHelper.runAt("01 July 2026", () -> {
-            // given - an existing pause entirely in the past relative to the business date
-            final LocalDate pause1Start = businessDate.minusDays(10);
-            final LocalDate pause1End = businessDate.minusDays(5);
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", pause1Start, pause1End);
-
-            // when / then - a backdated pause with the same start but a different end is rejected
-            assertPauseRejectedAsOverlapping(loanIdHolder[0], pause1Start, businessDate.minusDays(1));
-
-            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                    .retrieveDelinquencyActions(loanIdHolder[0]);
-            assertEquals(1, actions.size(), "The rejected overlapping backdated pause must not be persisted");
-            assertEquals(pause1Start, actions.getFirst().getStartDate(), "Existing pause startDate must be unchanged");
-            assertEquals(pause1End, actions.getFirst().getEndDate(), "Existing pause endDate must be unchanged");
-        });
-    }
-
-    /**
-     * A new pause starting exactly on an existing pause's endDate (inclusive boundary) must be rejected with 400 and
-     * the overlap message.
-     */
-    @Test
-    public void testBackdatedPauseStartingOnExistingPauseEndIsRejected() {
-        final Long[] loanIdHolder = new Long[1];
-        final LocalDate businessDate = LocalDate.of(2026, 7, 1);
-
-        BusinessDateHelper.runAt("17 June 2026", () -> loanIdHolder[0] = createActiveLoan(businessDate.minusDays(14)));
-
-        BusinessDateHelper.runAt("01 July 2026", () -> {
-            // given
-            final LocalDate pause1Start = businessDate.minusDays(10);
-            final LocalDate pause1End = businessDate.minusDays(5);
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", pause1Start, pause1End);
-
-            // when / then - a new pause starting on the existing pause's endDate is rejected (inclusive intervals)
-            assertPauseRejectedAsOverlapping(loanIdHolder[0], pause1End, businessDate.plusDays(3));
-
-            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                    .retrieveDelinquencyActions(loanIdHolder[0]);
-            assertEquals(1, actions.size(), "The rejected boundary-overlapping pause must not be persisted");
-            assertEquals(pause1Start, actions.getFirst().getStartDate(), "Existing pause startDate must be unchanged");
-            assertEquals(pause1End, actions.getFirst().getEndDate(), "Existing pause endDate must be unchanged");
-        });
-    }
-
-    /**
-     * A new pause ending exactly on an existing pause's startDate (inclusive boundary) must be rejected with 400 and
-     * the overlap message.
-     */
-    @Test
-    public void testPauseEndingOnExistingPauseStartIsRejected() {
-        final Long[] loanIdHolder = new Long[1];
-        final LocalDate businessDate = LocalDate.of(2026, 7, 1);
-
-        BusinessDateHelper.runAt("17 June 2026", () -> loanIdHolder[0] = createActiveLoan(businessDate.minusDays(14)));
-
-        BusinessDateHelper.runAt("01 July 2026", () -> {
-            // given
-            final LocalDate pause1Start = businessDate.plusDays(10);
-            final LocalDate pause1End = businessDate.plusDays(15);
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", pause1Start, pause1End);
-
-            // when / then - a new pause ending on the existing pause's startDate is rejected (inclusive intervals)
-            assertPauseRejectedAsOverlapping(loanIdHolder[0], businessDate.plusDays(5), pause1Start);
-
-            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                    .retrieveDelinquencyActions(loanIdHolder[0]);
-            assertEquals(1, actions.size(), "The rejected boundary-overlapping pause must not be persisted");
-            assertEquals(pause1Start, actions.getFirst().getStartDate(), "Existing pause startDate must be unchanged");
-            assertEquals(pause1End, actions.getFirst().getEndDate(), "Existing pause endDate must be unchanged");
-        });
-    }
-
-    /**
-     * A new pause fully containing an existing pause must be rejected with 400 and the overlap message.
-     */
-    @Test
-    public void testPauseFullyContainingExistingPauseIsRejected() {
-        final Long[] loanIdHolder = new Long[1];
-        final LocalDate businessDate = LocalDate.of(2026, 7, 1);
-
-        BusinessDateHelper.runAt("17 June 2026", () -> loanIdHolder[0] = createActiveLoan(businessDate.minusDays(14)));
-
-        BusinessDateHelper.runAt("01 July 2026", () -> {
-            // given
-            final LocalDate pause1Start = businessDate.plusDays(10);
-            final LocalDate pause1End = businessDate.plusDays(15);
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", pause1Start, pause1End);
-
-            // when / then - a new pause that fully contains the existing one is rejected
-            assertPauseRejectedAsOverlapping(loanIdHolder[0], businessDate.plusDays(5), businessDate.plusDays(20));
-
-            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                    .retrieveDelinquencyActions(loanIdHolder[0]);
-            assertEquals(1, actions.size(), "The rejected containing pause must not be persisted");
-            assertEquals(pause1Start, actions.getFirst().getStartDate(), "Existing pause startDate must be unchanged");
-            assertEquals(pause1End, actions.getFirst().getEndDate(), "Existing pause endDate must be unchanged");
-        });
-    }
-
-    /**
-     * A new pause fully inside an existing pause must be rejected with 400 and the overlap message.
-     */
-    @Test
-    public void testPauseFullyInsideExistingPauseIsRejected() {
-        final Long[] loanIdHolder = new Long[1];
-        final LocalDate businessDate = LocalDate.of(2026, 7, 1);
-
-        BusinessDateHelper.runAt("17 June 2026", () -> loanIdHolder[0] = createActiveLoan(businessDate.minusDays(14)));
-
-        BusinessDateHelper.runAt("01 July 2026", () -> {
-            // given
-            final LocalDate pause1Start = businessDate.plusDays(5);
-            final LocalDate pause1End = businessDate.plusDays(20);
-            WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanIdHolder[0], "pause", pause1Start, pause1End);
-
-            // when / then - a new pause entirely inside the existing one is rejected
-            assertPauseRejectedAsOverlapping(loanIdHolder[0], businessDate.plusDays(10), businessDate.plusDays(15));
-
-            final List<WorkingCapitalLoanDelinquencyActionData> actions = WorkingCapitalLoanDelinquencyActionHelper
-                    .retrieveDelinquencyActions(loanIdHolder[0]);
-            assertEquals(1, actions.size(), "The rejected contained pause must not be persisted");
             assertEquals(pause1Start, actions.getFirst().getStartDate(), "Existing pause startDate must be unchanged");
             assertEquals(pause1End, actions.getFirst().getEndDate(), "Existing pause endDate must be unchanged");
         });
@@ -821,10 +561,7 @@ public class WorkingCapitalLoanDelinquencyActionIntegrationTest {
     }
 
     private Long createActiveLoan(final LocalDate disbursementDate) {
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoan(clientId, productId);
+        final Long loanId = submitAndApproveLoan(sharedClientId, sharedProductId);
         WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, disbursementDate);
         return loanId;
     }
