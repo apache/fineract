@@ -18,6 +18,9 @@
  */
 package org.apache.fineract.portfolio.loanaccount.service;
 
+import static org.apache.fineract.query.QMLoanArrearsAging.mLoanArrearsAging;
+
+import com.querydsl.sql.SQLQueryFactory;
 import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -41,10 +44,6 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalance
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanDisbursalBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanAddChargeBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanWaiveChargeBusinessEvent;
-import org.apache.fineract.infrastructure.event.business.domain.loan.reaging.LoanReAgeBusinessEvent;
-import org.apache.fineract.infrastructure.event.business.domain.loan.reaging.LoanUndoReAgeBusinessEvent;
-import org.apache.fineract.infrastructure.event.business.domain.loan.reamortization.LoanReAmortizeBusinessEvent;
-import org.apache.fineract.infrastructure.event.business.domain.loan.reamortization.LoanUndoReAmortizeBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargePaymentPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanForeClosurePostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanRefundPostBusinessEvent;
@@ -69,11 +68,13 @@ import org.springframework.jdbc.core.ResultSetExtractor;
 @RequiredArgsConstructor
 public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
 
-    protected final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-    protected final JdbcTemplate jdbcTemplate;
-    protected final BusinessEventNotifierService businessEventNotifierService;
-    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    private final JdbcTemplate jdbcTemplate;
+    private final BusinessEventNotifierService businessEventNotifierService;
+    private final DatabaseSpecificSQLGenerator sqlGenerator;
+
+    private final SQLQueryFactory queryFactory;
 
     @PostConstruct
     public void registerForNotification() {
@@ -99,14 +100,6 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
                 new LoanForeClosureEventListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanBalanceChangedBusinessEvent.class,
                 new LoanBalanceChangedEventListener());
-        // re-aging and re-amortization move the outstanding amounts to other installments, so what is overdue changes
-        businessEventNotifierService.addPostBusinessEventListener(LoanReAgeBusinessEvent.class, event -> handleArrearsForLoan(event.get()));
-        businessEventNotifierService.addPostBusinessEventListener(LoanUndoReAgeBusinessEvent.class,
-                event -> handleArrearsForLoan(event.get()));
-        businessEventNotifierService.addPostBusinessEventListener(LoanReAmortizeBusinessEvent.class,
-                event -> handleArrearsForLoan(event.get()));
-        businessEventNotifierService.addPostBusinessEventListener(LoanUndoReAmortizeBusinessEvent.class,
-                event -> handleArrearsForLoan(event.get()));
     }
 
     @Override
@@ -124,8 +117,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
             if (updateStatement.size() == 1) {
                 this.jdbcTemplate.update(updateStatement.get(0));
             } else {
-                String deletestatement = "DELETE FROM m_loan_arrears_aging WHERE  loan_id=?";
-                this.jdbcTemplate.update(deletestatement, loan.getId()); // NOSONAR
+                queryFactory.delete(mLoanArrearsAging).where(mLoanArrearsAging.loanId.eq(loan.getId())).execute();
             }
         }
     }
