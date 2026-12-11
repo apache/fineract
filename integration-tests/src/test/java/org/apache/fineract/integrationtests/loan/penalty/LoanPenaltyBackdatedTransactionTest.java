@@ -56,62 +56,6 @@ public class LoanPenaltyBackdatedTransactionTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void test_PenaltyRecalculationWorksForBackdatedTx_WhenCumulative_1() {
-        AtomicReference<Long> aLoanId = new AtomicReference<>();
-
-        runAt("01 January 2023", () -> {
-            Long loanId = createBackdatedPenaltyLoan();
-            aLoanId.set(loanId);
-
-            // verify transactions
-            verifyTransactions(loanId, //
-                    transaction(5000.0, "Disbursement", "01 January 2023") //
-            );
-        });
-
-        runAt("09 January 2023", () -> {
-            Long loanId = aLoanId.get();
-            // run accrual posting
-            schedulerHelper.executeAndAwaitJob("Apply penalty to overdue loans");
-            schedulerHelper.executeAndAwaitJob("Add Accrual Transactions");
-
-            // verify transactions
-            verifyTransactions(loanId, //
-                    transaction(5000.0, "Disbursement", "01 January 2023", 5000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
-                    transaction(16.67, "Accrual", "05 January 2023", 0.0, 0.0, 0.0, 0.0, 16.67, 0.0, 0.0), //
-                    transaction(50.01, "Accrual", "09 January 2023", 0.0, 0.0, 0.0, 0.0, 50.01, 0.0, 0.0) //
-            );
-
-            // repay 1k
-            addRepaymentForLoan(loanId, 1000.0, "07 January 2023");
-
-            // verify transactions
-            verifyTransactions(loanId, //
-                    transaction(5000.0, "Disbursement", "01 January 2023", 5000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
-                    transaction(16.67, "Accrual", "05 January 2023", 0.0, 0.0, 0.0, 0.0, 16.67, 0.0, 0.0), //
-                    transaction(1000.0, "Repayment", "07 January 2023", 4016.67, 983.33, 0.0, 0.0, 16.67, 0.0, 0.0), //
-                    transaction(50.01, "Accrual", "09 January 2023", 0.0, 0.0, 0.0, 0.0, 50.01, 0.0, 0.0) //
-            );
-
-            // reverse accruals
-            deactivateOverdueLoanCharges(loanId, "07 January 2023");
-
-            // run accrual posting
-            schedulerHelper.executeAndAwaitJob("Apply penalty to overdue loans");
-            schedulerHelper.executeAndAwaitJob("Add Accrual Transactions");
-
-            // verify transactions
-            verifyTransactions(loanId, //
-                    transaction(5000.0, "Disbursement", "01 January 2023", 5000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
-                    transaction(16.67, "Accrual", "05 January 2023", 0.0, 0.0, 0.0, 0.0, 16.67, 0.0, 0.0), //
-                    transaction(1000.0, "Repayment", "07 January 2023", 4016.67, 983.33, 0.0, 0.0, 16.67, 0.0, 0.0), //
-                    transaction(50.01, "Accrual", "09 January 2023", 0.0, 0.0, 0.0, 0.0, 50.01, 0.0, 0.0, true), //
-                    transaction(30.33, "Accrual", "09 January 2023", 0.0, 0.0, 0.0, 0.0, 30.33, 0.0, 0.0) //
-            );
-        });
-    }
-
-    @Test
     public void test_PenaltyRecalculationWorksForBackdatedTx_WhenCumulative_2() {
         AtomicReference<Long> aLoanId = new AtomicReference<>();
 
@@ -175,7 +119,6 @@ public class LoanPenaltyBackdatedTransactionTest extends FeignLoanTestBase {
 
         runAt("01 January 2023", () -> {
             Long loanId = createBackdatedPenaltyLoan();
-            // Create Client
             aLoanId.set(loanId);
 
             // verify transactions

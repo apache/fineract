@@ -29,78 +29,30 @@ import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleProcessingType;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class LoanDownPaymentTransactionChargebackTest extends FeignLoanTestBase {
 
     public static final BigDecimal DOWN_PAYMENT_PERCENTAGE = new BigDecimal(25);
 
-    @Test
-    public void loanDownPaymentTransactionChargebackTest() {
+    @ParameterizedTest(name = "advancedPaymentAllocation={0}")
+    @ValueSource(booleans = { false, true })
+    public void loanDownPaymentTransactionChargebackTest(boolean isAdvancedPaymentStrategy) {
         runAt("03 March 2023", () -> {
             Account fundSource = getAccounts().getFundSource();
             Account loansReceivableAccount = getAccounts().getLoansReceivableAccount();
 
             Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(false);
+            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(isAdvancedPaymentStrategy);
 
             Long loanId = applyAndApproveLoan(clientId, loanProductId, "01 March 2023", 1500.0, 3, req -> {
                 req.setRepaymentEvery(15);
                 req.setLoanTermFrequency(45);
-            });
-
-            disburseLoan(loanId, BigDecimal.valueOf(1000.00), "01 March 2023");
-
-            verifyRepaymentSchedule(loanId, //
-                    installment(1000.0, null, "01 March 2023"), //
-                    installment(250.0, false, "01 March 2023"), //
-                    installment(250.0, false, "16 March 2023"), //
-                    installment(250.0, false, "31 March 2023"), //
-                    installment(250.0, false, "15 April 2023")//
-            );
-
-            final PostLoansLoanIdTransactionsResponse downPaymentTransaction_1 = makeLoanDownPayment(loanId,
-                    new PostLoansLoanIdTransactionsRequest().dateFormat(LoanTestData.DATETIME_PATTERN).transactionDate("01 March 2023")
-                            .locale(LoanTestData.LOCALE).transactionAmount(250.0));
-            assertNotNull(downPaymentTransaction_1);
-
-            final Long chargebackTransactionId = applyChargebackTransaction(loanId, downPaymentTransaction_1.getResourceId(), 50.0,
-                    getPaymentTypeId(0));
-
-            reviewLoanTransactionRelations(loanId, downPaymentTransaction_1.getResourceId(), 1, Double.valueOf("750.00"));
-            reviewLoanTransactionRelations(loanId, chargebackTransactionId, 0, Double.valueOf("800.00"));
-
-            verifyRepaymentSchedule(loanId, //
-                    installment(1000.0, null, "01 March 2023"), //
-                    installment(250.0, true, "01 March 2023"), //
-                    installment(300.0, false, "16 March 2023"), //
-                    installment(250.0, false, "31 March 2023"), //
-                    installment(250.0, false, "15 April 2023")//
-            );
-
-            verifyTRJournalEntries(chargebackTransactionId, //
-                    credit(fundSource, 50.0), //
-                    debit(loansReceivableAccount, 50.0) //
-            );
-        });
-    }
-
-    @Test
-    public void loanDownPaymentTransactionChargebackForAdvancedPaymentAllocationTest() {
-        runAt("03 March 2023", () -> {
-            Account fundSource = getAccounts().getFundSource();
-            Account loansReceivableAccount = getAccounts().getLoansReceivableAccount();
-
-            Long clientId = createClient();
-            Long loanProductId = createLoanProductWithMultiDisbursalAndRepaymentsWithEnableDownPayment(true);
-
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, "01 March 2023", 1500.0, 3, req -> {
-                req.setRepaymentEvery(15);
-                req.setLoanTermFrequency(45);
-                req.setTransactionProcessingStrategyCode("advanced-payment-allocation-strategy");
-                req.setLoanScheduleProcessingType(LoanScheduleType.PROGRESSIVE.toString());
-                req.setLoanScheduleProcessingType(LoanScheduleProcessingType.HORIZONTAL.toString());
+                if (isAdvancedPaymentStrategy) {
+                    req.setTransactionProcessingStrategyCode("advanced-payment-allocation-strategy");
+                    req.setLoanScheduleProcessingType(LoanScheduleProcessingType.HORIZONTAL.toString());
+                }
             });
 
             disburseLoan(loanId, BigDecimal.valueOf(1000.00), "01 March 2023");
