@@ -55,7 +55,7 @@ import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.apache.fineract.integrationtests.common.loans.LoanTestLifecycleExtension;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -87,8 +87,8 @@ public class LoanPostChargeOffScenariosTest extends FeignLoanTestBase {
 
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
 
-    @BeforeEach
-    public void setup() {
+    @BeforeAll
+    public void createGlAccounts() {
         this.loansReceivable = accountHelper.createAssetAccount("loansReceivable");
         this.interestFeeReceivable = accountHelper.createAssetAccount("interestFeeReceivable");
         this.suspenseAccount = accountHelper.createAssetAccount("suspenseAccount");
