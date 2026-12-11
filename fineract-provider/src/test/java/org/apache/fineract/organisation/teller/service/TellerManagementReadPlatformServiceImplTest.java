@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
@@ -48,7 +49,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 /**
- * {@code GET /v1/tellers} documents an {@code officeId} filter. See FINERACT-3390.
+ * {@code GET /v1/tellers} documents an {@code officeId} filter (FINERACT-3390), and {@code GET
+ * /v1/tellers/{tellerId}/cashiers} documents {@code fromdate} and {@code todate} filters (FINERACT-3427).
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -121,6 +123,59 @@ class TellerManagementReadPlatformServiceImplTest {
 
         assertThat(sqlOf(capturedQuery())).doesNotContain("t.office_id = ?");
         assertThat(capturedArguments()).containsExactly(HIERARCHY + "%");
+    }
+
+    /**
+     * Both bounds reach the query, and a cashier counts when its assignment overlaps the window rather than when it
+     * sits inside it.
+     */
+    @Test
+    void bothDatesNarrowTheQueryToOverlappingAssignments() {
+        service.getCashiersForTeller(7L, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31));
+
+        final String sql = sqlOf(capturedQuery());
+        assertThat(sql).contains("c.start_date is null or c.start_date <= ?");
+        assertThat(sql).contains("c.end_date is null or c.end_date >= ?");
+        assertThat(capturedArguments()).containsExactly(7L, LocalDate.of(2026, 3, 31), LocalDate.of(2026, 3, 1));
+    }
+
+    /**
+     * A window open at the top asks only that the assignment has not already ended.
+     */
+    @Test
+    void onlyAFromDateLeavesTheUpperBoundOpen() {
+        service.getCashiersForTeller(7L, LocalDate.of(2026, 3, 1), null);
+
+        final String sql = sqlOf(capturedQuery());
+        assertThat(sql).contains("c.end_date is null or c.end_date >= ?");
+        assertThat(sql).doesNotContain("c.start_date is null");
+        assertThat(capturedArguments()).containsExactly(7L, LocalDate.of(2026, 3, 1));
+    }
+
+    /**
+     * A window open at the bottom asks only that the assignment has already begun.
+     */
+    @Test
+    void onlyAToDateLeavesTheLowerBoundOpen() {
+        service.getCashiersForTeller(7L, null, LocalDate.of(2026, 3, 31));
+
+        final String sql = sqlOf(capturedQuery());
+        assertThat(sql).contains("c.start_date is null or c.start_date <= ?");
+        assertThat(sql).doesNotContain("c.end_date is null");
+        assertThat(capturedArguments()).containsExactly(7L, LocalDate.of(2026, 3, 31));
+    }
+
+    /**
+     * No dates keeps the previous behaviour: every cashier of the teller, unfiltered.
+     */
+    @Test
+    void noDatesAskForEveryCashierOfTheTeller() {
+        service.getCashiersForTeller(7L, null, null);
+
+        final String sql = sqlOf(capturedQuery());
+        assertThat(sql).doesNotContain("c.start_date is null");
+        assertThat(sql).doesNotContain("c.end_date is null");
+        assertThat(capturedArguments()).containsExactly(7L);
     }
 
     private ArgumentCaptor<String> capturedQuery() {

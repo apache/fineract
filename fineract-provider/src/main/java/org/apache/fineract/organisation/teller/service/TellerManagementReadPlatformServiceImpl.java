@@ -23,8 +23,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.service.Page;
@@ -144,9 +146,30 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
         return this.jdbcTemplate.query(sql, tm, new Object[] { hierarchy + "%", officeId }); // NOSONAR
     }
 
+    /**
+     * The cashiers of one teller whose assignment overlaps the dates asked for. A cashier is assigned for a period, so
+     * it belongs in the answer when that period and the requested window share at least one day; an open-ended start or
+     * end date counts as reaching beyond the window. Either bound may be left out, and without both every cashier of
+     * the teller is returned as before. See FINERACT-3427.
+     */
     @Override
-    public Collection<CashierData> getCashiersForTeller(Long tellerId, LocalDate fromDate, LocalDate toDate) {
-        return retrieveCashiersForTellers(tellerId);
+    public Collection<CashierData> getCashiersForTeller(final Long tellerId, final LocalDate fromDate, final LocalDate toDate) {
+        if (fromDate == null && toDate == null) {
+            return retrieveCashiersForTellers(tellerId);
+        }
+        final CashierMapper cm = new CashierMapper();
+        final StringBuilder sql = new StringBuilder("select ").append(cm.schema()).append(" where c.teller_id = ?");
+        final List<Object> arguments = new ArrayList<>();
+        arguments.add(tellerId);
+        if (toDate != null) {
+            sql.append(" and (c.start_date is null or c.start_date <= ?)");
+            arguments.add(toDate);
+        }
+        if (fromDate != null) {
+            sql.append(" and (c.end_date is null or c.end_date >= ?)");
+            arguments.add(fromDate);
+        }
+        return this.jdbcTemplate.query(sql.toString(), cm, arguments.toArray()); // NOSONAR
     }
 
     @Override
