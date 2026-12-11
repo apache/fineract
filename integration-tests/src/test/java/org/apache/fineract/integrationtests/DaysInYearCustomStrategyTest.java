@@ -32,6 +32,8 @@ import org.apache.fineract.integrationtests.client.feign.helpers.DaysInYearCusto
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class DaysInYearCustomStrategyTest extends FeignLoanTestBase {
 
@@ -280,8 +282,9 @@ public class DaysInYearCustomStrategyTest extends FeignLoanTestBase {
         Assertions.assertNull(retrieveLoanProduct(loanProductId).getDaysInYearCustomStrategy());
     }
 
-    @Test
-    public void test_Modify_Loan_NonActual_DaysInYearType_Drops_Inherited_DaysInYearCustomStrategy() {
+    @ParameterizedTest(name = "send daysInYearCustomStrategy as null: {0}")
+    @ValueSource(booleans = { false, true })
+    public void test_Modify_Loan_NonActual_DaysInYearType_Drops_DaysInYearCustomStrategy(final boolean sendNullStrategy) {
         Long clientId = createClient();
         runAt("1 January 2024", () -> {
             Long loanProductId = createLoanProduct(create4IProgressive().currencyCode("USD").daysInYearType(DAYS_IN_YEAR_ACTUAL)
@@ -291,23 +294,9 @@ public class DaysInYearCustomStrategyTest extends FeignLoanTestBase {
             // PutLoansLoanIdRequest has no daysInYearType, so the body is sent as raw JSON
             ObjectNode body = ObjectMapperFactory.getShared().valueToTree(modifyRequest(clientId, loanProductId));
             body.put("daysInYearType", DAYS_IN_YEAR_360);
-
-            FeignCalls.ok(() -> rawApi().modifyLoanApplication(loanId, body.toString()));
-            Assertions.assertNull(getLoanDetails(loanId).getDaysInYearCustomStrategy());
-        });
-    }
-
-    @Test
-    public void test_Modify_Loan_Clears_DaysInYearCustomStrategy_With_NonActual_DaysInYearType() {
-        Long clientId = createClient();
-        runAt("1 January 2024", () -> {
-            Long loanProductId = createLoanProduct(create4IProgressive().currencyCode("USD").daysInYearType(DAYS_IN_YEAR_ACTUAL)
-                    .daysInYearCustomStrategy(FEB_29_PERIOD_ONLY));
-            Long loanId = applyForLoan(applyLP2ProgressiveLoanRequest(clientId, loanProductId, "1 January 2024", 10000.0, 99.99, 12, null));
-
-            ObjectNode body = ObjectMapperFactory.getShared().valueToTree(modifyRequest(clientId, loanProductId));
-            body.put("daysInYearType", DAYS_IN_YEAR_360);
-            body.putNull("daysInYearCustomStrategy");
+            if (sendNullStrategy) {
+                body.putNull("daysInYearCustomStrategy");
+            }
 
             FeignCalls.ok(() -> rawApi().modifyLoanApplication(loanId, body.toString()));
             Assertions.assertNull(getLoanDetails(loanId).getDaysInYearCustomStrategy());

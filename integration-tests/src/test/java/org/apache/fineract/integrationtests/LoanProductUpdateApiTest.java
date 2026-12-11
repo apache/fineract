@@ -36,6 +36,8 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanSchedul
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class LoanProductUpdateApiTest extends FeignLoanTestBase {
 
@@ -47,51 +49,15 @@ public class LoanProductUpdateApiTest extends FeignLoanTestBase {
     private static final String OTHER_CURRENCY = "EUR";
     private static final double FEE_AMOUNT = 50.0;
 
-    @Test
-    public void loanProductModifyForAdvancedPaymentAllocationRuleTest() {
+    @ParameterizedTest(name = "daily interest calculation: {0}")
+    @ValueSource(booleans = { false, true })
+    public void loanProductModifyForAdvancedPaymentAllocationRuleTest(final boolean dailyInterestCalculation) {
         // create loan product with Advanced Payment Allocation Strategy with default allocation with future installment
         // allocation as NEXT_INSTALLMENT
         String futureInstallmentAllocationRule = "NEXT_INSTALLMENT";
         AdvancedPaymentData defaultAllocation = createDefaultPaymentAllocation(futureInstallmentAllocationRule);
 
-        Long loanProductId = createAdvancedPaymentAllocationProduct(defaultAllocation);
-        Assertions.assertNotNull(loanProductId);
-
-        // verify allocation rule
-        GetLoanProductsProductIdResponse loanProduct = retrieveLoanProduct(loanProductId);
-        Assertions.assertNotNull(loanProduct.getPaymentAllocation());
-
-        Optional<AdvancedPaymentData> defaultAllocationAfterCreate = loanProduct.getPaymentAllocation().stream()
-                .filter(advancedPaymentData -> DEFAULT_TRANSACTION_TYPE.equals(advancedPaymentData.getTransactionType())).findFirst();
-        Assertions.assertTrue(defaultAllocationAfterCreate.isPresent());
-        Assertions.assertEquals(futureInstallmentAllocationRule, defaultAllocationAfterCreate.get().getFutureInstallmentAllocationRule());
-
-        // Change future installment allocation rule to "LAST_INSTALLMENT" and update loan product
-        futureInstallmentAllocationRule = "LAST_INSTALLMENT";
-        defaultAllocation = createDefaultPaymentAllocation(futureInstallmentAllocationRule);
-
-        loanProductId = updatePaymentAllocation(loanProductId, defaultAllocation);
-        Assertions.assertNotNull(loanProductId);
-
-        loanProduct = retrieveLoanProduct(loanProductId);
-        Assertions.assertNotNull(loanProduct.getPaymentAllocation());
-
-        // verify allocation rule
-        Optional<AdvancedPaymentData> defaultAllocationAfterUpdate = loanProduct.getPaymentAllocation().stream()
-                .filter(advancedPaymentData -> DEFAULT_TRANSACTION_TYPE.equals(advancedPaymentData.getTransactionType())).findFirst();
-        Assertions.assertTrue(defaultAllocationAfterUpdate.isPresent());
-        Assertions.assertEquals(futureInstallmentAllocationRule, defaultAllocationAfterUpdate.get().getFutureInstallmentAllocationRule());
-
-    }
-
-    @Test
-    public void loanProductWithInterestCalculationTypeDailyModifyForAdvancedPaymentAllocationRuleTest() {
-        // create loan product with Advanced Payment Allocation Strategy with default allocation with future installment
-        // allocation as NEXT_INSTALLMENT
-        String futureInstallmentAllocationRule = "NEXT_INSTALLMENT";
-        AdvancedPaymentData defaultAllocation = createDefaultPaymentAllocation(futureInstallmentAllocationRule);
-
-        Long loanProductId = createAdvancedPaymentAllocationProductWithInterestCalculationPeriodTypeDaily(defaultAllocation);
+        Long loanProductId = createAdvancedPaymentAllocationProduct(dailyInterestCalculation, defaultAllocation);
         Assertions.assertNotNull(loanProductId);
 
         // verify allocation rule
@@ -201,20 +167,15 @@ public class LoanProductUpdateApiTest extends FeignLoanTestBase {
         return updateLoanProduct(loanProductId, requestModifyLoan).getResourceId();
     }
 
-    private Long createAdvancedPaymentAllocationProduct(AdvancedPaymentData... advancedPaymentData) {
-        return createLoanProduct(new LoanProductTestBuilder().withPrincipal("15,000.00").withNumberOfRepayments("4")
+    private Long createAdvancedPaymentAllocationProduct(boolean dailyInterestCalculation, AdvancedPaymentData... advancedPaymentData) {
+        LoanProductTestBuilder builder = new LoanProductTestBuilder().withPrincipal("15,000.00").withNumberOfRepayments("4")
                 .withRepaymentAfterEvery("1").withRepaymentTypeAsMonth().withinterestRatePerPeriod("1")
-                .withInterestRateFrequencyTypeAsMonths().withAmortizationTypeAsEqualInstallments().withInterestTypeAsDecliningBalance()
-                .addAdvancedPaymentAllocation(advancedPaymentData).withLoanScheduleType(LoanScheduleType.PROGRESSIVE)
-                .withLoanScheduleProcessingType(LoanScheduleProcessingType.HORIZONTAL).buildRequest());
-    }
-
-    private Long createAdvancedPaymentAllocationProductWithInterestCalculationPeriodTypeDaily(AdvancedPaymentData... advancedPaymentData) {
-        return createLoanProduct(new LoanProductTestBuilder().withPrincipal("15,000.00").withNumberOfRepayments("4")
-                .withRepaymentAfterEvery("1").withRepaymentTypeAsMonth().withinterestRatePerPeriod("1")
-                .withInterestRateFrequencyTypeAsMonths().withAmortizationTypeAsEqualInstallments().withInterestTypeAsDecliningBalance()
-                .withInterestCalculationPeriodTypeAsDays().withAllowPartialPeriodInterestCalculation(false)
-                .addAdvancedPaymentAllocation(advancedPaymentData).withLoanScheduleType(LoanScheduleType.PROGRESSIVE)
-                .withLoanScheduleProcessingType(LoanScheduleProcessingType.HORIZONTAL).buildRequest());
+                .withInterestRateFrequencyTypeAsMonths().withAmortizationTypeAsEqualInstallments().withInterestTypeAsDecliningBalance();
+        if (dailyInterestCalculation) {
+            builder = builder.withInterestCalculationPeriodTypeAsDays().withAllowPartialPeriodInterestCalculation(false);
+        }
+        return createLoanProduct(
+                builder.addAdvancedPaymentAllocation(advancedPaymentData).withLoanScheduleType(LoanScheduleType.PROGRESSIVE)
+                        .withLoanScheduleProcessingType(LoanScheduleProcessingType.HORIZONTAL).buildRequest());
     }
 }

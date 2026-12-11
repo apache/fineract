@@ -27,7 +27,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetLoanProductsProductIdResponse;
@@ -43,6 +45,7 @@ import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -76,6 +79,17 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      * March.
      */
     private static final List<LocalDate> LATER_RE_AGED_DUE_DATES = List.of(LocalDate.of(2023, 4, 15), LocalDate.of(2023, 5, 15));
+
+    private Long clientId;
+    private Long monthlyProductId;
+    private final Map<String, Long> semiMonthlyProductIds = new HashMap<>();
+
+    @BeforeAll
+    public void createSharedClientAndProducts() {
+        clientId = createClient(CLIENT_ACTIVATION_DATE);
+        monthlyProductId = createLoanProduct(new LoanProductTestBuilder().withPrincipal(PRINCIPAL).withRepaymentAfterEvery("1")
+                .withNumberOfRepayments("6").withRepaymentTypeAsMonth().withInterestRateFrequencyTypeAsMonths().buildRequest(null));
+    }
 
     // --- Schedule generation -------------------------------------------------------------------------------------
 
@@ -203,7 +217,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
 
     @Test
     public void theLoanOverridesTheDaysConfiguredOnTheProduct() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
 
         final Long loanId = applyForLoan(semiMonthlyApplication(clientId, productId, "02 January 2023", 4).firstRepaymentDayOfMonth(5)
@@ -218,7 +231,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
 
     @Test
     public void theProductAndTheLoanBothReturnTheConfiguredDays() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(1, 25);
 
         final GetLoanProductsProductIdResponse product = retrieveLoanProduct(productId);
@@ -239,7 +251,7 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
     /** The due days only mean something to a semi-monthly product, so switching it to monthly drops them. */
     @Test
     public void aProductSwitchedToMonthlyDropsTheDueDays() {
-        final Long productId = createSemiMonthlyProduct(10, 25);
+        final Long productId = createLoanProduct(semiMonthlyProductRequest(10, 25));
 
         updateLoanProduct(productId, new PutLoanProductsProductIdRequest().repaymentFrequencyType(MONTHLY).locale("en"));
 
@@ -255,7 +267,7 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      */
     @Test
     public void aProductThatStaysSemiMonthlyKeepsItsDueDaysWhenTheyAreNotResent() {
-        final Long productId = createSemiMonthlyProduct(10, 25);
+        final Long productId = createLoanProduct(semiMonthlyProductRequest(10, 25));
 
         updateLoanProduct(productId, new PutLoanProductsProductIdRequest().repaymentFrequencyType(SEMI_MONTHLY).locale("en"));
 
@@ -271,7 +283,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      */
     @Test
     public void theSchedulePreviewAcceptsTheDueDaysOfTheLoan() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
 
         final PostLoansResponse preview = calculateLoanSchedule(semiMonthlyApplication(clientId, productId, "02 January 2023", 4)
@@ -286,7 +297,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
     /** A first repayment date given by the caller is kept when it is one of the configured due days. */
     @Test
     public void aFirstRepaymentDateOnADueDayIsKept() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
         final Long loanId = applyForLoan(
                 semiMonthlyApplication(clientId, productId, "02 January 2023", 4).repaymentsStartingFromDate("31 January 2023"));
@@ -304,7 +314,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      */
     @Test
     public void theMinimumGapMovesTheFirstRepaymentToTheNextDueDay() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createLoanProduct(new LoanProductTestBuilder().withPrincipal(PRINCIPAL).withRepaymentAfterEvery("1")
                 .withNumberOfRepayments("24").withRepaymentTypeAsSemiMonthly(15, 31).withInterestRateFrequencyTypeAsMonths()
                 .withMinimumDaysBetweenDisbursalAndFirstRepayment("10").buildRequest(null));
@@ -319,7 +328,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
     /** A modification that does not resend the days keeps the ones the loan has, not the product's. */
     @Test
     public void aModificationWithoutTheDaysKeepsTheLoanOverride() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
         final Long loanId = applyForLoan(semiMonthlyApplication(clientId, productId, "02 January 2023", 4).firstRepaymentDayOfMonth(10)
                 .secondRepaymentDayOfMonth(25));
@@ -338,7 +346,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
 
     @Test
     public void aModificationWithNewDaysRegeneratesTheSchedule() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
         final Long loanId = applyForLoan(semiMonthlyApplication(clientId, productId, "02 January 2023", 4));
 
@@ -356,50 +363,32 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
                 LocalDate.of(2023, 3, 1)));
     }
 
-    /** One day alone could break the order of the pair, so a modification has to resend both. */
-    @Test
-    public void aModificationWithOnlyOneDayIsRejected() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
-        final Long productId = createSemiMonthlyProduct(15, 31);
-        final Long loanId = applyForLoan(semiMonthlyApplication(clientId, productId, "02 January 2023", 4));
-        final PutLoansLoanIdRequest request = semiMonthlyModification(clientId, productId).secondRepaymentDayOfMonth(20);
-
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> modifyLoanApplication(loanId, "modify", request));
-
-        assertEquals(400, exception.getStatus());
-        assertErrorGlobalisationCode(exception, LOAN_FIRST_DAY_MISSING);
-    }
-
     /**
-     * The semi-monthly rules apply to the frequency the loan ends up with, so a modification that only changes
-     * repaymentEvery is rejected even though it does not resend the frequency or the days.
+     * A modification is rejected when it resends only one day (one day alone could break the order of the pair), when
+     * it changes repaymentEvery (the semi-monthly rules apply to the frequency the loan ends up with) and when it pins
+     * the first repayment date off the due days of the loan.
      */
     @Test
-    public void aModificationWithRepaymentEveryOtherThanOneIsRejected() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
+    public void invalidModificationsOfASemiMonthlyLoanAreRejected() {
         final Long productId = createSemiMonthlyProduct(15, 31);
         final Long loanId = applyForLoan(semiMonthlyApplication(clientId, productId, "02 January 2023", 4));
-        final PutLoansLoanIdRequest request = semiMonthlyModification(clientId, productId).repaymentEvery(2).loanTermFrequency(8);
 
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> modifyLoanApplication(loanId, "modify", request));
+        final PutLoansLoanIdRequest oneDayRequest = semiMonthlyModification(clientId, productId).secondRepaymentDayOfMonth(20);
+        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+                () -> modifyLoanApplication(loanId, "modify", oneDayRequest));
+        assertEquals(400, exception.getStatus());
+        assertErrorGlobalisationCode(exception, LOAN_FIRST_DAY_MISSING);
 
+        final PutLoansLoanIdRequest repaymentEveryRequest = semiMonthlyModification(clientId, productId).repaymentEvery(2)
+                .loanTermFrequency(8);
+        exception = assertThrows(CallFailedRuntimeException.class, () -> modifyLoanApplication(loanId, "modify", repaymentEveryRequest));
         assertEquals(400, exception.getStatus());
         assertErrorGlobalisationCode(exception, LOAN_REPAYMENT_EVERY_NOT_ONE);
-    }
 
-    /** A modification that pins the first repayment date must pin it on one of the loan's due days. */
-    @Test
-    public void aModificationWithAFirstRepaymentDateOffTheDueDaysIsRejected() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
-        final Long productId = createSemiMonthlyProduct(15, 31);
-        final Long loanId = applyForLoan(semiMonthlyApplication(clientId, productId, "02 January 2023", 4));
-        final PutLoansLoanIdRequest request = semiMonthlyModification(clientId, productId).repaymentsStartingFromDate("20 January 2023");
-
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> modifyLoanApplication(loanId, "modify", request));
-
+        final PutLoansLoanIdRequest firstRepaymentDateRequest = semiMonthlyModification(clientId, productId)
+                .repaymentsStartingFromDate("20 January 2023");
+        exception = assertThrows(CallFailedRuntimeException.class,
+                () -> modifyLoanApplication(loanId, "modify", firstRepaymentDateRequest));
         assertEquals(403, exception.getStatus());
         assertErrorGlobalisationCode(exception, FIRST_REPAYMENT_NOT_A_DUE_DAY);
     }
@@ -407,7 +396,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
     /** New days that leave the pinned first repayment date off the schedule are rejected too. */
     @Test
     public void aModificationWithDaysThatOrphanTheFirstRepaymentDateIsRejected() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
         final Long loanId = applyForLoan(
                 semiMonthlyApplication(clientId, productId, "02 January 2023", 4).repaymentsStartingFromDate("15 January 2023"));
@@ -427,7 +415,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      */
     @Test
     public void aProgressiveLoanIsRepaidOnTheSemiMonthlyDueDays() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createLoanProduct(
                 fourInstallmentsProgressiveWithAdvancedAllocation().repaymentFrequencyType(SEMI_MONTHLY.longValue())
                         .firstRepaymentDayOfMonth(15).secondRepaymentDayOfMonth(31).interestRatePerPeriod(24.0));
@@ -452,7 +439,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      */
     @Test
     public void anOnTimeRepaymentKeepsTheScheduleOfALoanWithInterestRecalculation() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createLoanProduct(new LoanProductTestBuilder().withPrincipal(PRINCIPAL).withRepaymentAfterEvery("1")
                 .withNumberOfRepayments("24").withRepaymentTypeAsSemiMonthly(15, 31).withinterestRatePerPeriod("2")
                 .withInterestRateFrequencyTypeAsMonths().withInterestTypeAsDecliningBalance().withInterestCalculationPeriodTypeAsDays()
@@ -492,7 +478,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      */
     @Test
     public void aShortFirstPeriodIsProratedOnlyWhenPartialPeriodsAreAllowed() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long wholePeriodProductId = createLoanProduct(
                 fourInstallmentsProgressiveWithAdvancedAllocation().repaymentFrequencyType(SEMI_MONTHLY.longValue())
                         .firstRepaymentDayOfMonth(1).secondRepaymentDayOfMonth(16).interestRatePerPeriod(24.0));
@@ -622,7 +607,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
 
     @Test
     public void aLoanCannotOverrideTheFirstDayBeyondTheTwentySeventh() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
         final PostLoansRequest request = semiMonthlyApplication(clientId, productId, "02 January 2023", 4).firstRepaymentDayOfMonth(28)
                 .secondRepaymentDayOfMonth(31);
@@ -635,7 +619,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
 
     @Test
     public void aLoanCannotOverrideTheDaysOutOfOrder() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
         final PostLoansRequest request = semiMonthlyApplication(clientId, productId, "02 January 2023", 4).firstRepaymentDayOfMonth(25)
                 .secondRepaymentDayOfMonth(10);
@@ -652,7 +635,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      */
     @Test
     public void aLoanCannotOverrideOnlyOneDay() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(10, 25);
         final PostLoansRequest request = semiMonthlyApplication(clientId, productId, "02 January 2023", 4).firstRepaymentDayOfMonth(26);
 
@@ -664,9 +646,7 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
 
     @Test
     public void aMonthlyLoanCannotCarryTheDueDays() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
-        final Long productId = createLoanProduct(new LoanProductTestBuilder().withPrincipal(PRINCIPAL).withRepaymentAfterEvery("1")
-                .withNumberOfRepayments("6").withRepaymentTypeAsMonth().withInterestRateFrequencyTypeAsMonths().buildRequest(null));
+        final Long productId = monthlyProductId;
         final PostLoansRequest request = LoanRequestBuilders
                 .legacyIndividualApplication(clientId, productId, PRINCIPAL, 6, BigDecimal.valueOf(2), "02 January 2023")
                 .firstRepaymentDayOfMonth(15).secondRepaymentDayOfMonth(31);
@@ -680,9 +660,7 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
     /** The days would otherwise fall back silently to a pair nobody configured. */
     @Test
     public void aLoanOnAMonthlyProductNeedsTheDueDaysToBeSemiMonthly() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
-        final Long productId = createLoanProduct(new LoanProductTestBuilder().withPrincipal(PRINCIPAL).withRepaymentAfterEvery("1")
-                .withNumberOfRepayments("6").withRepaymentTypeAsMonth().withInterestRateFrequencyTypeAsMonths().buildRequest(null));
+        final Long productId = monthlyProductId;
         final PostLoansRequest request = semiMonthlyApplication(clientId, productId, "02 January 2023", 4);
 
         final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class, () -> applyForLoan(request));
@@ -693,7 +671,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
 
     @Test
     public void aFirstRepaymentDateOffTheDueDaysIsRejected() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(15, 31);
         final PostLoansRequest request = semiMonthlyApplication(clientId, productId, "02 January 2023", 4)
                 .repaymentsStartingFromDate("20 January 2023");
@@ -803,7 +780,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
      */
     private Long disburseProgressiveSemiMonthlyLoan(final PostLoanProductsRequest productTemplate,
             final Integer interestCalculationPeriodType) {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createLoanProduct(productTemplate.repaymentFrequencyType(SEMI_MONTHLY.longValue())
                 .firstRepaymentDayOfMonth(15).secondRepaymentDayOfMonth(31).interestRatePerPeriod(24.0)
                 .interestCalculationPeriodType(interestCalculationPeriodType).isInterestRecalculationEnabled(true)
@@ -824,7 +800,6 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
 
     private Long applyForSemiMonthlyLoan(final int firstRepaymentDayOfMonth, final int secondRepaymentDayOfMonth,
             final String disbursementDate, final int numberOfRepayments) {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
         final Long productId = createSemiMonthlyProduct(firstRepaymentDayOfMonth, secondRepaymentDayOfMonth);
         return applyForLoan(semiMonthlyApplication(clientId, productId, disbursementDate, numberOfRepayments));
     }
@@ -842,8 +817,10 @@ public class LoanSemiMonthlyRepaymentScheduleTest extends FeignLoanTestBase {
                 .dateFormat("dd MMMM yyyy");
     }
 
+    /** Returns a shared product for the given days. Do not use it for a test that updates the product. */
     private Long createSemiMonthlyProduct(final int firstRepaymentDayOfMonth, final int secondRepaymentDayOfMonth) {
-        return createLoanProduct(semiMonthlyProductRequest(firstRepaymentDayOfMonth, secondRepaymentDayOfMonth));
+        return semiMonthlyProductIds.computeIfAbsent(firstRepaymentDayOfMonth + "/" + secondRepaymentDayOfMonth,
+                key -> createLoanProduct(semiMonthlyProductRequest(firstRepaymentDayOfMonth, secondRepaymentDayOfMonth)));
     }
 
     private PostLoanProductsRequest semiMonthlyProductRequest(final int firstRepaymentDayOfMonth, final int secondRepaymentDayOfMonth) {

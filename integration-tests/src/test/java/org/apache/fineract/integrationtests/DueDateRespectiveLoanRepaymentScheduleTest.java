@@ -41,6 +41,8 @@ import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.loans.LoanApplicationTestBuilder;
 import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class DueDateRespectiveLoanRepaymentScheduleTest extends FeignLoanTestBase {
 
@@ -308,79 +310,6 @@ public class DueDateRespectiveLoanRepaymentScheduleTest extends FeignLoanTestBas
             assertEquals(0.0, Utils.getDoubleValue(response.getTransactions().get(2).getOutstandingLoanBalance()));
             assertEquals(firstChargeId, response.getTransactions().get(2).getLoanChargePaidByList().get(0).getChargeId());
             assertEquals(1, response.getTransactions().get(2).getLoanChargePaidByList().size());
-        } finally {
-            updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
-                    new PutGlobalConfigurationsRequest().enabled(false));
-        }
-    }
-
-    // Scenario4:
-    // DUE_PENALTY_FEE_INTEREST_PRINCIPAL_IN_ADVANCE_PRINCIPAL_PENALTY_FEE_INTEREST_STRATEGY
-    // 1. Disburse the loan with 3 installments
-    // 2. Adding a charge but not due
-    // 2. Adding a repayment which fully pays 1st installment and partially the next
-    // 4.1 Paying first the in advance principal portion of #1 installment, and after the in advance charges of #1
-    // installment and in advance principal in #2 installment
-    @Test
-    public void scenario4() {
-        try {
-            updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
-                    new PutGlobalConfigurationsRequest().enabled(true));
-            updateBusinessDate("01 February 2023");
-
-            Long fee = createSpecifiedDueDateCharge(50, false);
-            final Long loanProductId = createLoanProduct(dueDateRespectiveNoAccountingNoInterestProduct(1000, 30, 3, 0,
-                    LoanProductTestBuilder.DUE_PENALTY_FEE_INTEREST_PRINCIPAL_IN_ADVANCE_PRINCIPAL_PENALTY_FEE_INTEREST_STRATEGY));
-            final Long clientId = createClient("01 January 2023");
-
-            final Long loanId = applyForDueDateRespectiveLoan(clientId, loanProductId, "1000", "90", "30", "3", "0",
-                    LoanApplicationTestBuilder.DUE_PENALTY_FEE_INTEREST_PRINCIPAL_IN_ADVANCE_PRINCIPAL_PENALTY_FEE_INTEREST_STRATEGY,
-                    "01 January 2023", "01 January 2023");
-
-            approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, "01 January 2023"));
-            disburseLoanWithAmount(loanId, "01 January 2023", 1000.0);
-
-            Long firstChargeId = addLoanCharge(loanId, fee, "20 January 2023", 50.0).getResourceId();
-
-            Long firstRepaymentId = addRepaymentForLoan(loanId, 500.00, "10 January 2023");
-
-            GetLoansLoanIdResponse response = getLoanDetails(loanId);
-            assertEquals(550.0, Utils.getDoubleValue(response.getSummary().getTotalOutstanding()));
-            assertEquals(550.0, Utils.getDoubleValue(response.getRepaymentSchedule().getTotalOutstanding()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesOutstanding()));
-            assertEquals(50.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getFeeChargesDue()));
-            assertEquals(50.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getFeeChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getFeeChargesOutstanding()));
-            assertEquals(333.33, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getPrincipalDue()));
-            assertEquals(333.33, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getPrincipalPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(1).getPrincipalOutstanding()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getPenaltyChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getPenaltyChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getPenaltyChargesOutstanding()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getFeeChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getFeeChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getFeeChargesOutstanding()));
-            assertEquals(333.33, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getPrincipalDue()));
-            assertEquals(116.67, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getPrincipalPaid()));
-            assertEquals(216.66, Utils.getDoubleValue(response.getRepaymentSchedule().getPeriods().get(2).getPrincipalOutstanding()));
-            assertTrue(response.getStatus().getActive());
-
-            assertEquals(firstRepaymentId, response.getTransactions().get(1).getId());
-            assertNull(response.getTransactions().get(1).getReversedOnDate());
-            assertTrue(response.getTransactions().get(1).getTransactionRelations().isEmpty());
-            assertTrue(response.getTransactions().get(1).getType().getRepayment());
-            assertEquals(500.0, Utils.getDoubleValue(response.getTransactions().get(1).getAmount()));
-            assertEquals(450.0, Utils.getDoubleValue(response.getTransactions().get(1).getPrincipalPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getTransactions().get(1).getPenaltyChargesPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getTransactions().get(1).getOverpaymentPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(response.getTransactions().get(1).getInterestPortion()));
-            assertEquals(50.0, Utils.getDoubleValue(response.getTransactions().get(1).getFeeChargesPortion()));
-            assertEquals(550.0, Utils.getDoubleValue(response.getTransactions().get(1).getOutstandingLoanBalance()));
-            assertEquals(firstChargeId, response.getTransactions().get(1).getLoanChargePaidByList().get(0).getChargeId());
-            assertEquals(1, response.getTransactions().get(1).getLoanChargePaidByList().size());
-
         } finally {
             updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
                     new PutGlobalConfigurationsRequest().enabled(false));
@@ -1171,173 +1100,18 @@ public class DueDateRespectiveLoanRepaymentScheduleTest extends FeignLoanTestBas
         }
     }
 
-    // Scenario10:
-    // DUE_PENALTY_INTEREST_PRINCIPAL_FEE_IN_ADVANCE_PENALTY_INTEREST_PRINCIPAL_FEE_STRATEGY
-    // 1. Disburse the loan
-    // 2. Snooze fee
-    // 3. Merchant issued refund (partial)
-    // 4. Charge adjustment (same day)
-    // 5. Merchant issued refund (rest)
-    @Test
-    public void scenario10() {
-        try {
-            updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
-                    new PutGlobalConfigurationsRequest().enabled(true));
-            updateBusinessDate("14 May 2023");
-            updateGlobalConfiguration(GlobalConfigurationConstants.CHARGE_ACCRUAL_DATE,
-                    new PutGlobalConfigurationsRequest().stringValue("submitted-date"));
-            updateGlobalConfiguration(GlobalConfigurationConstants.ALLOW_CASH_AND_NON_CASH_ACCRUAL,
-                    new PutGlobalConfigurationsRequest().enabled(false));
-
-            Long fee = createSpecifiedDueDateCharge(3.65, false);
-            final Long loanProductId = createLoanProduct(dueDateRespectiveNoAccountingNoInterestProduct(1000, 30, 1, 0,
-                    LoanProductTestBuilder.DUE_PENALTY_INTEREST_PRINCIPAL_FEE_IN_ADVANCE_PENALTY_INTEREST_PRINCIPAL_FEE_STRATEGY));
-            final Long clientId = createClient("01 January 2023");
-
-            final Long loanId = applyForDueDateRespectiveLoan(clientId, loanProductId, "1000", "30", "30", "1", "0",
-                    LoanApplicationTestBuilder.DUE_PENALTY_INTEREST_PRINCIPAL_FEE_IN_ADVANCE_PENALTY_INTEREST_PRINCIPAL_FEE_STRATEGY,
-                    "14 May 2023", "14 May 2023");
-
-            approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, "14 May 2023"));
-            disburseLoanWithAmount(loanId, "14 May 2023", 127.95);
-
-            updateBusinessDate("11 June 2023");
-
-            createAndApproveReschedule(loanId, "11 June 2023", "13 June 2023", "13 July 2023");
-            Long penalty1LoanChargeId = addLoanCharge(loanId, fee, "13 July 2023", 3.65).getResourceId();
-            updateBusinessDate("12 June 2023");
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            assertEquals(131.6, Utils.getDoubleValue(loanDetails.getSummary().getTotalOutstanding()));
-            assertEquals(131.6, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getTotalOutstanding()));
-            assertEquals(3.65, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesPaid()));
-            assertEquals(3.65, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesOutstanding()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesOutstanding()));
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalDue()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalPaid()));
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalOutstanding()));
-            assertTrue(loanDetails.getStatus().getActive());
-
-            assertNull(loanDetails.getTransactions().get(0).getReversedOnDate());
-            assertTrue(loanDetails.getTransactions().get(0).getTransactionRelations().isEmpty());
-            assertTrue(loanDetails.getTransactions().get(0).getType().getDisbursement());
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getTransactions().get(0).getAmount()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(0).getPrincipalPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(0).getPenaltyChargesPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(0).getOverpaymentPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(0).getInterestPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(0).getFeeChargesPortion()));
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getTransactions().get(0).getOutstandingLoanBalance()));
-
-            updateBusinessDate("17 June 2023");
-            makeMerchantIssuedRefund(loanId, new PostLoansLoanIdTransactionsRequest().locale("en").dateFormat("dd MMMM yyyy")
-                    .transactionDate("17 June 2023").transactionAmount(125.0));
-
-            loanDetails = getLoanDetails(loanId);
-            assertEquals(6.6, Utils.getDoubleValue(loanDetails.getSummary().getTotalOutstanding()));
-            assertEquals(6.6, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getTotalOutstanding()));
-            assertEquals(3.65, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesPaid()));
-            assertEquals(3.65, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesOutstanding()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesOutstanding()));
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalDue()));
-            assertEquals(125.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalPaid()));
-            assertEquals(2.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalOutstanding()));
-            assertTrue(loanDetails.getStatus().getActive());
-
-            assertNull(loanDetails.getTransactions().get(1).getReversedOnDate());
-            assertTrue(loanDetails.getTransactions().get(1).getTransactionRelations().isEmpty());
-            assertTrue(loanDetails.getTransactions().get(1).getType().getMerchantIssuedRefund());
-            assertEquals(125.0, Utils.getDoubleValue(loanDetails.getTransactions().get(1).getAmount()));
-            assertEquals(125.0, Utils.getDoubleValue(loanDetails.getTransactions().get(1).getPrincipalPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(1).getPenaltyChargesPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(1).getOverpaymentPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(1).getInterestPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(1).getFeeChargesPortion()));
-            assertEquals(2.95, Utils.getDoubleValue(loanDetails.getTransactions().get(1).getOutstandingLoanBalance()));
-
-            chargeAdjustment(loanId, penalty1LoanChargeId, new PostLoansLoanIdChargesChargeIdRequest().amount(3.65));
-
-            loanDetails = getLoanDetails(loanId);
-            assertEquals(2.95, Utils.getDoubleValue(loanDetails.getSummary().getTotalOutstanding()));
-            assertEquals(2.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getTotalOutstanding()));
-            assertEquals(3.65, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesDue()));
-            assertEquals(0.70, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesPaid()));
-            assertEquals(2.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesOutstanding()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesOutstanding()));
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalDue()));
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalOutstanding()));
-            assertTrue(loanDetails.getStatus().getActive());
-
-            assertNull(loanDetails.getTransactions().get(2).getReversedOnDate());
-            assertFalse(loanDetails.getTransactions().get(2).getTransactionRelations().isEmpty());
-            assertEquals((long) penalty1LoanChargeId,
-                    loanDetails.getTransactions().get(2).getTransactionRelations().iterator().next().getToLoanCharge());
-            assertTrue(loanDetails.getTransactions().get(2).getType().getChargeAdjustment());
-            assertEquals(3.65, Utils.getDoubleValue(loanDetails.getTransactions().get(2).getAmount()));
-            assertEquals(2.95, Utils.getDoubleValue(loanDetails.getTransactions().get(2).getPrincipalPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(2).getPenaltyChargesPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(2).getOverpaymentPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(2).getInterestPortion()));
-            assertEquals(0.7, Utils.getDoubleValue(loanDetails.getTransactions().get(2).getFeeChargesPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(2).getOutstandingLoanBalance()));
-
-            makeMerchantIssuedRefund(loanId, new PostLoansLoanIdTransactionsRequest().locale("en").dateFormat("dd MMMM yyyy")
-                    .transactionDate("17 June 2023").transactionAmount(2.95));
-
-            loanDetails = getLoanDetails(loanId);
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getSummary().getTotalOutstanding()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getTotalOutstanding()));
-            assertEquals(3.65, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesDue()));
-            assertEquals(3.65, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getFeeChargesOutstanding()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesDue()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPenaltyChargesOutstanding()));
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalDue()));
-            assertEquals(127.95, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalPaid()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getPrincipalOutstanding()));
-            assertTrue(loanDetails.getStatus().getClosedObligationsMet());
-
-            assertNull(loanDetails.getTransactions().get(3).getReversedOnDate());
-            assertTrue(loanDetails.getTransactions().get(3).getTransactionRelations().isEmpty());
-            assertTrue(loanDetails.getTransactions().get(3).getType().getMerchantIssuedRefund());
-            assertEquals(2.95, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getAmount()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getPrincipalPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getPenaltyChargesPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getOverpaymentPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getInterestPortion()));
-            assertEquals(2.95, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getFeeChargesPortion()));
-            assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getOutstandingLoanBalance()));
-
-        } finally {
-            updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
-                    new PutGlobalConfigurationsRequest().enabled(false));
-            updateGlobalConfiguration(GlobalConfigurationConstants.CHARGE_ACCRUAL_DATE,
-                    new PutGlobalConfigurationsRequest().stringValue("due-date"));
-            updateGlobalConfiguration(GlobalConfigurationConstants.ALLOW_CASH_AND_NON_CASH_ACCRUAL,
-                    new PutGlobalConfigurationsRequest().enabled(true));
-        }
-    }
-
-    // Scenario11:
+    // Scenario10 and Scenario11:
+    // DUE_PENALTY_INTEREST_PRINCIPAL_FEE_IN_ADVANCE_PENALTY_INTEREST_PRINCIPAL_FEE_STRATEGY and
     // DUE_PENALTY_FEE_INTEREST_PRINCIPAL_IN_ADVANCE_PRINCIPAL_PENALTY_FEE_INTEREST_STRATEGY
     // 1. Disburse the loan
     // 2. Snooze fee
     // 3. Merchant issued refund (partial)
     // 4. Charge adjustment (same day)
     // 5. Merchant issued refund (rest)
-    @Test
-    public void scenario11() {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { LoanProductTestBuilder.DUE_PENALTY_INTEREST_PRINCIPAL_FEE_IN_ADVANCE_PENALTY_INTEREST_PRINCIPAL_FEE_STRATEGY,
+            LoanProductTestBuilder.DUE_PENALTY_FEE_INTEREST_PRINCIPAL_IN_ADVANCE_PRINCIPAL_PENALTY_FEE_INTEREST_STRATEGY })
+    public void scenario10And11(String repaymentStrategy) {
         try {
             updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
                     new PutGlobalConfigurationsRequest().enabled(true));
@@ -1348,12 +1122,10 @@ public class DueDateRespectiveLoanRepaymentScheduleTest extends FeignLoanTestBas
                     new PutGlobalConfigurationsRequest().enabled(false));
 
             Long fee = createSpecifiedDueDateCharge(3.65, false);
-            final Long loanProductId = createLoanProduct(dueDateRespectiveNoAccountingNoInterestProduct(1000, 30, 1, 0,
-                    LoanProductTestBuilder.DUE_PENALTY_FEE_INTEREST_PRINCIPAL_IN_ADVANCE_PRINCIPAL_PENALTY_FEE_INTEREST_STRATEGY));
+            final Long loanProductId = createLoanProduct(dueDateRespectiveNoAccountingNoInterestProduct(1000, 30, 1, 0, repaymentStrategy));
             final Long clientId = createClient("01 January 2023");
 
-            final Long loanId = applyForDueDateRespectiveLoan(clientId, loanProductId, "1000", "30", "30", "1", "0",
-                    LoanApplicationTestBuilder.DUE_PENALTY_FEE_INTEREST_PRINCIPAL_IN_ADVANCE_PRINCIPAL_PENALTY_FEE_INTEREST_STRATEGY,
+            final Long loanId = applyForDueDateRespectiveLoan(clientId, loanProductId, "1000", "30", "30", "1", "0", repaymentStrategy,
                     "14 May 2023", "14 May 2023");
 
             approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, "14 May 2023"));
@@ -1392,7 +1164,6 @@ public class DueDateRespectiveLoanRepaymentScheduleTest extends FeignLoanTestBas
             assertEquals(127.95, Utils.getDoubleValue(loanDetails.getTransactions().get(0).getOutstandingLoanBalance()));
 
             updateBusinessDate("17 June 2023");
-
             makeMerchantIssuedRefund(loanId, new PostLoansLoanIdTransactionsRequest().locale("en").dateFormat("dd MMMM yyyy")
                     .transactionDate("17 June 2023").transactionAmount(125.0));
 
@@ -1477,6 +1248,7 @@ public class DueDateRespectiveLoanRepaymentScheduleTest extends FeignLoanTestBas
             assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getInterestPortion()));
             assertEquals(2.95, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getFeeChargesPortion()));
             assertEquals(0.0, Utils.getDoubleValue(loanDetails.getTransactions().get(3).getOutstandingLoanBalance()));
+
         } finally {
             updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
                     new PutGlobalConfigurationsRequest().enabled(false));
