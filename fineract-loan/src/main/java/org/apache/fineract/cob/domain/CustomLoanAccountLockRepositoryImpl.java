@@ -18,39 +18,33 @@
  */
 package org.apache.fineract.cob.domain;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
+import com.querydsl.sql.SQLExpressions;
+import com.querydsl.sql.SQLQueryFactory;
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.query.QMLoan;
+import org.apache.fineract.query.QMLoanAccountLocks;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
 public class CustomLoanAccountLockRepositoryImpl implements CustomLoanAccountLockRepository<LoanAccountLock> {
 
-    @PersistenceContext
-    private EntityManager entityManager;
-
-    private final DatabaseSpecificSQLGenerator databaseSpecificSQLGenerator;
+    private final QMLoan loan = new QMLoan("mLoan");
+    private final QMLoanAccountLocks lck = new QMLoanAccountLocks("lck");
+    private final QMLoanAccountLocks lck2 = new QMLoanAccountLocks("lck2");
+    private final SQLQueryFactory sqlQueryFactory;
 
     @Override
     public void updateLoanFromAccountLocks() {
-        String sql = "UPDATE m_loan SET last_closed_business_date = (select "
-                + databaseSpecificSQLGenerator.subDate("lck.lock_placed_on_cob_business_date", "1", "DAY")
-                + """
-                                                             from m_loan_account_locks lck
-                                                             where lck.loan_id = id
-                                                               and lck.lock_placed_on_cob_business_date is not null
-                                                               and lck.error is not null
-                                                               and lck.lock_owner in ('LOAN_COB_CHUNK_PROCESSING','LOAN_INLINE_COB_PROCESSING'))
-                        where last_closed_business_date is null and exists  (select lck.loan_id
-                                      from m_loan_account_locks lck  where lck.loan_id = id
-                                        and lck.lock_placed_on_cob_business_date is not null and lck.error is not null
-                                        and lck.lock_owner in ('LOAN_COB_CHUNK_PROCESSING','LOAN_INLINE_COB_PROCESSING'))
-                            """;
-
-        entityManager.createNativeQuery(sql).executeUpdate();
-        entityManager.flush();
+        sqlQueryFactory.update(loan)
+                .set(loan.lastClosedBusinessDate,
+                        SQLExpressions.select(SQLExpressions.addDays(lck.lockPlacedOnCobBusinessDate, -1)).from(lck).where(
+                                lck.loanId.eq(loan.id), lck.lockPlacedOnCobBusinessDate.isNotNull(), lck.error.isNotNull(),
+                                lck.lockOwner.in("LOAN_COB_CHUNK_PROCESSING", "LOAN_INLINE_COB_PROCESSING")))
+                .where(loan.lastClosedBusinessDate.isNull(), SQLExpressions
+                        .select(lck2.loanId).from(lck2).where(lck2.loanId.eq(loan.id), lck2.lockPlacedOnCobBusinessDate.isNotNull(),
+                                lck2.error.isNotNull(), lck2.lockOwner.in("LOAN_COB_CHUNK_PROCESSING", "LOAN_INLINE_COB_PROCESSING"))
+                        .exists())
+                .execute();
     }
-
 }
