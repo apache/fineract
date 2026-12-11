@@ -49,8 +49,10 @@ import java.time.LocalDate;
  *            is still a forecast, and nothing for a day that elapsed unpaid
  * @param paidAmount
  *            money recorded against this day; {@code null} when the day carries no record at all
+ * @param chargebackAmount
+ *            principal charged back on this day, a negative payment; {@code null} when nothing was charged back
  * @param collected
- *            every payment recorded up to and including this day
+ *            every payment recorded up to and including this day, less every chargeback up to and including it
  * @param balance
  *            what is still owed after the day, carried in full precision
  * @param actualBalance
@@ -62,17 +64,21 @@ import java.time.LocalDate;
  * @param aggNormExpected
  *            expected fee earned up to and including this day, normalized
  * @param normActual
- *            the day's share of the fee earned by money actually received
+ *            the day's share of the fee earned by money actually received, before the day's chargebacks
+ * @param normChargeback
+ *            the fee the day's chargebacks took back, as a negative figure; zero when nothing was charged back. The
+ *            payments of the day are read first and the chargebacks second, so {@code normActual + normChargeback} is
+ *            the day's movement of {@code aggNormActual}
  * @param aggNormActual
- *            actual fee earned up to and including this day, normalized
+ *            actual fee earned up to and including this day, after its chargebacks, normalized
  * @param hasPayment
- *            a positive payment landed on this day
+ *            a positive payment or a chargeback landed on this day
  * @param elapsed
  *            the day is behind the date the schedule has been calculated to, so its actual columns are known even if
  *            nothing was paid
  */
 record AmortizationDay(int dayIndex, LocalDate date, BigDecimal eir, long paymentsLeft, BigDecimal discountFactor,
-        BigDecimal billedInstalment, BigDecimal npvValue, BigDecimal paidAmount, BigDecimal collected, BigDecimal balance,
-        BigDecimal actualBalance, BigDecimal normExpected, BigDecimal aggNormExpected, BigDecimal normActual, BigDecimal aggNormActual,
-        boolean hasPayment, boolean elapsed) {
+        BigDecimal billedInstalment, BigDecimal npvValue, BigDecimal paidAmount, BigDecimal chargebackAmount, BigDecimal collected,
+        BigDecimal balance, BigDecimal actualBalance, BigDecimal normExpected, BigDecimal aggNormExpected, BigDecimal normActual,
+        BigDecimal normChargeback, BigDecimal aggNormActual, boolean hasPayment, boolean elapsed) {
 }

@@ -1472,9 +1472,10 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         this.allocationRepository.saveAndFlush(allocation);
         this.balanceRepository.saveAndFlush(balance);
 
-        // Until the amortization model treats a chargeback as a negative payment (PS-3560), the principal owed again is
-        // recorded the way an over-refunding credit balance refund records it: as a principal adjustment on its date.
-        amortizationScheduleWriteService.applyPrincipalAdjustment(loan, transactionDate, principalPortion);
+        // The principal owed again is a negative payment on the chargeback date in the amortization schedule: the money
+        // collected goes down, the discount fee earned is read again at the lower total, and the expected payment of
+        // the day goes up. The charged-back repayment and everything before today stay as they are.
+        amortizationScheduleWriteService.applyChargeback(loan, transactionDate, principalPortion);
 
         stateMachine.determineAndTransition(loan, transactionDate);
         final boolean reopened = loan.getLoanStatus() != oldStatus && loan.getLoanStatus() == LoanStatus.ACTIVE;
@@ -1537,7 +1538,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
             final WorkingCapitalLoanBalance balance = balanceRepository.findByWcLoan_Id(loan.getId())
                     .orElseThrow(() -> new GeneralPlatformDomainRuleException("error.msg.wc.loan.balance.not.found",
                             "No balance found for Working Capital Loan " + loan.getId(), loan.getId()));
-            amortizationScheduleWriteService.undoPrincipalAdjustment(loan, chargeback.getTransactionDate(),
+            amortizationScheduleWriteService.undoChargeback(loan, chargeback.getTransactionDate(),
                     MathUtil.nullToZero(allocation.getPrincipalPortion()));
             balance.undoChargeback(allocation.getPrincipalPortion(), allocation.getOverpaymentPortion());
             balanceRepository.saveAndFlush(balance);

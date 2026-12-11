@@ -48,6 +48,12 @@ import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCap
  * by with nothing on it - it is restated from that reality rather than from instalments it merely assumed. The actual
  * track is what the money received has really earned, read off {@link PlanCursor}.
  *
+ * <h3>Chargebacks</h3> A chargeback is a negative payment on its own day: the money collected goes down by the
+ * principal charged back, and the actual balance goes up by it. A day with a chargeback is a settled day, even when its
+ * net is nothing or less, so the days after it are projected from the position it leaves. The fee is read off the plan
+ * twice on that day, the payments first and the chargebacks second: what the payments earned and what the chargebacks
+ * took back are the movements of the same rounded running total, so the two always add up to the day's total.
+ *
  * <h3>Amortization type</h3> Under EIR the balance accrues at the solved rate and a day earns that accrual. Under FLAT
  * nothing accrues: a day earns a fixed share of what it bills, {@code discountFee / (netDisbursement + discountFee)},
  * and the balance falls by the rest. The share is a property of the loan, not of the rate in force: a rate change
@@ -75,6 +81,8 @@ final class AmortizationWalk {
     private final int firstPeriodDayOffset;
     private final LocalDate calculatedTillDate;
     private final Map<LocalDate, BigDecimal> paymentsByDate;
+    /** Principal charged back on each day; read after the payments of the same day. */
+    private final Map<LocalDate, BigDecimal> chargebacksByDate;
     private final List<RateChange> rateChanges;
     private final int minimumDays;
     private final int currencyScale;
@@ -92,20 +100,22 @@ final class AmortizationWalk {
     AmortizationWalk(final WorkingCapitalAmortizationType amortizationType, final BigDecimal netDisbursement, final BigDecimal discountFee,
             final BigDecimal totalPaymentVolume, final BigDecimal basePeriodPaymentRate, final int npvDayCount,
             final RepaymentFrequency frequency, final LocalDate expectedDisbursementDate, final int firstPeriodDayOffset,
-            final LocalDate calculatedTillDate, final Map<LocalDate, BigDecimal> paymentsByDate, final List<RateChange> rateChanges,
-            final int minimumDays, final CurrencyData currency, final MathContext mc) {
+            final LocalDate calculatedTillDate, final Map<LocalDate, BigDecimal> paymentsByDate,
+            final Map<LocalDate, BigDecimal> chargebacksByDate, final List<RateChange> rateChanges, final int minimumDays,
+            final CurrencyData currency, final MathContext mc) {
         this(amortizationType, netDisbursement, discountFee, totalPaymentVolume, basePeriodPaymentRate, npvDayCount, frequency,
-                expectedDisbursementDate, firstPeriodDayOffset, calculatedTillDate, paymentsByDate, rateChanges, minimumDays, currency, mc,
-                WorkingCapitalPaymentAmountCalculationStrategy.TPV, null, null);
+                expectedDisbursementDate, firstPeriodDayOffset, calculatedTillDate, paymentsByDate, chargebacksByDate, rateChanges,
+                minimumDays, currency, mc, WorkingCapitalPaymentAmountCalculationStrategy.TPV, null, null);
     }
 
     static AmortizationWalk forPaymentAmount(final WorkingCapitalAmortizationType amortizationType, final BigDecimal netDisbursement,
             final BigDecimal discountFee, final BigDecimal paymentAmount, final int npvDayCount, final RepaymentFrequency frequency,
             final LocalDate expectedDisbursementDate, final int firstPeriodDayOffset, final LocalDate calculatedTillDate,
-            final Map<LocalDate, BigDecimal> paymentsByDate, final int minimumDays, final CurrencyData currency, final MathContext mc) {
+            final Map<LocalDate, BigDecimal> paymentsByDate, final Map<LocalDate, BigDecimal> chargebacksByDate, final int minimumDays,
+            final CurrencyData currency, final MathContext mc) {
         return new AmortizationWalk(amortizationType, netDisbursement, discountFee, null, null, npvDayCount, frequency,
-                expectedDisbursementDate, firstPeriodDayOffset, calculatedTillDate, paymentsByDate, List.of(), minimumDays, currency, mc,
-                WorkingCapitalPaymentAmountCalculationStrategy.PAYMENT_AMOUNT, null, paymentAmount);
+                expectedDisbursementDate, firstPeriodDayOffset, calculatedTillDate, paymentsByDate, chargebacksByDate, List.of(),
+                minimumDays, currency, mc, WorkingCapitalPaymentAmountCalculationStrategy.PAYMENT_AMOUNT, null, paymentAmount);
     }
 
     /**
@@ -115,9 +125,9 @@ final class AmortizationWalk {
     AmortizationWalk(final WorkingCapitalAmortizationType amortizationType, final BigDecimal netDisbursement, final BigDecimal discountFee,
             final BigDecimal annualEir, final int npvDayCount, final RepaymentFrequency frequency, final LocalDate expectedDisbursementDate,
             final int firstPeriodDayOffset, final LocalDate calculatedTillDate, final Map<LocalDate, BigDecimal> paymentsByDate,
-            final int minimumDays, final CurrencyData currency, final MathContext mc) {
+            final Map<LocalDate, BigDecimal> chargebacksByDate, final int minimumDays, final CurrencyData currency, final MathContext mc) {
         this(amortizationType, netDisbursement, discountFee, null, null, npvDayCount, frequency, expectedDisbursementDate,
-                firstPeriodDayOffset, calculatedTillDate, paymentsByDate, List.of(), minimumDays, currency, mc,
+                firstPeriodDayOffset, calculatedTillDate, paymentsByDate, chargebacksByDate, List.of(), minimumDays, currency, mc,
                 WorkingCapitalPaymentAmountCalculationStrategy.ANNUAL_EIR, annualEir, null);
     }
 
@@ -125,8 +135,9 @@ final class AmortizationWalk {
             final BigDecimal discountFee, final BigDecimal totalPaymentVolume, final BigDecimal basePeriodPaymentRate,
             final int npvDayCount, final RepaymentFrequency frequency, final LocalDate expectedDisbursementDate,
             final int firstPeriodDayOffset, final LocalDate calculatedTillDate, final Map<LocalDate, BigDecimal> paymentsByDate,
-            final List<RateChange> rateChanges, final int minimumDays, final CurrencyData currency, final MathContext mc,
-            final WorkingCapitalPaymentAmountCalculationStrategy strategy, final BigDecimal annualEir, final BigDecimal paymentAmount) {
+            final Map<LocalDate, BigDecimal> chargebacksByDate, final List<RateChange> rateChanges, final int minimumDays,
+            final CurrencyData currency, final MathContext mc, final WorkingCapitalPaymentAmountCalculationStrategy strategy,
+            final BigDecimal annualEir, final BigDecimal paymentAmount) {
         this.amortizationType = amortizationType;
         this.flatRatio = AmortizationParams.flatRatio(amortizationType, netDisbursement, discountFee, mc);
         this.netDisbursement = netDisbursement;
@@ -139,6 +150,7 @@ final class AmortizationWalk {
         this.firstPeriodDayOffset = firstPeriodDayOffset;
         this.calculatedTillDate = calculatedTillDate;
         this.paymentsByDate = paymentsByDate;
+        this.chargebacksByDate = chargebacksByDate == null ? Map.of() : chargebacksByDate;
         this.minimumDays = Math.max(1, minimumDays);
         this.rateChanges = rateChanges == null ? List.of()
                 : rateChanges.stream().sorted(Comparator.comparing(RateChange::effectiveDate)).toList();
@@ -243,7 +255,9 @@ final class AmortizationWalk {
                 rateStartDay = dayIndex;
             }
             final BigDecimal paid = paymentsByDate.get(date);
-            final boolean settled = paid != null;
+            final BigDecimal chargedBack = chargebacksByDate.get(date);
+            // A chargeback settles its day like a payment does, whatever the net of the day.
+            final boolean settled = paid != null || chargedBack != null;
 
             // Re-price the periods still to come against the position the loan has actually reached.
             //
@@ -285,10 +299,10 @@ final class AmortizationWalk {
                                 + " still owed. Position: balance {}, unearned fee {}, collected {}. Loan: {} strategy, {}"
                                 + " amortization, net disbursement {} on {}, discount fee {}, total payment volume {}, period"
                                 + " payment rate in force {}, annual EIR {}, payment amount {}, NPV day count {}, rate changes {},"
-                                + " payments {}", date, dayIndex, projection.periodPayment(), projection.term(),
+                                + " payments {}, chargebacks {}", date, dayIndex, projection.periodPayment(), projection.term(),
                                 projection.calculatedAnnualEir(), normalize(balance.add(unearnedFee, mc)), balance, unearnedFee, collected,
                                 strategy, amortizationType, netDisbursement, expectedDisbursementDate, discountFee, totalPaymentVolume,
-                                rateInForce, annualEir, paymentAmount, npvDayCount, rateChanges, paymentsByDate, e);
+                                rateInForce, annualEir, paymentAmount, npvDayCount, rateChanges, paymentsByDate, chargebacksByDate, e);
                     }
                 }
                 projectionStale = false;
@@ -301,16 +315,22 @@ final class AmortizationWalk {
             final BigDecimal highPrecisionExpectedFee = step.fee();
             final BigDecimal balanceAfter = step.balanceAfter();
 
-            final boolean hasPayment = paid != null && paid.signum() > 0;
+            final boolean hasPayment = (paid != null && paid.signum() > 0) || (chargedBack != null && chargedBack.signum() > 0);
             final boolean elapsed = calculatedTillDate != null && date.isBefore(calculatedTillDate);
 
-            collected = paid == null ? collected : collected.add(paid, mc);
-            final BigDecimal feeEarnedUpToNow = plan.feeEarnedAt(collected);
+            // Payments first, then chargebacks. The chargebacks take back the fee at the top of the curve the day's
+            // payments reached, so the fee earned always matches the money collected net of the chargebacks.
+            final BigDecimal collectedAfterPayments = paid == null ? collected : collected.add(paid, mc);
+            final BigDecimal feeEarnedAfterPayments = plan.feeEarnedAt(collectedAfterPayments);
+            collected = chargedBack == null ? collectedAfterPayments : collectedAfterPayments.subtract(chargedBack, mc);
+            final BigDecimal feeEarnedUpToNow = chargedBack == null ? feeEarnedAfterPayments : plan.feeEarnedAt(collected);
             final BigDecimal highPrecisionActual = feeEarnedUpToNow.subtract(aggregatedHighPrecisionActual, mc);
             aggregatedHighPrecisionActual = feeEarnedUpToNow;
             final BigDecimal normActualPrev = aggregatedNormalizedActual;
+            final BigDecimal normActualAfterPayments = normalize(feeEarnedAfterPayments);
             aggregatedNormalizedActual = normalize(aggregatedHighPrecisionActual);
-            actualBalanceExact = actualBalanceExact.subtract(paid == null ? BigDecimal.ZERO : paid, mc).add(highPrecisionActual, mc);
+            actualBalanceExact = actualBalanceExact.subtract(paid == null ? BigDecimal.ZERO : paid, mc)
+                    .add(chargedBack == null ? BigDecimal.ZERO : chargedBack, mc).add(highPrecisionActual, mc);
 
             // What the day after this one continues from. A settled day - one that was paid, or that went by with
             // nothing on it - restates it to what the borrower actually owes; a day that has not come round yet keeps
@@ -343,7 +363,8 @@ final class AmortizationWalk {
 
             final long paymentsLeft = Math.max(0L, (long) dayWithinRate - appliedCount);
             final BigDecimal discountFactor = safeDiscountFactor(rate.eir(), paymentsLeft);
-            final BigDecimal npvSource = hasPayment ? paid : elapsed ? BigDecimal.ZERO : instalment;
+            final BigDecimal netPaid = MathUtil.nullToZero(paid).subtract(MathUtil.nullToZero(chargedBack), mc);
+            final BigDecimal npvSource = hasPayment ? netPaid : elapsed ? BigDecimal.ZERO : instalment;
 
             // What the borrower still owes: the disbursement not paid off yet, plus the fee booked against it. Never
             // less than nothing - a borrower who has handed over more than the payable owes nothing at all, and the
@@ -356,12 +377,13 @@ final class AmortizationWalk {
             // rounded day. Rounding the total and taking differences is what keeps the reported figures adding up to
             // the total they shadow, however many hundreds of days they run for.
             final BigDecimal reportedExpectedFee = aggregatedNormalizedExpected.subtract(normExpectedPrev, mc);
-            final BigDecimal reportedActualFee = aggregatedNormalizedActual.subtract(normActualPrev, mc);
+            final BigDecimal reportedActualFee = normActualAfterPayments.subtract(normActualPrev, mc);
+            final BigDecimal reportedChargebackFee = aggregatedNormalizedActual.subtract(normActualAfterPayments, mc);
             final BigDecimal npvValue = MathUtil.negativeToZero(npvSource.multiply(discountFactor, mc));
 
-            days.add(new AmortizationDay(dayIndex, date, rate.eir(), paymentsLeft, discountFactor, instalment, npvValue, paid, collected,
-                    balanceAfter, actualBalance, reportedExpectedFee, aggregatedNormalizedExpected, reportedActualFee,
-                    aggregatedNormalizedActual, hasPayment, elapsed));
+            days.add(new AmortizationDay(dayIndex, date, rate.eir(), paymentsLeft, discountFactor, instalment, npvValue, paid, chargedBack,
+                    collected, balanceAfter, actualBalance, reportedExpectedFee, aggregatedNormalizedExpected, reportedActualFee,
+                    reportedChargebackFee, aggregatedNormalizedActual, hasPayment, elapsed));
 
             balance = carriedForward;
             if (settled && !closed) {

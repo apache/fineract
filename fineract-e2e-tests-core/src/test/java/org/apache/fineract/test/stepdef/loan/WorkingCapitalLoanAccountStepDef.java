@@ -72,6 +72,7 @@ import org.apache.fineract.client.models.GetCodeValuesDataResponse;
 import org.apache.fineract.client.models.GetDisbursementDetail;
 import org.apache.fineract.client.models.GetJournalEntriesTransactionIdResponse;
 import org.apache.fineract.client.models.GetOfficesResponse;
+import org.apache.fineract.client.models.GetWorkingCapitalCreditAllocation;
 import org.apache.fineract.client.models.GetWorkingCapitalLoanChargePaidByData;
 import org.apache.fineract.client.models.GetWorkingCapitalLoanProductsProductIdResponse;
 import org.apache.fineract.client.models.GetWorkingCapitalLoanTransactionIdResponse;
@@ -88,6 +89,7 @@ import org.apache.fineract.client.models.PostClientsResponse;
 import org.apache.fineract.client.models.PostCodeValueDataResponse;
 import org.apache.fineract.client.models.PostCodeValuesDataRequest;
 import org.apache.fineract.client.models.PostOfficesResponse;
+import org.apache.fineract.client.models.PostWorkingCapitalCreditAllocation;
 import org.apache.fineract.client.models.PostWorkingCapitalLoanProductsRequest;
 import org.apache.fineract.client.models.PostWorkingCapitalLoanProductsResponse;
 import org.apache.fineract.client.models.PostWorkingCapitalLoanTransactionsPaymentDetailRequest;
@@ -104,12 +106,15 @@ import org.apache.fineract.client.models.ProjectedAmortizationSchedulePaymentDat
 import org.apache.fineract.client.models.PutWorkingCapitalLoansLoanIdRateRequest;
 import org.apache.fineract.client.models.PutWorkingCapitalLoansLoanIdRequest;
 import org.apache.fineract.client.models.PutWorkingCapitalLoansLoanIdResponse;
+import org.apache.fineract.client.models.WorkingCapitalCreditAllocationOrder;
 import org.apache.fineract.client.models.WorkingCapitalLoanPeriodPaymentRateChangeData;
 import org.apache.fineract.client.models.WorkingCapitalLoanTransactionTemplateResponse;
 import org.apache.fineract.test.api.FineractClientConfiguration;
 import org.apache.fineract.test.data.FundId;
 import org.apache.fineract.test.data.LoanStatus;
 import org.apache.fineract.test.data.TransactionType;
+import org.apache.fineract.test.data.accounttype.AccountTypeResolver;
+import org.apache.fineract.test.data.accounttype.DefaultAccountType;
 import org.apache.fineract.test.data.codevalue.CodeNames;
 import org.apache.fineract.test.data.codevalue.CodeValue;
 import org.apache.fineract.test.data.codevalue.CodeValueResolver;
@@ -162,6 +167,8 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     private static final long NON_EXISTENT_TRANSACTION_ID = 999_999_999L;
     private static final String NON_EXISTENT_TRANSACTION_EXTERNAL_ID = "NonExistentTransactionExtId";
     private static final int ACCOUNT_NUMBER_COLLISION_ATTEMPTS = 3;
+    // The loan steps use this name for the product that the chargeback credit allocation step of the scenario creates
+    private static final String WCLP_CHARGEBACK = "WCLP_CHARGEBACK";
 
     private final FineractFeignClient fineractClient;
     private final WorkingCapitalLoanProductResolver workingCapitalLoanProductResolver;
@@ -177,6 +184,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     private final CodeValueResolver codeValueResolver;
     private final FineractClientConfiguration fineractClientConfiguration;
     private final DelinquencyBucketResolver delinquencyBucketResolver;
+    private final AccountTypeResolver accountTypeResolver;
 
     @Given("Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:")
     public void createClientAndDisburseWorkingCapitalLoanWithData(final DataTable table) {
@@ -3936,7 +3944,8 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
     }
 
     public Long resolveLoanProductId(final String loanProductName) {
-        if ("WCLP_DELINQUENCY".equals(loanProductName) || "WCLP_BREACH".equals(loanProductName)) {
+        if ("WCLP_DELINQUENCY".equals(loanProductName) || "WCLP_BREACH".equals(loanProductName)
+                || WCLP_CHARGEBACK.equals(loanProductName)) {
             final PostWorkingCapitalLoanProductsResponse response = testContext()
                     .get(TestContextKey.WORKING_CAPITAL_LOAN_PRODUCT_CREATE_RESPONSE);
             if (response != null) {
@@ -4985,6 +4994,82 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         eventCheckHelper.workingCapitalLoanChargebackTransactionEventCheck(getCreatedLoanId(), new BigDecimal(amount));
     }
 
+    /**
+     * Creates the product in the scenario and not in the global initializer. The regression job runs these tests on a
+     * backend that does not support credit allocation rules, and that backend rejects the product request. Use the
+     * product name WCLP_CHARGEBACK for the loans of this product.
+     */
+    @When("Admin creates a Working Capital Loan Product with chargeback credit allocation strategy {string}")
+    public void createProductWithChargebackCreditAllocationStrategy(final String strategy) {
+        createProductWithChargebackCreditAllocation(strategy, "");
+    }
+
+    @When("Admin creates a Working Capital Loan Product with chargeback credit allocation strategy {string} and order {string}")
+    public void createProductWithChargebackCreditAllocation(final String strategy, final String order) {
+        final List<String> allocationTypes = parseCreditAllocationOrder(order);
+        final List<WorkingCapitalCreditAllocationOrder> creditAllocationOrder = new ArrayList<>();
+        for (int i = 0; i < allocationTypes.size(); i++) {
+            creditAllocationOrder.add(new WorkingCapitalCreditAllocationOrder().creditAllocationRule(allocationTypes.get(i)).order(i + 1));
+        }
+        final PostWorkingCapitalCreditAllocation chargebackRule = new PostWorkingCapitalCreditAllocation().transactionType("CHARGEBACK")
+                .creditAllocationStrategy(strategy).creditAllocationOrder(creditAllocationOrder.isEmpty() ? null : creditAllocationOrder);
+        final PostWorkingCapitalLoanProductsRequest request = workingCapitalProductRequestFactory
+                .defaultWorkingCapitalLoanProductRequestWithAccrualAccounting() //
+                .name("WCLP-CB-" + Utils.randomStringGenerator("", 8)) //
+                .allowAttributeOverrides(new PostAllowAttributeOverrides().delinquencyBucketClassification(true).breach(true)
+                        .discountDefault(true).periodPaymentFrequencyType(true).periodPaymentFrequency(true)) //
+                .overpaymentLiabilityAccountId(accountTypeResolver.resolve(DefaultAccountType.OTHER_CREDIT_LIABILITY)) //
+                .creditAllocation(List.of(chargebackRule));
+        final PostWorkingCapitalLoanProductsResponse response = ok(
+                () -> fineractClient.workingCapitalLoanProducts().createWorkingCapitalLoanProduct(request, Map.of()));
+        testContext().set(TestContextKey.WORKING_CAPITAL_LOAN_PRODUCT_CREATE_RESPONSE, response);
+        log.info("Created WC Loan Product with chargeback credit allocation strategy {}, ID: {}", strategy, response.getResourceId());
+    }
+
+    @Then("The created Working Capital loan product has chargeback credit allocation strategy {string}")
+    public void createdWorkingCapitalLoanProductHasChargebackCreditAllocationStrategy(final String strategy) {
+        createdWorkingCapitalLoanProductHasChargebackCreditAllocation(strategy, "");
+    }
+
+    @Then("The created Working Capital loan product has chargeback credit allocation strategy {string} with order {string}")
+    public void createdWorkingCapitalLoanProductHasChargebackCreditAllocation(final String strategy, final String order) {
+        final Long loanProductId = resolveLoanProductId(WCLP_CHARGEBACK);
+        final GetWorkingCapitalLoanProductsProductIdResponse product = ok(
+                () -> fineractClient.workingCapitalLoanProducts().retrieveOneWorkingCapitalLoanProduct(loanProductId, Map.of()));
+        assertChargebackCreditAllocation(product.getCreditAllocation(), strategy, order);
+    }
+
+    @Then("Working Capital loan has chargeback credit allocation strategy {string}")
+    public void workingCapitalLoanHasChargebackCreditAllocationStrategy(final String strategy) {
+        workingCapitalLoanHasChargebackCreditAllocation(strategy, "");
+    }
+
+    @Then("Working Capital loan has chargeback credit allocation strategy {string} with order {string}")
+    public void workingCapitalLoanHasChargebackCreditAllocation(final String strategy, final String order) {
+        final Long loanId = getCreatedLoanId();
+        final GetWorkingCapitalLoansLoanIdResponse loan = ok(
+                () -> fineractClient.workingCapitalLoans().retrieveWorkingCapitalLoanById(loanId));
+        assertChargebackCreditAllocation(loan.getCreditAllocation(), strategy, order);
+    }
+
+    private void assertChargebackCreditAllocation(final List<GetWorkingCapitalCreditAllocation> creditAllocation, final String strategy,
+            final String order) {
+        final List<String> expectedOrder = parseCreditAllocationOrder(order);
+        assertThat(creditAllocation).as("credit allocation rules").singleElement().satisfies(rule -> {
+            assertThat(rule.getTransactionType()).as("credit allocation transaction type").isEqualTo("CHARGEBACK");
+            assertThat(rule.getCreditAllocationStrategy()).as("credit allocation strategy").isEqualTo(strategy);
+            final List<WorkingCapitalCreditAllocationOrder> actualOrder = rule.getCreditAllocationOrder() == null ? List.of()
+                    : rule.getCreditAllocationOrder();
+            assertThat(actualOrder.stream().sorted(Comparator.comparing(WorkingCapitalCreditAllocationOrder::getOrder))
+                    .map(WorkingCapitalCreditAllocationOrder::getCreditAllocationRule).toList()).as("credit allocation order")
+                    .isEqualTo(expectedOrder);
+        });
+    }
+
+    private static List<String> parseCreditAllocationOrder(final String order) {
+        return StringUtils.isBlank(order) ? List.of() : Arrays.stream(order.split(",")).map(String::trim).toList();
+    }
+
     private ExecuteWorkingCapitalLoanTransactionCommandRequest buildChargebackRequest(final double transactionAmount) {
         return new ExecuteWorkingCapitalLoanTransactionCommandRequest().transactionAmount(BigDecimal.valueOf(transactionAmount))
                 .locale(WorkingCapitalLoanRequestFactory.DEFAULT_LOCALE);
@@ -5286,6 +5371,8 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
             case "expectedAmortizationAmount" -> asText(period.getExpectedAmortizationAmount());
             case "actualPaymentAmount" -> asText(period.getActualPaymentAmount());
             case "actualAmortizationAmount" -> asText(period.getActualAmortizationAmount());
+            case "chargebackAmount" -> asText(period.getChargebackAmount());
+            case "chargebackAmortizationAmount" -> asText(period.getChargebackAmortizationAmount());
             case "expectedDiscountFeeBalance" -> asText(period.getExpectedDiscountFeeBalance());
             case "actualDiscountFeeBalance" -> asText(period.getActualDiscountFeeBalance());
             default -> throw new IllegalStateException(String.format("Header name %s cannot be found", headerName));

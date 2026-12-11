@@ -108,6 +108,10 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         // Payment allocation
         public List<PostPaymentAllocation> paymentAllocation;
 
+        @Schema(description = "Credit allocation rules: how a chargeback is split into principal, fee and penalty. Optional; "
+                + "without a rule a chargeback goes to principal only.")
+        public List<PostWorkingCapitalCreditAllocation> creditAllocation;
+
         // Min/max constraints and default values (related detail: principal, period rate, repayment)
         @Schema(example = "1000.00")
         public BigDecimal minPrincipal;
@@ -226,6 +230,30 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
             }
         }
 
+        @Schema(description = "PostWorkingCapitalCreditAllocation")
+        public static final class PostWorkingCapitalCreditAllocation {
+
+            private PostWorkingCapitalCreditAllocation() {}
+
+            @Schema(example = "CHARGEBACK", description = "CHARGEBACK")
+            public String transactionType;
+            @Schema(example = "RULE_BASED", description = "RULE_BASED (default) requires creditAllocationOrder, PRINCIPAL_ONLY must not have it")
+            public String creditAllocationStrategy;
+            @Schema(description = "PENALTY, FEE and PRINCIPAL, each exactly once, with orders 1 to 3")
+            public List<WorkingCapitalCreditAllocationOrder> creditAllocationOrder;
+        }
+
+        @Schema(description = "WorkingCapitalCreditAllocationOrder")
+        public static final class WorkingCapitalCreditAllocationOrder {
+
+            private WorkingCapitalCreditAllocationOrder() {}
+
+            @Schema(example = "PENALTY", description = "PENALTY, FEE or PRINCIPAL")
+            public String creditAllocationRule;
+            @Schema(example = "1")
+            public Integer order;
+        }
+
         @Schema(description = "PostAllowAttributeOverrides")
         public static final class PostAllowAttributeOverrides {
 
@@ -324,6 +352,7 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         @Schema(example = "365")
         public Integer npvDayCount;
         public List<GetPaymentAllocation> paymentAllocation;
+        public List<GetWorkingCapitalCreditAllocation> creditAllocation;
 
         // Min/max constraints and default values (related detail)
         @Schema(example = "1000.00")
@@ -447,6 +476,19 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
             }
         }
 
+        @Schema(description = "GetWorkingCapitalCreditAllocation")
+        public static final class GetWorkingCapitalCreditAllocation {
+
+            private GetWorkingCapitalCreditAllocation() {}
+
+            @Schema(example = "CHARGEBACK")
+            public String transactionType;
+            @Schema(example = "RULE_BASED")
+            public String creditAllocationStrategy;
+            @Schema(description = "Empty for PRINCIPAL_ONLY")
+            public List<PostWorkingCapitalLoanProductsRequest.WorkingCapitalCreditAllocationOrder> creditAllocationOrder;
+        }
+
         @Schema(description = "GetConfigurableAttributes")
         public static final class GetConfigurableAttributes {
 
@@ -486,6 +528,12 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         public List<StringEnumOptionData> breachStartTypeOptions;
         public List<StringEnumOptionData> delinquencyMinimumPaymentTypeOptions;
         public List<EnumOptionData> advancedPaymentAllocationTransactionTypes;
+        @Schema(description = "Transaction types a credit allocation rule can be given for")
+        public List<EnumOptionData> creditAllocationTransactionTypes;
+        @Schema(description = "Allocation types of a RULE_BASED credit allocation order: PENALTY, FEE and PRINCIPAL")
+        public List<EnumOptionData> creditAllocationAllocationTypes;
+        @Schema(description = "Credit allocation strategies: RULE_BASED and PRINCIPAL_ONLY")
+        public List<EnumOptionData> creditAllocationStrategyOptions;
         public List<GetWorkingCapitalLoanProductsResponse.GetDelinquencyBucket> delinquencyBucketOptions;
         public List<StringEnumOptionData> accountingRuleOptions;
         public Map<String, List<GLAccountData>> accountingMappingOptions;
@@ -530,6 +578,7 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         @Schema(example = "365")
         public Integer npvDayCount;
         public List<GetWorkingCapitalLoanProductsResponse.GetPaymentAllocation> paymentAllocation;
+        public List<GetWorkingCapitalLoanProductsResponse.GetWorkingCapitalCreditAllocation> creditAllocation;
 
         // Min/max constraints and default values (related detail)
         @Schema(example = "1000.00")
@@ -625,7 +674,12 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         public Integer npvDayCount;
 
         // Payment allocation
+        @Schema(description = "Replaces the payment allocation rules; null or no value keeps them")
         public List<PostWorkingCapitalLoanProductsRequest.PostPaymentAllocation> paymentAllocation;
+
+        @Schema(description = "Replaces the credit allocation rules; an empty list removes them, null or no value keeps them. "
+                + "Existing loans keep their own rules.")
+        public List<PostWorkingCapitalLoanProductsRequest.PostWorkingCapitalCreditAllocation> creditAllocation;
 
         // Min/max constraints and default values (related detail)
         @Schema(example = "1000.00")

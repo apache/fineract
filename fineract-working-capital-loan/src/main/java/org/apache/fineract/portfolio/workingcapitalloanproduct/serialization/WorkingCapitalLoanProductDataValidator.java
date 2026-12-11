@@ -50,6 +50,7 @@ import org.apache.fineract.portfolio.workingcapitalloanproduct.WorkingCapitalLoa
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAccountingRuleType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAdvancedPaymentAllocationsJsonParser;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAmortizationType;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalCreditAllocationsJsonParser;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanBreachStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanDelinquencyStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProduct;
@@ -73,6 +74,8 @@ public class WorkingCapitalLoanProductDataValidator {
     private final WorkingCapitalLoanProductRepository repository;
     private final WorkingCapitalAdvancedPaymentAllocationsJsonParser advancedPaymentAllocationsJsonParser;
     private final WorkingCapitalPaymentAllocationDataValidator paymentAllocationDataValidator;
+    private final WorkingCapitalCreditAllocationDataValidator creditAllocationDataValidator;
+    private final WorkingCapitalCreditAllocationsJsonParser creditAllocationsJsonParser;
     private final WorkingCapitalNearBreachParseAndValidator workingCapitalNearBreachValidator;
 
     /**
@@ -95,6 +98,7 @@ public class WorkingCapitalLoanProductDataValidator {
                     WorkingCapitalLoanProductConstants.delinquencyBucketIdParamName, //
                     WorkingCapitalLoanProductConstants.npvDayCountParamName, //
                     WorkingCapitalLoanProductConstants.paymentAllocationParamName, //
+                    WorkingCapitalLoanProductConstants.creditAllocationParamName, //
                     WorkingCapitalLoanProductConstants.minPrincipalParamName, //
                     WorkingCapitalLoanProductConstants.principalParamName, //
                     WorkingCapitalLoanProductConstants.maxPrincipalParamName, //
@@ -180,6 +184,9 @@ public class WorkingCapitalLoanProductDataValidator {
             this.advancedPaymentAllocationsJsonParser.assembleWCPaymentAllocationRules(command);
         }
 
+        // Validate credit allocation (optional)
+        validateCreditAllocation(element, baseDataValidator, dataValidationErrors);
+
         // Validate Term category
         final BigDecimal principal = validateTermFields(element, baseDataValidator, true);
 
@@ -218,6 +225,23 @@ public class WorkingCapitalLoanProductDataValidator {
         }
     }
 
+    /**
+     * Validates {@code creditAllocation} when it is sent: first its JSON structure, then (when the structure is valid)
+     * its business rules.
+     */
+    private void validateCreditAllocation(final JsonElement element, final DataValidatorBuilder baseDataValidator,
+            final List<ApiParameterError> dataValidationErrors) {
+        if (!this.fromApiJsonHelper.parameterExists(WorkingCapitalLoanProductConstants.creditAllocationParamName, element)) {
+            return;
+        }
+        final int errorsBefore = dataValidationErrors.size();
+        this.creditAllocationDataValidator.validate(element, baseDataValidator);
+        if (dataValidationErrors.size() == errorsBefore) {
+            this.creditAllocationsJsonParser
+                    .assembleCreditAllocationRules(JsonCommand.fromJsonElement(null, element, this.fromApiJsonHelper));
+        }
+    }
+
     public void validateForUpdate(final String json, final WorkingCapitalLoanProduct product) {
         if (StringUtils.isBlank(json)) {
             throw new InvalidJsonException();
@@ -242,12 +266,15 @@ public class WorkingCapitalLoanProductDataValidator {
 
         validateSettingsFields(element, baseDataValidator, false, product);
 
-        // Validate payment allocation if present
-        if (this.fromApiJsonHelper.parameterExists(WorkingCapitalLoanProductConstants.paymentAllocationParamName, element)) {
+        // Validate payment allocation if sent. Null keeps the rules as they are.
+        final JsonCommand command = JsonCommand.fromJsonElement(null, element, this.fromApiJsonHelper);
+        if (command.hasNonNullParameter(WorkingCapitalLoanProductConstants.paymentAllocationParamName)) {
             this.paymentAllocationDataValidator.validate(element, baseDataValidator);
-            final JsonCommand command = JsonCommand.fromJsonElement(null, element, this.fromApiJsonHelper);
             this.advancedPaymentAllocationsJsonParser.assembleWCPaymentAllocationRules(command);
         }
+
+        // Validate credit allocation if present
+        validateCreditAllocation(element, baseDataValidator, dataValidationErrors);
 
         // Validate Term fields if present
         final BigDecimal principal = validateTermFields(element, baseDataValidator, false);
