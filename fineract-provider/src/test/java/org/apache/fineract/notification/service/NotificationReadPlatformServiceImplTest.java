@@ -229,4 +229,89 @@ class NotificationReadPlatformServiceImplTest {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void staleEntriesAreSweptSoTheCacheDoesNotHoldEveryUserForever() {
+        ClockedService clocked = new ClockedService(context, repository);
+        when(repository.hasUnreadNotifications(anyLong())).thenReturn(true);
+
+        for (long user = 1; user <= 50; user++) {
+            clocked.hasUnreadNotifications(user);
+        }
+        assertThat(clocked.cachedEntryCount()).isEqualTo(50);
+
+        // none of those fifty users comes back; the next check by someone else sweeps them
+        clocked.advanceSeconds(NotificationReadPlatformServiceImpl.ENTRY_RETENTION_SECONDS + 1);
+        clocked.hasUnreadNotifications(99L);
+
+        assertThat(clocked.cachedEntryCount()).isEqualTo(1);
+    }
+
+    @Test
+    void theEntryLeftBehindByAMarkReadIsSweptToo() {
+        ClockedService clocked = new ClockedService(context, repository);
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(5L);
+        when(context.authenticatedUser()).thenReturn(user);
+        when(repository.hasUnreadNotifications(anyLong())).thenReturn(true);
+
+        clocked.hasUnreadNotifications(5L);
+        clocked.updateNotificationReadStatus();
+        assertThat(clocked.cachedEntryCount()).isEqualTo(1);
+
+        clocked.advanceSeconds(NotificationReadPlatformServiceImpl.ENTRY_RETENTION_SECONDS + 1);
+        clocked.hasUnreadNotifications(99L);
+
+        assertThat(clocked.cachedEntryCount()).isEqualTo(1);
+    }
+
+    @Test
+    void aUserWhoKeepsCheckingIsNotSwept() {
+        ClockedService clocked = new ClockedService(context, repository);
+        when(repository.hasUnreadNotifications(anyLong())).thenReturn(true);
+
+        clocked.hasUnreadNotifications(1L);
+        clocked.hasUnreadNotifications(2L);
+
+        clocked.advanceSeconds(300L);
+        clocked.hasUnreadNotifications(1L);
+        clocked.advanceSeconds(400L);
+        // user 1 was written 400s ago and stays; user 2 was written 700s ago and goes
+        clocked.hasUnreadNotifications(3L);
+
+        assertThat(clocked.cachedEntryCount()).isEqualTo(2);
+    }
+
+    @Test
+    void sweepingAUserDoesNotLoseTheAnswerOfAnotherStillWithinTheWindow() {
+        ClockedService clocked = new ClockedService(context, repository);
+        when(repository.hasUnreadNotifications(1L)).thenReturn(true);
+        when(repository.hasUnreadNotifications(2L)).thenReturn(false);
+
+        clocked.hasUnreadNotifications(2L);
+        clocked.advanceSeconds(NotificationReadPlatformServiceImpl.ENTRY_RETENTION_SECONDS + 1);
+        clocked.hasUnreadNotifications(1L);
+        assertThat(clocked.hasUnreadNotifications(1L)).isTrue();
+
+        verify(repository, times(1)).hasUnreadNotifications(1L);
+    }
+
+    /** The service with a clock the test moves, so the sweep can be driven without waiting. */
+    private static final class ClockedService extends NotificationReadPlatformServiceImpl {
+
+        private long currentSeconds = 1_700_000_000L;
+
+        private ClockedService(PlatformSecurityContext context, NotificationMapperRepository repository) {
+            super(context, repository);
+        }
+
+        private void advanceSeconds(final long seconds) {
+            currentSeconds += seconds;
+        }
+
+        @Override
+        long nowSeconds() {
+            return currentSeconds;
+        }
+    }
 }
