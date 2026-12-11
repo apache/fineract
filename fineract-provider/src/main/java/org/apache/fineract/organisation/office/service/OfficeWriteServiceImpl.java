@@ -62,7 +62,9 @@ public class OfficeWriteServiceImpl implements OfficeWriteService {
     @Transactional
     @Override
     @Caching(evict = {
-            @CacheEvict(value = "offices", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'of')"),
+            // Every caller's list of offices changes when an office is written, and the entries are keyed by the
+            // request that produced them, so the whole cache goes. See FINERACT-3365.
+            @CacheEvict(value = "offices", allEntries = true),
             @CacheEvict(value = "officesForDropdown", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'ofd')"),
             @CacheEvict(value = FineractEntityAccessReadServiceImpl.OFFICE_ENTITY_ACCESS_CACHE_NAME, allEntries = true) })
     public OfficeCreateResponse createOffice(final OfficeCreateRequest request) {
@@ -91,7 +93,9 @@ public class OfficeWriteServiceImpl implements OfficeWriteService {
     @Transactional
     @Override
     @Caching(evict = {
-            @CacheEvict(value = "offices", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'of')"),
+            // Every caller's list of offices changes when an office is written, and the entries are keyed by the
+            // request that produced them, so the whole cache goes. See FINERACT-3365.
+            @CacheEvict(value = "offices", allEntries = true),
             @CacheEvict(value = "officesForDropdown", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'ofd')"),
             @CacheEvict(value = "officesById", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#request.id)", condition = "#request.id != null"),
             @CacheEvict(value = FineractEntityAccessReadServiceImpl.OFFICE_ENTITY_ACCESS_CACHE_NAME, allEntries = true) })
