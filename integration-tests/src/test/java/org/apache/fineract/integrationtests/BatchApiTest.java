@@ -968,8 +968,10 @@ public class BatchApiTest extends FeignLoanTestBase {
             assertEquals(2, datatableEntries.size());
 
             // Ensure both resourceIds are available in response
-            assertTrue(getDatatableEntriesResponse.contains("\"id\": %d".formatted(createdEntryId)));
-            assertTrue(getDatatableEntriesResponse.contains("\"id\": %d".formatted(existingEntryId)));
+            final List<Long> batchEntryIds = new java.util.ArrayList<>();
+            datatableEntries.forEach(entry -> batchEntryIds.add(entry.getAsJsonObject().get("id").getAsLong()));
+            assertTrue(batchEntryIds.contains(createdEntryId));
+            assertTrue(batchEntryIds.contains(existingEntryId));
         } finally {
             deleteDatatableWithEntriesOf(datatableName, loanId);
         }
@@ -1429,8 +1431,10 @@ public class BatchApiTest extends FeignLoanTestBase {
             assertEquals(2, datatableEntries.size());
 
             // Ensure both resourceIds are available in response
-            assertTrue(getDatatableEntriesResponse.contains("\"id\": %d".formatted(createdEntryId)));
-            assertTrue(getDatatableEntriesResponse.contains("\"id\": %d".formatted(existingEntryId)));
+            final List<Long> batchEntryIds = new java.util.ArrayList<>();
+            datatableEntries.forEach(entry -> batchEntryIds.add(entry.getAsJsonObject().get("id").getAsLong()));
+            assertTrue(batchEntryIds.contains(createdEntryId));
+            assertTrue(batchEntryIds.contains(existingEntryId));
 
             final String updatedColumnValue2 = columnValue2 + "1";
             final List<BatchRequest> queryAndUpdateRequests = List.of(

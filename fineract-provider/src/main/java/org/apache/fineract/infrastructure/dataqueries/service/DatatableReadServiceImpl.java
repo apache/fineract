@@ -22,7 +22,6 @@ import static java.util.Arrays.asList;
 import static org.apache.fineract.infrastructure.core.service.database.SqlOperator.EQ;
 
 import com.google.common.base.Splitter;
-import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -127,7 +126,7 @@ public class DatatableReadServiceImpl implements DatatableReadService {
     }
 
     @Override
-    public List<JsonObject> queryDataTable(@NonNull String datatable, @NonNull String columnName, String columnValueString,
+    public List<Map<String, Object>> queryDataTable(@NonNull String datatable, @NonNull String columnName, String columnValueString,
             @NonNull String resultColumnsString) {
         datatable = datatableUtil.validateDatatableRegistered(datatable);
         Map<String, ResultsetColumnHeaderData> headersByName = searchUtil
@@ -142,15 +141,16 @@ public class DatatableReadServiceImpl implements DatatableReadService {
                 + EQ.formatPlaceholder(sqlGenerator, column.getColumnName(), 1, null);
         SqlRowSet rowSet = jdbcTemplate.queryForRowSet(sql, columnValue); // NOSONAR
 
-        List<JsonObject> results = new ArrayList<>();
+        List<Map<String, Object>> results = new ArrayList<>();
         while (rowSet.next()) {
-            searchUtil.extractJsonResult(rowSet, selectColumns, resultColumns, results);
+            searchUtil.extractMapResult(rowSet, selectColumns, resultColumns, results);
         }
         return results;
     }
 
     @Override
-    public Page<JsonObject> queryDataTableAdvanced(@NonNull String datatable, @NonNull PagedLocalRequest<AdvancedQueryData> pagedRequest) {
+    public Page<Map<String, Object>> queryDataTableAdvanced(@NonNull String datatable,
+            @NonNull PagedLocalRequest<AdvancedQueryData> pagedRequest) {
         datatable = datatableUtil.validateDatatableRegistered(datatable);
         context.authenticatedUser().validateHasDatatableReadPermission(datatable);
 
@@ -195,7 +195,7 @@ public class DatatableReadServiceImpl implements DatatableReadService {
         searchUtil.buildQueryCondition(columnFilters, where, params, null, headersByName, dateFormat, dateTimeFormat, locale, false,
                 sqlGenerator);
 
-        List<JsonObject> results = new ArrayList<>();
+        List<Map<String, Object>> results = new ArrayList<>();
         Object[] args = params.toArray();
 
         // Execute the count Query
@@ -214,7 +214,7 @@ public class DatatableReadServiceImpl implements DatatableReadService {
         SqlRowSet rowSet = jdbcTemplate.queryForRowSet(query.toString(), args);
 
         while (rowSet.next()) {
-            searchUtil.extractJsonResult(rowSet, selectColumns, resultColumns, results);
+            searchUtil.extractMapResult(rowSet, selectColumns, resultColumns, results);
         }
         return PageableExecutionUtils.getPage(results, pageable, () -> totalElements);
     }
