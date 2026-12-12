@@ -53,6 +53,7 @@ public class GroupsV2ApiResource {
             + "groups?orderBy=name&sortOrder=DESC")
     public Page<GroupGeneralData> retrieveAllGroups(@QueryParam("officeId") @Parameter(description = "officeId") final Long officeId,
             @QueryParam("staffId") @Parameter(description = "staffId") final Long staffId,
+            @QueryParam("status") @Parameter(description = GroupingTypesApiConstants.GROUP_STATUS_FILTER, example = "pending,active") final String status,
             @QueryParam("externalId") @Parameter(description = "externalId") final String externalId,
             @QueryParam("name") @Parameter(description = "name") final String name,
             @QueryParam("underHierarchy") @Parameter(description = "underHierarchy") final String hierarchy,
@@ -71,7 +72,7 @@ public class GroupsV2ApiResource {
                 .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
         final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).officeId(officeId)
                 .externalId(externalId).name(name).hierarchy(hierarchy).offset(offset).orderBy(orderBy).sortOrder(sortOrder)
-                .staffId(staffId).orphansOnly(orphansOnly).build();
+                .staffId(staffId).status(status).orphansOnly(orphansOnly).build();
         return delegate.retrieveAllGroups(searchParameters, parameters);
     }
 }

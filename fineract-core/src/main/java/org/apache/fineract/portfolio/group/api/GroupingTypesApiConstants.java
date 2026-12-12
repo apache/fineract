@@ -28,6 +28,12 @@ public final class GroupingTypesApiConstants {
 
     public static final String CENTER_RESOURCE_NAME = "center";
     public static final String GROUP_RESOURCE_NAME = "group";
+    public static final String STATUS_FILTER_DESCRIPTION = "Match any comma-separated status name (case-insensitive): pending, active, "
+            + "transfer_in_progress, transfer_on_hold, closed. An unknown name rejects the request. ";
+    public static final String GROUP_STATUS_FILTER = STATUS_FILTER_DESCRIPTION
+            + "Examples: groups?status=active or groups?status=pending,active";
+    public static final String CENTER_STATUS_FILTER = STATUS_FILTER_DESCRIPTION
+            + "Examples: centers?status=active or centers?status=pending,active";
     public static final String COMMUNAL_BANK_RESOURCE_NAME = "communalbank";
 
     // group roles

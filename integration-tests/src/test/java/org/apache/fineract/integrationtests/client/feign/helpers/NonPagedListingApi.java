@@ -21,8 +21,10 @@ package org.apache.fineract.integrationtests.client.feign.helpers;
 import com.fasterxml.jackson.databind.JsonNode;
 import feign.Headers;
 import feign.Param;
+import feign.QueryMap;
 import feign.RequestLine;
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.client.models.GetCentersPageItems;
 import org.apache.fineract.client.models.GetGroupsPageItems;
 
@@ -34,6 +36,12 @@ import org.apache.fineract.client.models.GetGroupsPageItems;
  */
 @Headers({ "Accept: application/json", "Content-Type: application/json" })
 public interface NonPagedListingApi {
+
+    @RequestLine("GET /v1/groups")
+    List<GetGroupsPageItems> listGroups(@QueryMap Map<String, Object> query);
+
+    @RequestLine("GET /v1/centers")
+    List<GetCentersPageItems> listCenters(@QueryMap Map<String, Object> query);
 
     @RequestLine("GET /v1/centers?limit=-1")
     List<GetCentersPageItems> listCenters();
