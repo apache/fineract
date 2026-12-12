@@ -137,7 +137,7 @@ public class ClientsApiResource {
             @QueryParam("displayName") @Parameter(description = "displayName") final String displayName,
             @QueryParam("firstName") @Parameter(description = "firstName") final String firstname,
             @QueryParam("lastName") @Parameter(description = "lastName") final String lastname,
-            @QueryParam("status") @Parameter(description = "status") final String status,
+            @QueryParam("status") @Parameter(description = "Match any of the comma-separated client status names (case-insensitive). An unknown name rejects the request.", example = "pending,active") final String status,
             @QueryParam("underHierarchy") @Parameter(description = "underHierarchy") final String hierarchy,
             @QueryParam("offset") @Parameter(description = "offset") final Integer offset,
             @QueryParam("limit") @Parameter(description = "limit") final Integer limit,
