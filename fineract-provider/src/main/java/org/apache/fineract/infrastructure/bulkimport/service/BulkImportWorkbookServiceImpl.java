@@ -94,35 +94,39 @@ public class BulkImportWorkbookServiceImpl implements BulkImportWorkbookService 
                 if (bytes.length == 0) {
                     throw invalidFile("error.msg.bulk.import.file.is.empty", "The file is empty.");
                 }
-                InputStream clonedInputStream = new ByteArrayInputStream(bytes);
-                final BufferedInputStream bis = new BufferedInputStream(new ByteArrayInputStream(bytes));
-                final Tika tika = new Tika();
-                final TikaInputStream tikaInputStream = TikaInputStream.get(bis);
-                final String fileType = tika.detect(tikaInputStream);
+                final InputStream clonedInputStream = new ByteArrayInputStream(bytes);
+                final String fileType = detectFileType(bytes);
                 if (!fileType.contains("msoffice") && !fileType.contains("application/vnd.ms-excel")
                         && !fileType.contains("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) {
                     throw unreadableWorkbook(null);
                 }
                 BulkImportFileSizeCheck.requireReadablePartSizes(bytes, ZipArchiveFakeEntry.getMaxEntrySize());
-                Workbook workbook = readWorkbook(clonedInputStream);
-                final GlobalEntityType entityType = BulkImportTemplateLayout.findEntityType(entity).orElse(null);
-                if (entityType == null) {
-                    workbook.close();
-                    throw new GeneralPlatformDomainRuleException("error.msg.unable.to.find.resource", "Unable to find requested resource");
-                }
-                final BulkImportTemplateLayout layout = BulkImportTemplateLayout.of(entityType);
-                final int totalRecords;
+                final Workbook workbook = readWorkbook(clonedInputStream);
+                // The workbook goes to BulkImportEventListener with the event, and that is what closes it once the
+                // import is done. Until the event is away this method still owns it, so every way out of here closes
+                // it: a POI workbook holds an OPC package or a POIFS file system, and the zip parts of a large .xlsx
+                // are spooled to temporary files. Only two of these ways out used to close it.
+                boolean handedOver = false;
                 try {
+                    final GlobalEntityType entityType = BulkImportTemplateLayout.findEntityType(entity).orElse(null);
+                    if (entityType == null) {
+                        throw new GeneralPlatformDomainRuleException("error.msg.unable.to.find.resource",
+                                "Unable to find requested resource");
+                    }
+                    final BulkImportTemplateLayout layout = BulkImportTemplateLayout.of(entityType);
                     layout.validate(workbook);
-                    totalRecords = layout.countRecords(workbook);
+                    final int totalRecords = layout.countRecords(workbook);
                     if (totalRecords == 0) {
                         throw invalidFile("error.msg.bulk.import.file.has.no.data.rows", "The file contains no data rows.");
                     }
-                } catch (PlatformApiDataValidationException e) {
-                    workbook.close();
-                    throw e;
+                    final Long importId = publishEvent(totalRecords, fileDetail, fileType, entityType, workbook, locale, dateFormat);
+                    handedOver = true;
+                    return importId;
+                } finally {
+                    if (!handedOver) {
+                        closeQuietly(workbook, fileDetail.getFileName());
+                    }
                 }
-                return publishEvent(totalRecords, fileDetail, fileType, entityType, workbook, locale, dateFormat);
             }
             throw new GeneralPlatformDomainRuleException("error.msg.null", "One or more of the given parameters not found");
         } catch (IOException e) {
@@ -148,6 +152,28 @@ public class BulkImportWorkbookServiceImpl implements BulkImportWorkbookService 
         if (!ACCEPTED_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT))) {
             throw invalidFile("error.msg.bulk.import.file.extension.invalid",
                     "File extension ." + extension + " is not supported - only .xls and .xlsx are accepted");
+        }
+    }
+
+    /**
+     * A workbook that will not close must not replace the error on its way out: the caller needs to hear why the upload
+     * was rejected, not that POI could not let go of the file.
+     */
+    private static void closeQuietly(final Workbook workbook, final String fileName) {
+        try {
+            workbook.close();
+        } catch (final IOException | RuntimeException e) {
+            log.warn("Could not close the workbook of the rejected bulk import file {}", fileName, e);
+        }
+    }
+
+    /**
+     * The media type Tika detects for the upload. The {@link TikaInputStream} has to be closed: Tika spools a stream it
+     * cannot mark to a temporary file, and close() is what deletes it again.
+     */
+    private static String detectFileType(final byte[] bytes) throws IOException {
+        try (TikaInputStream tikaInputStream = TikaInputStream.get(new BufferedInputStream(new ByteArrayInputStream(bytes)))) {
+            return new Tika().detect(tikaInputStream);
         }
     }
 
