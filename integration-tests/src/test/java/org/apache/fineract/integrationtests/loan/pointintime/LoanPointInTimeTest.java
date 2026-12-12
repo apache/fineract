@@ -32,13 +32,19 @@ import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.PostLoansRequestChargeData;
 import org.apache.fineract.client.models.PostLoansResponse;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
+import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.InterestCalculationPeriodType;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.InterestRecalculationCompoundingMethod;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.InterestType;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.RecalculationRestFrequencyType;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.RepaymentFrequencyType;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.RescheduleStrategyMethod;
+import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
+import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class LoanPointInTimeTest extends FeignLoanTestBase {
 
@@ -1424,6 +1430,60 @@ public class LoanPointInTimeTest extends FeignLoanTestBase {
             assertThat(pointInTimeApi.getTotal().getTotalOutstanding())
                     .as("Closed loan: point-in-time totalOutstanding should match regular API")
                     .isEqualByComparingTo(regularApi.getSummary().getTotalOutstanding());
+        });
+    }
+
+    @ParameterizedTest(name = "tranches only created on disbursal: {0}")
+    @ValueSource(booleans = { false, true })
+    public void test_LoanPointInTimeData_LeavesOutTrancheDisbursedAfterTheDate(final boolean disallowExpectedDisbursements) {
+        final Long[] loanId = new Long[1];
+        final LoanPointInTimeData[] beforeSecondTranche = new LoanPointInTimeData[1];
+
+        runAt("15 February 2026", () -> {
+            final Long clientId = createClient("01 January 2026");
+            final Long trancheFeeId = chargesHelper
+                    .createCharge(ChargeRequestBuilders.loanDisbursementCharge(ChargeCalculationType.FLAT, 10.0)
+                            .chargeTimeType(ChargeTimeType.TRANCHE_DISBURSEMENT.getValue()).currencyCode("EUR"))
+                    .getResourceId();
+            final Long loanProductId = createLoanProduct(fourInstallmentsCumulativeWithInterestRecalculation()
+                    .interestCalculationPeriodType(InterestCalculationPeriodType.DAILY).multiDisburseLoan(true).maxTrancheCount(3)
+                    .outstandingLoanBalance(10000.0).disallowExpectedDisbursements(disallowExpectedDisbursements));
+            final PostLoansRequest application = LoanRequestBuilders
+                    .applyCumulativeLoan(clientId, loanProductId, "01 January 2026", 1500.0, 4, 12.0)
+                    .maxOutstandingLoanBalance(BigDecimal.valueOf(10000))
+                    .charges(List.of(new PostLoansRequestChargeData().chargeId(trancheFeeId).amount(BigDecimal.TEN)));
+            if (!disallowExpectedDisbursements) {
+                application.disbursementData(List.of(LoanRequestBuilders.applyTrancheDetail("01 January 2026", 1000.0),
+                        LoanRequestBuilders.applyTrancheDetail("01 March 2026", 500.0)));
+            }
+            loanId[0] = loanHelper.applyForLoan(application).getResourceId();
+            approveLoan(loanId[0], LoanRequestBuilders.approveLoan(1500.0, "01 January 2026"));
+            disburseLoan(loanId[0], LoanRequestBuilders.disburseLoan(1000.0, "01 January 2026"));
+
+            beforeSecondTranche[0] = getPointInTimeData(loanId[0], "15 February 2026");
+        });
+
+        runAt("01 March 2026", () -> {
+            disburseLoan(loanId[0], LoanRequestBuilders.disburseLoan(500.0, "01 March 2026"));
+
+            final LoanPointInTimeData pointInTime = getPointInTimeData(loanId[0], "15 February 2026");
+
+            assertThat(pointInTime.getPrincipal().getPrincipalDisbursed()).isEqualByComparingTo("1000");
+            assertThat(pointInTime.getPrincipal().getPrincipalOutstanding()).isEqualByComparingTo("1000");
+            assertThat(pointInTime.getInterest().getInterestCharged())
+                    .isEqualByComparingTo(beforeSecondTranche[0].getInterest().getInterestCharged());
+            assertThat(pointInTime.getTotal().getTotalOutstanding())
+                    .isEqualByComparingTo(beforeSecondTranche[0].getTotal().getTotalOutstanding());
+            assertThat(pointInTime.getArrears().getPrincipalOverdue())
+                    .isEqualByComparingTo(beforeSecondTranche[0].getArrears().getPrincipalOverdue());
+            assertThat(pointInTime.getFee().getFeeChargesCharged())
+                    .isEqualByComparingTo(beforeSecondTranche[0].getFee().getFeeChargesCharged());
+            assertThat(pointInTime.getFee().getFeeChargesPaid()).isEqualByComparingTo(beforeSecondTranche[0].getFee().getFeeChargesPaid());
+            assertThat(pointInTime.getFee().getFeeChargesOutstanding())
+                    .isEqualByComparingTo(beforeSecondTranche[0].getFee().getFeeChargesOutstanding());
+
+            assertThat(getPointInTimeData(loanId[0], "01 March 2026").getPrincipal().getPrincipalDisbursed()).isEqualByComparingTo("1500");
+            assertThat(getPointInTimeData(loanId[0], "31 December 2025").getPrincipal().getPrincipalDisbursed()).isEqualByComparingTo("0");
         });
     }
 }
