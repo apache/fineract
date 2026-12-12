@@ -52,6 +52,7 @@ import org.apache.fineract.portfolio.charge.exception.LoanChargeCannotBeUpdatedE
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
@@ -60,6 +61,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTrancheDisbursementCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.AdvancedPaymentScheduleTransactionProcessor;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanDateCalculator;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeApiJsonValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
@@ -113,7 +116,8 @@ public class LoanChargeAddUpdateWritePlatformService {
         boolean isAppliedOnBackDate = false;
         LoanCharge loanCharge = null;
         final List<LoanCharge> addedCharges = new ArrayList<>();
-        LocalDate recalculateFrom = loan.fetchInterestRecalculateFromDate();
+        LocalDate recalculateFrom = LoanDateCalculator.calculateInterestRecalculateFromDate(loan.getInterestRecalculatedOn(),
+                loan.getDisbursementDate());
         LocalDate transactionDate = null;
         if (chargeDefinition.isPercentageOfDisbursementAmount()) {
             LoanTrancheDisbursementCharge loanTrancheDisbursementCharge;
@@ -168,8 +172,11 @@ public class LoanChargeAddUpdateWritePlatformService {
         boolean reprocessRequired = true;
         // overpaid transactions will be reprocessed and pay this charge
         boolean overpaidReprocess = !loanCharge.isDueAtDisbursement() && !loanCharge.isPaid() && loan.getStatus().isOverpaid();
-        if (!overpaidReprocess && loan.isInterestBearingAndInterestRecalculationEnabled()) {
-            if (isAppliedOnBackDate && loan.isFeeCompoundingEnabledForInterestRecalculation()) {
+        if (!overpaidReprocess && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+            if (isAppliedOnBackDate && LoanInterestRecalculationCalculator.isFeeCompoundingEnabledForInterestRecalculation(
+                    loan.getLoanProductRelatedDetail().isInterestRecalculationEnabled(), loan.loanInterestRecalculationDetails())) {
                 loan = this.loanChargeWriteHelper.runScheduleRecalculation(loan, recalculateFrom);
                 reprocessRequired = false;
             }
@@ -203,8 +210,11 @@ public class LoanChargeAddUpdateWritePlatformService {
         }
         loanAccrualsProcessingService.processRealTimeChargeAccruals(loan, addedCharges);
 
-        if (loan.isInterestBearingAndInterestRecalculationEnabled() && isAppliedOnBackDate
-                && loan.isFeeCompoundingEnabledForInterestRecalculation()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) && isAppliedOnBackDate
+                && LoanInterestRecalculationCalculator.isFeeCompoundingEnabledForInterestRecalculation(
+                        loan.getLoanProductRelatedDetail().isInterestRecalculationEnabled(), loan.loanInterestRecalculationDetails())) {
             loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, true, true);
         }
         this.loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());
@@ -248,7 +258,8 @@ public class LoanChargeAddUpdateWritePlatformService {
             final BigDecimal amount = loanChargeService.calculateAmountPercentageAppliedTo(loan, loanCharge);
             final Map<String, Object> loanChargeChanges = loanChargeService.update(command, amount, loanCharge);
             changes.putAll(loanChargeChanges);
-            loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
+            loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
+                    LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
         }
 
         if (!loanCharge.isDueAtDisbursement()) {
@@ -338,15 +349,18 @@ public class LoanChargeAddUpdateWritePlatformService {
         } else if (loanCharge.getDueLocalDate() != null) {
             // TODO: Review, error message seems not valid if interest recalculation is not enabled.
             boolean isCumulative = loan.getLoanRepaymentScheduleDetail().getLoanScheduleType().equals(LoanScheduleType.CUMULATIVE);
-            LocalDate validationDate = loan.isInterestBearingAndInterestRecalculationEnabled() && isCumulative
-                    ? loan.getLastUserTransactionDate()
-                    : loan.getDisbursementDate();
+            LocalDate validationDate = LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) && isCumulative ? loan.getLastUserTransactionDate()
+                            : loan.getDisbursementDate();
             if (DateUtils.isBefore(loanCharge.getDueLocalDate(), validationDate)) {
                 final String defaultUserMessage = "charge with date before last transaction date can not be added to loan.";
                 throw new LoanChargeCannotBeAddedException("loanCharge", "date.is.before.last.transaction.date", defaultUserMessage, null,
                         chargeDefinition.getName());
             }
-        } else if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        } else if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
             final Set<LoanCharge> loanCharges = new HashSet<>(1);
             loanCharges.add(loanCharge);

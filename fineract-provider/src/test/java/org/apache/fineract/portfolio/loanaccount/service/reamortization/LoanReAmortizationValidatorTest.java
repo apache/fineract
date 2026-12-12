@@ -266,7 +266,6 @@ class LoanReAmortizationValidatorTest {
         LoanProductRelatedDetail loanProductRelatedDetail = mock(LoanProductRelatedDetail.class);
         given(loan.getLoanProductRelatedDetail()).willReturn(loanProductRelatedDetail);
         given(loanProductRelatedDetail.getLoanScheduleType()).willReturn(LoanScheduleType.PROGRESSIVE);
-        given(loan.isInterestBearing()).willReturn(false);
         given(loan.getLoanTransactions()).willReturn(List.of());
 
         MonetaryCurrency currency = new MonetaryCurrency("USD", 2, null);

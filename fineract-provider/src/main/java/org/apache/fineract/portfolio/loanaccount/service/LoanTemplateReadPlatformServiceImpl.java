@@ -64,6 +64,7 @@ import org.apache.fineract.portfolio.loanaccount.data.OutstandingAmountsDTO;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.DownPaymentFees;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanBuyDownFeeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCapitalizedIncomeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
@@ -678,7 +679,8 @@ public class LoanTemplateReadPlatformServiceImpl implements LoanTemplateReadPlat
     }
 
     private LoanTransaction deriveDefaultInterestWaiverTransaction(final Loan loan) {
-        final Money totalInterestOutstanding = loan.getTotalInterestOutstandingOnLoan();
+        final Money totalInterestOutstanding = LoanBalanceCalculator
+                .calculateTotalInterestOutstanding(loan.getRepaymentScheduleInstallments(), loan.getCurrency());
         Money possibleInterestToWaive = totalInterestOutstanding.copy();
         LocalDate transactionDate = DateUtils.getBusinessLocalDate();
 

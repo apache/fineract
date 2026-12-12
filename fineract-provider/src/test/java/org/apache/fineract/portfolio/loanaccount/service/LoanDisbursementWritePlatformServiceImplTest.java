@@ -346,6 +346,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         // Setup loan product
         LoanProductRelatedDetail loanProductDetail = mock(LoanProductRelatedDetail.class);
+        lenient().when(loanProductDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
         LoanProduct loanProduct = mock(LoanProduct.class);
         when(loanProduct.getLoanProductRelatedDetail()).thenReturn(loanProductDetail);
         when(loanProduct.isMultiDisburseLoan()).thenReturn(false);
@@ -381,7 +382,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.getSummary()).thenReturn(summary);
         when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(disbursementDate.plusMonths(1));
-        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.valueOf(500));
         when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
         when(loan.getIsFloatingInterestRate()).thenReturn(false);
         when(loan.getExternalId()).thenReturn(ExternalId.empty());
@@ -416,6 +416,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         // Setup loan product
         LoanProductRelatedDetail loanProductDetail = mock(LoanProductRelatedDetail.class);
+        lenient().when(loanProductDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
         LoanProduct loanProduct = mock(LoanProduct.class);
         when(loanProduct.getLoanProductRelatedDetail()).thenReturn(loanProductDetail);
         when(loanProduct.isMultiDisburseLoan()).thenReturn(false);
@@ -429,6 +430,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(disbursementCharge.getChargePaymentMode()).thenReturn(ChargePaymentMode.ACCOUNT_TRANSFER);
         when(disbursementCharge.isChargePending()).thenReturn(true);
         when(disbursementCharge.amountOutstanding()).thenReturn(BigDecimal.valueOf(500));
+        when(disbursementCharge.amount()).thenReturn(BigDecimal.valueOf(500));
         when(disbursementCharge.getId()).thenReturn(100L);
         when(disbursementCharge.isActive()).thenReturn(true);
 
@@ -460,7 +462,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.getSummary()).thenReturn(summary);
         when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(disbursementDate.plusMonths(1));
-        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.valueOf(500));
         when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
         when(loan.getIsFloatingInterestRate()).thenReturn(false);
         when(loan.getExternalId()).thenReturn(ExternalId.empty());
@@ -502,6 +503,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         // Setup loan product
         LoanProductRelatedDetail loanProductDetail = mock(LoanProductRelatedDetail.class);
+        lenient().when(loanProductDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
         LoanProduct loanProduct = mock(LoanProduct.class);
         when(loanProduct.getLoanProductRelatedDetail()).thenReturn(loanProductDetail);
         when(loanProduct.isMultiDisburseLoan()).thenReturn(false);
@@ -514,6 +516,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(disbursementCharge.isDueAtDisbursement()).thenReturn(true);
         when(disbursementCharge.getChargePaymentMode()).thenReturn(ChargePaymentMode.REGULAR);
         when(disbursementCharge.isChargePending()).thenReturn(true);
+        when(disbursementCharge.amount()).thenReturn(BigDecimal.ZERO);
         when(disbursementCharge.isActive()).thenReturn(true);
 
         // Setup repayment schedule installment
@@ -544,7 +547,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.getSummary()).thenReturn(summary);
         when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(disbursementDate.plusMonths(1));
-        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.ZERO);
         when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
         when(loan.getIsFloatingInterestRate()).thenReturn(false);
         when(loan.getExternalId()).thenReturn(ExternalId.empty());
@@ -819,13 +821,15 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.isGroupLoan()).thenReturn(false);
         when(loan.isMultiDisburmentLoan()).thenReturn(false);
         when(loan.isTopup()).thenReturn(false);
-        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(false);
+        LoanProductRelatedDetail detail = mock(LoanProductRelatedDetail.class);
+        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
+        when(loan.isInterestRecalculationEnabled()).thenReturn(false);
         when(loan.isAutoRepaymentForDownPaymentEnabled()).thenReturn(false);
         when(loan.isDisbursementMissed()).thenReturn(false);
         when(loan.isCumulativeSchedule()).thenReturn(false);
         when(loan.isProgressiveSchedule()).thenReturn(false);
         when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
-        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.ZERO);
         when(loan.getActiveCharges()).thenReturn(Set.of());
         when(loan.getTermsCount()).thenReturn(0L);
         when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(actualDisbursementDate.plusMonths(1));
@@ -1032,7 +1036,9 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
         when(loan.isMultiDisburmentLoan()).thenReturn(true);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(mock(LoanProductRelatedDetail.class));
+        LoanProductRelatedDetail detail = mock(LoanProductRelatedDetail.class);
+        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
         when(loan.getDisbursementDetails()).thenReturn(List.of(firstTrancheDetails, lastTrancheDetails));
         when(loan.retrieveListOfTransactionsByType(LoanTransactionType.DISBURSEMENT))
                 .thenReturn(new ArrayList<>(List.of(firstTranche, lastTranche)));

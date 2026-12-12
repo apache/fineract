@@ -26,9 +26,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+<<<<<<< HEAD
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
+=======
+import java.math.BigDecimal;
+>>>>>>> 6745f524cc (FINERACT-3172: Extract loan date, balance, and interest recalculation calculators)
 import java.util.Set;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
@@ -39,7 +43,11 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepositor
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleModel;
 import org.apache.fineract.portfolio.loanaccount.mapper.LoanMapper;
 import org.apache.fineract.portfolio.loanaccount.service.schedule.LoanScheduleComponent;
+<<<<<<< HEAD
 import org.junit.jupiter.api.AfterEach;
+=======
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
+>>>>>>> 6745f524cc (FINERACT-3172: Extract loan date, balance, and interest recalculation calculators)
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -87,7 +95,10 @@ class LoanScheduleServiceTest {
     @BeforeEach
     void setUp() {
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE)));
-        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(true);
+        LoanProductRelatedDetail detail = mock(LoanProductRelatedDetail.class);
+        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
+        when(loan.isInterestRecalculationEnabled()).thenReturn(true);
         when(loan.isProgressiveSchedule()).thenReturn(true);
         when(loan.getActiveCharges()).thenReturn(Set.of());
         when(loanMapper.regenerateScheduleModel(generatorDTO, loan)).thenReturn(scheduleModel);

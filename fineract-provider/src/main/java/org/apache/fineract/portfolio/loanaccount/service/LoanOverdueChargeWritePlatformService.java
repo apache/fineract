@@ -58,6 +58,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanChargeDeactivationException;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.OverdueLoanScheduleData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.DefaultScheduledDateGenerator;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanDateCalculator;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.ScheduledDateGenerator;
 import org.apache.fineract.portfolio.loanaccount.service.adjustment.LoanAdjustmentParameter;
 import org.apache.fineract.portfolio.loanaccount.service.adjustment.LoanAdjustmentService;
@@ -130,13 +132,17 @@ public class LoanOverdueChargeWritePlatformService {
         }
         if (loan != null) {
             boolean reprocessRequired = true;
-            LocalDate recalculatedTill = loan.fetchInterestRecalculateFromDate();
+            LocalDate recalculatedTill = LoanDateCalculator.calculateInterestRecalculateFromDate(loan.getInterestRecalculatedOn(),
+                    loan.getDisbursementDate());
             if (DateUtils.isAfter(recalculateFrom, recalculatedTill)) {
                 recalculateFrom = recalculatedTill;
             }
 
-            if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
-                if (runInterestRecalculation && loan.isFeeCompoundingEnabledForInterestRecalculation()) {
+            if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+                if (runInterestRecalculation && LoanInterestRecalculationCalculator.isFeeCompoundingEnabledForInterestRecalculation(
+                        loan.getLoanProductRelatedDetail().isInterestRecalculationEnabled(), loan.loanInterestRecalculationDetails())) {
                     loan = this.loanChargeWriteHelper.runScheduleRecalculation(loan, recalculateFrom);
                     reprocessRequired = false;
                 }
@@ -154,8 +160,11 @@ public class LoanOverdueChargeWritePlatformService {
             }
             loanAccrualsProcessingService.processRealTimeChargeAccruals(loan, appliedCharges);
 
-            if (loan.isInterestBearingAndInterestRecalculationEnabled() && runInterestRecalculation
-                    && loan.isFeeCompoundingEnabledForInterestRecalculation()) {
+            if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) && runInterestRecalculation
+                    && LoanInterestRecalculationCalculator.isFeeCompoundingEnabledForInterestRecalculation(
+                            loan.getLoanProductRelatedDetail().isInterestRecalculationEnabled(), loan.loanInterestRecalculationDetails())) {
                 loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, true, true);
             }
             this.loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());
