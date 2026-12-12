@@ -55,6 +55,8 @@ public class FeignLoanForeclosureProgressiveTest extends FeignLoanTestBase {
     private static final String FEE_DUE_DATE = "15 April 2026";
     private static final String EARLIER_CHARGE_DUE_DATE = "10 February 2026";
     private static final String GOODWILL_CREDIT_DATE = "10 March 2026";
+    private static final String ACCRUAL_DATE = "31 March 2026";
+    private static final String DATE_AFTER_ACCRUAL = "01 April 2026";
     private static final double PRINCIPAL = 1000.0;
     private static final double YEARLY_INTEREST_RATE = 24.0;
     private static final int ACCOUNTING_NONE = 1;
@@ -299,6 +301,32 @@ public class FeignLoanForeclosureProgressiveTest extends FeignLoanTestBase {
             assertAmount(foreclosureHolder[0].getPrincipalPortion(), replacement.getPrincipalPortion());
             assertAmount(foreclosureHolder[0].getInterestPortion(), replacement.getInterestPortion());
             assertEquals(2, repaymentPeriods(loan).size(), "the replacement keeps the schedule ending on the foreclosure date");
+        });
+    }
+
+    @Test
+    void testBackdatedForeclosureReversesTheJournalEntriesOfTheLaterAccrual() {
+        final Long loanId = createDisbursedLoan();
+
+        runAt(DATE_AFTER_ACCRUAL, () -> {
+            runPeriodicAccrualAccounting(ACCRUAL_DATE);
+            final GetLoansLoanIdTransactions accrual = getLoanDetails(loanId).getTransactions().stream().filter(
+                    tx -> "loanTransactionType.accrual".equals(tx.getType().getCode()) && LocalDate.of(2026, 3, 31).equals(tx.getDate()))
+                    .findFirst().orElseThrow();
+
+            forecloseLoan(loanId, foreclosure(MID_PERIOD_DATE));
+
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+            verifyClosedWithoutOverpayment(loan);
+            final Long receivable = getAssetAccountId("interestReceivable");
+            final Long income = getIncomeAccountId("interestIncome");
+            final double accrued = accrual.getAmount().doubleValue();
+            // The accrual dated after the foreclosure date is reversed, so its journal entries are reversed too
+            verifyTRJournalEntries(accrual.getId(), debit(receivable, accrued), credit(income, accrued), credit(receivable, accrued),
+                    debit(income, accrued));
+            assertEquals(loan.getSummary().getInterestCharged().doubleValue(),
+                    interimJournalBalance(loanId, income, LocalDate.of(2026, 4, 1), false), 0.001, "interest income");
+            assertEquals(0.0, interimJournalBalance(loanId, receivable, LocalDate.of(2026, 4, 1), true), 0.001, "interest receivable");
         });
     }
 
