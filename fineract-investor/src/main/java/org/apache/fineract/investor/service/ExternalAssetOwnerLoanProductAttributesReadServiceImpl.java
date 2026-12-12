@@ -58,7 +58,9 @@ public class ExternalAssetOwnerLoanProductAttributesReadServiceImpl implements E
     }
 
     @Override
-    @Cacheable(cacheNames = "externalAssetOwnerLoanProductAttributes", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#loanProductId.toString() + #attributeKey)", unless = "#attributeKey == null")
+    // The separator keeps the two parts apart: concatenated bare, loan product 1 with attribute key "23" and loan
+    // product 12 with attribute key "3" both key on "123", and the read path does not reject a numeric key.
+    @Cacheable(cacheNames = "externalAssetOwnerLoanProductAttributes", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#loanProductId.toString() + '_' + #attributeKey)", unless = "#attributeKey == null")
     public Page<ExternalTransferLoanProductAttributesData> retrieveAllLoanProductAttributesByLoanProductId(final Long loanProductId,
             final String attributeKey) {
         validateLoanProduct(loanProductId);
