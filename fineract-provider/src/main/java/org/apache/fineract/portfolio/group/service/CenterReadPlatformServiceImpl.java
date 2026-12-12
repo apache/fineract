@@ -26,6 +26,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -107,6 +108,8 @@ public class CenterReadPlatformServiceImpl implements CenterReadPlatformService 
             extraCriteria.addNonNullCriteria("g.display_name like ", searchCriteria.getName());
             extraCriteria.addNonNullCriteria(" o.hierarchy like ", searchCriteria.getHierarchy());
             extraCriteria.addNonNullCriteria(" g.staff_id = ", searchCriteria.getStaffId());
+            GroupingStatusFilter.apply(extraCriteria, "g.status_enum", GroupingTypesApiConstants.CENTER_RESOURCE_NAME,
+                    searchCriteria.getStatus());
         }
         return extraCriteria;
     }
@@ -185,7 +188,7 @@ public class CenterReadPlatformServiceImpl implements CenterReadPlatformService 
 
             schemaSql = "select ce.id as id, g.account_no as accountNo,"
                     + "ce.display_name as name, g.office_id as officeId, g.staff_id as staffId, s.display_name as staffName,"
-                    + " g.external_id as externalId,  g.status_enum as statusEnum, g.activation_date as activationDate,"
+                    + " g.external_id as externalId,  ce.status_enum as statusEnum, g.activation_date as activationDate,"
                     + " g.hierarchy as hierarchy,   c.id as calendarId, ci.id as calendarInstanceId, ci.entity_id as entityId,"
                     + " ci.entity_type_enum as entityTypeId, c.title as title,  c.description as description,"
                     + "c.location as location, c.start_date as startDate, c.end_date as endDate, c.recurrence as recurrence,c.meeting_time as meetingTime,"
@@ -199,8 +202,7 @@ public class CenterReadPlatformServiceImpl implements CenterReadPlatformService 
                     + " join m_group ce on ce.id = ci.entity_id" + " join m_group g   on g.parent_id = ce.id"
                     + " join m_group_client gc on gc.group_id=g.id" + " join m_client cl on cl.id=gc.client_id"
                     + " join m_loan l on l.client_id = cl.id"
-                    + " join m_loan_repayment_schedule lrs on lrs.loan_id=l.id join m_staff s on g.staff_id = s.id"
-                    + " where g.office_id=?";
+                    + " join m_loan_repayment_schedule lrs on lrs.loan_id=l.id join m_staff s on g.staff_id = s.id";
         }
 
         private String schema() {
@@ -504,24 +506,20 @@ public class CenterReadPlatformServiceImpl implements CenterReadPlatformService 
     }
 
     @Override
-    public Collection<StaffCenterData> retriveAllCentersByMeetingDate(final Long officeId, final LocalDate meetingDate,
-            final Long staffId) {
+    public Collection<StaffCenterData> retriveAllCentersByMeetingDate(final Long officeId, final LocalDate meetingDate, final Long staffId,
+            final String status) {
         validateForGenerateCollectionSheet(staffId);
         final CenterCalendarDataMapper centerCalendarMapper = new CenterCalendarDataMapper();
-        String sql = centerCalendarMapper.schema();
-        final String groupBy = " group by ce.id, ce.display_name, g.office_id, g.staff_id, s.display_name, c.id, ci.id, g.account_no, g.external_id, g.status_enum, g.activation_date, g.hierarchy";
-        Collection<CenterData> centerDataArray;
-        if (staffId != null) {
-            sql += " and g.staff_id = ? ";
-            sql += " and lrs.duedate <= ? "; // and l.loan_type_enum = 3 ";
-            sql += groupBy;
-            centerDataArray = this.jdbcTemplate.query(sql, centerCalendarMapper, // NOSONAR
-                    meetingDate, meetingDate, meetingDate, meetingDate, meetingDate, meetingDate, officeId, staffId, meetingDate);
-        } else {
-            sql += groupBy;
-            centerDataArray = this.jdbcTemplate.query(sql, centerCalendarMapper, // NOSONAR
-                    meetingDate, meetingDate, meetingDate, meetingDate, meetingDate, meetingDate, officeId);
-        }
+        SQLBuilder criteria = new SQLBuilder();
+        criteria.addCriteria("g.office_id =", officeId);
+        criteria.addCriteria("g.staff_id =", staffId);
+        criteria.addCriteria("lrs.duedate <=", meetingDate);
+        GroupingStatusFilter.apply(criteria, "ce.status_enum", GroupingTypesApiConstants.CENTER_RESOURCE_NAME, status);
+        final String groupBy = " group by ce.id, ce.display_name, g.office_id, g.staff_id, s.display_name, c.id, ci.id, g.account_no, g.external_id, ce.status_enum, g.activation_date, g.hierarchy";
+        List<Object> arguments = new ArrayList<>(Collections.nCopies(6, meetingDate));
+        arguments.addAll(Arrays.asList(criteria.getArguments()));
+        Collection<CenterData> centerDataArray = this.jdbcTemplate
+                .query(centerCalendarMapper.schema() + criteria.getSQLTemplate() + groupBy, centerCalendarMapper, arguments.toArray()); // NOSONAR
 
         Collection<StaffCenterData> staffCenterDataArray = new ArrayList<>();
         Boolean flag = false;

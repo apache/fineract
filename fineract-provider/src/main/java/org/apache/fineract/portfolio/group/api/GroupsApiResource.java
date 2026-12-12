@@ -220,6 +220,7 @@ public class GroupsApiResource {
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = GroupsApiResourceSwagger.GetGroupsResponse.class)))
     public Object retrieveAll(@QueryParam("officeId") @Parameter(description = "officeId") final Long officeId,
             @QueryParam("staffId") @Parameter(description = "staffId") final Long staffId,
+            @QueryParam("status") @Parameter(description = GroupingTypesApiConstants.GROUP_STATUS_FILTER, example = "pending,active") final String status,
             @QueryParam("externalId") @Parameter(description = "externalId") final String externalId,
             @QueryParam("name") @Parameter(description = "name") final String name,
             @QueryParam("underHierarchy") @Parameter(description = "underHierarchy") final String hierarchy,
@@ -243,7 +244,7 @@ public class GroupsApiResource {
                 .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
 
         final SearchParameters searchParameters = SearchParameters.builder().limit(pageLimit).officeId(officeId).externalId(externalId)
-                .name(name).hierarchy(hierarchy).offset(offset).orderBy(orderBy).sortOrder(sortOrder).staffId(staffId)
+                .name(name).hierarchy(hierarchy).offset(offset).orderBy(orderBy).sortOrder(sortOrder).staffId(staffId).status(status)
                 .orphansOnly(orphansOnly).build();
         if (parameters.isPaged()) {
             return groupReadPlatformService.retrievePagedAll(searchParameters, parameters);
