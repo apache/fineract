@@ -49,8 +49,8 @@ public class OrganisationProvisioningConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(ProvisioningCategoryReadPlatformService.class)
-    public ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService(JdbcTemplate jdbcTemplate) {
-        return new ProvisioningCategoryReadPlatformServiceImpl(jdbcTemplate);
+    public ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService(SQLQueryFactory queryFactory) {
+        return new ProvisioningCategoryReadPlatformServiceImpl(queryFactory);
     }
 
     @Bean
