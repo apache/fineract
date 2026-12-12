@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
@@ -68,7 +69,6 @@ public final class TellerCommandFromApiJsonDeserializer {
     public static final String TXN_DATE = "txnDate";
     public static final String TXN_NOTE = "txnNote";
     public static final String TELLER = "teller";
-    private static final String START_TIME = "startTime";
     /**
      * The parameters supported for this command.
      */
@@ -158,11 +158,14 @@ public final class TellerCommandFromApiJsonDeserializer {
         final Boolean isFullDay = this.fromApiJsonHelper.extractBooleanNamed(IS_FULL_DAY, element);
         baseDataValidator.reset().parameter(IS_FULL_DAY).value(isFullDay).notNull();
 
-        if (!isFullDay) {
+        // isFullDay is only validated above, and a validator collects its errors instead of throwing, so !isFullDay
+        // unboxed a null and answered HTTP 500 to a request that left isFullDay out. The times belong to a half day,
+        // so they are asked for only when the request says so; a missing isFullDay is reported on its own.
+        if (BooleanUtils.isFalse(isFullDay)) {
             final String hourStartTime = this.fromApiJsonHelper.extractStringNamed(HOUR_START_TIME, element);
-            baseDataValidator.reset().parameter(START_TIME).value(hourStartTime).notBlank();
+            baseDataValidator.reset().parameter(HOUR_START_TIME).value(hourStartTime).notBlank();
             final String minStartTime = this.fromApiJsonHelper.extractStringNamed(MIN_START_TIME, element);
-            baseDataValidator.reset().parameter(START_TIME).value(minStartTime).notBlank();
+            baseDataValidator.reset().parameter(MIN_START_TIME).value(minStartTime).notBlank();
             final String hourEndTime = this.fromApiJsonHelper.extractStringNamed(HOUR_END_TIME, element);
             baseDataValidator.reset().parameter(HOUR_END_TIME).value(hourEndTime).notBlank();
             final String minEndTime = this.fromApiJsonHelper.extractStringNamed(MIN_END_TIME, element);

@@ -38,6 +38,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.accounting.common.AccountingConstants.AccrualAccountsForLoan;
 import org.apache.fineract.accounting.common.AccountingConstants.LoanProductAccountingParams;
@@ -3148,7 +3149,8 @@ public final class LoanProductDataValidator {
                     element);
             baseDataValidator.reset().parameter(LoanProductConstants.ENABLE_BUY_DOWN_FEE_PARAM_NAME).value(enableBuyDownFee).ignoreIfNull()
                     .validateForBooleanValue();
-            if (enableBuyDownFee) {
+            // ignoreIfNull above: the parameter exists but can still be JSON null, which unboxed to HTTP 500 here
+            if (BooleanUtils.isTrue(enableBuyDownFee)) {
                 final String buyDownFeeCalculationType = this.fromApiJsonHelper
                         .extractStringNamed(LoanProductConstants.BUY_DOWN_FEE_CALCULATION_TYPE_PARAM_NAME, element);
                 baseDataValidator.reset().parameter(LoanProductConstants.BUY_DOWN_FEE_CALCULATION_TYPE_PARAM_NAME)
