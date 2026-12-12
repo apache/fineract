@@ -39,12 +39,20 @@ import com.querydsl.sql.SQLBindings;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
+import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepository;
 import org.apache.fineract.infrastructure.codes.exception.CodeValueNotFoundException;
 import org.apache.fineract.infrastructure.codes.mapper.CodeValueMapper;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.query.QMCode;
 import org.apache.fineract.query.QMCodeValue;
@@ -54,6 +62,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
 
 @ExtendWith(MockitoExtension.class)
 public class CodeValueReadPlatformServiceTest {
@@ -205,6 +216,39 @@ public class CodeValueReadPlatformServiceTest {
         when(queryFactory.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory))
                 .thenReturn(query.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory));
         return query;
+    }
+
+    /**
+     * The three cached reads share the code_values cache, so each needs a key of its own. retrieveCodeValuesByCode(..)
+     * keys on the code's *name* and retrieveAllCodeValues(..) on the code's *id*; with the same 'cv' suffix on both, a
+     * code named "7" and the code with id 7 answered each other's values, because a code name is free text.
+     */
+    @Test
+    void theThreeCachedReadsDoNotShareACacheKey() {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
+        try {
+            final List<String> keys = List.of(cacheKeyOf("retrieveCodeValuesByCode", Map.of("code", "7")),
+                    cacheKeyOf("retrieveAllCodeValues", Map.of("codeId", 7L)), cacheKeyOf("retrieveCodeValue", Map.of("codeValueId", 7L)));
+            final Set<String> distinct = keys.stream().collect(Collectors.toSet());
+
+            assertEquals(keys.size(), distinct.size(), "the cached reads of code_values must not share a key: " + keys);
+        } finally {
+            ThreadLocalContextUtil.reset();
+        }
+    }
+
+    private static String cacheKeyOf(final String methodName, final Map<String, Object> arguments) {
+        final Method method = Arrays.stream(CodeValueReadPlatformServiceImpl.class.getDeclaredMethods())
+                .filter(candidate -> candidate.getName().equals(methodName) && candidate.isAnnotationPresent(Cacheable.class)).findFirst()
+                .orElseThrow(() -> new AssertionError(methodName + " is no longer annotated with @Cacheable"));
+        final Cacheable cacheable = method.getAnnotation(Cacheable.class);
+        final Set<String> caches = Stream.concat(Arrays.stream(cacheable.value()), Arrays.stream(cacheable.cacheNames()))
+                .collect(Collectors.toSet());
+        assertEquals(Set.of("code_values"), caches, methodName + " is expected to read from the code_values cache");
+
+        final StandardEvaluationContext evaluationContext = new StandardEvaluationContext();
+        arguments.forEach(evaluationContext::setVariable);
+        return new SpelExpressionParser().parseExpression(cacheable.key()).getValue(evaluationContext, String.class);
     }
 
     @SuppressWarnings("unchecked")
