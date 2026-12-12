@@ -38,6 +38,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargeRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanDateCalculator;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanproduct.exception.LinkedAccountRequiredException;
 
@@ -136,7 +138,9 @@ public class LoanChargeWriteHelper {
     }
 
     public Loan runScheduleRecalculation(Loan loan, final LocalDate recalculateFrom) {
-        if (loan.isInterestBearingAndInterestRecalculationEnabled() && !loan.isChargedOff()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) && !loan.isChargedOff()) {
             ScheduleGeneratorDTO generatorDTO = this.loanUtilService.buildScheduleGeneratorDTO(loan, recalculateFrom);
             loanScheduleService.handleRegenerateRepaymentScheduleWithInterestRecalculation(loan, generatorDTO);
             loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
@@ -149,8 +153,11 @@ public class LoanChargeWriteHelper {
     // The stored installments must not depend on external event serialization, which recalculates them till the
     // business date, but not after maturity.
     public void updateProgressiveInterestModel(final Loan loan) {
-        if (loan.isProgressiveSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()
-                && !loan.isMatured(DateUtils.getBusinessLocalDate())) {
+        if (loan.isProgressiveSchedule()
+                && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
+                && !LoanDateCalculator.isMatured(loan.getMaturityDate(), DateUtils.getBusinessLocalDate())) {
             reprocessLoanTransactionsService.updateModel(loan);
         }
     }

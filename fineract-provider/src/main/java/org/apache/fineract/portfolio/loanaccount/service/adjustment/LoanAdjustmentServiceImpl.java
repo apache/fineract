@@ -57,6 +57,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationT
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanTransactionTypeException;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanBuyDownFeeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
@@ -185,7 +186,9 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
 
         LocalDate recalculateFrom = null;
 
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             recalculateFrom = DateUtils.isAfter(transactionToAdjust.getTransactionDate(), transactionDate) ? transactionDate
                     : transactionToAdjust.getTransactionDate();
         }
@@ -210,7 +213,9 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
         adjustExistingTransaction(loan, newTransactionDetail, transactionToAdjust, scheduleGeneratorDTO, reversalTxnExternalId);
 
         loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
         }
 
@@ -241,7 +246,10 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
 
         loanLifecycleStateMachine.determineAndTransition(loan, loan.getLastUserTransactionDate());
 
-        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, loan.isInterestBearingAndInterestRecalculationEnabled(),
+        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
+                LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()),
                 true);
 
         this.loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());

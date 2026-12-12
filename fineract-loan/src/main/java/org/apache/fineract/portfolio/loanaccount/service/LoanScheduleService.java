@@ -28,6 +28,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleDTO;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanDateCalculator;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleModel;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.mapper.LoanMapper;
@@ -88,7 +90,9 @@ public class LoanScheduleService {
      * asset is regenerated from its terms the way a charged-off one is.
      */
     public void regenerateScheduleForReprocessing(final Loan loan, final ScheduleGeneratorDTO generatorDTO) {
-        if (loan.isInterestBearingAndInterestRecalculationEnabled() && !loan.isChargedOff()
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) && !loan.isChargedOff()
                 && !(loan.isNpa() && loan.isProgressiveSchedule())) {
             regenerateRepaymentScheduleWithInterestRecalculation(loan, generatorDTO);
         } else {
@@ -108,7 +112,9 @@ public class LoanScheduleService {
             existingReversedTransactionIds.addAll(loanTransactionRepository.findReversedTransactionIdsByLoan(loan));
         }
         if (!loan.isProgressiveSchedule()) {
-            if (loan.isInterestBearingAndInterestRecalculationEnabled() && !loan.isChargedOff()) {
+            if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) && !loan.isChargedOff()) {
                 regenerateRepaymentScheduleWithInterestRecalculation(loan, generatorDTO);
             } else {
                 regenerateRepaymentSchedule(loan, generatorDTO);
@@ -133,7 +139,8 @@ public class LoanScheduleService {
             loanSchedule.updateLoanSchedule(loan, loanScheduleDTO.getLoanScheduleModel());
         }
         loan.setInterestRecalculatedOn(DateUtils.getBusinessLocalDate());
-        final LocalDate lastRepaymentDate = loan.getLastRepaymentPeriodDueDate(true);
+        final LocalDate lastRepaymentDate = LoanDateCalculator.calculateLastRepaymentPeriodDueDate(loan.getDisbursementDate(),
+                loan.getRepaymentScheduleInstallments(), true);
         final Set<LoanCharge> charges = loan.getActiveCharges();
         for (final LoanCharge loanCharge : charges) {
             if (!loanCharge.isDueAtDisbursement()) {

@@ -76,6 +76,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.Mon
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.TransactionCtx;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanStateTransitionException;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanForeclosureException;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.service.LoanScheduleHistoryWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.domain.LoanRescheduleRequest;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
@@ -156,7 +157,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         loanCounterService.updateLoanCounters(loan, loan.getDisbursementDate());
 
         LocalDate recalculateFrom = null;
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             recalculateFrom = command.localDateValueOfParameterNamed("transactionDate");
         }
 
@@ -180,7 +183,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         if (loanTransactionOptional.isPresent()) {
             final LoanTransaction loanTransaction = loanTransactionOptional.get();
             loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-            if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+            if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
                 loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
             }
             this.loanTransactionRepository.saveAndFlush(loanTransaction);
@@ -193,7 +198,10 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
                 this.noteRepository.save(note);
             }
             loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
-                    loan.isInterestBearingAndInterestRecalculationEnabled(), true);
+                    LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                            loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                            loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()),
+                    true);
             loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());
             loanDownPaymentFeeEventNotifier.notifyFeeChanges(loan, downPaymentFeesBefore);
             businessEventNotifierService.notifyPostBusinessEvent(new LoanBalanceChangedBusinessEvent(loan));
@@ -231,7 +239,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         loanCounterService.updateLoanCounters(loan, loan.getDisbursementDate());
 
         LocalDate recalculateFrom = null;
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             recalculateFrom = command.localDateValueOfParameterNamed("transactionDate");
         }
 
@@ -242,7 +252,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         final Optional<LoanTransaction> loanTransactionOptional = close(loan, command, changes, scheduleGeneratorDTO);
 
         loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
         }
 
@@ -259,7 +271,10 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
             this.noteRepository.save(note);
         }
 
-        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, loan.isInterestBearingAndInterestRecalculationEnabled(),
+        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
+                LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()),
                 true);
 
         loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());
@@ -370,12 +385,17 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         loanDownPaymentTransactionValidator.validateAccountStatus(loan, LoanEvent.WRITE_OFF_OUTSTANDING_UNDO);
         undoWrittenOff(loan);
         loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
         }
         loan = this.loanAccountService.saveAndFlushLoanAndInstallmentsWithDataIntegrityViolationChecks(loan);
 
-        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, loan.isInterestBearingAndInterestRecalculationEnabled(),
+        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
+                LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()),
                 true);
 
         this.loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());
@@ -526,7 +546,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
 
         final LoanTransaction chargeOffTransaction;
 
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             final ScheduleGeneratorDTO scheduleGeneratorDTO = this.loanUtilService.buildScheduleGeneratorDTO(loan, null, null);
             loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
             chargeOffTransaction = LoanTransaction.chargeOff(loan, transactionDate, txnExternalId);
@@ -605,7 +627,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         journalEntryPoster.postJournalEntriesForLoanTransaction(chargedOffTransaction, false, false);
 
         final ScheduleGeneratorDTO scheduleGeneratorDTO = this.loanUtilService.buildScheduleGeneratorDTO(loan, null, null);
-        if (loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
+        if (loan.isCumulativeSchedule() && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
             loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
         } else if (loan.isProgressiveSchedule()) {
             loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
@@ -672,7 +696,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
                     writtenOffOnLocalDate);
         }
 
-        if (loan.isInterestBearingAndInterestRecalculationEnabled()
+        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
                 && DateUtils.isBeforeBusinessDate(loanTransaction.getTransactionDate())) {
             if (loan.isProgressiveSchedule()) {
                 loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
@@ -697,7 +723,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
             loanDisbursementService.deactivateDownPaymentFeesOfUndisbursedTranches(loan);
             loan.removeDisbursementDetail();
             if (loan.isCumulativeSchedule()) {
-                if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
+                if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
+                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
+                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
                     loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
                 } else {
                     loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);

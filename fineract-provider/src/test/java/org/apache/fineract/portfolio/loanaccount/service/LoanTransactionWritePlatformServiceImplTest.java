@@ -43,6 +43,7 @@ import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.domain.GLIMAccountInfoRepository;
@@ -170,7 +171,9 @@ class LoanTransactionWritePlatformServiceImplTest {
         LocalDate date = LocalDate.of(2025, 5, 20);
 
         when(chargebackTransaction.getTransactionDate()).thenReturn(date);
-        when(loan.isInterestBearing()).thenReturn(true);
+        LoanProductRelatedDetail detail = mock(LoanProductRelatedDetail.class);
+        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
         when(loan.isInterestRecalculationEnabled()).thenReturn(true);
 
         underTest.handleChargebackTransaction(loan, chargebackTransaction);

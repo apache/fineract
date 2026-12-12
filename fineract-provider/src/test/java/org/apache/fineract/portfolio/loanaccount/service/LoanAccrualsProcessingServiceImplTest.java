@@ -142,6 +142,9 @@ public class LoanAccrualsProcessingServiceImplTest {
         when(loan.isClosed()).thenReturn(false);
         when(loan.getStatus()).thenReturn(loanStatus);
         when(loanStatus.isOverpaid()).thenReturn(false);
+        LoanProductRelatedDetail defaultDetail = mock(LoanProductRelatedDetail.class);
+        org.mockito.Mockito.lenient().when(defaultDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
+        org.mockito.Mockito.lenient().when(loan.getLoanRepaymentScheduleDetail()).thenReturn(defaultDetail);
 
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "test", "Test Tenant", "America/Mexico_City", null));
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
@@ -653,14 +656,15 @@ public class LoanAccrualsProcessingServiceImplTest {
         when(loan.isProgressiveSchedule()).thenReturn(true);
         when(loan.isOpen()).thenReturn(true);
         when(loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()).thenReturn(true);
-        when(loan.isInterestBearing()).thenReturn(true);
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.getDisbursementDate()).thenReturn(installments.getFirst().getFromDate());
         when(loan.getOffice()).thenReturn(mock(Office.class));
         when(externalIdFactory.create()).thenReturn(ExternalId.empty());
         LoanProductRelatedDetail productDetail = mock(LoanProductRelatedDetail.class);
         when(productDetail.getCurrency()).thenReturn(currency);
+        when(productDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
         when(loan.getLoanProductRelatedDetail()).thenReturn(productDetail);
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(productDetail);
         LoanScheduleGenerator scheduleGenerator = mock(LoanScheduleGenerator.class);
         when(loanScheduleFactory.create(any(), any())).thenReturn(scheduleGenerator);
         when(scheduleGenerator.getPeriodInterestTillDate(any(), any())).thenReturn(Money.of(currency, BigDecimal.ONE));

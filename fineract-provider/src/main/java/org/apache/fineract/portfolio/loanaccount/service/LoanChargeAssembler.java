@@ -46,6 +46,7 @@ import org.apache.fineract.portfolio.charge.exception.LoanChargeNotFoundExceptio
 import org.apache.fineract.portfolio.charge.exception.LoanChargeWithoutMandatoryFieldException;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargeRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
@@ -333,14 +334,16 @@ public class LoanChargeAssembler {
                     amountPercentageAppliedTo = command.bigDecimalValueOfParameterNamed("principal")
                             .add(command.bigDecimalValueOfParameterNamed("interest"));
                 } else {
-                    amountPercentageAppliedTo = loan.getPrincipal().getAmount().add(loan.getTotalInterest());
+                    amountPercentageAppliedTo = loan.getPrincipal().getAmount().add(LoanBalanceCalculator
+                            .calculateTotalInterestCharged(loan.getSummary(), loan.getRepaymentScheduleInstallments(), loan.getCurrency()));
                 }
             break;
             case PERCENT_OF_INTEREST:
                 if (command.hasParameter("interest")) {
                     amountPercentageAppliedTo = command.bigDecimalValueOfParameterNamed("interest");
                 } else {
-                    amountPercentageAppliedTo = loan.getTotalInterest();
+                    amountPercentageAppliedTo = LoanBalanceCalculator.calculateTotalInterestCharged(loan.getSummary(),
+                            loan.getRepaymentScheduleInstallments(), loan.getCurrency());
                 }
             break;
             default:

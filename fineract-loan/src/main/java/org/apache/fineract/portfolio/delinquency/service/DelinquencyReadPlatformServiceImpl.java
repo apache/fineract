@@ -66,6 +66,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanMaturityDateCalculator;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.exception.LoanProductGeneralRuleException;
 import org.jspecify.annotations.NonNull;
@@ -363,7 +364,7 @@ public class DelinquencyReadPlatformServiceImpl implements DelinquencyReadPlatfo
     private LocalDate getNextUnpaidInstallmentDueDate(final Loan loan) {
         List<LoanRepaymentScheduleInstallment> installments = loan.getRepaymentScheduleInstallments();
         LocalDate currentBusinessDate = DateUtils.getBusinessLocalDate();
-        LocalDate expectedMaturityDate = loan.determineExpectedMaturityDate();
+        LocalDate expectedMaturityDate = LoanMaturityDateCalculator.calculateExpectedMaturityDate(installments);
         LocalDate nextUnpaidInstallmentDate = expectedMaturityDate;
 
         for (final LoanRepaymentScheduleInstallment installment : installments) {
