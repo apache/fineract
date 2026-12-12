@@ -38,6 +38,7 @@ import jakarta.validation.ConstraintValidatorContext;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.portfolio.charge.data.ChargeCreateRequest;
 import org.apache.fineract.portfolio.charge.domain.ChargeAppliesTo;
+import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.springframework.stereotype.Component;
@@ -135,6 +136,12 @@ final class ChargeCreateValidator implements ConstraintValidator<ValidChargeCrea
             final ConstraintValidatorContext context) {
         final ChargeTimeType timeType = ChargeTimeType.fromInt(chargeTimeType);
         boolean valid = true;
+
+        final ChargeCalculationType calculationType = ChargeCalculationType.fromInt(request.getChargeCalculationType());
+        if (!(timeType.isWithdrawalFee() || timeType.isSavingsNoActivityFee()) && calculationType.isPercentageOfAmount()) {
+            valid = violation(context, MSG_PREFIX + "charge-calculation-type.percentage-only-for-withdrawal-or-no-activity}",
+                    CHARGE_CALCULATION_TYPE);
+        }
 
         if (timeType.isWeeklyFee() && StringUtils.isNotBlank(request.getFeeOnMonthDay())) {
             valid = violation(context, MSG_PREFIX + "fee-on-month-day.not-supported}", FEE_ON_MONTH_DAY);

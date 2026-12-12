@@ -23,10 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.apache.fineract.infrastructure.core.data.ApiParameterError;
-import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.portfolio.charge.domain.ChargeAppliesTo;
-import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.charge.exception.ChargeDueAtDisbursementCannotBePenaltyException;
 import org.apache.fineract.portfolio.charge.exception.ChargeMustBePenaltyException;
@@ -43,44 +40,11 @@ class ChargeDefinitionValidatorTest {
     private static final String NAME = "Fee";
 
     @ParameterizedTest
-    @EnumSource(value = ChargeTimeType.class, names = { "SPECIFIED_DUE_DATE", "SAVINGS_ACTIVATION", "SAVINGS_CLOSURE", "ANNUAL_FEE",
-            "MONTHLY_FEE", "OVERDRAFT_FEE", "WEEKLY_FEE" })
-    void savingsPercentageOfAmountChargeIsRejectedUnlessWithdrawalOrNoActivityFee(final ChargeTimeType chargeTime) {
-        final PlatformApiDataValidationException rejection = assertThrows(PlatformApiDataValidationException.class,
-                () -> validate(ChargeAppliesTo.SAVINGS, chargeTime, ChargeCalculationType.PERCENT_OF_AMOUNT, false));
-
-        assertEquals("validation.msg.validation.errors.exist", rejection.getGlobalisationMessageCode());
-        assertEquals(1, rejection.getErrors().size());
-        final ApiParameterError error = rejection.getErrors().get(0);
-        assertEquals("validation.msg.charges.savings.charge.calculation.type.percentage.allowed.only.for.withdrawal.or.NoActivity",
-                error.getUserMessageGlobalisationCode());
-        assertEquals("Failed data validation due to: savings.charge.calculation.type.percentage.allowed.only.for.withdrawal.or.NoActivity.",
-                error.getDefaultUserMessage());
-        assertEquals("chargeCalculationType", error.getParameterName());
-        assertEquals(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue(), error.getArgs().get(0).getValue());
-    }
-
-    @Test
-    void savingsPercentageOfAmountPenaltyIsRejectedWithTheSameError() {
-        final PlatformApiDataValidationException rejection = assertThrows(PlatformApiDataValidationException.class,
-                () -> validate(ChargeAppliesTo.SAVINGS, ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.PERCENT_OF_AMOUNT, true));
-
-        assertEquals("validation.msg.charges.savings.charge.calculation.type.percentage.allowed.only.for.withdrawal.or.NoActivity",
-                rejection.getErrors().get(0).getUserMessageGlobalisationCode());
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = ChargeTimeType.class, names = { "WITHDRAWAL_FEE", "SAVINGS_NOACTIVITY_FEE" })
-    void savingsPercentageOfAmountWithdrawalOrNoActivityFeeIsAccepted(final ChargeTimeType chargeTime) {
-        assertDoesNotThrow(() -> validate(ChargeAppliesTo.SAVINGS, chargeTime, ChargeCalculationType.PERCENT_OF_AMOUNT, false));
-    }
-
-    @ParameterizedTest
     @EnumSource(value = ChargeTimeType.class, names = { "SPECIFIED_DUE_DATE", "SAVINGS_ACTIVATION", "SAVINGS_CLOSURE", "WITHDRAWAL_FEE",
             "ANNUAL_FEE", "MONTHLY_FEE", "OVERDRAFT_FEE", "WEEKLY_FEE", "SAVINGS_NOACTIVITY_FEE" })
-    void savingsFlatChargeIsAccepted(final ChargeTimeType chargeTime) {
-        assertDoesNotThrow(() -> validate(ChargeAppliesTo.SAVINGS, chargeTime, ChargeCalculationType.FLAT, false));
-        assertDoesNotThrow(() -> validate(ChargeAppliesTo.SAVINGS, chargeTime, ChargeCalculationType.FLAT, true));
+    void savingsChargeIsNotCheckedByLoanPenaltyRules(final ChargeTimeType chargeTime) {
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.SAVINGS, chargeTime, false));
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.SAVINGS, chargeTime, true));
     }
 
     @ParameterizedTest
@@ -88,7 +52,7 @@ class ChargeDefinitionValidatorTest {
     void loanPenaltyDueAtDisbursementIsRejected(final ChargeTimeType chargeTime) {
         final ChargeDueAtDisbursementCannotBePenaltyException rejection = assertThrows(
                 ChargeDueAtDisbursementCannotBePenaltyException.class,
-                () -> validate(ChargeAppliesTo.LOAN, chargeTime, ChargeCalculationType.FLAT, true));
+                () -> validate(ChargeAppliesTo.LOAN, chargeTime, true));
 
         assertEquals("error.msg.charge.due.at.disbursement.cannot.be.penalty", rejection.getGlobalisationMessageCode());
         assertEquals("Charge 'Fee' is invalid.", rejection.getDefaultUserMessage());
@@ -98,13 +62,13 @@ class ChargeDefinitionValidatorTest {
     @ParameterizedTest
     @EnumSource(value = ChargeTimeType.class, names = { "DISBURSEMENT", "TRANCHE_DISBURSEMENT" })
     void loanFeeDueAtDisbursementIsAccepted(final ChargeTimeType chargeTime) {
-        assertDoesNotThrow(() -> validate(ChargeAppliesTo.LOAN, chargeTime, ChargeCalculationType.FLAT, false));
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.LOAN, chargeTime, false));
     }
 
     @Test
     void loanOverdueFeeThatIsNotAPenaltyIsRejected() {
         final ChargeMustBePenaltyException rejection = assertThrows(ChargeMustBePenaltyException.class,
-                () -> validate(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, ChargeCalculationType.FLAT, false));
+                () -> validate(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, false));
 
         assertEquals("error.msg.charge.must.be.penalty", rejection.getGlobalisationMessageCode());
         assertEquals("Charge 'Fee' is invalid.", rejection.getDefaultUserMessage());
@@ -113,37 +77,29 @@ class ChargeDefinitionValidatorTest {
 
     @Test
     void loanOverduePenaltyIsAccepted() {
-        assertDoesNotThrow(() -> validate(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, ChargeCalculationType.FLAT, true));
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true));
     }
 
     @ParameterizedTest
     @EnumSource(value = ChargeTimeType.class, names = { "SPECIFIED_DUE_DATE", "INSTALMENT_FEE", "DOWN_PAYMENT" })
     void loanChargeAtOtherTimesIsAcceptedAsFeeOrPenalty(final ChargeTimeType chargeTime) {
-        assertDoesNotThrow(() -> validate(ChargeAppliesTo.LOAN, chargeTime, ChargeCalculationType.FLAT, false));
-        assertDoesNotThrow(() -> validate(ChargeAppliesTo.LOAN, chargeTime, ChargeCalculationType.FLAT, true));
-    }
-
-    @Test
-    void loanPercentageOfAmountChargeIsNotCheckedByTheSavingsRule() {
-        assertDoesNotThrow(
-                () -> validate(ChargeAppliesTo.LOAN, ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.PERCENT_OF_AMOUNT, false));
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.LOAN, chargeTime, false));
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.LOAN, chargeTime, true));
     }
 
     @Test
     void workingCapitalLoanChargeIsNotCheckedByTheLoanRules() {
-        assertDoesNotThrow(
-                () -> validate(ChargeAppliesTo.WORKING_CAPITAL_LOAN, ChargeTimeType.DISBURSEMENT, ChargeCalculationType.FLAT, true));
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.WORKING_CAPITAL_LOAN, ChargeTimeType.DISBURSEMENT, true));
     }
 
     @Test
-    void clientChargeIsNotCheckedByTheLoanOrSavingsRules() {
-        assertDoesNotThrow(() -> validate(ChargeAppliesTo.CLIENT, ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.FLAT, true));
-        assertDoesNotThrow(
-                () -> validate(ChargeAppliesTo.CLIENT, ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.PERCENT_OF_AMOUNT, false));
+    void clientChargeIsNotCheckedByTheLoanRules() {
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.CLIENT, ChargeTimeType.SPECIFIED_DUE_DATE, true));
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.CLIENT, ChargeTimeType.DISBURSEMENT, true));
+        assertDoesNotThrow(() -> validate(ChargeAppliesTo.CLIENT, ChargeTimeType.OVERDUE_INSTALLMENT, false));
     }
 
-    private static void validate(final ChargeAppliesTo chargeAppliesTo, final ChargeTimeType chargeTime,
-            final ChargeCalculationType chargeCalculationType, final boolean penalty) {
-        ChargeDefinitionValidator.validateForCreate(NAME, chargeAppliesTo, chargeTime, chargeCalculationType, penalty);
+    private static void validate(final ChargeAppliesTo chargeAppliesTo, final ChargeTimeType chargeTime, final boolean penalty) {
+        ChargeDefinitionValidator.validatePenaltyRules(NAME, chargeAppliesTo, chargeTime, penalty);
     }
 }

@@ -250,12 +250,6 @@ class ChargeWriteServiceImplTest {
     // The rules themselves are covered by ChargeDefinitionValidatorTest; these tests check that create applies them,
     // and when.
 
-    @Test
-    void createSavingsPercentageOfAmountChargeDueOnASpecifiedDate_isRejected() {
-        assertCreateRejected(
-                List.of("validation.msg.charges.savings.charge.calculation.type.percentage.allowed.only.for.withdrawal.or.NoActivity"),
-                savingsCharge(ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.PERCENT_OF_AMOUNT));
-    }
 
     @Test
     void createLoanPenaltyDueAtDisbursement_isRejected() {
@@ -294,13 +288,6 @@ class ChargeWriteServiceImplTest {
         verify(chargeRepository, never()).saveAndFlush(any());
     }
 
-    @Test
-    void createAmortizedSavingsPercentageOfAmountCharge_isRejectedByTheChargeDefinitionRulesFirst() {
-        assertCreateRejected(
-                List.of("validation.msg.charges.savings.charge.calculation.type.percentage.allowed.only.for.withdrawal.or.NoActivity"),
-                amortized(savingsCharge(ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.PERCENT_OF_AMOUNT), "FULL_LOAN_TERM", null,
-                        null, null));
-    }
 
     // ------------------------------------------------------------- update: amortization
 
