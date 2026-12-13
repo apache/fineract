@@ -110,7 +110,7 @@ public class InterestRateChartSlab extends AbstractPersistableCustom<Long> {
         final Set<InterestIncentives> interestIncentives = setOfInterestIncentives();
 
         for (InterestIncentives interestIncentive : interestIncentives) {
-            if (interestIncentive.getId().equals(interestIncentiveId)) {
+            if (interestIncentive.getId() != null && interestIncentive.getId().equals(interestIncentiveId)) {
                 return interestIncentive;
             }
         }
