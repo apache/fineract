@@ -1068,6 +1068,25 @@ public class BatchApiTest extends FeignLoanTestBase {
     }
 
     /**
+     * Tests that a savings account read without a query string returns 200, the charge status defaulting to {@code all}
+     * as it does on the REST endpoint.
+     *
+     * @see org.apache.fineract.batch.command.internal.GetSavingsAccountByIdCommandStrategy
+     */
+    @Test
+    public void shouldReturnOkStatusForGetSavingsAccountWithoutQueryParameters() {
+        final String startDate = "10 April 2022";
+        final Long clientId = createClient(startDate);
+        final Long savingsId = createActiveSavingsAccount(clientId, startDate, startDate, startDate);
+
+        final List<BatchResponse> responses = batchHelper
+                .executeWithoutEnclosingTransaction(List.of(BatchRequestBuilders.getSavingsAccount(1L, null, savingsId, null)));
+
+        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Get Savings Account");
+        assertEquals(savingsId, bodyAsObject(responses.get(0)).get("id").getAsLong());
+    }
+
+    /**
      * Test for finding a one-to-one datatable entry by the query API and updating one of its columns.
      */
     @Test
