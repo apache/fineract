@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<!--
+    Hand-kept part of the aggregated tenant store changelogs (not generated). It creates the default tenant and its
+    connection from the fineract.tenant.* changelog parameters, the same way the tenant store parts 0002, 0005, 0007,
+    0008 and 0009 do on a fresh install. These rows depend on runtime properties and on the encryption key, so the
+    generateAggregatedChangelogs task leaves them out of the generated dml.xml.
+    Runs after the generated ddl.xml and dml.xml, and before fk.xml.
+    Like the generated changesets, each changeset is skipped (MARK_RAN) on a tenant store that already has the
+    release-1.17.0 marker (precondition proposed in FINERACT-3383; keep it the same as
+    AggregatedChangelogPostProcessor.addPreconditions).
+    The changesets that use a parameter accept any checksum: Liquibase computes it with the parameter values in, and
+    unlike parts 0002 (which only run in the initial_switch run) these run on every start, so a changed property would
+    otherwise stop the application.
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd"
+                   logicalFilePath="db/changelog/tenant-store/aggregated/default-tenant.xml">
+    <changeSet author="fineract" id="1.18.0-default-tenant-1">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <not><changeSetExecuted id="release-1.17.0" author="fineract" changeLogFile="db/changelog/tenant-store/release-markers.xml"/></not>
+        </preConditions>
+        <insert tableName="tenant_server_connections">
+            <column name="id" valueNumeric="1"/>
+            <column name="schema_server" value="${fineract.tenant.host}"/>
+            <column name="schema_name" value="${fineract.tenant.schema-name}"/>
+            <column name="schema_server_port" value="${fineract.tenant.port}"/>
+            <column name="schema_username" value="${fineract.tenant.username}"/>
+            <column name="schema_password" value="${fineract.tenant.password}"/>
+            <column name="schema_connection_parameters" value="${fineract.tenant.parameters}"/>
+            <column name="readonly_schema_server" value="${fineract.tenant.read-only-host}"/>
+            <column name="readonly_schema_name" value="${fineract.tenant.read-only-name}"/>
+            <column name="readonly_schema_server_port" value="${fineract.tenant.read-only-port}"/>
+            <column name="readonly_schema_username" value="${fineract.tenant.read-only-username}"/>
+            <column name="readonly_schema_password" value="${fineract.tenant.read-only-password}"/>
+            <column name="readonly_schema_connection_parameters" value="${fineract.tenant.read-only-parameters}"/>
+        </insert>
+    </changeSet>
+    <changeSet author="fineract" id="1.18.0-default-tenant-2">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <not><changeSetExecuted id="release-1.17.0" author="fineract" changeLogFile="db/changelog/tenant-store/release-markers.xml"/></not>
+        </preConditions>
+        <insert tableName="tenants">
+            <column name="id" valueNumeric="1"/>
+            <column name="identifier" value="${fineract.tenant.identifier}"/>
+            <column name="name" value="${fineract.tenant.description}"/>
+            <column name="timezone_id" value="${fineract.tenant.timezone}"/>
+            <column name="oltp_id" valueNumeric="1"/>
+            <column name="report_id" valueNumeric="1"/>
+        </insert>
+    </changeSet>
+    <!-- Same as tenant store part 0005: it adds these parameters on every database type -->
+    <changeSet author="fineract" id="1.18.0-default-tenant-3">
+        <preConditions onFail="MARK_RAN">
+            <not><changeSetExecuted id="release-1.17.0" author="fineract" changeLogFile="db/changelog/tenant-store/release-markers.xml"/></not>
+        </preConditions>
+        <sql dbms="postgresql">
+            UPDATE tenant_server_connections
+            SET schema_connection_parameters =
+                    CASE
+                        WHEN schema_connection_parameters IS NULL OR TRIM(schema_connection_parameters) = ''
+                            THEN 'serverTimezone=UTC&amp;useLegacyDatetimeCode=false&amp;sessionVariables=time_zone=''-00:00'''
+                        ELSE schema_connection_parameters || '&amp;serverTimezone=UTC&amp;useLegacyDatetimeCode=false&amp;sessionVariables=time_zone=''-00:00'''
+                        END
+            WHERE id = 1;
+        </sql>
+        <sql dbms="mysql,mariadb">
+            UPDATE tenant_server_connections
+            SET schema_connection_parameters =
+                    CASE
+                        WHEN schema_connection_parameters IS NULL OR TRIM(schema_connection_parameters) = ''
+                            THEN 'serverTimezone=UTC&amp;useLegacyDatetimeCode=false&amp;sessionVariables=time_zone=''-00:00'''
+                        ELSE CONCAT(schema_connection_parameters, '&amp;serverTimezone=UTC&amp;useLegacyDatetimeCode=false&amp;sessionVariables=time_zone=''-00:00''')
+                        END
+            WHERE id = 1;
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="1.18.0-default-tenant-4">
+        <preConditions onFail="MARK_RAN">
+            <not><changeSetExecuted id="release-1.17.0" author="fineract" changeLogFile="db/changelog/tenant-store/release-markers.xml"/></not>
+        </preConditions>
+        <customChange class="org.apache.fineract.infrastructure.core.service.migration.TenantPasswordEncryptionTask"/>
+    </changeSet>
+    <changeSet author="fineract" id="1.18.0-default-tenant-5">
+        <preConditions onFail="MARK_RAN">
+            <not><changeSetExecuted id="release-1.17.0" author="fineract" changeLogFile="db/changelog/tenant-store/release-markers.xml"/></not>
+        </preConditions>
+        <customChange class="org.apache.fineract.infrastructure.core.service.migration.TenantReadOnlyPasswordEncryptionTask"/>
+    </changeSet>
+</databaseChangeLog>
