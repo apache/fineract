@@ -71,6 +71,7 @@ import org.apache.fineract.infrastructure.jobs.data.JobUpdateRequest;
 import org.apache.fineract.infrastructure.jobs.data.JobUpdateResponse;
 import org.apache.fineract.infrastructure.jobs.service.JobRegisterService;
 import org.apache.fineract.infrastructure.jobs.service.SchedulerJobRunnerReadService;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.springframework.stereotype.Component;
 
@@ -193,6 +194,12 @@ public class SchedulerJobApiResource {
         if (request == null) {
             request = JobExecuteRequest.builder().build();
         }
+
+        final boolean hasNotPermission = this.context.authenticatedUser().hasNotPermissionForAnyOf("ALL_FUNCTIONS", "EXECUTEJOB_SCHEDULER");
+        if (hasNotPermission) {
+            throw new NoAuthorizationException("User has no authority to execute this job");
+        }
+
         request.setJobId(jobId);
         var command = new JobExecuteCommand();
         command.setPayload(request);
