@@ -365,7 +365,9 @@ public class SavingsAccountDomainServiceJpa implements SavingsAccountDomainServi
             }
             account.validatePivotDateTransaction(savingsAccountTransaction.getTransactionDate(), backdatedTxnsAllowedTill,
                     relaxingDaysConfigForPivotDate, "savingsaccount");
-            account.validateAccountBalanceConstraintsMinimal(savingsAccountTransaction.getAmount(), false);
+            account.validateReversalBalanceConstraints(savingsAccountTransaction,
+                    this.configurationDomainService.isForceWithdrawalOnSavingsAccountEnabled(),
+                    this.configurationDomainService.getForceWithdrawalOnSavingsAccountLimit());
             account.activateAccountBasedOnBalance();
         }
         this.savingsAccountRepository.save(account);
