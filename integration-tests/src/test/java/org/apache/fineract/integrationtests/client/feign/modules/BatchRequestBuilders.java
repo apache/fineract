@@ -319,8 +319,29 @@ public final class BatchRequestBuilders {
         return request(requestId, reference, "v1/loans/external-id/$.externalId/charges", HttpMethod.GET, "{ }");
     }
 
+    /** Lists the charges of the loan addressed by an explicit loan id. */
+    public static BatchRequest collectChargesByLoanId(final Long requestId, final Long reference, final Long loanId,
+            final String queryParameter) {
+        final String relativeUrl = withQueryParameter("v1/loans/%d/charges".formatted(loanId), queryParameter);
+        return request(requestId, reference, relativeUrl, HttpMethod.GET, "{}");
+    }
+
+    /** Lists the charges of the loan addressed by an explicit loan external id. */
+    public static BatchRequest collectChargesByLoanExternalId(final Long requestId, final Long reference, final String loanExternalId,
+            final String queryParameter) {
+        final String relativeUrl = withQueryParameter("v1/loans/external-id/%s/charges".formatted(loanExternalId), queryParameter);
+        return request(requestId, reference, relativeUrl, HttpMethod.GET, "{}");
+    }
+
     public static BatchRequest getChargeByLoanIdChargeId(final Long requestId, final Long reference) {
         return request(requestId, reference, "v1/loans/$.loanId/charges/$.resourceId", HttpMethod.GET, "{}");
+    }
+
+    /** Reads the charge addressed by an explicit loan id and loan charge id. */
+    public static BatchRequest getChargeByLoanIdAndChargeId(final Long requestId, final Long reference, final Long loanId,
+            final Long loanChargeId, final String queryParameter) {
+        final String relativeUrl = withQueryParameter("v1/loans/%d/charges/%d".formatted(loanId, loanChargeId), queryParameter);
+        return request(requestId, reference, relativeUrl, HttpMethod.GET, "{}");
     }
 
     public static BatchRequest getChargeByLoanExternalIdChargeExternalId(final Long requestId, final Long reference,
@@ -372,6 +393,21 @@ public final class BatchRequestBuilders {
             final boolean subResourceExternalId) {
         final String transactionExternalId = subResourceExternalId ? "$.subResourceExternalId" : "$.resourceExternalId";
         final String relativeUrl = "v1/loans/external-id/%s/transactions/external-id/%s".formatted(loanExternalId, transactionExternalId);
+        return request(requestId, reference, relativeUrl, HttpMethod.GET, "{}");
+    }
+
+    /** Reads the transaction addressed by an explicit loan id and transaction id. */
+    public static BatchRequest getTransactionByLoanIdAndTransactionId(final Long requestId, final Long reference, final Long loanId,
+            final Long transactionId, final String queryParameter) {
+        final String relativeUrl = withQueryParameter("v1/loans/%d/transactions/%d".formatted(loanId, transactionId), queryParameter);
+        return request(requestId, reference, relativeUrl, HttpMethod.GET, "{}");
+    }
+
+    /** Reads the transaction addressed by an explicit loan external id and transaction external id. */
+    public static BatchRequest getTransactionByLoanExternalIdAndTransactionExternalId(final Long requestId, final Long reference,
+            final String loanExternalId, final String transactionExternalId, final String queryParameter) {
+        final String relativeUrl = withQueryParameter(
+                "v1/loans/external-id/%s/transactions/external-id/%s".formatted(loanExternalId, transactionExternalId), queryParameter);
         return request(requestId, reference, relativeUrl, HttpMethod.GET, "{}");
     }
 

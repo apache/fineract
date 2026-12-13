@@ -94,7 +94,7 @@ public class GetLoanTransactionByExternalIdCommandStrategy implements CommandStr
 
         // Calls 'retrieveTransaction' function from 'loanTransactionsApiResource' using external id
         responseBody = loanTransactionsApiResource.retrieveTransactionByLoanExternalIdAndTransactionExternalId(loanExternalId,
-                transactionExternalId, fields, uriInfo);
+                transactionExternalId, fields, parameterizedUriInfo);
 
         response.setStatusCode(HttpStatus.SC_OK);
 
