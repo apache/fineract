@@ -82,6 +82,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleIns
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.exception.DateMismatchException;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanStateTransitionException;
@@ -761,7 +762,8 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
                 || !loan.getLoanRepaymentScheduleDetail().getLoanScheduleType().equals(LoanScheduleType.CUMULATIVE)) {
             return;
         }
-        LocalDate lastTransactionDate = loan.getLastUserTransactionDate();
+        LocalDate lastTransactionDate = LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(),
+                loan.getLoanTransactions());
         if (DateUtils.isAfter(lastTransactionDate, activityDate)) {
             String errorMessage = null;
             String action = null;
@@ -1082,7 +1084,8 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
                 || loan.getLoanProduct().isHoldGuaranteeFunds())) {
             return;
         }
-        LocalDate lastTransactionDate = loan.getLastUserTransactionDate();
+        LocalDate lastTransactionDate = LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(),
+                loan.getLoanTransactions());
 
         String humanReadable;
         String action;

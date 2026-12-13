@@ -57,6 +57,7 @@ import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanOfficerService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanWritePlatformService;
 import org.apache.fineract.portfolio.note.data.NoteCreateRequest;
@@ -354,8 +355,9 @@ public class TransferWritePlatformServiceJpaRepositoryImpl implements TransferWr
                 if (loan.isDisbursed() && !loan.isClosed()) {
                     switch (transferEventType) {
                         case ACCEPTANCE:
-                            this.loanWritePlatformService.acceptLoanTransfer(loan, loan.getLastUserTransactionDate(), destinationOffice,
-                                    staff);
+                            this.loanWritePlatformService.acceptLoanTransfer(loan, LoanTransactionDateCalculator
+                                    .calculateLastUserTransactionDate(loan.getDisbursementDate(), loan.getLoanTransactions()),
+                                    destinationOffice, staff);
                         break;
                         case PROPOSAL:
                             this.loanWritePlatformService.initiateLoanTransfer(loan, transferDate);
@@ -364,7 +366,8 @@ public class TransferWritePlatformServiceJpaRepositoryImpl implements TransferWr
                             this.loanWritePlatformService.rejectLoanTransfer(loan);
                         break;
                         case WITHDRAWAL:
-                            this.loanWritePlatformService.withdrawLoanTransfer(loan, loan.getLastUserTransactionDate());
+                            this.loanWritePlatformService.withdrawLoanTransfer(loan, LoanTransactionDateCalculator
+                                    .calculateLastUserTransactionDate(loan.getDisbursementDate(), loan.getLoanTransactions()));
                     }
                 }
             }

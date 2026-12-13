@@ -38,6 +38,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachin
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallmentRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAccrualsProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
@@ -103,7 +104,8 @@ public class LoanRecalculationService {
         loanRepaymentScheduleInstallmentRepository.saveAll(loan.getRepaymentScheduleInstallments());
         final Loan savedLoan = loanRepositoryWrapper.saveAndFlush(loan);
 
-        loanLifecycleStateMachine.determineAndTransition(savedLoan, savedLoan.getLastUserTransactionDate());
+        loanLifecycleStateMachine.determineAndTransition(savedLoan, LoanTransactionDateCalculator
+                .calculateLastUserTransactionDate(savedLoan.getDisbursementDate(), savedLoan.getLoanTransactions()));
         loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(savedLoan,
                 LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
                         savedLoan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), savedLoan.isProgressiveSchedule(),

@@ -95,6 +95,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachin
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleTransactionProcessorFactory;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.AdvancedPaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.exception.ExceedingTrancheCountException;
@@ -706,7 +707,8 @@ public final class LoanApplicationValidator {
                             throw new GeneralPlatformDomainRuleException("error.msg.loan.to.be.closed.has.different.currency",
                                     "loanIdToClose is invalid, Currency code is different.");
                         }
-                        final LocalDate lastUserTransactionOnLoanToClose = loanToClose.getLastUserTransactionDate();
+                        final LocalDate lastUserTransactionOnLoanToClose = LoanTransactionDateCalculator
+                                .calculateLastUserTransactionDate(loanToClose.getDisbursementDate(), loanToClose.getLoanTransactions());
                         if (DateUtils.isBefore(expectedDisbursementDate, lastUserTransactionOnLoanToClose)) {
                             throw new GeneralPlatformDomainRuleException(
                                     "error.msg.loan.disbursal.date.should.be.after.last.transaction.date.of.loan.to.be.closed",
@@ -1468,7 +1470,8 @@ public final class LoanApplicationValidator {
                         throw new GeneralPlatformDomainRuleException("error.msg.loan.to.be.closed.has.different.currency",
                                 "loanIdToClose is invalid, Currency code is different.");
                     }
-                    final LocalDate lastUserTransactionOnLoanToClose = loanToClose.getLastUserTransactionDate();
+                    final LocalDate lastUserTransactionOnLoanToClose = LoanTransactionDateCalculator
+                            .calculateLastUserTransactionDate(loanToClose.getDisbursementDate(), loanToClose.getLoanTransactions());
                     if (DateUtils.isBefore(expectedDisbursementDate, lastUserTransactionOnLoanToClose)) {
                         throw new GeneralPlatformDomainRuleException(
                                 "error.msg.loan.disbursal.date.should.be.after.last.transaction.date.of.loan.to.be.closed",
@@ -2058,7 +2061,8 @@ public final class LoanApplicationValidator {
                     "Loan to be closed with this topup is not active.");
         }
 
-        final LocalDate lastUserTransactionOnLoanToClose = loanToClose.getLastUserTransactionDate();
+        final LocalDate lastUserTransactionOnLoanToClose = LoanTransactionDateCalculator
+                .calculateLastUserTransactionDate(loanToClose.getDisbursementDate(), loanToClose.getLoanTransactions());
         if (DateUtils.isBefore(loan.getDisbursementDate(), lastUserTransactionOnLoanToClose)) {
             throw new GeneralPlatformDomainRuleException(
                     "error.msg.loan.disbursal.date.should.be.after.last.transaction.date.of.loan.to.be.closed",

@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.loanaccount.serialization;
 import java.time.LocalDate;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanForeclosureException;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.springframework.stereotype.Component;
@@ -42,7 +43,8 @@ public final class LoanForeclosureValidator {
             throw new LoanForeclosureException("loan.foreclosure.transaction.date.is.in.future", defaultUserMessage, transactionDate);
         }
 
-        if (DateUtils.isBefore(transactionDate, loan.getLastUserTransactionDate())) {
+        if (DateUtils.isBefore(transactionDate,
+                LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(), loan.getLoanTransactions()))) {
             final String defaultUserMessage = "The transactionDate cannot be earlier than the last transaction date.";
             throw new LoanForeclosureException("loan.foreclosure.transaction.date.cannot.before.the.last.transaction.date",
                     defaultUserMessage, transactionDate);

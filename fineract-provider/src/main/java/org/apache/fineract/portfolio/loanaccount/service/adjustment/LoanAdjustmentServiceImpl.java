@@ -51,6 +51,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachin
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallmentRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelation;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationTypeEnum;
@@ -244,7 +245,8 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
             this.noteRepository.save(note);
         }
 
-        loanLifecycleStateMachine.determineAndTransition(loan, loan.getLastUserTransactionDate());
+        loanLifecycleStateMachine.determineAndTransition(loan,
+                LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(), loan.getLoanTransactions()));
 
         loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
                 LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
