@@ -483,6 +483,86 @@ public class BatchApiTest extends FeignLoanTestBase {
     }
 
     /**
+     * Tests that a query parameter in the relative URL of a request applies to that request, that a query parameter of
+     * the batch request applies to the requests that do not set it, and that the relative URL wins when both set it.
+     *
+     * @see org.apache.fineract.batch.command.internal.GetLoanTransactionByIdCommandStrategy
+     * @see org.apache.fineract.batch.command.internal.GetLoanTransactionByExternalIdCommandStrategy
+     * @see org.apache.fineract.batch.command.internal.GetChargeByIdCommandStrategy
+     */
+    @Test
+    public void shouldApplyRelativeUrlQueryParametersBeforeBatchQueryParameters() {
+        final Long productId = createBatchLoanProduct(SMALL_PRINCIPAL);
+        final Long clientId = createClient();
+        final Long chargeId = chargesHelper.createLoanSpecifiedDueDatePenalty(SPECIFIED_DUE_DATE_CHARGE_AMOUNT).getResourceId();
+
+        final Long applyLoanRequestId = randomRequestId();
+        final Long approveLoanRequestId = applyLoanRequestId + 1;
+        final Long disburseLoanRequestId = approveLoanRequestId + 1;
+        final Long createChargeRequestId = disburseLoanRequestId + 1;
+        final Long getLoanRequestId = createChargeRequestId + 1;
+
+        final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(
+                List.of(BatchRequestBuilders.applyLoanWithClientId(applyLoanRequestId, clientId, productId),
+                        BatchRequestBuilders.approveLoan(approveLoanRequestId, applyLoanRequestId),
+                        BatchRequestBuilders.disburseLoan(disburseLoanRequestId, approveLoanRequestId),
+                        BatchRequestBuilders.createChargeByLoanId(createChargeRequestId, disburseLoanRequestId, chargeId),
+                        BatchRequestBuilders.getLoanByReference(getLoanRequestId, applyLoanRequestId, "associations=transactions")));
+
+        assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for Apply Loan");
+        assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for Approve Loan");
+        assertEquals(SC_OK, responses.get(2).getStatusCode(), "Verify Status Code 200 for Disburse Loan");
+        assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for Create Charge");
+        assertEquals(SC_OK, responses.get(4).getStatusCode(), "Verify Status Code 200 for Get Loan");
+
+        final Long loanId = bodyAsObject(responses.get(0)).get("loanId").getAsLong();
+        final Long loanChargeId = bodyAsObject(responses.get(3)).get("resourceId").getAsLong();
+        final String loanExternalId = bodyAsObject(responses.get(4)).get("externalId").getAsString();
+        final JsonObject disbursement = transactionAt(responses.get(4), 0);
+        assertTrue(disbursement.getAsJsonObject("type").get("disbursement").getAsBoolean());
+        final Long transactionId = disbursement.get("id").getAsLong();
+        final String transactionExternalId = disbursement.get("externalId").getAsString();
+
+        // fields in the relative URL only
+        assertFields(batchHelper.executeWithoutEnclosingTransaction(
+                partialResponseReads(loanId, transactionId, loanExternalId, transactionExternalId, loanChargeId, "fields=id,amount")),
+                true);
+        // fields on the batch request only
+        assertFields(batchHelper.postBatchWithQueryParameters(
+                partialResponseReads(loanId, transactionId, loanExternalId, transactionExternalId, loanChargeId, null),
+                Map.of("fields", "id")), false);
+        // fields on both: the relative URL wins
+        assertFields(batchHelper.postBatchWithQueryParameters(
+                partialResponseReads(loanId, transactionId, loanExternalId, transactionExternalId, loanChargeId, "fields=id,amount"),
+                Map.of("fields", "id")), true);
+    }
+
+    private static List<BatchRequest> partialResponseReads(final Long loanId, final Long transactionId, final String loanExternalId,
+            final String transactionExternalId, final Long loanChargeId, final String queryParameter) {
+        return List
+                .of(BatchRequestBuilders.getTransactionByLoanIdAndTransactionId(1L, null, loanId, transactionId, queryParameter),
+                        BatchRequestBuilders.getTransactionByLoanExternalIdAndTransactionExternalId(2L, null, loanExternalId,
+                                transactionExternalId, queryParameter),
+                        BatchRequestBuilders.getChargeByLoanIdAndChargeId(3L, null, loanId, loanChargeId, queryParameter));
+    }
+
+    /**
+     * Asserts that the transaction, transaction by external id and charge reads kept {@code id}, kept {@code amount}
+     * only when it was asked for, and dropped a supported field that was not asked for.
+     */
+    private static void assertFields(final List<BatchResponse> responses, final boolean amountRequested) {
+        final List<String> notRequested = List.of("date", "date", "name");
+        for (int i = 0; i < notRequested.size(); i++) {
+            final BatchResponse response = responses.get(i);
+            assertEquals(SC_OK, response.getStatusCode(), "Verify Status Code 200 for read " + response.getRequestId());
+            final JsonObject body = bodyAsObject(response);
+            assertTrue(body.has("id"), "id in read " + response.getRequestId());
+            assertEquals(amountRequested, body.has("amount"), "amount in read " + response.getRequestId());
+            assertFalse(body.has(notRequested.get(i)), notRequested.get(i) + " in read " + response.getRequestId());
+        }
+    }
+
+    /**
      * Tests that batch repayment for loans is happening properly. It first creates a new loan and then makes two
      * repayments for it and then verifies that 200(OK) is returned for the repayment requests.
      *
