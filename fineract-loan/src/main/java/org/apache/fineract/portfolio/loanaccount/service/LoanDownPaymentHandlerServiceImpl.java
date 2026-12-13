@@ -41,6 +41,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanEvent;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.MoneyHolder;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.TransactionCtx;
@@ -179,7 +180,10 @@ public class LoanDownPaymentHandlerServiceImpl implements LoanDownPaymentHandler
          **/
         if (loanTransaction.isNotRecoveryRepayment()) {
             loanLifecycleStateMachine.determineAndTransition(loan,
-                    adjustedTransaction != null ? loan.getLastUserTransactionDate() : loanTransaction.getTransactionDate());
+                    adjustedTransaction != null
+                            ? LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(),
+                                    loan.getLoanTransactions())
+                            : loanTransaction.getTransactionDate());
         } else {
             loanBalanceService.updateLoanSummaryDerivedFields(loan);
         }
