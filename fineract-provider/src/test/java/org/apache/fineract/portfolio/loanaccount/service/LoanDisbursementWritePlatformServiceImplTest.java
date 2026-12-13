@@ -366,7 +366,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.getPrincipal()).thenReturn(Money.of(currency, BigDecimal.valueOf(20000)));
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.getSummary()).thenReturn(summary);
-        when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(disbursementDate.plusMonths(1));
         when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
         when(loan.getIsFloatingInterestRate()).thenReturn(false);
         when(loan.getExternalId()).thenReturn(ExternalId.empty());
@@ -446,7 +445,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.getPrincipal()).thenReturn(Money.of(currency, BigDecimal.valueOf(20000)));
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.getSummary()).thenReturn(summary);
-        when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(disbursementDate.plusMonths(1));
         when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
         when(loan.getIsFloatingInterestRate()).thenReturn(false);
         when(loan.getExternalId()).thenReturn(ExternalId.empty());
@@ -531,7 +529,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.getPrincipal()).thenReturn(Money.of(currency, BigDecimal.valueOf(20000)));
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.getSummary()).thenReturn(summary);
-        when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(disbursementDate.plusMonths(1));
         when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
         when(loan.getIsFloatingInterestRate()).thenReturn(false);
         when(loan.getExternalId()).thenReturn(ExternalId.empty());
@@ -754,7 +751,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.shouldCreateStandingInstructionAtDisbursement()).thenReturn(false);
         when(loan.getActiveCharges()).thenReturn(Set.of());
         when(loan.getTermsCount()).thenReturn(0L);
-        when(loan.getNextPossibleRepaymentDateForRescheduling()).thenReturn(actualDisbursementDate.plusMonths(1));
         when(loan.getExternalId()).thenReturn(ExternalId.empty());
         when(loan.getId()).thenReturn(LOAN_ID);
         when(loanRepositoryWrapper.getClientOrJLGLoansDisbursedAfter(any(), anyLong())).thenReturn(List.of());

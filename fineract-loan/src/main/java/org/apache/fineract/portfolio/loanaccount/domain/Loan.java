@@ -1307,19 +1307,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         return principalAmount;
     }
 
-    public BigDecimal retriveLastEmiAmount() {
-        BigDecimal emiAmount = this.fixedEmiAmount;
-        LocalDate startDate = this.getDisbursementDate();
-        for (LoanTermVariations loanTermVariations : this.loanTermVariations) {
-            if (loanTermVariations.getTermType().isEMIAmountVariation()
-                    && !DateUtils.isAfter(startDate, loanTermVariations.getTermApplicableFrom())) {
-                startDate = loanTermVariations.getTermApplicableFrom();
-                emiAmount = loanTermVariations.getTermValue();
-            }
-        }
-        return emiAmount;
-    }
-
     public Money getTotalOverpaidAsMoney() {
         return Money.of(this.getLoanProductRelatedDetail().getCurrency(), this.totalOverpaid);
     }
@@ -1518,28 +1505,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
             return numberOfInstallments;
         }
         return this.getLoanProductRelatedDetail().getNumberOfRepayments() + adjustNumberOfRepayments();
-    }
-
-    /*
-     * get the next repayment LocalDate for rescheduling at the time of disbursement
-     */
-    public LocalDate getNextPossibleRepaymentDateForRescheduling() {
-        List<LoanDisbursementDetails> loanDisbursementDetails = getDisbursementDetails();
-        LocalDate nextRepaymentDate = DateUtils.getBusinessLocalDate();
-        for (LoanDisbursementDetails loanDisbursementDetail : loanDisbursementDetails) {
-            if (loanDisbursementDetail.actualDisbursementDate() == null) {
-                List<LoanRepaymentScheduleInstallment> installments = getRepaymentScheduleInstallments();
-                for (final LoanRepaymentScheduleInstallment installment : installments) {
-                    if (!DateUtils.isBefore(installment.getDueDate(), loanDisbursementDetail.expectedDisbursementDateAsLocalDate())
-                            && installment.isNotFullyPaidOff()) {
-                        nextRepaymentDate = installment.getDueDate();
-                        break;
-                    }
-                }
-                break;
-            }
-        }
-        return nextRepaymentDate;
     }
 
     public void updateWriteOffReason(CodeValue writeOffReason) {
