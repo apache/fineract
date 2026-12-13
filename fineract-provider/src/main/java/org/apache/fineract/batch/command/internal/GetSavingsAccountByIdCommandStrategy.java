@@ -63,7 +63,8 @@ public class GetSavingsAccountByIdCommandStrategy implements CommandStrategy {
         }
 
         String staffInSelectedOfficeOnly = null;
-        String chargeStatus = null;
+        // the resource's @DefaultValue does not apply when it is called directly
+        String chargeStatus = "all";
         String associations = null;
         if (!queryParameters.isEmpty()) {
             if (queryParameters.containsKey("staffInSelectedOfficeOnly")) {

@@ -61,9 +61,10 @@ public class GetSavingsAccountByIdCommandStrategyTest {
      * @return the test data stream
      */
     private static Stream<Arguments> provideQueryParameters() {
-        return Stream.of(Arguments.of(null, null, 0), Arguments.of("chargeStatus=all", null, 1),
-                Arguments.of("chargeStatus=all&associations=transactions,charges", "transactions,charges", 2),
-                Arguments.of("chargeStatus=all&associations=charges&fields=id,accountNo", "charges", 3));
+        return Stream.of(Arguments.of(null, "all", null, 0), Arguments.of("chargeStatus=all", "all", null, 1),
+                Arguments.of("chargeStatus=active", "active", null, 1), Arguments.of("associations=charges", "all", "charges", 1),
+                Arguments.of("chargeStatus=all&associations=transactions,charges", "all", "transactions,charges", 2),
+                Arguments.of("chargeStatus=all&associations=charges&fields=id,accountNo", "all", "charges", 3));
     }
 
     /**
@@ -71,7 +72,8 @@ public class GetSavingsAccountByIdCommandStrategyTest {
      */
     @ParameterizedTest
     @MethodSource("provideQueryParameters")
-    public void testExecuteSuccessScenario(final String queryParameter, final String associations, final int numberOfQueryParams) {
+    public void testExecuteSuccessScenario(final String queryParameter, final String expectedChargeStatus, final String associations,
+            final int numberOfQueryParams) {
         final TestContext testContext = new TestContext();
 
         final Long savingsAccountId = Long.valueOf(RandomStringUtils.secure().nextNumeric(4));
@@ -92,8 +94,8 @@ public class GetSavingsAccountByIdCommandStrategyTest {
         assertThat(response.getHeaders()).isEqualTo(request.getHeaders());
         assertThat(response.getBody()).isEqualTo(responseBody);
 
-        verify(testContext.savingsAccountsApiResource).retrieveOne(eq(savingsAccountId), eq(false),
-                eq(queryParameter == null ? null : "all"), eq(associations), testContext.uriInfoCaptor.capture());
+        verify(testContext.savingsAccountsApiResource).retrieveOne(eq(savingsAccountId), eq(false), eq(expectedChargeStatus),
+                eq(associations), testContext.uriInfoCaptor.capture());
         final MutableUriInfo mutableUriInfo = testContext.uriInfoCaptor.getValue();
         assertThat(mutableUriInfo.getAdditionalQueryParameters()).hasSize(numberOfQueryParams);
         if (associations != null) {
