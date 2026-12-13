@@ -337,6 +337,7 @@ public class SavingsAccountDomainServiceJpa implements SavingsAccountDomainServi
         SavingsAccountTransaction reversal = null;
 
         Set<SavingsAccountChargePaidBy> chargePaidBySet = null;
+        final BigDecimal balanceBeforeReversal = account.getAccountBalance();
         for (SavingsAccountTransaction savingsAccountTransaction : savingsAccountTransactions) {
             reversal = SavingsAccountTransaction.reversal(savingsAccountTransaction);
             chargePaidBySet = savingsAccountTransaction.getSavingsAccountChargesPaid();
@@ -365,7 +366,9 @@ public class SavingsAccountDomainServiceJpa implements SavingsAccountDomainServi
             }
             account.validatePivotDateTransaction(savingsAccountTransaction.getTransactionDate(), backdatedTxnsAllowedTill,
                     relaxingDaysConfigForPivotDate, "savingsaccount");
-            account.validateAccountBalanceConstraintsMinimal(savingsAccountTransaction.getAmount(), false);
+            account.validateReversalBalanceConstraints(savingsAccountTransaction, balanceBeforeReversal,
+                    this.configurationDomainService.isForceWithdrawalOnSavingsAccountEnabled(),
+                    this.configurationDomainService.getForceWithdrawalOnSavingsAccountLimit());
             account.activateAccountBasedOnBalance();
         }
         this.savingsAccountRepository.save(account);
