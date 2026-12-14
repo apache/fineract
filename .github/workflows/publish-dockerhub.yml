@@ -15,7 +15,7 @@ jobs:
   build:
     if: >-
       ${{
-        github.event_name == 'push' &&
+        (github.event_name == 'push' || github.event_name == 'schedule') &&
         (
           github.ref_name == 'develop' ||
           startsWith(github.ref_name, 'release/') ||

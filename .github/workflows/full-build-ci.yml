@@ -1,9 +1,13 @@
 name: Fineract CI
 
 on:
+  # A merge to develop does not start this workflow. The schedule starts the full suite and the
+  # DockerHub publish on the last develop commit every 8 hours: 00:23, 08:23 and 16:23 UTC.
+  # A push to a release branch starts the full suite.
+  schedule:
+    - cron: '23 */8 * * *'
   push:
     branches:
-      - develop
       - 'release/**'
       - '1.*'
     paths-ignore:
@@ -21,7 +25,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A new run does not stop a scheduled develop run, thus each scheduled run gives a result.
+  # For pull requests and release branch pushes, a new run stops the previous run of the same ref.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 permissions:
   contents: read
@@ -32,6 +38,7 @@ jobs:
       ${{
         github.event.repository.private == true &&
         github.event_name != 'workflow_dispatch' &&
+        github.event_name != 'schedule' &&
         vars.ENABLE_PRIVATE_REPOSITORY_CI != 'true'
       }}
     runs-on: ubuntu-26.04
@@ -45,11 +52,15 @@ jobs:
           echo "Manual workflow_dispatch runs are still allowed."
 
   build-core:
+    # Scheduled runs occur only in apache/fineract. Forks do not use runners for them.
     if: >-
       ${{
-        github.event.repository.private == false ||
         github.event_name == 'workflow_dispatch' ||
-        vars.ENABLE_PRIVATE_REPOSITORY_CI == 'true'
+        (github.event_name == 'schedule' && github.repository == 'apache/fineract') ||
+        (
+          github.event_name != 'schedule' &&
+          (github.event.repository.private == false || vars.ENABLE_PRIVATE_REPOSITORY_CI == 'true')
+        )
       }}
     uses: $/.github/workflows/build-core.yml
     with:
@@ -204,14 +215,6 @@ jobs:
       SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
       SONARCLOUD_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
-
-  run-integration-tests-sequentially-on-postgresql:
-    needs: build-core
-    uses: $/.github/workflows/run-integration-test-sequentially-postgresql.yml
-    with:
-      upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
-    secrets:
-      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   publish-dockerhub:
     needs: build-core

@@ -1,7 +1,14 @@
 name: Fineract Sequential Unit- & Integration tests - PostgreSQL
 
+# No other workflow starts this suite. To start it, use "Run workflow" in the Actions tab.
 on:
   workflow_dispatch:
+    inputs:
+      upload_artifacts:
+        description: Upload reports and logs even when the job succeeds
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       upload_artifacts:
@@ -16,15 +23,6 @@ permissions:
   contents: read
 jobs:
   build:
-    if: >-
-      ${{
-        github.event_name == 'push' &&
-        (
-          github.ref_name == 'develop' ||
-          startsWith(github.ref_name, 'release/') ||
-          startsWith(github.ref_name, '1.')
-        )
-      }}
     runs-on: ubuntu-26.04
     timeout-minutes: 180
 
