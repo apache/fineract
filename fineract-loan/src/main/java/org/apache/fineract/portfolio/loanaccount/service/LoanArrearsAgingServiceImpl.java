@@ -39,6 +39,7 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustT
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanApplyOverdueChargeBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanDisbursalBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanUndoDisbursalBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanAddChargeBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanWaiveChargeBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.reaging.LoanReAgeBusinessEvent;
@@ -95,6 +96,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
         businessEventNotifierService.addPostBusinessEventListener(LoanApplyOverdueChargeBusinessEvent.class,
                 new ApplyOverdueChargeEventListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanDisbursalBusinessEvent.class, new DisbursementEventListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanUndoDisbursalBusinessEvent.class, new UndoDisbursalEventListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanForeClosurePostBusinessEvent.class,
                 new LoanForeClosureEventListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanBalanceChangedBusinessEvent.class,
@@ -541,6 +543,14 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
         public void onBusinessEvent(LoanDisbursalBusinessEvent event) {
             Loan loan = event.get();
             updateLoanArrearsAgeingDetails(loan);
+        }
+    }
+
+    private final class UndoDisbursalEventListener implements BusinessEventListener<LoanUndoDisbursalBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(LoanUndoDisbursalBusinessEvent event) {
+            jdbcTemplate.update("DELETE FROM m_loan_arrears_aging WHERE loan_id=?", event.get().getId());
         }
     }
 

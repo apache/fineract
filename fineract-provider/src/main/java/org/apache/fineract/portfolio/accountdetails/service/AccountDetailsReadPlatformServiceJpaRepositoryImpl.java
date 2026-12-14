@@ -43,6 +43,7 @@ import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
 import org.apache.fineract.portfolio.group.service.GroupReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.data.LoanApplicationTimelineData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanStatusEnumData;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountApplicationTimelineData;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountStatusEnumData;
@@ -178,6 +179,10 @@ public class AccountDetailsReadPlatformServiceJpaRepositoryImpl
     public Collection<LoanAccountSummaryData> retrieveClientActiveLoanAccountSummary(final Long clientId) {
         final String loanWhereClause = " where l.client_id = ? and l.loan_status_id = 300 ";
         return retrieveLoanAccountDetails(loanWhereClause, new Object[] { clientId });
+    }
+
+    private static boolean isInArrears(final Integer loanStatusId, final LocalDate overdueSinceDate) {
+        return LoanStatus.ACTIVE.getValue().equals(loanStatusId) && overdueSinceDate != null;
     }
 
     @Override
@@ -597,7 +602,7 @@ public class AccountDetailsReadPlatformServiceJpaRepositoryImpl
 
             final LocalDate overpaidOnDate = JdbcSupport.getLocalDate(rs, "overpaidOnDate");
 
-            Boolean inArrears = (overdueSinceDate != null);
+            final Boolean inArrears = isInArrears(loanStatusId, overdueSinceDate);
 
             final LoanApplicationTimelineData timeline = new LoanApplicationTimelineData(submittedOnDate, submittedByUsername,
                     submittedByFirstname, submittedByLastname, rejectedOnDate, rejectedByUsername, rejectedByFirstname, rejectedByLastname,
@@ -665,10 +670,7 @@ public class AccountDetailsReadPlatformServiceJpaRepositoryImpl
             final BigDecimal onHoldAmount = JdbcSupport.getBigDecimalDefaultToNullIfZero(rs, "on_hold_funds_derived");
 
             final LocalDate overdueSinceDate = JdbcSupport.getLocalDate(rs, "overdueSinceDate");
-            Boolean inArrears = true;
-            if (overdueSinceDate == null) {
-                inArrears = false;
-            }
+            final Boolean inArrears = isInArrears(loanStatusId, overdueSinceDate);
 
             final Boolean isActive = rs.getBoolean("isActive");
 
