@@ -482,6 +482,12 @@ public class ClientCreateUpdateWritePlatformService {
                 }
             }
 
+            if (command.isChangeInBooleanParameterNamed(ClientApiConstants.isStaffParamName, clientForUpdate.isStaff())) {
+                final boolean newValue = command.booleanPrimitiveValueOfParameterNamed(ClientApiConstants.isStaffParamName);
+                changes.put(ClientApiConstants.isStaffParamName, newValue);
+                clientForUpdate.setStaff(newValue);
+            }
+
             final String dateFormatAsInput = command.dateFormat();
             final String localeAsInput = command.locale();
 
