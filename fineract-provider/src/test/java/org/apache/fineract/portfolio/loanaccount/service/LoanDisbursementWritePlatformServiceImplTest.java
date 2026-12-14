@@ -231,14 +231,14 @@ public class LoanDisbursementWritePlatformServiceImplTest {
     }
 
     @Test
-    public void undoLoanDisbursal_withStandingInstruction_shouldRejectBeforeChangingLoan() {
+    public void undoLoanDisbursal_withStandingInstructionActive_shouldRejectBeforeChangingLoan() {
         Loan loan = mock(Loan.class);
         JsonCommand command = mock(JsonCommand.class);
 
         when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
 
-        when(standingInstructionRepository.existsByLoanAccountAndStatuses(loan,
-                List.of(StandingInstructionStatus.ACTIVE.getValue(), StandingInstructionStatus.DISABLED.getValue()))).thenReturn(true);
+        when(standingInstructionRepository.existsByLoanAccountAndStatuses(loan, List.of(StandingInstructionStatus.ACTIVE.getValue())))
+                .thenReturn(true);
 
         GeneralPlatformDomainRuleException exception = assertThrows(GeneralPlatformDomainRuleException.class,
                 () -> loanDisbursementWritePlatformService.undoLoanDisbursal(LOAN_ID, command));
