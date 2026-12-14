@@ -655,11 +655,7 @@ public final class ClientDataValidator {
     public void validateClientNonPerson(final LocalDate dateOfBirth, final LocalDate incorpValidityTill, final Long constitutionId) {
         final DataValidatorBuilder validator = new DataValidatorBuilder();
 
-        if (incorpValidityTill != null && dateOfBirth != null && DateUtils.isAfter(dateOfBirth, incorpValidityTill)) {
-            validator.parameter(ClientApiConstants.incorpValidityTillParamName).failWithExactCodeAndMessage(
-                    "error.msg.clients.incorpValidityTill.after.incorp.date",
-                    "incorpvaliditytill date cannot be after the incorporation date", incorpValidityTill);
-        }
+        validateClientNonPersonDates(dateOfBirth, incorpValidityTill, validator);
 
         if (constitutionId == null) {
             validator.parameter(ClientApiConstants.constitutionIdParamName)
@@ -667,6 +663,21 @@ public final class ClientDataValidator {
         }
 
         throwExceptionIfValidationWarningsExist(validator.getDataValidationErrors());
+    }
+
+    public void validateClientNonPersonDates(final LocalDate dateOfBirth, final LocalDate incorpValidityTill) {
+        final DataValidatorBuilder validator = new DataValidatorBuilder();
+        validateClientNonPersonDates(dateOfBirth, incorpValidityTill, validator);
+        throwExceptionIfValidationWarningsExist(validator.getDataValidationErrors());
+    }
+
+    private void validateClientNonPersonDates(final LocalDate dateOfBirth, final LocalDate incorpValidityTill,
+            DataValidatorBuilder validator) {
+        if (incorpValidityTill != null && dateOfBirth != null && DateUtils.isAfter(dateOfBirth, incorpValidityTill)) {
+            validator.parameter(ClientApiConstants.incorpValidityTillParamName).failWithExactCodeAndMessage(
+                    "error.msg.clients.incorpValidityTill.after.incorp.date",
+                    "incorpvaliditytill date cannot be after the incorporation date", incorpValidityTill);
+        }
     }
 
     private void throwExceptionIfValidationWarningsExist(final List<ApiParameterError> dataValidationErrors) {

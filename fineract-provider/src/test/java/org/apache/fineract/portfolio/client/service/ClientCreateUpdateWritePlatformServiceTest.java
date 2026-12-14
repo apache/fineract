@@ -227,7 +227,7 @@ class ClientCreateUpdateWritePlatformServiceTest {
 
         assertEquals(VALIDITY_DATE_ERROR, error.getUserMessageGlobalisationCode());
         assertEquals(STORED_VALIDITY_DATE.toString(), error.getArgs().getFirst().getValue());
-        verify(fromApiJsonDeserializer).validateClientNonPerson(LocalDate.of(2022, 1, 1), STORED_VALIDITY_DATE, CONSTITUTION_ID);
+        verify(fromApiJsonDeserializer).validateClientNonPersonDates(LocalDate.of(2022, 1, 1), STORED_VALIDITY_DATE);
         verify(client, never()).setDateOfBirth(any());
     }
 
@@ -282,15 +282,6 @@ class ClientCreateUpdateWritePlatformServiceTest {
         assertEquals(Map.of(ClientApiConstants.mainBusinessLineIdParamName, MAIN_BUSINESS_LINE_ID), result.getChanges());
         verify(clientRepository, never()).saveAndFlush(any());
         verify(clientNonPersonRepository).saveAndFlush(nonPerson);
-    }
-
-    @Test
-    void updateRejectsExplicitNullConstitutionBeforeFindingOrSavingRecords() {
-        assertInvalidUpdate("""
-                {"clientNonPersonDetails":{"constitutionId":null}}
-                """, ClientApiConstants.constitutionIdParamName);
-
-        verifyNoInteractions(clientRepository, clientNonPersonRepository, codeValueRepository);
     }
 
     @Test

@@ -610,82 +610,8 @@ public class ClientCreateUpdateWritePlatformService {
             final ClientNonPerson clientNonPersonForUpdate = legalFormChanged ? this.clientNonPersonRepository.findOneByClientId(clientId)
                     : existingNonPerson;
             if (clientNonPersonForUpdate != null) {
-                final Map<String, Object> clientNonPersonChanges = new LinkedHashMap<>();
-
-                String incorpNumber = clientNonPersonForUpdate.getIncorpNumber();
-                String remarks = clientNonPersonForUpdate.getRemarks();
-                LocalDate incorpValidityTill = clientNonPersonForUpdate.getIncorpValidityTillLocalDate();
-                if (nonPersonCommand != null) {
-                    final String incorpNumberParam = ClientApiConstants.incorpNumberParamName;
-                    if (nonPersonCommand.isChangeInStringParameterNamed(incorpNumberParam, incorpNumber)) {
-                        final String requestedIncorpNumber = nonPersonCommand.stringValueOfParameterNamed(incorpNumberParam);
-                        clientNonPersonChanges.put(incorpNumberParam, requestedIncorpNumber);
-                        incorpNumber = StringUtils.defaultIfEmpty(requestedIncorpNumber, null);
-                    }
-
-                    final String remarksParam = ClientApiConstants.remarksParamName;
-                    if (nonPersonCommand.isChangeInStringParameterNamed(remarksParam, remarks)) {
-                        final String requestedRemarks = nonPersonCommand.stringValueOfParameterNamed(remarksParam);
-                        clientNonPersonChanges.put(remarksParam, requestedRemarks);
-                        remarks = StringUtils.defaultIfEmpty(requestedRemarks, null);
-                    }
-
-                    final String validityParam = ClientApiConstants.incorpValidityTillParamName;
-                    if (nonPersonCommand.isChangeInLocalDateParameterNamed(validityParam, incorpValidityTill)) {
-                        incorpValidityTill = nonPersonCommand.localDateValueOfParameterNamed(validityParam);
-                        clientNonPersonChanges.put(validityParam, nonPersonCommand.stringValueOfParameterNamed(validityParam));
-                        clientNonPersonChanges.put(ClientApiConstants.dateFormatParamName, nonPersonCommand.dateFormat());
-                        clientNonPersonChanges.put(ClientApiConstants.localeParamName, nonPersonCommand.locale());
-                    }
-                }
-                final boolean nonPersonFieldsChanged = !clientNonPersonChanges.isEmpty();
-
-                if (nonPersonCommand != null) {
-                    final String constitutionParam = ClientApiConstants.constitutionIdParamName;
-                    if (nonPersonCommand.isChangeInLongParameterNamed(constitutionParam, clientNonPersonForUpdate.constitutionId())) {
-                        clientNonPersonChanges.put(constitutionParam, nonPersonCommand.longValueOfParameterNamed(constitutionParam));
-                    }
-
-                    final String mainBusinessLineParam = ClientApiConstants.mainBusinessLineIdParamName;
-                    if (nonPersonCommand.isChangeInLongParameterNamed(mainBusinessLineParam,
-                            clientNonPersonForUpdate.mainBusinessLineId())) {
-                        clientNonPersonChanges.put(mainBusinessLineParam,
-                                nonPersonCommand.longValueOfParameterNamed(mainBusinessLineParam));
-                    }
-                }
-
-                if (nonPersonFieldsChanged) {
-                    clientNonPersonForUpdate.update(incorpNumber, incorpValidityTill, remarks);
-                }
-
-                if (clientNonPersonChanges.containsKey(ClientApiConstants.constitutionIdParamName)) {
-
-                    final Long newValue = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.constitutionIdParamName,
-                            clientNonPersonElement);
-                    CodeValue constitution = null;
-                    if (newValue != null) {
-                        constitution = this.codeValueRepository
-                                .findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.CLIENT_NON_PERSON_CONSTITUTION, newValue);
-                    }
-                    clientNonPersonForUpdate.updateConstitution(constitution);
-                }
-
-                if (clientNonPersonChanges.containsKey(ClientApiConstants.mainBusinessLineIdParamName)) {
-
-                    final Long newValue = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.mainBusinessLineIdParamName,
-                            clientNonPersonElement);
-                    CodeValue mainBusinessLine = null;
-                    if (newValue != null) {
-                        mainBusinessLine = this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(
-                                ClientApiConstants.CLIENT_NON_PERSON_MAIN_BUSINESS_LINE, newValue);
-                    }
-                    clientNonPersonForUpdate.updateMainBusinessLine(mainBusinessLine);
-                }
-
-                if (!clientNonPersonChanges.isEmpty()) {
-                    this.clientNonPersonRepository.saveAndFlush(clientNonPersonForUpdate);
-                }
-
+                Map<String, Object> clientNonPersonChanges = updateClientNonPerson(clientNonPersonForUpdate, nonPersonCommand,
+                        clientNonPersonElement);
                 changes.putAll(clientNonPersonChanges);
             } else {
                 final Integer legalFormParamValue = command.integerValueOfParameterNamed(ClientApiConstants.legalFormIdParamName);
@@ -718,22 +644,96 @@ public class ClientCreateUpdateWritePlatformService {
         }
     }
 
+    private Map<String, Object> updateClientNonPerson(ClientNonPerson clientNonPersonForUpdate, JsonCommand nonPersonCommand,
+            JsonElement clientNonPersonElement) {
+        final Map<String, Object> clientNonPersonChanges = new LinkedHashMap<>();
+
+        String incorpNumber = clientNonPersonForUpdate.getIncorpNumber();
+        String remarks = clientNonPersonForUpdate.getRemarks();
+        LocalDate incorpValidityTill = clientNonPersonForUpdate.getIncorpValidityTillLocalDate();
+        if (nonPersonCommand != null) {
+            final String incorpNumberParam = ClientApiConstants.incorpNumberParamName;
+            if (nonPersonCommand.isChangeInStringParameterNamed(incorpNumberParam, incorpNumber)) {
+                final String requestedIncorpNumber = nonPersonCommand.stringValueOfParameterNamed(incorpNumberParam);
+                clientNonPersonChanges.put(incorpNumberParam, requestedIncorpNumber);
+                incorpNumber = StringUtils.defaultIfEmpty(requestedIncorpNumber, null);
+            }
+
+            final String remarksParam = ClientApiConstants.remarksParamName;
+            if (nonPersonCommand.isChangeInStringParameterNamed(remarksParam, remarks)) {
+                final String requestedRemarks = nonPersonCommand.stringValueOfParameterNamed(remarksParam);
+                clientNonPersonChanges.put(remarksParam, requestedRemarks);
+                remarks = StringUtils.defaultIfEmpty(requestedRemarks, null);
+            }
+
+            final String validityParam = ClientApiConstants.incorpValidityTillParamName;
+            if (nonPersonCommand.isChangeInLocalDateParameterNamed(validityParam, incorpValidityTill)) {
+                incorpValidityTill = nonPersonCommand.localDateValueOfParameterNamed(validityParam);
+                clientNonPersonChanges.put(validityParam, nonPersonCommand.stringValueOfParameterNamed(validityParam));
+                clientNonPersonChanges.put(ClientApiConstants.dateFormatParamName, nonPersonCommand.dateFormat());
+                clientNonPersonChanges.put(ClientApiConstants.localeParamName, nonPersonCommand.locale());
+            }
+        }
+        final boolean nonPersonFieldsChanged = !clientNonPersonChanges.isEmpty();
+
+        if (nonPersonCommand != null) {
+            final String constitutionParam = ClientApiConstants.constitutionIdParamName;
+            if (nonPersonCommand.isChangeInLongParameterNamed(constitutionParam, clientNonPersonForUpdate.constitutionId())) {
+                clientNonPersonChanges.put(constitutionParam, nonPersonCommand.longValueOfParameterNamed(constitutionParam));
+            }
+
+            final String mainBusinessLineParam = ClientApiConstants.mainBusinessLineIdParamName;
+            if (nonPersonCommand.isChangeInLongParameterNamed(mainBusinessLineParam, clientNonPersonForUpdate.mainBusinessLineId())) {
+                clientNonPersonChanges.put(mainBusinessLineParam, nonPersonCommand.longValueOfParameterNamed(mainBusinessLineParam));
+            }
+        }
+
+        if (nonPersonFieldsChanged) {
+            clientNonPersonForUpdate.update(incorpNumber, incorpValidityTill, remarks);
+        }
+
+        if (clientNonPersonChanges.containsKey(ClientApiConstants.constitutionIdParamName)) {
+
+            final Long newValue = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.constitutionIdParamName,
+                    clientNonPersonElement);
+            CodeValue constitution = null;
+            if (newValue != null) {
+                constitution = this.codeValueRepository
+                        .findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.CLIENT_NON_PERSON_CONSTITUTION, newValue);
+            }
+            clientNonPersonForUpdate.updateConstitution(constitution);
+        }
+
+        if (clientNonPersonChanges.containsKey(ClientApiConstants.mainBusinessLineIdParamName)) {
+
+            final Long newValue = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.mainBusinessLineIdParamName,
+                    clientNonPersonElement);
+            CodeValue mainBusinessLine = null;
+            if (newValue != null) {
+                mainBusinessLine = this.codeValueRepository
+                        .findOneByCodeNameAndIdWithNotFoundDetection(ClientApiConstants.CLIENT_NON_PERSON_MAIN_BUSINESS_LINE, newValue);
+            }
+            clientNonPersonForUpdate.updateMainBusinessLine(mainBusinessLine);
+        }
+
+        if (!clientNonPersonChanges.isEmpty()) {
+            this.clientNonPersonRepository.saveAndFlush(clientNonPersonForUpdate);
+        }
+        return clientNonPersonChanges;
+    }
+
     private void validateExistingNonPersonUpdate(final Client client, final ClientNonPerson nonPerson, final JsonCommand command,
             final JsonCommand nonPersonCommand) {
         final String dateOfBirthParam = ClientApiConstants.dateOfBirthParamName;
         final String validityParam = ClientApiConstants.incorpValidityTillParamName;
-        final String constitutionParam = ClientApiConstants.constitutionIdParamName;
         final boolean dateOfBirthProvided = command.parameterExists(dateOfBirthParam);
         final boolean validityProvided = nonPersonCommand != null && nonPersonCommand.parameterExists(validityParam);
-        final boolean constitutionProvided = nonPersonCommand != null && nonPersonCommand.parameterExists(constitutionParam);
-        if (dateOfBirthProvided || validityProvided || constitutionProvided) {
+        if (dateOfBirthProvided || validityProvided) {
             final LocalDate dateOfBirth = dateOfBirthProvided ? command.localDateValueOfParameterNamed(dateOfBirthParam)
                     : client.dateOfBirthLocalDate();
             final LocalDate validityTill = validityProvided ? nonPersonCommand.localDateValueOfParameterNamed(validityParam)
                     : nonPerson.getIncorpValidityTillLocalDate();
-            final Long constitutionId = constitutionProvided ? nonPersonCommand.longValueOfParameterNamed(constitutionParam)
-                    : nonPerson.constitutionId();
-            this.fromApiJsonDeserializer.validateClientNonPerson(dateOfBirth, validityTill, constitutionId);
+            this.fromApiJsonDeserializer.validateClientNonPersonDates(dateOfBirth, validityTill);
         }
     }
 
