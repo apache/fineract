@@ -18,7 +18,9 @@
  */
 package org.apache.fineract.organisation.provisioning.service;
 
+import static org.apache.fineract.query.QMAppuser.mAppuser;
 import static org.apache.fineract.query.QMProvisionCategory.mProvisionCategory;
+import static org.apache.fineract.query.QMProvisioningCriteria.mProvisioningCriteria;
 import static org.apache.fineract.query.QMProvisioningCriteriaDefinition.mProvisioningCriteriaDefinition;
 
 import com.querydsl.core.Tuple;
@@ -88,25 +90,13 @@ public class ProvisioningCriteriaReadPlatformServiceImpl implements Provisioning
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<ProvisioningCriteriaData> retrieveAllProvisioningCriterias() {
-        ProvisioningCriteriaRowMapper mapper = new ProvisioningCriteriaRowMapper();
-        final String sql = "select " + mapper.schema();
-        return this.jdbcTemplate.query(sql, mapper); // NOSONAR
-    }
-
-    private static final class ProvisioningCriteriaRowMapper implements RowMapper<ProvisioningCriteriaData> {
-
-        @Override
-        public ProvisioningCriteriaData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            Long criteriaId = rs.getLong("id");
-            String criteriaName = rs.getString("criteriaName");
-            String createdBy = rs.getString("username");
-            return ProvisioningCriteriaData.toLookup(criteriaId, criteriaName, createdBy);
-        }
-
-        private String schema() {
-            return "mpc.id as id, mpc.criteria_name as criteriaName, appu.username as username from m_provisioning_criteria as mpc LEFT JOIN m_appuser appu on mpc.createdby_id=appu.id";
-        }
+        return queryFactory.select(mProvisioningCriteria.id, mProvisioningCriteria.criteriaName, mAppuser.username)
+                .from(mProvisioningCriteria).leftJoin(mAppuser).on(mProvisioningCriteria.createdbyId.eq(mAppuser.id)).fetch().stream()
+                .map(row -> ProvisioningCriteriaData.toLookup(row.get(mProvisioningCriteria.id),
+                        row.get(mProvisioningCriteria.criteriaName), row.get(mAppuser.username)))
+                .toList();
     }
 
     @Override
