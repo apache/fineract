@@ -36,6 +36,13 @@ public interface LoanDeferredChargeAmortizationProcessingService {
     void processDeferredChargeAmortizationTillDate(@NonNull Loan loan, @NonNull LocalDate tillDate, boolean addJournal);
 
     /**
+     * One-shot release of remaining unrecognized deferred charge income when the loan is closed (obligations met,
+     * overpaid, or written off). Transaction date is the closed / overpaid / written-off date. Does not mark
+     * non-deleted balances closed so a later reopen can recalculate against the real window.
+     */
+    void processDeferredChargeAmortizationOnLoanClosure(@NonNull Loan loan, boolean addJournal);
+
+    /**
      * Closes deleted-but-not-closed balances with an AM_ADJ for already recognized amounts only. Does not recognize
      * further income on remaining open balances (used after undo-last tranche so other charges keep their unrecognized
      * amounts until the next COB).

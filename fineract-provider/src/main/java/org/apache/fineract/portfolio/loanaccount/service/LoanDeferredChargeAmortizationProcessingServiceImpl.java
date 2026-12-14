@@ -37,6 +37,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.AmortizationType;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMapping;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDeferredChargeBalance;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
@@ -69,13 +70,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
             tillDatePlusOne = maturityDate;
         }
 
-        final List<LoanAmortizationAllocationMapping> amMappings = new ArrayList<>();
-        final List<LoanAmortizationAllocationMapping> amAdjMappings = new ArrayList<>();
-        BigDecimal amFee = BigDecimal.ZERO;
-        BigDecimal amInterest = BigDecimal.ZERO;
-        BigDecimal adjFee = BigDecimal.ZERO;
-        BigDecimal adjInterest = BigDecimal.ZERO;
-
+        final AmortizationBuckets buckets = new AmortizationBuckets();
         for (final LoanDeferredChargeBalance balance : balances) {
             BigDecimal amortizationAmount;
             AmortizationType amortizationType;
@@ -91,9 +86,19 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                     continue;
                 }
                 final LocalDate windowEnd = resolveWindowEnd(balance, maturityDate);
+                final BigDecimal grossAmortizedAmount = loanAmortizationAllocationService
+                        .calculateGrossAmortizedAmount(balance.getLoanTransaction().getId(), loan.getId());
+                final BigDecimal netDeferredAmount = MathUtil.subtract(balance.getAmount(),
+                        MathUtil.nullToZero(balance.getAmountAdjustment()));
+                final boolean fullyAmortizedOnSaleOrClosure = MathUtil.isZero(balance.getUnrecognizedAmount())
+                        && grossAmortizedAmount.compareTo(netDeferredAmount) >= 0;
+                LocalDate effectiveTillDate = fullyAmortizedOnSaleOrClosure ? windowEnd : tillDatePlusOne;
+                if (DateUtils.isAfter(effectiveTillDate, windowEnd)) {
+                    effectiveTillDate = windowEnd;
+                }
                 final BigDecimal amortizationTillDate = EqualAmortizationUtil
                         .calculateTotalAmortizationTillDate(balance.getAmount(), balance.getDate(),
-                                EqualAmortizationUtil.toAdjustments(adjustments), windowEnd, tillDatePlusOne, loan.getCurrency())
+                                EqualAmortizationUtil.toAdjustments(adjustments), windowEnd, effectiveTillDate, loan.getCurrency())
                         .getAmount();
                 if (alreadyAmortizedAmount.compareTo(amortizationTillDate) > 0) {
                     amortizationAmount = alreadyAmortizedAmount.subtract(amortizationTillDate);
@@ -108,32 +113,43 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                 amortizationType = AmortizationType.AM_ADJ;
                 balance.setClosed(true);
             }
-            if (!MathUtil.isGreaterThanZero(amortizationAmount)) {
-                continue;
-            }
-            final LoanAmortizationAllocationMapping mapping = loanAmortizationAllocationService
-                    .createAmortizationAllocationMappingWithBaseLoanTransaction(balance.getLoanTransaction(), amortizationAmount,
-                            amortizationType);
-            final boolean interestIncome = balance.getIncomeType() == ChargeAmortizationIncomeType.INTEREST;
-            if (amortizationType == AmortizationType.AM) {
-                amMappings.add(mapping);
-                if (interestIncome) {
-                    amInterest = MathUtil.add(amInterest, amortizationAmount);
-                } else {
-                    amFee = MathUtil.add(amFee, amortizationAmount);
-                }
-            } else {
-                amAdjMappings.add(mapping);
-                if (interestIncome) {
-                    adjInterest = MathUtil.add(adjInterest, amortizationAmount);
-                } else {
-                    adjFee = MathUtil.add(adjFee, amortizationAmount);
-                }
-            }
+            buckets.add(balance, amortizationAmount, amortizationType);
         }
 
         loanDeferredChargeBalanceRepository.saveAll(balances);
-        saveAmortizationTransactions(loan, tillDate, addJournal, amFee, amInterest, adjFee, adjInterest, amMappings, amAdjMappings);
+        saveAmortizationTransactions(loan, tillDate, addJournal, buckets);
+    }
+
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationOnLoanClosure(@NonNull final Loan loan, final boolean addJournal) {
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId());
+        if (balances.isEmpty()) {
+            return;
+        }
+
+        final LocalDate transactionDate = getFinalDeferredChargeAmortizationTransactionDate(loan);
+        final AmortizationBuckets buckets = new AmortizationBuckets();
+        for (final LoanDeferredChargeBalance balance : balances) {
+            BigDecimal amortizationAmount;
+            AmortizationType amortizationType;
+            if (!balance.isDeleted()) {
+                if (balance.getCalculationType() == ChargeAmortizationCalculationType.EFFECTIVE_RATE) {
+                    continue;
+                }
+                amortizationAmount = MathUtil.nullToZero(balance.getUnrecognizedAmount());
+                amortizationType = AmortizationType.AM;
+                balance.setUnrecognizedAmount(BigDecimal.ZERO);
+            } else {
+                amortizationAmount = balance.getAmount().subtract(balance.getUnrecognizedAmount());
+                amortizationType = AmortizationType.AM_ADJ;
+                balance.setClosed(true);
+            }
+            buckets.add(balance, amortizationAmount, amortizationType);
+        }
+
+        loanDeferredChargeBalanceRepository.saveAll(balances);
+        saveAmortizationTransactions(loan, transactionDate, addJournal, buckets);
     }
 
     @Override
@@ -146,26 +162,14 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
             return;
         }
 
-        final List<LoanAmortizationAllocationMapping> amAdjMappings = new ArrayList<>();
-        BigDecimal adjFee = BigDecimal.ZERO;
-        BigDecimal adjInterest = BigDecimal.ZERO;
+        final AmortizationBuckets buckets = new AmortizationBuckets();
         for (final LoanDeferredChargeBalance balance : balances) {
             final BigDecimal amortizationAmount = balance.getAmount().subtract(balance.getUnrecognizedAmount());
             balance.setClosed(true);
-            if (!MathUtil.isGreaterThanZero(amortizationAmount)) {
-                continue;
-            }
-            amAdjMappings.add(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(
-                    balance.getLoanTransaction(), amortizationAmount, AmortizationType.AM_ADJ));
-            if (balance.getIncomeType() == ChargeAmortizationIncomeType.INTEREST) {
-                adjInterest = MathUtil.add(adjInterest, amortizationAmount);
-            } else {
-                adjFee = MathUtil.add(adjFee, amortizationAmount);
-            }
+            buckets.add(balance, amortizationAmount, AmortizationType.AM_ADJ);
         }
         loanDeferredChargeBalanceRepository.saveAll(balances);
-        saveAmortizationTransactions(loan, transactionDate, addJournal, BigDecimal.ZERO, BigDecimal.ZERO, adjFee, adjInterest, List.of(),
-                amAdjMappings);
+        saveAmortizationTransactions(loan, transactionDate, addJournal, buckets);
     }
 
     /**
@@ -174,13 +178,13 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
      * net. Up to two transactions per run when both directions exist (tech-lead: two is fine when types differ).
      */
     private void saveAmortizationTransactions(final Loan loan, final LocalDate transactionDate, final boolean addJournal,
-            final BigDecimal amFee, final BigDecimal amInterest, final BigDecimal adjFee, final BigDecimal adjInterest,
-            final List<LoanAmortizationAllocationMapping> amMappings, final List<LoanAmortizationAllocationMapping> amAdjMappings) {
-        if (MathUtil.isGreaterThanZero(amFee) || MathUtil.isGreaterThanZero(amInterest)) {
-            saveAmortizationTransaction(loan, transactionDate, addJournal, true, amFee, amInterest, amMappings);
+            final AmortizationBuckets buckets) {
+        if (MathUtil.isGreaterThanZero(buckets.amFee) || MathUtil.isGreaterThanZero(buckets.amInterest)) {
+            saveAmortizationTransaction(loan, transactionDate, addJournal, true, buckets.amFee, buckets.amInterest, buckets.amMappings);
         }
-        if (MathUtil.isGreaterThanZero(adjFee) || MathUtil.isGreaterThanZero(adjInterest)) {
-            saveAmortizationTransaction(loan, transactionDate, addJournal, false, adjFee, adjInterest, amAdjMappings);
+        if (MathUtil.isGreaterThanZero(buckets.adjFee) || MathUtil.isGreaterThanZero(buckets.adjInterest)) {
+            saveAmortizationTransaction(loan, transactionDate, addJournal, false, buckets.adjFee, buckets.adjInterest,
+                    buckets.amAdjMappings);
         }
     }
 
@@ -216,5 +220,55 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
             return DateUtils.isAfter(balance.getWindowEndDate(), maturityDate) ? maturityDate : balance.getWindowEndDate();
         }
         return maturityDate;
+    }
+
+    private static LocalDate getFinalDeferredChargeAmortizationTransactionDate(final Loan loan) {
+        final LoanStatus status = loan.getStatus();
+        return switch (status) {
+            case CLOSED_OBLIGATIONS_MET -> loan.getClosedOnDate();
+            case OVERPAID -> loan.getOverpaidOnDate();
+            case CLOSED_WRITTEN_OFF -> loan.getWrittenOffOnDate();
+            default -> throw new IllegalStateException("Unexpected value: " + status);
+        };
+    }
+
+    /**
+     * Collects per-run AM / AM_ADJ allocation mappings and FEE / INTEREST portion totals shared by tillDate, closure
+     * and deleted-balance paths.
+     */
+    private final class AmortizationBuckets {
+
+        private final List<LoanAmortizationAllocationMapping> amMappings = new ArrayList<>();
+        private final List<LoanAmortizationAllocationMapping> amAdjMappings = new ArrayList<>();
+        private BigDecimal amFee = BigDecimal.ZERO;
+        private BigDecimal amInterest = BigDecimal.ZERO;
+        private BigDecimal adjFee = BigDecimal.ZERO;
+        private BigDecimal adjInterest = BigDecimal.ZERO;
+
+        private void add(final LoanDeferredChargeBalance balance, final BigDecimal amortizationAmount,
+                final AmortizationType amortizationType) {
+            if (!MathUtil.isGreaterThanZero(amortizationAmount)) {
+                return;
+            }
+            final LoanAmortizationAllocationMapping mapping = loanAmortizationAllocationService
+                    .createAmortizationAllocationMappingWithBaseLoanTransaction(balance.getLoanTransaction(), amortizationAmount,
+                            amortizationType);
+            final boolean interestIncome = balance.getIncomeType() == ChargeAmortizationIncomeType.INTEREST;
+            if (amortizationType == AmortizationType.AM) {
+                amMappings.add(mapping);
+                if (interestIncome) {
+                    amInterest = MathUtil.add(amInterest, amortizationAmount);
+                } else {
+                    amFee = MathUtil.add(amFee, amortizationAmount);
+                }
+            } else {
+                amAdjMappings.add(mapping);
+                if (interestIncome) {
+                    adjInterest = MathUtil.add(adjInterest, amortizationAmount);
+                } else {
+                    adjFee = MathUtil.add(adjFee, amortizationAmount);
+                }
+            }
+        }
     }
 }
