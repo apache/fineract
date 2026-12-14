@@ -18,8 +18,18 @@
  */
 package org.apache.fineract.cob.savings;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import static org.apache.fineract.query.QMSavingsAccount.mSavingsAccount;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberExpression;
+import com.querydsl.core.types.dsl.NumberPath;
+import com.querydsl.core.types.dsl.PathBuilder;
+import com.querydsl.sql.SQLExpressions;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,9 +44,8 @@ import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepository;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountStatusType;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -48,32 +57,32 @@ public class RetrieveSavingsIdServiceImpl implements RetrieveSavingsIdService {
                     SavingsAccountStatusType.TRANSFER_ON_HOLD.getValue()));
 
     private final SavingsAccountRepository savingsAccountRepository;
-    private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+    private final SQLQueryFactory queryFactory;
 
     @Override
+    @Transactional(readOnly = true)
     public List<COBPartition> retrieveSavingsCOBPartitions(Long numberOfDays, LocalDate businessDate, boolean isCatchUp,
             int partitionSize) {
-        String sql = """
-                    select min(id) as min, max(id) as max, page, count(id) as count from
-                    (select floor(((row_number() over(order by id))-1) / :pageSize) as page, t.* from
-                    (select id from m_savings_account where status_enum in (:statusIds) and
-                """;
-        if (isCatchUp) {
-            sql = sql + " last_closed_business_date = :businessDate ";
-        } else {
-            sql = sql + " (last_closed_business_date = :businessDate or last_closed_business_date is null) ";
-        }
-        sql = sql + " order by id) t) t2 group by page order by page";
+        final Date cobDate = Date.valueOf(businessDate.minusDays(numberOfDays));
+        final BooleanExpression lastClosedOnCobDate = isCatchUp ? mSavingsAccount.lastClosedBusinessDate.eq(cobDate)
+                : mSavingsAccount.lastClosedBusinessDate.eq(cobDate).or(mSavingsAccount.lastClosedBusinessDate.isNull());
+        final SQLQuery<Long> savingsIds = SQLExpressions.select(mSavingsAccount.id).from(mSavingsAccount)
+                .where(mSavingsAccount.statusEnum.in(NON_CLOSED_SAVINGS_STATUSES), lastClosedOnCobDate).orderBy(mSavingsAccount.id.asc());
 
-        MapSqlParameterSource parameters = new MapSqlParameterSource();
-        parameters.addValue("pageSize", partitionSize);
-        parameters.addValue("statusIds", NON_CLOSED_SAVINGS_STATUSES);
-        parameters.addValue("businessDate", businessDate.minusDays(numberOfDays));
-        return namedParameterJdbcTemplate.query(sql.toString(), parameters, RetrieveSavingsIdServiceImpl::mapRow);
-    }
+        final PathBuilder<Object> t = new PathBuilder<>(Object.class, "t");
+        final NumberPath<Long> tId = t.getNumber("id", Long.class);
+        final NumberExpression<Long> page = Expressions.numberTemplate(Long.class, "floor(({0} - 1) / {1})",
+                SQLExpressions.rowNumber().over().orderBy(tId.asc()), partitionSize);
+        final SQLQuery<Tuple> pagedSavingsIds = SQLExpressions.select(page.as("page"), tId.as("id")).from(savingsIds, t);
 
-    private static COBPartition mapRow(ResultSet rs, int rowNum) throws SQLException {
-        return new COBPartition(rs.getLong("min"), rs.getLong("max"), rs.getLong("page"), rs.getLong("count"));
+        final PathBuilder<Object> t2 = new PathBuilder<>(Object.class, "t2");
+        final NumberPath<Long> t2Id = t2.getNumber("id", Long.class);
+        final NumberPath<Long> t2Page = t2.getNumber("page", Long.class);
+        final NumberExpression<Long> minId = t2Id.min();
+        final NumberExpression<Long> maxId = t2Id.max();
+        final NumberExpression<Long> count = t2Id.count();
+        return queryFactory.select(minId, maxId, t2Page, count).from(pagedSavingsIds, t2).groupBy(t2Page).orderBy(t2Page.asc()).fetch()
+                .stream().map(row -> new COBPartition(row.get(minId), row.get(maxId), row.get(t2Page), row.get(count))).toList();
     }
 
     @Override
