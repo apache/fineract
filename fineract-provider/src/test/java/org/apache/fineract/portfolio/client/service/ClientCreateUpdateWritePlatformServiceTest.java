@@ -205,7 +205,7 @@ class ClientCreateUpdateWritePlatformServiceTest {
         when(command.jsonFragment(ClientApiConstants.clientNonPersonDetailsParamName)).thenReturn(detailsJson);
 
         var validationError = new PlatformApiDataValidationException(List.of());
-        doThrow(validationError).when(fromApiJsonDeserializer).validateClientNonPersonForCreate(incorporationDate, null, null);
+        doThrow(validationError).when(fromApiJsonDeserializer).validateClientNonPerson(incorporationDate, null, null);
 
         try (MockedStatic<ClientNonPerson> factory = mockStatic(ClientNonPerson.class)) {
             var thrown = assertThrows(PlatformApiDataValidationException.class,
@@ -247,6 +247,7 @@ class ClientCreateUpdateWritePlatformServiceTest {
     @Test
     void updateAcceptsBothProposedDatesAndRetainsOmittedConstitution() {
         final ClientNonPerson nonPerson = existingNonPerson();
+        when(nonPerson.getConstitution().getId()).thenReturn(CONSTITUTION_ID);
         when(client.getExternalId()).thenReturn(ExternalId.empty());
         when(client.getDateOfBirth()).thenReturn(STORED_INCORPORATION_DATE);
 
@@ -299,7 +300,6 @@ class ClientCreateUpdateWritePlatformServiceTest {
 
     private ClientNonPerson existingNonPerson() {
         final CodeValue constitution = mock(CodeValue.class);
-        when(constitution.getId()).thenReturn(CONSTITUTION_ID);
         final ClientNonPerson nonPerson = ClientNonPerson.createNew(client, constitution, null, "R-123", STORED_VALIDITY_DATE, "Original");
         when(client.getOffice()).thenReturn(mock(Office.class));
         when(clientRepository.findOneWithNotFoundDetection(CLIENT_ID)).thenReturn(client);

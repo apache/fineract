@@ -676,7 +676,7 @@ public final class ClientDataValidator {
         if (incorpValidityTill != null && dateOfBirth != null && DateUtils.isAfter(dateOfBirth, incorpValidityTill)) {
             validator.parameter(ClientApiConstants.incorpValidityTillParamName).failWithExactCodeAndMessage(
                     "error.msg.clients.incorpValidityTill.after.incorp.date",
-                    "incorpvaliditytill date cannot be after the incorporation date", incorpValidityTill);
+                    "The incorporation validity date cannot be before the incorporation date.", incorpValidityTill);
         }
     }
 
@@ -1044,21 +1044,4 @@ public final class ClientDataValidator {
         return legalForm != null ? legalForm.getLabel().toUpperCase(Locale.ROOT) : null;
     }
 
-    public void validateClientNonPersonForCreate(final LocalDate dateOfBirth, final LocalDate incorpValidityTill,
-            final Long constitutionId) {
-        final DataValidatorBuilder validator = new DataValidatorBuilder();
-
-        if (incorpValidityTill != null && dateOfBirth != null && DateUtils.isAfter(dateOfBirth, incorpValidityTill)) {
-            validator.parameter(ClientApiConstants.incorpValidityTillParamName).failWithExactCodeAndMessage(
-                    "error.msg.clients.incorpValidityTill.after.incorp.date",
-                    "The incorporation validity date cannot be before the incorporation date.", incorpValidityTill);
-        }
-
-        if (constitutionId == null) {
-            validator.parameter(ClientApiConstants.constitutionIdParamName)
-                    .failWithExactCodeAndMessage("error.msg.clients.constitutionid.is.null", "Constitution ID may not be null");
-        }
-
-        throwExceptionIfValidationWarningsExist(validator.getDataValidationErrors());
-    }
 }

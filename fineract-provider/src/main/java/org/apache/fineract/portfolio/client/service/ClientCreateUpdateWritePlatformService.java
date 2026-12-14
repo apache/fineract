@@ -342,10 +342,9 @@ public class ClientCreateUpdateWritePlatformService {
 
             final Long clientNonPersonConstitutionId = this.fromApiJsonHelper.extractLongNamed(ClientApiConstants.constitutionIdParamName,
                     clientNonPersonElement);
-            fromApiJsonDeserializer.validateClientNonPersonForCreate(client.getDateOfBirth(), incorpValidityTill,
-                    clientNonPersonConstitutionId);
+
             CodeValue clientNonPersonConstitution = null;
-            this.fromApiJsonDeserializer.validateClientNonPerson(client.dateOfBirthLocalDate(), incorpValidityTill,
+            this.fromApiJsonDeserializer.validateClientNonPerson(client.getDateOfBirth(), incorpValidityTill,
                     clientNonPersonConstitutionId);
             if (clientNonPersonConstitutionId != null) {
                 clientNonPersonConstitution = this.codeValueRepository.findOneByCodeNameAndIdWithNotFoundDetection(
