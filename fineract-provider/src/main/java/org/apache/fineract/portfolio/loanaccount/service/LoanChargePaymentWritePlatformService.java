@@ -114,7 +114,7 @@ public class LoanChargePaymentWritePlatformService {
             loanChargeId = command.longValueOfParameterNamed("chargeId");
         }
         final Loan loan = this.loanAssembler.assembleFromInUserScope(loanId);
-        this.loanChargeWriteHelper.checkClientOrGroupActive(loan);
+        this.loanUtilService.checkClientOrGroupActive(loan);
         final LoanCharge loanCharge = this.loanChargeWriteHelper.retrieveLoanChargeBy(loanId, loanChargeId);
         final ExternalId externalId = externalIdFactory.createFromCommand(command, LoanApiConstants.externalIdParameterName);
 
@@ -337,7 +337,7 @@ public class LoanChargePaymentWritePlatformService {
         final Loan loan = loanCharge.getLoan();
         loanChargeValidator.validateLoanStatusForChargeAdjustment(loan);
         loanChargeValidator.validateChargeAdjustmentAmount(loanCharge, transactionAmount, null);
-        this.loanChargeWriteHelper.checkClientOrGroupActive(loan);
+        this.loanUtilService.checkClientOrGroupActive(loan);
         loanDownPaymentTransactionValidator.validateAccountStatus(loan, LoanEvent.LOAN_CHARGE_ADJUSTMENT);
     }
 

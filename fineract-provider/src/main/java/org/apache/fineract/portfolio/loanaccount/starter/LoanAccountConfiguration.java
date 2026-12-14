@@ -558,10 +558,10 @@ public class LoanAccountConfiguration {
             PaymentDetailWritePlatformService paymentDetailWritePlatformService, LoanJournalEntryPoster loanJournalEntryPoster,
             ExternalIdFactory externalIdFactory, LoanBuyDownFeeBalanceRepository loanBuyDownFeeBalanceRepository,
             BusinessEventNotifierService businessEventNotifierService, CodeValueRepository codeValueRepository,
-            TransactionBoundApplicationEventPublisher eventPublisher) {
+            TransactionBoundApplicationEventPublisher eventPublisher, ILoanUtilService loanUtilService) {
         return new BuyDownFeeWritePlatformServiceImpl(loanTransactionValidator, loanAssembler, loanTransactionRepository,
                 paymentDetailWritePlatformService, loanJournalEntryPoster, externalIdFactory, loanBuyDownFeeBalanceRepository,
-                businessEventNotifierService, codeValueRepository, eventPublisher);
+                businessEventNotifierService, codeValueRepository, eventPublisher, loanUtilService);
     }
 
     @Bean

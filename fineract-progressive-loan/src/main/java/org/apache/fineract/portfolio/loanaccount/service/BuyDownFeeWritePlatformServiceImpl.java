@@ -38,10 +38,6 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.transaction
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanBuyDownFeeTransactionCreatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.organisation.monetary.domain.Money;
-import org.apache.fineract.portfolio.client.domain.Client;
-import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
-import org.apache.fineract.portfolio.group.domain.Group;
-import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
 import org.apache.fineract.portfolio.loanaccount.api.LoanTransactionApiConstants;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanBuyDownFeeBalance;
@@ -70,6 +66,7 @@ public class BuyDownFeeWritePlatformServiceImpl implements BuyDownFeePlatformSer
     protected final BusinessEventNotifierService businessEventNotifierService;
     protected final CodeValueRepository codeValueRepository;
     protected final TransactionBoundApplicationEventPublisher eventPublisher;
+    protected final ILoanUtilService loanUtilService;
 
     @Transactional
     @Override
@@ -78,7 +75,7 @@ public class BuyDownFeeWritePlatformServiceImpl implements BuyDownFeePlatformSer
         this.loanTransactionValidator.validateBuyDownFee(command, loanId);
 
         final Loan loan = this.loanAssembler.assembleFromInUserScope(loanId);
-        checkClientOrGroupActive(loan);
+        loanUtilService.checkClientOrGroupActive(loan);
 
         final Map<String, Object> changes = new LinkedHashMap<>();
 
@@ -133,7 +130,7 @@ public class BuyDownFeeWritePlatformServiceImpl implements BuyDownFeePlatformSer
     public CommandProcessingResult buyDownFeeAdjustment(final Long loanId, final Long buyDownFeeTransactionId, final JsonCommand command) {
         this.loanTransactionValidator.validateBuyDownFeeAdjustment(command, loanId, buyDownFeeTransactionId);
         final Loan loan = this.loanAssembler.assembleFromInUserScope(loanId);
-        checkClientOrGroupActive(loan);
+        loanUtilService.checkClientOrGroupActive(loan);
 
         final Map<String, Object> changes = new LinkedHashMap<>();
 
@@ -197,17 +194,6 @@ public class BuyDownFeeWritePlatformServiceImpl implements BuyDownFeePlatformSer
                 .withClientId(loan.getClientId()) //
                 .withLoanId(loan.getId()) //
                 .build();
-    }
-
-    private void checkClientOrGroupActive(final Loan loan) {
-        final Client client = loan.client();
-        if (client != null && client.isNotActive()) {
-            throw new ClientNotActiveException(client.getId());
-        }
-        final Group group = loan.group();
-        if (group != null && group.isNotActive()) {
-            throw new GroupNotActiveException(group.getId());
-        }
     }
 
     private void createBuyDownFeeBalance(final LoanTransaction buyDownFeeTransaction) {
