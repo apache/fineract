@@ -10,6 +10,10 @@ on:
     branches:
       - 'release/**'
       - '1.*'
+    # A push of a release tag runs the full CI and publishes the release image to DockerHub.
+    # GitHub does not apply paths-ignore to tag pushes.
+    tags:
+      - '1.*'
     paths-ignore:
       - '**/*.md'
   pull_request:
