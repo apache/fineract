@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.organisation.provisioning.starter;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.accounting.glaccount.domain.GLAccountRepository;
 import org.apache.fineract.accounting.glaccount.service.GLAccountReadPlatformService;
 import org.apache.fineract.accounting.provisioning.service.ProvisioningEntriesReadPlatformService;
@@ -56,9 +57,9 @@ public class OrganisationProvisioningConfiguration {
     @ConditionalOnMissingBean(ProvisioningCategoryWritePlatformService.class)
     public ProvisioningCategoryWritePlatformService provisioningCategoryWritePlatformService(
             ProvisioningCategoryRepository provisioningCategoryRepository,
-            ProvisioningCategoryDefinitionJsonDeserializer fromApiJsonDeserializer, JdbcTemplate jdbcTemplate) {
+            ProvisioningCategoryDefinitionJsonDeserializer fromApiJsonDeserializer, SQLQueryFactory queryFactory) {
         return new ProvisioningCategoryWritePlatformServiceJpaRepositoryImpl(provisioningCategoryRepository, fromApiJsonDeserializer,
-                jdbcTemplate);
+                queryFactory);
     }
 
     @Bean
