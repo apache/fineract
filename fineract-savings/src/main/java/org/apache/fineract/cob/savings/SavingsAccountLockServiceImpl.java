@@ -45,4 +45,9 @@ public class SavingsAccountLockServiceImpl extends AbstractAccountLockService<Sa
     protected LockOwner getChunkLockOwner() {
         return LockOwner.SAVINGS_COB_CHUNK_PROCESSING;
     }
+
+    @Override
+    protected LockOwner getInlineLockOwner() {
+        return LockOwner.SAVINGS_INLINE_COB_PROCESSING;
+    }
 }

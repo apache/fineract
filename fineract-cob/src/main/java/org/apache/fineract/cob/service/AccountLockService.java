@@ -41,5 +41,7 @@ public interface AccountLockService<T extends AccountLock> {
      */
     int markAbandonedChunkLocks(OffsetDateTime placedBefore);
 
+    int markAbandonedInlineLocks(OffsetDateTime placedBefore);
+
     int removeOrphanedLocksForProcessedAccounts();
 }

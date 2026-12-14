@@ -19,6 +19,7 @@
 
 package org.apache.fineract.cob.service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -39,6 +40,8 @@ import org.apache.fineract.infrastructure.jobs.service.RunningJobBusinessDateSer
 @RequiredArgsConstructor
 public abstract class CommonCOBCatchUpService<T extends AccountLock> implements COBCatchUpService {
 
+    static final Duration INLINE_LOCK_ABANDONED_AFTER = Duration.ofHours(1);
+
     private final AsyncCOBExecutorService asyncLoanCOBExecutorService;
     private final RunningJobBusinessDateService runningJobBusinessDateService;
     private final RetrieveIdService retrieveIdService;
@@ -56,6 +59,11 @@ public abstract class CommonCOBCatchUpService<T extends AccountLock> implements 
                 log.warn("Releasing {} account lock(s) left without an error by an earlier {} run; the accounts are processed again",
                         abandonedLocks, getJobName());
             }
+        }
+        int abandonedInlineLocks = accountLockService.markAbandonedInlineLocks(checkedAt.minus(INLINE_LOCK_ABANDONED_AFTER));
+        if (abandonedInlineLocks > 0) {
+            log.warn("Releasing {} inline COB account lock(s) left without an error for more than {}; the accounts are processed again",
+                    abandonedInlineLocks, INLINE_LOCK_ABANDONED_AFTER);
         }
         accountLockService.updateCobAndRemoveLocks();
     }

@@ -39,6 +39,8 @@ public abstract class AbstractAccountLockService<T extends AccountLock> implemen
 
     static final String ABANDONED_LOCK_ERROR = "Lock left behind by a COB run that ended without processing the account";
 
+    static final String ABANDONED_INLINE_LOCK_ERROR = "Lock left behind by an inline COB request that ended without processing the account";
+
     private final AccountLockRepository<T> loanAccountLockRepository;
     private final CustomLoanAccountLockRepository<T> customLoanAccountLockRepository;
 
@@ -75,12 +77,22 @@ public abstract class AbstractAccountLockService<T extends AccountLock> implemen
         return loanAccountLockRepository.markLocksWithoutError(getChunkLockOwner(), placedBefore, ABANDONED_LOCK_ERROR);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int markAbandonedInlineLocks(OffsetDateTime placedBefore) {
+        return loanAccountLockRepository.markLocksWithoutError(getInlineLockOwner(), placedBefore, ABANDONED_INLINE_LOCK_ERROR);
+    }
+
     /**
      * Lock owner of the accounts locked by a COB job run. Defaults to the loan owner, which the loan and working
      * capital loan lock tables share; account types with their own owners override it.
      */
     protected LockOwner getChunkLockOwner() {
         return LockOwner.LOAN_COB_CHUNK_PROCESSING;
+    }
+
+    protected LockOwner getInlineLockOwner() {
+        return LockOwner.LOAN_INLINE_COB_PROCESSING;
     }
 
     /**

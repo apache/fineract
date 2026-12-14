@@ -26,6 +26,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import org.apache.fineract.cob.loan.LoanCOBConstant;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -64,5 +65,29 @@ class LoanCOBCatchUpServiceImplTest {
 
         verify(accountLockService, never()).markAbandonedChunkLocks(any());
         verify(accountLockService).updateCobAndRemoveLocks();
+    }
+
+    @Test
+    void abandonedInlineLocksAreMarkedBeforeTheFailedLocksAreReleasedEvenWhileARunIsLive() {
+        when(runningJobService.hasLiveStep(LoanCOBConstant.JOB_NAME)).thenReturn(true);
+
+        service.unlockHardLockedLoans();
+
+        InOrder order = inOrder(accountLockService);
+        order.verify(accountLockService).markAbandonedInlineLocks(any());
+        order.verify(accountLockService).updateCobAndRemoveLocks();
+    }
+
+    @Test
+    void onlyInlineLocksOlderThanAnHourCountAsAbandoned() {
+        when(runningJobService.hasLiveStep(LoanCOBConstant.JOB_NAME)).thenReturn(false);
+
+        service.unlockHardLockedLoans();
+
+        ArgumentCaptor<OffsetDateTime> checkedAt = ArgumentCaptor.forClass(OffsetDateTime.class);
+        ArgumentCaptor<OffsetDateTime> inlinePlacedBefore = ArgumentCaptor.forClass(OffsetDateTime.class);
+        verify(accountLockService).markAbandonedChunkLocks(checkedAt.capture());
+        verify(accountLockService).markAbandonedInlineLocks(inlinePlacedBefore.capture());
+        assertThat(Duration.between(inlinePlacedBefore.getValue(), checkedAt.getValue())).isEqualTo(Duration.ofHours(1));
     }
 }
