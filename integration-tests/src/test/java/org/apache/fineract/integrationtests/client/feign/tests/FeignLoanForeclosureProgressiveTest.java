@@ -309,25 +309,59 @@ public class FeignLoanForeclosureProgressiveTest extends FeignLoanTestBase {
         final Long loanId = createDisbursedLoan();
 
         runAt(DATE_AFTER_ACCRUAL, () -> {
-            runPeriodicAccrualAccounting(ACCRUAL_DATE);
-            final GetLoansLoanIdTransactions accrual = getLoanDetails(loanId).getTransactions().stream().filter(
-                    tx -> "loanTransactionType.accrual".equals(tx.getType().getCode()) && LocalDate.of(2026, 3, 31).equals(tx.getDate()))
-                    .findFirst().orElseThrow();
+            final GetLoansLoanIdTransactions accrual = accrueAndFindTheLaterAccrual(loanId);
 
             forecloseLoan(loanId, foreclosure(MID_PERIOD_DATE));
 
             final GetLoansLoanIdResponse loan = getLoanDetails(loanId);
             verifyClosedWithoutOverpayment(loan);
-            final Long receivable = getAssetAccountId("interestReceivable");
-            final Long income = getIncomeAccountId("interestIncome");
-            final double accrued = accrual.getAmount().doubleValue();
-            // The accrual dated after the foreclosure date is reversed, so its journal entries are reversed too
-            verifyTRJournalEntries(accrual.getId(), debit(receivable, accrued), credit(income, accrued), credit(receivable, accrued),
-                    debit(income, accrued));
-            assertEquals(loan.getSummary().getInterestCharged().doubleValue(),
-                    interimJournalBalance(loanId, income, LocalDate.of(2026, 4, 1), false), 0.001, "interest income");
-            assertEquals(0.0, interimJournalBalance(loanId, receivable, LocalDate.of(2026, 4, 1), true), 0.001, "interest receivable");
+            verifyReversedInTheJournal(accrual);
+            // Balances as of the day after the accrual date, so that the accrual and its reversal are both counted
+            verifyInterestBookedMatchesInterestCharged(loanId, loan, LocalDate.of(2026, 4, 1));
         });
+    }
+
+    @Test
+    void testBackdatedForeclosureOfACumulativeLoanReversesTheJournalEntriesOfTheLaterAccrual() {
+        final Long loanId = createDisbursedCumulativeLoan();
+
+        runAt(DATE_AFTER_ACCRUAL, () -> {
+            final GetLoansLoanIdTransactions accrual = accrueAndFindTheLaterAccrual(loanId);
+
+            forecloseLoan(loanId, foreclosure(MID_PERIOD_DATE));
+
+            // The balances are not asserted: a cumulative foreclosure still books the interest twice (FINERACT-3439)
+            verifyReversedInTheJournal(accrual);
+        });
+    }
+
+    /** Runs the accruals till 31 March and returns the one of that day, which a foreclosure on 15 March reverses. */
+    private GetLoansLoanIdTransactions accrueAndFindTheLaterAccrual(final Long loanId) {
+        runPeriodicAccrualAccounting(ACCRUAL_DATE);
+        return getLoanDetails(loanId).getTransactions().stream().filter(
+                tx -> "loanTransactionType.accrual".equals(tx.getType().getCode()) && LocalDate.of(2026, 3, 31).equals(tx.getDate()))
+                .findFirst().orElseThrow();
+    }
+
+    private void verifyReversedInTheJournal(final GetLoansLoanIdTransactions accrual) {
+        final Long receivable = getAssetAccountId("interestReceivable");
+        final Long income = getIncomeAccountId("interestIncome");
+        final double accrued = accrual.getAmount().doubleValue();
+        verifyTRJournalEntries(accrual.getId(), debit(receivable, accrued), credit(income, accrued), credit(receivable, accrued),
+                debit(income, accrued));
+    }
+
+    private Long createDisbursedCumulativeLoan() {
+        final Long[] loanIdHolder = new Long[1];
+        runAt(DISBURSEMENT_DATE, () -> {
+            final Long clientId = createClient(DISBURSEMENT_DATE);
+            final Long productId = createLoanProduct(fourInstallmentsCumulative());
+            final Long loanId = applyAndApproveCumulativeLoan(clientId, productId, DISBURSEMENT_DATE, PRINCIPAL, YEARLY_INTEREST_RATE, 4,
+                    null);
+            disburseLoan(loanId, LoanRequestBuilders.disburseLoan(PRINCIPAL, DISBURSEMENT_DATE));
+            loanIdHolder[0] = loanId;
+        });
+        return loanIdHolder[0];
     }
 
     private Long createDisbursedLoan() {
