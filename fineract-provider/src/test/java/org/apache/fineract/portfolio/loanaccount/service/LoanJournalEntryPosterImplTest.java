@@ -54,6 +54,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanChargeTaxDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,6 +84,8 @@ class LoanJournalEntryPosterImplTest {
     private LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository;
     @Mock
     private LoanTransactionRepository loanTransactionRepository;
+    @Mock
+    private LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
 
     private MockedStatic<MoneyHelper> moneyHelper;
     private LoanJournalEntryPosterImpl underTest;
@@ -93,7 +96,7 @@ class LoanJournalEntryPosterImplTest {
         moneyHelper = mockStatic(MoneyHelper.class);
         moneyHelper.when(MoneyHelper::getRoundingMode).thenReturn(RoundingMode.HALF_EVEN);
         underTest = new LoanJournalEntryPosterImpl(journalEntryWritePlatformService, externalOwnerJournalEntryWriteService,
-                loanAmortizationAllocationMappingRepository, loanTransactionRepository);
+                loanAmortizationAllocationMappingRepository, loanTransactionRepository, loanDeferredChargeBalanceRepository);
         loanTransaction = mock(LoanTransaction.class, RETURNS_DEEP_STUBS);
         when(loanTransaction.getId()).thenReturn(TRANSACTION_ID);
         when(loanTransaction.getLoanTransactionRelations()).thenReturn(Set.of());
