@@ -40,6 +40,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -51,8 +52,10 @@ import org.apache.fineract.infrastructure.campaigns.email.data.EmailBusinessRule
 import org.apache.fineract.infrastructure.campaigns.email.data.EmailCampaignData;
 import org.apache.fineract.infrastructure.campaigns.email.data.EmailCampaignTimeLine;
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailCampaignStatus;
+import org.apache.fineract.infrastructure.campaigns.email.domain.EmailCampaignStatusEnumerations;
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailCampaignType;
 import org.apache.fineract.infrastructure.campaigns.email.exception.EmailBusinessRuleNotFound;
+import org.apache.fineract.infrastructure.campaigns.email.exception.EmailCampaignNotFound;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -60,7 +63,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Runs the QueryDSL queries of {@link EmailCampaignReadPlatformServiceImpl} through a real {@link SQLQueryFactory} on
@@ -99,12 +101,14 @@ class EmailCampaignReadPlatformServiceImplTest {
     private static final String EXPECTED_SCHEDULE_ACTIVE_CAMPAIGN_SQL = EXPECTED_CAMPAIGN_SQL.replace("where ec.is_visible = ?",
             "where ec.status_enum = ? and ec.campaign_type = ? and ec.is_visible = ?");
 
+    private static final String EXPECTED_SQL_RETRIEVE_ONE = EXPECTED_CAMPAIGN_SQL.replace("where ec.is_visible = ?",
+            "where ec.id = ? and ec.is_visible = ?");
+
     private static final ZoneId TENANT_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);
     private final List<String> executedSql = new ArrayList<>();
-    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
 
     @BeforeEach
     void setUp() {
@@ -398,6 +402,78 @@ class EmailCampaignReadPlatformServiceImplTest {
         verify(statement).setBoolean(3, true);
     }
 
+    @Test
+    void retrieveOneMapsAllFieldsOnPostgreSQL() throws SQLException {
+        EmailCampaignReadPlatformService service = service(PostgreSQLTemplates.builder().build(), fullCampaignRow());
+
+        assertEquals(expectedFullCampaign(), service.retrieveOne(31L));
+        assertEquals(1, executedSql.size());
+        assertEquals(EXPECTED_SQL_RETRIEVE_ONE, executedSql.get(0));
+        verify(statement).setLong(1, 31L);
+        verify(statement).setBoolean(2, true);
+    }
+
+    @Test
+    void retrieveOneMapsAllFieldsOnMySQL() throws SQLException {
+        EmailCampaignReadPlatformService service = service(MySQLTemplates.builder().build(), fullCampaignRow());
+
+        assertEquals(expectedFullCampaign(), service.retrieveOne(31L));
+        assertEquals(1, executedSql.size());
+        assertEquals(EXPECTED_SQL_RETRIEVE_ONE, executedSql.get(0));
+        verify(statement).setLong(1, 31L);
+        verify(statement).setBoolean(2, true);
+    }
+
+    @Test
+    void retrieveOneKeepsNullableColumnsNull() throws SQLException {
+        EmailCampaignReadPlatformService service = service(PostgreSQLTemplates.builder().build(),
+                new Object[] { 32L, "draft", 1, null, null, "Subject", "Body", null, null, null, EmailCampaignStatus.PENDING.getValue(),
+                        null, null, null, null, null, null, null, null, null, null });
+
+        EmailCampaignData campaign = service.retrieveOne(32L);
+
+        assertEquals(32L, campaign.getId());
+        assertNull(campaign.getBusinessRuleId());
+        assertNull(campaign.getStretchyReportId());
+        assertNull(campaign.getNextTriggerDate());
+        assertNull(campaign.getLastTriggerDate());
+        assertNull(campaign.getRecurrenceStartDate());
+        assertEquals(new EmailCampaignTimeLine(), campaign.getEmailCampaignTimeLine());
+        assertEquals(EXPECTED_SQL_RETRIEVE_ONE, executedSql.get(0));
+    }
+
+    @Test
+    void retrieveOneThrowsNotFoundWhenCampaignDoesNotExistOrIsHidden() throws SQLException {
+        EmailCampaignReadPlatformService service = service(PostgreSQLTemplates.builder().build());
+
+        EmailCampaignNotFound exception = assertThrows(EmailCampaignNotFound.class, () -> service.retrieveOne(404L));
+
+        assertEquals("error.msg.email.campaign.identifier.not.found", exception.getGlobalisationMessageCode());
+        assertEquals("EMAIL_CAMPAIGN with identifier `404` does not exist", exception.getDefaultUserMessage());
+        verify(statement).setLong(1, 404L);
+        assertEquals(EXPECTED_SQL_RETRIEVE_ONE, executedSql.get(0));
+    }
+
+    /**
+     * A retrieveOne row, in the column order of the shared campaign query.
+     */
+    private static Object[] fullCampaignRow() {
+        return new Object[] { 31L, "Statements", 2, 5, "{}", "Your statement", "Hello", "PDF", 7, "{\"officeId\":1}",
+                EmailCampaignStatus.ACTIVE.getValue(), Timestamp.valueOf(LocalDateTime.of(2026, 12, 1, 7, 30)),
+                Timestamp.valueOf(LocalDateTime.of(2026, 11, 22, 7, 30)), null, null, Date.valueOf(LocalDate.of(2026, 10, 29)), "submitter",
+                Date.valueOf(LocalDate.of(2026, 10, 30)), "manager", "FREQ=MONTHLY",
+                Timestamp.valueOf(LocalDateTime.of(2026, 11, 1, 7, 30)) };
+    }
+
+    private static EmailCampaignData expectedFullCampaign() {
+        EmailCampaignTimeLine timeLine = new EmailCampaignTimeLine().setSubmittedOnDate(LocalDate.of(2026, 10, 29))
+                .setSubmittedByUsername("submitter").setActivatedOnDate(LocalDate.of(2026, 10, 30)).setActivatedByUsername("manager");
+        return EmailCampaignData.instance(31L, "Statements", 2, 5L, "{}",
+                EmailCampaignStatusEnumerations.status(EmailCampaignStatus.ACTIVE.getValue()), "Your statement", "Hello", "PDF", 7L,
+                "{\"officeId\":1}", ZonedDateTime.of(LocalDateTime.of(2026, 12, 1, 7, 30), TENANT_ZONE), LocalDate.of(2026, 11, 22),
+                timeLine, ZonedDateTime.of(LocalDateTime.of(2026, 11, 1, 7, 30), TENANT_ZONE), "FREQ=MONTHLY");
+    }
+
     /**
      * A campaign row in the column order of the campaign query.
      */
@@ -415,8 +491,7 @@ class EmailCampaignReadPlatformServiceImplTest {
         });
         when(statement.executeQuery()).thenReturn(resultSet(rows));
 
-        return new EmailCampaignReadPlatformServiceImpl(jdbcTemplate,
-                new SQLQueryFactory(new Configuration(templates), () -> connection));
+        return new EmailCampaignReadPlatformServiceImpl(new SQLQueryFactory(new Configuration(templates), () -> connection));
     }
 
     /**
