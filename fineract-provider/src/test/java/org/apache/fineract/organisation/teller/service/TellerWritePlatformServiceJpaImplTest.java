@@ -20,6 +20,7 @@
 package org.apache.fineract.organisation.teller.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -198,22 +199,28 @@ public class TellerWritePlatformServiceJpaImplTest {
 
         @Test
         void shouldModifyATellerWhenChangesArePresent() {
+            Teller existingTeller = new Teller().setOffice(office).setName("OLD NAME").setDescription("OLD DESC")
+                    .setStartDate(LocalDate.of(2026, 1, 1)).setEndDate(LocalDate.of(2026, 12, 31)).setStatus(300);
+            existingTeller.setId(1L);
+
             when(currentUser.getOffice()).thenReturn(office);
             when(office.getId()).thenReturn(1L);
-            when(teller.update(any(Office.class), any(JsonCommand.class))).thenReturn(getTellerChanges());
-            when(tellerRepositoryWrapper.saveAndFlush(any(Teller.class))).thenReturn(teller);
+            when(tellerRepositoryWrapper.findOneWithNotFoundDetection(anyLong())).thenReturn(existingTeller);
+            when(command.isChangeInStringParameterNamed("name", "OLD NAME")).thenReturn(true);
+            when(command.stringValueOfParameterNamed("name")).thenReturn("NEW NAME");
+            when(tellerRepositoryWrapper.saveAndFlush(existingTeller)).thenReturn(existingTeller);
             when(command.commandId()).thenReturn(1L);
-            when(teller.getId()).thenReturn(1L);
-            when(teller.officeId()).thenReturn(1L);
 
             CommandProcessingResult result = underTest.modifyTeller(1L, command);
 
             verify(fromApiJsonDeserializer, times(1)).validateForCreateAndUpdateTeller(any());
-            verify(tellerRepositoryWrapper, times(1)).saveAndFlush(any(Teller.class));
+            verify(tellerRepositoryWrapper, times(1)).saveAndFlush(existingTeller);
             assertNotNull(result);
             assertEquals(1L, result.getCommandId());
             assertEquals(1L, result.getResourceId());
             assertEquals(1L, result.getOfficeId());
+            assertEquals("NEW NAME", existingTeller.getName());
+            assertEquals(getTellerChanges(), result.getChanges());
         }
     }
 
@@ -325,80 +332,111 @@ public class TellerWritePlatformServiceJpaImplTest {
     class UpdateCashierAllocation {
 
         private Staff staff;
-        private Cashier cashier;
 
         @BeforeEach
         void setUp() {
             doNothing().when(fromApiJsonDeserializer).validateForAllocateCashier(any());
             when(command.longValueOfParameterNamed("staffId")).thenReturn(1L);
             staff = mock(Staff.class);
-            cashier = mock(Cashier.class);
         }
 
-        private CommandProcessingResult update(final Staff currentStaff, final Map<String, Object> changes) {
+        private CommandProcessingResult update(final Staff currentStaff, final Cashier existingCashier) {
             when(staffRepository.findById(anyLong())).thenReturn(Optional.of(staff));
             when(currentUser.getOffice()).thenReturn(office);
             when(office.getId()).thenReturn(1L);
             when(officeRepositoryWrapper.findOfficeHierarchy(anyLong())).thenReturn(office);
             when(tellerRepositoryWrapper.findOneWithNotFoundDetection(anyLong())).thenReturn(teller);
             when(teller.officeId()).thenReturn(1L);
-            when(cashierRepository.findById(anyLong())).thenReturn(Optional.of(cashier));
-            when(cashier.getStaff()).thenReturn(currentStaff);
-            when(cashier.update(any(JsonCommand.class))).thenReturn(changes);
-            lenient().when(cashierRepository.saveAndFlush(any(Cashier.class))).thenReturn(cashier);
+            when(cashierRepository.findById(anyLong())).thenReturn(Optional.of(existingCashier));
+            lenient().when(cashierRepository.saveAndFlush(existingCashier)).thenReturn(existingCashier);
             when(command.commandId()).thenReturn(1L);
-            when(cashier.getTeller()).thenReturn(teller);
             when(teller.getId()).thenReturn(1L);
-            when(cashier.getId()).thenReturn(1L);
             return underTest.updateCashierAllocation(1L, 1L, command);
+        }
+
+        private Cashier createCashier(final Staff currentStaff) {
+            Cashier existingCashier = new Cashier().setOffice(office).setTeller(teller).setStaff(currentStaff)
+                    .setDescription("Initial description").setStartDate(LocalDate.of(2026, 1, 1)).setEndDate(LocalDate.of(2026, 12, 31))
+                    .setIsFullDay(true).setStartTime(" ").setEndTime(" ");
+            existingCashier.setId(1L);
+            return existingCashier;
         }
 
         @Test
         void shouldUpdateCashierAllocation() {
             when(staff.getId()).thenReturn(1L);
+            Cashier existingCashier = createCashier(staff);
+            when(command.booleanObjectValueOfParameterNamed("isFullDay")).thenReturn(false);
+            when(command.isChangeInBooleanParameterNamed("isFullDay", true)).thenReturn(true);
+            when(command.isChangeInLongParameterNamed("hourStartTime", null)).thenReturn(true);
+            when(command.stringValueOfParameterNamed("hourStartTime")).thenReturn("9");
+            when(command.stringValueOfParameterNamed("minStartTime")).thenReturn("0");
+            when(command.isChangeInLongParameterNamed("hourEndTime", null)).thenReturn(true);
+            when(command.stringValueOfParameterNamed("hourEndTime")).thenReturn("17");
+            when(command.stringValueOfParameterNamed("minEndTime")).thenReturn("0");
 
-            CommandProcessingResult result = update(staff, Map.of("isFullDay", "false"));
+            CommandProcessingResult result = update(staff, existingCashier);
 
             verify(fromApiJsonDeserializer, times(1)).validateForAllocateCashier(any());
-            verify(cashierTransactionDataValidator).validateCashierAllowedDateAndTime(cashier, teller);
-            verify(cashierRepository, times(1)).saveAndFlush(any(Cashier.class));
+            verify(cashierTransactionDataValidator).validateCashierAllowedDateAndTime(existingCashier, teller);
+            verify(cashierRepository, times(1)).saveAndFlush(existingCashier);
             assertNotNull(result);
             assertEquals(1L, result.getCommandId());
             assertEquals(1L, result.getResourceId());
             assertEquals(1L, result.getSubResourceId());
+            assertFalse(existingCashier.getIsFullDay());
+            assertEquals("9:00", existingCashier.getStartTime());
+            assertEquals("17:00", existingCashier.getEndTime());
+            assertEquals(false, result.getChanges().get("isFullDay"));
+            assertEquals("9", result.getChanges().get("hourStartTime"));
+            assertEquals("00", result.getChanges().get("minStartTime"));
+            assertEquals("17", result.getChanges().get("hourEndTime"));
+            assertEquals("00", result.getChanges().get("minEndTime"));
         }
 
         @Test
         void shouldNotValidateTheScheduleWhenOnlyTheDescriptionChanges() {
             // An assignment that predates the overlap check can still be edited
             when(staff.getId()).thenReturn(1L);
+            Cashier existingCashier = createCashier(staff);
+            when(command.booleanObjectValueOfParameterNamed("isFullDay")).thenReturn(true);
+            when(command.isChangeInStringParameterNamed("description", "Initial description")).thenReturn(true);
+            when(command.stringValueOfParameterNamed("description")).thenReturn("Morning counter");
 
-            update(staff, Map.of("description", "Morning counter"));
+            CommandProcessingResult result = update(staff, existingCashier);
 
             verify(cashierTransactionDataValidator, never()).validateCashierAllowedDateAndTime(any(Cashier.class), any(Teller.class));
-            verify(cashierRepository, times(1)).saveAndFlush(any(Cashier.class));
+            verify(cashierRepository, times(1)).saveAndFlush(existingCashier);
+            assertEquals("Morning counter", existingCashier.getDescription());
+            assertEquals(Map.of("description", "Morning counter"), result.getChanges());
         }
 
         @Test
         void shouldNotValidateTheScheduleWhenNothingChanges() {
             when(staff.getId()).thenReturn(1L);
+            Cashier existingCashier = createCashier(staff);
+            when(command.booleanObjectValueOfParameterNamed("isFullDay")).thenReturn(true);
 
-            update(staff, Map.of());
+            CommandProcessingResult result = update(staff, existingCashier);
 
             verify(cashierTransactionDataValidator, never()).validateCashierAllowedDateAndTime(any(Cashier.class), any(Teller.class));
             verify(cashierRepository, never()).saveAndFlush(any(Cashier.class));
+            assertFalse(result.hasChanges());
         }
 
         @Test
         void shouldValidateTheScheduleWhenTheStaffChanges() {
-            // The staff member is not part of the changes returned by Cashier.update
+            // The staff member is not part of the changes returned by updateCashier
             Staff previousStaff = mock(Staff.class);
             when(previousStaff.getId()).thenReturn(2L);
             when(staff.getId()).thenReturn(1L);
+            Cashier existingCashier = createCashier(previousStaff);
+            when(command.booleanObjectValueOfParameterNamed("isFullDay")).thenReturn(true);
 
-            update(previousStaff, Map.of());
+            update(previousStaff, existingCashier);
 
-            verify(cashierTransactionDataValidator).validateCashierAllowedDateAndTime(cashier, teller);
+            verify(cashierTransactionDataValidator).validateCashierAllowedDateAndTime(existingCashier, teller);
+            assertEquals(staff, existingCashier.getStaff());
         }
 
         @Test
