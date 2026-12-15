@@ -106,9 +106,13 @@ public class LoanChargeWriteHelper {
 
         // Specified-due-date amortized charges become effective on add when due ≤ business date, but only on a
         // disbursed loan; charges added earlier get their deferral at disbursement. Future due dates wait until due.
-        // Disbursement / tranche charges are created at disbursement instead.
+        // Down payment fees of a disbursed tranche also become effective on add, for example when the disbursement
+        // skipped the fee. Disbursement / tranche charges, and the down payment fees of a tranche that is not disbursed
+        // yet, are created at disbursement instead.
         final LoanStatus status = loan.getStatus();
-        if (loanCharge.isSpecifiedDueDate() && (status.isActive() || status.isOverpaid() || status.isClosedObligationsMet())) {
+        final boolean isEffectiveOnAdd = loanCharge.isSpecifiedDueDate()
+                || (loanCharge.isDueAtDownPayment() && !loanCharge.isDownPaymentFeeAwaitingDisbursement());
+        if (isEffectiveOnAdd && (status.isActive() || status.isOverpaid() || status.isClosedObligationsMet())) {
             loanDeferredChargeWritePlatformService.createForEffectiveCharge(loan, loanCharge, loanCharge.getDueLocalDate());
         }
 

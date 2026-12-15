@@ -99,7 +99,7 @@ public final class ChargeAmortizationValidator {
                 if (!ChargeTimeType.fromInt(charge.getChargeTimeType()).isAllowedChargeAmortizationTime()) {
                     baseDataValidator.reset().parameter(ChargesApiConstants.amortizationPeriodTypeParamName).value(periodType.name())
                             .failWithCodeAndMessage("not.supported.for.charge.time.type",
-                                    "Only Disbursement, Tranche Disbursement and Specified due date charges can be amortized");
+                                    "Only Disbursement, Tranche Disbursement, Specified due date and Down Payment charges can be amortized");
                 }
             }
             if (calculationType == ChargeAmortizationCalculationType.EFFECTIVE_RATE
