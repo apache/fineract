@@ -58,7 +58,10 @@ import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCap
 import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCapitalLoanHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestInstance.Lifecycle;
 
 /**
  * Integration tests (via the Fineract Feign Client) for the Working Capital loan "Delinquency Disable" feature and its
@@ -66,6 +69,7 @@ import org.junit.jupiter.api.Test;
  * pause/resume/reschedule while disabled, and reversal re-enabling the account.
  */
 @Slf4j
+@TestInstance(Lifecycle.PER_CLASS)
 public class WorkingCapitalLoanDelinquencyDisableIntegrationTest {
 
     private static final int PERIOD_FREQUENCY_DAYS = 30;
@@ -77,13 +81,32 @@ public class WorkingCapitalLoanDelinquencyDisableIntegrationTest {
 
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
 
+    private Long sharedClientId;
+    private Long sharedProductId;
+
+    @BeforeAll
+    public void setupDelinquencyDisableFixtures() {
+        sharedClientId = createClient();
+        sharedProductId = createProduct(createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS));
+    }
+
     /**
-     * Disable is applied as of the current business date, has no end date while active and is visible via GET.
+     * Disable lifecycle on one loan: enable without an active disable is rejected; disable is applied as of the current
+     * business date with no end date; a second disable and pause, resume and reschedule are rejected while disabled; an
+     * enable closes the disable (as of the day before the enable date, like breach) and allows disabling again.
      */
     @Test
-    public void testDisableIsAppliedAsOfCurrentDate() {
+    public void testDisableLifecycle() {
         final Long loanId = setupActiveLoan();
+        final LocalDate today = Utils.getLocalDateOfTenant();
 
+        // undo without an active disable is rejected
+        final CallFailedRuntimeException undoException = assertThrows(CallFailedRuntimeException.class,
+                () -> WorkingCapitalLoanDelinquencyActionHelper.enableDelinquency(loanId));
+        assertEquals(400, undoException.getStatus());
+        log.info("Expected 400 for undo with no active disable: {}", undoException.getMessage());
+
+        // disable is applied as of the current business date and is visible via GET
         final PostWorkingCapitalLoansDelinquencyActionResponse result = WorkingCapitalLoanDelinquencyActionHelper
                 .disableDelinquency(loanId);
         assertNotNull(result);
@@ -96,31 +119,14 @@ public class WorkingCapitalLoanDelinquencyDisableIntegrationTest {
         assertEquals(Utils.getLocalDateOfTenant(), actions.getFirst().getStartDate(),
                 "Disable must be applied as of the current business date");
         assertNull(actions.getFirst().getEndDate(), "An active disable must not have an end date");
-    }
 
-    /**
-     * A second disable is rejected while a disable is already active (only once until reversed).
-     */
-    @Test
-    public void testDisableIsSingletonUntilReversed() {
-        final Long loanId = setupActiveLoan();
-        WorkingCapitalLoanDelinquencyActionHelper.disableDelinquency(loanId);
-
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+        // a second disable is rejected while a disable is active
+        final CallFailedRuntimeException secondDisableException = assertThrows(CallFailedRuntimeException.class,
                 () -> WorkingCapitalLoanDelinquencyActionHelper.disableDelinquency(loanId));
-        assertEquals(400, exception.getStatus());
-        log.info("Expected 400 for a second disable while one is active: {}", exception.getMessage());
-    }
+        assertEquals(400, secondDisableException.getStatus());
+        log.info("Expected 400 for a second disable while one is active: {}", secondDisableException.getMessage());
 
-    /**
-     * While disabled, pause, resume and reschedule actions are all rejected with 400.
-     */
-    @Test
-    public void testPauseResumeRescheduleBlockedWhileDisabled() {
-        final Long loanId = setupActiveLoan();
-        final LocalDate today = Utils.getLocalDateOfTenant();
-        WorkingCapitalLoanDelinquencyActionHelper.disableDelinquency(loanId);
-
+        // pause, resume and reschedule are rejected while disabled
         final CallFailedRuntimeException pauseException = assertThrows(CallFailedRuntimeException.class,
                 () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, "pause", today, today.plusDays(5)));
         assertEquals(400, pauseException.getStatus());
@@ -140,17 +146,8 @@ public class WorkingCapitalLoanDelinquencyDisableIntegrationTest {
         final CallFailedRuntimeException rescheduleException = assertThrows(CallFailedRuntimeException.class,
                 () -> WorkingCapitalLoanDelinquencyActionHelper.createDelinquencyAction(loanId, rescheduleRequest));
         assertEquals(400, rescheduleException.getStatus());
-    }
 
-    /**
-     * An enable persists its own ENABLE row and closes the active disable (as of the day before the enable date, like
-     * breach); a new disable is allowed again afterwards.
-     */
-    @Test
-    public void testEnableClosesDisableAndAllowsDisablingAgain() {
-        final Long loanId = setupActiveLoan();
-        WorkingCapitalLoanDelinquencyActionHelper.disableDelinquency(loanId);
-
+        // an enable closes the disable and persists its own ENABLE row
         final PostWorkingCapitalLoansDelinquencyActionResponse enableResult = WorkingCapitalLoanDelinquencyActionHelper
                 .enableDelinquency(loanId);
         assertNotNull(enableResult.getResourceId());
@@ -177,27 +174,11 @@ public class WorkingCapitalLoanDelinquencyDisableIntegrationTest {
     }
 
     /**
-     * Undo without an active disable is rejected with 400.
-     */
-    @Test
-    public void testUndoWithoutActiveDisableIsRejected() {
-        final Long loanId = setupActiveLoan();
-
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> WorkingCapitalLoanDelinquencyActionHelper.enableDelinquency(loanId));
-        assertEquals(400, exception.getStatus());
-        log.info("Expected 400 for undo with no active disable: {}", exception.getMessage());
-    }
-
-    /**
      * Disable is rejected on a non-active (only approved) WC loan.
      */
     @Test
     public void testDisableOnNonActiveLoanIsRejected() {
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoanWithExternalId(clientId, productId, null);
+        final Long loanId = submitAndApproveLoanWithExternalId(sharedClientId, sharedProductId, null);
 
         final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
                 () -> WorkingCapitalLoanDelinquencyActionHelper.disableDelinquency(loanId));
@@ -209,11 +190,8 @@ public class WorkingCapitalLoanDelinquencyDisableIntegrationTest {
      */
     @Test
     public void testDisableAndEnableByExternalId() {
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
         final String externalId = Utils.randomStringGenerator("WCL_DIS_", 12);
-        final Long loanId = submitAndApproveLoanWithExternalId(clientId, productId, externalId);
+        final Long loanId = submitAndApproveLoanWithExternalId(sharedClientId, sharedProductId, externalId);
         WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, Utils.getLocalDateOfTenant().minusDays(5));
 
         final PostWorkingCapitalLoansDelinquencyActionResponse disableResult = WorkingCapitalLoanDelinquencyActionHelper
@@ -343,10 +321,7 @@ public class WorkingCapitalLoanDelinquencyDisableIntegrationTest {
     }
 
     private Long setupActiveLoan(final int activatedDaysAgo) {
-        final Long bucketId = createWorkingCapitalLoanDelinquencyBucket(PERIOD_FREQUENCY_DAYS);
-        final Long productId = createProduct(bucketId);
-        final Long clientId = createClient();
-        final Long loanId = submitAndApproveLoanWithExternalId(clientId, productId, null);
+        final Long loanId = submitAndApproveLoanWithExternalId(sharedClientId, sharedProductId, null);
         WorkingCapitalLoanDelinquencyActionHelper.activateLoan(loanId, Utils.getLocalDateOfTenant().minusDays(activatedDaysAgo));
         return loanId;
     }

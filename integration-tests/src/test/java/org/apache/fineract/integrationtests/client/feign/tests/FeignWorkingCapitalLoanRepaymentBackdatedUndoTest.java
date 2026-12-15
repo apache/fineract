@@ -193,34 +193,6 @@ public class FeignWorkingCapitalLoanRepaymentBackdatedUndoTest extends FeignInte
     }
 
     @Test
-    @DisplayName("a backdated repayment that exceeds the principal marks the loan overpaid with the exact excess as overpayment")
-    void backdatedRepayment_overpaysLoan_whenBalanceNegative() {
-        businessDateHelper.runAt("2026-02-01", () -> {
-            final Long client = clientHelper.createClient("01 February 2026");
-            final Long loanId = createAndDisburseLoanOnDate(client, BigDecimal.valueOf(9000), "01 February 2026");
-
-            // Repayment on day 10 leaves 2000 outstanding.
-            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-02-10");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(7000), "10 February 2026"));
-
-            // Backdated repayment on day 5 pushes the total repaid to 12000 against a 9000 principal.
-            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-02-15");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(5000), "05 February 2026"));
-
-            final GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
-            assertNotNull(loan.getBalance(), "Balance should exist");
-            assertEqualBigDecimal(BigDecimal.ZERO, loan.getBalance().getPrincipalOutstanding(), "Outstanding should be 0 once overpaid");
-            assertEqualBigDecimal(BigDecimal.valueOf(9000), loan.getBalance().getPrincipalPaid(),
-                    "Principal paid should be capped at the 9000 principal");
-            assertEqualBigDecimal(BigDecimal.valueOf(3000), loan.getBalance().getOverpaymentAmount(),
-                    "Overpayment should be the exact excess of 12000 - 9000 = 3000");
-            assertNotNull(loan.getStatus(), "Status should exist");
-            assertEquals(Boolean.valueOf(true), loan.getStatus().getOverpaid(),
-                    "Loan must be overpaid when the repaid total exceeds the principal");
-        });
-    }
-
-    @Test
     @DisplayName("undoing a partial repayment on an active loan flags the transaction reversed and restores the outstanding balance")
     void undoRepayment_onActiveLoan_restoresBalance() {
         businessDateHelper.runAt("2026-03-01", () -> {

@@ -19,8 +19,8 @@
 package org.apache.fineract.integrationtests.client.feign.tests;
 
 import static org.apache.fineract.client.models.FilterData.OperatorEnum.EQ;
+import static org.apache.fineract.integrationtests.client.feign.helpers.FeignWorkingCapitalLoanHelper.errorCodesOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
@@ -173,7 +173,8 @@ public class FeignWorkingCapitalLoanApplicationDeleteDatatableTest extends Feign
         final CallFailedRuntimeException refused = wcLoanHelper.deleteApplicationExpectingFailure(loanId);
 
         assertEquals(403, refused.getStatus());
-        assertTrue(refused.getResponseBody().contains("error.msg.wc.loan.cannot.delete.in.present.state"), refused.getResponseBody());
+        assertEquals(List.of("error.msg.wc.loan.cannot.delete.in.present.state"), errorCodesOf(refused),
+                "deleting a non-submitted WC application must report only the cannot-delete code");
         assertEquals(1, countEntries(datatable, loanId));
         datatableHelper.deleteDatatableEntries(datatable, loanId);
     }
