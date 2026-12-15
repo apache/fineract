@@ -57,9 +57,9 @@ public class OrganisationProvisioningConfiguration {
     @ConditionalOnMissingBean(ProvisioningCategoryWritePlatformService.class)
     public ProvisioningCategoryWritePlatformService provisioningCategoryWritePlatformService(
             ProvisioningCategoryRepository provisioningCategoryRepository,
-            ProvisioningCategoryDefinitionJsonDeserializer fromApiJsonDeserializer, JdbcTemplate jdbcTemplate) {
+            ProvisioningCategoryDefinitionJsonDeserializer fromApiJsonDeserializer, SQLQueryFactory queryFactory) {
         return new ProvisioningCategoryWritePlatformServiceJpaRepositoryImpl(provisioningCategoryRepository, fromApiJsonDeserializer,
-                jdbcTemplate);
+                queryFactory);
     }
 
     @Bean
