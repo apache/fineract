@@ -55,8 +55,8 @@ class GroupDataValidatorTest {
     }
 
     @Test
-    void validateForCreateAcceptsValidDates() {
-        assertDoesNotThrow(() -> validator.validateForCreate(BUSINESS_DATE, BUSINESS_DATE.minusDays(1), office));
+    void validateActivationDatesAcceptsValidDates() {
+        assertDoesNotThrow(() -> validator.validateActivationDates(BUSINESS_DATE, BUSINESS_DATE.minusDays(1), office));
     }
 
     @ParameterizedTest(name = "{3}")
@@ -64,10 +64,10 @@ class GroupDataValidatorTest {
             "2025-12-29, 2025-12-30, submittedOnDate, error.msg.group.submittedOnDate.after.activation.date",
             "2026-01-02, 2026-01-01, activationDate, error.msg.group.activationDate.in.the.future",
             "2025-12-19, 2025-12-18, activationDate, error.msg.group.activationDate.cannot.be.before.office.activation.date" })
-    void validateForCreateRejectsInvalidDates(LocalDate activationDate, LocalDate submittedOnDate, String expectedParameter,
+    void validateActivationDatesRejectsInvalidDates(LocalDate activationDate, LocalDate submittedOnDate, String expectedParameter,
             String expectedCode) {
         PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
-                () -> validator.validateForCreate(activationDate, submittedOnDate, office));
+                () -> validator.validateActivationDates(activationDate, submittedOnDate, office));
 
         assertEquals(1, exception.getErrors().size());
         ApiParameterError error = exception.getErrors().getFirst();

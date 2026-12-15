@@ -146,7 +146,7 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanOfficerService loanOfficerService;
     private final ExternalIdFactory externalIdFactory;
-    private final GroupDataValidator fromApiJsonDeserializer;
+    private final GroupDataValidator groupDataValidator;
 
     @Transactional
     @Override
@@ -160,8 +160,12 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
 
         final Locale locale = request.getLocale() == null ? null : JsonParserHelper.localeFromString(request.getLocale());
         final LocalDate activationDate = DateUtils.parseLocalDate(request.getActivationDate(), request.getDateFormat(), locale);
-        validateOfficeOpeningDateisAfterGroupOrCenterOpeningDate(group.getOffice(), group.getGroupLevel(), activationDate);
+        final Office office = group.getOffice();
+        validateOfficeOpeningDateisAfterGroupOrCenterOpeningDate(office, group.getGroupLevel(), activationDate);
 
+        group.requireNotActive();
+        final LocalDate effectiveActivationDate = activationDate == null ? group.getActivationDate() : activationDate;
+        groupDataValidator.validateActivationDates(effectiveActivationDate, group.getSubmittedOnDate(), office);
         group.activate(currentUser, activationDate);
 
         return GroupActivateResponse.builder().resourceId(group.getId()).officeId(group.officeId()).groupId(group.getId()).build();
@@ -261,7 +265,7 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
             final Set<Client> clientMembers, final Set<Group> groupMembers, final LocalDate submittedOnDate, final AppUser currentUser,
             final String accountNo) {
         if (active) {
-            fromApiJsonDeserializer.validateForCreate(activationDate, submittedOnDate, groupOffice);
+            groupDataValidator.validateActivationDates(activationDate, submittedOnDate, groupOffice);
         }
 
         final Group newGroup = Group.newGroup(groupOffice, staff, parentGroup, groupLevel, name, externalId, active, activationDate,

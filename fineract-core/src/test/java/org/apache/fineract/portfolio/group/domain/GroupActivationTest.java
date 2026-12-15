@@ -24,17 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
-import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
-import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.office.domain.Office;
+import org.apache.fineract.organisation.staff.domain.Staff;
 import org.apache.fineract.useradministration.domain.AppUser;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,46 +41,49 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class GroupActivationTest {
 
-    private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 1, 1);
+    private static final LocalDate ACTIVATION_DATE = LocalDate.of(2026, 1, 1);
 
     @Mock
     private AppUser user;
+    @Mock
+    private Staff staff;
 
-    private Group group;
+    private Group center;
 
     @BeforeEach
     void setUp() {
-        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE)));
-        Office office = Office.headOffice("Head Office", BUSINESS_DATE.minusDays(2), ExternalId.empty());
-        GroupLevel groupLevel = new GroupLevel(null, false, "Group", false, true);
-        group = Group.newGroup(office, null, null, groupLevel, "Pending Group", null, false, null, Set.of(), Set.of(),
-                BUSINESS_DATE.minusDays(1), user, "GRP001");
-    }
-
-    @AfterEach
-    void resetContext() {
-        ThreadLocalContextUtil.reset();
+        Office office = Office.headOffice("Head Office", ACTIVATION_DATE.minusDays(2), ExternalId.empty());
+        GroupLevel centerLevel = new GroupLevel(null, true, "Center", true, false);
+        center = Group.newGroup(office, staff, null, centerLevel, "Pending Center", null, false, null, Set.of(), Set.of(),
+                ACTIVATION_DATE.minusDays(1), user, "CTR001");
+        center.setStaffHistory(new HashSet<>());
     }
 
     @Test
-    void activateRejectsFutureActivationDate() {
-        LocalDate activationDate = BUSINESS_DATE.plusDays(1);
+    void activateRejectsAlreadyActiveCenterWithoutAddingStaffHistory() {
+        center.activate(user, ACTIVATION_DATE);
+        Set<StaffAssignmentHistory> originalHistory = Set.copyOf(center.getStaffHistory());
 
         PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
-                () -> group.activate(user, activationDate));
+                () -> center.activate(user, ACTIVATION_DATE.plusDays(1)));
 
         assertEquals(1, exception.getErrors().size());
         ApiParameterError error = exception.getErrors().getFirst();
-        assertEquals("activationDate", error.getParameterName());
-        assertEquals("error.msg.group.activationDate.in.the.future", error.getUserMessageGlobalisationCode());
+        assertEquals("active", error.getParameterName());
+        assertEquals("error.msg.group.already.active", error.getUserMessageGlobalisationCode());
+        assertEquals(ACTIVATION_DATE, center.getActivationDate());
+        assertSame(user, center.getActivatedBy());
+        assertEquals(originalHistory, center.getStaffHistory());
     }
 
     @Test
-    void activateSetsStatusDateAndUser() {
-        group.activate(user, BUSINESS_DATE);
+    void activateSetsStatusDateAndUserAndRecordsStaffAssignment() {
+        center.activate(user, ACTIVATION_DATE);
 
-        assertTrue(group.isActive());
-        assertEquals(BUSINESS_DATE, group.getActivationDate());
-        assertSame(user, group.getActivatedBy());
+        assertTrue(center.isActive());
+        assertEquals(ACTIVATION_DATE, center.getActivationDate());
+        assertSame(user, center.getActivatedBy());
+        assertEquals(1, center.getStaffHistory().size());
+        assertEquals(ACTIVATION_DATE, center.getStaffHistory().iterator().next().getStartDate());
     }
 }

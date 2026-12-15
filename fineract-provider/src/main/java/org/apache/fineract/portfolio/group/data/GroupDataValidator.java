@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class GroupDataValidator {
 
-    public void validateForCreate(LocalDate activationDate, LocalDate submittedOnDate, Office office) {
+    public void validateActivationDates(LocalDate activationDate, LocalDate submittedOnDate, Office office) {
 
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
         validateDates(activationDate, submittedOnDate, office, dataValidationErrors);

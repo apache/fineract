@@ -72,7 +72,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.service.LoanOfficerService;
 import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepositoryWrapper;
-import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -331,11 +330,42 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
     }
 
     @Test
-    void activateGroupPropagatesValidationErrorFromGroup() {
+    void activateGroupRejectsFutureDateBeforeActivating() {
         GroupingTypesWritePlatformServiceJpaRepositoryImpl service = createService();
-        AppUser user = mock(AppUser.class);
-        LocalDate activationDate = LocalDate.of(2026, 1, 2);
-        when(context.authenticatedUser()).thenReturn(user);
+        stubActivationLookups();
+        when(group.getSubmittedOnDate()).thenReturn(LocalDate.of(2026, 1, 1));
+        GroupActivateRequest request = GroupActivateRequest.builder().groupId(1L).activationDate("2026-01-02").dateFormat("yyyy-MM-dd")
+                .build();
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> service.activateGroup(request));
+
+        assertFutureActivationDateError(exception);
+        verify(group).requireNotActive();
+        verify(group, never()).activate(any(), any());
+        verify(group, never()).officeId();
+    }
+
+    @Test
+    void activateGroupRejectsAlreadyActiveGroupBeforeValidatingDates() {
+        GroupingTypesWritePlatformServiceJpaRepositoryImpl service = createService();
+        stubActivationLookups();
+        ApiParameterError error = ApiParameterError.parameterError("error.msg.group.already.active",
+                "Cannot activate group. Group is already active.", "active", true);
+        PlatformApiDataValidationException validationError = new PlatformApiDataValidationException(List.of(error));
+        doThrow(validationError).when(group).requireNotActive();
+        GroupActivateRequest request = GroupActivateRequest.builder().groupId(1L).activationDate("2026-01-02").dateFormat("yyyy-MM-dd")
+                .build();
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> service.activateGroup(request));
+
+        assertThat(exception).isSameAs(validationError);
+        verify(group, never()).getSubmittedOnDate();
+        verify(group, never()).activate(any(), any());
+    }
+
+    private void stubActivationLookups() {
         when(groupRepository.findOneWithNotFoundDetection(1L)).thenReturn(group);
         when(group.getId()).thenReturn(1L);
         when(group.getOffice()).thenReturn(office);
@@ -345,20 +375,6 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
         when(configurationDomainService.retrieveMinAllowedClientsInGroup()).thenReturn(0);
         when(configurationDomainService.retrieveMaxAllowedClientsInGroup()).thenReturn(100);
         when(group.isGroupsClientCountWithinMinMaxRange(0, 100)).thenReturn(true);
-
-        ApiParameterError error = ApiParameterError.parameterError("error.msg.group.activationDate.in.the.future",
-                "Activation date cannot be in the future.", "activationDate", activationDate);
-        PlatformApiDataValidationException validationError = new PlatformApiDataValidationException(List.of(error));
-        doThrow(validationError).when(group).activate(user, activationDate);
-        GroupActivateRequest request = GroupActivateRequest.builder().groupId(1L).activationDate("2026-01-02").dateFormat("yyyy-MM-dd")
-                .build();
-
-        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
-                () -> service.activateGroup(request));
-
-        assertThat(exception).isSameAs(validationError);
-        verify(group).activate(user, activationDate);
-        verify(group, never()).officeId();
     }
 
     private GroupingTypesWritePlatformServiceJpaRepositoryImpl createService() {
@@ -379,12 +395,16 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
     private void assertFutureActivationDatePreventsCreation(Executable create) {
         PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class, create);
 
+        assertFutureActivationDateError(exception);
+        verify(groupRepository, never()).save(any());
+        verify(groupRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(commandProcessingService, businessEventNotifierService);
+    }
+
+    private void assertFutureActivationDateError(PlatformApiDataValidationException exception) {
         assertThat(exception.getErrors()).singleElement().satisfies(error -> {
             assertThat(error.getParameterName()).isEqualTo("activationDate");
             assertThat(error.getUserMessageGlobalisationCode()).isEqualTo("error.msg.group.activationDate.in.the.future");
         });
-        verify(groupRepository, never()).save(any());
-        verify(groupRepository, never()).saveAndFlush(any());
-        verifyNoInteractions(commandProcessingService, businessEventNotifierService);
     }
 }
