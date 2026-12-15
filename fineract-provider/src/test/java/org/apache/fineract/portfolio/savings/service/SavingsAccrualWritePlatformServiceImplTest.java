@@ -35,6 +35,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.fineract.accounting.closure.domain.GLClosureRepository;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
@@ -78,7 +79,7 @@ class SavingsAccrualWritePlatformServiceImplTest {
 
         service = spy(new SavingsAccrualWritePlatformServiceImpl(readService, mock(SavingsAccountAssembler.class),
                 mock(SavingsAccountRepositoryWrapper.class), mock(SavingsHelper.class), configurationDomainService,
-                mock(SavingsAccountDomainService.class), transactionManager));
+                mock(SavingsAccountDomainService.class), transactionManager, mock(GLClosureRepository.class)));
     }
 
     @AfterEach

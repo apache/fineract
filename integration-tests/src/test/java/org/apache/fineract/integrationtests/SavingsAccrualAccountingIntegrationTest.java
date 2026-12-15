@@ -40,14 +40,18 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.fineract.client.models.GlobalConfigurationPropertyData;
 import org.apache.fineract.client.models.JournalEntryTransactionItem;
+import org.apache.fineract.client.models.PostClientsRequest;
+import org.apache.fineract.client.models.PostGlClosuresRequest;
 import org.apache.fineract.client.models.PostSavingsProductsRequest;
 import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
 import org.apache.fineract.client.models.SavingsAccountTransactionData;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
 import org.apache.fineract.integrationtests.client.feign.FeignSavingsTestBase;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignOfficeHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestData;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestValidators;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -71,7 +75,6 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.US);
 
     private static final String AMOUNT = "10000";
-
     private static final Double INTEREST_RATE = 10.0;
     private static final Double OVERDRAFT_INTEREST_RATE = 21.0;
     private static final BigDecimal OVERDRAFT_LIMIT = new BigDecimal("10000");
@@ -191,6 +194,53 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
             final List<SavingsAccountTransactionData> byDate = accrualTransactions.stream()
                     .sorted(Comparator.comparing(SavingsAccountTransactionData::getDate)).toList();
             verifyDailyCompounding(byDate, INTEREST_RATE);
+        });
+    }
+
+    @Test
+    public void testAccrualCatchUpSkipsDaysOnOrBeforeLatestGlClosure() {
+        runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+            final PostSavingsProductsRequest product = withMappings(
+                    accrualProduct(SavingsTestData.InterestCompoundingPeriodType.DAILY, SavingsTestData.InterestPostingPeriodType.MONTHLY,
+                            SavingsTestData.InterestCalculationType.DAILY_BALANCE, INTEREST_RATE),
+                    accounts);
+            final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
+            assertNotNull(savingsProductId, "Failed to create daily compounding savings product.");
+
+            final Long officeId = new FeignOfficeHelper(fineractClient()).createOffice(TODAY.minusDays(DAYS_TO_SUBTRACT + 1)).getOfficeId();
+            assertNotNull(officeId, "Failed to create office.");
+            final Long savingsAccountId = createActiveSavingsAccount(savingsProductId, officeId);
+            deposit(savingsAccountId, AMOUNT, startDateString());
+
+            final LocalDate closingDate = TODAY.minusDays(5);
+            final Long closureId = ok(() -> fineractClient().accountingClosure().createGLClosure(new PostGlClosuresRequest()
+                    .officeId(officeId).closingDate(closingDate).dateFormat("yyyy-MM-dd").locale("en"))).getResourceId();
+            assertNotNull(closureId, "Failed to create GL closure.");
+            try {
+                schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+
+                final List<SavingsAccountTransactionData> accrualTransactions = savingsTransactionHelper
+                        .getAccrualTransactions(savingsAccountId);
+                final List<LocalDate> expectedDates = List.of(TODAY.minusDays(4), TODAY.minusDays(3), TODAY.minusDays(2),
+                        TODAY.minusDays(1), TODAY);
+                assertEquals(expectedDates,
+                        accrualTransactions.stream().map(SavingsAccountTransactionData::getDate).sorted().toList(),
+                        "Accruals should only be booked after the GL closing date.");
+                assertTrue(accrualTransactions.stream()
+                        .noneMatch(accrual -> Boolean.TRUE.equals(accrual.getReversed())), "Some accrual transactions were reversed.");
+                for (SavingsAccountTransactionData accrual : accrualTransactions) {
+                    assertFalse(journalEntriesOf(accrual).isEmpty(), "No journal entries found for accrual of " + accrual.getDate());
+                }
+                verifyDailyCompoundingFromActivation(accrualTransactions, closingDate);
+
+                final List<String> firstRun = accrualDatesAndAmounts(accrualTransactions);
+                schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+                assertEquals(firstRun, accrualDatesAndAmounts(savingsTransactionHelper.getAccrualTransactions(savingsAccountId)),
+                        "Re-running the accrual job changed the accrual transactions.");
+            } finally {
+                executeVoid(() -> fineractClient().accountingClosure().deleteGLClosure(closureId));
+            }
         });
     }
 
@@ -907,7 +957,18 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     }
 
     private Long createActiveSavingsAccount(final Long savingsProductId) {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
+        return createActiveSavingsAccountForClient(savingsProductId, createClient(CLIENT_ACTIVATION_DATE));
+    }
+
+    private Long createActiveSavingsAccount(final Long savingsProductId, final Long officeId) {
+        final PostClientsRequest request = new PostClientsRequest().officeId(officeId).legalFormId(1L)
+                .firstname(Utils.randomFirstNameGenerator()).lastname(Utils.randomLastNameGenerator())
+                .externalId(Utils.randomStringGenerator("EXT_", 7)).active(true).activationDate(startDateString())
+                .dateFormat("dd MMMM yyyy").locale("en");
+        return createActiveSavingsAccountForClient(savingsProductId, clientHelper.createClient(request).getClientId());
+    }
+
+    private Long createActiveSavingsAccountForClient(final Long savingsProductId, final Long clientId) {
         assertNotNull(clientId);
 
         final String startDateString = startDateString();
@@ -953,9 +1014,8 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
         for (int i = 1; i < dates.size(); i++) {
             assertEquals(dates.get(i - 1).plusDays(1), dates.get(i), "Accrual dates skip a day before " + dates.get(i));
         }
-        assertTrue(dates.get(dates.size() - 1).equals(TODAY) || dates.get(dates.size() - 1).equals(TODAY.minusDays(1)),
-                "The last accrual date should be the business date or the day before it, but was " + dates.get(dates.size() - 1));
-        assertTrue(dates.size() >= DAYS_TO_SUBTRACT, "Expected at least " + DAYS_TO_SUBTRACT + " daily accruals, found " + dates.size());
+        assertEquals(TODAY, dates.get(dates.size() - 1), "The last accrual date should be the business date.");
+        assertEquals(DAYS_TO_SUBTRACT + 1, dates.size(), "Expected one daily accrual for each day from activation to the business date.");
     }
 
     private void verifyDailyCompounding(final List<SavingsAccountTransactionData> accrualTransactions, final Double interestRate) {
@@ -963,6 +1023,21 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
         for (SavingsAccountTransactionData accrual : accrualTransactions) {
             final BigDecimal expected = dailyInterestOn(new BigDecimal(AMOUNT).add(accrued), interestRate);
             SavingsTestValidators.verifyAmount(expected, accrual.getAmount(), "Verifying the accrual of " + accrual.getDate());
+            accrued = accrued.add(expected);
+        }
+    }
+
+    private void verifyDailyCompoundingFromActivation(final List<SavingsAccountTransactionData> accrualTransactions,
+            final LocalDate closingDate) {
+        final Map<LocalDate, SavingsAccountTransactionData> byDate = accrualTransactions.stream()
+                .collect(Collectors.toMap(SavingsAccountTransactionData::getDate, accrual -> accrual));
+        BigDecimal accrued = BigDecimal.ZERO;
+        for (int day = 0; day <= DAYS_TO_SUBTRACT; day++) {
+            final LocalDate date = TODAY.minusDays(DAYS_TO_SUBTRACT).plusDays(day);
+            final BigDecimal expected = dailyInterestOn(new BigDecimal(AMOUNT).add(accrued), INTEREST_RATE);
+            if (date.isAfter(closingDate)) {
+                SavingsTestValidators.verifyAmount(expected, byDate.get(date).getAmount(), "Verifying the accrual of " + date);
+            }
             accrued = accrued.add(expected);
         }
     }
