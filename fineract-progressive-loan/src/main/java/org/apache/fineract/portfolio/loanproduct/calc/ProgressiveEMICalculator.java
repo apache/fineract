@@ -301,9 +301,9 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                 .firstRepaymentDayOfMonth(loanProductRelatedDetail.getFirstRepaymentDayOfMonth())
                 .secondRepaymentDayOfMonth(loanProductRelatedDetail.getSecondRepaymentDayOfMonth())
                 // Interest configuration
-                .interestRatePerPeriod(loanProductRelatedDetail.getAnnualNominalInterestRate())
+                .interestRatePerPeriod(loanProductRelatedDetail.getNominalInterestRatePerPeriod())
                 .annualNominalInterestRate(loanProductRelatedDetail.getAnnualNominalInterestRate())
-                .interestRatePeriodFrequencyType(loanProductRelatedDetail.getRepaymentPeriodFrequencyType())
+                .interestRatePeriodFrequencyType(loanProductRelatedDetail.getInterestPeriodFrequencyType())
                 .interestMethod(loanProductRelatedDetail.getInterestMethod())
                 .interestRecognitionOnDisbursementDate(loanProductRelatedDetail.isInterestRecognitionOnDisbursementDate())
                 // Day count conventions
@@ -1581,16 +1581,21 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         final DaysInMonthType daysInMonthType = DaysInMonthType.fromInt(loanProductRelatedDetail.getDaysInMonthType());
         final PeriodFrequencyType repaymentFrequency = loanProductRelatedDetail.getRepaymentPeriodFrequencyType();
         DaysInYearCustomStrategyType daysInYearCustomStrategy = loanProductRelatedDetail.getDaysInYearCustomStrategy();
-        BigDecimal daysInYear = getNumberOfDays(daysInYearType, daysInYearCustomStrategy, interestPeriodFromDate,
+        final BigDecimal daysInCalendarYear = getNumberOfDays(daysInYearType, daysInYearCustomStrategy, interestPeriodFromDate,
                 repaymentPeriod.getFromDate(), repaymentPeriod.getDueDate());
         final BigDecimal actualDaysInPeriod = BigDecimal
                 .valueOf(DateUtils.getDifferenceInDays(interestPeriodFromDate, interestPeriodDueDate));
         final BigDecimal calculatedDaysInPeriod = BigDecimal
                 .valueOf(DateUtils.getDifferenceInDays(repaymentPeriod.getFromDate(), repaymentPeriod.getDueDate()));
         final int numberOfYearsDifferenceInPeriod = interestPeriodDueDate.getYear() - interestPeriodFromDate.getYear();
-        final boolean partialPeriodCalculationNeeded = daysInYearType == DaysInYearType.ACTUAL && numberOfYearsDifferenceInPeriod > 0
+        final boolean periodCrossesYears = daysInYearType == DaysInYearType.ACTUAL && numberOfYearsDifferenceInPeriod > 0
                 && (!DaysInYearCustomStrategyType.FEB_29_PERIOD_ONLY.equals(daysInYearCustomStrategy)
                         || isPeriodContainsFeb29(repaymentPeriod.getFromDate(), repaymentPeriod.getDueDate()));
+        // A rate entered per day is charged as entered: divide by the 365 it was multiplied by (AprCalculator), also
+        // after a rate change. Only the divisor differs, the days charged do not. The EMI factor is left as it is.
+        final boolean dailyRateAsEntered = daysInYearType == DaysInYearType.ACTUAL
+                && loanProductRelatedDetail.getInterestPeriodFrequencyType() == PeriodFrequencyType.DAYS;
+        final BigDecimal daysInYear = dailyRateAsEntered ? BigDecimal.valueOf(365) : daysInCalendarYear;
         final BigDecimal repaymentEvery = BigDecimal.valueOf(loanProductRelatedDetail.getRepayEvery());
 
         if (loanProductRelatedDetail.getInterestCalculationPeriodMethod() != null
@@ -1620,9 +1625,10 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         // TODO check: loanApplicationTerms.calculatePeriodsBetweenDates(startDate, endDate); // calculate period data
         // TODO review: (repayment frequency: days, weeks, years; validation day is month fix 30)
         // TODO refactor this logic to represent in interest period
-        if (partialPeriodCalculationNeeded) {
-            final BigDecimal cumulatedPeriodFractions = calculatePeriodFractions(scheduleModel, interestPeriodFromDate,
-                    interestPeriodDueDate, mc);
+        if (periodCrossesYears) {
+            // a period that crosses a year end is charged for its actual days, split by the length of each year
+            final BigDecimal cumulatedPeriodFractions = dailyRateAsEntered ? actualDaysInPeriod.divide(daysInYear, mc)
+                    : calculatePeriodFractions(scheduleModel, interestPeriodFromDate, interestPeriodDueDate, mc);
             return rateFactorByRepaymentPartialPeriod(interestRate, BigDecimal.ONE, cumulatedPeriodFractions, BigDecimal.ONE,
                     BigDecimal.ONE, mc);
         }

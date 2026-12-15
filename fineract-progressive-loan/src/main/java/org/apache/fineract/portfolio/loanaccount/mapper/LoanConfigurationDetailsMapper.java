@@ -49,10 +49,10 @@ public final class LoanConfigurationDetailsMapper {
         CurrencyData currencyData = currency.toData();
 
         return new LoanConfigurationDetails(currencyData, loanProductRelatedDetail.getNominalInterestRatePerPeriod(),
-                loanProductRelatedDetail.getAnnualNominalInterestRate(), loanProductRelatedDetail.getGraceOnInterestCharged(),
-                loanProductRelatedDetail.getGraceOnInterestPayment(), loanProductRelatedDetail.getGraceOnPrincipalPayment(),
-                loanProductRelatedDetail.getRecurringMoratoriumOnPrincipalPeriods(), loanProductRelatedDetail.getInterestMethod(),
-                loanProductRelatedDetail.getInterestCalculationPeriodMethod(),
+                loanProductRelatedDetail.getAnnualNominalInterestRate(), loanProductRelatedDetail.getInterestPeriodFrequencyType(),
+                loanProductRelatedDetail.getGraceOnInterestCharged(), loanProductRelatedDetail.getGraceOnInterestPayment(),
+                loanProductRelatedDetail.getGraceOnPrincipalPayment(), loanProductRelatedDetail.getRecurringMoratoriumOnPrincipalPeriods(),
+                loanProductRelatedDetail.getInterestMethod(), loanProductRelatedDetail.getInterestCalculationPeriodMethod(),
                 DaysInYearType.fromInt(loanProductRelatedDetail.getDaysInYearType()),
                 DaysInMonthType.fromInt(loanProductRelatedDetail.getDaysInMonthType()), loanProductRelatedDetail.getAmortizationMethod(),
                 loanProductRelatedDetail.getRepaymentPeriodFrequencyType(), loanProductRelatedDetail.getRepayEvery(),
