@@ -90,6 +90,7 @@ import org.apache.fineract.portfolio.group.data.GroupCloseRequest;
 import org.apache.fineract.portfolio.group.data.GroupCommandResponse;
 import org.apache.fineract.portfolio.group.data.GroupCreateRequest;
 import org.apache.fineract.portfolio.group.data.GroupCreateResponse;
+import org.apache.fineract.portfolio.group.data.GroupDataValidator;
 import org.apache.fineract.portfolio.group.data.GroupDeleteRequest;
 import org.apache.fineract.portfolio.group.data.GroupDeleteResponse;
 import org.apache.fineract.portfolio.group.data.GroupDisassociateClientsRequest;
@@ -145,6 +146,7 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanOfficerService loanOfficerService;
     private final ExternalIdFactory externalIdFactory;
+    private final GroupDataValidator fromApiJsonDeserializer;
 
     @Transactional
     @Override
@@ -258,6 +260,9 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
             final GroupLevel groupLevel, final String name, final String externalId, final boolean active, final LocalDate activationDate,
             final Set<Client> clientMembers, final Set<Group> groupMembers, final LocalDate submittedOnDate, final AppUser currentUser,
             final String accountNo) {
+        if (active) {
+            fromApiJsonDeserializer.validateForCreate(activationDate, submittedOnDate, groupOffice);
+        }
 
         final Group newGroup = Group.newGroup(groupOffice, staff, parentGroup, groupLevel, name, externalId, active, activationDate,
                 clientMembers, groupMembers, submittedOnDate, currentUser, accountNo);

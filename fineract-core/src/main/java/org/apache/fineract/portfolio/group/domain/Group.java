@@ -207,54 +207,41 @@ public final class Group extends AbstractPersistableCustom<Long> {
          * Always keep status change at the bottom, as status change rule depends on the attribute's value
          */
 
-        setStatus(activationDate, currentUser, status, dataValidationErrors);
+        setStatus(activationDate, currentUser, status);
 
-        throwExceptionIfErrors(dataValidationErrors);
     }
 
-    private void setStatus(final LocalDate activationDate, final AppUser loginUser, final GroupingTypeStatus status,
-            final List<ApiParameterError> dataValidationErrors) {
+    private void setStatus(final LocalDate activationDate, final AppUser loginUser, final GroupingTypeStatus status) {
 
         if (status.isActive()) {
-            activate(loginUser, activationDate, dataValidationErrors);
+            changeDataForActivation(loginUser, activationDate);
         } else {
             this.status = status.getValue();
         }
 
     }
 
-    private void activate(final AppUser currentUser, final LocalDate activationLocalDate,
-            final List<ApiParameterError> dataValidationErrors) {
-
-        validateStatusNotEqualToActiveAndLogError(dataValidationErrors);
-        if (dataValidationErrors.isEmpty()) {
-            this.status = GroupingTypeStatus.ACTIVE.getValue();
-            setActivationDate(activationLocalDate, currentUser, dataValidationErrors);
+    private void changeDataForActivation(final AppUser loginUser, final LocalDate activationDate) {
+        this.status = GroupingTypeStatus.ACTIVE.getValue();
+        if (activationDate != null) {
+            this.activationDate = activationDate;
+            this.activatedBy = loginUser;
         }
-
     }
 
     public void activate(final AppUser currentUser, final LocalDate activationLocalDate) {
 
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        activate(currentUser, activationLocalDate, dataValidationErrors);
+        validateStatusNotEqualToActiveAndLogError(dataValidationErrors);
+        if (dataValidationErrors.isEmpty()) {
+            changeDataForActivation(currentUser, activationLocalDate);
+            validateActivationDate(dataValidationErrors);
+        }
         if (this.isCenter() && this.hasStaff()) {
             Staff staff = this.getStaff();
             this.reassignStaff(staff, activationLocalDate);
         }
         throwExceptionIfErrors(dataValidationErrors);
-
-    }
-
-    private void setActivationDate(final LocalDate activationDate, final AppUser loginUser,
-            final List<ApiParameterError> dataValidationErrors) {
-
-        if (activationDate != null) {
-            this.activationDate = activationDate;
-            this.activatedBy = loginUser;
-        }
-
-        validateActivationDate(dataValidationErrors);
 
     }
 

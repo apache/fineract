@@ -22,13 +22,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.apache.fineract.commands.service.CommandProcessingService;
@@ -36,7 +39,10 @@ import org.apache.fineract.infrastructure.accountnumberformat.domain.AccountNumb
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
+import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChecksWritePlatformService;
@@ -48,24 +54,30 @@ import org.apache.fineract.organisation.staff.domain.StaffRepositoryWrapper;
 import org.apache.fineract.portfolio.account.service.AccountNumberGenerator;
 import org.apache.fineract.portfolio.calendar.domain.CalendarInstanceRepository;
 import org.apache.fineract.portfolio.client.domain.ClientRepositoryWrapper;
+import org.apache.fineract.portfolio.group.data.CenterCreateRequest;
 import org.apache.fineract.portfolio.group.data.CenterUpdateRequest;
+import org.apache.fineract.portfolio.group.data.GroupActivateRequest;
 import org.apache.fineract.portfolio.group.data.GroupCreateRequest;
 import org.apache.fineract.portfolio.group.data.GroupCreateResponse;
+import org.apache.fineract.portfolio.group.data.GroupDataValidator;
 import org.apache.fineract.portfolio.group.data.GroupUpdateRequest;
 import org.apache.fineract.portfolio.group.data.GroupUpdateResponse;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.group.domain.GroupLevel;
 import org.apache.fineract.portfolio.group.domain.GroupLevelRepository;
 import org.apache.fineract.portfolio.group.domain.GroupRepositoryWrapper;
+import org.apache.fineract.portfolio.group.domain.GroupTypes;
 import org.apache.fineract.portfolio.group.exception.InvalidGroupStateTransitionException;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.service.LoanOfficerService;
 import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepositoryWrapper;
+import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -74,6 +86,8 @@ import org.mockito.quality.Strictness;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
+
+    private final GroupDataValidator groupDataValidator = new GroupDataValidator();
 
     @BeforeEach
     void setBusinessDate() {
@@ -137,7 +151,8 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
                 groupRepository, clientRepositoryWrapper, officeRepositoryWrapper, staffRepository, noteRepository, groupLevelRepository,
                 loanRepositoryWrapper, codeValueRepository, commandProcessingService, calendarInstanceRepository,
                 configurationDomainService, savingsAccountRepositoryWrapper, accountNumberFormatRepository, accountNumberGenerator,
-                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory);
+                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory,
+                groupDataValidator);
 
         when(groupRepository.findOneWithNotFoundDetection(1L)).thenReturn(group);
         when(group.getOffice()).thenReturn(office);
@@ -159,7 +174,8 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
                 groupRepository, clientRepositoryWrapper, officeRepositoryWrapper, staffRepository, noteRepository, groupLevelRepository,
                 loanRepositoryWrapper, codeValueRepository, commandProcessingService, calendarInstanceRepository,
                 configurationDomainService, savingsAccountRepositoryWrapper, accountNumberFormatRepository, accountNumberGenerator,
-                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory);
+                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory,
+                groupDataValidator);
 
         when(groupRepository.findOneWithNotFoundDetection(1L)).thenReturn(group);
         when(group.getOffice()).thenReturn(office);
@@ -180,7 +196,8 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
                 groupRepository, clientRepositoryWrapper, officeRepositoryWrapper, staffRepository, noteRepository, groupLevelRepository,
                 loanRepositoryWrapper, codeValueRepository, commandProcessingService, calendarInstanceRepository,
                 configurationDomainService, savingsAccountRepositoryWrapper, accountNumberFormatRepository, accountNumberGenerator,
-                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory);
+                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory,
+                groupDataValidator);
 
         when(groupRepository.findOneWithNotFoundDetection(1L)).thenReturn(group);
         when(group.getOffice()).thenReturn(office);
@@ -200,7 +217,8 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
                 groupRepository, clientRepositoryWrapper, officeRepositoryWrapper, staffRepository, noteRepository, groupLevelRepository,
                 loanRepositoryWrapper, codeValueRepository, commandProcessingService, calendarInstanceRepository,
                 configurationDomainService, savingsAccountRepositoryWrapper, accountNumberFormatRepository, accountNumberGenerator,
-                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory);
+                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory,
+                groupDataValidator);
 
         // Center level as seeded: no parent level, super parent.
         final GroupLevel centerLevel = new GroupLevel(null, true, "Center", true, false);
@@ -230,7 +248,8 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
                 groupRepository, clientRepositoryWrapper, officeRepositoryWrapper, staffRepository, noteRepository, groupLevelRepository,
                 loanRepositoryWrapper, codeValueRepository, commandProcessingService, calendarInstanceRepository,
                 configurationDomainService, savingsAccountRepositoryWrapper, accountNumberFormatRepository, accountNumberGenerator,
-                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory);
+                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory,
+                groupDataValidator);
 
         when(officeRepositoryWrapper.findOneWithNotFoundDetection(1L)).thenReturn(office);
         when(office.getId()).thenReturn(1L);
@@ -262,7 +281,8 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
                 groupRepository, clientRepositoryWrapper, officeRepositoryWrapper, staffRepository, noteRepository, groupLevelRepository,
                 loanRepositoryWrapper, codeValueRepository, commandProcessingService, calendarInstanceRepository,
                 configurationDomainService, savingsAccountRepositoryWrapper, accountNumberFormatRepository, accountNumberGenerator,
-                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory);
+                entityDatatableChecksWritePlatformService, businessEventNotifierService, loanOfficerService, externalIdFactory,
+                groupDataValidator);
 
         when(officeRepositoryWrapper.findOneWithNotFoundDetection(1L)).thenReturn(office);
         when(office.getId()).thenReturn(1L);
@@ -286,5 +306,85 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
                 .build();
 
         assertThrows(GeneralPlatformDomainRuleException.class, () -> service.createGroup(request));
+    }
+
+    @Test
+    void createGroupRejectsFutureActivationDateBeforeSaving() {
+        GroupingTypesWritePlatformServiceJpaRepositoryImpl service = createService();
+        stubCreationLookups(GroupTypes.GROUP);
+
+        GroupCreateRequest request = GroupCreateRequest.builder().name("Active Group").officeId(1L).active(true)
+                .activationDate("2026-01-02").dateFormat("yyyy-MM-dd").build();
+
+        assertFutureActivationDatePreventsCreation(() -> service.createGroup(request));
+    }
+
+    @Test
+    void createCenterRejectsFutureActivationDateBeforeSaving() {
+        GroupingTypesWritePlatformServiceJpaRepositoryImpl service = createService();
+        stubCreationLookups(GroupTypes.CENTER);
+
+        CenterCreateRequest request = CenterCreateRequest.builder().name("Active Center").officeId(1L).active(true)
+                .activationDate("2026-01-02").dateFormat("yyyy-MM-dd").build();
+
+        assertFutureActivationDatePreventsCreation(() -> service.createCenter(request));
+    }
+
+    @Test
+    void activateGroupPropagatesValidationErrorFromGroup() {
+        GroupingTypesWritePlatformServiceJpaRepositoryImpl service = createService();
+        AppUser user = mock(AppUser.class);
+        LocalDate activationDate = LocalDate.of(2026, 1, 2);
+        when(context.authenticatedUser()).thenReturn(user);
+        when(groupRepository.findOneWithNotFoundDetection(1L)).thenReturn(group);
+        when(group.getId()).thenReturn(1L);
+        when(group.getOffice()).thenReturn(office);
+        when(group.getGroupLevel()).thenReturn(groupLevel);
+        when(group.isGroup()).thenReturn(true);
+        when(office.getOpeningLocalDate()).thenReturn(LocalDate.of(2000, 1, 1));
+        when(configurationDomainService.retrieveMinAllowedClientsInGroup()).thenReturn(0);
+        when(configurationDomainService.retrieveMaxAllowedClientsInGroup()).thenReturn(100);
+        when(group.isGroupsClientCountWithinMinMaxRange(0, 100)).thenReturn(true);
+
+        ApiParameterError error = ApiParameterError.parameterError("error.msg.group.activationDate.in.the.future",
+                "Activation date cannot be in the future.", "activationDate", activationDate);
+        PlatformApiDataValidationException validationError = new PlatformApiDataValidationException(List.of(error));
+        doThrow(validationError).when(group).activate(user, activationDate);
+        GroupActivateRequest request = GroupActivateRequest.builder().groupId(1L).activationDate("2026-01-02").dateFormat("yyyy-MM-dd")
+                .build();
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> service.activateGroup(request));
+
+        assertThat(exception).isSameAs(validationError);
+        verify(group).activate(user, activationDate);
+        verify(group, never()).officeId();
+    }
+
+    private GroupingTypesWritePlatformServiceJpaRepositoryImpl createService() {
+        return new GroupingTypesWritePlatformServiceJpaRepositoryImpl(context, groupRepository, clientRepositoryWrapper,
+                officeRepositoryWrapper, staffRepository, noteRepository, groupLevelRepository, loanRepositoryWrapper, codeValueRepository,
+                commandProcessingService, calendarInstanceRepository, configurationDomainService, savingsAccountRepositoryWrapper,
+                accountNumberFormatRepository, accountNumberGenerator, entityDatatableChecksWritePlatformService,
+                businessEventNotifierService, loanOfficerService, externalIdFactory, groupDataValidator);
+    }
+
+    private void stubCreationLookups(GroupTypes groupType) {
+        when(officeRepositoryWrapper.findOneWithNotFoundDetection(1L)).thenReturn(office);
+        when(office.getOpeningLocalDate()).thenReturn(LocalDate.of(2000, 1, 1));
+        when(groupLevelRepository.findById(groupType.getId())).thenReturn(Optional.of(groupLevel));
+        when(externalIdFactory.create(null)).thenReturn(ExternalId.empty());
+    }
+
+    private void assertFutureActivationDatePreventsCreation(Executable create) {
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class, create);
+
+        assertThat(exception.getErrors()).singleElement().satisfies(error -> {
+            assertThat(error.getParameterName()).isEqualTo("activationDate");
+            assertThat(error.getUserMessageGlobalisationCode()).isEqualTo("error.msg.group.activationDate.in.the.future");
+        });
+        verify(groupRepository, never()).save(any());
+        verify(groupRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(commandProcessingService, businessEventNotifierService);
     }
 }
