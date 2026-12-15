@@ -866,9 +866,11 @@ public class LoanAccountConfiguration {
             final LoanTransactionRepository loanTransactionRepository,
             final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
             final BusinessEventNotifierService businessEventNotifierService, final LoanJournalEntryPoster journalEntryPoster,
-            final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService) {
+            final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService,
+            final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService) {
         return new LoanDeferredChargeAmortizationProcessingServiceImpl(loanTransactionRepository, loanDeferredChargeBalanceRepository,
-                businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService);
+                businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService,
+                loanDeferredChargeWritePlatformService);
     }
 
     @Bean
