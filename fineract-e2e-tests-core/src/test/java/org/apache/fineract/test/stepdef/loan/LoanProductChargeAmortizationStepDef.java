@@ -147,6 +147,9 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
                 .deferredIncomeLiabilityAccountId(deferredIncomeLiabilityAccountId(data)) //
                 .charges(Boolean.parseBoolean(cell(data, ATTACH_CHARGE)) ? List.of(new LoanProductChargeData().id(createdChargeId()))
                         : List.of());
+        if (accountingRule != null && accountingRule.startsWith("ACCRUAL")) {
+            request.chargeOffReasonToExpenseAccountMappings(loanProductsRequestFactory.defaultChargeOffReasonToExpenseAccountMappings());
+        }
         if (Boolean.parseBoolean(cell(data, MULTI_DISBURSE))) {
             // Expected tranches so TRANCHE_DISBURSEMENT charges are created per tranche at submit.
             request.multiDisburseLoan(true).disallowExpectedDisbursements(false).maxTrancheCount(10);

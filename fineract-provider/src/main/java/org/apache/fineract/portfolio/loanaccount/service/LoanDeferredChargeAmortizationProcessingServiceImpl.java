@@ -27,6 +27,7 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.infrastructure.event.business.domain.BusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
@@ -39,6 +40,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocati
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDeferredChargeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelation;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationTypeEnum;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.util.EqualAmortizationUtil;
@@ -54,6 +57,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
     private final LoanJournalEntryPoster journalEntryPoster;
     private final ExternalIdFactory externalIdFactory;
     private final LoanAmortizationAllocationService loanAmortizationAllocationService;
+    private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
 
     @Override
     @Transactional
@@ -117,7 +121,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
         }
 
         loanDeferredChargeBalanceRepository.saveAll(balances);
-        saveAmortizationTransactions(loan, tillDate, addJournal, buckets);
+        saveAmortizationTransactions(loan, tillDate, addJournal, buckets, null);
     }
 
     @Override
@@ -149,7 +153,112 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
         }
 
         loanDeferredChargeBalanceRepository.saveAll(balances);
-        saveAmortizationTransactions(loan, transactionDate, addJournal, buckets);
+        saveAmortizationTransactions(loan, transactionDate, addJournal, buckets, null);
+    }
+
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationBeforeChargeOff(@NonNull final Loan loan, @NonNull final LocalDate chargeOffDate) {
+        reverseDeferredChargeActivityAfter(loan, chargeOffDate);
+        loanDeferredChargeWritePlatformService.createDueSpecifiedDueDateDeferrals(loan, chargeOffDate);
+        processDeferredChargeAmortizationTillDate(loan, chargeOffDate, true);
+    }
+
+    /**
+     * Matches accrual charge-off behaviour: reverse deferred-charge amortization after the charge-off date, then
+     * reverse Deferred Charge transactions dated after the charge-off date and remove those balances (deleted + closed)
+     */
+    private void reverseDeferredChargeActivityAfter(final Loan loan, final LocalDate chargeOffDate) {
+        loan.getLoanTransactions().stream()
+                .filter(transaction -> transaction.isDeferredChargeAmortization() || transaction.isDeferredChargeAmortizationAdjustment())
+                .filter(transaction -> DateUtils.isAfter(transaction.getTransactionDate(), chargeOffDate)).forEach(transaction -> {
+                    transaction.reverse();
+                    journalEntryPoster.postJournalEntriesForLoanTransaction(transaction, false, false);
+                    businessEventNotifierService.notifyPostBusinessEvent(
+                            new LoanAdjustTransactionBusinessEvent(new LoanAdjustTransactionBusinessEvent.Data(transaction)));
+                });
+
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId());
+        for (final LoanDeferredChargeBalance balance : balances) {
+            final LoanTransaction deferredCharge = balance.getLoanTransaction();
+            if (deferredCharge == null || deferredCharge.isReversed()
+                    || !DateUtils.isAfter(deferredCharge.getTransactionDate(), chargeOffDate)) {
+                continue;
+            }
+            deferredCharge.reverse();
+            journalEntryPoster.postJournalEntriesForLoanTransaction(deferredCharge, false, false);
+            businessEventNotifierService.notifyPostBusinessEvent(
+                    new LoanAdjustTransactionBusinessEvent(new LoanAdjustTransactionBusinessEvent.Data(deferredCharge)));
+            balance.setDeleted(true);
+            balance.setClosed(true);
+        }
+        loanDeferredChargeBalanceRepository.saveAll(balances);
+    }
+
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationOnLoanChargeOff(@NonNull final Loan loan,
+            @NonNull final LoanTransaction chargeOffTransaction) {
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId());
+        if (balances.isEmpty()) {
+            return;
+        }
+
+        LocalDate transactionDate = loan.getChargedOffOnDate();
+        if (transactionDate == null) {
+            transactionDate = DateUtils.getBusinessLocalDate();
+        }
+
+        final AmortizationBuckets buckets = new AmortizationBuckets();
+        for (final LoanDeferredChargeBalance balance : balances) {
+            BigDecimal amortizationAmount;
+            AmortizationType amortizationType;
+            if (!balance.isDeleted()) {
+                if (balance.getCalculationType() == ChargeAmortizationCalculationType.EFFECTIVE_RATE) {
+                    continue;
+                }
+                amortizationAmount = MathUtil.nullToZero(balance.getUnrecognizedAmount());
+                amortizationType = AmortizationType.AM;
+                balance.setChargedOffAmount(amortizationAmount);
+                balance.setUnrecognizedAmount(BigDecimal.ZERO);
+            } else {
+                amortizationAmount = balance.getAmount().subtract(balance.getUnrecognizedAmount());
+                amortizationType = AmortizationType.AM_ADJ;
+                balance.setClosed(true);
+            }
+            buckets.add(balance, amortizationAmount, amortizationType);
+        }
+
+        loanDeferredChargeBalanceRepository.saveAll(balances);
+        saveAmortizationTransactions(loan, transactionDate, true, buckets, chargeOffTransaction);
+    }
+
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationOnLoanUndoChargeOff(@NonNull final LoanTransaction chargeOffTransaction) {
+        final Loan loan = chargeOffTransaction.getLoan();
+
+        loan.getLoanTransactions().stream()
+                .filter(transaction -> transaction.isDeferredChargeAmortization() || transaction.isDeferredChargeAmortizationAdjustment())
+                .filter(transaction -> transaction.getTransactionDate().equals(chargeOffTransaction.getTransactionDate())
+                        && transaction.getLoanTransactionRelations().stream()
+                                .anyMatch(rel -> LoanTransactionRelationTypeEnum.RELATED.equals(rel.getRelationType())
+                                        && chargeOffTransaction.equals(rel.getToTransaction())))
+                .forEach(transaction -> {
+                    transaction.reverse();
+                    journalEntryPoster.postJournalEntriesForLoanTransaction(transaction, false, false);
+                    final LoanAdjustTransactionBusinessEvent.Data data = new LoanAdjustTransactionBusinessEvent.Data(transaction);
+                    businessEventNotifierService.notifyPostBusinessEvent(new LoanAdjustTransactionBusinessEvent(data));
+                });
+
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository
+                .findAllByLoanIdAndDeletedFalseAndClosedFalse(loan.getId());
+        for (final LoanDeferredChargeBalance balance : balances) {
+            balance.setUnrecognizedAmount(
+                    MathUtil.add(balance.getUnrecognizedAmount(), MathUtil.nullToZero(balance.getChargedOffAmount())));
+            balance.setChargedOffAmount(BigDecimal.ZERO);
+        }
+        loanDeferredChargeBalanceRepository.saveAll(balances);
     }
 
     @Override
@@ -169,7 +278,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
             buckets.add(balance, amortizationAmount, AmortizationType.AM_ADJ);
         }
         loanDeferredChargeBalanceRepository.saveAll(balances);
-        saveAmortizationTransactions(loan, transactionDate, addJournal, buckets);
+        saveAmortizationTransactions(loan, transactionDate, addJournal, buckets, null);
     }
 
     /**
@@ -178,23 +287,27 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
      * net. Up to two transactions per run when both directions exist (tech-lead: two is fine when types differ).
      */
     private void saveAmortizationTransactions(final Loan loan, final LocalDate transactionDate, final boolean addJournal,
-            final AmortizationBuckets buckets) {
+            final AmortizationBuckets buckets, final LoanTransaction chargeOffTransaction) {
         if (MathUtil.isGreaterThanZero(buckets.amFee) || MathUtil.isGreaterThanZero(buckets.amInterest)) {
-            saveAmortizationTransaction(loan, transactionDate, addJournal, true, buckets.amFee, buckets.amInterest, buckets.amMappings);
+            saveAmortizationTransaction(loan, transactionDate, addJournal, true, buckets.amFee, buckets.amInterest, buckets.amMappings,
+                    chargeOffTransaction);
         }
         if (MathUtil.isGreaterThanZero(buckets.adjFee) || MathUtil.isGreaterThanZero(buckets.adjInterest)) {
             saveAmortizationTransaction(loan, transactionDate, addJournal, false, buckets.adjFee, buckets.adjInterest,
-                    buckets.amAdjMappings);
+                    buckets.amAdjMappings, chargeOffTransaction);
         }
     }
 
     private void saveAmortizationTransaction(final Loan loan, final LocalDate transactionDate, final boolean addJournal,
             final boolean isAmortization, final BigDecimal feeAbs, final BigDecimal interestAbs,
-            final List<LoanAmortizationAllocationMapping> loanAmortizationAllocationMappings) {
+            final List<LoanAmortizationAllocationMapping> loanAmortizationAllocationMappings, final LoanTransaction chargeOffTransaction) {
         LoanTransaction transaction = isAmortization
                 ? LoanTransaction.deferredChargeAmortization(loan, transactionDate, feeAbs, interestAbs, externalIdFactory.create())
                 : LoanTransaction.deferredChargeAmortizationAdjustment(loan, transactionDate, feeAbs, interestAbs,
                         externalIdFactory.create());
+        if (chargeOffTransaction != null) {
+            LoanTransactionRelation.linkToTransaction(transaction, chargeOffTransaction, LoanTransactionRelationTypeEnum.RELATED);
+        }
         loan.addLoanTransaction(transaction);
 
         transaction = loanTransactionRepository.saveAndFlush(transaction);
@@ -233,8 +346,8 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
     }
 
     /**
-     * Collects per-run AM / AM_ADJ allocation mappings and FEE / INTEREST portion totals shared by tillDate, closure
-     * and deleted-balance paths.
+     * Collects per-run AM / AM_ADJ allocation mappings and FEE / INTEREST portion totals shared by tillDate, closure,
+     * charge-off and deleted-balance paths.
      */
     private final class AmortizationBuckets {
 

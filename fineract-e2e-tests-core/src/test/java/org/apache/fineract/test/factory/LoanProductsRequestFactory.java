@@ -1786,25 +1786,27 @@ public class LoanProductsRequestFactory {
     }
 
     public PostLoanProductsRequest defaultLoanProductsRequestLP2ChargeOffReasonToExpenseAccountMappingsWithBuyDownFee() {
-
-        Long chargeOffReasonId = codeHelper.retrieveCodeByName(CHARGE_OFF_REASONS).getId();
-
-        List<PostChargeOffReasonToExpenseAccountMappings> chargeOffReasonToExpenseAccountMappings = new ArrayList<>();
-        PostChargeOffReasonToExpenseAccountMappings chargeOffFraudReason = new PostChargeOffReasonToExpenseAccountMappings();
-        PostChargeOffReasonToExpenseAccountMappings chargeOffDelinquentReason = new PostChargeOffReasonToExpenseAccountMappings();
-        PostChargeOffReasonToExpenseAccountMappings chargeOffOtherReason = new PostChargeOffReasonToExpenseAccountMappings();
-        chargeOffFraudReason.chargeOffReasonCodeValueId(codeValueResolver.resolve(chargeOffReasonId, DefaultCodeValue.FRAUD));
-        chargeOffFraudReason.expenseAccountId(accountTypeResolver.resolve(DefaultAccountType.CREDIT_LOSS_BAD_DEBT_FRAUD));
-        chargeOffDelinquentReason.chargeOffReasonCodeValueId(codeValueResolver.resolve(chargeOffReasonId, DefaultCodeValue.DELINQUENT));
-        chargeOffDelinquentReason.expenseAccountId(accountTypeResolver.resolve(DefaultAccountType.CREDIT_LOSS_BAD_DEBT));
-        chargeOffOtherReason.chargeOffReasonCodeValueId(codeValueResolver.resolve(chargeOffReasonId, DefaultCodeValue.OTHER));
-        chargeOffOtherReason.expenseAccountId(accountTypeResolver.resolve(DefaultAccountType.CREDIT_LOSS_BAD_DEBT));
-        chargeOffReasonToExpenseAccountMappings.add(chargeOffFraudReason);
-        chargeOffReasonToExpenseAccountMappings.add(chargeOffDelinquentReason);
-        chargeOffReasonToExpenseAccountMappings.add(chargeOffOtherReason);
-
         return defaultLoanProductsRequestLP2BuyDownFees()//
-                .chargeOffReasonToExpenseAccountMappings(chargeOffReasonToExpenseAccountMappings);//
+                .chargeOffReasonToExpenseAccountMappings(defaultChargeOffReasonToExpenseAccountMappings());//
+    }
+
+    /**
+     * FRAUD → fraud expense; DELINQUENT / OTHER → charge-off expense. Used by products that need reason-mapped
+     * charge-off JE
+     */
+    public List<PostChargeOffReasonToExpenseAccountMappings> defaultChargeOffReasonToExpenseAccountMappings() {
+        final Long chargeOffReasonId = codeHelper.retrieveCodeByName(CHARGE_OFF_REASONS).getId();
+        final List<PostChargeOffReasonToExpenseAccountMappings> mappings = new ArrayList<>();
+        mappings.add(new PostChargeOffReasonToExpenseAccountMappings()
+                .chargeOffReasonCodeValueId(codeValueResolver.resolve(chargeOffReasonId, DefaultCodeValue.FRAUD))
+                .expenseAccountId(accountTypeResolver.resolve(DefaultAccountType.CREDIT_LOSS_BAD_DEBT_FRAUD)));
+        mappings.add(new PostChargeOffReasonToExpenseAccountMappings()
+                .chargeOffReasonCodeValueId(codeValueResolver.resolve(chargeOffReasonId, DefaultCodeValue.DELINQUENT))
+                .expenseAccountId(accountTypeResolver.resolve(DefaultAccountType.CREDIT_LOSS_BAD_DEBT)));
+        mappings.add(new PostChargeOffReasonToExpenseAccountMappings()
+                .chargeOffReasonCodeValueId(codeValueResolver.resolve(chargeOffReasonId, DefaultCodeValue.OTHER))
+                .expenseAccountId(accountTypeResolver.resolve(DefaultAccountType.CREDIT_LOSS_BAD_DEBT)));
+        return mappings;
     }
 
     public PostLoanProductsRequest defaultLoanProductsRequestLP2EmiUSD() {
