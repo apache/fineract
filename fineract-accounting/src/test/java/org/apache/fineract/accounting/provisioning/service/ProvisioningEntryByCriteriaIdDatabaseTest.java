@@ -28,6 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
 import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -131,6 +134,49 @@ class ProvisioningEntryByCriteriaIdDatabaseTest extends QuerydslDatabaseTest {
         assertThat(service.retrieveProvisioningEntryDataByCriteriaId(CRITERIA_ID)).isEqualTo(
                 new ProvisioningEntryData().setId(SECOND_HISTORY_ID).setJournalEntry(false).setCreatedById(0L).setModifiedById(0L)
                         .setProvisioningEntries(List.of(expectedChild(SECOND_HISTORY_ID, 30L, SECOND_RESERVED_AMOUNT))));
+    }
+
+    @Test
+    @Transactional
+    void sumsTheReservedAmountOfAllChildren() {
+        insertHistoryWithoutAuditFields(SECOND_HISTORY_ID);
+        insertChild(SECOND_HISTORY_ID, 30L, new BigDecimal("10.50"));
+        insertChild(SECOND_HISTORY_ID, 60L, new BigDecimal("4.25"));
+
+        final ProvisioningEntryData actual = service.retrieveProvisioningEntryData(SECOND_HISTORY_ID);
+
+        assertThat(actual.getReservedAmount()).isEqualByComparingTo(new BigDecimal("14.75"));
+    }
+
+    @Test
+    @Transactional
+    void matchesTheResultOfTheLegacySqlQuery() throws SQLException {
+        insertHistoryWithoutAuditFields(SECOND_HISTORY_ID);
+        insertChild(SECOND_HISTORY_ID, 30L, new BigDecimal("10.50"));
+        insertChild(SECOND_HISTORY_ID, 60L, new BigDecimal("4.25"));
+
+        final String legacySql = "select entry.id, entry.journal_entry_created, entry.createdby_id, entry.created_date, "
+                + "created.username as createduser, entry.lastmodifiedby_id, modified.username as modifieduser, "
+                + "SUM(reserved.reseve_amount) as totalreserved from m_provisioning_history entry "
+                + "left join m_loanproduct_provisioning_entry reserved on entry.id = reserved.history_id "
+                + "left join m_appuser created on created.id = entry.createdby_id "
+                + "left join m_appuser modified on modified.id = entry.lastmodifiedby_id "
+                + "where entry.id = ? group by entry.id, created.username, modified.username";
+
+        final ProvisioningEntryData legacy;
+        try (PreparedStatement statement = queryFactory.getConnection().prepareStatement(legacySql)) {
+            statement.setLong(1, SECOND_HISTORY_ID);
+            try (ResultSet rs = statement.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                final Date createdDate = rs.getDate("created_date");
+                legacy = new ProvisioningEntryData().setId(rs.getLong("id")).setJournalEntry(rs.getBoolean("journal_entry_created"))
+                        .setCreatedById(rs.getLong("createdby_id")).setCreatedDate(createdDate == null ? null : createdDate.toLocalDate())
+                        .setCreatedUser(rs.getString("createduser")).setModifiedById(rs.getLong("lastmodifiedby_id"))
+                        .setModifiedUser(rs.getString("modifieduser")).setReservedAmount(rs.getBigDecimal("totalreserved"));
+            }
+        }
+
+        assertThat(service.retrieveProvisioningEntryData(SECOND_HISTORY_ID)).isEqualTo(legacy);
     }
 
     @Test
