@@ -18,6 +18,9 @@
  */
 package org.apache.fineract.infrastructure.sms.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import jakarta.annotation.PostConstruct;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -39,10 +42,13 @@ import org.apache.fineract.infrastructure.sms.data.SmsData;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageEnumerations;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageStatusType;
 import org.apache.fineract.infrastructure.sms.exception.SmsNotFoundException;
+import org.apache.fineract.query.QSmsCampaign;
+import org.apache.fineract.query.QSmsMessagesOutbound;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -54,6 +60,7 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     private final ColumnValidator columnValidator;
     private final SqlValidator sqlValidator;
     private SmsMapper smsRowMapper;
+    private final SQLQueryFactory sqlQueryFactory;
 
     @PostConstruct
     public void init() {
@@ -108,11 +115,13 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SmsData> retrieveAll() {
 
-        final String sql = "select " + this.smsRowMapper.schema();
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final QSmsCampaign smc = new QSmsCampaign("smc");
 
-        return this.jdbcTemplate.query(sql, this.smsRowMapper); // NOSONAR
+        return selectSms(smo, smc).fetch().stream().map(row -> mapSms(row, smo, smc)).toList();
     }
 
     @Override
@@ -248,6 +257,17 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
         }
         final Object[] finalObjectArray = Arrays.copyOf(objectArray, arrayPos);
         return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), finalObjectArray, this.smsRowMapper);
+    }
+
+    private SQLQuery<Tuple> selectSms(final QSmsMessagesOutbound smo, final QSmsCampaign smc) {
+        return this.sqlQueryFactory.select(smo.id, smo.groupId, smo.clientId, smo.staffId, smo.statusEnum, smo.mobileNo, smo.message,
+                smc.providerId, smc.campaignName).from(smo).innerJoin(smc).on(smc.id.eq(smo.campaignId));
+    }
+
+    private static SmsData mapSms(final Tuple row, final QSmsMessagesOutbound smo, final QSmsCampaign smc) {
+        return SmsData.instance(row.get(smo.id), row.get(smo.groupId), row.get(smo.clientId), row.get(smo.staffId),
+                SmsMessageEnumerations.status(row.get(smo.statusEnum)), row.get(smo.mobileNo), row.get(smo.message),
+                row.get(smc.providerId), row.get(smc.campaignName));
     }
 
 }
