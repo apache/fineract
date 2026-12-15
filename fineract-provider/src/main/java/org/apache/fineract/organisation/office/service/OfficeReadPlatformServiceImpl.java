@@ -31,6 +31,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
@@ -97,23 +98,6 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
 
             return new OfficeData(id, name, nameDecorated, ExternalIdFactory.produce(externalId), openingDate, hierarchy, parentId,
                     parentName, null);
-        }
-    }
-
-    private static final class OfficeDropdownMapper implements RowMapper<OfficeData> {
-
-        private String schema() {
-            return " o.id as id, " + nameDecoratedBaseOnHierarchy + " as nameDecorated, o.name as name from m_office o ";
-        }
-
-        @Override
-        public OfficeData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final String name = rs.getString("name");
-            final String nameDecorated = rs.getString("nameDecorated");
-
-            return OfficeData.dropdown(id, name, nameDecorated);
         }
     }
 
@@ -212,6 +196,7 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "officesForDropdown", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'ofd')")
     public Collection<OfficeData> retrieveAllOfficesForDropdown() {
         final AppUser currentUser = this.context.authenticatedUser();
@@ -219,10 +204,18 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
         final String hierarchy = currentUser.getOffice().getHierarchy();
         final String hierarchySearchString = hierarchy + "%";
 
-        final OfficeDropdownMapper rm = new OfficeDropdownMapper();
-        final String sql = "select " + rm.schema() + "where o.hierarchy like ? order by o.hierarchy";
+        final List<Tuple> rows = buildDropdownQuery(this.queryFactory, hierarchySearchString).fetch();
 
-        return this.jdbcTemplate.query(sql, rm, new Object[] { hierarchySearchString }); // NOSONAR
+        final Collection<OfficeData> offices = new ArrayList<>(rows.size());
+        for (final Tuple row : rows) {
+            offices.add(OfficeData.dropdown(row.get(OFFICE.id), row.get(OFFICE.name), row.get(NAME_DECORATED)));
+        }
+        return offices;
+    }
+
+    static SQLQuery<Tuple> buildDropdownQuery(final SQLQueryFactory queryFactory, final String hierarchySearchString) {
+        return queryFactory.select(OFFICE.id, NAME_DECORATED, OFFICE.name).from(OFFICE).where(OFFICE.hierarchy.like(hierarchySearchString))
+                .orderBy(OFFICE.hierarchy.asc());
     }
 
     @Override
@@ -259,6 +252,7 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<OfficeData> retrieveAllowedParents(final Long officeId) {
 
         this.context.authenticatedUser();
@@ -297,6 +291,7 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
     }
 
     @Override
+    @Transactional(readOnly = true)
     public OfficeTransactionData retrieveNewOfficeTransactionDetails() {
         this.context.authenticatedUser();
 
