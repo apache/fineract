@@ -1570,6 +1570,11 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
     }
 
     public LocalDate getActualDisbursementDate(final LoanCharge loanCharge) {
+        // Tranche-linked down-payment fees: only the disbursed tranche has an actual date; undisbursed ones stay null
+        // so they are not treated as effective on another tranche's disbursement.
+        if (loanCharge.isDueAtDownPayment() && loanCharge.getDisbursementDetail() != null) {
+            return loanCharge.getDisbursementDetail().actualDisbursementDate();
+        }
         LocalDate actualDisbursementDate = this.actualDisbursementDate;
         if (loanCharge.isDueAtDisbursement() && loanCharge.isActive()) {
             LoanTrancheDisbursementCharge trancheDisbursementCharge = loanCharge.getTrancheDisbursementCharge();
