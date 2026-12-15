@@ -52,10 +52,12 @@ import org.apache.fineract.portfolio.workingcapitalloanproduct.WorkingCapitalLoa
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAccountingRuleType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAdvancedPaymentAllocationsJsonParser;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAmortizationType;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalCreditAllocationsJsonParser;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanBreachStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanDelinquencyStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProduct;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductConfigurableAttributes;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductMinMaxConstraints;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductPaymentAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetail;
@@ -81,6 +83,7 @@ public class WorkingCapitalLoanProductWritePlatformServiceImpl implements Workin
     private final FundRepository fundRepository;
     private final WorkingCapitalDelinquencyBucketResolver workingCapitalDelinquencyBucketResolver;
     private final WorkingCapitalAdvancedPaymentAllocationsJsonParser advancedPaymentAllocationsJsonParser;
+    private final WorkingCapitalCreditAllocationsJsonParser creditAllocationsJsonParser;
     private final WorkingCapitalBreachRepository breachRepository;
     private final WorkingCapitalProductAccountingMappingService wcAccountingMappingService;
     private final WorkingCapitalNearBreachRepository nearBreachRepository;
@@ -109,6 +112,11 @@ public class WorkingCapitalLoanProductWritePlatformServiceImpl implements Workin
                 .assembleWCPaymentAllocationRules(command);
         final WorkingCapitalLoanProduct product = createProductFromCommand(fund, delinquencyBucket, breach, nearBreach, command,
                 paymentAllocationRules);
+        final List<WorkingCapitalLoanProductCreditAllocationRule> creditAllocationRules = this.creditAllocationsJsonParser
+                .assembleCreditAllocationRules(command);
+        if (creditAllocationRules != null) {
+            product.replaceCreditAllocationRules(creditAllocationRules);
+        }
 
         this.repository.saveAndFlush(product);
 
@@ -317,8 +325,8 @@ public class WorkingCapitalLoanProductWritePlatformServiceImpl implements Workin
             changes.put(WorkingCapitalLoanProductConstants.nearBreachIdParamName, nearBreachId);
         }
 
-        // Update payment allocation rules if changed
-        if (command.parameterExists(WorkingCapitalLoanProductConstants.paymentAllocationParamName)) {
+        // Update payment allocation rules if sent. Null keeps them as they are.
+        if (command.hasNonNullParameter(WorkingCapitalLoanProductConstants.paymentAllocationParamName)) {
             final List<WorkingCapitalLoanProductPaymentAllocationRule> newRules = this.advancedPaymentAllocationsJsonParser
                     .assembleWCPaymentAllocationRules(command);
             if (newRules != null) {
@@ -326,6 +334,16 @@ public class WorkingCapitalLoanProductWritePlatformServiceImpl implements Workin
                 changes.put(WorkingCapitalLoanProductConstants.paymentAllocationParamName,
                         command.jsonFragment(WorkingCapitalLoanProductConstants.paymentAllocationParamName));
             }
+        }
+
+        // Only an array changes the rules: an empty array removes them, null keeps them as they are.
+        // Existing loans keep their own copy.
+        final List<WorkingCapitalLoanProductCreditAllocationRule> newCreditAllocationRules = this.creditAllocationsJsonParser
+                .assembleCreditAllocationRules(command);
+        if (newCreditAllocationRules != null) {
+            product.replaceCreditAllocationRules(newCreditAllocationRules);
+            changes.put(WorkingCapitalLoanProductConstants.creditAllocationParamName,
+                    command.jsonFragment(WorkingCapitalLoanProductConstants.creditAllocationParamName));
         }
 
         // Update configurable attributes if changed

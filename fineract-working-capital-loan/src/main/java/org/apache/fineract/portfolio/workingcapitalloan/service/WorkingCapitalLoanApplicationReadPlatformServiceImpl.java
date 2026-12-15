@@ -123,6 +123,7 @@ public class WorkingCapitalLoanApplicationReadPlatformServiceImpl implements Wor
                         .repaymentFrequencyType(product.getRepaymentFrequencyType()) //
                         .discountFee(product.getDiscount()) //
                         .paymentAllocation(product.getPaymentAllocation()) //
+                        .creditAllocation(product.getCreditAllocation()) //
                         .breach(product.getBreach()) //
                         .nearBreach(product.getNearBreach()) //
                         .breachGraceDays(product.getBreachGraceDays()); //

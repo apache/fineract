@@ -33,7 +33,9 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -43,6 +45,7 @@ import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyBucket;
 import org.apache.fineract.portfolio.fund.domain.Fund;
+import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationTransactionType;
 import org.apache.fineract.portfolio.workingcapitalloanbreach.domain.WorkingCapitalBreach;
 import org.apache.fineract.portfolio.workingcapitalloannearbreach.domain.WorkingCapitalNearBreach;
 
@@ -115,6 +118,10 @@ public class WorkingCapitalLoanProduct extends AbstractPersistableCustom<Long> {
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "wcProduct", orphanRemoval = true, fetch = FetchType.EAGER)
     private List<WorkingCapitalLoanProductPaymentAllocationRule> paymentAllocationRules = new ArrayList<>();
 
+    // Credit allocation rules (chargeback)
+    @OneToMany(cascade = CascadeType.ALL, mappedBy = "wcProduct", orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<WorkingCapitalLoanProductCreditAllocationRule> creditAllocationRules = new ArrayList<>();
+
     // Configurable attributes
     @OneToOne(cascade = CascadeType.ALL, mappedBy = "wcProduct", orphanRemoval = true, fetch = FetchType.EAGER)
     private WorkingCapitalLoanProductConfigurableAttributes configurableAttributes;
@@ -149,6 +156,28 @@ public class WorkingCapitalLoanProduct extends AbstractPersistableCustom<Long> {
         this.configurableAttributes = configurableAttributes;
         if (this.configurableAttributes != null) {
             this.configurableAttributes.setWcProduct(this);
+        }
+    }
+
+    /**
+     * Replaces the credit allocation rules with {@code newRules}, matched by transaction type: a rule of a type that is
+     * still requested is updated in place, a rule of a type that is no longer requested is removed.
+     */
+    public void replaceCreditAllocationRules(final List<WorkingCapitalLoanProductCreditAllocationRule> newRules) {
+        final Map<CreditAllocationTransactionType, WorkingCapitalLoanProductCreditAllocationRule> requested = new EnumMap<>(
+                CreditAllocationTransactionType.class);
+        newRules.forEach(rule -> requested.put(rule.getTransactionType(), rule));
+        this.creditAllocationRules.removeIf(existing -> !requested.containsKey(existing.getTransactionType()));
+        for (final WorkingCapitalLoanProductCreditAllocationRule newRule : requested.values()) {
+            final WorkingCapitalLoanProductCreditAllocationRule existing = this.creditAllocationRules.stream()
+                    .filter(rule -> rule.getTransactionType() == newRule.getTransactionType()).findFirst().orElse(null);
+            if (existing != null) {
+                existing.setAllocationStrategy(newRule.getAllocationStrategy());
+                existing.setAllocationTypes(newRule.getAllocationTypes());
+            } else {
+                newRule.setWcProduct(this);
+                this.creditAllocationRules.add(newRule);
+            }
         }
     }
 

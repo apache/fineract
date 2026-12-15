@@ -45,6 +45,7 @@ public final class WorkingCapitalLoanProductConstants {
     public static final String delinquencyBucketIdParamName = "delinquencyBucketId";
     public static final String npvDayCountParamName = "npvDayCount";
     public static final String paymentAllocationParamName = "paymentAllocation";
+    public static final String creditAllocationParamName = "creditAllocation";
 
     // Term
     public static final String minPrincipalParamName = "minPrincipal";

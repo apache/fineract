@@ -27,9 +27,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.models.PaymentAllocationOrder;
 import org.apache.fineract.client.models.PostAllowAttributeOverrides;
 import org.apache.fineract.client.models.PostPaymentAllocation;
+import org.apache.fineract.client.models.PostWorkingCapitalCreditAllocation;
 import org.apache.fineract.client.models.PostWorkingCapitalLoanProductsRequest;
 import org.apache.fineract.client.models.PostWorkingCapitalLoanProductsRequest.AccountingRuleEnum;
 import org.apache.fineract.client.models.PutWorkingCapitalLoanProductsProductIdRequest;
+import org.apache.fineract.client.models.WorkingCapitalCreditAllocationOrder;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodFrequencyType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAmortizationType;
 
@@ -83,6 +85,7 @@ public class WorkingCapitalLoanProductTestBuilder {
     private Long breachId;
     private List<String> paymentAllocationTypes = DEFAULT_PAYMENT_ALLOCATION_TYPES;
     private final List<PostPaymentAllocation> additionalPaymentAllocations = new ArrayList<>();
+    private List<PostWorkingCapitalCreditAllocation> creditAllocation;
     private Map<String, Boolean> allowAttributeOverrides;
     private Integer delinquencyGraceDays;
     private String delinquencyStartType;
@@ -380,10 +383,35 @@ public class WorkingCapitalLoanProductTestBuilder {
         return this;
     }
 
+    /**
+     * Sets the {@code creditAllocation} parameter; null leaves it out of the request.
+     */
+    public WorkingCapitalLoanProductTestBuilder withCreditAllocation(final List<PostWorkingCapitalCreditAllocation> creditAllocation) {
+        this.creditAllocation = creditAllocation;
+        return this;
+    }
+
+    /** A chargeback credit allocation rule with the PRINCIPAL_ONLY strategy. */
+    public static PostWorkingCapitalCreditAllocation principalOnlyChargebackRule() {
+        return new PostWorkingCapitalCreditAllocation().transactionType("CHARGEBACK").creditAllocationStrategy("PRINCIPAL_ONLY");
+    }
+
+    /**
+     * A chargeback credit allocation rule with the RULE_BASED strategy and the given allocation order (order 1, 2,
+     * ...).
+     */
+    public static PostWorkingCapitalCreditAllocation ruleBasedChargebackRule(final String... allocationOrder) {
+        return new PostWorkingCapitalCreditAllocation().transactionType("CHARGEBACK").creditAllocationStrategy("RULE_BASED")
+                .creditAllocationOrder(IntStream.range(0, allocationOrder.length).mapToObj(
+                        index -> new WorkingCapitalCreditAllocationOrder().creditAllocationRule(allocationOrder[index]).order(index + 1))
+                        .toList());
+    }
+
     public PostWorkingCapitalLoanProductsRequest build() {
         final PostWorkingCapitalLoanProductsRequest request = new PostWorkingCapitalLoanProductsRequest();
         populateCommonFields(request);
         setPaymentAllocation(request);
+        request.setCreditAllocation(this.creditAllocation);
         setAllowAttributeOverrides(request);
         return request;
     }
@@ -392,6 +420,7 @@ public class WorkingCapitalLoanProductTestBuilder {
         final PutWorkingCapitalLoanProductsProductIdRequest request = new PutWorkingCapitalLoanProductsProductIdRequest();
         populateCommonFields(request);
         setPaymentAllocation(request);
+        request.setCreditAllocation(this.creditAllocation);
         setAllowAttributeOverrides(request);
         return request;
     }

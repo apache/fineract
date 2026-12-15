@@ -40,6 +40,7 @@ import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.delinquency.data.DelinquencyBucketData;
 import org.apache.fineract.portfolio.fund.data.FundData;
+import org.apache.fineract.portfolio.loanproduct.data.CreditAllocationData;
 import org.apache.fineract.portfolio.paymenttype.data.PaymentTypeData;
 import org.apache.fineract.portfolio.workingcapitalloanbreach.data.WorkingCapitalBreachData;
 import org.apache.fineract.portfolio.workingcapitalloannearbreach.data.WorkingCapitalNearBreachData;
@@ -74,6 +75,7 @@ public class WorkingCapitalLoanProductData implements Serializable {
     private WorkingCapitalBreachData breach;
     private Integer npvDayCount;
     private List<WorkingCapitalPaymentAllocationData> paymentAllocation;
+    private List<CreditAllocationData> creditAllocation;
     private WorkingCapitalNearBreachData nearBreach;
 
     // Term details
@@ -124,6 +126,9 @@ public class WorkingCapitalLoanProductData implements Serializable {
     private List<StringEnumOptionData> breachStartTypeOptions;
     private List<StringEnumOptionData> delinquencyMinimumPaymentTypeOptions;
     private List<EnumOptionData> advancedPaymentAllocationTransactionTypes;
+    private List<EnumOptionData> creditAllocationTransactionTypes;
+    private List<EnumOptionData> creditAllocationAllocationTypes;
+    private List<EnumOptionData> creditAllocationStrategyOptions;
     private Collection<DelinquencyBucketData> delinquencyBucketOptions;
     private List<WorkingCapitalBreachData> breachOptions;
     private List<StringEnumOptionData> accountingRuleOptions;
@@ -140,6 +145,9 @@ public class WorkingCapitalLoanProductData implements Serializable {
         setPeriodFrequencyTypeOptions(productTemplate.getPeriodFrequencyTypeOptions());
         setAdvancedPaymentAllocationTransactionTypes(productTemplate.getAdvancedPaymentAllocationTransactionTypes());
         setAdvancedPaymentAllocationTypes(productTemplate.getAdvancedPaymentAllocationTypes());
+        setCreditAllocationTransactionTypes(productTemplate.getCreditAllocationTransactionTypes());
+        setCreditAllocationAllocationTypes(productTemplate.getCreditAllocationAllocationTypes());
+        setCreditAllocationStrategyOptions(productTemplate.getCreditAllocationStrategyOptions());
         setDelinquencyBucketOptions(productTemplate.getDelinquencyBucketOptions());
         setBreachOptions(productTemplate.getBreachOptions());
         setDelinquencyStartTypeOptions(productTemplate.getDelinquencyStartTypeOptions());

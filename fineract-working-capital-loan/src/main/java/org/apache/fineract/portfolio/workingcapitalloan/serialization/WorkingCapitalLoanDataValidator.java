@@ -50,10 +50,12 @@ import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
 import org.apache.fineract.portfolio.loanaccount.domain.ExpectedDisbursementDateValidator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationStrategy;
 import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanConstants;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.NearBreachActionType;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBalance;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodFrequencyType;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodPaymentRateHistoryHelper;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
@@ -1313,6 +1315,8 @@ public class WorkingCapitalLoanDataValidator {
                     originalTransaction.getId());
         }
 
+        validateChargebackCreditAllocationStrategy(loan);
+
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
         final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
                 .resource(WorkingCapitalLoanConstants.RESOURCE_NAME);
@@ -1350,6 +1354,26 @@ public class WorkingCapitalLoanDataValidator {
 
         validatePaymentDetails(baseDataValidator, element);
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    /**
+     * The chargeback splits its amount by the loan's credit allocation strategy for chargebacks (no rule means
+     * {@link CreditAllocationStrategy#PRINCIPAL_ONLY}). Only principal only is implemented yet; a rule based split is
+     * rejected until it is.
+     */
+    private void validateChargebackCreditAllocationStrategy(final WorkingCapitalLoan loan) {
+        final CreditAllocationStrategy strategy = WorkingCapitalLoanCreditAllocationRule
+                .resolveAllocationStrategy(loan.getCreditAllocationRules(), LoanTransactionType.CHARGEBACK);
+        switch (strategy) {
+            case PRINCIPAL_ONLY -> {
+                // supported
+            }
+            case RULE_BASED ->
+                throw new GeneralPlatformDomainRuleException("error.msg.wc.loan.chargeback.credit.allocation.strategy.not.supported",
+                        "Chargeback is not supported yet on a working capital loan whose chargeback credit allocation strategy is "
+                                + strategy + "; only " + CreditAllocationStrategy.PRINCIPAL_ONLY + " is supported",
+                        loan.getId(), strategy.name());
+        }
     }
 
     public void validateNearBreachAction(final String json, final WorkingCapitalLoan loan) {
