@@ -163,8 +163,8 @@ final class IdempotencyCheckCommandHook implements CommandHookBefore<Object, Obj
      *
      * <p>
      * With no timeout configured - zero or empty - no claim is ever treated as abandoned, and a repeat of an unfinished
-     * one is answered {@code 425 Too Early} for as long as it stays unfinished, which is what the legacy command
-     * processing does.
+     * one is answered {@code 425 Too Early} for as long as it stays unfinished. The legacy command processing reads the
+     * same setting and answers the same way.
      */
     private boolean abandoned(CommandReplay replay) {
         var claimedAt = replay.claimedAt();
@@ -191,10 +191,7 @@ final class IdempotencyCheckCommandHook implements CommandHookBefore<Object, Obj
                 + "claimed it never recorded an outcome", key, replay.claimedAt(), properties.getClaimTimeout());
 
         return new CommandIdempotencyConflictException(key,
-                Map.of("idempotencyKey", key, "error",
-                        "The command that claimed this idempotency key never finished, so its answer cannot be produced and the "
-                                + "key cannot be reused. Whether it took effect has to be established before retrying, and a "
-                                + "retry needs a new idempotency key."));
+                Map.of("idempotencyKey", key, "error", CommandIdempotencyConflictException.CLAIM_NEVER_FINISHED));
     }
 
     /**
