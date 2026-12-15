@@ -320,4 +320,5 @@
     <include file="parts/0298_fix_happy_birthday_report_age.xml" relativeToChangelogFile="true" />
     <include file="parts/0299_add_version_to_command_source.xml" relativeToChangelogFile="true" />
     <include file="parts/0300_add_deferred_charge_amortization_business_step.xml" relativeToChangelogFile="true" />
+    <include file="parts/0301_add_missing_loan_cob_business_steps.xml" relativeToChangelogFile="true" />
 </databaseChangeLog>
