@@ -175,6 +175,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
     private final LoanCounterService loanCounterService;
     private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
     private final StandingInstructionRepository standingInstructionRepository;
+    private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
 
     @Transactional
     @Override
@@ -380,14 +381,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             createStandingInstruction(loan);
         }
 
-        final Set<LoanCharge> loanCharges = loan.getActiveCharges();
-        final Map<Long, BigDecimal> disBuLoanCharges = new HashMap<>();
-        for (final LoanCharge loanCharge : loanCharges) {
-            if (loanCharge.isDueAtDisbursement() && loanCharge.getChargePaymentMode().isPaymentModeAccountTransfer()
-                    && loanCharge.isChargePending()) {
-                disBuLoanCharges.put(loanCharge.getId(), loanCharge.amountOutstanding());
-            }
-        }
+        final Map<Long, BigDecimal> disBuLoanCharges = findChargesToTransferAtDisbursement(loan, actualDisbursementDate);
 
         for (final Map.Entry<Long, BigDecimal> entrySet : disBuLoanCharges.entrySet()) {
             final PortfolioAccountData savingAccountData = this.accountAssociationsReadPlatformService.retriveLoanLinkedAssociation(loanId);
@@ -524,6 +518,22 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
     private void updatePostDatedChecks(Set<PostDatedChecks> postDatedChecks) {
         this.postDatedChecksRepository.saveAll(postDatedChecks);
+    }
+
+    /**
+     * Fees to collect from the linked savings account for this disbursement. A tranche fee is left alone until its own
+     * tranche is disbursed.
+     */
+    private Map<Long, BigDecimal> findChargesToTransferAtDisbursement(final Loan loan, final LocalDate disbursedOn) {
+        final Map<Long, BigDecimal> charges = new HashMap<>();
+        for (final LoanCharge loanCharge : loan.getActiveCharges()) {
+            if (loanCharge.isDueAtDisbursement() && loanCharge.getChargePaymentMode().isPaymentModeAccountTransfer()
+                    && loanCharge.isChargePending()
+                    && (!loanCharge.isTrancheDisbursementCharge() || disbursedOn.equals(loan.getActualDisbursementDate(loanCharge)))) {
+                charges.put(loanCharge.getId(), loanCharge.amountOutstanding());
+            }
+        }
+        return charges;
     }
 
     /**
@@ -679,14 +689,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                 this.loanUtilService.createNote(loan, command, changes);
                 loan = this.loanAccountService.saveAndFlushLoanAndInstallmentsWithDataIntegrityViolationChecks(loan);
             }
-            final Set<LoanCharge> loanCharges = loan.getActiveCharges();
-            final Map<Long, BigDecimal> disBuLoanCharges = new HashMap<>();
-            for (final LoanCharge loanCharge : loanCharges) {
-                if (loanCharge.isDueAtDisbursement() && loanCharge.getChargePaymentMode().isPaymentModeAccountTransfer()
-                        && loanCharge.isChargePending()) {
-                    disBuLoanCharges.put(loanCharge.getId(), loanCharge.amountOutstanding());
-                }
-            }
+            final Map<Long, BigDecimal> disBuLoanCharges = findChargesToTransferAtDisbursement(loan, actualDisbursementDate);
             final Locale locale = command.extractLocale();
             final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
             for (final Map.Entry<Long, BigDecimal> entrySet : disBuLoanCharges.entrySet()) {
@@ -1282,6 +1285,9 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                         || DateUtils.isAfter(loanTermVariations.getTermApplicableFrom(), lastTransactionDate));
         reversedTransactionIds.addAll(reverseExistingTransactionsTillLastDisbursal(loan, lastDisbursalTransaction, disbursementDetail));
         loanDisbursementService.deactivateDownPaymentFeesOfTranche(loan, disbursementDetail);
+        // Recalculate after deactivating the undone tranche's due-at-disbursement fees; otherwise the summary keeps a
+        // stale totalFeeChargesDueAtDisbursement and fee outstanding never returns to zero.
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loanScheduleService.regenerateScheduleWithReprocessingTransactions(loan, scheduleGeneratorDTO);
         actualChanges.put("undolastdisbursal", "true");
         actualChanges.put("disbursedAmount", loan.getDisbursedAmount());
@@ -1294,7 +1300,9 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
      * Reverse disbursement, down payment, accruals, and repayments at disbursal for the undone tranche, and the waivers
      * and charge payments of its tranche charges and down payment fees. Also deactivates every tranche charge of that
      * disbursement detail (matched by tranche id, not by date) and reverses its deferred charge through the balance
-     * link when amortization is enabled. Returns the ids of the reversed transactions.
+     * link when amortization is enabled. Returns the ids of the reversed transactions. After deferred reverses, adjusts
+     * deleted balances only so * already recognized income for the undone charge is corrected without amortizing
+     * remaining charges.
      */
     private List<Long> reverseExistingTransactionsTillLastDisbursal(Loan loan, final LoanTransaction lastDisbursalTransaction,
             final LoanDisbursementDetails undoneTranche) {
@@ -1322,6 +1330,10 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             }
         }
 
+        // No-op when nothing was deleted; does not recognize further income on remaining charges.
+        loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationForDeletedBalances(loan,
+                DateUtils.getBusinessLocalDate(), true);
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loanBalanceService.updateLoanSummaryDerivedFields(loan);
         return reversedTransactionIds;
     }

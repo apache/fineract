@@ -64,9 +64,11 @@ public class SearchExternalAssetOwnerTransferTest extends ExternalAssetOwnerTran
                             "9999-12-31", false, new BigDecimal("15767.420000"), new BigDecimal("15000.000000"),
                             new BigDecimal("757.420000"), new BigDecimal("10.000000"), new BigDecimal("0.000000"),
                             new BigDecimal("0.000000")));
-            // LookUp by Effective Date
-            searchRequest = EXTERNAL_ASSET_OWNER_HELPER.buildExternalAssetOwnerSearchRequest("", "settlement", baseLocalDate, null, null,
-                    null);
+            // LookUp by Settlement Date. The search sorts by settlement date (last date first).
+            // A page has a maximum of 100 rows. Other tests make transfers with a subsequent settlement date.
+            // Thus, the search must stop at the base date.
+            searchRequest = EXTERNAL_ASSET_OWNER_HELPER.buildExternalAssetOwnerSearchRequest("", "settlement", baseLocalDate, baseLocalDate,
+                    null, null);
             response = EXTERNAL_ASSET_OWNER_HELPER.searchExternalAssetOwnerTransfer(searchRequest);
 
             validateExternalAssetOwnerTransfer(response,

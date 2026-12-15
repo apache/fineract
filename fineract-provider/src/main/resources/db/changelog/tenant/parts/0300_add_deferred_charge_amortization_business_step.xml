@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+    <!--
+        Append after the current max LOAN_CLOSE_OF_BUSINESS step order so a fixed slot (e.g. 11) cannot collide with a
+        tenant-configured step and break COB's step-order map. Exact placement vs amortization / EAO is configured via
+        the job steps API (E2E WorkFlowJobHelper). Derived subquery avoids MySQL error 1093 on same-table MAX in INSERT.
+    -->
+    <changeSet id="1" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name = 'DEFERRED_CHARGE_AMORTIZATION'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_batch_business_steps">
+            <column name="job_name" value="LOAN_CLOSE_OF_BUSINESS"/>
+            <column name="step_name" value="DEFERRED_CHARGE_AMORTIZATION"/>
+            <column name="step_order" valueComputed="(SELECT COALESCE(MAX(s.step_order), 0) + 1 FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS') s)"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>

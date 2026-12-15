@@ -121,6 +121,9 @@ size of a high-volume table.
    10,000 rows, and a `COMMIT` after each batch.
 5. The check cannot parse `customChange`, `sqlFile` and some procedural SQL. If such a
    changeset uses a high-volume table, the check blocks the build until a person examines it.
+   A procedural block with only DDL does not block the build. Such a block has no DML, no
+   dynamic SQL and calls only known functions such as `pg_sleep` or `SLEEP`. An example is an
+   `ALTER TABLE` in a loop that tries again for the lock.
 6. The `dml-safety-override` label makes the check report without blocking. Only a
    maintainer can add it, so explain in the PR why the statement is safe.
 

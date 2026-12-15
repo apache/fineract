@@ -24,9 +24,15 @@ import java.util.List;
 import org.apache.fineract.client.models.BusinessStep;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
+import org.apache.fineract.client.models.PostLoansRequestChargeData;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignBusinessStepHelper;
+import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
+import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
+import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -56,6 +62,35 @@ public class LoanSummaryTest extends FeignLoanTestBase {
     @AfterAll
     public static void teardown() {
         businessStepHelper.updateBusinessSteps("LOAN_CLOSE_OF_BUSINESS", originalSteps);
+    }
+
+    @Test
+    public void paidTrancheDisbursementFeesAreCountedAsRepaid() {
+        runAt("1 January 2024", () -> {
+            Long loanProductId = createLoanProduct(create4IProgressive().disallowExpectedDisbursements(false));
+            Long chargeId = chargesHelper.createCharge(ChargeRequestBuilders.loanDisbursementCharge(ChargeCalculationType.FLAT, 10.0)
+                    .chargeTimeType(ChargeTimeType.TRANCHE_DISBURSEMENT.getValue()).currencyCode("EUR")).getResourceId();
+            loanId = applyForLoan(applyLP2ProgressiveLoanRequest(clientId, loanProductId, "01 January 2024", 1000.0, 0.0, 2, null)
+                    .disbursementData(List.of(LoanRequestBuilders.applyTrancheDetail("01 January 2024", 500.0),
+                            LoanRequestBuilders.applyTrancheDetail("15 January 2024", 500.0)))
+                    .charges(List.of(new PostLoansRequestChargeData().chargeId(chargeId).amount(BigDecimal.TEN))));
+            approveLoan(loanId, approveLoanRequest(1000.0, "01 January 2024"));
+            disburseLoan(loanId, BigDecimal.valueOf(500.0), "01 January 2024");
+        });
+        runAt("15 January 2024", () -> {
+            disburseLoan(loanId, BigDecimal.valueOf(500.0), "15 January 2024");
+            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
+            Assertions.assertEquals(20.0, loanDetails.getSummary().getFeeChargesPaid().doubleValue());
+            Assertions.assertEquals(0.0, loanDetails.getSummary().getFeeChargesOutstanding().doubleValue());
+
+            undoLastDisbursement(loanId);
+            loanDetails = getLoanDetails(loanId);
+            Assertions.assertEquals(10.0, loanDetails.getSummary().getFeeChargesPaid().doubleValue());
+            Assertions.assertEquals(0.0, loanDetails.getSummary().getFeeChargesOutstanding().doubleValue());
+
+            makeLoanRepayment(loanId, "Repayment", "15 January 2024", 500.0);
+            verifyLoanStatus(loanId, LoanStatus.CLOSED_OBLIGATIONS_MET);
+        });
     }
 
     @Test

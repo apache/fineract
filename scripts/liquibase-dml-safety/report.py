@@ -52,8 +52,16 @@ def write_reports(output_dir, changesets, findings, plan_errors, profile):
         md = (
             "## Liquibase DML Safety Check - BLOCKED\n\n"
             f"**{len(blocking)} blocking and {len(review)} review finding(s)** in {len(changesets)} changed changeset(s). "
-            "These statements can run for a long time on a tenant with a large number of rows.\n\n"
+            "Review findings also block the PR.\n\n"
         )
+        if blocking:
+            md += "Blocking findings are statements that can run for a long time on a tenant with a large number of rows.\n"
+        if review:
+            md += (
+                "Review findings are statements that the checker cannot analyse. A person must examine them, "
+                "and then a maintainer can add the `dml-safety-override` label.\n"
+            )
+        md += "\n"
     elif warnings:
         md = f"## Liquibase DML Safety Check - WARNINGS\n\n**{len(warnings)} warning(s)** (not blocking).\n\n"
     else:

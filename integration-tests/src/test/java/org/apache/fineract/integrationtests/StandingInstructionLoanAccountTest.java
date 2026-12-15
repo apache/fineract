@@ -36,13 +36,16 @@ import org.apache.fineract.client.models.GetStandingInstructionHistoryPageItemsR
 import org.apache.fineract.client.models.GetStandingInstructionsResponse;
 import org.apache.fineract.client.models.PostFinancialActivityAccountsRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdRequest;
+import org.apache.fineract.client.models.PostLoansRequestChargeData;
 import org.apache.fineract.client.models.StandingInstructionUpdateRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignFinancialActivityAccountHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsProductHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsTransactionHelper;
+import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestBuilders;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.apache.fineract.integrationtests.common.SchedulerJobHelper;
@@ -238,6 +241,40 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
         });
     }
 
+    @Test
+    public void trancheFeeIsTakenFromLinkedSavingsOnlyWhenItsTrancheIsDisbursed() {
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            Long savingsId = createFundedSavingsAccount(clientId);
+            Long loanProductId = createLoanProduct(
+                    createOnePeriod30DaysLongNoInterestPeriodicAccrualProduct().disallowExpectedDisbursements(false)
+                            .allowApprovedDisbursedAmountsOverApplied(false).overAppliedCalculationType(null).overAppliedNumber(null));
+            mapLiabilityTransferFinancialActivity(loanProductId);
+            Long chargeId = chargesHelper.createCharge(ChargeRequestBuilders.loanTrancheDisbursementAccountTransferFee(10)).getResourceId();
+            Long loanId = applyForLoan(applyLoanRequest(clientId, loanProductId, "01 March 2023", 1000.0, 1).linkAccountId(savingsId)
+                    .disbursementData(List.of(LoanRequestBuilders.applyTrancheDetail("01 March 2023", 600),
+                            LoanRequestBuilders.applyTrancheDetail("10 March 2023", 400)))
+                    .charges(List.of(new PostLoansRequestChargeData().chargeId(chargeId).amount(BigDecimal.TEN))));
+            approveLoan(loanId, approveLoanRequest(1000.0, "01 March 2023"));
+
+            disburseLoan(loanId, BigDecimal.valueOf(600), "01 March 2023");
+
+            assertSavingsBalance(savingsId, "4990");
+
+            disburseLoan(loanId, BigDecimal.valueOf(400), "10 March 2023");
+
+            assertSavingsBalance(savingsId, "4980");
+
+            // Paid tranche fees are missing from the loan summary, so the after-test cleanup cannot close this loan
+            undoDisbursement(loanId);
+        });
+    }
+
+    private void assertSavingsBalance(Long savingsId, String expected) {
+        BigDecimal balance = savingsHelper.getSavingsDetails(savingsId).getSummary().getAccountBalance();
+        assertEquals(0, new BigDecimal(expected).compareTo(balance), "Savings balance was " + balance);
+    }
+
     private void assertUndoDisbursalRejected(Long loanId) {
         CallFailedRuntimeException failure = fail(
                 () -> client.loans().handleCommandsLoan(loanId, new PostLoansLoanIdRequest(), Map.of("command", "undoDisbursal")));
@@ -255,9 +292,7 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
     }
 
     private Long createDisbursedLoanWithStandingInstruction(Long clientId, int disbursedAmount) {
-        Long savingsProductId = savingsProductHelper.createSavingsProduct(SavingsRequestBuilders.defaultSavingsProduct()).getResourceId();
-        Long savingsId = savingsHelper.createApproveActivateSavings(clientId, savingsProductId, "01 March 2023");
-        savingsTransactionHelper.deposit(savingsId, "5000", "01 March 2023");
+        Long savingsId = createFundedSavingsAccount(clientId);
 
         Long loanProductId = createLoanProduct(createOnePeriod30DaysLongNoInterestPeriodicAccrualProduct());
         mapLiabilityTransferFinancialActivity(loanProductId);
@@ -266,6 +301,13 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
         approveLoan(loanId, approveLoanRequest(1000.0, "01 March 2023"));
         disburseLoan(loanId, BigDecimal.valueOf(disbursedAmount), "01 March 2023");
         return loanId;
+    }
+
+    private Long createFundedSavingsAccount(Long clientId) {
+        Long savingsProductId = savingsProductHelper.createSavingsProduct(SavingsRequestBuilders.defaultSavingsProduct()).getResourceId();
+        Long savingsId = savingsHelper.createApproveActivateSavings(clientId, savingsProductId, "01 March 2023");
+        savingsTransactionHelper.deposit(savingsId, "5000", "01 March 2023");
+        return savingsId;
     }
 
     private void mapLiabilityTransferFinancialActivity(Long loanProductId) {

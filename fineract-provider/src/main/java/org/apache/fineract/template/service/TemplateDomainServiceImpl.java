@@ -75,7 +75,7 @@ public class TemplateDomainServiceImpl implements TemplateDomainService {
         // database when saving.
 
         var template = new Template().setName(request.getName()).setType(findTemplateType(request.getType()))
-                .setEntity(TemplateEntity.values()[request.getEntity()]).setText(request.getText());
+                .setEntity(TemplateEntity.fromInt(request.getEntity())).setText(request.getText());
 
         templateRepository.saveAndFlush(template);
 
@@ -93,7 +93,7 @@ public class TemplateDomainServiceImpl implements TemplateDomainService {
         var template = templateRepository.findById(request.getId()).orElseThrow(() -> new TemplateNotFoundException(request.getId()));
         template.setName(request.getName());
         template.setText(request.getText());
-        template.setEntity(TemplateEntity.values()[request.getEntity()]);
+        template.setEntity(TemplateEntity.fromInt(request.getEntity()));
 
         template.setType(findTemplateType(request.getType()));
 

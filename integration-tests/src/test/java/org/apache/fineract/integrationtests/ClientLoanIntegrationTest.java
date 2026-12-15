@@ -5375,7 +5375,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
             assertEquals(assetFeeAndPenaltyAccount.getAccountID(), journalEntries.get(0).getGlAccountId().intValue());
             assertEquals("DEBIT", journalEntries.get(0).getEntryType().getValue());
             assertEquals(10.0f, journalEntries.get(1).getAmount().floatValue());
-            assertEquals(uniqueIncomeAccountForPenalty.getResourceId(), journalEntries.get(1).getGlAccountId().intValue());
+            assertEquals(uniqueIncomeAccountForPenalty.getResourceId(), journalEntries.get(1).getGlAccountId());
             assertEquals("CREDIT", journalEntries.get(1).getEntryType().getValue());
 
             loanSchedulePeriods = loanDetails.getRepaymentSchedule().getPeriods();

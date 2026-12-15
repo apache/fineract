@@ -18,6 +18,18 @@
  */
 package org.apache.fineract.cob.loan;
 
+import static org.apache.fineract.query.QMLoan.mLoan;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberExpression;
+import com.querydsl.core.types.dsl.NumberPath;
+import com.querydsl.core.types.dsl.PathBuilder;
+import com.querydsl.sql.SQLExpressions;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,14 +40,11 @@ import org.apache.fineract.cob.data.COBIdAndExternalIdAndAccountNo;
 import org.apache.fineract.cob.data.COBIdAndLastClosedBusinessDate;
 import org.apache.fineract.cob.data.COBParameter;
 import org.apache.fineract.cob.data.COBPartition;
-import org.apache.fineract.cob.service.RetrieveIdService;
 import org.apache.fineract.cob.service.RetrieveLoanIdService;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
@@ -46,30 +55,34 @@ public class RetrieveAllNonClosedIdServiceImpl implements RetrieveLoanIdService 
             Arrays.asList(LoanStatus.SUBMITTED_AND_PENDING_APPROVAL, LoanStatus.APPROVED, LoanStatus.ACTIVE,
                     LoanStatus.TRANSFER_IN_PROGRESS, LoanStatus.TRANSFER_ON_HOLD));
 
+    private static final List<Integer> NON_CLOSED_LOAN_STATUS_IDS = NON_CLOSED_LOAN_STATUSES.stream().map(LoanStatus::getValue).toList();
+
     private final LoanRepository loanRepository;
 
-    private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public List<COBPartition> retrieveLoanCOBPartitions(Long numberOfDays, LocalDate businessDate, boolean isCatchUp, int partitionSize) {
-        StringBuilder sql = new StringBuilder();
-        sql.append("select min(id) as min, max(id) as max, page, count(id) as count from ");
-        sql.append("  (select floor(((row_number() over(order by id))-1) / :pageSize) as page, t.* from ");
-        sql.append("      (select id from m_loan where loan_status_id in (:statusIds) and ");
-        if (isCatchUp) {
-            sql.append("last_closed_business_date = :businessDate ");
-        } else {
-            sql.append("(last_closed_business_date = :businessDate or last_closed_business_date is null) ");
-        }
-        sql.append("order by id) t) t2 ");
-        sql.append("group by page ");
-        sql.append("order by page");
+        final Date cobDate = Date.valueOf(businessDate.minusDays(numberOfDays));
+        final BooleanExpression lastClosedOnCobDate = isCatchUp ? mLoan.lastClosedBusinessDate.eq(cobDate)
+                : mLoan.lastClosedBusinessDate.eq(cobDate).or(mLoan.lastClosedBusinessDate.isNull());
+        final SQLQuery<Long> loanIds = SQLExpressions.select(mLoan.id).from(mLoan)
+                .where(mLoan.loanStatusId.in(NON_CLOSED_LOAN_STATUS_IDS), lastClosedOnCobDate).orderBy(mLoan.id.asc());
 
-        MapSqlParameterSource parameters = new MapSqlParameterSource();
-        parameters.addValue("pageSize", partitionSize);
-        parameters.addValue("statusIds", List.of(100, 200, 300, 303, 304));
-        parameters.addValue("businessDate", businessDate.minusDays(numberOfDays));
-        return namedParameterJdbcTemplate.query(sql.toString(), parameters, RetrieveIdService::mapRow);
+        final PathBuilder<Object> t = new PathBuilder<>(Object.class, "t");
+        final NumberPath<Long> tId = t.getNumber("id", Long.class);
+        final NumberExpression<Long> page = Expressions.numberTemplate(Long.class, "floor(({0} - 1) / {1})",
+                SQLExpressions.rowNumber().over().orderBy(tId.asc()), partitionSize);
+        final SQLQuery<Tuple> pagedLoanIds = SQLExpressions.select(page.as("page"), tId.as("id")).from(loanIds, t);
+
+        final PathBuilder<Object> t2 = new PathBuilder<>(Object.class, "t2");
+        final NumberPath<Long> t2Id = t2.getNumber("id", Long.class);
+        final NumberPath<Long> t2Page = t2.getNumber("page", Long.class);
+        final NumberExpression<Long> minId = t2Id.min();
+        final NumberExpression<Long> maxId = t2Id.max();
+        final NumberExpression<Long> count = t2Id.count();
+        return queryFactory.select(minId, maxId, t2Page, count).from(pagedLoanIds, t2).groupBy(t2Page).orderBy(t2Page.asc()).fetch()
+                .stream().map(row -> new COBPartition(row.get(minId), row.get(maxId), row.get(t2Page), row.get(count))).toList();
     }
 
     @Override

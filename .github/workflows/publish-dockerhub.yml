@@ -1,6 +1,15 @@
 name: Fineract Publish to DockerHub
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: >-
+          Optional. A 1.* release tag to publish, for example 1.16.1.
+          Use it for a release tag that does not have this version of the workflow.
+          Keep it empty to publish the tag that you selected in "Use workflow from".
+        required: false
+        default: ''
+        type: string
   workflow_call:
     secrets:
       DEVELOCITY_ACCESS_KEY:
@@ -13,12 +22,18 @@ permissions:
   contents: read
 jobs:
   build:
+    # Publish the develop image after a scheduled develop build.
+    # Publish the image of a 1.* release tag after a push of the tag, or after a manual run on the tag.
     if: >-
       ${{
-        github.event_name == 'push' &&
         (
-          github.ref_name == 'develop' ||
-          startsWith(github.ref_name, 'release/') ||
+          (github.event_name == 'push' || github.event_name == 'schedule') &&
+          github.ref_type == 'branch' &&
+          github.ref_name == 'develop'
+        ) ||
+        (
+          (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.release_tag)) &&
+          github.ref_type == 'tag' &&
           startsWith(github.ref_name, '1.')
         )
       }}
@@ -77,22 +92,94 @@ jobs:
       - name: Build the Apache Fineract image
         env:
           REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
           SHORT_HASH: ${{ steps.git_hashes.outputs.short_hash }}
           LONG_HASH: ${{ steps.git_hashes.outputs.long_hash }}
+          DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run:  |
-          TAGS=$REF_NAME
-          if [ "$TAGS" == "develop" ]; then
-            TAGS="$TAGS,$SHORT_HASH,$LONG_HASH"
+          if [ "$REF_TYPE" == "tag" ]; then
+            # The image name contains the release tag, thus Jib does not push "latest".
+            # The "latest" tag continues to show the develop image.
+            IMAGE="apache/fineract:$REF_NAME"
+            TAGS="$REF_NAME"
           else
-            TAGS=$(git tag --points-at HEAD | grep -E '^1\.' | head -n 1 || true)
-            if [ -z "$TAGS" ]; then
-              echo "Skipping DockerHub publish because this run is not for develop or a 1.* tag."
-              exit 0
-            fi
+            # The image name has no tag, thus Jib also pushes "latest".
+            IMAGE="apache/fineract"
+            TAGS="develop,$SHORT_HASH,$LONG_HASH"
           fi
+          echo "Publishing $IMAGE with the tags $TAGS"
           ./gradlew --no-daemon --console=plain :fineract-provider:jib -x test -x cucumber -x buildJavaSdk  \
-            -Djib.to.auth.username=${{secrets.DOCKERHUB_USER}} \
-            -Djib.to.auth.password=${{secrets.DOCKERHUB_TOKEN}} \
+            -Djib.to.auth.username="$DOCKERHUB_USER" \
+            -Djib.to.auth.password="$DOCKERHUB_TOKEN" \
             -Djib.from.platforms=linux/amd64,linux/arm64 \
-            -Djib.to.image=apache/fineract \
-            -Djib.to.tags=$TAGS
+            -Djib.to.image="$IMAGE" \
+            -Djib.to.tags="$TAGS"
+
+  backfill:
+    # Publish the image of an older release tag. The workflow files of that tag cannot publish it.
+    # Start this workflow manually from develop and give the release tag.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    concurrency:
+      group: ${{ github.workflow }}-backfill-${{ inputs.release_tag }}
+      cancel-in-progress: false
+    env:
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: Validate the release tag
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^1\.[0-9]+\.[0-9]+([.-][0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo "::error::The release tag must be a 1.* version tag, for example 1.16.1."
+            exit 1
+          fi
+
+      # Only a tag can be checked out here. A branch or a commit hash cannot be published as a release.
+      - name: Checkout the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      # Older releases use an older JDK. Read the Java toolchain version of the release from its build.gradle.
+      - name: Find the JDK version of the release
+        id: jdk
+        run: |
+          JAVA_VERSION=$(grep -oE 'JavaLanguageVersion\.of\([0-9]+\)' build.gradle | head -n 1 | grep -oE '[0-9]+' || true)
+          if [ -z "$JAVA_VERSION" ]; then
+            echo "::error::Cannot find the Java toolchain version in build.gradle."
+            exit 1
+          fi
+          echo "JDK version of the release: $JAVA_VERSION"
+          echo "java_version=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up the JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: ${{ steps.jdk.outputs.java_version }}
+          distribution: 'zulu'
+
+      # Do not use the Gradle cache. The release image must not contain data from a cache that other workflows wrote.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+
+      - name: Build the Apache Fineract release image
+        env:
+          DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          # The image name contains the release tag, thus Jib does not push "latest".
+          # Do not exclude buildJavaSdk. This is a clean checkout, and fineract-provider needs the generated Avro classes.
+          echo "Publishing apache/fineract:$RELEASE_TAG"
+          ./gradlew --no-daemon --console=plain :fineract-provider:jib -x test -x cucumber \
+            -Djib.to.auth.username="$DOCKERHUB_USER" \
+            -Djib.to.auth.password="$DOCKERHUB_TOKEN" \
+            -Djib.from.platforms=linux/amd64,linux/arm64 \
+            -Djib.to.image="apache/fineract:$RELEASE_TAG" \
+            -Djib.to.tags="$RELEASE_TAG"

@@ -803,11 +803,13 @@ public class SavingsAccountCharge extends AbstractAuditableWithUTCDateTimeCustom
     }
 
     public BigDecimal updateWithdralFeeAmount(final BigDecimal transactionAmount) {
-        return amountOutstanding = calculateWithdralFeeAmount(transactionAmount);
+        amountOutstanding = calculateWithdralFeeAmount(transactionAmount);
+        return amountOutstanding;
     }
 
     public BigDecimal updateNoWithdrawalFee() {
-        return amountOutstanding = BigDecimal.ZERO;
+        amountOutstanding = BigDecimal.ZERO;
+        return amountOutstanding;
     }
 
     public void updateToNextDueDateFrom(final LocalDate startingDate) {

@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,7 +71,7 @@ class ShareProductDividendAssemblerTest {
     @BeforeEach
     void setUp() {
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "dividend-test", "Dividend Test", "UTC", null));
-        MoneyHelper.initializeTenantRoundingMode("dividend-test", RoundingMode.HALF_UP.ordinal());
+        MoneyHelper.initializeTenantRoundingMode("dividend-test", 4); // HALF_UP
     }
 
     @AfterEach

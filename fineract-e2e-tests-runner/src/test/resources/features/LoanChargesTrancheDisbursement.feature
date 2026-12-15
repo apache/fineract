@@ -114,8 +114,7 @@ Feature: LoanChargesTrancheDisbursementCharges
       | INCOME    | 404007       | Fee Income                |       | 10.0   |
       | LIABILITY | 145023       | Suspense/Clearing account | 10.0  |        |
     When Loan Pay-off is made on "03 March 2024"
-    #TDOD - need fix, as loan account has outstanding amount equal to Tranche disb charge amount and status is Active after pay-off
-    #Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
   @TestRailId:C3652
   Scenario: Tranche disbursement charges - disbursement percentage charge
@@ -228,8 +227,7 @@ Feature: LoanChargesTrancheDisbursementCharges
       | INCOME    | 404007       | Fee Income                |       | 0.3    |
       | LIABILITY | 145023       | Suspense/Clearing account | 0.3   |        |
     When Loan Pay-off is made on "01 March 2024"
-    #TDOD - need fix, as loan account has outstanding amount equal to Tranche disb charge amount and status is Active after pay-off
-    #Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
   @TestRailId:C3653
   Scenario: Tranche disbursement charges - flat and cash based accounting
@@ -342,8 +340,7 @@ Feature: LoanChargesTrancheDisbursementCharges
       | INCOME    | 404007       | Fee Income                |       | 0.02   |
       | LIABILITY | 145023       | Suspense/Clearing account | 0.02  |        |
     When Loan Pay-off is made on "03 March 2024"
-    #TDOD - need fix, as loan account has outstanding amount equal to Tranche disb charge amount and status is Active after pay-off
-    #Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
   @TestRailId:C3654
   Scenario: Tranche disbursement charges - percentage disbursement and accrual based accounting
@@ -476,8 +473,7 @@ Feature: LoanChargesTrancheDisbursementCharges
       | ASSET  | 112603       | Interest/Fee Receivable | 1.1   |        |
       | INCOME | 404000       | Interest Income         |       | 1.1    |
     When Loan Pay-off is made on "03 March 2024"
-    #TDOD - need fix, as loan account has outstanding amount equal to Tranche disb charge amount and status is Active after pay-off
-    #Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
   @TestRailId:C3655
   Scenario: Tranche disbursement charges - flat and accrual based accounting - undo disbursement
@@ -763,7 +759,7 @@ Feature: LoanChargesTrancheDisbursementCharges
     When Admin successfully undo last disbursal
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date        | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late | Outstanding |
-      |    |      | 01 January 2024  |                  | 100.0           |               |          | 10.0 |           | 10.0  | 10.0  |            |      |             |
+      |    |      | 01 January 2024  |                  | 100.0           |               |          | 5.0  |           | 5.0   | 5.0   |            |      |             |
       | 1  | 31   | 01 February 2024 | 01 February 2024 | 83.57           | 16.43         | 0.58     | 0.0  | 0.0       | 17.01 | 17.01 | 0.0        | 0.0  | 0.0         |
       | 2  | 29   | 01 March 2024    | 01 March 2024    | 67.05           | 16.52         | 0.49     | 0.0  | 0.0       | 17.01 | 17.01 | 0.0        | 0.0  | 0.0         |
       | 3  | 31   | 01 April 2024    |                  | 50.43           | 16.62         | 0.39     | 0.0  | 0.0       | 17.01 | 0.0   | 0.0        | 0.0  | 17.01       |
@@ -772,7 +768,7 @@ Feature: LoanChargesTrancheDisbursementCharges
       | 6  | 30   | 01 July 2024     |                  | 0.0             | 16.9          | 0.1      | 0.0  | 0.0       | 17.0  | 0.0   | 0.0        | 0.0  | 17.0        |
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
-      | 100.0         | 2.05     | 10.0 | 0.0       | 112.05 | 44.02 | 0.0        | 0.0  | 68.03       |
+      | 100.0         | 2.05     | 5.0  | 0.0       | 107.05 | 39.02 | 0.0        | 0.0  | 68.03       |
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 01 January 2024  | Disbursement                        | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
@@ -792,6 +788,5 @@ Feature: LoanChargesTrancheDisbursementCharges
       | INCOME    | 404007       | Fee Income                |       | 5.0    |
       | LIABILITY | 145023       | Suspense/Clearing account | 5.0   |        |
     When Loan Pay-off is made on "03 March 2024"
-    #TDOD - need fix, as loan account has outstanding amount equal to Tranche disb charge amount and status is Active after pay-off
-    #Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 

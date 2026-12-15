@@ -137,7 +137,7 @@ public class ExtendedJpaTransactionManager extends JpaTransactionManager {
     }
 
     private void invokeLifecycleCallbacks(Consumer<TransactionLifecycleCallback> f) {
-        lifecycleCallbacks.forEach(f::accept);
+        lifecycleCallbacks.forEach(f);
     }
 
     public void setLifecycleCallbacks(List<TransactionLifecycleCallback> lifecycleCallbacks) {

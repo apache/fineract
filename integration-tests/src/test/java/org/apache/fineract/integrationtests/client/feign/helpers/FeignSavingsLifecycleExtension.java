@@ -18,87 +18,54 @@
  */
 package org.apache.fineract.integrationtests.client.feign.helpers;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.ok;
+
 import java.util.List;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.feign.FineractFeignClient;
-import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestData;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
-import org.apache.fineract.integrationtests.common.Utils;
+import org.apache.fineract.integrationtests.common.ParallelExecutionHelper;
+import org.apache.fineract.portfolio.savings.domain.SavingsAccountStatusType;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
+@Slf4j
 public class FeignSavingsLifecycleExtension implements AfterEachCallback, BeforeEachCallback {
 
-    private static final Logger LOG = LoggerFactory.getLogger(FeignSavingsLifecycleExtension.class);
-
-    @Override
-    public void beforeEach(ExtensionContext context) {
-        cleanupSavings();
-    }
+    private final FineractFeignClient fineractClient = FineractFeignClientHelper.getFineractFeignClient();
 
     @Override
     public void afterEach(ExtensionContext context) {
-        cleanupSavings();
+        closeOpenSavings();
     }
 
-    private void cleanupSavings() {
-        try {
-            FineractFeignClient client = FineractFeignClientHelper.getFineractFeignClient();
-            FeignSavingsHelper savingsHelper = new FeignSavingsHelper(client);
-            String todayDate = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
+    @Override
+    public void beforeEach(ExtensionContext context) {
+        closeOpenSavings();
+    }
 
-            closeActiveAccounts(client, savingsHelper, todayDate);
-            undoApprovedAccounts(client, savingsHelper);
-            rejectSubmittedAccounts(client, savingsHelper, todayDate);
+    private void closeOpenSavings() {
+        // The COB partition query counts submitted, approved and active accounts. Move all of them to a final status.
+        updateSavingsStatuses(SavingsAccountStatusType.ACTIVE, SavingsAccountStatusType.CLOSED);
+        updateSavingsStatuses(SavingsAccountStatusType.APPROVED, SavingsAccountStatusType.REJECTED);
+        updateSavingsStatuses(SavingsAccountStatusType.SUBMITTED_AND_PENDING_APPROVAL, SavingsAccountStatusType.REJECTED);
+    }
+
+    private void updateSavingsStatuses(SavingsAccountStatusType currentStatus, SavingsAccountStatusType newStatus) {
+        List<Long> savingsAccountIds = getSavingIdsByStatusId(currentStatus.getValue());
+        ParallelExecutionHelper.runInParallel(savingsAccountIds, savingsAccountId -> updateSavingsStatus(savingsAccountId, newStatus));
+    }
+
+    private void updateSavingsStatus(Long savingsAccountId, SavingsAccountStatusType newStatus) {
+        try {
+            fineractClient.defaultApi().updateSavingsAccountStatus(savingsAccountId, newStatus.getValue());
         } catch (Exception e) {
-            LOG.warn("Cleanup: savings cleanup failed: {}", e.getMessage());
+            log.warn("Could not change status of savings account {} to {}: {}", savingsAccountId, newStatus, e.getMessage());
         }
     }
 
-    private void closeActiveAccounts(FineractFeignClient client, FeignSavingsHelper savingsHelper, String todayDate) {
-        try {
-            List<Long> activeIds = client.defaultApi().getSavingsAccountsByStatus(SavingsTestData.SavingsStatus.ACTIVE);
-            for (Long id : activeIds) {
-                try {
-                    savingsHelper.closeSavings(id, todayDate, true);
-                } catch (Exception e) {
-                    LOG.warn("Cleanup: could not close savings {}: {}", id, e.getMessage());
-                }
-            }
-        } catch (Exception e) {
-            LOG.warn("Cleanup: could not list active savings: {}", e.getMessage());
-        }
-    }
-
-    private void undoApprovedAccounts(FineractFeignClient client, FeignSavingsHelper savingsHelper) {
-        try {
-            List<Long> approvedIds = client.defaultApi().getSavingsAccountsByStatus(SavingsTestData.SavingsStatus.APPROVED);
-            for (Long id : approvedIds) {
-                try {
-                    savingsHelper.undoApproval(id);
-                } catch (Exception e) {
-                    LOG.warn("Cleanup: could not undo approval for savings {}: {}", id, e.getMessage());
-                }
-            }
-        } catch (Exception e) {
-            LOG.warn("Cleanup: could not list approved savings: {}", e.getMessage());
-        }
-    }
-
-    private void rejectSubmittedAccounts(FineractFeignClient client, FeignSavingsHelper savingsHelper, String todayDate) {
-        try {
-            List<Long> submittedIds = client.defaultApi().getSavingsAccountsByStatus(SavingsTestData.SavingsStatus.SUBMITTED);
-            for (Long id : submittedIds) {
-                try {
-                    savingsHelper.rejectSavings(id, todayDate);
-                } catch (Exception e) {
-                    LOG.warn("Cleanup: could not reject savings {}: {}", id, e.getMessage());
-                }
-            }
-        } catch (Exception e) {
-            LOG.warn("Cleanup: could not list submitted savings: {}", e.getMessage());
-        }
+    private List<Long> getSavingIdsByStatusId(Integer statusId) {
+        return ok(() -> fineractClient.defaultApi().getSavingsAccountsByStatus(statusId));
     }
 }

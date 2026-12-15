@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.workingcapitalloan.mapper;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.fineract.infrastructure.core.config.MapstructMapperConfig;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPaymentAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.data.WorkingCapitalPaymentAllocationData;
@@ -39,11 +38,11 @@ public interface WorkingCapitalLoanPaymentAllocationMapper {
         }
         final List<WorkingCapitalPaymentAllocationData> result = new ArrayList<>();
         for (WorkingCapitalLoanPaymentAllocationRule rule : rules) {
-            final AtomicInteger counter = new AtomicInteger(1);
+            int counter = 1;
             final List<WorkingCapitalPaymentAllocationData.PaymentAllocationOrder> orders = new ArrayList<>();
             if (rule.getAllocationTypes() != null) {
                 for (WorkingCapitalPaymentAllocationType type : rule.getAllocationTypes()) {
-                    orders.add(new WorkingCapitalPaymentAllocationData.PaymentAllocationOrder(type.name(), counter.getAndIncrement()));
+                    orders.add(new WorkingCapitalPaymentAllocationData.PaymentAllocationOrder(type.name(), counter++));
                 }
             }
             result.add(new WorkingCapitalPaymentAllocationData(rule.getTransactionType(), orders));

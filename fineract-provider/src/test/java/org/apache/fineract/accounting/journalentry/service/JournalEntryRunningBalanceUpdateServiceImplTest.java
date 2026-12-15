@@ -40,7 +40,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import org.apache.fineract.accounting.journalentry.api.JournalEntryJsonInputParams;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryDataValidator;
+import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -50,6 +52,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 class JournalEntryRunningBalanceUpdateServiceImplTest {
+
+    private static final Long OFFICE_ID = 7L;
+
+    private static final String EXPECTED_OFFICE_DATE_SQL = """
+            select min(je.entry_date)
+            from acc_gl_journal_entry je
+            where je.is_running_balance_calculated = ? and je.office_id = ?
+            limit ?""";
 
     private static final String EXPECTED_SQL = """
             select min(je.entry_date)
@@ -62,6 +72,8 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
     private final ResultSet resultSet = mock(ResultSet.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
     private final DatabaseSpecificSQLGenerator sqlGenerator = mock(DatabaseSpecificSQLGenerator.class);
+    private final FromJsonHelper fromJsonHelper = mock(FromJsonHelper.class);
+    private final JsonCommand command = mock(JsonCommand.class);
     private String executedSql;
 
     @Test
@@ -82,6 +94,37 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         verify(jdbcTemplate, times(2)).queryForList(anyString(), (Object) isNull(), (Object) isNull());
         verify(jdbcTemplate).query(anyString(), any(RowMapper.class), (Object) isNull());
+    }
+
+    @Test
+    void officeUpdateStartsFromTheEarliestUncalculatedEntryOnPostgreSQL() throws SQLException {
+        assertOfficeUpdateStartsFromEarliestUncalculatedEntry(PostgreSQLTemplates.builder().build());
+    }
+
+    @Test
+    void officeUpdateStartsFromTheEarliestUncalculatedEntryOnMySQL() throws SQLException {
+        assertOfficeUpdateStartsFromEarliestUncalculatedEntry(MySQLTemplates.builder().build());
+    }
+
+    @Test
+    void officeUpdatePassesNullWhenAllEntriesAreCalculated() throws SQLException {
+        final JournalEntryRunningBalanceUpdateService service = service(PostgreSQLTemplates.builder().build(), null);
+
+        service.updateOfficeRunningBalance(command);
+
+        verify(jdbcTemplate).queryForList(anyString(), eq(OFFICE_ID), isNull(), eq(OFFICE_ID), isNull());
+    }
+
+    private void assertOfficeUpdateStartsFromEarliestUncalculatedEntry(final SQLTemplates templates) throws SQLException {
+        final LocalDate earliestEntryDate = LocalDate.of(2026, 3, 14);
+        final JournalEntryRunningBalanceUpdateService service = service(templates, Date.valueOf(earliestEntryDate));
+
+        service.updateOfficeRunningBalance(command);
+
+        assertEquals(EXPECTED_OFFICE_DATE_SQL, executedSql);
+        verify(statement).setBoolean(1, false);
+        verify(statement).setLong(2, OFFICE_ID);
+        verify(jdbcTemplate).queryForList(anyString(), eq(OFFICE_ID), eq(earliestEntryDate), eq(OFFICE_ID), eq(earliestEntryDate));
     }
 
     private void assertUpdatesFrom(SQLTemplates templates) throws SQLException {
@@ -106,8 +149,10 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
         when(resultSet.getDate(1)).thenReturn(minEntryDate);
         when(sqlGenerator.limit(anyInt(), anyInt())).thenReturn("");
 
+        when(fromJsonHelper.extractLongNamed(eq(JournalEntryJsonInputParams.OFFICE_ID.getValue()), any())).thenReturn(OFFICE_ID);
+
         return new JournalEntryRunningBalanceUpdateServiceImpl(jdbcTemplate, new SQLQueryFactory(new Configuration(templates), () -> connection),
-                mock(OfficeRepositoryWrapper.class), mock(JournalEntryDataValidator.class), mock(FromJsonHelper.class), sqlGenerator,
+                mock(OfficeRepositoryWrapper.class), mock(JournalEntryDataValidator.class), fromJsonHelper, sqlGenerator,
                 mock(PlatformSecurityContext.class));
     }
 }

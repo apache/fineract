@@ -18,11 +18,12 @@
  */
 package org.apache.fineract.infrastructure.event.business.service;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Stack;
 import java.util.function.Supplier;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -57,7 +58,7 @@ public class BusinessEventNotifierServiceImpl implements BusinessEventNotifierSe
 
     private final ExternalEventService externalEventService;
     private final FineractProperties fineractProperties;
-    private final ThreadLocal<Stack<List<BusinessEventWithContext>>> transactionBusinessEvents = ThreadLocal.withInitial(Stack::new);
+    private final ThreadLocal<Deque<List<BusinessEventWithContext>>> transactionBusinessEvents = ThreadLocal.withInitial(ArrayDeque::new);
     private final TransactionHelper transactionHelper;
     private final ExternalBusinessEventConfigurationService externalBusinessEventConfigurationService;
 

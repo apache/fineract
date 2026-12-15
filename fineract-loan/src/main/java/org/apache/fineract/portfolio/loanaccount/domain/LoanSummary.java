@@ -496,8 +496,9 @@ public class LoanSummary {
             return total;
         }
         for (final LoanCharge loanCharge : charges) {
+            // Due-at-disbursement includes both DISBURSEMENT and TRANCHE_DISBURSEMENT (paid with the tranche).
             if (!loanCharge.isPenaltyCharge() && loanCharge.getAmountPaid(currency).isGreaterThanZero()
-                    && loanCharge.isDisbursementCharge()) {
+                    && loanCharge.isDueAtDisbursement()) {
                 total = total.plus(loanCharge.getAmountPaid(currency));
             }
         }

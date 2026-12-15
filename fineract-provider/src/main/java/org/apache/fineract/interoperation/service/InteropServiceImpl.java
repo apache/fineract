@@ -371,6 +371,8 @@ public class InteropServiceImpl implements InteropService {
         SavingsAccountTransactionType transactionType = request.getTransactionRole().getTransactionType();
         if (transactionType.isDebit()) {
             SavingsAccount savingsAccount = validateAndGetSavingAccount(request);
+            savingsAccount.validateForAccountBlock();
+            savingsAccount.validateForDebitBlock();
             BigDecimal total = calculateTotalTransferAmount(request, savingsAccount);
 
             if (MathUtil.isLessThan(savingsAccount.getWithdrawableBalance(), total)) {

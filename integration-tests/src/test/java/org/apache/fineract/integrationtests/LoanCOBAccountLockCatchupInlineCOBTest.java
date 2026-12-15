@@ -162,14 +162,17 @@ public class LoanCOBAccountLockCatchupInlineCOBTest extends FeignLoanTestBase {
     public void testLoanCOBWithLoanAccountLockedWithInlineCOB() {
         try {
             enableBusinessDate();
-            Long loanId = createOverdueLoan();
+            final Long lockedLoanId = createOverdueLoan();
+            final Long unlockedLoanId = createOverdueLoan();
+            final String cobDate = "02 March 2020";
 
-            updateBusinessDate(BusinessDateType.COB_DATE.name(), "02 March 2020");
-            LoanAccountLockHelper.placeSoftLockOnLoanAccount(loanId, INLINE_COB_LOCK_OWNER);
+            updateBusinessDate(BusinessDateType.COB_DATE.name(), cobDate);
+            LoanAccountLockHelper.placeSoftLockOnLoanAccount(lockedLoanId, INLINE_COB_LOCK_OWNER);
 
             schedulerHelper.executeAndAwaitJob(LOAN_COB_JOB);
 
-            assertNull(getLoanDetails(loanId).getLastClosedBusinessDate());
+            assertNull(getLoanDetails(lockedLoanId).getLastClosedBusinessDate());
+            verifyLastClosedBusinessDate(unlockedLoanId, cobDate);
         } finally {
             disableBusinessDate();
         }

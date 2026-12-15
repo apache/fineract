@@ -96,6 +96,7 @@ import org.junit.jupiter.api.Assertions;
 public class WorkingCapitalStepDef extends AbstractStepDef {
 
     private final WorkingCapitalRequestFactory workingCapitalRequestFactory;
+    private final LoanProductsRequestFactory loanProductsRequestFactory;
     private final FineractFeignClient fineractFeignClient;
     private final AccountTypeResolver accountTypeResolver;
     private final PaymentTypeResolver paymentTypeResolver;
@@ -853,7 +854,7 @@ public class WorkingCapitalStepDef extends AbstractStepDef {
     public void updateWorkingCapitalLoanProduct() {
         final String workingCapitalProductDefaultName = DefaultWorkingCapitalLoanProduct.WCLP.getName()
                 + Utils.randomStringGenerator("_", RANDOM_NAME_SUFFIX_LENGTH);
-        final String workingCapitalProductDefaultShortName = Utils.randomStringGenerator(4);
+        final String workingCapitalProductDefaultShortName = loanProductsRequestFactory.generateShortNameSafely();
         final PutWorkingCapitalLoanProductsProductIdRequest workingCapitalLoanProductUpdateRequest = workingCapitalRequestFactory
                 .defaultWorkingCapitalLoanProductRequestUpdate() //
                 .name(workingCapitalProductDefaultName) //
@@ -876,7 +877,7 @@ public class WorkingCapitalStepDef extends AbstractStepDef {
     public void updateWorkingCapitalLoanProductViaExternalId() {
         final String workingCapitalProductDefaultName = DefaultWorkingCapitalLoanProduct.WCLP.getName()
                 + Utils.randomStringGenerator("_", RANDOM_NAME_SUFFIX_LENGTH);
-        final String workingCapitalProductDefaultShortName = Utils.randomStringGenerator(4);
+        final String workingCapitalProductDefaultShortName = loanProductsRequestFactory.generateShortNameSafely();
         final PutWorkingCapitalLoanProductsProductIdRequest workingCapitalLoanProductUpdateRequest = workingCapitalRequestFactory
                 .defaultWorkingCapitalLoanProductRequestUpdate() //
                 .name(workingCapitalProductDefaultName) //
@@ -1685,7 +1686,7 @@ public class WorkingCapitalStepDef extends AbstractStepDef {
     public void updateWorkingCapitalLoanProductWithBreachAndNearBreach(Long breachId, Long nearBreachId) {
         final String workingCapitalProductDefaultName = DefaultWorkingCapitalLoanProduct.WCLP.getName()
                 + Utils.randomStringGenerator("_", RANDOM_NAME_SUFFIX_LENGTH);
-        final String workingCapitalProductDefaultShortName = Utils.randomStringGenerator(4);
+        final String workingCapitalProductDefaultShortName = loanProductsRequestFactory.generateShortNameSafely();
         final PutWorkingCapitalLoanProductsProductIdRequest workingCapitalLoanProductUpdateRequest = workingCapitalRequestFactory
                 .defaultWorkingCapitalLoanProductRequestUpdate() //
                 .name(workingCapitalProductDefaultName) //

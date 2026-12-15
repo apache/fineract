@@ -319,9 +319,8 @@ public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
         assertThat(loanDetails.getSummary().getPrincipalDisbursed()).isEqualByComparingTo("600");
         assertEquals(1, loanDetails.getCharges().size());
         assertThat(paidFeeOfAmount(loanId, "6")).isEqualByComparingTo("6");
-
-        // The summary of a loan with tranche fees keeps them outstanding, so the shared cleanup cannot close this one
-        makeRepayment("05 March 2014", 610.0f, loanId);
+        assertThat(loanDetails.getSummary().getFeeChargesPaid()).isEqualByComparingTo("6");
+        assertThat(loanDetails.getSummary().getFeeChargesOutstanding()).isEqualByComparingTo("0");
     }
 
     private BigDecimal paidFeeOfAmount(final Long loanId, final String amount) {

@@ -114,14 +114,10 @@ public final class LoanScheduleModelDisbursementPeriod implements LoanScheduleMo
     }
 
     @Override
-    public void addPrincipalAmount(@SuppressWarnings("unused") Money principalDue) {
-        return;
-    }
+    public void addPrincipalAmount(@SuppressWarnings("unused") Money principalDue) {}
 
     @Override
-    public void addInterestAmount(@SuppressWarnings("unused") Money principalDue) {
-        return;
-    }
+    public void addInterestAmount(@SuppressWarnings("unused") Money principalDue) {}
 
     @Override
     public Set<InterestRecalculationAdditionalDetailData> getLoanCompoundingDetails() {
@@ -144,7 +140,5 @@ public final class LoanScheduleModelDisbursementPeriod implements LoanScheduleMo
     }
 
     @Override
-    public void setRescheduleInterestPortion(BigDecimal rescheduleInterestPortion) {
-        return;
-    }
+    public void setRescheduleInterestPortion(BigDecimal rescheduleInterestPortion) {}
 }

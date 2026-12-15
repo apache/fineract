@@ -48,6 +48,9 @@ import org.apache.fineract.client.models.StringEnumOptionData;
 import org.apache.fineract.test.factory.LoanChargeRequestFactory;
 import org.apache.fineract.test.factory.LoanRequestFactory;
 import org.apache.fineract.test.messaging.EventAssertion;
+import org.apache.fineract.test.messaging.event.loan.transaction.AbstractLoanTransactionEvent;
+import org.apache.fineract.test.messaging.event.loan.transaction.LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent;
+import org.apache.fineract.test.messaging.event.loan.transaction.LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent;
 import org.apache.fineract.test.messaging.event.loan.transaction.LoanDeferredChargeTransactionCreatedBusinessEvent;
 import org.apache.fineract.test.stepdef.AbstractStepDef;
 import org.apache.fineract.test.support.TestContextKey;
@@ -72,29 +75,35 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
 
     @When("Admin creates a new Loan with charge amortization product and adds the amortized charge")
     public void createLoanWithAmortizedCharge() {
-        createLoan(LoanRequestFactory.DATE_SUBMIT_STRING, LoanRequestFactory.DEFAULT_PRINCIPAL, false, null, null);
+        createLoan(LoanRequestFactory.DATE_SUBMIT_STRING, LoanRequestFactory.DEFAULT_PRINCIPAL, false, null, null, null);
         addCharge(LoanRequestFactory.DATE_SUBMIT_STRING);
     }
 
     @When("Admin creates a new Loan with charge amortization product on {string}")
     public void createLoanWithChargeAmortizationProductOn(final String submittedOnDate) {
-        createLoan(submittedOnDate, LoanRequestFactory.DEFAULT_PRINCIPAL, false, null, null);
+        createLoan(submittedOnDate, LoanRequestFactory.DEFAULT_PRINCIPAL, false, null, null, null);
     }
 
     @When("Admin creates a new Loan with charge amortization product on {string} with principal {string}")
     public void createLoanOnDate(final String submittedOnDate, final String principal) {
-        createLoan(submittedOnDate, new BigDecimal(principal), false, null, null);
+        createLoan(submittedOnDate, new BigDecimal(principal), false, null, null, null);
     }
 
     @When("Admin creates a new Loan with charge amortization product and the amortized charge on {string} with principal {string}")
     public void createLoanWithChargeOnDate(final String submittedOnDate, final String principal) {
-        createLoan(submittedOnDate, new BigDecimal(principal), true, null, null);
+        createLoan(submittedOnDate, new BigDecimal(principal), true, null, null, null);
+    }
+
+    @When("Admin creates a new Loan with charge amortization product and the amortized charge on {string} with principal {string} and repayment every {int} days")
+    public void createLoanWithChargeOnDateAndRepaymentEvery(final String submittedOnDate, final String principal,
+            final Integer repaymentEvery) {
+        createLoan(submittedOnDate, new BigDecimal(principal), true, null, null, repaymentEvery);
     }
 
     @When("Admin creates a new Loan with charge amortization product and the amortized charge in the loan application")
     public void createLoanWithAmortizedChargeInApplication() {
         createLoan(LoanRequestFactory.DATE_SUBMIT_STRING, LoanRequestFactory.DEFAULT_PRINCIPAL, true, null,
-                LoanRequestFactory.DATE_SUBMIT_STRING);
+                LoanRequestFactory.DATE_SUBMIT_STRING, null);
     }
 
     @Then("Creating a new Loan with charge amortization product and the amortized charge in the loan application results an error:")
@@ -115,7 +124,7 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
 
     @When("Admin creates a new Loan with charge amortization product and the amortized specified due date charge due on {string} submitted on {string} with principal {string}")
     public void createLoanWithSpecifiedDueDateCharge(final String dueDate, final String submittedOnDate, final String principal) {
-        createLoan(submittedOnDate, new BigDecimal(principal), true, null, dueDate);
+        createLoan(submittedOnDate, new BigDecimal(principal), true, null, dueDate, null);
     }
 
     @When("Admin creates a new Loan with charge amortization product, the amortized charge and two expected tranches on {string} and {string} with principal {string}")
@@ -126,7 +135,7 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
         final List<PostLoansDisbursementData> tranches = List.of(
                 new PostLoansDisbursementData().expectedDisbursementDate(firstTrancheDate).principal(firstTranche),
                 new PostLoansDisbursementData().expectedDisbursementDate(secondTrancheDate).principal(secondTranche));
-        createLoan(firstTrancheDate, total, true, tranches, null);
+        createLoan(firstTrancheDate, total, true, tranches, null, null);
     }
 
     @When("Admin adds the amortized charge to the loan on {string}")
@@ -150,7 +159,7 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
 
     @Then("Adding the amortized charge to a new Loan with the charge amortization product results an error:")
     public void addAmortizedChargeFails(final DataTable table) {
-        createLoan(LoanRequestFactory.DATE_SUBMIT_STRING, LoanRequestFactory.DEFAULT_PRINCIPAL, false, null, null);
+        createLoan(LoanRequestFactory.DATE_SUBMIT_STRING, LoanRequestFactory.DEFAULT_PRINCIPAL, false, null, null, null);
         final Map<String, String> data = table.asMaps().getFirst();
         final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
         final PostLoansLoanIdChargesRequest request = chargeRequest(LoanRequestFactory.DATE_SUBMIT_STRING);
@@ -184,11 +193,17 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
     public void verifyAmortizedChargeInChargesTab(final DataTable table) {
         final String chargeName = testContext().get(ChargeAmortizationStepDef.CHARGE_NAME);
         assertThat(chargeName).as("a charge must be created first in this scenario").isNotNull();
+        final List<String> chargeNames = testContext().get(ChargeAmortizationStepDef.CHARGE_NAMES);
         final List<List<String>> rows = new ArrayList<>();
         rows.add(table.row(0));
+        int nameIndex = 0;
         for (int i = 1; i < table.height(); i++) {
             final List<String> row = new ArrayList<>(table.row(i));
-            row.set(0, chargeName);
+            if (StringUtils.isBlank(row.get(0))) {
+                final String resolvedName = chargeNames != null && nameIndex < chargeNames.size() ? chargeNames.get(nameIndex) : chargeName;
+                row.set(0, resolvedName);
+                nameIndex++;
+            }
             rows.add(row);
         }
         // Keep the original table's converter — DataTable.create(rows) alone has none and asLists() fails.
@@ -197,25 +212,45 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
 
     @Then("LoanDeferredChargeTransactionCreatedBusinessEvent is created on {string}")
     public void verifyDeferredChargeBusinessEvent(final String date) {
+        assertTransactionEventRaised(date, "Deferred Charge", LoanDeferredChargeTransactionCreatedBusinessEvent.class);
+    }
+
+    @Then("LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent is created on {string}")
+    public void verifyDeferredChargeAmortizationBusinessEvent(final String date) {
+        assertTransactionEventRaised(date, "Deferred Charge Amortization",
+                LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent.class);
+    }
+
+    @Then("LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent is created on {string}")
+    public void verifyDeferredChargeAmortizationAdjustmentBusinessEvent(final String date) {
+        assertTransactionEventRaised(date, "Deferred Charge Amortization Adjustment",
+                LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent.class);
+    }
+
+    private <T extends AbstractLoanTransactionEvent> void assertTransactionEventRaised(final String date, final String transactionTypeValue,
+            final Class<T> eventClass) {
         final PostLoansResponse loanCreateResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
         final long loanId = loanCreateResponse.getLoanId();
         final GetLoansLoanIdResponse loanDetailsResponse = ok(() -> fineractClient.loans().retrieveOneLoan(loanId,
                 Map.of("staffInSelectedOfficeOnly", "false", "associations", "transactions")));
-        final GetLoansLoanIdTransactions deferredChargeTransaction = loanDetailsResponse.getTransactions().stream()
+        final GetLoansLoanIdTransactions transaction = loanDetailsResponse.getTransactions().stream()
                 .filter(t -> date.equals(LoanRequestFactory.FORMATTER.format(t.getDate()))
-                        && "Deferred Charge".equals(t.getType().getValue()))
+                        && transactionTypeValue.equals(t.getType().getValue()))
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException(String.format("No Deferred Charge transaction found on %s", date)));
-        eventAssertion.assertEventRaised(LoanDeferredChargeTransactionCreatedBusinessEvent.class, deferredChargeTransaction.getId());
+                .orElseThrow(() -> new IllegalStateException(String.format("No %s transaction found on %s", transactionTypeValue, date)));
+        eventAssertion.assertEventRaised(eventClass, transaction.getId());
     }
 
     private void createLoan(final String submittedOnDate, final BigDecimal principal, final boolean includeAmortizedCharge,
-            final List<PostLoansDisbursementData> disbursementData, final String specifiedDueDate) {
+            final List<PostLoansDisbursementData> disbursementData, final String specifiedDueDate, final Integer repaymentEvery) {
         final PostClientsResponse clientResponse = testContext().get(TestContextKey.CLIENT_CREATE_RESPONSE);
         final boolean cumulative = Boolean.TRUE.equals(testContext().get(LoanProductChargeAmortizationStepDef.CUMULATIVE_PRODUCT));
         final PostLoansRequest loansRequest = (cumulative ? loanRequestFactory.defaultLoansRequest(clientResponse.getClientId())
                 : loanRequestFactory.defaultProgressiveLoansRequest(clientResponse.getClientId())).productId(createdProductId())
                 .submittedOnDate(submittedOnDate).expectedDisbursementDate(submittedOnDate).principal(principal);
+        if (repaymentEvery != null) {
+            loansRequest.repaymentEvery(repaymentEvery).loanTermFrequency(repaymentEvery);
+        }
         if (includeAmortizedCharge) {
             final PostLoansRequestChargeData charge = new PostLoansRequestChargeData().chargeId(createdChargeId()).amount(BigDecimal.TEN);
             if (specifiedDueDate != null) {

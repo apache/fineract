@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
@@ -50,6 +51,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
@@ -68,6 +70,7 @@ import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.portfolio.account.PortfolioAccountType;
+import org.apache.fineract.portfolio.account.data.AccountTransferDTO;
 import org.apache.fineract.portfolio.account.data.PortfolioAccountData;
 import org.apache.fineract.portfolio.account.domain.StandingInstructionRepository;
 import org.apache.fineract.portfolio.account.domain.StandingInstructionStatus;
@@ -105,6 +108,7 @@ import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePla
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -200,6 +204,12 @@ public class LoanDisbursementWritePlatformServiceImplTest {
     @Mock
     private StandingInstructionRepository standingInstructionRepository;
 
+    @Mock
+    private LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
+
+    @Mock
+    private LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
+
     @InjectMocks
     private LoanDisbursementWritePlatformServiceImpl loanDisbursementWritePlatformService;
 
@@ -268,6 +278,55 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         setupMoneyHelper();
 
         final LocalDate disbursementDate = DateUtils.parseLocalDate("2025-05-20");
+
+        // Setup disbursement charge with ACCOUNT_TRANSFER payment mode.
+        // Charges with this mode are collected from the linked savings account via transferFunds().
+        // After that loop, the LoanSummary must be refreshed — that's the bug fix under test.
+        givenLoanReadyForDisbursement(disbursementDate, Set.of(accountTransferCharge(100L)));
+
+        // ACT
+        loanDisbursementWritePlatformService.disburseLoan(LOAN_ID, command, true, false);
+
+        // ASSERT: The private disburseLoan() calls updateLoanSummaryDerivedFields once.
+        // Our fix adds a second call after the account-transfer charge loop.
+        verify(loanBalanceService, times(2)).updateLoanSummaryDerivedFields(loan);
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void disburseLoan_withAccountTransferTrancheCharges_shouldCollectOnlyTheDisbursedTranche() {
+        setupMoneyHelper();
+
+        final LocalDate disbursementDate = DateUtils.parseLocalDate("2025-05-20");
+        final LoanCharge disbursementFee = accountTransferCharge(100L);
+        final LoanCharge disbursedTrancheFee = accountTransferCharge(101L);
+        when(disbursedTrancheFee.isTrancheDisbursementCharge()).thenReturn(true);
+        final LoanCharge pendingTrancheFee = accountTransferCharge(102L);
+        when(pendingTrancheFee.isTrancheDisbursementCharge()).thenReturn(true);
+        givenLoanReadyForDisbursement(disbursementDate, Set.of(disbursementFee, disbursedTrancheFee, pendingTrancheFee));
+        when(loan.getActualDisbursementDate(disbursedTrancheFee)).thenReturn(disbursementDate);
+
+        loanDisbursementWritePlatformService.disburseLoan(LOAN_ID, command, true, false);
+
+        final ArgumentCaptor<AccountTransferDTO> transfers = ArgumentCaptor.forClass(AccountTransferDTO.class);
+        verify(accountTransfersWritePlatformService, atLeastOnce()).transferFunds(transfers.capture());
+        // the disbursement itself also goes to savings here, as a transfer without a charge id
+        assertEquals(List.of(100L, 101L),
+                transfers.getAllValues().stream().map(AccountTransferDTO::getChargeId).filter(Objects::nonNull).sorted().toList());
+    }
+
+    private static LoanCharge accountTransferCharge(final Long chargeId) {
+        final LoanCharge charge = mock(LoanCharge.class);
+        when(charge.isDueAtDisbursement()).thenReturn(true);
+        when(charge.getChargePaymentMode()).thenReturn(ChargePaymentMode.ACCOUNT_TRANSFER);
+        when(charge.isChargePending()).thenReturn(true);
+        when(charge.amountOutstanding()).thenReturn(BigDecimal.valueOf(500));
+        when(charge.getId()).thenReturn(chargeId);
+        when(charge.isActive()).thenReturn(true);
+        return charge;
+    }
+
+    private void givenLoanReadyForDisbursement(final LocalDate disbursementDate, final Set<LoanCharge> charges) {
         final MonetaryCurrency currency = new MonetaryCurrency("KES", 2, null);
 
         // Setup loan product
@@ -278,17 +337,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loanProduct.isDisallowExpectedDisbursements()).thenReturn(false);
         when(loanProduct.getId()).thenReturn(1L);
         when(loanProduct.isIncludeInBorrowerCycle()).thenReturn(false);
-
-        // Setup disbursement charge with ACCOUNT_TRANSFER payment mode.
-        // Charges with this mode are collected from the linked savings account via transferFunds().
-        // After that loop, the LoanSummary must be refreshed — that's the bug fix under test.
-        LoanCharge disbursementCharge = mock(LoanCharge.class);
-        when(disbursementCharge.isDueAtDisbursement()).thenReturn(true);
-        when(disbursementCharge.getChargePaymentMode()).thenReturn(ChargePaymentMode.ACCOUNT_TRANSFER);
-        when(disbursementCharge.isChargePending()).thenReturn(true);
-        when(disbursementCharge.amountOutstanding()).thenReturn(BigDecimal.valueOf(500));
-        when(disbursementCharge.getId()).thenReturn(100L);
-        when(disbursementCharge.isActive()).thenReturn(true);
 
         // Setup repayment schedule installment
         LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
@@ -305,7 +353,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.getLoanProduct()).thenReturn(loanProduct);
         when(loan.getLoanProductRelatedDetail()).thenReturn(loanProductDetail);
         when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductDetail);
-        when(loan.getActiveCharges()).thenReturn(Set.of(disbursementCharge));
+        when(loan.getActiveCharges()).thenReturn(charges);
         when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
         when(loan.fetchRepaymentScheduleInstallment(1)).thenReturn(installment);
         when(loan.isGroupLoan()).thenReturn(false);
@@ -341,13 +389,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(accountAssociationsReadPlatformService.retriveLoanLinkedAssociation(LOAN_ID)).thenReturn(linkedAccount);
         when(loanRepositoryWrapper.getClientOrJLGLoansDisbursedAfter(any(), anyLong())).thenReturn(List.of());
         when(loanRepositoryWrapper.saveAndFlush(any(Loan.class))).thenReturn(loan);
-
-        // ACT
-        loanDisbursementWritePlatformService.disburseLoan(LOAN_ID, command, true, false);
-
-        // ASSERT: The private disburseLoan() calls updateLoanSummaryDerivedFields once.
-        // Our fix adds a second call after the account-transfer charge loop.
-        verify(loanBalanceService, times(2)).updateLoanSummaryDerivedFields(loan);
     }
 
     @Test
@@ -757,6 +798,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(lastTranche).reverse();
         verify(repayment, never()).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -769,6 +811,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(lastTranche).reverse();
         verify(repayment, never()).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -782,6 +825,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(loanUtilService).buildScheduleGeneratorDTO(loan, LAST_TRANCHE_DATE.minusDays(5));
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -793,6 +837,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(chargesPaid).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -804,6 +849,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(downPayment).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -817,6 +863,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(waiver).reverse();
         verify(chargePayment).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -830,6 +877,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(waiver).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -843,6 +891,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
         verify(otherWaiver, never()).reverse();
         verify(repayment, never()).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
     }
 
     @Test
@@ -860,6 +909,13 @@ public class LoanDisbursementWritePlatformServiceImplTest {
                 PortfolioAccountType.LOAN);
         transfers.verify(accountTransfersWritePlatformService).reverseTransfersWithFromAccountTransactions(List.of(2L, 3L),
                 PortfolioAccountType.LOAN);
+        verifyDeletedBalancesAmortizationAdjusted();
+    }
+
+    private void verifyDeletedBalancesAmortizationAdjusted() {
+        final Loan loan = loanAssembler.assembleFromInUserScope(LOAN_ID);
+        verify(loanDeferredChargeAmortizationProcessingService).processDeferredChargeAmortizationForDeletedBalances(eq(loan),
+                eq(DateUtils.getBusinessLocalDate()), eq(true));
     }
 
     /**
@@ -881,6 +937,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.retrieveListOfTransactionsByType(LoanTransactionType.DISBURSEMENT))
                 .thenReturn(new ArrayList<>(List.of(firstTranche, lastTranche)));
         when(loan.getDisbursementDetails(eq(LAST_TRANCHE_DATE), any())).thenReturn(lastTrancheDetails);
+        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.ZERO);
         final List<LoanTransaction> loanTransactions = new ArrayList<>(List.of(firstTranche, lastTranche));
         loanTransactions.addAll(List.of(transactionsAfterLastTranche));
         when(loan.getLoanTransactions()).thenReturn(loanTransactions);
