@@ -36,6 +36,7 @@ import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.exception.InvalidJsonException;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.calendar.domain.CalendarFrequencyType;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -317,6 +318,53 @@ public class SmsCampaignValidator {
         baseDataValidator.reset().parameter(SmsCampaignValidator.closureDateParamName).value(closeDate).notNull();
 
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    public void validateActivationDates(final LocalDate submittedOnDate, final LocalDate activationDate) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        validateSubmissionDateNotInFuture(submittedOnDate, dataValidationErrors);
+        validateSubmissionDateBeforeOrOnActivation(submittedOnDate, activationDate, dataValidationErrors);
+        validateActivationDateNotInFuture(activationDate, dataValidationErrors);
+        throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    public void validateReactivationDates(final LocalDate submittedOnDate, final LocalDate reactivationDate) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        validateActivationDateNotInFuture(reactivationDate, dataValidationErrors);
+        validateSubmissionDateBeforeOrOnActivation(submittedOnDate, reactivationDate, dataValidationErrors);
+        validateSubmissionDateNotInFuture(submittedOnDate, dataValidationErrors);
+        throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    public void validateClosureDate(final LocalDate closureDate) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        if (DateUtils.isDateInTheFuture(closureDate)) {
+            dataValidationErrors.add(ApiParameterError.parameterError("error.msg.campaign.closureDate.in.the.future",
+                    "closure date cannot be in the future.", closureDateParamName, closureDate));
+        }
+        throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    private void validateSubmissionDateNotInFuture(final LocalDate submittedOnDate, final List<ApiParameterError> dataValidationErrors) {
+        if (DateUtils.isDateInTheFuture(submittedOnDate)) {
+            dataValidationErrors.add(ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.in.the.future",
+                    "submitted date cannot be in the future.", submittedOnDateParamName, submittedOnDate));
+        }
+    }
+
+    private void validateSubmissionDateBeforeOrOnActivation(final LocalDate submittedOnDate, final LocalDate activationDate,
+            final List<ApiParameterError> dataValidationErrors) {
+        if (activationDate != null && DateUtils.isAfter(submittedOnDate, activationDate)) {
+            dataValidationErrors.add(ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.after.activation.date",
+                    "submitted date cannot be after the activation date", submittedOnDateParamName, submittedOnDate));
+        }
+    }
+
+    private void validateActivationDateNotInFuture(final LocalDate activationDate, final List<ApiParameterError> dataValidationErrors) {
+        if (DateUtils.isDateInTheFuture(activationDate)) {
+            dataValidationErrors.add(ApiParameterError.parameterError("error.msg.campaign.activationDate.in.the.future",
+                    "Activation date cannot be in the future.", activationDateParamName, activationDate));
+        }
     }
 
     private void throwExceptionIfValidationWarningsExist(final List<ApiParameterError> dataValidationErrors) {

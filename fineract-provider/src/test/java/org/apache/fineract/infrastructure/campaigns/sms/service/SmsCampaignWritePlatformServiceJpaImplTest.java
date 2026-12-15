@@ -23,17 +23,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +53,7 @@ import org.apache.fineract.infrastructure.campaigns.sms.serialization.SmsCampaig
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.dataqueries.domain.Report;
@@ -64,6 +71,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -73,6 +81,8 @@ class SmsCampaignWritePlatformServiceJpaImplTest {
 
     private static final FromJsonHelper JSON_HELPER = new FromJsonHelper();
     private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 1, 15);
+    private static final LocalDate SUBMITTED_ON_DATE = BUSINESS_DATE.minusDays(1);
+    private static final LocalDate FUTURE_DATE = BUSINESS_DATE.plusDays(1);
     private static final Long CAMPAIGN_ID = 12L;
     private static final Long REPORT_ID = 3L;
     private static final Long OTHER_REPORT_ID = 7L;
@@ -159,6 +169,132 @@ class SmsCampaignWritePlatformServiceJpaImplTest {
 
     private static Object field(final SmsCampaign campaign, final String name) {
         return ReflectionTestUtils.getField(campaign, name);
+    }
+
+    @Test
+    void stopsActivationBeforeValidatingDatesWhenStateIsInvalid() {
+        final SmsCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(campaign).requireNotActive(eq(FUTURE_DATE),
+                any(DateTimeFormatter.class));
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.activateSmsCampaign(CAMPAIGN_ID, transitionCommand("activationDate")));
+
+        verify(campaign).requireNotActive(eq(FUTURE_DATE), any(DateTimeFormatter.class));
+        verify(smsCampaignValidator, never()).validateActivationDates(any(), any());
+        verify(campaign, never()).activate(any(), any(), any());
+        verifyNoSchedulingOrMessages(campaign);
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void stopsActivationBeforeMutatingCampaignWhenDatesAreInvalid() {
+        final SmsCampaign campaign = campaignForTransition();
+        when(campaign.getSubmittedOnDate()).thenReturn(SUBMITTED_ON_DATE);
+        doThrow(new PlatformApiDataValidationException(List.of())).when(smsCampaignValidator).validateActivationDates(SUBMITTED_ON_DATE,
+                FUTURE_DATE);
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.activateSmsCampaign(CAMPAIGN_ID, transitionCommand("activationDate")));
+
+        final InOrder order = inOrder(campaign, smsCampaignValidator);
+        order.verify(campaign).requireNotActive(eq(FUTURE_DATE), any(DateTimeFormatter.class));
+        order.verify(smsCampaignValidator).validateActivationDates(SUBMITTED_ON_DATE, FUTURE_DATE);
+        verify(campaign, never()).activate(any(), any(), any());
+        verifyNoSchedulingOrMessages(campaign);
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void stopsClosureBeforeValidatingDatesWhenStateIsInvalid() {
+        final SmsCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(campaign).requireNotClosed();
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.closeSmsCampaign(CAMPAIGN_ID, transitionCommand("closureDate")));
+
+        verify(campaign).requireNotClosed();
+        verify(smsCampaignValidator, never()).validateClosureDate(any());
+        verify(campaign, never()).close(any(), any(), any());
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void stopsClosureBeforeMutatingCampaignWhenDatesAreInvalid() {
+        final SmsCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(smsCampaignValidator).validateClosureDate(FUTURE_DATE);
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.closeSmsCampaign(CAMPAIGN_ID, transitionCommand("closureDate")));
+
+        final InOrder order = inOrder(campaign, smsCampaignValidator);
+        order.verify(campaign).requireNotClosed();
+        order.verify(smsCampaignValidator).validateClosureDate(FUTURE_DATE);
+        verify(campaign, never()).close(any(), any(), any());
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void stopsReactivationBeforeValidatingDatesWhenStateIsInvalid() {
+        final SmsCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(campaign).requireClosedForReactivation();
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.reactivateSmsCampaign(CAMPAIGN_ID, transitionCommand("activationDate")));
+
+        verify(campaign).requireClosedForReactivation();
+        verify(smsCampaignValidator, never()).validateReactivationDates(any(), any());
+        verify(campaign, never()).reactivate(any(), any(), any());
+        verifyNoSchedulingOrMessages(campaign);
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void stopsReactivationBeforeMutatingCampaignWhenDatesAreInvalid() {
+        final SmsCampaign campaign = campaignForTransition();
+        when(campaign.getSubmittedOnDate()).thenReturn(SUBMITTED_ON_DATE);
+        doThrow(new PlatformApiDataValidationException(List.of())).when(smsCampaignValidator).validateReactivationDates(SUBMITTED_ON_DATE,
+                FUTURE_DATE);
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.reactivateSmsCampaign(CAMPAIGN_ID, transitionCommand("activationDate")));
+
+        final InOrder order = inOrder(campaign, smsCampaignValidator);
+        order.verify(campaign).requireClosedForReactivation();
+        order.verify(smsCampaignValidator).validateReactivationDates(SUBMITTED_ON_DATE, FUTURE_DATE);
+        verify(campaign, never()).reactivate(any(), any(), any());
+        verifyNoSchedulingOrMessages(campaign);
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void stopsDeletionBeforeSavingWhenEntityRejectsIt() {
+        final SmsCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(campaign).delete();
+
+        assertThrows(PlatformApiDataValidationException.class, () -> service.delete(CAMPAIGN_ID));
+
+        verify(campaign).delete();
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    private SmsCampaign campaignForTransition() {
+        final SmsCampaign campaign = mock(SmsCampaign.class);
+        when(smsCampaignRepository.findById(CAMPAIGN_ID)).thenReturn(Optional.of(campaign));
+        return campaign;
+    }
+
+    private static JsonCommand transitionCommand(final String dateParameter) {
+        return command("""
+                {"%s":"%s","dateFormat":"yyyy-MM-dd","locale":"en"}
+                """.formatted(dateParameter, FUTURE_DATE));
+    }
+
+    private void verifyNoSchedulingOrMessages(final SmsCampaign campaign) {
+        verify(campaign, never()).isDirect();
+        verify(campaign, never()).isSchedule();
+        verify(campaign, never()).setNextTriggerDate(any());
+        verifyNoInteractions(smsMessageRepository, readReportingService, genericDataService, smsMessageScheduledJobService);
     }
 
     @Test
