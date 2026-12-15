@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.core.exceptionmapper;
 
 import static org.apache.fineract.infrastructure.core.exception.AbstractIdempotentCommandException.IDEMPOTENT_CACHE_HEADER;
+import static org.apache.http.HttpStatus.SC_CONFLICT;
 import static org.apache.http.HttpStatus.SC_INTERNAL_SERVER_ERROR;
 import static org.apache.http.HttpStatus.SC_OK;
 
@@ -29,6 +30,7 @@ import jakarta.ws.rs.ext.Provider;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.exception.AbstractIdempotentCommandException;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
+import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessAbandonedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessFailedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessSucceedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessUnderProcessingException;
@@ -55,6 +57,8 @@ public class IdempotentCommandExceptionMapper implements FineractExceptionMapper
         }
         if (exception instanceof IdempotentCommandProcessUnderProcessingException) {
             status = 425;
+        } else if (exception instanceof IdempotentCommandProcessAbandonedException) {
+            status = SC_CONFLICT;
         } else if (exception instanceof IdempotentCommandProcessFailedException pfe) {
             status = pfe.getStatusCode();
         }

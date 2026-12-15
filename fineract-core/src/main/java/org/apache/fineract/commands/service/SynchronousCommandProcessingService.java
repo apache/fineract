@@ -25,7 +25,9 @@ import static org.apache.http.HttpStatus.SC_OK;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -43,16 +45,19 @@ import org.apache.fineract.commands.handler.NewCommandSourceHandler;
 import org.apache.fineract.commands.provider.CommandHandlerProvider;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.BatchRequestContextHolder;
 import org.apache.fineract.infrastructure.core.domain.FineractRequestContextHolder;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
+import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessAbandonedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessFailedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessSucceedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessUnderProcessingException;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
 import org.apache.fineract.infrastructure.core.serialization.ToApiJsonSerializer;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.service.TransactionBoundApplicationEventPublisher;
 import org.apache.fineract.infrastructure.hooks.event.HookEvent;
@@ -85,6 +90,7 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
     private final CommandSourceService commandSourceService;
     private final RetryConfigurationAssembler retryConfigurationAssembler;
     private final RecoverableErrorClassifier recoverableErrorClassifier;
+    private final FineractProperties fineractProperties;
 
     private final FineractRequestContextHolder fineractRequestContextHolder;
     private final Gson gson = GoogleGsonSerializerHelper.createSimpleGson();
@@ -357,6 +363,13 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
                 }
                 if (lastExecutionExceptionClass == null
                         || IdempotentCommandProcessUnderProcessingException.class.isAssignableFrom(lastExecutionExceptionClass)) {
+                    if (isAbandoned(command)) {
+                        log.error(
+                                "Idempotency key {} has been under processing since {}, longer than the {} it is given; the command "
+                                        + "that claimed it never recorded an outcome",
+                                idempotencyKey, command.getMadeOnDate(), claimTimeout());
+                        throw new IdempotentCommandProcessAbandonedException(wrapper, idempotencyKey);
+                    }
                     throw new IdempotentCommandProcessUnderProcessingException(wrapper, idempotencyKey);
                 }
             }
@@ -369,6 +382,35 @@ public class SynchronousCommandProcessingService implements CommandProcessingSer
             default -> {
             }
         }
+    }
+
+    /**
+     * Whether a command of another request has been under processing for longer than the claim timeout.
+     * <p>
+     * A command row stays under processing for good when nothing records how the command ended: the process died after
+     * the row was written, or the acknowledgement of that write was lost and the request gave up. A repeat with the
+     * same idempotency key would then be told to come back later for ever. Nothing in the row tells such a command from
+     * one that is still running, so its age decides, as in the new command processing, and with the same setting
+     * ({@code fineract.command.idempotency.claim-timeout}). The key is refused, not released: the command may have
+     * reached the database before whatever stopped it.
+     * <p>
+     * With no timeout configured (zero or empty) no command is treated as abandoned.
+     */
+    private boolean isAbandoned(CommandSource command) {
+        Duration timeout = claimTimeout();
+        OffsetDateTime claimedAt = command.getMadeOnDate();
+        if (timeout == null || timeout.isZero() || timeout.isNegative() || claimedAt == null) {
+            return false;
+        }
+        return claimedAt.isBefore(DateUtils.getAuditOffsetDateTime().minus(timeout));
+    }
+
+    private Duration claimTimeout() {
+        FineractProperties.FineractCommandProperties command = fineractProperties.getCommand();
+        if (command == null || command.getIdempotency() == null) {
+            return null;
+        }
+        return command.getIdempotency().getClaimTimeout();
     }
 
     private void setIdempotencyKeyStoreFlag(boolean flag) {
