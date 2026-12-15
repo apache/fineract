@@ -37,7 +37,6 @@ import org.apache.fineract.infrastructure.campaigns.email.data.EmailCampaignVali
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
-import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.dataqueries.domain.Report;
 import org.apache.fineract.useradministration.domain.AppUser;
 
@@ -162,36 +161,14 @@ public class EmailCampaign extends AbstractPersistableCustom<Long> {
     }
 
     public void activate(final AppUser currentUser, final DateTimeFormatter formatter, final LocalDate activationLocalDate) {
-        if (isActive()) {
-            // handle errors if already activated
-            final String defaultUserMessage = "Cannot activate campaign. Campaign is already active.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.already.active", defaultUserMessage,
-                    EmailCampaignValidator.activationDateParamName, activationLocalDate.format(formatter));
-
-            final List<ApiParameterError> dataValidationErrors = new ArrayList<ApiParameterError>();
-            dataValidationErrors.add(error);
-
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
+        requireNotActive(activationLocalDate, formatter);
         this.approvedOnDate = activationLocalDate;
         this.approvedBy = currentUser;
         this.status = EmailCampaignStatus.ACTIVE.getValue();
-
-        validate();
     }
 
     public void close(final AppUser currentUser, final DateTimeFormatter dateTimeFormatter, final LocalDate closureLocalDate) {
-        if (isClosed()) {
-            // handle errors if already activated
-            final String defaultUserMessage = "Cannot close campaign. Campaign already in closed state.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.already.closed", defaultUserMessage,
-                    EmailCampaignValidator.statusParamName, EmailCampaignStatus.fromInt(this.status).getCode());
-
-            final List<ApiParameterError> dataValidationErrors = new ArrayList<ApiParameterError>();
-            dataValidationErrors.add(error);
-
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
+        requireNotClosed();
         if (this.campaignType.intValue() == EmailCampaignType.SCHEDULE.getValue()) {
             this.nextTriggerDate = null;
             this.lastTriggerDate = null;
@@ -199,42 +176,18 @@ public class EmailCampaign extends AbstractPersistableCustom<Long> {
         this.closedBy = currentUser;
         this.closureDate = closureLocalDate;
         this.status = EmailCampaignStatus.CLOSED.getValue();
-        validateClosureDate();
     }
 
     public void reactivate(final AppUser currentUser, final DateTimeFormatter dateTimeFormat, final LocalDate reactivateLocalDate) {
-        if (!isClosed()) {
-            // handle errors if already activated
-            final String defaultUserMessage = "Cannot reactivate campaign. Campaign must be in closed state.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.must.be.closed", defaultUserMessage,
-                    EmailCampaignValidator.statusParamName, EmailCampaignStatus.fromInt(this.status).getCode());
-
-            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-            dataValidationErrors.add(error);
-
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
-
+        requireClosedForReactivation();
         this.approvedOnDate = reactivateLocalDate;
         this.status = EmailCampaignStatus.ACTIVE.getValue();
         this.approvedBy = currentUser;
         this.isVisible = true;
-
-        validateReactivate();
     }
 
     public void delete() {
-        if (!isClosed()) {
-            // handle errors if already activated
-            final String defaultUserMessage = "Cannot delete campaign. Campaign must be in closed state.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.must.be.closed", defaultUserMessage,
-                    EmailCampaignValidator.statusParamName, EmailCampaignStatus.fromInt(this.status).getCode());
-
-            final List<ApiParameterError> dataValidationErrors = new ArrayList<ApiParameterError>();
-            dataValidationErrors.add(error);
-
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
+        requireClosedForDeletion();
         this.isVisible = false;
     }
 
@@ -258,86 +211,56 @@ public class EmailCampaign extends AbstractPersistableCustom<Long> {
         return EmailCampaignType.fromInt(this.campaignType).isSchedule();
     }
 
-    private void validate() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<ApiParameterError>();
-        validateActivationDate(dataValidationErrors);
-        if (!dataValidationErrors.isEmpty()) {
+    public void requireNotActive(final LocalDate activationLocalDate, final DateTimeFormatter formatter) {
+        if (isActive()) {
+            // handle errors if already activated
+            final String defaultUserMessage = "Cannot activate campaign. Campaign is already active.";
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.already.active", defaultUserMessage,
+                    EmailCampaignValidator.activationDateParamName, activationLocalDate.format(formatter));
+
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<ApiParameterError>();
+            dataValidationErrors.add(error);
+
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
     }
 
-    private void validateReactivate() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<ApiParameterError>();
-        validateReactivationDate(dataValidationErrors);
-        if (!dataValidationErrors.isEmpty()) {
+    public void requireNotClosed() {
+        if (isClosed()) {
+            // handle errors if already activated
+            final String defaultUserMessage = "Cannot close campaign. Campaign already in closed state.";
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.already.closed", defaultUserMessage,
+                    EmailCampaignValidator.statusParamName, EmailCampaignStatus.fromInt(this.status).getCode());
+
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<ApiParameterError>();
+            dataValidationErrors.add(error);
+
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
     }
 
-    private void validateClosureDate() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<ApiParameterError>();
-        validateClosureDate(dataValidationErrors);
-        if (!dataValidationErrors.isEmpty()) {
+    public void requireClosedForReactivation() {
+        if (!isClosed()) {
+            // handle errors if already activated
+            final String defaultUserMessage = "Cannot reactivate campaign. Campaign must be in closed state.";
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.must.be.closed", defaultUserMessage,
+                    EmailCampaignValidator.statusParamName, EmailCampaignStatus.fromInt(this.status).getCode());
+
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+            dataValidationErrors.add(error);
+
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
     }
 
-    private void validateActivationDate(final List<ApiParameterError> dataValidationErrors) {
-        if (getSubmittedOnDate() != null && DateUtils.isDateInTheFuture(getSubmittedOnDate())) {
-            final String defaultUserMessage = "submitted date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.in.the.future",
-                    defaultUserMessage, EmailCampaignValidator.submittedOnDateParamName, this.submittedOnDate);
-
+    private void requireClosedForDeletion() {
+        if (!isClosed()) {
+            final String defaultUserMessage = "Cannot delete campaign. Campaign must be in closed state.";
+            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.must.be.closed", defaultUserMessage,
+                    EmailCampaignValidator.statusParamName, EmailCampaignStatus.fromInt(this.status).getCode());
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
             dataValidationErrors.add(error);
-        }
-        if (getApprovedOnDate() != null && DateUtils.isAfter(getSubmittedOnDate(), getApprovedOnDate())) {
-            final String defaultUserMessage = "submitted date cannot be after the activation date";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.after.activation.date",
-                    defaultUserMessage, EmailCampaignValidator.submittedOnDateParamName, this.submittedOnDate);
-
-            dataValidationErrors.add(error);
-        }
-        if (DateUtils.isDateInTheFuture(getApprovedOnDate())) {
-            final String defaultUserMessage = "Activation date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.activationDate.in.the.future",
-                    defaultUserMessage, EmailCampaignValidator.activationDateParamName, getApprovedOnDate());
-
-            dataValidationErrors.add(error);
-        }
-    }
-
-    private void validateReactivationDate(final List<ApiParameterError> dataValidationErrors) {
-        if (DateUtils.isDateInTheFuture(getApprovedOnDate())) {
-            final String defaultUserMessage = "Activation date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.activationDate.in.the.future",
-                    defaultUserMessage, EmailCampaignValidator.activationDateParamName, getApprovedOnDate());
-
-            dataValidationErrors.add(error);
-        }
-        if (getApprovedOnDate() != null && DateUtils.isAfter(getSubmittedOnDate(), getApprovedOnDate())) {
-            final String defaultUserMessage = "submitted date cannot be after the activation date";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.after.activation.date",
-                    defaultUserMessage, EmailCampaignValidator.submittedOnDateParamName, this.submittedOnDate);
-
-            dataValidationErrors.add(error);
-        }
-        if (DateUtils.isDateInTheFuture(getSubmittedOnDate())) {
-            final String defaultUserMessage = "submitted date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.in.the.future",
-                    defaultUserMessage, EmailCampaignValidator.submittedOnDateParamName, this.submittedOnDate);
-
-            dataValidationErrors.add(error);
-        }
-
-    }
-
-    private void validateClosureDate(final List<ApiParameterError> dataValidationErrors) {
-        if (getClosureDate() != null && DateUtils.isDateInTheFuture(getClosureDate())) {
-            final String defaultUserMessage = "closure date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.closureDate.in.the.future",
-                    defaultUserMessage, EmailCampaignValidator.closureDateParamName, this.closureDate);
-
-            dataValidationErrors.add(error);
+            throw new PlatformApiDataValidationException(dataValidationErrors);
         }
     }
 }

@@ -289,6 +289,8 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate activationDate = command.localDateValueOfParameterNamed("activationDate");
 
+        emailCampaign.requireNotActive(activationDate, fmt);
+        emailCampaignValidator.validateActivationDates(emailCampaign.getSubmittedOnDate(), activationDate);
         emailCampaign.activate(currentUser, fmt, activationDate);
 
         this.emailCampaignRepository.saveAndFlush(emailCampaign);
@@ -337,6 +339,8 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate closureDate = command.localDateValueOfParameterNamed("closureDate");
 
+        emailCampaign.requireNotClosed();
+        emailCampaignValidator.validateClosureDate(closureDate);
         emailCampaign.close(currentUser, fmt, closureDate);
 
         this.emailCampaignRepository.saveAndFlush(emailCampaign);
@@ -436,6 +440,8 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         final Locale locale = command.extractLocale();
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate reactivationDate = command.localDateValueOfParameterNamed("activationDate");
+        emailCampaign.requireClosedForReactivation();
+        emailCampaignValidator.validateReactivationDates(emailCampaign.getSubmittedOnDate(), reactivationDate);
         emailCampaign.reactivate(currentUser, fmt, reactivationDate);
         if (emailCampaign.isSchedule()) {
             // if recurrence start date is in the past, calculate next trigger date, otherwise use recurrence start date

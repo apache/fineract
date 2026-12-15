@@ -22,17 +22,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,9 +49,11 @@ import org.apache.fineract.infrastructure.campaigns.email.domain.EmailCampaign;
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailCampaignRepository;
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailCampaignType;
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailMessageRepository;
+import org.apache.fineract.infrastructure.campaigns.email.exception.EmailCampaignMustBeClosedToBeDeletedException;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.dataqueries.domain.Report;
@@ -60,6 +68,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -68,6 +77,8 @@ class EmailCampaignWritePlatformCommandHandlerImplTest {
 
     private static final FromJsonHelper JSON_HELPER = new FromJsonHelper();
     private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 1, 15);
+    private static final LocalDate SUBMITTED_ON_DATE = BUSINESS_DATE.minusDays(1);
+    private static final LocalDate FUTURE_DATE = BUSINESS_DATE.plusDays(1);
     private static final Long CAMPAIGN_ID = 21L;
     private static final Long BUSINESS_RULE_ID = 3L;
     private static final Long OTHER_BUSINESS_RULE_ID = 7L;
@@ -149,6 +160,143 @@ class EmailCampaignWritePlatformCommandHandlerImplTest {
 
     private CommandProcessingResult update(final String json) {
         return service.update(CAMPAIGN_ID, command(json));
+    }
+
+    @Test
+    void stopsActivationBeforeValidatingDatesWhenStateIsInvalid() {
+        final EmailCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(campaign).requireNotActive(eq(FUTURE_DATE),
+                any(DateTimeFormatter.class));
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.activateEmailCampaign(CAMPAIGN_ID, transitionCommand("activationDate")));
+
+        verify(campaign).requireNotActive(eq(FUTURE_DATE), any(DateTimeFormatter.class));
+        verify(emailCampaignValidator, never()).validateActivationDates(any(), any());
+        verify(campaign, never()).activate(any(), any(), any());
+        verify(campaign, never()).isDirect();
+        verify(campaign, never()).isSchedule();
+        verifyNoTransitionSideEffects();
+    }
+
+    @Test
+    void stopsActivationBeforeMutatingCampaignWhenDatesAreInvalid() {
+        final EmailCampaign campaign = campaignForTransition();
+        when(campaign.getSubmittedOnDate()).thenReturn(SUBMITTED_ON_DATE);
+        doThrow(new PlatformApiDataValidationException(List.of())).when(emailCampaignValidator).validateActivationDates(SUBMITTED_ON_DATE,
+                FUTURE_DATE);
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.activateEmailCampaign(CAMPAIGN_ID, transitionCommand("activationDate")));
+
+        final InOrder order = inOrder(campaign, emailCampaignValidator);
+        order.verify(campaign).requireNotActive(eq(FUTURE_DATE), any(DateTimeFormatter.class));
+        order.verify(emailCampaignValidator).validateActivationDates(SUBMITTED_ON_DATE, FUTURE_DATE);
+        verify(campaign, never()).activate(any(), any(), any());
+        verify(campaign, never()).isDirect();
+        verify(campaign, never()).isSchedule();
+        verifyNoTransitionSideEffects();
+    }
+
+    @Test
+    void stopsClosureBeforeValidatingDatesWhenStateIsInvalid() {
+        final EmailCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(campaign).requireNotClosed();
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.closeEmailCampaign(CAMPAIGN_ID, transitionCommand("closureDate")));
+
+        verify(campaign).requireNotClosed();
+        verify(emailCampaignValidator, never()).validateClosureDate(any());
+        verify(campaign, never()).close(any(), any(), any());
+        verifyNoTransitionSideEffects();
+    }
+
+    @Test
+    void stopsClosureBeforeMutatingCampaignWhenDatesAreInvalid() {
+        final EmailCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(emailCampaignValidator).validateClosureDate(FUTURE_DATE);
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.closeEmailCampaign(CAMPAIGN_ID, transitionCommand("closureDate")));
+
+        final InOrder order = inOrder(campaign, emailCampaignValidator);
+        order.verify(campaign).requireNotClosed();
+        order.verify(emailCampaignValidator).validateClosureDate(FUTURE_DATE);
+        verify(campaign, never()).close(any(), any(), any());
+        verifyNoTransitionSideEffects();
+    }
+
+    @Test
+    void stopsReactivationBeforeValidatingDatesWhenStateIsInvalid() {
+        final EmailCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(campaign).requireClosedForReactivation();
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.reactivateEmailCampaign(CAMPAIGN_ID, transitionCommand("activationDate")));
+
+        verify(campaign).requireClosedForReactivation();
+        verify(emailCampaignValidator, never()).validateReactivationDates(any(), any());
+        verify(campaign, never()).reactivate(any(), any(), any());
+        verify(campaign, never()).isSchedule();
+        verifyNoTransitionSideEffects();
+    }
+
+    @Test
+    void stopsReactivationBeforeMutatingCampaignWhenDatesAreInvalid() {
+        final EmailCampaign campaign = campaignForTransition();
+        when(campaign.getSubmittedOnDate()).thenReturn(SUBMITTED_ON_DATE);
+        doThrow(new PlatformApiDataValidationException(List.of())).when(emailCampaignValidator).validateReactivationDates(SUBMITTED_ON_DATE,
+                FUTURE_DATE);
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.reactivateEmailCampaign(CAMPAIGN_ID, transitionCommand("activationDate")));
+
+        final InOrder order = inOrder(campaign, emailCampaignValidator);
+        order.verify(campaign).requireClosedForReactivation();
+        order.verify(emailCampaignValidator).validateReactivationDates(SUBMITTED_ON_DATE, FUTURE_DATE);
+        verify(campaign, never()).reactivate(any(), any(), any());
+        verify(campaign, never()).isSchedule();
+        verifyNoTransitionSideEffects();
+    }
+
+    @Test
+    void stopsDeletionBeforeCallingEntityWhenCampaignIsActive() {
+        final EmailCampaign campaign = campaignForTransition();
+        when(campaign.isActive()).thenReturn(true);
+
+        assertThrows(EmailCampaignMustBeClosedToBeDeletedException.class, () -> service.delete(CAMPAIGN_ID));
+
+        verify(campaign, never()).delete();
+        verifyNoTransitionSideEffects();
+    }
+
+    @Test
+    void stopsDeletionBeforeSavingWhenEntityRejectsIt() {
+        final EmailCampaign campaign = campaignForTransition();
+        doThrow(new PlatformApiDataValidationException(List.of())).when(campaign).delete();
+
+        assertThrows(PlatformApiDataValidationException.class, () -> service.delete(CAMPAIGN_ID));
+
+        verify(campaign).delete();
+        verifyNoTransitionSideEffects();
+    }
+
+    private EmailCampaign campaignForTransition() {
+        final EmailCampaign campaign = mock(EmailCampaign.class);
+        when(emailCampaignRepository.findById(CAMPAIGN_ID)).thenReturn(Optional.of(campaign));
+        return campaign;
+    }
+
+    private static JsonCommand transitionCommand(final String dateParameter) {
+        return command("""
+                {"%s":"2026-01-16","dateFormat":"yyyy-MM-dd","locale":"en"}
+                """.formatted(dateParameter));
+    }
+
+    private void verifyNoTransitionSideEffects() {
+        verify(emailCampaignRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(emailMessageRepository, genericDataService, readReportingService);
     }
 
     @Test
