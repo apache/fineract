@@ -52,40 +52,6 @@ public final class ExternalServicesConstants {
     public static final String NOTIFICATION_GCM_END_POINT = "gcm_end_point";
     public static final String NOTIFICATION_FCM_END_POINT = "fcm_end_point";
 
-    public enum ExternalservicePropertiesJSONinputParams {
-
-        EXTERNAL_SERVICE_ID("external_service_id"), //
-        NAME("name"), //
-        VALUE("value"); //
-
-        private final String value;
-
-        ExternalservicePropertiesJSONinputParams(final String value) {
-            this.value = value;
-        }
-
-        private static final Set<String> values = new HashSet<>();
-
-        static {
-            for (final ExternalservicePropertiesJSONinputParams type : ExternalservicePropertiesJSONinputParams.values()) {
-                values.add(type.value);
-            }
-        }
-
-        public static Set<String> getAllValues() {
-            return values;
-        }
-
-        @Override
-        public String toString() {
-            return name().toString().replaceAll("_", " ");
-        }
-
-        public String getValue() {
-            return this.value;
-        }
-    }
-
     public enum SMTPJSONinputParams {
 
         USERNAME("username"), //
