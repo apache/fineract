@@ -735,12 +735,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
 
         final List<String> actionNames = retrieveActionNames(useType, currentUser);
 
-        String sql = " select distinct(entity_name) as entityName, CASE WHEN " + sqlGenerator.escape("grouping")
-                + " = 'datatable' THEN 'ZZZ' ELSE entity_name END as classifier " + " from m_permission p ";
-        sql += makercheckerCapabilityOnly(useType, currentUser);
-        sql += " order by classifier, entity_name";
-        final EntityNamesMapper mapper2 = new EntityNamesMapper();
-        final List<String> entityNames = this.jdbcTemplate.query(sql, mapper2); // NOSONAR
+        final List<String> entityNames = retrieveEntityNames(useType, currentUser);
 
         Collection<ProcessingResultLookup> processingResults = null;
         if (useType.equals("audit")) {
@@ -847,9 +842,15 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
                 .map(row -> row.get(p.actionName)).toList();
     }
 
-    /**
-     * QueryDSL form of {@link #makercheckerCapabilityOnly}.
-     */
+    private List<String> retrieveEntityNames(final String useType, final AppUser currentUser) {
+        final QMPermission p = new QMPermission("p");
+        final StringExpression classifier = new CaseBuilder().when(p.grouping.eq("datatable")).then("ZZZ").otherwise(p.entityName);
+        final SQLQuery<Tuple> query = this.queryFactory.selectDistinct(p.entityName, classifier.as("classifier")).from(p);
+        addMakerCheckerCapabilityOnly(query, p, useType, currentUser);
+        return query.orderBy(Expressions.stringPath("classifier").asc(), p.entityName.asc()).fetch().stream()
+                .map(row -> row.get(p.entityName)).toList();
+    }
+
     private void addMakerCheckerCapabilityOnly(final SQLQuery<?> query, final QMPermission p, final String useType,
             final AppUser currentUser) {
         final boolean isLimitedChecker = useType.equals("makerchecker")
@@ -866,36 +867,6 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
             // '!' as the escape character: MySQL and MariaDB read escape '\' as an escaped quote
             query.where(p.code.like("%!_CHECKER", '!'));
         }
-    }
-
-    private String makercheckerCapabilityOnly(final String useType, final AppUser currentUser) {
-        String sql = "";
-        Boolean isLimitedChecker = false;
-        if (useType.equals("makerchecker")) {
-            if (currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER")) {
-                isLimitedChecker = true;
-            }
-        }
-
-        if (isLimitedChecker) {
-            sql += " join m_role_permission rp on rp.permission_id = p.id" + " join m_role r on r.id = rp.role_id "
-                    + " join m_appuser_role ur on ur.role_id = r.id and ur.appuser_id = " + currentUser.getId();
-
-        }
-        sql += " where p.action_name is not null and p.action_name <> 'READ' ";
-        if (isLimitedChecker) {
-            sql += "and p.code like '%\\_CHECKER'";
-        }
-        return sql;
-    }
-
-    private static final class EntityNamesMapper implements RowMapper<String> {
-
-        @Override
-        public String mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            return rs.getString("entityName");
-        }
-
     }
 
     private static final class ProcessingResultsMapper implements RowMapper<ProcessingResultLookup> {
