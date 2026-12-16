@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.hooks.service;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -36,12 +37,15 @@ import org.apache.fineract.infrastructure.hooks.domain.Hook;
 import org.apache.fineract.infrastructure.hooks.domain.HookEventResultSetExtractor;
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
 import org.apache.fineract.infrastructure.hooks.exception.HookNotFoundException;
+import org.apache.fineract.query.QMHookSchema;
+import org.apache.fineract.query.QMHookTemplates;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -49,8 +53,12 @@ import org.springframework.stereotype.Service;
 @ConditionalOnMissingBean(value = HookReadPlatformService.class, ignored = HookReadPlatformServiceImpl.class)
 public class HookReadPlatformServiceImpl implements HookReadPlatformService {
 
+    private static final QMHookTemplates TEMPLATE = new QMHookTemplates("s");
+    private static final QMHookSchema SCHEMA = new QMHookSchema("hs");
+
     private final JdbcTemplate jdbcTemplate;
     private final HookRepository hookRepository;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public Collection<HookData> retrieveAllHooks() {
@@ -80,8 +88,9 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public HookDetailsData retrieveNewHookDetails(final String templateName) {
-        final TemplateMapper rm = new TemplateMapper(jdbcTemplate);
+        final TemplateMapper rm = new TemplateMapper(queryFactory);
         final String sql;
         List<HookTemplateData> templateData;
 
@@ -183,7 +192,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     @RequiredArgsConstructor
     private static final class TemplateMapper implements RowMapper<HookTemplateData> {
 
-        private final JdbcTemplate jdbcTemplate;
+        private final SQLQueryFactory queryFactory;
 
         private String schema() {
             return " s.id, s.name from m_hook_templates s ";
@@ -200,28 +209,11 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
         }
 
         private List<HookFieldData> retrieveSchema(final Long templateId) {
-
-            final TemplateSchemaMapper rm = new TemplateSchemaMapper();
-            final String sql = "select " + rm.schema() + " where s.id= ? order by hs.field_name ";
-
-            return jdbcTemplate.query(sql, rm, templateId); // NOSONAR;
-        }
-    }
-
-    private static final class TemplateSchemaMapper implements RowMapper<HookFieldData> {
-
-        private String schema() {
-            return " hs.field_type, hs.field_name, hs.placeholder, hs.optional from m_hook_templates s "
-                    + " inner join m_hook_schema hs on s.id = hs.hook_template_id ";
-        }
-
-        @Override
-        public HookFieldData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final String fieldName = rs.getString("field_name");
-            final String fieldType = rs.getString("field_type");
-            final Boolean optional = rs.getBoolean("optional");
-            final String placeholder = rs.getString("placeholder");
-            return HookFieldData.fromSchema(fieldType, fieldName, optional, placeholder);
+            return queryFactory.select(SCHEMA.fieldType, SCHEMA.fieldName, SCHEMA.placeholder, SCHEMA.optional).from(TEMPLATE)
+                    .innerJoin(SCHEMA).on(TEMPLATE.id.eq(SCHEMA.hookTemplateId)).where(TEMPLATE.id.eq(templateId.intValue()))
+                    .orderBy(SCHEMA.fieldName.asc()).fetch().stream().map(row -> HookFieldData.fromSchema(row.get(SCHEMA.fieldType),
+                            row.get(SCHEMA.fieldName), row.get(SCHEMA.optional), row.get(SCHEMA.placeholder)))
+                    .toList();
         }
     }
 
