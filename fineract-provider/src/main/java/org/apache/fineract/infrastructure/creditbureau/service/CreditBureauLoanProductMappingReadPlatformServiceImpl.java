@@ -18,26 +18,32 @@
  */
 package org.apache.fineract.infrastructure.creditbureau.service;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
 import org.apache.fineract.infrastructure.creditbureau.data.CreditBureauLoanProductMappingData;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
+import org.apache.fineract.query.QMProductLoan;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CreditBureauLoanProductMappingReadPlatformServiceImpl implements CreditBureauLoanProductMappingReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
+    private final SQLQueryFactory queryFactory;
 
     @Autowired
-    public CreditBureauLoanProductMappingReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate) {
+    public CreditBureauLoanProductMappingReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate,
+            final SQLQueryFactory queryFactory) {
         this.context = context;
         this.jdbcTemplate = jdbcTemplate;
+        this.queryFactory = queryFactory;
     }
 
     private static final class CreditBureauLoanProductMapper implements RowMapper<CreditBureauLoanProductMappingData> {
@@ -70,23 +76,6 @@ public class CreditBureauLoanProductMappingReadPlatformServiceImpl implements Cr
         }
     }
 
-    private static final class LoanProductMapper implements RowMapper<CreditBureauLoanProductMappingData> {
-
-        private String schema() {
-            return "lp.name as loan_product_name,lp.id as loanid from m_product_loan lp";
-        }
-
-        @Override
-        public CreditBureauLoanProductMappingData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum)
-                throws SQLException {
-            final Long loanid = rs.getLong("loanid");
-
-            final String loan_product_name = rs.getString("loan_product_name");
-
-            return CreditBureauLoanProductMappingData.instance1(loan_product_name, loanid);
-        }
-    }
-
     @Override
     public Collection<CreditBureauLoanProductMappingData> readCreditBureauLoanProductMapping() {
         this.context.authenticatedUser();
@@ -108,13 +97,13 @@ public class CreditBureauLoanProductMappingReadPlatformServiceImpl implements Cr
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<CreditBureauLoanProductMappingData> fetchLoanProducts() {
         this.context.authenticatedUser();
 
-        final LoanProductMapper rm = new LoanProductMapper();
-        final String sql = "select " + rm.schema() + " order by lp.id";
-
-        return this.jdbcTemplate.query(sql, rm); // NOSONAR
+        final QMProductLoan lp = new QMProductLoan("lp");
+        return this.queryFactory.select(lp.name, lp.id).from(lp).orderBy(lp.id.asc()).fetch().stream()
+                .map(row -> CreditBureauLoanProductMappingData.instance1(row.get(lp.name), row.get(lp.id))).toList();
     }
 
 }
