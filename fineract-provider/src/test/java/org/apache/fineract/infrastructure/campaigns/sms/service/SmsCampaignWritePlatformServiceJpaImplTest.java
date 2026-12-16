@@ -286,8 +286,7 @@ class SmsCampaignWritePlatformServiceJpaImplTest {
 
     private static JsonCommand transitionCommand(final String dateParameter) {
         return command("""
-                {"%s":"%s","dateFormat":"yyyy-MM-dd","locale":"en"}
-                """.formatted(dateParameter, FUTURE_DATE));
+                {"%s":"%s","dateFormat":"yyyy-MM-dd","locale":"en"}""".formatted(dateParameter, FUTURE_DATE));
     }
 
     private void verifyNoSchedulingOrMessages(final SmsCampaign campaign) {
