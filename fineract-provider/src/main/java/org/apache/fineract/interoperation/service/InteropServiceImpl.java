@@ -26,10 +26,11 @@ import static org.apache.fineract.portfolio.savings.SavingsAccountTransactionTyp
 import static org.apache.fineract.portfolio.savings.SavingsAccountTransactionType.WITHDRAWAL;
 import static org.apache.fineract.portfolio.savings.domain.SavingsAccountTransaction.releaseAmount;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import jakarta.persistence.PersistenceException;
 import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -51,7 +52,6 @@ import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityEx
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.interoperation.data.InteropAccountData;
 import org.apache.fineract.interoperation.data.InteropIdentifierAccountResponseData;
@@ -102,12 +102,16 @@ import org.apache.fineract.portfolio.savings.domain.SavingsAccountTransactionRep
 import org.apache.fineract.portfolio.savings.exception.InsufficientAccountBalanceException;
 import org.apache.fineract.portfolio.savings.exception.SavingsAccountNotFoundException;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountDomainService;
+import org.apache.fineract.query.QMAddress;
+import org.apache.fineract.query.QMClient;
+import org.apache.fineract.query.QMClientAddress;
+import org.apache.fineract.query.QMClientIdentifier;
+import org.apache.fineract.query.QMCodeValue;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -128,60 +132,9 @@ public class InteropServiceImpl implements InteropService {
 
     private final SavingsAccountDomainService savingsAccountService;
 
-    private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
 
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
-
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-
-    private static final class KycMapper implements RowMapper<InteropKycData> {
-
-        private final DatabaseSpecificSQLGenerator sqlGenerator;
-
-        KycMapper(DatabaseSpecificSQLGenerator sqlGenerator) {
-            this.sqlGenerator = sqlGenerator;
-        }
-
-        private String schema() {
-            return " country.code_value as nationality, c.date_of_birth as dateOfBirth, c.mobile_no as contactPhone, gender.code_value as gender, c.email_address as email, "
-                    + "kyc.code_value as idType, ci.document_key as idNo, ci." + sqlGenerator.escape("description") + " as description, "
-                    + "country.code_value as country, a.`address_line_1`, a.`address_line_2`, "
-                    + "a.city, state.code_value as stateProvince, a.postal_code as postalCode, c.firstname as firstName, c.middlename as middleName,"
-                    + "c.lastname as lastName, c.display_name as displayName" + " from " + "m_client c "
-                    + "left join m_client_address ca on c.id=ca.client_id " + "left join m_address a on a.id = ca.address_id "
-                    + "inner join m_code_value gender on gender.id=c.gender_cv_id "
-                    + "left join m_code_value country on country.id=a.country_id "
-                    + "left join m_code_value state on state.id = a.state_province_id "
-                    + "left join m_client_identifier ci on c.id=ci.client_id "
-                    + "left join m_code_value kyc on kyc.id = ci.document_type_id ";
-        }
-
-        @Override
-        public InteropKycData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final String nationality = rs.getString("nationality");
-            final String dateOfBirth = rs.getString("dateOfBirth");
-            final String contactPhone = rs.getString("contactPhone");
-            final String gender = rs.getString("gender");
-            final String email = rs.getString("email");
-            final String idType = rs.getString("idType");
-            final String idNo = rs.getString("idNo");
-            final String description = rs.getString("description");
-            final String country = rs.getString("country");
-            final String addressLine1 = rs.getString("address_line_1");
-            final String addressLine2 = rs.getString("address_line_2");
-            final String city = rs.getString("city");
-            final String stateProvince = rs.getString("stateProvince");
-            final String postalCode = rs.getString("postalCode");
-            final String firstName = rs.getString("firstName");
-            final String middleName = rs.getString("middleName");
-            final String lastName = rs.getString("lastName");
-            final String displayName = rs.getString("displayName");
-
-            return InteropKycData.instance(nationality, dateOfBirth, contactPhone, gender, email, idType, idNo, description, country,
-                    addressLine1, addressLine2, city, stateProvince, postalCode, firstName, middleName, lastName, displayName);
-        }
-    }
 
     @NonNull
     @Override
@@ -496,21 +449,50 @@ public class InteropServiceImpl implements InteropService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public @NonNull InteropKycResponseData getKyc(@NonNull String accountId) {
 
         SavingsAccount savingsAccount = validateAndGetSavingAccount(accountId);
         Long clientId = savingsAccount.getClient().getId();
 
         try {
-            final InteropServiceImpl.KycMapper rm = new InteropServiceImpl.KycMapper(sqlGenerator);
-            final String sql = "select " + rm.schema() + " where c.id = ?";
-
-            final InteropKycData accountKyc = this.jdbcTemplate.queryForObject(sql, rm, new Object[] { clientId }); // NOSONAR
+            // one row expected, as with queryForObject before: none means no KYC data, several are an error
+            final InteropKycData accountKyc = DataAccessUtils.requiredSingleResult(retrieveKycData(clientId));
 
             return InteropKycResponseData.build(accountKyc);
         } catch (final EmptyResultDataAccessException e) {
             throw new InteropKycDataNotFoundException(clientId, e);
         }
+    }
+
+    private List<InteropKycData> retrieveKycData(final Long clientId) {
+        final QMClient c = new QMClient("c");
+        final QMClientAddress ca = new QMClientAddress("ca");
+        final QMAddress a = new QMAddress("a");
+        final QMCodeValue gender = new QMCodeValue("gender");
+        final QMCodeValue country = new QMCodeValue("country");
+        final QMCodeValue state = new QMCodeValue("state");
+        final QMClientIdentifier ci = new QMClientIdentifier("ci");
+        final QMCodeValue kyc = new QMCodeValue("kyc");
+
+        return queryFactory
+                .select(country.codeValue, c.dateOfBirth, c.mobileNo, gender.codeValue, c.emailAddress, kyc.codeValue, ci.documentKey,
+                        ci.description, a.addressLine1, a.addressLine2, a.city, state.codeValue, a.postalCode, c.firstname, c.middlename,
+                        c.lastname, c.displayName)
+                .from(c).leftJoin(ca).on(c.id.eq(ca.clientId)).leftJoin(a).on(a.id.eq(ca.addressId)).innerJoin(gender)
+                .on(gender.id.eq(c.genderCvId)).leftJoin(country).on(country.id.eq(a.countryId)).leftJoin(state)
+                .on(state.id.eq(a.stateProvinceId)).leftJoin(ci).on(c.id.eq(ci.clientId)).leftJoin(kyc).on(kyc.id.eq(ci.documentTypeId))
+                .where(c.id.eq(clientId)).fetch().stream().map(row -> toKycData(row, c, a, gender, country, state, ci, kyc)).toList();
+    }
+
+    private static InteropKycData toKycData(final Tuple row, final QMClient c, final QMAddress a, final QMCodeValue gender,
+            final QMCodeValue country, final QMCodeValue state, final QMClientIdentifier ci, final QMCodeValue kyc) {
+        final Date dateOfBirth = row.get(c.dateOfBirth);
+        return InteropKycData.instance(row.get(country.codeValue), dateOfBirth == null ? null : dateOfBirth.toString(), row.get(c.mobileNo),
+                row.get(gender.codeValue), row.get(c.emailAddress), row.get(kyc.codeValue), row.get(ci.documentKey),
+                row.get(ci.description), row.get(country.codeValue), row.get(a.addressLine1), row.get(a.addressLine2), row.get(a.city),
+                row.get(state.codeValue), row.get(a.postalCode), row.get(c.firstname), row.get(c.middlename), row.get(c.lastname),
+                row.get(c.displayName));
     }
 
     @Override
