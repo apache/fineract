@@ -120,6 +120,8 @@ public class DisruptorCommandDispatcher implements CommandDispatcher, Closeable 
                 if (ctx.isSkipExecution()) {
                     event.getFuture().complete(ctx.getResponse());
                 } else {
+                    ctx.setHandlerInvoked(true);
+
                     var response = handlerManager.handle(ctx.getCommand());
 
                     ctx.setResponse(response);
