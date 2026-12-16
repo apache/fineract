@@ -290,8 +290,7 @@ class EmailCampaignWritePlatformCommandHandlerImplTest {
 
     private static JsonCommand transitionCommand(final String dateParameter) {
         return command("""
-                {"%s":"2026-01-16","dateFormat":"yyyy-MM-dd","locale":"en"}
-                """.formatted(dateParameter));
+                {"%s":"2026-01-16","dateFormat":"yyyy-MM-dd","locale":"en"}""".formatted(dateParameter));
     }
 
     private void verifyNoTransitionSideEffects() {
