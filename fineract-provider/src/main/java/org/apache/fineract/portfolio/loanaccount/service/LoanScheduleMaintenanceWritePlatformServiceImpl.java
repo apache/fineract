@@ -139,7 +139,7 @@ public class LoanScheduleMaintenanceWritePlatformServiceImpl implements LoanSche
                             holidays, workingDays, isSkipRepaymentOnFirstMonth, numberOfDays);
                 }
 
-                loanAccrualsProcessingService.reprocessExistingAccruals(loan, false);
+                loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
                 if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
                     loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, false);
                 }

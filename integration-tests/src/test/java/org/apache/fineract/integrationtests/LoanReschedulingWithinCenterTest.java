@@ -39,6 +39,7 @@ import org.apache.fineract.client.models.CollateralProductCreateRequest;
 import org.apache.fineract.client.models.GetCentersCenterIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
+import org.apache.fineract.client.models.GetLoansLoanIdTransactions;
 import org.apache.fineract.client.models.PostClientsRequest;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PostLoansDisbursementData;
@@ -236,6 +237,49 @@ public class LoanReschedulingWithinCenterTest extends FeignLoanTestBase {
         assertEquals(0, new BigDecimal("41.05").compareTo(installment.getInterestDue()));
 
         disburseLoanWithNetDisbursalAmount(loanId, secondDisbursement, "5000");
+    }
+
+    @Test
+    public void testGroupMeetingChangeReversesTheJournalEntriesOfTheReversedAccrual() {
+        final String disbursementDate = "05 January 2026";
+        final Long[] ids = new Long[3];
+        runAt(disbursementDate, () -> {
+            final Long clientId = createClient(disbursementDate);
+            final Long groupId = groupHelper.createActiveGroup(1L, disbursementDate).getResourceId();
+            groupHelper.associateClient(groupId, clientId);
+            // weekly on Mondays, 05 January 2026 is a Monday
+            final Long calendarId = CalendarHelper.createMeetingCalendarForGroup(groupId, disbursementDate, "2", "1", "1").getResourceId();
+            final Long productId = createLoanProduct(
+                    fourInstallmentsCumulative().numberOfRepayments(6).repaymentFrequencyType(LoanTestData.RepaymentFrequencyType.WEEKS_L)
+                            .interestRatePerPeriod(24.0).interestCalculationPeriodType(LoanTestData.InterestCalculationPeriodType.DAILY));
+            final Long loanId = applyAndApproveCumulativeLoan(clientId, productId, disbursementDate, 1000.0, 24.0, 6,
+                    request -> request.loanType("jlg").groupId(groupId).calendarId(calendarId).syncDisbursementWithMeeting(true)
+                            .loanTermFrequencyType(LoanTestData.RepaymentFrequencyType.WEEKS)
+                            .repaymentFrequencyType(LoanTestData.RepaymentFrequencyType.WEEKS));
+            disburseLoan(loanId, LoanRequestBuilders.disburseLoan(1000.0, disbursementDate));
+            ids[0] = groupId;
+            ids[1] = calendarId;
+            ids[2] = loanId;
+        });
+
+        runAt("30 January 2026", () -> {
+            // accrues the installments due on 12, 19 and 26 January and 29 January of the installment due on 02
+            // February
+            runPeriodicAccrualAccounting("29 January 2026");
+            final GetLoansLoanIdTransactions accrual = getLoanDetails(ids[2]).getTransactions().stream().filter(
+                    tx -> "loanTransactionType.accrual".equals(tx.getType().getCode()) && LocalDate.of(2026, 1, 29).equals(tx.getDate()))
+                    .findFirst().orElseThrow();
+
+            CalendarHelper.rescheduleMeetingForGroup(ids[0], ids[1], "02 February 2026", "04 February 2026");
+
+            // the moved meeting reverses the 29 January accrual, so the loan no longer lists it
+            assertTrue(getLoanDetails(ids[2]).getTransactions().stream().noneMatch(tx -> accrual.getId().equals(tx.getId())));
+            final Long receivable = getAssetAccountId("interestReceivable");
+            final Long income = getIncomeAccountId("interestIncome");
+            final double accrued = accrual.getAmount().doubleValue();
+            verifyTRJournalEntries(accrual.getId(), debit(receivable, accrued), credit(income, accrued), credit(receivable, accrued),
+                    debit(income, accrued));
+        });
     }
 
     private Long createClient(int officeId, String activationDate) {
