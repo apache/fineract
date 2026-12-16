@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.dataqueries.starter;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.codes.service.CodeReadPlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.configuration.domain.GlobalConfigurationRepositoryWrapper;
@@ -55,9 +56,10 @@ public class DataQueriesAutoConfiguration {
     @ConditionalOnMissingBean
     public DatatableReadService datatableReadService(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final PlatformSecurityContext context, final GenericDataService genericDataService, final DataTableValidator dataTableValidator,
-            final SqlValidator sqlValidator, final SearchUtil searchUtil, final DatatableUtil datatableUtil) {
+            final SqlValidator sqlValidator, final SearchUtil searchUtil, final DatatableUtil datatableUtil,
+            final SQLQueryFactory queryFactory) {
         return new DatatableReadServiceImpl(jdbcTemplate, sqlGenerator, context, genericDataService, dataTableValidator, sqlValidator,
-                searchUtil, datatableUtil);
+                searchUtil, datatableUtil, queryFactory);
     }
 
     @Bean
