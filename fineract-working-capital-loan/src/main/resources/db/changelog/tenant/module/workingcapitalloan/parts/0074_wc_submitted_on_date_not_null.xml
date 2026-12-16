@@ -81,5 +81,28 @@
                 ALTER COLUMN submitted_on_date SET NOT NULL;
         </sql>
     </changeSet>
+    <!-- The changesets above give submitted_on_date its default and NOT NULL with statements that are marked
+         dbms="postgresql" or dbms="mysql,mariadb". Liquibase calls CockroachDB "cockroachdb", thus only their
+         backfill runs there and the two columns have no default.
+         The next two changesets set the default on CockroachDB. They do not add NOT NULL. -->
 
+    <changeSet author="fineract" id="wcl-0074-3-period-payment-rate-submitted-on-date-default-cockroachdb" dbms="cockroachdb">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="m_wc_loan_period_payment_rate_change" columnName="submitted_on_date"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE m_wc_loan_period_payment_rate_change
+                ALTER COLUMN submitted_on_date SET DEFAULT CURRENT_DATE;
+        </sql>
+    </changeSet>
+
+    <changeSet author="fineract" id="wcl-0074-4-near-breach-action-submitted-on-date-default-cockroachdb" dbms="cockroachdb">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="m_wc_loan_near_breach_action" columnName="submitted_on_date"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE m_wc_loan_near_breach_action
+                ALTER COLUMN submitted_on_date SET DEFAULT CURRENT_DATE;
+        </sql>
+    </changeSet>
 </databaseChangeLog>
