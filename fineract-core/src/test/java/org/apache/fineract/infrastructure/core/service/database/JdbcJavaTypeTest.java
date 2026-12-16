@@ -41,4 +41,17 @@ class JdbcJavaTypeTest {
         JdbcJavaType jdbcJavaType = JdbcJavaType.getByTypeName(DatabaseType.MYSQL, "BIT", true);
         assertEquals(JdbcJavaType.BOOLEAN, jdbcJavaType);
     }
+
+    @Test
+    void shouldResolveJsonTypeNameForPostgreSql() {
+        JdbcJavaType jdbcJavaType = JdbcJavaType.getByTypeName(DatabaseType.POSTGRESQL, "JSON", true);
+        assertEquals(JdbcJavaType.JSON, jdbcJavaType);
+    }
+
+    @Test
+    void shouldResolveJsonbTypeNameForPostgreSql() {
+        // CockroachDB reports a JSON column as JSONB
+        JdbcJavaType jdbcJavaType = JdbcJavaType.getByTypeName(DatabaseType.POSTGRESQL, "jsonb", true);
+        assertEquals(JdbcJavaType.JSON, jdbcJavaType);
+    }
 }
