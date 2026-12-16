@@ -19,11 +19,9 @@
 package org.apache.fineract.portfolio.loanaccount.loanschedule.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.gson.Gson;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -34,7 +32,6 @@ import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
-import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
@@ -48,7 +45,6 @@ class LoanScheduleDataJsonFormatTest {
     private static final LocalDate DUE_DATE = LocalDate.of(2026, 12, 31);
 
     private final ObjectMapper jackson = JacksonWireFormatCharacterizationTest.webObjectMapper();
-    private final Gson gson = GoogleGsonSerializerHelper.createSimpleGson();
 
     @BeforeEach
     void setUp() {
@@ -64,7 +60,7 @@ class LoanScheduleDataJsonFormatTest {
     }
 
     @Test
-    void matchesGson() throws Exception {
+    void serializesPeriodGettersAndLegacyDateArrays() throws Exception {
         final LoanSchedulePeriodData period = LoanSchedulePeriodData.repaymentOnlyPeriod(1, FROM_DATE, DUE_DATE, new BigDecimal("100.00"),
                 new BigDecimal("100.00"), new BigDecimal("10.00"), new BigDecimal("5.00"), new BigDecimal("0.00"));
 
@@ -76,25 +72,14 @@ class LoanScheduleDataJsonFormatTest {
                 new BigDecimal("0.00"), new BigDecimal("0.00"), new BigDecimal("115.00"), new BigDecimal("0.00"), new BigDecimal("0.00"),
                 new BigDecimal("115.00"), new BigDecimal("100.00"), new BigDecimal("0.00"));
 
-        final JsonNode written = json(data);
+        final JsonNode written = jackson
+                .readTree(JacksonLocalDateBeanSerializerModifier.withLocalDateArrayFormat(() -> jackson.writeValueAsString(data)));
+        final JsonNode firstPeriod = written.get("periods").get(0);
 
-        assertThat(written.get("periods").get(0).get("fromDate").toString()).isEqualTo("[2026,12,1]");
-        assertThat(written.get("periods").get(0).get("principalDisbursed")).isNull();
-        assertThat(written.get("periods").get(0).get("principalDue").asInt()).isEqualTo(100);
-        assertSameAsGson(data);
-    }
-
-    private String write(final Object value) throws Exception {
-        return JacksonLocalDateBeanSerializerModifier.withLocalDateArrayFormat(() -> jackson.writeValueAsString(value));
-    }
-
-    private JsonNode json(final Object value) throws Exception {
-        return jackson.readTree(write(value));
-    }
-
-    private void assertSameAsGson(final Object value) throws Exception {
-        final JsonNode fromGson = jackson.readTree(gson.toJson(value));
-        final JsonNode fromJackson = json(value);
-        assertEquals(fromGson, fromJackson, () -> "GSON wrote " + fromGson + ", Jackson writes " + fromJackson);
+        assertThat(firstPeriod.get("fromDate").toString()).isEqualTo("[2026,12,1]");
+        assertThat(firstPeriod.get("principalDisbursed").asInt()).isZero();
+        assertThat(firstPeriod.get("principalPaid").asInt()).isZero();
+        assertThat(firstPeriod.get("principalDue").asInt()).isEqualTo(100);
+        assertThat(firstPeriod.get("downPaymentPeriod").asBoolean()).isFalse();
     }
 }

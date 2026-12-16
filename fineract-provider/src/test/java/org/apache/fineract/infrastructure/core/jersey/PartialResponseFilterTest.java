@@ -376,4 +376,22 @@ class PartialResponseFilterTest {
         final JsonNode pruned = capturePrunedEntity();
         assertEquals("{\"activationDate\":[2026,3,4]}", pruned.toString());
     }
+
+    @Test
+    void nullSupportedParametersFallsBackToIncludeOnlyFiltering() {
+        final Map<String, Object> properties = new HashMap<>();
+        doAnswer(invocation -> properties.put(invocation.getArgument(0), invocation.getArgument(1))).when(requestContext)
+                .setProperty(anyString(), any());
+        when(requestContext.getProperty(anyString())).thenAnswer(invocation -> properties.get(invocation.<String>getArgument(0)));
+        PartialResponseFilter.setSupportedParameters(requestContext, null);
+        queryParameters.putSingle("fields", "prefixType");
+        when(responseContext.getEntity()).thenReturn(new Item(1L, null, new Nested(401L, "prefix", "PREFIX"), "LN"));
+
+        underTest.filter(requestContext, responseContext);
+
+        final JsonNode pruned = capturePrunedEntity();
+        assertFalse(pruned.has("id"));
+        assertFalse(pruned.has("prefixCharacter"));
+        assertTrue(pruned.has("prefixType"));
+    }
 }

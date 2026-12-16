@@ -22,7 +22,6 @@ import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import java.util.Map;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTermVariationsData;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanSchedulePeriodData;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.data.LoanRescheduleRequestData;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductInterestRecalculationData;
@@ -31,8 +30,8 @@ import org.apache.fineract.portfolio.loanproduct.data.LoanProductInterestRecalcu
 public final class LoanApiJacksonMixins {
 
     public static final Map<Class<?>, Class<?>> MIXINS = Map.of(LoanProductData.class, Fields.class,
-            LoanProductInterestRecalculationData.class, Fields.class, LoanSchedulePeriodData.class, Fields.class,
-            LoanRescheduleRequestData.class, Fields.class, LoanTermVariationsData.class, Fields.class);
+            LoanProductInterestRecalculationData.class, Fields.class, LoanRescheduleRequestData.class, Fields.class,
+            LoanTermVariationsData.class, Fields.class);
 
     private LoanApiJacksonMixins() {}
 

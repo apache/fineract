@@ -157,7 +157,8 @@ public class PartialResponseFilter implements ContainerResponseFilter {
      * depends on the request and so cannot be described by one {@link PartialResponseParameters} annotation.
      */
     public static void setSupportedParameters(final ContainerRequestContext requestContext, final Set<String> supportedParameters) {
-        requestContext.setProperty(PartialResponseParameters.SUPPORTED_PARAMETERS_PROPERTY, Set.copyOf(supportedParameters));
+        requestContext.setProperty(PartialResponseParameters.SUPPORTED_PARAMETERS_PROPERTY,
+                supportedParameters == null ? Set.of() : Set.copyOf(supportedParameters));
     }
 
     private Set<String> supportedParameters(final ContainerRequestContext requestContext, final Annotation[] annotations) {
