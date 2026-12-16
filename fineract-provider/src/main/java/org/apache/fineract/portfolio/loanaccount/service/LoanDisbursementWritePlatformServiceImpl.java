@@ -1335,7 +1335,8 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         loanDisbursementService.deactivateDownPaymentFeesOfTranche(loan, disbursementDetail);
         // Recalculate after deactivating the undone tranche's due-at-disbursement fees; otherwise the summary keeps a
         // stale totalFeeChargesDueAtDisbursement and fee outstanding never returns to zero.
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
+                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
         loanScheduleService.regenerateScheduleWithReprocessingTransactions(loan, scheduleGeneratorDTO);
         actualChanges.put("undolastdisbursal", "true");
         actualChanges.put("disbursedAmount", loan.getDisbursedAmount());
@@ -1382,7 +1383,8 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         // No-op when nothing was deleted; does not recognize further income on remaining charges.
         loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationForDeletedBalances(loan,
                 DateUtils.getBusinessLocalDate(), true);
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
+                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
         loanBalanceService.updateLoanSummaryDerivedFields(loan);
         return reversedTransactionIds;
     }

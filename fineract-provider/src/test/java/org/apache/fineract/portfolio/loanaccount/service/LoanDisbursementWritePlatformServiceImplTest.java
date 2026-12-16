@@ -321,6 +321,7 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(charge.getChargePaymentMode()).thenReturn(ChargePaymentMode.ACCOUNT_TRANSFER);
         when(charge.isChargePending()).thenReturn(true);
         when(charge.amountOutstanding()).thenReturn(BigDecimal.valueOf(500));
+        when(charge.amount()).thenReturn(BigDecimal.valueOf(500));
         when(charge.getId()).thenReturn(chargeId);
         when(charge.isActive()).thenReturn(true);
         return charge;
@@ -939,7 +940,6 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         when(loan.retrieveListOfTransactionsByType(LoanTransactionType.DISBURSEMENT))
                 .thenReturn(new ArrayList<>(List.of(firstTranche, lastTranche)));
         when(loan.getDisbursementDetails(eq(LAST_TRANCHE_DATE), any())).thenReturn(lastTrancheDetails);
-        when(loan.deriveSumTotalOfChargesDueAtDisbursement()).thenReturn(BigDecimal.ZERO);
         final List<LoanTransaction> loanTransactions = new ArrayList<>(List.of(firstTranche, lastTranche));
         loanTransactions.addAll(List.of(transactionsAfterLastTranche));
         when(loan.getLoanTransactions()).thenReturn(loanTransactions);
