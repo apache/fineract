@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.workingcapitalloanproduct.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -110,5 +111,26 @@ class WorkingCapitalLoanProductUpdateUtilTest {
         assertEquals(0, BigDecimal.ONE.compareTo(detail.getPeriodPaymentRate()));
         assertTrue(changes.containsKey(WorkingCapitalLoanProductConstants.paymentAmountParamName));
         assertNull(changes.get(WorkingCapitalLoanProductConstants.paymentAmountParamName));
+    }
+
+    @Test
+    void chargebackSettings_changeOnlyWhenTheRequestGivesANewValue() {
+        final WorkingCapitalLoanProductRelatedDetail detail = mock(WorkingCapitalLoanProductRelatedDetail.class,
+                withSettings().defaultAnswer(CALLS_REAL_METHODS));
+        detail.setAmortizationType(WorkingCapitalAmortizationType.EIR);
+        detail.setRepaymentFrequencyType(WorkingCapitalLoanPeriodFrequencyType.DAYS);
+        detail.setPaymentAmountCalculationStrategy(WorkingCapitalPaymentAmountCalculationStrategy.TPV);
+        detail.setChargebackRaisesDelinquencyMinimumPayment(true);
+        detail.setChargebackRaisesBreachMinimumPayment(true);
+        final JsonObject json = new JsonObject();
+        json.addProperty(WorkingCapitalLoanProductConstants.chargebackRaisesDelinquencyMinimumPaymentParamName, true);
+        json.addProperty(WorkingCapitalLoanProductConstants.chargebackRaisesBreachMinimumPaymentParamName, false);
+
+        final Map<String, Object> changes = updateUtil.updateRelatedDetail(detail,
+                JsonCommand.fromJsonElement(1L, JsonParser.parseString(json.toString()), new FromJsonHelper()));
+
+        assertTrue(detail.isChargebackRaisesDelinquencyMinimumPayment());
+        assertFalse(detail.isChargebackRaisesBreachMinimumPayment());
+        assertEquals(Map.of(WorkingCapitalLoanProductConstants.chargebackRaisesBreachMinimumPaymentParamName, false), changes);
     }
 }

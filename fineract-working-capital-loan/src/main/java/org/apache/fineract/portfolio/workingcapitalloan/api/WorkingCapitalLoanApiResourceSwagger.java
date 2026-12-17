@@ -291,6 +291,12 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         public Integer breachGraceDays;
         @Schema(description = "Breach start type: LOAN_CREATION or DISBURSEMENT")
         public StringEnumOptionData breachStartType;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the delinquency range period that "
+                + "contains the chargeback date, copied from the product when the loan was created")
+        public Boolean chargebackRaisesDelinquencyMinimumPayment;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the breach period that "
+                + "contains the chargeback date, copied from the product when the loan was created")
+        public Boolean chargebackRaisesBreachMinimumPayment;
         @Schema(example = "[2024, 1, 14]", description = "Start date of the loan's breach, i.e. the fromDate of the earliest breached "
                 + "breach schedule period. Null when the loan is not in breach")
         public LocalDate breachStartDate;
