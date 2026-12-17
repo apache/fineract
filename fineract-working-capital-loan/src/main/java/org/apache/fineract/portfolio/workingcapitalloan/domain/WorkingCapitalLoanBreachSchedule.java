@@ -62,6 +62,9 @@ public class WorkingCapitalLoanBreachSchedule extends AbstractAuditableWithUTCDa
     @Column(name = "base_min_payment_amount", scale = 6, precision = 19)
     private BigDecimal baseMinPaymentAmount;
 
+    @Column(name = "chargeback_amount", scale = 6, precision = 19, nullable = false)
+    private BigDecimal chargebackAmount = BigDecimal.ZERO;
+
     @Column(name = "paid_amount", scale = 6, precision = 19)
     private BigDecimal paidAmount;
 

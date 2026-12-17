@@ -205,6 +205,8 @@ public class WorkingCapitalLoanAssemblerImpl implements WorkingCapitalLoanAssemb
                         : productDetail.getRepaymentFrequencyType());
         detail.setAmortizationType(productDetail.getAmortizationType());
         detail.setNpvDayCount(productDetail.getNpvDayCount());
+        detail.setChargebackRaisesDelinquencyMinimumPayment(productDetail.isChargebackRaisesDelinquencyMinimumPayment());
+        detail.setChargebackRaisesBreachMinimumPayment(productDetail.isChargebackRaisesBreachMinimumPayment());
         detail.setDiscountProposed(fromApiJsonHelper.parameterExists(WorkingCapitalLoanProductConstants.discountParamName, element)
                 ? fromApiJsonHelper.extractBigDecimalWithLocaleNamed(WorkingCapitalLoanProductConstants.discountParamName, element)
                 : null);
@@ -403,6 +405,10 @@ public class WorkingCapitalLoanAssemblerImpl implements WorkingCapitalLoanAssemb
             }
         }
         final WorkingCapitalLoanProductRelatedDetails detail = loan.getLoanProductRelatedDetails();
+        if (productChanged && detail != null && loan.getLoanProduct().getRelatedDetail() != null) {
+            detail.setChargebackRaisesDelinquencyMinimumPayment(detail.isChargebackRaisesDelinquencyMinimumPayment());
+            detail.setChargebackRaisesBreachMinimumPayment(detail.isChargebackRaisesBreachMinimumPayment());
+        }
         if (command.isChangeInBigDecimalParameterNamed(WorkingCapitalLoanConstants.principalAmountParamName, loan.getProposedPrincipal())) {
             final BigDecimal principal = fromApiJsonHelper
                     .extractBigDecimalWithLocaleNamed(WorkingCapitalLoanConstants.principalAmountParamName, element);

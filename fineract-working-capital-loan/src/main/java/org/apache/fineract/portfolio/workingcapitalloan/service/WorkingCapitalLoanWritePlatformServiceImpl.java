@@ -1485,6 +1485,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         }
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.applyChargeback(loan, transactionDate);
         breachScheduleService.recalculatePastDueAmount(loan);
         breachScheduleService.rederiveNearBreachIfReopened(loan, oldStatus);
         transactionProcessor.recalculateOverpaidOnDate(loan, chargeback);
@@ -1547,6 +1548,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
 
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.syncChargebackAmounts(loan);
         breachScheduleService.recalculatePastDueAmount(loan);
         accountingProcessor.postReversalJournalEntries(loan, chargeback);
 
