@@ -64,6 +64,11 @@
 |true
 |If set to true, liquibase will be enabled and the instance running this configuration will run migrations
 
+|fineract.liquibase.skip-changesets
+|FINERACT_LIQUIBASE_SKIP_CHANGESETS
+|
+|A comma-separated list of Liquibase changesets. Liquibase does not run these changesets. It records them as `MARK_RAN` in the `DATABASECHANGELOG` table. Write each changeset as `<FILENAME>::<ID>::<AUTHOR>`, with the values of the `DATABASECHANGELOG` table. Refer to "Changesets that Liquibase must not run" in the persistence chapter.
+
 |fineract.tenant.read-only-name
 |FINERACT_DEFAULT_TENANTDB_RO_NAME
 |

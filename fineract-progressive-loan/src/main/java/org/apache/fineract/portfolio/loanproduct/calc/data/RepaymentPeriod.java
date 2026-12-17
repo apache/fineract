@@ -489,6 +489,8 @@ public class RepaymentPeriod {
     }
 
     /**
+     * Calculates the total disbursed and capitalized income amount, up to the given interest period.
+     *
      * @param tillPeriod
      *            can be null. if null it calculates total disbursement including last interest period.
      * @return disbursed and capitalized income amount till interest period.

@@ -48,13 +48,19 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 class WebhookCommandEventPublisher {
 
+    /**
+     * The order of the webhook hooks: before the audit hooks ({@code 30}), so that a failure to store the audit record
+     * after the handler has committed can't keep the saved change from being announced.
+     */
+    static final int WEBHOOK_COMMAND_HOOK_ORDER = 29;
+
     private final PlatformSecurityContext context;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper mapper;
     private final ErrorHandler errorHandler;
 
-    void publishSuccess(Command<?> hookable, Object request, Object response) {
-        publish(hookable, request, payload -> {
+    void publishSuccess(Command<?> command, Object request, Object response) {
+        publish(command, request, payload -> {
             // As in the legacy command processing, the office and client are exposed at the top level of the payload,
             // where the SMS hooks look up the client to notify, and the office is cleared from the response.
             final JsonNode responseNode = mapper.valueToTree(response);
@@ -69,17 +75,17 @@ class WebhookCommandEventPublisher {
         });
     }
 
-    void publishError(Command<?> hookable, Object request, Throwable error) {
-        publish(hookable, request, payload -> {
+    void publishError(Command<?> command, Object request, Throwable error) {
+        publish(command, request, payload -> {
             final ErrorInfo errorInfo = errorHandler.handle(ErrorHandler.getMappable(error));
             payload.put("status", "Exception");
             payload.put("response", errorResponse(errorInfo));
         });
     }
 
-    private void publish(Command<?> hookable, Object request, Consumer<Map<String, Object>> result) {
-        final String entityName = hookable.entityName();
-        final String actionName = hookable.actionName();
+    private void publish(Command<?> command, Object request, Consumer<Map<String, Object>> result) {
+        final String entityName = command.entityName();
+        final String actionName = command.actionName();
 
         try {
             final AppUser user = context.authenticatedUser();

@@ -30,6 +30,8 @@ import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidati
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class GlobalConfigurationDataValidatorTest {
 
@@ -56,6 +58,29 @@ class GlobalConfigurationDataValidatorTest {
                 "Expected validation error for parameter 'value'");
         assertFalse(ex.getErrors().stream().anyMatch(e -> "enabled".equals(e.getParameterName())),
                 "Did not expect a validation error for parameter 'enabled'");
+    }
+
+    /** Text other than true / false used to be read as false and switched the configuration off. */
+    @ParameterizedTest
+    @ValueSource(strings = { "\"yes please\"", "\"\"", "\" true \"", "\"true\\n\"", "0", "1", "null", "{}" })
+    void validateForUpdateRejectsEnabledThatIsNotTrueOrFalse(final String enabled) {
+        JsonCommand command = new JsonCommand(1L, fromJsonHelper.parse("{\"enabled\": " + enabled + "}"), fromJsonHelper);
+
+        PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateForUpdate(command));
+
+        assertEquals(1, ex.getErrors().size());
+        assertEquals("validation.msg.globalConfiguration.enabled.must.be.true.or.false",
+                ex.getErrors().get(0).getUserMessageGlobalisationCode());
+        assertEquals("The parameter `enabled` must be true or false.", ex.getErrors().get(0).getDefaultUserMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "true", "false", "\"true\"", "\"FALSE\"" })
+    void validateForUpdateAcceptsEnabledAsBooleanOrAsTrueFalseText(final String enabled) {
+        JsonCommand command = new JsonCommand(1L, fromJsonHelper.parse("{\"enabled\": " + enabled + "}"), fromJsonHelper);
+
+        assertDoesNotThrow(() -> validator.validateForUpdate(command));
     }
 
     @Test

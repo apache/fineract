@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.loanaccount.jobs.updateloanarrearsageing;
 
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Ops;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.DateTemplate;
 import com.querydsl.core.types.dsl.Expressions;
@@ -26,9 +27,9 @@ import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.sql.SQLExpressions;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.dml.SQLInsertClause;
+import com.querydsl.sql.types.Null;
 import java.math.BigDecimal;
 import java.sql.Date;
-import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -45,6 +46,7 @@ import org.apache.fineract.query.QMLoanArrearsAging;
 import org.apache.fineract.query.QMLoanRepaymentSchedule;
 import org.apache.fineract.query.QMLoanRepaymentScheduleHistory;
 import org.apache.fineract.query.QMProductLoanRecalculationDetails;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -76,9 +78,10 @@ public class LoanArrearsAgeingUpdateHandler {
         final SQLInsertClause insert = ageingInsert(null);
         insert.setUseLiterals(true);
         final String insertSql = insert.getSQL().getFirst().getSQL();
-        final List<String> statements = updateLoanArrearsAgeingDetailsWithOriginalScheduleForAllLoans();
-        statements.addFirst(insertSql);
-        logUpdatedRecords(jdbcTemplate.batchUpdate(statements.toArray(new String[0])));
+        final Map<Long, List<LoanSchedulePeriodData>> schedules = getOriginalSchedules(findAllLoanIdsWithOriginalSchedule());
+        final int[] inserted = jdbcTemplate.batchUpdate(insertSql);
+        final int originalScheduleCount = loanArrearsAgingService.insertOriginalScheduleArrears(schedules);
+        logUpdatedRecords(inserted, originalScheduleCount);
     }
 
     public void updateLoanArrearsAgeingDetails(final List<Long> loanIdsForUpdate) {
@@ -88,15 +91,14 @@ public class LoanArrearsAgeingUpdateHandler {
         final List<Object[]> batch = loanIdsForUpdate.stream().map(loanId -> new Object[] { loanId }).toList();
         final int[] inserted = jdbcTemplate.batchUpdate(insert.getSQL().getFirst().getSQL(), batch);
 
-        final List<String> originalScheduleStatements = updateLoanArrearsAgeingDetailsWithOriginalSchedule(loanIdsForUpdate);
-        final int[] originalScheduleCounts = originalScheduleStatements.isEmpty() ? new int[0]
-                : jdbcTemplate.batchUpdate(originalScheduleStatements.toArray(new String[0]));
-        logUpdatedRecords(inserted, originalScheduleCounts);
+        final Map<Long, List<LoanSchedulePeriodData>> schedules = getOriginalSchedules(findLoanIdsWithOriginalSchedule(loanIdsForUpdate));
+        final int originalScheduleCount = loanArrearsAgingService.insertOriginalScheduleArrears(schedules);
+        logUpdatedRecords(inserted, originalScheduleCount);
     }
 
-    private void logUpdatedRecords(final int[]... batchCounts) {
+    private void logUpdatedRecords(final int[] inserted, final int originalScheduleCount) {
         if (log.isDebugEnabled()) {
-            final long updated = Arrays.stream(batchCounts).flatMapToInt(Arrays::stream).asLongStream().sum();
+            final long updated = Arrays.stream(inserted).asLongStream().sum() + originalScheduleCount;
             log.debug("Records affected by updateLoanArrearsAgeingDetails: {}", updated);
         }
     }
@@ -138,53 +140,44 @@ public class LoanArrearsAgeingUpdateHandler {
                         .groupBy(loan.id));
     }
 
-    private List<String> updateLoanArrearsAgeingDetailsWithOriginalSchedule(List<Long> loanIdsForUpdate) {
-        List<String> insertStatement = new ArrayList<>();
-        String sqlForLoanIdentifiers = buildQueryForLoanIdentifiersWithOriginalSchedule(false);
-        List<Object> loanIdsForQuery = new ArrayList<>();
-        for (Long loanId : loanIdsForUpdate) {
-            loanIdsForQuery.add(loanId);
-        }
-        List<Long> loanIds = this.jdbcTemplate.queryForList(sqlForLoanIdentifiers, loanIdsForQuery.toArray(), new int[] { Types.BIGINT },
-                Long.class);
+    private Map<Long, List<LoanSchedulePeriodData>> getOriginalSchedules(final List<Long> loanIds) {
         if (!loanIds.isEmpty()) {
-            Map<Long, List<LoanSchedulePeriodData>> scheduleDate = getScheduleDate(loanIds);
-            List<Map<String, Object>> loanSummary = getLoanSummary(loanIds);
+            final Map<Long, List<LoanSchedulePeriodData>> scheduleDate = getScheduleDate(loanIds);
+            final List<Map<String, Object>> loanSummary = getLoanSummary(loanIds);
             loanArrearsAgingService.updateScheduleWithPaidDetail(scheduleDate, loanSummary);
-            loanArrearsAgingService.createInsertStatements(insertStatement, scheduleDate, true);
+            return scheduleDate;
         }
 
-        return insertStatement;
+        return Map.of();
     }
 
-    private List<String> updateLoanArrearsAgeingDetailsWithOriginalScheduleForAllLoans() {
-        List<String> insertStatement = new ArrayList<>();
-        String sqlForLoanIdentifiers = buildQueryForLoanIdentifiersWithOriginalSchedule(true);
-        List<Long> loanIds = this.jdbcTemplate.queryForList(sqlForLoanIdentifiers, Long.class);
-        if (!loanIds.isEmpty()) {
-            Map<Long, List<LoanSchedulePeriodData>> scheduleDate = getScheduleDate(loanIds);
-            List<Map<String, Object>> loanSummary = getLoanSummary(loanIds);
-            loanArrearsAgingService.updateScheduleWithPaidDetail(scheduleDate, loanSummary);
-            loanArrearsAgingService.createInsertStatements(insertStatement, scheduleDate, true);
-        }
-
-        return insertStatement;
+    List<Long> findAllLoanIdsWithOriginalSchedule() {
+        return fetchOriginalScheduleLoanIds(null);
     }
 
-    private String buildQueryForLoanIdentifiersWithOriginalSchedule(boolean isForAllLoans) {
-        final StringBuilder loanIdentifier = new StringBuilder();
-        loanIdentifier.append("select ml.id as loanId FROM m_loan ml  ");
-        loanIdentifier.append("INNER JOIN m_loan_repayment_schedule mr on mr.loan_id = ml.id ");
-        loanIdentifier.append(
-                "inner join m_product_loan_recalculation_details prd on prd.product_id = ml.product_id and prd.arrears_based_on_original_schedule = true  ");
-        loanIdentifier.append("WHERE ml.loan_status_id = 300 ");
-        if (!isForAllLoans) {
-            loanIdentifier.append(" and ml.id IN (?)");
+    List<Long> findLoanIdsWithOriginalSchedule(final List<Long> requestedIds) {
+        if (requestedIds.size() != 1) {
+            throw new InvalidDataAccessApiUsageException("args and argTypes parameters must match");
         }
-        loanIdentifier.append(" and mr.completed_derived is false  and mr.duedate < ")
-                .append(sqlGenerator.subDate(sqlGenerator.currentBusinessDate(), "COALESCE(ml.grace_on_arrears_ageing, 0)", "day"))
-                .append(" group by ml.id");
-        return loanIdentifier.toString();
+        final Long loanId = requestedIds.getFirst();
+        final Predicate filter = loanId == null ? Expressions.predicate(Ops.EQ, QMLoan.mLoan.id, Null.CONSTANT)
+                : QMLoan.mLoan.id.eq(loanId);
+        return fetchOriginalScheduleLoanIds(filter);
+    }
+
+    private List<Long> fetchOriginalScheduleLoanIds(final Predicate loanFilter) {
+        final QMLoan loan = QMLoan.mLoan;
+        final QMLoanRepaymentSchedule schedule = QMLoanRepaymentSchedule.mLoanRepaymentSchedule;
+        final QMProductLoanRecalculationDetails product = QMProductLoanRecalculationDetails.mProductLoanRecalculationDetails;
+        final String cutoff = sqlGenerator.subDate(sqlGenerator.currentBusinessDate(), "{0}", "day");
+        final NumberExpression<Integer> active = Expressions.numberTemplate(Integer.class, LoanStatus.ACTIVE.getValue().toString());
+        final DateTemplate<Date> overdueDate = Expressions.dateTemplate(Date.class, cutoff,
+                loan.graceOnArrearsAgeing.coalesce(Expressions.ZERO));
+        return queryFactory.select(loan.id).from(loan).innerJoin(schedule).on(schedule.loanId.eq(loan.id)).innerJoin(product)
+                .on(product.productId.eq(loan.productId), product.arrearsBasedOnOriginalSchedule.eq(Expressions.TRUE))
+                .where(loan.loanStatusId.eq(active), schedule.completedDerived.eq(Expressions.FALSE), schedule.duedate.before(overdueDate),
+                        loanFilter)
+                .groupBy(loan.id).fetch();
     }
 
     private List<Map<String, Object>> getLoanSummary(final List<Long> loanIds) {

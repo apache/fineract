@@ -16,15 +16,21 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-package org.apache.fineract.command.core;
+package org.apache.fineract.accounting.journalentry.domain;
 
-/**
- * Implemented by commands whose successful execution must notify the webhooks registered for its event, as the legacy
- * command processing does for every command.
- *
- * <p>
- * A marker only. The entity and action a hook subscribes to are {@link Command#entityName()} and
- * {@link Command#actionName()}, which every command declares; this says nothing more than whether webhooks are notified
- * for this one.
- */
-public interface HookableCommand {}
+import static org.apache.fineract.query.QAccGlJournalEntry.accGlJournalEntry;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.MappingProjection;
+
+public final class OfficeOpeningBalanceProjection extends MappingProjection<OfficeOpeningBalance> {
+
+    public OfficeOpeningBalanceProjection() {
+        super(OfficeOpeningBalance.class, accGlJournalEntry.accountId, accGlJournalEntry.officeRunningBalance);
+    }
+
+    @Override
+    protected OfficeOpeningBalance map(final Tuple row) {
+        return new OfficeOpeningBalance(row.get(accGlJournalEntry.accountId), row.get(accGlJournalEntry.officeRunningBalance));
+    }
+}
