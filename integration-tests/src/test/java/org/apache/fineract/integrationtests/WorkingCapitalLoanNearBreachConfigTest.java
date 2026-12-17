@@ -53,9 +53,14 @@ import org.apache.fineract.integrationtests.common.workingcapitalloannearbreach.
 import org.apache.fineract.integrationtests.common.workingcapitalloannearbreach.WorkingCapitalNearBreachHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestInstance.Lifecycle;
 
+@TestInstance(Lifecycle.PER_CLASS)
 public class WorkingCapitalLoanNearBreachConfigTest {
 
     private final FeignClientHelper clientHelper = new FeignClientHelper(FineractFeignClientHelper.getFineractFeignClient());
@@ -70,6 +75,36 @@ public class WorkingCapitalLoanNearBreachConfigTest {
     private final List<Long> createdNearBreachIds = new ArrayList<>();
     private final List<Long> createdBreachIds = new ArrayList<>();
     private final Long createdClientId = clientHelper.createClient(ClientRequestBuilders.defaultClient()).getClientId();
+
+    private final List<Long> sharedLoanIds = new ArrayList<>();
+    private final List<Long> sharedProductIds = new ArrayList<>();
+    private final List<Long> sharedNearBreachIds = new ArrayList<>();
+    private final List<Long> sharedBreachIds = new ArrayList<>();
+    private Long rejectionLoanId;
+
+    @BeforeAll
+    public void setupNearBreachRejectionLoan() {
+        // This loan only gets rejected requests, so its state does not change.
+        rejectionLoanId = createActiveLoanWithNearBreach(createNearBreachTemplate(BigDecimal.valueOf(20), 7, "DAYS"));
+        moveAll(createdLoanIds, sharedLoanIds);
+        moveAll(createdProductIds, sharedProductIds);
+        moveAll(createdNearBreachIds, sharedNearBreachIds);
+        moveAll(createdBreachIds, sharedBreachIds);
+    }
+
+    @AfterAll
+    public void cleanupNearBreachRejectionLoan() {
+        moveAll(sharedLoanIds, createdLoanIds);
+        moveAll(sharedProductIds, createdProductIds);
+        moveAll(sharedNearBreachIds, createdNearBreachIds);
+        moveAll(sharedBreachIds, createdBreachIds);
+        cleanup();
+    }
+
+    private static void moveAll(final List<Long> from, final List<Long> to) {
+        to.addAll(from);
+        from.clear();
+    }
 
     @AfterEach
     void cleanup() {
@@ -130,9 +165,15 @@ public class WorkingCapitalLoanNearBreachConfigTest {
     }
 
     @Test
-    public void testCreateNearBreachActionByIdSucceeds() {
+    public void testCreateNearBreachActionsByIdAppendToHistory() {
         final Long nearBreachId = createNearBreachTemplate(BigDecimal.valueOf(20), 7, "DAYS");
         final Long loanId = createActiveLoanWithNearBreach(nearBreachId);
+
+        // the history is empty before any change
+        final List<WorkingCapitalLoanNearBreachActionData> emptyHistory = nearBreachActionsHelper.getNearBreachChangeActionsById(loanId);
+        assertNotNull(emptyHistory);
+        assertThat(emptyHistory).isEmpty();
+
         final BigDecimal newThreshold = BigDecimal.valueOf(40);
         final Integer newFrequency = 15;
         final String newFrequencyType = "DAYS";
@@ -148,6 +189,18 @@ public class WorkingCapitalLoanNearBreachConfigTest {
         assertEquals(0, newThreshold.compareTo(latest.getThreshold()));
         assertEquals(newFrequency, latest.getFrequency());
         assertEquals(newFrequencyType, latest.getFrequencyType());
+
+        // more actions append to the history, newest first
+        nearBreachActionsHelper.createNearBreachActionById(loanId,
+                WorkingCapitalLoanRequestBuilders.createNearBreachRescheduleAction(BigDecimal.valueOf(45), 14, "DAYS"));
+        nearBreachActionsHelper.createNearBreachActionById(loanId,
+                WorkingCapitalLoanRequestBuilders.createNearBreachRescheduleAction(BigDecimal.valueOf(60), 21, "DAYS"));
+
+        final List<WorkingCapitalLoanNearBreachActionData> fullHistory = nearBreachActionsHelper.getNearBreachChangeActionsById(loanId);
+        assertThat(fullHistory.size()).isGreaterThanOrEqualTo(3);
+        assertEquals(21, fullHistory.get(0).getFrequency());
+        assertEquals(14, fullHistory.get(1).getFrequency());
+        assertEquals(15, fullHistory.get(2).getFrequency());
     }
 
     @Test
@@ -170,35 +223,6 @@ public class WorkingCapitalLoanNearBreachConfigTest {
         assertEquals(0, newThreshold.compareTo(latest.getThreshold()));
         assertEquals(newFrequency, latest.getFrequency());
         assertEquals(newFrequencyType, latest.getFrequencyType());
-    }
-
-    @Test
-    public void testMultipleActionsAppendToHistory() {
-        final Long nearBreachId = createNearBreachTemplate(BigDecimal.valueOf(20), 7, "DAYS");
-        final Long loanId = createActiveLoanWithNearBreach(nearBreachId);
-
-        nearBreachActionsHelper.createNearBreachActionById(loanId,
-                WorkingCapitalLoanRequestBuilders.createNearBreachRescheduleAction(BigDecimal.valueOf(30), 7, "DAYS"));
-        nearBreachActionsHelper.createNearBreachActionById(loanId,
-                WorkingCapitalLoanRequestBuilders.createNearBreachRescheduleAction(BigDecimal.valueOf(45), 14, "DAYS"));
-        nearBreachActionsHelper.createNearBreachActionById(loanId,
-                WorkingCapitalLoanRequestBuilders.createNearBreachRescheduleAction(BigDecimal.valueOf(60), 21, "DAYS"));
-
-        final List<WorkingCapitalLoanNearBreachActionData> history = nearBreachActionsHelper.getNearBreachChangeActionsById(loanId);
-        assertThat(history.size()).isGreaterThanOrEqualTo(3);
-        assertEquals(21, history.get(0).getFrequency());
-        assertEquals(14, history.get(1).getFrequency());
-        assertEquals(7, history.get(2).getFrequency());
-    }
-
-    @Test
-    public void testGetHistoryReturnsEmptyListWhenNoChangesMade() {
-        final Long nearBreachId = createNearBreachTemplate(BigDecimal.valueOf(20), 7, "DAYS");
-        final Long loanId = createActiveLoanWithNearBreach(nearBreachId);
-
-        final List<WorkingCapitalLoanNearBreachActionData> history = nearBreachActionsHelper.getNearBreachChangeActionsById(loanId);
-        assertNotNull(history);
-        assertThat(history).isEmpty();
     }
 
     @Test
@@ -237,8 +261,7 @@ public class WorkingCapitalLoanNearBreachConfigTest {
 
     @Test
     public void testCreateNearBreachActionWithMissingThresholdFails() {
-        final Long nearBreachId = createNearBreachTemplate(BigDecimal.valueOf(20), 7, "DAYS");
-        final Long loanId = createActiveLoanWithNearBreach(nearBreachId);
+        final Long loanId = rejectionLoanId;
         final PostWorkingCapitalLoansLoanIdNearBreachActionsRequest request = new PostWorkingCapitalLoansLoanIdNearBreachActionsRequest()
                 .action(PostWorkingCapitalLoansLoanIdNearBreachActionsRequest.ActionEnum.RESCHEDULE).nearBreachFrequency(7)
                 .nearBreachFrequencyType(NearBreachFrequencyTypeEnum.DAYS).locale("en");
@@ -249,8 +272,7 @@ public class WorkingCapitalLoanNearBreachConfigTest {
 
     @Test
     public void testCreateNearBreachActionWithThresholdOver100Fails() {
-        final Long nearBreachId = createNearBreachTemplate(BigDecimal.valueOf(20), 7, "DAYS");
-        final Long loanId = createActiveLoanWithNearBreach(nearBreachId);
+        final Long loanId = rejectionLoanId;
 
         final CallFailedRuntimeException ex = nearBreachActionsHelper.createNearBreachActionByIdExpectingFailure(loanId,
                 WorkingCapitalLoanRequestBuilders.createNearBreachRescheduleAction(BigDecimal.valueOf(101), 7, "DAYS"));
@@ -260,8 +282,7 @@ public class WorkingCapitalLoanNearBreachConfigTest {
 
     @Test
     public void testCreateNearBreachActionWithMissingFrequencyFails() {
-        final Long nearBreachId = createNearBreachTemplate(BigDecimal.valueOf(20), 7, "DAYS");
-        final Long loanId = createActiveLoanWithNearBreach(nearBreachId);
+        final Long loanId = rejectionLoanId;
         final PostWorkingCapitalLoansLoanIdNearBreachActionsRequest request = new PostWorkingCapitalLoansLoanIdNearBreachActionsRequest()
                 .action(PostWorkingCapitalLoansLoanIdNearBreachActionsRequest.ActionEnum.RESCHEDULE)
                 .nearBreachThreshold(BigDecimal.valueOf(40)).nearBreachFrequencyType(NearBreachFrequencyTypeEnum.DAYS).locale("en");
@@ -272,8 +293,7 @@ public class WorkingCapitalLoanNearBreachConfigTest {
 
     @Test
     public void testCreateNearBreachActionWithMissingActionFails() {
-        final Long nearBreachId = createNearBreachTemplate(BigDecimal.valueOf(20), 7, "DAYS");
-        final Long loanId = createActiveLoanWithNearBreach(nearBreachId);
+        final Long loanId = rejectionLoanId;
         final PostWorkingCapitalLoansLoanIdNearBreachActionsRequest request = new PostWorkingCapitalLoansLoanIdNearBreachActionsRequest()
                 .nearBreachThreshold(BigDecimal.valueOf(40)).nearBreachFrequency(7)
                 .nearBreachFrequencyType(NearBreachFrequencyTypeEnum.DAYS).locale("en");

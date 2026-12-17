@@ -44,4 +44,6 @@ public interface LoanDeferredChargeBalanceRepository
     Optional<LoanDeferredChargeBalance> findByLoanChargeIdAndDeletedFalse(Long loanChargeId);
 
     Optional<LoanDeferredChargeBalance> findByLoanIdAndLoanTransactionIdAndDeletedFalseAndClosedFalse(Long loanId, Long loanTransactionId);
+
+    Optional<LoanDeferredChargeBalance> findByLoanTransactionId(Long loanTransactionId);
 }

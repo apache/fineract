@@ -43,6 +43,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import org.apache.fineract.accounting.journalentry.api.JournalEntryJsonInputParams;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryData;
@@ -87,7 +88,7 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
     private final FromJsonHelper fromJsonHelper = mock(FromJsonHelper.class);
     private final JsonCommand command = mock(JsonCommand.class);
     private final PlatformSecurityContext platformSecurityContext = mock(PlatformSecurityContext.class);
-    private String executedSql;
+    private final List<String> executedSql = new ArrayList<>();
 
     @Test
     void updatesFromTheEarliestUncalculatedEntryDateOnPostgreSQL() throws SQLException {
@@ -105,7 +106,7 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         service.updateRunningBalance();
 
-        verify(jdbcTemplate, times(2)).queryForList(anyString(), (Object) isNull(), (Object) isNull());
+        verify(jdbcTemplate).queryForList(anyString(), (Object) isNull(), (Object) isNull());
         verify(jdbcTemplate).query(anyString(), any(RowMapper.class), (Object) isNull());
     }
 
@@ -141,7 +142,7 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         service.updateOfficeRunningBalance(command);
 
-        assertEquals(EXPECTED_OFFICE_UPDATE_SQL, executedSql);
+        assertEquals(EXPECTED_OFFICE_UPDATE_SQL, executedSql.getLast());
         verify(statement).setBigDecimal(1, new BigDecimal("100"));
         verify(statement).setBigDecimal(1, new BigDecimal("130"));
         verify(statement, times(2)).setLong(2, 9L);
@@ -158,7 +159,7 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         service.updateOfficeRunningBalance(command);
 
-        assertEquals(EXPECTED_OFFICE_DATE_SQL, executedSql);
+        assertEquals(EXPECTED_OFFICE_DATE_SQL, executedSql.get(0));
         verify(statement, never()).executeBatch();
     }
 
@@ -178,7 +179,7 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         service.updateOfficeRunningBalance(command);
 
-        assertEquals(EXPECTED_OFFICE_DATE_SQL, executedSql);
+        assertEquals(EXPECTED_OFFICE_DATE_SQL, executedSql.get(0));
         verify(statement).setBoolean(1, false);
         verify(statement).setLong(2, OFFICE_ID);
         verify(jdbcTemplate).queryForList(anyString(), eq(OFFICE_ID), eq(earliestEntryDate), eq(OFFICE_ID), eq(earliestEntryDate));
@@ -190,15 +191,15 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         service.updateRunningBalance();
 
-        assertEquals(EXPECTED_SQL, executedSql);
+        assertEquals(EXPECTED_SQL, executedSql.get(0));
         verify(statement).setBoolean(1, false);
-        verify(jdbcTemplate, times(2)).queryForList(anyString(), eq(entryDate), eq(entryDate));
+        verify(jdbcTemplate).queryForList(anyString(), eq(entryDate), eq(entryDate));
         verify(jdbcTemplate).query(anyString(), any(RowMapper.class), eq(entryDate));
     }
 
     private JournalEntryRunningBalanceUpdateService service(SQLTemplates templates, Date minEntryDate) throws SQLException {
         when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
-            executedSql = invocation.getArgument(0);
+            executedSql.add(invocation.getArgument(0));
             return statement;
         });
         when(statement.executeQuery()).thenReturn(resultSet);

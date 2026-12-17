@@ -126,8 +126,8 @@ public class SearchExternalAssetOwnerTransferTest extends ExternalAssetOwnerTran
         assertNotNull(response);
         assertEquals(1, response.getContent().size(), "Expecting first result");
 
-        // Other tests make transfers with a subsequent settlement date, and an owner can have only one transfer.
-        // Thus, the search must use the owner of the transfer that this test made and cancelled.
+        // Search for the owner of the sale above. It has two transfers: the cancelled sale and its cancellation.
+        // The first result above can belong to another test, because the latest settlement date comes first.
         textToSearch = ownerExternalId;
         searchRequest = EXTERNAL_ASSET_OWNER_HELPER.buildExternalAssetOwnerSearchRequest(textToSearch, "", null, null, 0, 5);
         response = EXTERNAL_ASSET_OWNER_HELPER.searchExternalAssetOwnerTransfer(searchRequest);

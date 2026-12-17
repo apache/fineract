@@ -27,6 +27,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
@@ -69,13 +70,15 @@ public class ReadReportingServiceImplTest {
     private FineractProperties fineractProperties;
     @Mock
     private ReportParameterTypeResolver reportParameterTypeResolver;
+    @Mock
+    private SQLQueryFactory queryFactory;
 
     private ReadReportingServiceImpl readReportingService;
 
     @BeforeEach
     public void setUp() {
         readReportingService = new ReadReportingServiceImpl(jdbcTemplate, context, genericDataService, sqlInjectionPreventerService,
-                sqlGenerator, fineractProperties, reportParameterTypeResolver);
+                sqlGenerator, fineractProperties, reportParameterTypeResolver, queryFactory);
     }
 
     @Test

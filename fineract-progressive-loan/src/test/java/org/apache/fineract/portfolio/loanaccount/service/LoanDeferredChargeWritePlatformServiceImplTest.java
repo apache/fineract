@@ -86,6 +86,8 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
     private BusinessEventNotifierService businessEventNotifierService;
     @Mock
     private ExternalIdFactory externalIdFactory;
+    @Mock
+    private LoanJournalEntryPoster journalEntryPoster;
 
     @InjectMocks
     private LoanDeferredChargeWritePlatformServiceImpl underTest;
@@ -142,6 +144,7 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
         assertThat(balance.getPeriodType()).isEqualTo(ChargeAmortizationPeriodType.FULL_LOAN_TERM);
         assertThat(balance.getWindowEndDate()).isNull();
         verify(businessEventNotifierService).notifyPostBusinessEvent(any(LoanDeferredChargeTransactionCreatedBusinessEvent.class));
+        verify(journalEntryPoster).postJournalEntriesForLoanTransaction(transaction, false, false);
     }
 
     @Test

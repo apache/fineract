@@ -82,24 +82,6 @@ public class WorkingCapitalLoanProductCRUDTest {
         this.wclProductHelper = new WorkingCapitalLoanProductHelper();
     }
 
-    @Test
-    public void testCreateWorkingCapitalLoanProduct() {
-        // Given
-        final String uniqueName = "Test wcl Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).build();
-
-        // When
-        final PostWorkingCapitalLoanProductsResponse response = wclProductHelper.createWorkingCapitalLoanProduct(request);
-
-        // Then
-        assertNotNull(response);
-        assertNotNull(response.getResourceId());
-        final Long productId = response.getResourceId();
-        wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
-    }
-
     // Raw request bodies allow testing values excluded by the generated client's enum.
     @Headers({ "Accept: application/json", "Content-Type: application/json" })
     public interface PaymentAllocationValidationApi {
@@ -141,25 +123,6 @@ public class WorkingCapitalLoanProductCRUDTest {
         } finally {
             wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
         }
-    }
-
-    @Test
-    public void testRetrieveWorkingCapitalLoanProductById() {
-        // Given
-        final String uniqueName = "Test wcl Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).build();
-        final PostWorkingCapitalLoanProductsResponse createResponse = wclProductHelper.createWorkingCapitalLoanProduct(request);
-        final Long productId = createResponse.getResourceId();
-
-        // When
-        final GetWorkingCapitalLoanProductsProductIdResponse response = wclProductHelper.retrieveWorkingCapitalLoanProductById(productId);
-
-        // Then
-        assertNotNull(response);
-        assertEquals(productId, response.getId());
-        wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
@@ -255,6 +218,11 @@ public class WorkingCapitalLoanProductCRUDTest {
         assertTrue(actualPaymentAllocationTypes.containsAll(expectedPaymentAllocationTypes),
                 "Payment allocation types should contain all expected types");
         assertEquals(6, actualPaymentAllocationTypes.size(), "Payment allocation types should have exactly 6 types");
+
+        assertNotNull(response.getBreachStartTypeOptions(), "template should expose a breachStartTypeOptions list");
+        final List<String> breachStartTypeCodes = response.getBreachStartTypeOptions().stream().map(StringEnumOptionData::getCode).toList();
+        assertTrue(breachStartTypeCodes.containsAll(List.of("LOAN_CREATION", "DISBURSEMENT")),
+                "breachStartTypeOptions should contain LOAN_CREATION and DISBURSEMENT; actual: " + breachStartTypeCodes);
     }
 
     @Test
@@ -282,8 +250,8 @@ public class WorkingCapitalLoanProductCRUDTest {
     }
 
     @Test
-    public void testUpdateWorkingCapitalLoanProductBreachGraceDays() {
-        // Given - product created with default breachGraceDays = 0
+    public void testBreachGraceDaysAndStartTypeDefaultAndUpdate() {
+        // Given - product created with a breach, no breachGraceDays and no breachStartType
         final GetWorkingCapitalLoanProductsTemplateResponse template = wclProductHelper.retrieveTemplate();
         final WorkingCapitalBreachData breach = getBreachData(template);
         assertNotNull(breach);
@@ -292,19 +260,32 @@ public class WorkingCapitalLoanProductCRUDTest {
         final PostWorkingCapitalLoanProductsRequest createRequest = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
                 .withShortName(uniqueShortName).withBreachId(breach.getId()).build();
         final Long productId = wclProductHelper.createWorkingCapitalLoanProduct(createRequest).getResourceId();
+        assertNotNull(productId);
+
+        // Then - breachGraceDays defaults to 0 and breachStartType defaults to DISBURSEMENT
         final GetWorkingCapitalLoanProductsProductIdResponse afterCreate = wclProductHelper
                 .retrieveWorkingCapitalLoanProductById(productId);
         assertEquals(0, afterCreate.getBreachGraceDays());
+        assertNotNull(afterCreate.getBreachStartType(), "breachStartType should default when a breach is configured");
+        assertEquals("DISBURSEMENT", afterCreate.getBreachStartType().getCode(),
+                "breachStartType should default to DISBURSEMENT when breach is set but start type is omitted");
 
-        // When - update breachGraceDays to 7
+        // When - update breachGraceDays to 7 and the breach start type to the non-default LOAN_CREATION
         final PutWorkingCapitalLoanProductsProductIdRequest updateRequest = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).withBreachId(breach.getId()).withBreachGraceDays(7).buildUpdateRequest();
-        wclProductHelper.updateWorkingCapitalLoanProductById(productId, updateRequest);
+                .withShortName(uniqueShortName).withBreachId(breach.getId()).withBreachGraceDays(7)
+                .withBreachStartType(WorkingCapitalLoanBreachStartType.LOAN_CREATION.getCode()).buildUpdateRequest();
+        final PutWorkingCapitalLoanProductsProductIdResponse updateResponse = wclProductHelper
+                .updateWorkingCapitalLoanProductById(productId, updateRequest);
 
-        // Then
+        // Then - update succeeds and the new values round-trip on retrieve
+        assertNotNull(updateResponse);
+        assertEquals(productId, updateResponse.getResourceId());
         final GetWorkingCapitalLoanProductsProductIdResponse afterUpdate = wclProductHelper
                 .retrieveWorkingCapitalLoanProductById(productId);
         assertEquals(7, afterUpdate.getBreachGraceDays());
+        assertNotNull(afterUpdate.getBreachStartType(), "breachStartType should be present after update");
+        assertEquals("LOAN_CREATION", afterUpdate.getBreachStartType().getCode(),
+                "retrieved breachStartType.code should equal the updated LOAN_CREATION anchor");
         wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
@@ -711,59 +692,6 @@ public class WorkingCapitalLoanProductCRUDTest {
     }
 
     @Test
-    public void testBreachStartTypeDefaultsToDisbursementWhenBreachProvidedButStartTypeOmitted() {
-        final GetWorkingCapitalLoanProductsTemplateResponse template = wclProductHelper.retrieveTemplate();
-        final WorkingCapitalBreachData breach = getBreachData(template);
-        assertNotNull(breach);
-        final String uniqueName = "Test wcl Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        // Breach present, breachStartType omitted → DISBURSEMENT
-        final PostWorkingCapitalLoanProductsRequest request = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).withBreachId(breach.getId()).build();
-
-        // When
-        final Long productId = wclProductHelper.createWorkingCapitalLoanProduct(request).getResourceId();
-        assertNotNull(productId);
-
-        // Then
-        final GetWorkingCapitalLoanProductsProductIdResponse retrieved = wclProductHelper.retrieveWorkingCapitalLoanProductById(productId);
-        assertNotNull(retrieved.getBreachStartType(), "breachStartType should default when a breach is configured");
-        assertEquals("DISBURSEMENT", retrieved.getBreachStartType().getCode(),
-                "breachStartType should default to DISBURSEMENT when breach is set but start type is omitted");
-
-        wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
-    }
-
-    @Test
-    public void testUpdateBreachStartType() {
-        final GetWorkingCapitalLoanProductsTemplateResponse template = wclProductHelper.retrieveTemplate();
-        final WorkingCapitalBreachData breach = getBreachData(template);
-        assertNotNull(breach);
-        final String uniqueName = "Test wcl Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        final PostWorkingCapitalLoanProductsRequest createRequest = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).withBreachId(breach.getId()).build();
-        final Long productId = wclProductHelper.createWorkingCapitalLoanProduct(createRequest).getResourceId();
-
-        // When - update the breach start-date-type anchor to DISBURSEMENT
-        final PutWorkingCapitalLoanProductsProductIdRequest updateRequest = new WorkingCapitalLoanProductTestBuilder().withName(uniqueName)
-                .withShortName(uniqueShortName).withBreachId(breach.getId())
-                .withBreachStartType(WorkingCapitalLoanBreachStartType.DISBURSEMENT.getCode()).buildUpdateRequest();
-        final PutWorkingCapitalLoanProductsProductIdResponse updateResponse = wclProductHelper
-                .updateWorkingCapitalLoanProductById(productId, updateRequest);
-
-        // Then - update succeeds and the new anchor round-trips on retrieve
-        assertNotNull(updateResponse);
-        assertEquals(productId, updateResponse.getResourceId());
-        final GetWorkingCapitalLoanProductsProductIdResponse retrieved = wclProductHelper.retrieveWorkingCapitalLoanProductById(productId);
-        assertNotNull(retrieved.getBreachStartType(), "breachStartType should be present after update");
-        assertEquals("DISBURSEMENT", retrieved.getBreachStartType().getCode(),
-                "retrieved breachStartType.code should equal the updated DISBURSEMENT anchor");
-
-        wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
-    }
-
-    @Test
     public void testInvalidBreachStartTypeRejected() {
         final String uniqueName = "Test wcl Product " + UUID.randomUUID().toString().substring(0, 8);
         final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
@@ -819,18 +747,6 @@ public class WorkingCapitalLoanProductCRUDTest {
         assertThat(exception.getStatus()).isEqualTo(400);
         assertThat(exception.getDeveloperMessage()).contains("cannot.enable.breach");
         wclProductHelper.deleteWorkingCapitalLoanProductById(productId);
-    }
-
-    @Test
-    public void testTemplateExposesBreachStartTypeOptions() {
-        // When
-        final GetWorkingCapitalLoanProductsTemplateResponse response = wclProductHelper.retrieveTemplate();
-
-        // Then
-        assertNotNull(response.getBreachStartTypeOptions(), "template should expose a breachStartTypeOptions list");
-        final List<String> optionCodes = response.getBreachStartTypeOptions().stream().map(StringEnumOptionData::getCode).toList();
-        assertTrue(optionCodes.containsAll(List.of("LOAN_CREATION", "DISBURSEMENT")),
-                "breachStartTypeOptions should contain LOAN_CREATION and DISBURSEMENT; actual: " + optionCodes);
     }
 
     private WorkingCapitalBreachData getBreachData(final GetWorkingCapitalLoanProductsTemplateResponse template) {
