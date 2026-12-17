@@ -46,6 +46,7 @@ import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.entityaccess.service.FineractEntityVisibilityService;
 import org.apache.fineract.portfolio.charge.data.ChargeCreateRequest;
+import org.apache.fineract.portfolio.charge.data.ChargeDeleteRequest;
 import org.apache.fineract.portfolio.charge.data.ChargeUpdateRequest;
 import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationCalculationType;
@@ -56,6 +57,7 @@ import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepository;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
+import org.apache.fineract.portfolio.charge.exception.ChargeCannotBeDeletedException;
 import org.apache.fineract.portfolio.charge.exception.ChargeCannotBeUpdatedException;
 import org.apache.fineract.portfolio.charge.exception.ChargeDueAtDisbursementCannotBePenaltyException;
 import org.apache.fineract.portfolio.charge.exception.ChargeMustBePenaltyException;
@@ -428,6 +430,22 @@ class ChargeWriteServiceImplTest {
         assertEquals(ChargePaymentMode.ACCOUNT_TRANSFER.getValue(), charge.getChargePaymentMode());
     }
 
+    @Test
+    void updateReactivatingAndChangingFeeFrequencyTogether_stillRejectsTheFeeFrequencyChange() {
+        final Charge charge = new Charge("charge", new BigDecimal("20"), "USD", ChargeAppliesTo.LOAN, ChargeTimeType.SPECIFIED_DUE_DATE,
+                ChargeCalculationType.FLAT, false, false /* currently inactive */, ChargePaymentMode.REGULAR, null, 1, null, null, 1, false,
+                null, null, null, null, null, false, null);
+        givenCharge(charge);
+        when(chargeRepository.isAnyLoanProductAssociatedWithCharge(CHARGE_ID)).thenReturn(true);
+
+        // reactivating is a valid, non-throwing change on its own; it must not mask the rejection of the
+        // fee-frequency change that the same request also carries
+        assertThrows(ChargeCannotBeUpdatedException.class, () -> update(updateRequest(r -> {
+            r.setActive(true);
+            r.setFeeFrequency(2);
+        })));
+    }
+
     // ------------------------------------------------------------- update: down payment
 
     @Test
@@ -455,6 +473,28 @@ class ChargeWriteServiceImplTest {
 
         assertDoesNotThrow(() -> update(updateRequest(r -> r.setChargeTimeType(ChargeTimeType.DISBURSEMENT.getValue()))));
         verify(loanProductChargeUsageChecker, never()).isChargeAttachedToLoanProductNotSupportingDownPaymentCharges(any());
+    }
+
+    // ------------------------------------------------------------- delete
+
+    @Test
+    void deleteRejectsAChargeStillReferencedByALoanOverdueChargeSnapshot() {
+        givenCharge(charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        when(chargeRepository.isAnyLoanOverdueChargeSnapshotAssociatedWithCharge(CHARGE_ID)).thenReturn(true);
+
+        assertThrows(ChargeCannotBeDeletedException.class, () -> underTest.delete(new ChargeDeleteRequest(CHARGE_ID)));
+        verify(chargeRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteSucceedsWhenNoLoanOverdueChargeSnapshotReferencesTheCharge() {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        when(chargeRepository.isAnyLoanOverdueChargeSnapshotAssociatedWithCharge(CHARGE_ID)).thenReturn(false);
+
+        assertDoesNotThrow(() -> underTest.delete(new ChargeDeleteRequest(CHARGE_ID)));
+        verify(chargeRepository).save(charge);
+        assertTrue(charge.isDeleted());
     }
 
     // ------------------------------------------------------------- helpers

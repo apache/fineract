@@ -26,7 +26,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,9 +39,7 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.LoanApplyOv
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanUpdateChargeBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
-import org.apache.fineract.portfolio.charge.domain.Charge;
-import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
-import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
+import org.apache.fineract.portfolio.charge.domain.ChargeConfiguration;
 import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -72,7 +69,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LoanOverdueChargeWritePlatformService {
 
     private final LoanAssembler loanAssembler;
-    private final ChargeRepositoryWrapper chargeRepository;
+    private final LoanOverdueChargeConfigurationService loanOverdueChargeConfigurationService;
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanRepositoryWrapper loanRepositoryWrapper;
     private final LoanAccountDomainService loanAccountDomainService;
@@ -100,9 +97,12 @@ public class LoanOverdueChargeWritePlatformService {
             log.warn("Adding charge to Loan: {} is not allowed. Loan Account is Charged-off", loanId);
             return;
         }
-        Optional<Charge> optPenaltyCharge = loan.getLoanProduct().getCharges().stream()
-                .filter((e) -> ChargeTimeType.OVERDUE_INSTALLMENT.getValue().equals(e.getChargeTimeType()) && e.isLoanCharge()).findFirst();
-        if (optPenaltyCharge.isEmpty()) {
+        // Single gate for both callers (scheduled job and COB): the loan's own configuration — its snapshot when it
+        // has one, the product's live overdue charges otherwise — decides which overdue charges may be applied and
+        // with which values. Resolved once per loan, never per installment.
+        final Map<Long, ChargeConfiguration> overdueChargeConfigurations = loanOverdueChargeConfigurationService
+                .resolveOverdueChargeConfigurationsByChargeId(loan);
+        if (overdueChargeConfigurations.isEmpty()) {
             return;
         }
         boolean runInterestRecalculation = false;
@@ -111,12 +111,22 @@ public class LoanOverdueChargeWritePlatformService {
         final List<LoanCharge> appliedCharges = new ArrayList<>();
         for (final OverdueLoanScheduleData overdueInstallment : overdueLoanScheduleDataList) {
 
-            final JsonElement parsedCommand = this.fromApiJsonHelper.parse(overdueInstallment.toString());
-            final JsonCommand command = JsonCommand.from(overdueInstallment.toString(), parsedCommand, this.fromApiJsonHelper, null, null,
+            final ChargeConfiguration chargeConfiguration = overdueChargeConfigurations.get(overdueInstallment.getChargeId());
+            if (chargeConfiguration == null) {
+                // not part of this loan's overdue-charge configuration (e.g. added to the product after disbursement)
+                log.debug("Skipping overdue charge {} for loan {}: not part of the loan's overdue charge configuration",
+                        overdueInstallment.getChargeId(), loanId);
+                continue;
+            }
+            // the configuration, not the row the reader produced, defines the amount
+            final OverdueLoanScheduleData effectiveInstallment = overdueInstallment.withAmount(chargeConfiguration.getAmount());
+
+            final JsonElement parsedCommand = this.fromApiJsonHelper.parse(effectiveInstallment.toString());
+            final JsonCommand command = JsonCommand.from(effectiveInstallment.toString(), parsedCommand, this.fromApiJsonHelper, null, null,
                     null, null, null, loanId, null, null, null, null, null, null, null, null);
 
-            LoanOverdueDTO overdueDTO = applyChargeToOverdueLoanInstallment(loan, overdueInstallment.getChargeId(),
-                    overdueInstallment.getPeriodNumber(), command);
+            LoanOverdueDTO overdueDTO = applyChargeToOverdueLoanInstallment(loan, chargeConfiguration,
+                    effectiveInstallment.getPeriodNumber(), command);
 
             loan = overdueDTO.getLoan();
             runInterestRecalculation = runInterestRecalculation || overdueDTO.isRunInterestRecalculation();
@@ -204,15 +214,14 @@ public class LoanOverdueChargeWritePlatformService {
         businessEventNotifierService.notifyPostBusinessEvent(new LoanUpdateChargeBusinessEvent(loanCharge));
     }
 
-    private LoanOverdueDTO applyChargeToOverdueLoanInstallment(final Loan loan, final Long loanChargeId, final Integer periodNumber,
-            final JsonCommand command) {
+    private LoanOverdueDTO applyChargeToOverdueLoanInstallment(final Loan loan, final ChargeConfiguration chargeConfiguration,
+            final Integer periodNumber, final JsonCommand command) {
         boolean runInterestRecalculation = false;
-        final Charge chargeDefinition = this.chargeRepository.findOneWithNotFoundDetection(loanChargeId);
 
         Collection<Integer> frequencyNumbers = loanChargeReadPlatformService.retrieveOverdueInstallmentChargeFrequencyNumber(loan,
-                chargeDefinition, periodNumber);
+                chargeConfiguration.getChargeId(), periodNumber);
 
-        Integer feeFrequency = chargeDefinition.feeFrequency();
+        Integer feeFrequency = chargeConfiguration.feeFrequency();
         final ScheduledDateGenerator scheduledDateGenerator = new DefaultScheduledDateGenerator();
         Map<Integer, LocalDate> scheduleDates = new HashMap<>();
         final Long penaltyWaitPeriodValue = this.configurationDomainService.retrievePenaltyWaitPeriod();
@@ -231,7 +240,7 @@ public class LoanOverdueChargeWritePlatformService {
                 scheduleDates.put(frequencyNumber++, startDate.minusDays(diff));
 
                 startDate = scheduledDateGenerator.getRepaymentPeriodDate(PeriodFrequencyType.fromInt(feeFrequency),
-                        chargeDefinition.feeInterval(), startDate);
+                        chargeConfiguration.feeInterval(), startDate);
             }
         }
 
@@ -250,7 +259,7 @@ public class LoanOverdueChargeWritePlatformService {
 
             for (Map.Entry<Integer, LocalDate> entry : scheduleDates.entrySet()) {
 
-                final LoanCharge loanCharge = loanChargeAssembler.createNewFromJson(loan, chargeDefinition, command, entry.getValue());
+                final LoanCharge loanCharge = loanChargeAssembler.createNewFromJson(loan, chargeConfiguration, command, entry.getValue());
 
                 if (BigDecimal.ZERO.compareTo(loanCharge.amount()) == 0) {
                     continue;
@@ -259,7 +268,7 @@ public class LoanOverdueChargeWritePlatformService {
                         entry.getKey());
                 loanCharge.updateOverdueInstallmentCharge(overdueInstallmentCharge);
 
-                boolean isAppliedOnBackDate = this.loanChargeWriteHelper.addCharge(loan, chargeDefinition, loanCharge);
+                boolean isAppliedOnBackDate = this.loanChargeWriteHelper.addCharge(loan, chargeConfiguration.getCharge(), loanCharge);
                 appliedCharges.add(loanCharge);
                 runInterestRecalculation = runInterestRecalculation || isAppliedOnBackDate;
                 if (DateUtils.isBefore(entry.getValue(), recalculateFrom)) {

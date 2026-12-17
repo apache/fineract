@@ -169,6 +169,7 @@ public class SingleLoanChargeRepaymentScheduleProcessingWrapperTest {
     @NonNull
     private LoanCharge createCharge(boolean penalty) {
         Charge charge = mock(Charge.class);
+        when(charge.getCharge()).thenReturn(charge);
         when(charge.getId()).thenReturn(1L);
         when(charge.getName()).thenReturn("charge a");
         when(charge.getCurrencyCode()).thenReturn("UDS");
@@ -183,6 +184,7 @@ public class SingleLoanChargeRepaymentScheduleProcessingWrapperTest {
     @NonNull
     private LoanCharge createPercentageCharge(BigDecimal minCap, BigDecimal maxCap) {
         Charge charge = mock(Charge.class);
+        when(charge.getCharge()).thenReturn(charge);
         when(charge.getId()).thenReturn(1L);
         when(charge.getName()).thenReturn("charge a");
         when(charge.getCurrencyCode()).thenReturn("UDS");

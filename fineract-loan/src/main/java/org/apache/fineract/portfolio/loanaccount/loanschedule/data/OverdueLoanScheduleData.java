@@ -74,6 +74,11 @@ public class OverdueLoanScheduleData {
         return this.periodNumber;
     }
 
+    public OverdueLoanScheduleData withAmount(final BigDecimal newAmount) {
+        return new OverdueLoanScheduleData(this.loanId, this.chargeId, this.dueDate, newAmount, this.dateFormat, this.locale,
+                this.principalOverdue, this.interestOverdue, this.periodNumber);
+    }
+
     @Override
     public String toString() {
         return "{" + "chargeId:" + this.chargeId + ", locale:'" + this.locale + '\'' + ", amount:" + this.amount + ", dateFormat:'"

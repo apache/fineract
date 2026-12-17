@@ -30,12 +30,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
@@ -50,8 +48,6 @@ import org.apache.fineract.organisation.staff.service.StaffReadService;
 import org.apache.fineract.portfolio.calendar.data.CalendarData;
 import org.apache.fineract.portfolio.calendar.domain.CalendarEntityType;
 import org.apache.fineract.portfolio.calendar.service.CalendarReadPlatformService;
-import org.apache.fineract.portfolio.charge.domain.Charge;
-import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
 import org.apache.fineract.portfolio.delinquency.data.DelinquencyRangeData;
@@ -104,7 +100,6 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     private final StaffReadService staffReadPlatformService;
     private final PaginationHelper paginationHelper;
     private final FloatingRatesReadService floatingRatesReadPlatformService;
-    private final ConfigurationDomainService configurationDomainService;
     private final ColumnValidator columnValidator;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final DelinquencyReadPlatformService delinquencyReadPlatformService;
@@ -119,6 +114,7 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     private final LoanIdentifierResolverService loanIdentifierResolverService;
     private final LoanDisbursementDataReadService loanDisbursementDataReadService;
     private final LoanTransactionDataReadService loanTransactionDataReadService;
+    private final LoanOverdueInstallmentReadService loanOverdueInstallmentReadService;
 
     @Override
     public LoanAccountData retrieveOne(Long loanId) {
@@ -577,9 +573,10 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
         final StringBuilder sqlBuilder = new StringBuilder(400);
         sqlBuilder.append("select ").append(rm.schema())
                 .append(" where " + sqlGenerator.subDate(sqlGenerator.currentBusinessDate(), "?", "day") + " > ls.duedate ")
-                .append(" and ls.completed_derived <> true and mc.charge_applies_to_enum =1 ")
-                .append(" and ls.recalculated_interest_component <> true ")
-                .append(" and mc.charge_time_enum = 9 and ml.loan_status_id = 300 ");
+                .append(" and ls.completed_derived <> true ").append(" and ls.recalculated_interest_component <> true ")
+                .append(" and ml.loan_status_id = 300 ")
+                // excludes installments where neither the snapshot nor the live product join produced an overdue charge
+                .append(" and (snap.id is not null or mc.id is not null) ");
 
         if (backdatePenalties) {
             return this.jdbcTemplate.query(sqlBuilder.toString(), rm, penaltyWaitPeriod);
@@ -593,44 +590,7 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     @Override
     public Collection<OverdueLoanScheduleData> retrieveAllOverdueInstallmentsForLoan(final Loan loan) {
-        Collection<OverdueLoanScheduleData> list = new ArrayList<>();
-
-        if (!loan.isOpen()) {
-            return list;
-        }
-
-        Optional<Charge> optPenaltyCharge = loan.getLoanProduct().getCharges().stream()
-                .filter((e) -> ChargeTimeType.OVERDUE_INSTALLMENT.getValue().equals(e.getChargeTimeType()) && e.isLoanCharge()).findFirst();
-
-        if (optPenaltyCharge.isEmpty()) {
-            return list;
-        }
-        final Charge penaltyCharge = optPenaltyCharge.get();
-
-        final Long penaltyWaitPeriod = configurationDomainService.retrievePenaltyWaitPeriod();
-        final boolean backdatePenalties = configurationDomainService.isBackdatePenaltiesEnabled();
-
-        for (LoanRepaymentScheduleInstallment installment : loan.getRepaymentScheduleInstallments()) {
-            if (installment.isObligationsMet() || installment.isRecalculatedInterestComponent()) {
-                continue;
-            }
-
-            boolean isPenaltyDue = installment.isOverdueOn(DateUtils.getBusinessLocalDate().minusDays(penaltyWaitPeriod).plusDays(1));
-            boolean isDueToday = installment.getDueDate().equals(DateUtils.getBusinessLocalDate().minusDays(penaltyWaitPeriod));
-
-            if (isPenaltyDue) {
-                if (!backdatePenalties && !isDueToday) {
-                    continue;
-                }
-
-                list.add(new OverdueLoanScheduleData(loan.getId(), penaltyCharge.getId(),
-                        DateUtils.DEFAULT_DATE_FORMATTER.format(installment.getDueDate()), penaltyCharge.getAmount(),
-                        DateUtils.DEFAULT_DATE_FORMAT, Locale.ENGLISH.toLanguageTag(),
-                        installment.getPrincipalOutstanding(loan.getCurrency()).getAmount(),
-                        installment.getInterestOutstanding(loan.getCurrency()).getAmount(), installment.getInstallmentNumber()));
-            }
-        }
-        return list;
+        return loanOverdueInstallmentReadService.retrieveAllOverdueInstallmentsForLoan(loan);
     }
 
     @Override

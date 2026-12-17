@@ -124,6 +124,7 @@ class LoanChargeAmortizationCopyTest {
         // Definition is amortized, but the existing tranche loan charge is frozen as NONE — new tranche must reuse
         // that.
         final Charge charge = mock(Charge.class);
+        when(charge.getCharge()).thenReturn(charge);
         when(charge.isPenalty()).thenReturn(false);
         when(charge.getMinCap()).thenReturn(null);
         when(charge.getMaxCap()).thenReturn(null);
@@ -132,6 +133,7 @@ class LoanChargeAmortizationCopyTest {
         when(charge.getAmount()).thenReturn(BigDecimal.valueOf(50));
         when(charge.getChargePaymentMode()).thenReturn(ChargePaymentMode.REGULAR.getValue());
         when(charge.getId()).thenReturn(11L);
+        when(charge.getChargeId()).thenReturn(11L);
 
         final LoanCharge existing = new LoanCharge();
         existing.setCharge(charge);
@@ -164,6 +166,7 @@ class LoanChargeAmortizationCopyTest {
     private static Charge charge(final ChargeAmortizationPeriodType periodType, final Integer days,
             final ChargeAmortizationCalculationType calculationType, final ChargeAmortizationIncomeType incomeType) {
         final Charge charge = mock(Charge.class);
+        when(charge.getCharge()).thenReturn(charge);
         when(charge.isPenalty()).thenReturn(false);
         when(charge.getMinCap()).thenReturn(null);
         when(charge.getMaxCap()).thenReturn(null);
