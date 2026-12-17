@@ -24,9 +24,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
@@ -74,13 +76,14 @@ public class GetDatatableEntryByAppTableIdAndDataTableIdCommandStrategyTest {
         final Long datatableId = RandomUtils.secure().randomLong();
         final String datatableName = "dt_loan_xyz";
         final BatchRequest request = getBatchRequest(loanId, datatableId, queryParameter, datatableName);
-        final String responseBody = "{\\\"columnHeaders\\\":[{}],\\\"data\\\":\\\"{}\\\"}";
+        final Object result = List.of(Map.of("id", 1));
+        final String responseBody = "[{\"id\":1}]";
         Boolean genericResultSet = false;
         if (queryParameter != null && queryParameter.contains("genericResultSet=true")) {
             genericResultSet = Boolean.TRUE;
         }
         given(testContext.dataTableApiResource.getDatatableManyEntry(eq(datatableName), eq(loanId), eq(datatableId), eq(null),
-                eq(genericResultSet), any(UriInfo.class))).willReturn(responseBody);
+                eq(genericResultSet), any(UriInfo.class))).willReturn(result);
 
         final BatchResponse response = testContext.subjectToTest.execute(request, testContext.uriInfo);
         assertEquals(HttpStatus.SC_OK, response.getStatusCode());
@@ -159,7 +162,7 @@ public class GetDatatableEntryByAppTableIdAndDataTableIdCommandStrategyTest {
          */
         private TestContext() {
             MockitoAnnotations.openMocks(this);
-            subjectToTest = new GetDatatableEntryByAppTableIdAndDataTableIdCommandStrategy(dataTableApiResource);
+            subjectToTest = new GetDatatableEntryByAppTableIdAndDataTableIdCommandStrategy(dataTableApiResource, new ObjectMapper());
         }
     }
 }
