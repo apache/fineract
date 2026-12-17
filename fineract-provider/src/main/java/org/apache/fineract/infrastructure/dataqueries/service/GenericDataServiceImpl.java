@@ -347,8 +347,8 @@ public class GenericDataServiceImpl implements GenericDataService {
         final QMCodeValue v = new QMCodeValue("v");
         final NumberExpression<Integer> id = v.id.coalesce(0);
         final NumberExpression<Integer> score = v.codeScore.coalesce(0);
-        return this.queryFactory.select(id, score, v.codeValue).from(m).innerJoin(v).on(v.codeId.eq(m.id))
-                .where(m.codeName.eq(codeName)).orderBy(v.orderPosition.asc(), v.id.asc()).fetch().stream()
+        return this.queryFactory.select(id, score, v.codeValue).from(m).innerJoin(v).on(v.codeId.eq(m.id)).where(m.codeName.eq(codeName))
+                .orderBy(v.orderPosition.asc(), v.id.asc()).fetch().stream()
                 .map(row -> new ResultsetColumnValueData(row.get(id), row.get(v.codeValue), row.get(score))).toList();
     }
 
