@@ -813,6 +813,7 @@ Feature: Working Capital Loan Chargeback
     # --- Closing the loan ---
     Then Admin closes the Working Capital loan with all obligations met with a full repayment on "05 January 2026"
 
+  @TestRailId:C132259
   Scenario: Verify working capital loan chargeback - UC28: undo of a chargeback that closes the loan again recognizes the whole discount again
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
@@ -852,6 +853,7 @@ Feature: Working Capital Loan Chargeback
       | INCOME    | 404000       | Interest Income           |        | 1000.0 |
       | LIABILITY | 240005       | Deferred Interest Revenue | 1000.0 |        |
 
+  @TestRailId:C132260
   Scenario: Verify working capital loan chargeback - UC29: undo of a chargeback that makes the loan overpaid again recognizes the whole discount again
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
@@ -875,6 +877,7 @@ Feature: Working Capital Loan Chargeback
       | realizedIncome | unrealizedIncome |
       | 1000.0         | 0.0              |
 
+  @TestRailId:C132261
   Scenario: Verify working capital loan chargeback - UC30: undo of a discount fee adjustment keeps the amortization adjustment that a chargeback caused
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
