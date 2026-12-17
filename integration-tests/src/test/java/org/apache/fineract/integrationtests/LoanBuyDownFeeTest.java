@@ -63,6 +63,7 @@ import org.apache.fineract.integrationtests.common.externalevents.BusinessEvent;
 import org.apache.fineract.integrationtests.common.externalevents.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.integrationtests.common.externalevents.LoanTransactionMinimalBusinessEvent;
 import org.apache.fineract.portfolio.loanaccount.api.LoanTransactionApiConstants;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -939,6 +940,55 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
             // Verify buy down fee adjustment (non merchant)
             verifyTRJournalEntries(buyDownFeeAdjustmentTransaction.getResourceId(),
                     debit(getAccounts().getDeferredIncomeLiabilityAccount(), 200.0), credit(getAccounts().getFundSource(), 200.0));
+        });
+    }
+
+    @Test
+    public void testBuyDownFeeIsReleasedWhenLoanIsClosedWithinArrearsTolerance() {
+        final AtomicReference<Long> loanIdRef = new AtomicReference<>();
+        final Long localClientId = createClient();
+        final Long loanProductId = createLoanProduct(create4IProgressive().inArrearsTolerance(10).enableBuyDownFee(true)
+                .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
+                .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
+                .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE)
+                .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue()).merchantBuyDownFee(true)
+                .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
+                .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue()));
+
+        runAt("1 January 2024", () -> {
+            final Long loanId = applyAndApproveProgressiveLoan(localClientId, loanProductId, "1 January 2024", 500.0, 0.0, 3, null);
+            loanIdRef.set(loanId);
+
+            disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
+            makeLoanBuyDownFee(loanId, "1 January 2024", 50.0);
+        });
+        runAt("2 January 2024", () -> {
+            final Long loanId = loanIdRef.get();
+            executeInlineCOB(loanId);
+
+            // Leave 5.00 outstanding, which is within the arrears tolerance of 10.00.
+            addRepaymentForLoan(loanId, 95.0, "2 January 2024");
+            verifyLoanStatus(loanId, LoanStatus.ACTIVE);
+
+            closeLoan(loanId,
+                    new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN).transactionDate("2 January 2024").locale("en"));
+
+            verifyLoanStatus(loanId, LoanStatus.CLOSED_OBLIGATIONS_MET);
+            verifyTransactions(loanId, //
+                    transaction(100.0, "Disbursement", "01 January 2024"), //
+                    transaction(50.0, "Buy Down Fee", "01 January 2024"), //
+                    transaction(0.55, "Buy Down Fee Amortization", "01 January 2024"), //
+                    transaction(95.0, "Repayment", "02 January 2024"), //
+                    transaction(5.0, "Close (as written-off)", "02 January 2024"), //
+                    transaction(49.45, "Buy Down Fee Amortization", "02 January 2024") //
+            );
+            final Long releaseTransactionId = getLoanDetails(loanId).getTransactions().stream()
+                    .filter(t -> "Buy Down Fee Amortization".equals(t.getType().getValue()) && LocalDate.of(2024, 1, 2).equals(t.getDate()))
+                    .map(GetLoansLoanIdTransactions::getId).findFirst().orElseThrow();
+            verifyTRJournalEntries(releaseTransactionId, //
+                    journalEntry(49.45, getAccounts().getDeferredIncomeLiabilityAccount(), "DEBIT"), //
+                    journalEntry(49.45, getAccounts().getFeeIncomeAccount(), "CREDIT") //
+            );
         });
     }
 
