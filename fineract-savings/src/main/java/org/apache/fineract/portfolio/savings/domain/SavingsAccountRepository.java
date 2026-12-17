@@ -100,7 +100,7 @@ public interface SavingsAccountRepository extends JpaRepository<SavingsAccount, 
             )
             FROM SavingsAccount savings
             LEFT JOIN SavingsProduct msp ON msp = savings.product
-            LEFT JOIN ProductToGLAccountMapping apm ON apm.productId = msp.id and (apm.financialAccountType = 18 or apm.financialAccountType IS NULL)
+            LEFT JOIN ProductToGLAccountMapping apm ON apm.productId = msp.id and apm.productType = 2 and apm.financialAccountType = 18
             WHERE savings.status = :status
               AND (savings.nominalAnnualInterestRate IS NOT NULL AND savings.nominalAnnualInterestRate > 0)
               AND msp.accountingRule = :accountingRule
