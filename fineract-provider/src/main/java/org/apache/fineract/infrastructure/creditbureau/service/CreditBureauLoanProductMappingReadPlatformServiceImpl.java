@@ -18,12 +18,16 @@
  */
 package org.apache.fineract.infrastructure.creditbureau.service;
 
+import com.querydsl.core.Tuple;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
 import org.apache.fineract.infrastructure.creditbureau.data.CreditBureauLoanProductMappingData;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
+import org.apache.fineract.query.QMCreditbureau;
+import org.apache.fineract.query.QMCreditbureauLoanproductMapping;
+import org.apache.fineract.query.QMOrganisationCreditbureau;
 import org.apache.fineract.query.QMProductLoan;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,13 +81,36 @@ public class CreditBureauLoanProductMappingReadPlatformServiceImpl implements Cr
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<CreditBureauLoanProductMappingData> readCreditBureauLoanProductMapping() {
         this.context.authenticatedUser();
 
-        final CreditBureauLoanProductMapper rm = new CreditBureauLoanProductMapper();
-        final String sql = "select " + rm.schema() + " order by cblp.id";
+        final QMCreditbureauLoanproductMapping cblp = new QMCreditbureauLoanproductMapping("cblp");
+        final QMOrganisationCreditbureau orgcb = new QMOrganisationCreditbureau("orgcb");
+        final QMProductLoan lp = new QMProductLoan("lp");
+        final QMCreditbureau cb = new QMCreditbureau("cb");
 
-        return this.jdbcTemplate.query(sql, rm); // NOSONAR
+        return this.queryFactory
+                .select(cblp.id, cblp.organisationCreditbureauId, orgcb.alias, cb.product, cb.name, cb.country, cblp.loanProductId, lp.name,
+                        cblp.isCreditcheckMandatory, cblp.skipCreditcheckInFailure, cblp.stalePeriod, cblp.isActive)
+                .from(cblp).innerJoin(orgcb).on(cblp.organisationCreditbureauId.eq(orgcb.id)).innerJoin(lp).on(cblp.loanProductId.eq(lp.id))
+                .innerJoin(cb).on(orgcb.creditbureauId.eq(cb.id)).orderBy(cblp.id.asc()).fetch().stream()
+                .map(row -> toCreditBureauLoanProductMappingData(row, cblp, orgcb, lp, cb)).toList();
+    }
+
+    private static CreditBureauLoanProductMappingData toCreditBureauLoanProductMappingData(final Tuple row,
+            final QMCreditbureauLoanproductMapping cblp, final QMOrganisationCreditbureau orgcb, final QMProductLoan lp,
+            final QMCreditbureau cb) {
+        final Long mappingId = row.get(cblp.id);
+        final Long orgcbId = row.get(cblp.organisationCreditbureauId);
+        final Long loanProductId = row.get(cblp.loanProductId);
+        final Integer stalePeriod = row.get(cblp.stalePeriod);
+        final String creditbureauSummary = row.get(cb.product) + " - " + row.get(cb.name) + " - " + row.get(cb.country);
+
+        return CreditBureauLoanProductMappingData.instance(mappingId != null ? mappingId : 0L, orgcbId != null ? orgcbId : 0L,
+                row.get(orgcb.alias), creditbureauSummary, row.get(lp.name), loanProductId != null ? loanProductId : 0L,
+                Boolean.TRUE.equals(row.get(cblp.isCreditcheckMandatory)), Boolean.TRUE.equals(row.get(cblp.skipCreditcheckInFailure)),
+                stalePeriod != null ? stalePeriod : 0L, Boolean.TRUE.equals(row.get(cblp.isActive)));
     }
 
     @Override
