@@ -126,7 +126,7 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         service.updateOfficeRunningBalance(command);
 
-        verify(jdbcTemplate).queryForList(anyString(), eq(OFFICE_ID), isNull(), eq(OFFICE_ID), isNull());
+        verify(jdbcTemplate).query(anyString(), any(RowMapper.class), eq(OFFICE_ID), isNull());
     }
 
     @Test
@@ -182,7 +182,8 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
         assertEquals(EXPECTED_OFFICE_DATE_SQL, executedSql.get(0));
         verify(statement).setBoolean(1, false);
         verify(statement).setLong(2, OFFICE_ID);
-        verify(jdbcTemplate).queryForList(anyString(), eq(OFFICE_ID), eq(earliestEntryDate), eq(OFFICE_ID), eq(earliestEntryDate));
+        verify(statement).setDate(2, Date.valueOf(earliestEntryDate));
+        verify(statement).setDate(4, Date.valueOf(earliestEntryDate));
     }
 
     private void assertUpdatesFrom(SQLTemplates templates) throws SQLException {

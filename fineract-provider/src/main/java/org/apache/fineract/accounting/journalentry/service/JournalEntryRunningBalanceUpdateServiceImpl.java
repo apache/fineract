@@ -18,8 +18,11 @@
  */
 package org.apache.fineract.accounting.journalentry.service;
 
+import static org.apache.fineract.query.QAccGlJournalEntry.accGlJournalEntry;
+
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.Param;
 import com.querydsl.sql.SQLExpressions;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
@@ -42,6 +45,8 @@ import org.apache.fineract.accounting.journalentry.api.JournalEntryJsonInputPara
 import org.apache.fineract.accounting.journalentry.data.JournalEntryData;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryDataValidator;
 import org.apache.fineract.accounting.journalentry.domain.JournalEntryType;
+import org.apache.fineract.accounting.journalentry.domain.OfficeOpeningBalance;
+import org.apache.fineract.accounting.journalentry.domain.OfficeOpeningBalanceProjection;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
@@ -56,6 +61,7 @@ import org.apache.fineract.query.QAccGlJournalEntry;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -86,6 +92,7 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
     }
 
     @Override
+    @Transactional
     public CommandProcessingResult updateOfficeRunningBalance(JsonCommand command) {
         this.dataValidator.validateForUpdateRunningBalance(command);
         final Long officeId = this.fromApiJsonHelper.extractLongNamed(JournalEntryJsonInputParams.OFFICE_ID.getValue(),
@@ -192,21 +199,28 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
 
     }
 
-    private void updateRunningBalance(Long officeId, LocalDate entityDate) {
-        Map<Long, BigDecimal> runningBalanceMap = new HashMap<>(5);
+    SQLQuery<OfficeOpeningBalance> openingBalancesQuery(final Long officeId, final LocalDate cutoff) {
+        final QAccGlJournalEntry dailyEntry = new QAccGlJournalEntry("dailyEntry");
+        final QAccGlJournalEntry accountEntry = new QAccGlJournalEntry("accountEntry");
+        final Param<Date> before = new Param<>(Date.class, "cutoff");
 
-        final String offlineRunningBalanceQuery = "select je.office_running_balance as runningBalance,je.account_id as accountId from acc_gl_journal_entry je "
-                + "inner join (select max(id) as id from acc_gl_journal_entry where office_id=?  and entry_date < ? group by account_id,entry_date) je2 ON je2.id = je.id "
-                + "inner join (select max(entry_date) as date from acc_gl_journal_entry where office_id=? and entry_date < ? group by account_id) je3 ON je.entry_date = je3.date "
-                + "group by je.id order by je.entry_date DESC " + sqlGenerator.limit(10000, 0);
+        final SQLQuery<Long> latestIdPerAccountAndDay = SQLExpressions.select(dailyEntry.id.max()).from(dailyEntry)
+                .where(dailyEntry.officeId.eq(officeId), dailyEntry.entryDate.lt(before))
+                .groupBy(dailyEntry.accountId, dailyEntry.entryDate);
+        final SQLQuery<Tuple> latestDayPerAccount = SQLExpressions.select(accountEntry.accountId, accountEntry.entryDate.max())
+                .from(accountEntry).where(accountEntry.officeId.eq(officeId), accountEntry.entryDate.lt(before))
+                .groupBy(accountEntry.accountId);
 
-        List<Map<String, Object>> list = jdbcTemplate.queryForList(offlineRunningBalanceQuery, // NOSONAR
-                officeId, entityDate, officeId, entityDate);
-        for (Map<String, Object> entries : list) {
-            Long accountId = (Long) entries.get("accountId");
-            if (!runningBalanceMap.containsKey(accountId)) {
-                runningBalanceMap.put(accountId, (BigDecimal) entries.get("runningBalance"));
-            }
+        return queryFactory.select(new OfficeOpeningBalanceProjection()).from(accGlJournalEntry)
+                .where(accGlJournalEntry.id.in(latestIdPerAccountAndDay),
+                        Expressions.list(accGlJournalEntry.accountId, accGlJournalEntry.entryDate).in(latestDayPerAccount))
+                .set(before, cutoff == null ? null : Date.valueOf(cutoff));
+    }
+
+    private void updateRunningBalance(final Long officeId, final LocalDate entityDate) {
+        final Map<Long, BigDecimal> runningBalanceMap = new HashMap<>(5);
+        for (final OfficeOpeningBalance openingBalance : openingBalancesQuery(officeId, entityDate).fetch()) {
+            runningBalanceMap.put(openingBalance.accountId(), openingBalance.balance());
         }
         List<JournalEntryData> entryDataList = jdbcTemplate.query(entryMapper.officeRunningBalanceSchema(), entryMapper, officeId,
                 entityDate);
