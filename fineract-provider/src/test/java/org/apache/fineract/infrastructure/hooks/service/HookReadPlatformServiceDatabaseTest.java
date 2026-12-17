@@ -24,9 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 
 import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
+import org.apache.fineract.infrastructure.hooks.data.HookData;
 import org.apache.fineract.infrastructure.hooks.data.HookDetailsData;
+import org.apache.fineract.infrastructure.hooks.data.HookEventData;
 import org.apache.fineract.infrastructure.hooks.data.HookFieldData;
 import org.apache.fineract.infrastructure.hooks.data.HookTemplateData;
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
@@ -41,8 +46,9 @@ import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 
 /**
- * Runs {@link HookReadPlatformService#retrieveNewHookDetails} through the Spring proxy against a real database, so the
- * query factory's {@code SpringConnectionProvider} fails here, as in production, if the method is not transactional.
+ * Runs {@link HookReadPlatformService#retrieveAllHooks} and {@link HookReadPlatformService#retrieveNewHookDetails}
+ * through the Spring proxy against a real database, so the query factory's {@code SpringConnectionProvider} fails here,
+ * as in production, if the method is not transactional.
  */
 @RequiredArgsConstructor
 @TestConstructor(autowireMode = AutowireMode.ALL)
@@ -54,6 +60,15 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     // the template schema query before it moved to QueryDSL, run here as the reference
     private static final String NATIVE_SCHEMA_SQL = "select hs.field_type, hs.field_name, hs.placeholder, hs.optional from m_hook_templates s "
             + " inner join m_hook_schema hs on s.id = hs.hook_template_id where s.id= ? order by hs.field_name ";
+
+    private static final long UGD_TEMPLATE_ID = 30_101L;
+    private static final long HOOK_WITH_UGD_TEMPLATE_ID = 30_101L;
+    private static final long HOOK_WITHOUT_UGD_TEMPLATE_ID = 30_102L;
+    // the hook list query before it moved to QueryDSL, run here as the reference
+    private static final String NATIVE_HOOKS_SQL = "select h.id, s.name as name, h.name as display_name, h.is_active, h.created_date,"
+            + " h.lastmodified_date, h.ugd_template_id, tp.name as ugd_template_name, "
+            + "h.ugd_template_id from m_hook h left join m_hook_templates s on h.template_id = s.id"
+            + " left join m_template tp on h.ugd_template_id = tp.id order by h.name";
 
     private final JdbcTemplate jdbcTemplate;
     private final HookReadPlatformService hookReadPlatformService;
@@ -70,8 +85,64 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
 
     @AfterEach
     void tearDown() {
+        jdbcTemplate.update("delete from m_hook_registered_events where hook_id in (?, ?)", HOOK_WITH_UGD_TEMPLATE_ID,
+                HOOK_WITHOUT_UGD_TEMPLATE_ID);
+        jdbcTemplate.update("delete from m_hook_configuration where hook_id in (?, ?)", HOOK_WITH_UGD_TEMPLATE_ID,
+                HOOK_WITHOUT_UGD_TEMPLATE_ID);
+        jdbcTemplate.update("delete from m_hook where id in (?, ?)", HOOK_WITH_UGD_TEMPLATE_ID, HOOK_WITHOUT_UGD_TEMPLATE_ID);
+        jdbcTemplate.update("delete from m_template where id = ?", UGD_TEMPLATE_ID);
         jdbcTemplate.update("delete from m_hook_schema where hook_template_id in (?, ?)", TEST_TEMPLATE_ID, EMPTY_TEMPLATE_ID);
         jdbcTemplate.update("delete from m_hook_templates where id in (?, ?)", TEST_TEMPLATE_ID, EMPTY_TEMPLATE_ID);
+    }
+
+    @Test
+    void listsTheSameHooksAsTheNativeQuery() {
+        insertHooks();
+
+        final List<HookData> expected = jdbcTemplate.query(NATIVE_HOOKS_SQL,
+                (rs, rowNum) -> HookData.builder().id(rs.getLong("id")).name(rs.getString("name")).displayName(rs.getString("display_name"))
+                        .isActive(rs.getBoolean("is_active")).createdAt(JdbcSupport.getLocalDate(rs, "created_date"))
+                        .updatedAt(JdbcSupport.getLocalDate(rs, "lastmodified_date")).templateId(rs.getLong("ugd_template_id"))
+                        .templateName(rs.getString("ugd_template_name")).build());
+
+        assertThat(expected).extracting(HookData::getId).contains(HOOK_WITH_UGD_TEMPLATE_ID, HOOK_WITHOUT_UGD_TEMPLATE_ID);
+        assertThat(hookReadPlatformService.retrieveAllHooks()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("events", "config")
+                .containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void mapsEachHookWithItsEventsAndConfigurationInNameOrder() {
+        insertHooks();
+
+        final List<HookData> hooks = hookReadPlatformService.retrieveAllHooks().stream()
+                .filter(hook -> hook.getDisplayName().startsWith("Hook test ")).toList();
+
+        assertEquals(List.of("Hook test A", "Hook test B"), hooks.stream().map(HookData::getDisplayName).toList());
+
+        final HookData withoutUgdTemplate = hooks.get(0);
+        assertEquals(HOOK_WITHOUT_UGD_TEMPLATE_ID, withoutUgdTemplate.getId());
+        assertEquals("Web", withoutUgdTemplate.getName());
+        assertEquals(Boolean.FALSE, withoutUgdTemplate.getIsActive());
+        assertNull(withoutUgdTemplate.getCreatedAt());
+        assertNull(withoutUgdTemplate.getUpdatedAt());
+        // as before, a hook without a UGD template reports template id 0
+        assertEquals(0L, withoutUgdTemplate.getTemplateId());
+        assertNull(withoutUgdTemplate.getTemplateName());
+        assertEquals(List.of(), withoutUgdTemplate.getEvents());
+        assertEquals(List.of(), withoutUgdTemplate.getConfig());
+
+        final HookData withUgdTemplate = hooks.get(1);
+        assertEquals(HOOK_WITH_UGD_TEMPLATE_ID, withUgdTemplate.getId());
+        assertEquals("Web", withUgdTemplate.getName());
+        assertEquals(Boolean.TRUE, withUgdTemplate.getIsActive());
+        assertEquals(LocalDate.of(2026, 1, 2), withUgdTemplate.getCreatedAt());
+        assertEquals(LocalDate.of(2026, 3, 4), withUgdTemplate.getUpdatedAt());
+        assertEquals(UGD_TEMPLATE_ID, withUgdTemplate.getTemplateId());
+        assertEquals("Hook test UGD", withUgdTemplate.getTemplateName());
+        assertThat(withUgdTemplate.getEvents()).usingRecursiveFieldByFieldElementComparator()
+                .containsExactly(HookEventData.instance("CREATE", "CLIENT"));
+        assertThat(withUgdTemplate.getConfig()).usingRecursiveFieldByFieldElementComparator().containsExactly(
+                HookFieldData.fromConfig("Content Type", "json"), HookFieldData.fromConfig("Payload URL", "https://example.org"));
     }
 
     @Test
@@ -116,6 +187,26 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
 
         assertEquals(1, details.getTemplates().size());
         assertEquals(List.of(), details.getTemplates().get(0).getSchema());
+    }
+
+    private void insertHooks() {
+        final Integer webTemplateId = jdbcTemplate.queryForObject("select id from m_hook_templates where name = 'Web'", Integer.class);
+        jdbcTemplate.update("insert into m_template (id, name, text) values (?, 'Hook test UGD', 'text')", UGD_TEMPLATE_ID);
+        jdbcTemplate.update(
+                "insert into m_hook (id, template_id, is_active, name, created_date, lastmodified_date, ugd_template_id)"
+                        + " values (?, ?, ?, 'Hook test B', ?, ?, ?)",
+                HOOK_WITH_UGD_TEMPLATE_ID, webTemplateId, true, Timestamp.valueOf("2026-01-02 10:15:30"),
+                Timestamp.valueOf("2026-03-04 23:59:59"), UGD_TEMPLATE_ID);
+        jdbcTemplate.update("insert into m_hook (id, template_id, is_active, name) values (?, ?, ?, 'Hook test A')",
+                HOOK_WITHOUT_UGD_TEMPLATE_ID, webTemplateId, false);
+        jdbcTemplate.update("insert into m_hook_registered_events (hook_id, entity_name, action_name) values (?, 'CLIENT', 'CREATE')",
+                HOOK_WITH_UGD_TEMPLATE_ID);
+        jdbcTemplate.update(
+                "insert into m_hook_configuration (hook_id, field_type, field_name, field_value) values (?, 'string', 'Payload URL', 'https://example.org')",
+                HOOK_WITH_UGD_TEMPLATE_ID);
+        jdbcTemplate.update(
+                "insert into m_hook_configuration (hook_id, field_type, field_name, field_value) values (?, 'string', 'Content Type', 'json')",
+                HOOK_WITH_UGD_TEMPLATE_ID);
     }
 
     private void insertField(final int id, final String name, final String type, final boolean optional, final String placeholder) {
