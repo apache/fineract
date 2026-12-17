@@ -44,10 +44,14 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import org.apache.fineract.accounting.common.AccountingEnumerations;
+import org.apache.fineract.accounting.glaccount.domain.GLAccountType;
 import org.apache.fineract.accounting.journalentry.api.JournalEntryJsonInputParams;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryData;
 import org.apache.fineract.accounting.journalentry.data.JournalEntryDataValidator;
+import org.apache.fineract.accounting.journalentry.domain.JournalEntryType;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -79,6 +83,11 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
             from acc_gl_journal_entry je
             where je.is_running_balance_calculated = ?
             limit ?""";
+
+    private static final String EXPECTED_UPDATE_SQL = """
+            update acc_gl_journal_entry
+            set is_running_balance_calculated = ?, organization_running_balance = ?, office_running_balance = ?, last_modified_by = ?, last_modified_on_utc = ?
+            where acc_gl_journal_entry.id = ?""";
 
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);
@@ -163,6 +172,29 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
         verify(statement, never()).executeBatch();
     }
 
+    @Test
+    void updatesOrganizationRunningBalanceBatchOnPostgreSQL() throws SQLException {
+        assertUpdatesOrganizationRunningBalanceBatch(PostgreSQLTemplates.builder().build());
+    }
+
+    @Test
+    void updatesOrganizationRunningBalanceBatchOnMySQL() throws SQLException {
+        assertUpdatesOrganizationRunningBalanceBatch(MySQLTemplates.builder().build());
+    }
+
+    @Test
+    void splitsOrganizationRunningBalanceUpdatesIntoBatchesOf1000() throws SQLException {
+        LocalDate entryDate = LocalDate.of(2026, 3, 14);
+        JournalEntryRunningBalanceUpdateService service = service(PostgreSQLTemplates.builder().build(), Date.valueOf(entryDate));
+        List<JournalEntryData> entries = Collections.nCopies(1001, sampleEntry(10L, 1L, 5L, BigDecimal.TEN));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(entryDate))).thenReturn(entries);
+
+        service.updateRunningBalance();
+
+        verify(statement, times(1001)).addBatch();
+        verify(statement, times(2)).executeBatch();
+    }
+
     private static JournalEntryData debit(Long id, String amount) {
         final JournalEntryData entry = new JournalEntryData();
         entry.setId(id);
@@ -186,6 +218,32 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
         verify(statement).setDate(4, Date.valueOf(earliestEntryDate));
     }
 
+    private void assertUpdatesOrganizationRunningBalanceBatch(SQLTemplates templates) throws SQLException {
+        LocalDate entryDate = LocalDate.of(2026, 3, 14);
+        JournalEntryRunningBalanceUpdateService service = service(templates, Date.valueOf(entryDate));
+        JournalEntryData entry = sampleEntry(10L, 1L, 5L, new BigDecimal("100.00"));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(entryDate))).thenReturn(List.of(entry));
+
+        service.updateRunningBalance();
+
+        assertEquals(EXPECTED_UPDATE_SQL, executedSql.getLast());
+        verify(statement).setBoolean(1, true);
+        verify(statement).setBigDecimal(2, new BigDecimal("100.00"));
+        verify(statement).setBigDecimal(3, new BigDecimal("100.00"));
+        verify(statement).setLong(4, 42L);
+        verify(statement).setTimestamp(eq(5), any(Timestamp.class));
+        verify(statement).setLong(6, 10L);
+        verify(statement).addBatch();
+        verify(statement).executeBatch();
+    }
+
+    private JournalEntryData sampleEntry(Long id, Long officeId, Long glAccountId, BigDecimal amount) {
+        return new JournalEntryData(id, officeId, null, null, glAccountId, null,
+                AccountingEnumerations.gLAccountType(GLAccountType.ASSET.getValue()), null,
+                AccountingEnumerations.journalEntryType(JournalEntryType.DEBIT.getValue()), amount, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null);
+    }
+
     private void assertUpdatesFrom(SQLTemplates templates) throws SQLException {
         LocalDate entryDate = LocalDate.of(2026, 3, 14);
         JournalEntryRunningBalanceUpdateService service = service(templates, Date.valueOf(entryDate));
@@ -199,19 +257,25 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
     }
 
     private JournalEntryRunningBalanceUpdateService service(SQLTemplates templates, Date minEntryDate) throws SQLException {
+        executedSql.clear();
         when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
-            executedSql.add(invocation.getArgument(0));
+            final String sql = invocation.getArgument(0);
+            executedSql.add(sql);
             return statement;
         });
         when(statement.executeQuery()).thenReturn(resultSet);
+        when(statement.executeBatch()).thenReturn(new int[] { 1 });
         when(resultSet.next()).thenReturn(true, false);
         when(resultSet.getDate(1)).thenReturn(minEntryDate);
         when(sqlGenerator.limit(anyInt(), anyInt())).thenReturn("");
-
         when(fromJsonHelper.extractLongNamed(eq(JournalEntryJsonInputParams.OFFICE_ID.getValue()), any())).thenReturn(OFFICE_ID);
 
-        return new JournalEntryRunningBalanceUpdateServiceImpl(jdbcTemplate, new SQLQueryFactory(new Configuration(templates), () -> connection),
-                mock(OfficeRepositoryWrapper.class), mock(JournalEntryDataValidator.class), fromJsonHelper, sqlGenerator,
-                platformSecurityContext);
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(42L);
+        when(platformSecurityContext.authenticatedUser()).thenReturn(user);
+
+        return new JournalEntryRunningBalanceUpdateServiceImpl(jdbcTemplate,
+                new SQLQueryFactory(new Configuration(templates), () -> connection), mock(OfficeRepositoryWrapper.class),
+                mock(JournalEntryDataValidator.class), fromJsonHelper, sqlGenerator, platformSecurityContext);
     }
 }
