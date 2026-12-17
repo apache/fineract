@@ -18,6 +18,11 @@
  */
 package org.apache.fineract.infrastructure.creditbureau.service;
 
+import static org.apache.fineract.query.QMCreditbureau.mCreditbureau;
+import static org.apache.fineract.query.QMOrganisationCreditbureau.mOrganisationCreditbureau;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
@@ -27,17 +32,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrganisationCreditBureauReadPlatformServiceImpl implements OrganisationCreditBureauReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
+    private final SQLQueryFactory queryFactory;
 
     @Autowired
-    public OrganisationCreditBureauReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate) {
+    public OrganisationCreditBureauReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate,
+            final SQLQueryFactory queryFactory) {
         this.context = context;
         this.jdbcTemplate = jdbcTemplate;
+        this.queryFactory = queryFactory;
     }
 
     private static final class OrganisationCreditBureauMapper implements RowMapper<OrganisationCreditBureauData> {
@@ -68,13 +77,26 @@ public class OrganisationCreditBureauReadPlatformServiceImpl implements Organisa
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<OrganisationCreditBureauData> retrieveOrgCreditBureau() {
         this.context.authenticatedUser();
 
-        final OrganisationCreditBureauMapper rm = new OrganisationCreditBureauMapper();
-        final String sql = "select " + rm.schema() + " order by ocb.id";
+        return this.queryFactory
+                .select(mOrganisationCreditbureau.id, mOrganisationCreditbureau.alias, mOrganisationCreditbureau.creditbureauId,
+                        mOrganisationCreditbureau.isActive, mCreditbureau.name, mCreditbureau.product, mCreditbureau.country)
+                .from(mOrganisationCreditbureau).innerJoin(mCreditbureau).on(mOrganisationCreditbureau.creditbureauId.eq(mCreditbureau.id))
+                .orderBy(mOrganisationCreditbureau.id.asc()).fetch().stream().map(OrganisationCreditBureauReadPlatformServiceImpl::toData)
+                .toList();
+    }
 
-        return this.jdbcTemplate.query(sql, rm); // NOSONAR
+    // the summary was concat(product, ' - ', name, ' - ', country) in SQL; all three columns are NOT NULL
+    private static OrganisationCreditBureauData toData(final Tuple row) {
+        final String name = row.get(mCreditbureau.name);
+        final String product = row.get(mCreditbureau.product);
+        final String country = row.get(mCreditbureau.country);
+        return OrganisationCreditBureauData.instance(row.get(mOrganisationCreditbureau.id), row.get(mOrganisationCreditbureau.alias),
+                row.get(mOrganisationCreditbureau.creditbureauId), name, product, country, product + " - " + name + " - " + country,
+                row.get(mOrganisationCreditbureau.isActive));
     }
 
     @Override
