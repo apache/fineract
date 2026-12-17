@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Time;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -38,31 +39,35 @@ public final class JdbcSupport {
 
     private JdbcSupport() {}
 
+    public static ZonedDateTime toZonedDateTime(final Timestamp timestamp) {
+        return timestamp == null ? null : ZonedDateTime.of(timestamp.toLocalDateTime(), DateUtils.getDateTimeZoneOfTenant());
+    }
+
     public static ZonedDateTime getDateTime(final ResultSet rs, final String columnName) throws SQLException {
-        ZonedDateTime dateTime = null;
         final Timestamp dateValue = rs.getTimestamp(columnName);
-        if (dateValue != null) {
-            dateTime = ZonedDateTime.of(dateValue.toLocalDateTime(), DateUtils.getDateTimeZoneOfTenant());
-        }
-        return dateTime;
+        return toZonedDateTime(dateValue);
+    }
+
+    public static LocalDate toLocalDate(final Date date) {
+        return date == null ? null : date.toLocalDate();
     }
 
     public static LocalDate getLocalDate(final ResultSet rs, final String columnName) throws SQLException {
-        LocalDate localDate = null;
         final Date dateValue = rs.getDate(columnName);
-        if (dateValue != null) {
-            localDate = dateValue.toLocalDate();
-        }
-        return localDate;
+        return toLocalDate(dateValue);
+    }
+
+    public static LocalTime toLocalTime(final Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toLocalDateTime().toLocalTime();
+    }
+
+    public static LocalTime toLocalTime(final Time time) {
+        return time == null ? null : time.toLocalTime();
     }
 
     public static LocalTime getLocalTime(final ResultSet rs, final String columnName) throws SQLException {
-        LocalTime localTime = null;
         final Timestamp timeValue = rs.getTimestamp(columnName);
-        if (timeValue != null) {
-            localTime = timeValue.toLocalDateTime().toLocalTime();
-        }
-        return localTime;
+        return toLocalTime(timeValue);
     }
 
     public static Long getLong(final ResultSet rs, final String columnName) throws SQLException {
@@ -87,7 +92,7 @@ public final class JdbcSupport {
         return defaultToNullIfZero(value);
     }
 
-    private static Integer defaultToNullIfZero(final Integer value) {
+    public static Integer defaultToNullIfZero(final Integer value) {
         Integer result = value;
         if (result != null && Integer.valueOf(0).equals(value)) {
             result = null;
@@ -95,7 +100,7 @@ public final class JdbcSupport {
         return result;
     }
 
-    private static Long defaultToNullIfZero(final Long value) {
+    public static Long defaultToNullIfZero(final Long value) {
         Long result = value;
         if (result != null && Long.valueOf(0).equals(value)) {
             result = null;
@@ -108,7 +113,7 @@ public final class JdbcSupport {
         return defaultToZeroIfNull(value);
     }
 
-    private static BigDecimal defaultToZeroIfNull(final BigDecimal value) {
+    public static BigDecimal defaultToZeroIfNull(final BigDecimal value) {
         BigDecimal result = BigDecimal.ZERO;
         if (value != null) {
             result = value;
@@ -121,7 +126,7 @@ public final class JdbcSupport {
         return defaultToNullIfZero(value);
     }
 
-    private static BigDecimal defaultToNullIfZero(final BigDecimal value) {
+    public static BigDecimal defaultToNullIfZero(final BigDecimal value) {
         BigDecimal result = value;
         if (value != null && BigDecimal.ZERO.compareTo(value) == 0) {
             result = null;
@@ -129,8 +134,7 @@ public final class JdbcSupport {
         return result;
     }
 
-    public static OffsetDateTime getOffsetDateTime(ResultSet rs, String columnName) throws SQLException {
-        final Timestamp timestamp = rs.getTimestamp(columnName);
+    public static OffsetDateTime toOffsetDateTime(final Timestamp timestamp) {
         if (timestamp != null) {
             OffsetDateTime offsetDateTimeAtUTC = OffsetDateTime.of(timestamp.toLocalDateTime(),
                     DateUtils.getSystemZoneId().getRules().getOffset(timestamp.toLocalDateTime()));
@@ -138,5 +142,10 @@ public final class JdbcSupport {
                     .withOffsetSameInstant(DateUtils.getDateTimeZoneOfTenant().getRules().getOffset(offsetDateTimeAtUTC.toInstant()));
         }
         return null;
+    }
+
+    public static OffsetDateTime getOffsetDateTime(final ResultSet rs, final String columnName) throws SQLException {
+        final Timestamp timestamp = rs.getTimestamp(columnName);
+        return toOffsetDateTime(timestamp);
     }
 }
