@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.loanaccount.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Optional;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -41,6 +42,12 @@ public interface LoanDeferredChargeWritePlatformService {
     void createForEffectiveCharge(Loan loan, LoanCharge loanCharge, LocalDate transactionDate);
 
     /**
+     * Creates Deferred Charge for each active amortized specified-due-date charge with due date on or before
+     * {@code asOfDate} (no-op per charge when a non-deleted balance already exists).
+     */
+    void createDueSpecifiedDueDateDeferrals(Loan loan, LocalDate asOfDate);
+
+    /**
      * Removes all deferred charge balances for the loan (e.g. after undo disbursement returns the loan to approved).
      */
     void resetBalance(Long loanId);
@@ -53,4 +60,21 @@ public interface LoanDeferredChargeWritePlatformService {
      *         non-deleted (open or closed) balance
      */
     Optional<LoanTransaction> reverseForLoanCharge(Long loanChargeId);
+
+    /**
+     * When an amortized charge is waived or charge-adjusted on an open loan, grows {@code amount_adjustment} from that
+     * date, sets unrecognized = amount − amount_adjustment − already amortized (clipped at zero), and links
+     * {@code ADJUSTMENT} from {@code lifecycleTransaction} to the deferred charge base transaction so the next COB can
+     * recalculate via {@code findAdjustments}. After charge-off: waive is a no-op on the balance; charge adjustment
+     * grows {@code amount_adjustment} and reduces {@code charged_off} by the same amount. No-op when the charge is not
+     * amortized or there is no open deferred balance.
+     */
+    void applyChargeLifecycleAdjustment(LoanCharge loanCharge, LoanTransaction lifecycleTransaction, BigDecimal adjustmentAmount);
+
+    /**
+     * Restores {@code amount_adjustment} after undo waive / reverse charge adjustment. On an open loan recalculates
+     * unrecognized the same way as apply; while charged off also restores {@code charged_off}. Uses the
+     * {@code ADJUSTMENT} relation from {@code lifecycleTransaction} to find the balance. No-op when none.
+     */
+    void restoreChargeLifecycleAdjustment(LoanTransaction lifecycleTransaction);
 }

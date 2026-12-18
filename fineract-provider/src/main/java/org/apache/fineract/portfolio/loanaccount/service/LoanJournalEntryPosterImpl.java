@@ -120,7 +120,8 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
 
         boolean wasChargedOffAtTransactionTime = loan.isChargedOff();
         if (loan.isChargedOff() && loan.getChargedOffOnDate() != null) {
-            // If transaction date is before charge-off date, treat as non-charged-off
+            // Existing date rule (unchanged for amortized waive): a transaction dated before charge-off is not posted
+            // as charged-off. Due-date waive while the loan is charged off is therefore pre-charge-off in the ledger.
             if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate())) {
                 wasChargedOffAtTransactionTime = false;
             }

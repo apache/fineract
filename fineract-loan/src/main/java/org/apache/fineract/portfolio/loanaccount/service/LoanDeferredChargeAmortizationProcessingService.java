@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import java.time.LocalDate;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.jspecify.annotations.NonNull;
 
 /**
@@ -34,6 +35,49 @@ public interface LoanDeferredChargeAmortizationProcessingService {
      * deleted-but-not-closed balances with an AM_ADJ for already recognized amounts.
      */
     void processDeferredChargeAmortizationTillDate(@NonNull Loan loan, @NonNull LocalDate tillDate, boolean addJournal);
+
+    /**
+     * Pre charge-off: reverse Deferred Charge / amortization dated after {@code chargeOffDate} (and remove those
+     * balances), create due specified-due-date deferrals with due ≤ charge-off date, then catch up amortization through
+     * the charge-off date.
+     */
+    void processDeferredChargeAmortizationBeforeChargeOff(@NonNull Loan loan, @NonNull LocalDate chargeOffDate);
+
+    /**
+     * One-shot release of remaining unrecognized deferred charge income when the loan is closed (obligations met,
+     * overpaid, or written off). Transaction date is the closed / overpaid / written-off date. Does not mark
+     * non-deleted balances closed so a later reopen can recalculate against the real window.
+     */
+    void processDeferredChargeAmortizationOnLoanClosure(@NonNull Loan loan, boolean addJournal);
+
+    /**
+     * Releases remaining unrecognized deferred charge income on charge-off. Sets {@code chargedOffAmount} from
+     * unrecognized per open non-deleted balance, zeros unrecognized, and links the amortization transaction(s) to the
+     * charge-off with RELATED. Transaction date is the charged-off date (else business date).
+     */
+    void processDeferredChargeAmortizationOnLoanChargeOff(@NonNull Loan loan, @NonNull LoanTransaction chargeOffTransaction);
+
+    /**
+     * Reverses RELATED deferred-charge amortization created for the given charge-off and adds {@code chargedOffAmount}
+     * back onto {@code unrecognizedAmount} (does not overwrite unrecognized of balances that were not released on
+     * charge-off).
+     */
+    void processDeferredChargeAmortizationOnLoanUndoChargeOff(@NonNull LoanTransaction chargeOffTransaction);
+
+    /**
+     * When a charge-off is reverse-replayed, reverse RELATED deferred-charge AM / AM_ADJ on the old charge-off, restore
+     * {@code charged_off} onto unrecognized, then release again against the replayed charge-off for balances whose
+     * charge is not waived (waived charges are left for the lifecycle adjustment that caused the replay).
+     */
+    void processDeferredChargeAmortizationOnChargeOffReplay(@NonNull LoanTransaction oldChargeOff, @NonNull LoanTransaction newChargeOff);
+
+    /**
+     * Waive / charge adjustment dated before the charge-off date while the loan is charged off (COB does not run on
+     * charged-off loans): recalculates the balance linked by {@code ADJUSTMENT} from {@code lifecycleTransaction} to
+     * the charge-off date and posts an AM_ADJ for income recognized above that target, dated on the charge-off date and
+     * RELATED to the charge-off so undo charge-off reverses it. No-op otherwise.
+     */
+    void processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(@NonNull LoanTransaction lifecycleTransaction);
 
     /**
      * Closes deleted-but-not-closed balances with an AM_ADJ for already recognized amounts only. Does not recognize
