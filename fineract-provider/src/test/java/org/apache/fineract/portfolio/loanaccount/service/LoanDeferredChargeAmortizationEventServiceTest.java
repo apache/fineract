@@ -33,6 +33,7 @@ import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.event.business.BusinessEventListener;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
@@ -78,6 +79,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     private BusinessEventListener<LoanChargeOffPreBusinessEvent> chargeOffPreListener;
     private BusinessEventListener<LoanChargeOffPostBusinessEvent> chargeOffPostListener;
     private BusinessEventListener<LoanUndoChargeOffBusinessEvent> undoChargeOffListener;
+    private BusinessEventListener<LoanAdjustTransactionBusinessEvent> adjustTransactionListener;
     private FineractPlatformTenant originalTenant;
 
     @BeforeEach
@@ -107,7 +109,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
 
         final ArgumentCaptor<Class> postClassCaptor = ArgumentCaptor.forClass(Class.class);
         final ArgumentCaptor<BusinessEventListener> postListenerCaptor = ArgumentCaptor.forClass(BusinessEventListener.class);
-        verify(businessEventNotifierService, org.mockito.Mockito.times(3)).addPostBusinessEventListener(postClassCaptor.capture(),
+        verify(businessEventNotifierService, org.mockito.Mockito.times(4)).addPostBusinessEventListener(postClassCaptor.capture(),
                 postListenerCaptor.capture());
         final List<Class> postClasses = postClassCaptor.getAllValues();
         final List<BusinessEventListener> postListeners = postListenerCaptor.getAllValues();
@@ -118,6 +120,8 @@ class LoanDeferredChargeAmortizationEventServiceTest {
                 chargeOffPostListener = postListeners.get(i);
             } else if (postClasses.get(i) == LoanUndoChargeOffBusinessEvent.class) {
                 undoChargeOffListener = postListeners.get(i);
+            } else if (postClasses.get(i) == LoanAdjustTransactionBusinessEvent.class) {
+                adjustTransactionListener = postListeners.get(i);
             }
         }
 
@@ -165,19 +169,49 @@ class LoanDeferredChargeAmortizationEventServiceTest {
         chargeOffPreListener.onBusinessEvent(new LoanChargeOffPreBusinessEvent(loan));
         chargeOffPostListener.onBusinessEvent(new LoanChargeOffPostBusinessEvent(chargeOffTransaction));
         undoChargeOffListener.onBusinessEvent(new LoanUndoChargeOffBusinessEvent(chargeOffTransaction));
+        final LoanTransaction replayedChargeOff = org.mockito.Mockito.mock(LoanTransaction.class);
+        when(replayedChargeOff.getTypeOf()).thenReturn(LoanTransactionType.CHARGE_OFF);
+        when(replayedChargeOff.isReversed()).thenReturn(false);
+        final LoanAdjustTransactionBusinessEvent.Data adjustData = new LoanAdjustTransactionBusinessEvent.Data(chargeOffTransaction);
+        adjustData.setNewTransactionDetail(replayedChargeOff);
+        adjustTransactionListener.onBusinessEvent(new LoanAdjustTransactionBusinessEvent(adjustData));
 
         verify(processingService, never()).processDeferredChargeAmortizationOnLoanClosure(eq(loan), eq(false));
         verify(processingService, never()).processDeferredChargeAmortizationOnLoanClosure(eq(loan), eq(true));
         verify(processingService, never()).processDeferredChargeAmortizationBeforeChargeOff(any(), any());
         verify(processingService, never()).processDeferredChargeAmortizationOnLoanChargeOff(any(), any());
         verify(processingService, never()).processDeferredChargeAmortizationOnLoanUndoChargeOff(any());
+        verify(processingService, never()).processDeferredChargeAmortizationOnChargeOffReplay(any(), any());
+    }
+
+    @Test
+    void adjustTransaction_replaysDeferredAmortizationWhenChargeOffIsReplayed() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        final LoanTransaction replayedChargeOff = org.mockito.Mockito.mock(LoanTransaction.class);
+        when(replayedChargeOff.getTypeOf()).thenReturn(LoanTransactionType.CHARGE_OFF);
+        when(replayedChargeOff.isReversed()).thenReturn(false);
+        final LoanAdjustTransactionBusinessEvent.Data adjustData = new LoanAdjustTransactionBusinessEvent.Data(chargeOffTransaction);
+        adjustData.setNewTransactionDetail(replayedChargeOff);
+
+        adjustTransactionListener.onBusinessEvent(new LoanAdjustTransactionBusinessEvent(adjustData));
+
+        verify(processingService).processDeferredChargeAmortizationOnChargeOffReplay(chargeOffTransaction, replayedChargeOff);
+    }
+
+    @Test
+    void adjustTransaction_skipsWhenNewTransactionMissing() {
+        final LoanAdjustTransactionBusinessEvent.Data adjustData = new LoanAdjustTransactionBusinessEvent.Data(chargeOffTransaction);
+
+        adjustTransactionListener.onBusinessEvent(new LoanAdjustTransactionBusinessEvent(adjustData));
+
+        verify(processingService, never()).processDeferredChargeAmortizationOnChargeOffReplay(any(), any());
     }
 
     @Test
     void listeners_skipWhenNoOpenBalances() {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
         when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
-        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.isChargedOff()).thenReturn(false);
         when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of());
 
         closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));

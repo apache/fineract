@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -35,6 +36,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -226,6 +228,67 @@ class LoanJournalEntryPosterImplTest {
         LoanCharge fee = taxedCharge("1000.00", "186.991860");
         assertEquals(List.of(List.of()), post(LoanTransactionType.WAIVE_CHARGES, 2, row(fee, null, "400.00")));
         verify(loanTransactionRepository, never()).findChargeAmountPaidByEarlierTransactions(any(), anyLong(), any());
+    }
+
+    @Test
+    void amortizedDeferredChargeWaiveDatedBeforeChargeOffIsTreatedAsNotChargedOff() {
+        final Loan loan = loanTransaction.getLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(LocalDate.of(2026, 1, 3));
+        when(loanTransaction.getTransactionDate()).thenReturn(LocalDate.of(2026, 1, 1));
+        when(loanTransaction.isChargesWaiver()).thenReturn(true);
+        when(loanTransaction.isWaiveCharge()).thenReturn(true);
+        when(loanTransaction.getTypeOf()).thenReturn(LoanTransactionType.WAIVE_CHARGES);
+        final LoanCharge amortized = mock(LoanCharge.class, RETURNS_DEEP_STUBS);
+        when(amortized.getId()).thenReturn(55L);
+        when(amortized.isAmortized()).thenReturn(true);
+        when(amortized.isPenaltyCharge()).thenReturn(false);
+        when(loanTransaction.getLoanChargesPaid()).thenReturn(new LinkedHashSet<>(List.of(row(amortized, null, "10.00"))));
+
+        underTest.postJournalEntriesForLoanTransaction(loanTransaction, false, false);
+
+        ArgumentCaptor<AccountingBridgeDataDTO> captor = ArgumentCaptor.forClass(AccountingBridgeDataDTO.class);
+        verify(journalEntryWritePlatformService).createJournalEntriesForLoanTransaction(captor.capture(), anyBoolean());
+        assertFalse(captor.getValue().isChargeOff());
+    }
+
+    @Test
+    void nonAmortizedChargeWaiveDatedBeforeChargeOffIsTreatedAsNotChargedOff() {
+        final Loan loan = loanTransaction.getLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(LocalDate.of(2026, 1, 3));
+        when(loanTransaction.getTransactionDate()).thenReturn(LocalDate.of(2026, 1, 1));
+        when(loanTransaction.isChargesWaiver()).thenReturn(true);
+        when(loanTransaction.isWaiveCharge()).thenReturn(true);
+        when(loanTransaction.getTypeOf()).thenReturn(LoanTransactionType.WAIVE_CHARGES);
+        final LoanCharge nonAmortized = mock(LoanCharge.class, RETURNS_DEEP_STUBS);
+        when(nonAmortized.getId()).thenReturn(56L);
+        when(nonAmortized.isAmortized()).thenReturn(false);
+        when(nonAmortized.isPenaltyCharge()).thenReturn(false);
+        when(loanTransaction.getLoanChargesPaid()).thenReturn(new LinkedHashSet<>(List.of(row(nonAmortized, null, "10.00"))));
+
+        underTest.postJournalEntriesForLoanTransaction(loanTransaction, false, false);
+
+        ArgumentCaptor<AccountingBridgeDataDTO> captor = ArgumentCaptor.forClass(AccountingBridgeDataDTO.class);
+        verify(journalEntryWritePlatformService).createJournalEntriesForLoanTransaction(captor.capture(), anyBoolean());
+        assertFalse(captor.getValue().isChargeOff());
+    }
+
+    @Test
+    void nonWaiveTransactionDatedBeforeChargeOffIsTreatedAsNotChargedOff() {
+        final Loan loan = loanTransaction.getLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(LocalDate.of(2026, 1, 3));
+        when(loanTransaction.getTransactionDate()).thenReturn(LocalDate.of(2026, 1, 1));
+        when(loanTransaction.isChargesWaiver()).thenReturn(false);
+        when(loanTransaction.getTypeOf()).thenReturn(LoanTransactionType.REPAYMENT);
+        when(loanTransaction.getLoanChargesPaid()).thenReturn(new LinkedHashSet<>());
+
+        underTest.postJournalEntriesForLoanTransaction(loanTransaction, false, false);
+
+        ArgumentCaptor<AccountingBridgeDataDTO> captor = ArgumentCaptor.forClass(AccountingBridgeDataDTO.class);
+        verify(journalEntryWritePlatformService).createJournalEntriesForLoanTransaction(captor.capture(), anyBoolean());
+        assertFalse(captor.getValue().isChargeOff());
     }
 
     @Test

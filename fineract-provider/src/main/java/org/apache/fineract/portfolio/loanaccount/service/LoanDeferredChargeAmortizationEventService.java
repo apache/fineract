@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.event.business.BusinessEventListener;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
@@ -55,10 +56,17 @@ public class LoanDeferredChargeAmortizationEventService {
         businessEventNotifierService.addPostBusinessEventListener(LoanUndoChargeOffBusinessEvent.class,
                 new LoanUndoChargeOffEventListener());
         businessEventNotifierService.addPreBusinessEventListener(LoanChargeOffPreBusinessEvent.class, new LoanChargeOffPreEventListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanAdjustTransactionBusinessEvent.class,
+                new LoanAdjustTransactionListener());
     }
 
     private boolean shouldReleaseOnClosure(final Loan loan) {
         if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+            return false;
+        }
+        // Charge-off already released remaining unrecognized; closure must not recalculate AM/AM_ADJ against that
+        // release.
+        if (loan.isChargedOff()) {
             return false;
         }
         final LoanStatus status = loan.getStatus();
@@ -136,6 +144,33 @@ public class LoanDeferredChargeAmortizationEventService {
                 log.debug("Loan undo charge-off on deferred charge amortization for loan {}", loan.getId());
                 loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanUndoChargeOff(loanTransaction);
             }
+        }
+    }
+
+    /**
+     * Charge-off reverse-replay replaces the charge-off transaction. Reverse RELATED deferred-charge release on the old
+     * charge-off and re-release against the new one when still applicable.
+     */
+    private final class LoanAdjustTransactionListener implements BusinessEventListener<LoanAdjustTransactionBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanAdjustTransactionBusinessEvent event) {
+            final LoanTransaction oldTransaction = event.get().getTransactionToAdjust();
+            final LoanTransaction newTransaction = event.get().getNewTransactionDetail();
+            if (oldTransaction == null || newTransaction == null || newTransaction.isReversed()) {
+                return;
+            }
+            // Old charge-off is already reversed here, so use typeOf (isChargeOff excludes reversed).
+            if (!oldTransaction.getTypeOf().isChargeOff() || !newTransaction.getTypeOf().isChargeOff()) {
+                return;
+            }
+            final Loan loan = oldTransaction.getLoan();
+            if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+                return;
+            }
+            log.debug("Replay deferred charge amortization after charge-off reverse-replay for loan {}", loan.getId());
+            loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargeOffReplay(oldTransaction,
+                    newTransaction);
         }
     }
 }

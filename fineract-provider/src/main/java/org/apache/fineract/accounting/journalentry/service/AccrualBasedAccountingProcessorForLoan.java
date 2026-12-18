@@ -108,7 +108,12 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
 
             // Handle Write Offs / interest waive / charge waive (amortized with deferred booking uses deferred JE)
             else if (transactionType.isWaiveCharges() && isAmortizedDeferredReceivableBooked(loanTransactionDTO)) {
-                createJournalEntriesForAmortizedChargeWaiver(loanDTO, loanTransactionDTO, office);
+                // True post-charge-off waive (txn date on/after charge-off): receivable/deferred already cleared — no
+                // waive journals. Pre-charge-off dated waive (existing due-date rule) is not markedAsChargeOff and
+                // posts Dr deferred / Cr receivable as usual.
+                if (!loanDTO.isMarkedAsChargeOff()) {
+                    createJournalEntriesForAmortizedChargeWaiver(loanDTO, loanTransactionDTO, office);
+                }
             } else if ((transactionType.isWriteOff() || transactionType.isWaiveInterest() || transactionType.isWaiveCharges())) {
                 createJournalEntriesForWriteOffs(loanDTO, loanTransactionDTO, office);
             }
@@ -1481,8 +1486,10 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
     }
 
     /**
-     * Charge adjustment debit: deferred income liability when the amortized charge already has a deferred balance;
-     * otherwise fee/penalty income mapped to the charge (unchanged).
+     * Charge adjustment debit: deferred income liability when the amortized charge already has a deferred balance on an
+     * open loan; otherwise fee/penalty income mapped to the charge. On a charged-off loan the same fee/penalty income
+     * debit is used for amortized and non-amortized charges (credits stay on charge-off fee income / allocation
+     * targets).
      */
     private void createChargeAdjustmentDebit(final LoanDTO loanDTO, final LoanTransactionDTO loanTransactionDTO, final Office office,
             final BigDecimal totalDebitAmount) {
@@ -1492,7 +1499,7 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
         final String transactionId = loanTransactionDTO.getTransactionId();
         final LocalDate transactionDate = loanTransactionDTO.getTransactionDate();
         final Long paymentTypeId = loanTransactionDTO.getPaymentTypeId();
-        if (isAmortizedDeferredReceivableBooked(loanTransactionDTO)) {
+        if (isAmortizedDeferredReceivableBooked(loanTransactionDTO) && !loanDTO.isMarkedAsChargeOff()) {
             this.helper.createDebitJournalEntryForLoan(office, currencyCode, AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue(),
                     loanProductId, paymentTypeId, loanId, transactionId, transactionDate, totalDebitAmount);
             return;
