@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -59,6 +60,7 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
     private static final String DEFERRED_INCOME_LIABILITY_MAPPED = "deferredIncomeLiabilityMapped";
     private static final String ATTACH_CHARGE = "attachCharge";
     private static final String MULTI_DISBURSE = "multiDisburse";
+    private static final String ENABLE_DOWN_PAYMENT = "enableDownPayment";
 
     private final FineractFeignClient fineractClient;
     private final LoanProductsRequestFactory loanProductsRequestFactory;
@@ -147,9 +149,16 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
                 .deferredIncomeLiabilityAccountId(deferredIncomeLiabilityAccountId(data)) //
                 .charges(Boolean.parseBoolean(cell(data, ATTACH_CHARGE)) ? List.of(new LoanProductChargeData().id(createdChargeId()))
                         : List.of());
+        if (accountingRule != null && accountingRule.startsWith("ACCRUAL")) {
+            request.chargeOffReasonToExpenseAccountMappings(loanProductsRequestFactory.defaultChargeOffReasonToExpenseAccountMappings());
+        }
         if (Boolean.parseBoolean(cell(data, MULTI_DISBURSE))) {
             // Expected tranches so TRANCHE_DISBURSEMENT charges are created per tranche at submit.
             request.multiDisburseLoan(true).disallowExpectedDisbursements(false).maxTrancheCount(10);
+        }
+        if (Boolean.parseBoolean(cell(data, ENABLE_DOWN_PAYMENT))) {
+            request.enableDownPayment(true).enableAutoRepaymentForDownPayment(true)
+                    .disbursedAmountPercentageForDownPayment(new BigDecimal("25"));
         }
         return request;
     }

@@ -41,6 +41,12 @@ public interface LoanDeferredChargeWritePlatformService {
     void createForEffectiveCharge(Loan loan, LoanCharge loanCharge, LocalDate transactionDate);
 
     /**
+     * Creates Deferred Charge for each active amortized specified-due-date charge with due date on or before
+     * {@code asOfDate} (no-op per charge when a non-deleted balance already exists).
+     */
+    void createDueSpecifiedDueDateDeferrals(Loan loan, LocalDate asOfDate);
+
+    /**
      * Removes all deferred charge balances for the loan (e.g. after undo disbursement returns the loan to approved).
      */
     void resetBalance(Long loanId);

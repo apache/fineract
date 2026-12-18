@@ -157,6 +157,7 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanClosureWritePlatfor
 import org.apache.fineract.portfolio.loanaccount.service.LoanClosureWritePlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanCounterService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanCounterServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationEventService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
@@ -865,9 +866,21 @@ public class LoanAccountConfiguration {
             final LoanTransactionRepository loanTransactionRepository,
             final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
             final BusinessEventNotifierService businessEventNotifierService, final LoanJournalEntryPoster journalEntryPoster,
-            final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService) {
+            final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService,
+            final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService) {
         return new LoanDeferredChargeAmortizationProcessingServiceImpl(loanTransactionRepository, loanDeferredChargeBalanceRepository,
-                businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService);
+                businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService,
+                loanDeferredChargeWritePlatformService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanDeferredChargeAmortizationEventService.class)
+    public LoanDeferredChargeAmortizationEventService loanDeferredChargeAmortizationEventService(
+            final BusinessEventNotifierService businessEventNotifierService,
+            final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService,
+            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository) {
+        return new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, loanDeferredChargeAmortizationProcessingService,
+                loanDeferredChargeBalanceRepository);
     }
 
     @Bean
