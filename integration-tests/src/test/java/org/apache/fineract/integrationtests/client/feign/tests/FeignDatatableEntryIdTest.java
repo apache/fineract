@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.integrationtests.client.feign.tests;
 
-import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -47,7 +46,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The datatable entry routes that take a second id act only on an entry of the application table row named first: a
  * one-to-one datatable refuses the entry id, and a one-to-many entry of another row is not found, also through the
- * survey and batch routes.
+ * batch route.
  */
 public class FeignDatatableEntryIdTest extends FeignIntegrationTest {
 
@@ -121,23 +120,6 @@ public class FeignDatatableEntryIdTest extends FeignIntegrationTest {
             assertRefused(datatableHelper.deleteDatatableEntryExpectingError(datatableName, x, entryOfB + 1000), 404, NOT_FOUND);
 
             assertEquals(List.of("x"), notes(datatableName, x));
-            assertEquals(List.of("b"), notes(datatableName, b));
-        } finally {
-            dropDatatable(datatableName, x, b);
-        }
-    }
-
-    @Test
-    void surveyDeleteOfAnotherEntitysEntryIsNotFound() {
-        String datatableName = createClientDatatable(true);
-        Long x = createClient();
-        Long b = createClient();
-        try {
-            datatableHelper.createDatatableEntry(datatableName, x, Map.of("note", "x"));
-            Long entryOfB = datatableHelper.createDatatableEntry(datatableName, b, Map.of("note", "b")).getResourceId();
-
-            assertRefused(fail(() -> fineractClient().survey().deleteDatatableEntries1(datatableName, x, entryOfB)), 404, NOT_FOUND);
-
             assertEquals(List.of("b"), notes(datatableName, b));
         } finally {
             dropDatatable(datatableName, x, b);
