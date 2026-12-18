@@ -23,14 +23,17 @@ import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import java.util.Map;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTermVariationsData;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.data.LoanRescheduleRequestData;
+import org.apache.fineract.portfolio.loanproduct.data.LoanProductBorrowerCycleVariationData;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductInterestRecalculationData;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductConfigurableAttributes;
 
 /** Runtime-only field visibility: keep the Gson response fields without adding them to the OpenAPI models. */
 public final class LoanApiJacksonMixins {
 
     public static final Map<Class<?>, Class<?>> MIXINS = Map.of(LoanProductData.class, Fields.class,
-            LoanProductInterestRecalculationData.class, Fields.class, LoanRescheduleRequestData.class, Fields.class,
+            LoanProductInterestRecalculationData.class, Fields.class, LoanProductConfigurableAttributes.class, Fields.class,
+            LoanProductBorrowerCycleVariationData.class, Fields.class, LoanRescheduleRequestData.class, Fields.class,
             LoanTermVariationsData.class, Fields.class);
 
     private LoanApiJacksonMixins() {}

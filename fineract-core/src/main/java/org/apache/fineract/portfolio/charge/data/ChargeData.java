@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.charge.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -42,6 +43,7 @@ import org.apache.fineract.portfolio.tax.data.TaxGroupData;
 @Getter
 @EqualsAndHashCode(of = "id")
 @Builder(toBuilder = true)
+@JsonIgnoreProperties("overdueInstallmentCharge")
 public final class ChargeData implements Comparable<ChargeData>, Serializable {
 
     private final Long id;

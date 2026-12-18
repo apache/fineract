@@ -68,11 +68,6 @@ public class PartialResponseFilter implements ContainerResponseFilter {
 
     private static final String FIELDS_PARAMETER = "fields";
 
-    /**
-     * Request property through which a resource method can declare the supported parameters of the response it is
-     * returning, when they depend on the request. It takes precedence over {@link PartialResponseParameters}.
-     */
-
     private final ObjectMapper objectMapper;
     private final UnsupportedParameterExceptionMapper unsupportedParameterExceptionMapper;
 
