@@ -24,10 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.Gson;
+import java.math.BigDecimal;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
+import org.apache.fineract.portfolio.charge.data.ChargeData;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductConfigurableAttributes;
 import org.junit.jupiter.api.Test;
 
 class LoanProductDataJsonFormatTest {
@@ -60,6 +63,28 @@ class LoanProductDataJsonFormatTest {
         assertThat(node.has("isArrearsBasedOnOriginalSchedule")).isTrue();
         assertThat(node.has("isCompoundingToBePostedAsTransaction")).isTrue();
         assertSameAsGson(recalculation);
+    }
+
+    @Test
+    void configurableAttributesBorrowerCycleAndChargesMatchGson() throws Exception {
+        final LoanProductConfigurableAttributes configurableAttributes = new LoanProductConfigurableAttributes(true, false, true, false,
+                true, false, true, false);
+        final JsonNode attributesNode = json(configurableAttributes);
+        assertThat(attributesNode.has("amortizationType")).isTrue();
+        assertThat(attributesNode.has("amortizationBoolean")).isFalse();
+        assertSameAsGson(configurableAttributes);
+
+        final EnumOptionData paramType = new EnumOptionData(1L, "principal", "Principal");
+        final EnumOptionData valueConditionType = new EnumOptionData(1L, "equal", "Equal");
+        final LoanProductBorrowerCycleVariationData variation = new LoanProductBorrowerCycleVariationData(1L, 1, paramType,
+                valueConditionType, BigDecimal.TEN, BigDecimal.ONE, BigDecimal.valueOf(100));
+        assertSameAsGson(variation);
+
+        final ChargeData charge = ChargeData.builder().id(1L).name("Fee")
+                .chargeTimeType(new EnumOptionData(1L, "chargeTimeType.disbursement", "Disbursement")).amount(BigDecimal.TEN).build();
+        final JsonNode chargeNode = json(charge);
+        assertThat(chargeNode.has("overdueInstallmentCharge")).isFalse();
+        assertSameAsGson(charge);
     }
 
     private String write(final Object value) throws Exception {
