@@ -18,33 +18,33 @@
  */
 package org.apache.fineract.infrastructure.creditbureau.service;
 
+import static org.apache.fineract.query.QMCreditbureau.mCreditbureau;
+import static org.apache.fineract.query.QMCreditbureauLoanproductMapping.mCreditbureauLoanproductMapping;
+import static org.apache.fineract.query.QMOrganisationCreditbureau.mOrganisationCreditbureau;
+import static org.apache.fineract.query.QMProductLoan.mProductLoan;
+
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
+import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.creditbureau.data.CreditBureauLoanProductMappingData;
+import org.apache.fineract.infrastructure.creditbureau.domain.CreditBureauLoanProductMappingProjection;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.query.QMProductLoan;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class CreditBureauLoanProductMappingReadPlatformServiceImpl implements CreditBureauLoanProductMappingReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
+    private final JdbcTemplate jdbcTemplate;
     private final SQLQueryFactory queryFactory;
-
-    @Autowired
-    public CreditBureauLoanProductMappingReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate,
-            final SQLQueryFactory queryFactory) {
-        this.context = context;
-        this.jdbcTemplate = jdbcTemplate;
-        this.queryFactory = queryFactory;
-    }
 
     private static final class CreditBureauLoanProductMapper implements RowMapper<CreditBureauLoanProductMappingData> {
 
@@ -87,13 +87,16 @@ public class CreditBureauLoanProductMappingReadPlatformServiceImpl implements Cr
     }
 
     @Override
-    public CreditBureauLoanProductMappingData readMappingByLoanId(long loanProductId) {
+    @Transactional(readOnly = true)
+    public CreditBureauLoanProductMappingData readMappingByLoanId(final long loanProductId) {
         this.context.authenticatedUser();
 
-        final CreditBureauLoanProductMapper rm = new CreditBureauLoanProductMapper();
-        final String sql = "select " + rm.schema() + " and cblp.loan_product_id=?";
-
-        return this.jdbcTemplate.queryForObject(sql, rm, new Object[] { loanProductId }); // NOSONAR
+        return DataAccessUtils.requiredSingleResult(queryFactory.select(new CreditBureauLoanProductMappingProjection())
+                .from(mCreditbureauLoanproductMapping).innerJoin(mOrganisationCreditbureau)
+                .on(mCreditbureauLoanproductMapping.organisationCreditbureauId.eq(mOrganisationCreditbureau.id)).innerJoin(mProductLoan)
+                .on(mCreditbureauLoanproductMapping.loanProductId.eq(mProductLoan.id)).innerJoin(mCreditbureau)
+                .on(mOrganisationCreditbureau.creditbureauId.eq(mCreditbureau.id))
+                .where(mCreditbureauLoanproductMapping.loanProductId.eq(loanProductId)).fetch());
     }
 
     @Override
