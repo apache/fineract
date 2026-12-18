@@ -145,6 +145,11 @@ public interface WorkingCapitalLoanTransactionRepository extends JpaRepository<W
     List<TransactionDateAndAmountHolder> fetchTransactionDateAndAmount(@Param("wcLoanId") Long wcLoanId,
             @Param("transactionTypes") List<LoanTransactionType> transactionTypes);
 
+    /** The total amount of the non-reversed chargebacks of the loan for each transaction date. */
+    default List<TransactionDateAndAmountHolder> findActiveChargebackAmounts(final Long wcLoanId) {
+        return fetchTransactionDateAndAmount(wcLoanId, List.of(LoanTransactionType.CHARGEBACK));
+    }
+
     /**
      * Whether a non-reversed transaction sorts strictly after the given one, in the same (transaction date, id) order
      * the replay uses. The given transaction is excluded by the strict comparison itself, and reversed transactions no

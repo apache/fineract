@@ -162,7 +162,7 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
         }
         final LocalDate businessDate = DateUtils.getBusinessLocalDate();
         generateNextPeriodIfNeeded(loan, businessDate);
-        List<WorkingCapitalLoanDelinquencyRangeSchedule> delinquencyRangePeriods = resetAllPeriodsForReprocessing(loan.getId());
+        List<WorkingCapitalLoanDelinquencyRangeSchedule> delinquencyRangePeriods = resetAllPeriodsForReprocessing(loan);
 
         final List<TransactionDateAndAmountHolder> transactionDateAndAmountHolderList = transactionRepository
                 .fetchTransactionDateAndAmount(loan.getId(), LoanTransactionType.getRepaymentLikeTransactionTypes());
@@ -198,15 +198,16 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
         return anyPeriodEnded ? reprocessSchedulePeriods(loan) : WorkingCapitalLoanDelinquencyClassificationMode.NONE;
     }
 
-    private List<WorkingCapitalLoanDelinquencyRangeSchedule> resetAllPeriodsForReprocessing(final Long loanId) {
+    private List<WorkingCapitalLoanDelinquencyRangeSchedule> resetAllPeriodsForReprocessing(final WorkingCapitalLoan loan) {
+        final List<TransactionDateAndAmountHolder> raisingChargebacks = chargebackRaisesMinimumPayment(loan)
+                ? transactionRepository.findActiveChargebackAmounts(loan.getId())
+                : List.of();
         final List<WorkingCapitalLoanDelinquencyRangeSchedule> periods = loanDelinquencyRangeScheduleRepository
-                .findByLoanIdOrderByPeriodNumberAsc(loanId);
+                .findByLoanIdOrderByPeriodNumberAsc(loan.getId());
         for (final WorkingCapitalLoanDelinquencyRangeSchedule period : periods) {
             // Reset to the uncapped base first so the cap re-derives cleanly from the replayed balance
-            // (null only for periods created before this column existed).
-            if (period.getBaseExpectedAmount() != null) {
-                period.setExpectedAmount(period.getBaseExpectedAmount());
-            }
+            // (null only for periods created before this column existed), and add the chargebacks of the period.
+            applyChargebackAmount(period, raisingChargebacks);
             period.setPaidAmount(period.getReset() ? null : BigDecimal.ZERO);
             period.setOutstandingAmount(period.getExpectedAmount());
             period.setMinPaymentCriteriaMet(null);
@@ -214,6 +215,29 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
             period.setDelinquentDays(null);
         }
         return periods;
+    }
+
+    private boolean chargebackRaisesMinimumPayment(final WorkingCapitalLoan loan) {
+        final WorkingCapitalLoanProductRelatedDetails details = loan.getLoanProductRelatedDetails();
+        return details != null && details.isChargebackRaisesDelinquencyMinimumPayment();
+    }
+
+    /**
+     * Sets the expected amount of the period to its base plus the full amount of the chargebacks dated in it. The
+     * amounts come from the chargeback transactions each time, so an undo, a replay or a change of the period dates
+     * cannot leave an old amount behind.
+     */
+    private void applyChargebackAmount(final WorkingCapitalLoanDelinquencyRangeSchedule period,
+            final List<TransactionDateAndAmountHolder> raisingChargebacks) {
+        final BigDecimal previousAmount = MathUtil.nullToZero(period.getChargebackAmount());
+        final BigDecimal chargebackAmount = TransactionDateAndAmountHolder.sumBetween(raisingChargebacks, period.getFromDate(),
+                period.getToDate());
+        period.setChargebackAmount(chargebackAmount);
+        if (period.getBaseExpectedAmount() != null) {
+            period.setExpectedAmount(period.getBaseExpectedAmount().add(chargebackAmount));
+        } else if (period.getExpectedAmount() != null) {
+            period.setExpectedAmount(period.getExpectedAmount().subtract(previousAmount).add(chargebackAmount));
+        }
     }
 
     private void allocateRepayment(final WorkingCapitalLoan loan, final LocalDate transactionDate, final BigDecimal amount) {
@@ -388,12 +412,30 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
                 discardPeriodsAfter(periods, cutPeriod);
                 cutPeriod.setToDate(resetDate.minusDays(1));
                 List<WorkingCapitalLoanDelinquencyRangeSchedule> newPeriods = generateNextPeriodIfNeeded(loan, resetDate);
+                moveChargebacksToRestartedPeriods(loan, newPeriods);
                 periods.addAll(newPeriods);
             }
         }
 
         periods.stream().filter(p -> !Objects.equals(p.getReset(), true) && p.getToDate().isBefore(action.getStartDate()))
                 .forEach(p1 -> resetPeriod(p1, resetDate));
+    }
+
+    /** A chargeback dated on the reset date was in the period that the reset cut. It goes to the new period. */
+    private void moveChargebacksToRestartedPeriods(final WorkingCapitalLoan loan,
+            final List<WorkingCapitalLoanDelinquencyRangeSchedule> newPeriods) {
+        if (newPeriods.isEmpty() || !chargebackRaisesMinimumPayment(loan)) {
+            return;
+        }
+        final List<TransactionDateAndAmountHolder> chargebacks = transactionRepository.findActiveChargebackAmounts(loan.getId());
+        newPeriods.forEach(period -> {
+            applyChargebackAmount(period, chargebacks);
+            if (MathUtil.isGreaterThanZero(period.getChargebackAmount())) {
+                period.setOutstandingAmount(period.getExpectedAmount());
+                capPeriodToRemainingBalance(period, loan);
+                loanDelinquencyRangeScheduleRepository.saveAndFlush(period);
+            }
+        });
     }
 
     /**
@@ -546,9 +588,9 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
 
     private void resetPeriodExpectation(final WorkingCapitalLoanDelinquencyRangeSchedule period, final BigDecimal expectedAmount) {
         period.setBaseExpectedAmount(expectedAmount);
-        period.setExpectedAmount(expectedAmount);
+        period.setExpectedAmount(MathUtil.add(expectedAmount, period.getChargebackAmount()));
         period.setPaidAmount(BigDecimal.ZERO);
-        period.setOutstandingAmount(expectedAmount);
+        period.setOutstandingAmount(period.getExpectedAmount());
         period.setMinPaymentCriteriaMet(null);
     }
 

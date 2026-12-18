@@ -119,4 +119,5 @@
   <include relativeToChangelogFile="true" file="parts/0095_wc_loan_product_short_name_length.xml"/>
   <include relativeToChangelogFile="true" file="parts/0096_wc_loan_chargeback.xml"/>
   <include relativeToChangelogFile="true" file="parts/0097_wc_loan_credit_allocation_rule.xml"/>
+  <include relativeToChangelogFile="true" file="parts/0098_wc_loan_chargeback_minimum_payment.xml"/>
 </databaseChangeLog>
