@@ -46,6 +46,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.imp
 import org.apache.fineract.portfolio.loanproduct.calc.EMICalculator;
 import org.apache.fineract.portfolio.loanproduct.calc.data.OutstandingDetails;
 import org.apache.fineract.portfolio.loanproduct.calc.data.ProgressiveLoanInterestScheduleModel;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -67,9 +68,12 @@ class ProgressiveLoanSummaryDataProviderTest {
         when(currentInstallment.getFromDate()).thenReturn(LocalDate.of(2024, 3, 1));
         when(currentInstallment.getDueDate()).thenReturn(LocalDate.of(2024, 4, 1));
 
+        final LoanProductRelatedDetail scheduleDetail = mock(LoanProductRelatedDetail.class);
+        when(scheduleDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
+
         final Loan loan = mock(Loan.class);
         when(loan.getId()).thenReturn(1L);
-        when(loan.isInterestBearing()).thenReturn(true);
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(scheduleDetail);
         when(loan.isInterestRecalculationEnabled()).thenReturn(true);
         when(loan.getCurrency()).thenReturn(new MonetaryCurrency("USD", 2, 0));
         when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(currentInstallment));
