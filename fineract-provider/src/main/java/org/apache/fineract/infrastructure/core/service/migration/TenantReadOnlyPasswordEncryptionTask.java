@@ -22,13 +22,14 @@ import static org.apache.fineract.query.tenantstore.QTenantServerConnections.ten
 
 import com.querydsl.core.QueryException;
 import com.querydsl.core.Tuple;
+import com.querydsl.sql.Configuration;
 import com.querydsl.sql.MySQLTemplates;
 import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLTemplates;
+import com.querydsl.sql.dml.SQLUpdateClause;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
 import liquibase.change.custom.CustomTaskChange;
@@ -54,15 +55,6 @@ public class TenantReadOnlyPasswordEncryptionTask implements CustomTaskChange, A
 
     private static DatabasePasswordEncryptor databasePasswordEncryptor;
 
-    private static final String UPDATE_READ_ONLY_PASSWORD = """
-            UPDATE tenant_server_connections
-            SET readonly_schema_password = ?,
-                master_password_hash = ?
-            WHERE id = ?
-              AND readonly_schema_password IS NOT NULL
-              AND readonly_schema_password <> ''
-            """;
-
     @Override
     public void execute(final Database database) throws CustomChangeException {
         if (databasePasswordEncryptor == null) {
@@ -77,20 +69,22 @@ public class TenantReadOnlyPasswordEncryptionTask implements CustomTaskChange, A
                         "Expected Liquibase JdbcConnection but got " + (connection == null ? "null" : connection.getClass().getName()));
             }
 
-            try (PreparedStatement updateStatement = dbConn.prepareStatement(UPDATE_READ_ONLY_PASSWORD)) {
-                final List<Tuple> passwords = fetchReadOnlyPasswords(database, dbConn.getUnderlyingConnection());
-                final String masterPasswordHash = databasePasswordEncryptor.getMasterPasswordHash();
+            final Connection jdbcConnection = dbConn.getUnderlyingConnection();
+            final Configuration configuration = new Configuration(sqlTemplates(database));
+            final List<Tuple> passwords = fetchReadOnlyPasswords(database, jdbcConnection);
+            final String masterPasswordHash = databasePasswordEncryptor.getMasterPasswordHash();
 
-                for (final Tuple row : passwords) {
-                    final long id = row.get(tenantServerConnections.id);
-                    final String readOnlySchemaPassword = row.get(tenantServerConnections.readonlySchemaPassword);
-                    final String encryptedPassword = databasePasswordEncryptor.encrypt(readOnlySchemaPassword);
+            for (final Tuple row : passwords) {
+                final long id = row.get(tenantServerConnections.id);
+                final String readOnlySchemaPassword = row.get(tenantServerConnections.readonlySchemaPassword);
+                final String encryptedPassword = databasePasswordEncryptor.encrypt(readOnlySchemaPassword);
 
-                    updateStatement.setString(1, encryptedPassword);
-                    updateStatement.setString(2, masterPasswordHash);
-                    updateStatement.setLong(3, id);
-                    updateStatement.executeUpdate();
-                }
+                new SQLUpdateClause(jdbcConnection, configuration, tenantServerConnections)
+                        .set(tenantServerConnections.readonlySchemaPassword, encryptedPassword)
+                        .set(tenantServerConnections.masterPasswordHash, masterPasswordHash)
+                        .where(tenantServerConnections.id.eq(id), tenantServerConnections.readonlySchemaPassword.isNotNull(),
+                                tenantServerConnections.readonlySchemaPassword.ne(""))
+                        .execute();
             }
         } catch (final CustomChangeException e) {
             throw e;
@@ -107,8 +101,12 @@ public class TenantReadOnlyPasswordEncryptionTask implements CustomTaskChange, A
         return new CustomChangeException("Unexpected error while encrypting tenant read-only database passwords", failure);
     }
 
+    private static SQLTemplates sqlTemplates(final Database database) {
+        return database instanceof MySQLDatabase ? MySQLTemplates.DEFAULT : PostgreSQLTemplates.DEFAULT;
+    }
+
     static List<Tuple> fetchReadOnlyPasswords(final Database database, final Connection connection) {
-        final SQLTemplates templates = database instanceof MySQLDatabase ? MySQLTemplates.DEFAULT : PostgreSQLTemplates.DEFAULT;
+        final SQLTemplates templates = sqlTemplates(database);
         return new SQLQuery<>(connection, templates).select(tenantServerConnections.id, tenantServerConnections.readonlySchemaPassword)
                 .from(tenantServerConnections)
                 .where(tenantServerConnections.readonlySchemaPassword.isNotNull(), tenantServerConnections.readonlySchemaPassword.ne(""))
