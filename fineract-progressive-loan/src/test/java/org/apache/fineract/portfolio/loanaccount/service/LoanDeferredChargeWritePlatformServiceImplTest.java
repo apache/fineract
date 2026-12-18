@@ -187,6 +187,18 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
     }
 
     @Test
+    void skipsWhenLoanChargedOff() {
+        when(loan.isChargedOff()).thenReturn(true);
+        final LoanCharge loanCharge = amortizedCharge(8L, true, DUE_DATE, ChargeAmortizationPeriodType.FULL_LOAN_TERM, null);
+
+        underTest.createForEffectiveCharge(loan, loanCharge, DUE_DATE);
+
+        verify(loanTransactionRepository, never()).saveAndFlush(any());
+        verify(deferredChargeBalanceRepository, never()).saveAndFlush(any());
+        verify(businessEventNotifierService, never()).notifyPostBusinessEvent(any());
+    }
+
+    @Test
     void skipsNonAmortizedCharge() {
         final LoanCharge loanCharge = mock(LoanCharge.class);
         when(loanCharge.isAmortized()).thenReturn(false);
