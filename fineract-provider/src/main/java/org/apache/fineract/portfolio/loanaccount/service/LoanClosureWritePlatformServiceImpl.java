@@ -702,6 +702,8 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
                 } else {
                     loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
                 }
+                // the regenerated schedule has no payments on it, so replay the existing transactions
+                reprocessLoanTransactionsService.reprocessTransactions(loan);
             }
         }
     }

@@ -221,6 +221,7 @@ public enum DefaultLoanProduct implements LoanProduct {
     LP2_MONTHLY_END_DUE_DATE_ROLL_INT_RECALC, //
     LP2_MONTHLY_36030_END_DUE_DATE_CLAMP, //
     LP2_MONTHLY_36030_END_DUE_DATE_ROLL, //
+    LP1_INTEREST_DECLINING_BALANCE_DAILY_360_30_MULTIDISB, //
     ;
 
     @Override
