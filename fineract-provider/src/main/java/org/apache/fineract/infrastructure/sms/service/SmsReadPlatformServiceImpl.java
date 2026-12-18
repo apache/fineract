@@ -44,7 +44,6 @@ import org.apache.fineract.infrastructure.sms.domain.SmsMessageStatusType;
 import org.apache.fineract.infrastructure.sms.exception.SmsNotFoundException;
 import org.apache.fineract.query.QSmsCampaign;
 import org.apache.fineract.query.QSmsMessagesOutbound;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -61,6 +60,8 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     private final SqlValidator sqlValidator;
     private SmsMapper smsRowMapper;
     private final SQLQueryFactory sqlQueryFactory;
+    private static final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+    private static final QSmsCampaign smc = new QSmsCampaign("smc");
 
     @PostConstruct
     public void init() {
@@ -117,21 +118,18 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     @Override
     @Transactional(readOnly = true)
     public List<SmsData> retrieveAll() {
-
-        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
-        final QSmsCampaign smc = new QSmsCampaign("smc");
-
         return selectSms(smo, smc).fetch().stream().map(row -> mapSms(row, smo, smc)).toList();
     }
 
     @Override
+    @Transactional(readOnly = true)
     public SmsData retrieveOne(final Long resourceId) {
-        try {
-            final String sql = "select " + this.smsRowMapper.schema() + " where smo.id = ?";
-            return this.jdbcTemplate.queryForObject(sql, this.smsRowMapper, new Object[] { resourceId }); // NOSONAR
-        } catch (final EmptyResultDataAccessException e) {
-            throw new SmsNotFoundException(resourceId, e);
+        Tuple result = selectSms(smo, smc).where(smo.id.eq(resourceId)).fetchOne();
+
+        if (result == null) {
+            throw new SmsNotFoundException(resourceId);
         }
+        return mapSms(result, smo, smc);
     }
 
     @Override
