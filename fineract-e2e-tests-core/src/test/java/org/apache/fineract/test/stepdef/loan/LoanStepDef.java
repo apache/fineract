@@ -2383,6 +2383,15 @@ public class LoanStepDef extends AbstractStepDef {
         ok(() -> fineractClient.loanTransactions().handleCommandsLoanTransaction(loanId, request, Map.of("command", "foreclosure")));
     }
 
+    @When("Admin closes the loan on {string}")
+    public void closeLoan(final String transactionDate) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final long loanId = loanResponse.getLoanId();
+        final PostLoansLoanIdTransactionsRequest request = new PostLoansLoanIdTransactionsRequest().transactionDate(transactionDate)
+                .dateFormat(DATE_FORMAT).locale(DEFAULT_LOCALE);
+        ok(() -> fineractClient.loanTransactions().handleCommandsLoanTransaction(loanId, request, Map.of("command", "close")));
+    }
+
     @Then("Backdated charge-off on a date {string} is forbidden")
     public void chargeOffBackdatedForbidden(String transactionDate) {
         PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
