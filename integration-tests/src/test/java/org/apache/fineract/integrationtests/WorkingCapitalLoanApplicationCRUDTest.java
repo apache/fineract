@@ -587,6 +587,55 @@ public class WorkingCapitalLoanApplicationCRUDTest {
     }
 
     @Test
+    public void testListFilteredByExternalIdAndStatus() {
+        final Long productId = createProduct();
+        final Long clientId = createClient();
+        final String externalId = "wcl-list-ext-" + UUID.randomUUID().toString().substring(0, 8);
+        final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
+                .withClientId(clientId) //
+                .withProductId(productId) //
+                .withExternalId(externalId) //
+                .withPrincipal(BigDecimal.valueOf(5000)) //
+                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
+                .withTotalPaymentVolume(BigDecimal.valueOf(5500)) //
+                .buildSubmitRequest());
+
+        final GetWorkingCapitalLoansPagedResponse byExternalId = applicationHelper.retrieveAllPagedRaw(Map.of("externalId", externalId));
+        assertEquals(1, byExternalId.getTotalElements());
+        assertEquals(loanId, byExternalId.getContent().get(0).getId());
+
+        final GetWorkingCapitalLoansPagedResponse byOtherExternalId = applicationHelper
+                .retrieveAllPagedRaw(Map.of("externalId", externalId + "-other"));
+        assertEquals(0, byOtherExternalId.getTotalElements());
+
+        final GetWorkingCapitalLoansPagedResponse byStatus = applicationHelper
+                .retrieveAllPagedRaw(Map.of("clientId", clientId, "status", "submitted_and_pending_approval"));
+        assertEquals(1, byStatus.getTotalElements());
+        assertEquals(loanId, byStatus.getContent().get(0).getId());
+
+        final GetWorkingCapitalLoansPagedResponse byOtherStatus = applicationHelper
+                .retrieveAllPagedRaw(Map.of("clientId", clientId, "status", "ACTIVE"));
+        assertEquals(0, byOtherStatus.getTotalElements());
+
+        final GetWorkingCapitalLoansPagedResponse byBoth = applicationHelper
+                .retrieveAllPagedRaw(Map.of("externalId", externalId, "status", "SUBMITTED_AND_PENDING_APPROVAL"));
+        assertEquals(1, byBoth.getTotalElements());
+        assertEquals(loanId, byBoth.getContent().get(0).getId());
+
+        applicationHelper.deleteById(loanId);
+        productHelper.deleteWorkingCapitalLoanProductById(productId);
+    }
+
+    @Test
+    public void testListWithUnknownStatusReturnsBadRequest() {
+        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+                () -> applicationHelper.retrieveAllPagedRaw(Map.of("status", "NOT_A_STATUS")));
+
+        assertThat(exception.getStatus()).isEqualTo(400);
+        assertThat(exception.getDeveloperMessage()).contains("[status] Unknown working capital loan status: NOT_A_STATUS");
+    }
+
+    @Test
     public void testDeleteByExternalId() {
         final Long productId = createProduct();
         final Long clientId = createClient();
