@@ -26,12 +26,14 @@ import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.FEE_ON_MONTH_DAY;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.TAX_GROUP_ID;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.checkChargeTimeAndCalculationType;
+import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.checkMinAndMaxCap;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.isOneOf;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.validChargeCalculationValuesFor;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.violation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -85,6 +87,10 @@ final class ChargeUpdateValidator implements ConstraintValidator<ValidChargeUpda
                 : charge.getChargeCalculation();
         final Integer effectiveFeeInterval = request.getFeeInterval() != null ? request.getFeeInterval() : charge.getFeeInterval();
         final Integer effectiveFeeFrequency = request.getFeeFrequency() != null ? request.getFeeFrequency() : charge.getFeeFrequency();
+        final BigDecimal effectiveMinCap = request.getMinCap() != null ? request.getMinCap() : charge.getMinCap();
+        final BigDecimal effectiveMaxCap = request.getMaxCap() != null ? request.getMaxCap() : charge.getMaxCap();
+
+        valid &= checkMinAndMaxCap(effectiveMinCap, effectiveMaxCap, context);
 
         if (StringUtils.isNotBlank(request.getFeeOnMonthDay()) && request.feeOnMonthDayAsMonthDay() == null) {
             valid = violation(context, MSG_PREFIX + "fee-on-month-day.invalid}", FEE_ON_MONTH_DAY);
