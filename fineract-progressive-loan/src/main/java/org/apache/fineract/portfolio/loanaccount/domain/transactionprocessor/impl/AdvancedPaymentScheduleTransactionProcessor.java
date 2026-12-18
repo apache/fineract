@@ -1262,9 +1262,24 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         }
         final CreditAllocationStrategy creditAllocationStrategy = resolveCreditAllocationStrategy(loanTransaction);
         switch (creditAllocationStrategy) {
-            case PRINCIPAL_ONLY ->
+            case PRINCIPAL_ONLY -> {
                 super.processCreditTransaction(loanTransaction, ctx.getOverpaymentHolder(), ctx.getCurrency(), ctx.getInstallments());
+                creditModelForChargeback(loanTransaction, ctx);
+            }
             case RULE_BASED -> processCreditTransactionByCreditAllocationRule(loanTransaction, ctx);
+        }
+    }
+
+    private void creditModelForChargeback(LoanTransaction loanTransaction, TransactionCtx ctx) {
+        // Keep the progressive model in sync with the credit already applied to the installments (FINERACT-3597),
+        // otherwise a later disbursement rebuilds installment principal from a model without the credit.
+        if (loanTransaction.isChargeback() && ctx instanceof ProgressiveTransactionCtx progressiveCtx
+                && progressiveCtx.getModel() != null) {
+            final Money amount = loanTransaction.getAmount(ctx.getCurrency());
+            if (loanTransaction.getPrincipalPortion(ctx.getCurrency()).isGreaterThanZero()
+                    && !loanTransaction.getTransactionDate().isAfter(progressiveCtx.getModel().getMaturityDate())) {
+                emiCalculator.creditPrincipal(progressiveCtx.getModel(), loanTransaction.getTransactionDate(), amount);
+            }
         }
     }
 
@@ -1963,7 +1978,8 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 }
 
                 if (installment != null && installment.getDueDate().equals(rm.getDueDate())
-                        && !installment.getDueDate().isBefore(transactionDate)) {
+                        && (!installment.getDueDate().isBefore(transactionDate)
+                                || installment.getCreditedPrincipal(currency).isGreaterThanZero())) {
                     installment.updatePrincipal(rm.getDuePrincipal().getAmount());
                     installment.updateInterestCharged(rm.getDueInterest().getAmount());
                     installment.updateObligationsMet(currency, transactionDate);
