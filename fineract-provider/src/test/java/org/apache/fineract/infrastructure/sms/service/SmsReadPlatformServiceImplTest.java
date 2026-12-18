@@ -115,6 +115,34 @@ class SmsReadPlatformServiceImplTest {
         assertEquals(1, executedSql.size());
     }
 
+    @Test
+    void retrieveAllSentFiltersStatusesAndAppliesPositiveLimit() throws SQLException {
+        assertSentMessages(PostgreSQLTemplates.builder().build(), 2);
+    }
+
+    @Test
+    void retrieveAllSentAllowsUnlimitedResultsOnMySQL() throws SQLException {
+        assertSentMessages(MySQLTemplates.builder().build(), 0);
+    }
+
+    private void assertSentMessages(final SQLTemplates templates, final int limit) throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(templates,
+                messageRow(1L, null, 20L, null, SmsMessageStatusType.SENT, "5551234", "Reminder", 7L, "Campaign"));
+
+        final List<SmsData> messages = service.retrieveAllSent(limit);
+
+        assertEquals(1, messages.size());
+        assertEquals(SmsMessageStatusType.SENT.getCode(), messages.get(0).getStatus().getCode());
+        assertEquals("Reminder", messages.get(0).getMessage());
+        assertEquals(1, executedSql.size());
+        final String sql = normalize(executedSql.get(0)).toLowerCase(java.util.Locale.ROOT);
+        assertTrue(sql.contains("join sms_campaign"));
+        assertTrue(sql.contains("smo.status_enum in ("));
+        assertEquals(limit > 0, sql.contains("limit "));
+        Mockito.verify(statement).setInt(1, SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
+        Mockito.verify(statement).setInt(2, SmsMessageStatusType.SENT.getValue());
+    }
+
     private static Object[] messageRow(final Long id, final Long groupId, final Long clientId, final Long staffId,
             final SmsMessageStatusType status, final String mobileNo, final String message, final Long providerId,
             final String campaignName) {
