@@ -25,6 +25,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.event.business.BusinessEventListener;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanUndoDisbursalBusinessEvent;
@@ -43,7 +44,8 @@ class LoanArrearsAgingServiceUndoDisbursalTest {
         final BusinessEventNotifierService notifier = mock(BusinessEventNotifierService.class);
         final Loan loan = mock(Loan.class);
         when(loan.getId()).thenReturn(77L);
-        new LoanArrearsAgingServiceImpl(jdbcTemplate, notifier, mock(DatabaseSpecificSQLGenerator.class)).registerForNotification();
+        new LoanArrearsAgingServiceImpl(jdbcTemplate, notifier, mock(DatabaseSpecificSQLGenerator.class), mock(SQLQueryFactory.class))
+                .registerForNotification();
         final ArgumentCaptor<BusinessEventListener<LoanUndoDisbursalBusinessEvent>> captor = ArgumentCaptor
                 .forClass(BusinessEventListener.class);
         verify(notifier).addPostBusinessEventListener(eq(LoanUndoDisbursalBusinessEvent.class), captor.capture());
