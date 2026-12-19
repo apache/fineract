@@ -3,7 +3,10 @@ description: Set up Java and Gradle, then build Fineract in the same order as bu
 
 inputs:
   cache-read-only:
-    description: Whether Gradle dependency caching should be read-only.
+    description: >-
+      Whether Gradle dependency caching should be read-only. Pull request runs are always
+      read-only: a cache saved under refs/pull/*/merge can only be read by that pull request,
+      so it uses quota and evicts the develop caches that every run can restore.
     default: 'true'
   working-directory:
     description: Directory containing the Fineract checkout to build.
@@ -32,7 +35,7 @@ runs:
       uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
       with:
         validate-wrappers: true
-        cache-read-only: ${{ inputs.cache-read-only }}
+        cache-read-only: ${{ inputs.cache-read-only == 'true' || github.event_name == 'pull_request' }}
 
     - name: Apply Gradle memory budget
       shell: bash
