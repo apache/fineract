@@ -49,7 +49,6 @@ import org.apache.fineract.organisation.teller.domain.CashierTxnType;
 import org.apache.fineract.organisation.teller.domain.TellerStatus;
 import org.apache.fineract.organisation.teller.exception.CashierNotFoundException;
 import org.apache.fineract.useradministration.domain.AppUser;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -168,8 +167,12 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
         }
     }
 
-    @Cacheable(value = "tellers", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'of')")
-    public Collection<TellerData> retrieveAllTellers(final boolean includeAllTellers) {
+    /**
+     * The tellers of the caller's own office hierarchy, or of every office when includeAllTellers is set. Private on
+     * purpose: the only caller is getTellers(..), and a caching proxy around this method would have to key on
+     * includeAllTellers as well as on the caller's hierarchy, and would need an eviction on every teller write.
+     */
+    private Collection<TellerData> retrieveAllTellers(final boolean includeAllTellers) {
         final AppUser currentUser = this.context.authenticatedUser();
         final String hierarchy = currentUser.getOffice().getHierarchy();
         String hierarchySearchString = null;
