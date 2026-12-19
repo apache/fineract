@@ -18,9 +18,9 @@
  */
 package org.apache.fineract.infrastructure.jobs.service.updatenpa;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
-import org.apache.fineract.infrastructure.core.service.database.RoutingDataSourceServiceFactory;
 import org.apache.fineract.infrastructure.jobs.service.JobName;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.springframework.batch.core.job.Job;
@@ -31,6 +31,7 @@ import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration
@@ -41,7 +42,7 @@ public class UpdateNpaConfig {
     @Autowired
     private PlatformTransactionManager transactionManager;
     @Autowired
-    private RoutingDataSourceServiceFactory dataSourceServiceFactory;
+    private JdbcTemplate jdbcTemplate;
     @Autowired
     private DatabaseTypeResolver databaseTypeResolver;
     @Autowired
@@ -49,6 +50,8 @@ public class UpdateNpaConfig {
 
     @Autowired
     private PlatformSecurityContext platformSecurityContext;
+    @Autowired
+    private SQLQueryFactory queryFactory;
 
     @Bean
     protected Step updateNpaStep() {
@@ -62,6 +65,6 @@ public class UpdateNpaConfig {
 
     @Bean
     public UpdateNpaTasklet updateNpaTasklet() {
-        return new UpdateNpaTasklet(dataSourceServiceFactory, databaseTypeResolver, sqlGenerator, platformSecurityContext);
+        return new UpdateNpaTasklet(jdbcTemplate, databaseTypeResolver, sqlGenerator, platformSecurityContext, queryFactory);
     }
 }
