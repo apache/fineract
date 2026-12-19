@@ -34,22 +34,18 @@ public class UploadRequest {
 
     @Schema(implementation = File.class, hidden = true)
     @FormDataParam("file")
-    @SuppressWarnings("unused")
     private File uploadedFile;
 
     @Schema(implementation = FormDataContentDisposition.class, hidden = true)
     @FormDataParam("file")
-    @SuppressWarnings("unused")
     private FormDataContentDisposition fileDetail;
 
     @Schema(implementation = UriInfo.class, hidden = true)
     @FormDataParam("file")
-    @SuppressWarnings("unused")
     private UriInfo uriInfo;
 
     @Schema(implementation = UriInfo.class, hidden = true)
     @FormDataParam("file")
-    @SuppressWarnings("unused")
     private FormDataBodyPart bodyPart;
 
     @Schema(name = "locale", type = "string", accessMode = Schema.AccessMode.READ_WRITE)

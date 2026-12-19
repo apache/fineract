@@ -103,32 +103,24 @@ class WorkingCapitalLoanWriteOffWriteServiceTest {
     @Mock
     private WorkingCapitalLoanRepository loanRepository;
     @Mock
-    @SuppressWarnings("unused")
     private WorkingCapitalLoanDataValidator validator;
     @Mock
     private WorkingCapitalLoanWriteOffDomainService writeOffDomainService;
     @Mock
     private WorkingCapitalLoanTransactionRepository transactionRepository;
     @Mock
-    @SuppressWarnings("unused")
     private WorkingCapitalLoanTransactionAllocationRepository allocationRepository;
     @Mock
-    @SuppressWarnings("unused")
     private WorkingCapitalLoanChargeRepository chargeRepository;
     @Mock
-    @SuppressWarnings("unused")
     private WorkingCapitalLoanNoteRepository noteRepository;
     @Mock
-    @SuppressWarnings("unused")
     private CodeValueRepositoryWrapper codeValueRepository;
     @Mock
-    @SuppressWarnings("unused")
     private ExternalIdFactory externalIdFactory;
     @Mock
-    @SuppressWarnings("unused")
     private PlatformSecurityContext context;
     @Mock
-    @SuppressWarnings("unused")
     private WorkingCapitalLoanAccountingProcessor accountingProcessor;
     @Mock
     private WorkingCapitalLoanDiscountFeeAmortizationService discountFeeAmortizationService;

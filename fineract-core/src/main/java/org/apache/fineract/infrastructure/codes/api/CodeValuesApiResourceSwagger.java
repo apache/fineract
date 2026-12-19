@@ -109,13 +109,10 @@ public final class CodeValuesApiResourceSwagger {
             private PutCodeValuechangesSwagger() {}
 
             @Schema(example = "Passport")
-            @SuppressWarnings("unused")
             public String name;
             @Schema(example = "Passport information")
-            @SuppressWarnings("unused")
             public String description;
             @Schema(example = "0")
-            @SuppressWarnings("unused")
             public Integer position;
         }
 

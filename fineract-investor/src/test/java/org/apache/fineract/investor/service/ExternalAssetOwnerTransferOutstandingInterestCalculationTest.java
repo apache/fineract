@@ -43,7 +43,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class ExternalAssetOwnerTransferOutstandingInterestCalculationTest {
 
     @Mock
-    @SuppressWarnings("unused")
     private LoanSummaryProviderDelegate loanSummaryDataProvider;
 
     @Mock
@@ -53,7 +52,6 @@ class ExternalAssetOwnerTransferOutstandingInterestCalculationTest {
     private LoanReadPlatformService loanReadPlatformService;
 
     @Mock
-    @SuppressWarnings("unused")
     private CurrencyMapper currencyMapper;
 
     @Mock

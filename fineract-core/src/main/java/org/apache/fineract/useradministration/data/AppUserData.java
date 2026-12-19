@@ -47,11 +47,8 @@ public final class AppUserData {
     private final Boolean passwordNeverExpires;
 
     // import fields
-    @SuppressWarnings("unused")
     private List<Long> roles;
-    @SuppressWarnings("unused")
     private Boolean sendPasswordToEmail;
-    @SuppressWarnings("unused")
     private Long staffId;
     @Getter
     private transient Integer rowIndex;

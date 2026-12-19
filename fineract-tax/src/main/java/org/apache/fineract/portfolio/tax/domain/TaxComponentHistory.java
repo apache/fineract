@@ -34,7 +34,6 @@ public class TaxComponentHistory extends AbstractAuditableCustom {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "tax_component_id", referencedColumnName = "id", nullable = false)
-    @SuppressWarnings("unused")
     private TaxComponent taxComponent;
 
     @Column(name = "percentage", scale = 6, precision = 19, nullable = false)
