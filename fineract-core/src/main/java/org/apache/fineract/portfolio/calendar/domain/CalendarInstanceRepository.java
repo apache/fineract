@@ -43,11 +43,13 @@ public interface CalendarInstanceRepository extends JpaRepository<CalendarInstan
     Collection<CalendarInstance> findByEntityIdAndEntityTypeId(Long entityId, Integer entityTypeId);
 
     /**
+     * Finds the calendar instance of an entity for the given calendar type.
+     *
      * @param entityId
      *            : Id of {@link Client}, {@link Group}, loan or savings account.
-     * @param entityTypeId:
+     * @param entityTypeId
      *            {@link CalendarEntityType}
-     * @param calendarTypeId:
+     * @param calendarTypeId
      *            {@link CalendarType}
      */
     @Cacheable(key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat('entityId_' + #entityId + '_entityTypeId_' + #entityTypeId + '_calendarTypeId_' + #calendarTypeId)")
