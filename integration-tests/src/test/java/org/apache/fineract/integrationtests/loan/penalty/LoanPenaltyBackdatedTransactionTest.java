@@ -18,10 +18,14 @@
  */
 package org.apache.fineract.integrationtests.loan.penalty;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.fineract.client.models.ChargeCreateRequest;
+import org.apache.fineract.client.models.GetLoansLoanIdResponse;
+import org.apache.fineract.client.models.GetLoansLoanIdStatus;
 import org.apache.fineract.client.models.LoanProductChargeData;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PostLoansRequest;
@@ -29,7 +33,9 @@ import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
+import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,10 +167,10 @@ public class LoanPenaltyBackdatedTransactionTest extends FeignLoanTestBase {
             verifyTransactions(loanId, //
                     transaction(5000.0, "Disbursement", "01 January 2023", 5000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
                     transaction(16.67, "Accrual", "05 January 2023", 0.0, 0.0, 0.0, 0.0, 16.67, 0.0, 0.0, true), //
-                    transaction(6.83, "Accrual", "05 January 2023", 0.0, 0.0, 0.0, 0.0, 6.83, 0.0, 0.0), //
-                    transaction(1000.0, "Repayment", "07 January 2023", 4006.83, 993.17, 0.0, 0.0, 6.83, 0.0, 0.0), //
+                    transaction(6.67, "Accrual", "05 January 2023", 0.0, 0.0, 0.0, 0.0, 6.67, 0.0, 0.0), //
+                    transaction(1000.0, "Repayment", "07 January 2023", 4006.67, 993.33, 0.0, 0.0, 6.67, 0.0, 0.0), //
                     transaction(50.01, "Accrual", "09 January 2023", 0.0, 0.0, 0.0, 0.0, 50.01, 0.0, 0.0, true), //
-                    transaction(20.49, "Accrual", "09 January 2023", 0.0, 0.0, 0.0, 0.0, 20.49, 0.0, 0.0) //
+                    transaction(20.01, "Accrual", "09 January 2023", 0.0, 0.0, 0.0, 0.0, 20.01, 0.0, 0.0) //
             );
         });
     }
@@ -242,6 +248,88 @@ public class LoanPenaltyBackdatedTransactionTest extends FeignLoanTestBase {
                     transaction(1000.0, "Repayment", "10 January 2023", 3047.0, 969.67, 0.0, 0.0, 30.33, 0.0, 0.0) //
             );
         });
+    }
+
+    @Test
+    public void test_DeactivatedPenaltiesAreNoLongerOwed_WhenNotAccrued() {
+        Long loanId = createOverdueLoanWithPenalties();
+
+        runAt("09 January 2023", () -> {
+            deactivateOverdueLoanCharges(loanId, "05 January 2023");
+
+            verifyNoPenaltyOwed(loanId, 5000.0);
+        });
+    }
+
+    @Test
+    public void test_DeactivatedPenaltiesAreNoLongerOwed_WhenAccrued() {
+        Long loanId = createOverdueLoanWithPenalties();
+
+        runAt("09 January 2023", () -> {
+            schedulerHelper.executeAndAwaitJob("Add Accrual Transactions");
+            deactivateOverdueLoanCharges(loanId, "05 January 2023");
+
+            verifyNoPenaltyOwed(loanId, 5000.0);
+        });
+    }
+
+    @Test
+    public void test_LoanIsClosed_WhenOnlyDeactivatedPenaltiesWereOwed() {
+        Long loanId = createOverdueLoanWithPenalties();
+
+        runAt("09 January 2023", () -> {
+            addRepaymentForLoan(loanId, 5000.0, "09 January 2023");
+            verifyLoanStatus(getLoanDetails(loanId), GetLoansLoanIdStatus::getActive);
+
+            deactivateOverdueLoanCharges(loanId, "05 January 2023");
+
+            verifyNoPenaltyOwed(loanId, 0.0);
+            verifyLoanStatus(getLoanDetails(loanId), GetLoansLoanIdStatus::getClosedObligationsMet);
+        });
+    }
+
+    @Test
+    public void test_DeactivatedPenaltiesAreNoLongerOwed_WhenProgressive() {
+        AtomicReference<Long> aLoanId = new AtomicReference<>();
+
+        runAt("01 January 2024", () -> {
+            Long chargeId = chargesHelper.createCharge(ChargeRequestBuilders.loanOverdueFee(10.0).currencyCode("EUR")).getResourceId();
+            Long productId = createLoanProduct(
+                    fourInstallmentsProgressiveWithAdvancedAllocation().charges(List.of(new LoanProductChargeData().id(chargeId))));
+            Long loanId = applyForLoan(LoanRequestBuilders.applyProgressiveLoan(createClient(), productId, "01 January 2024", 1000.0, 4));
+            approveLoan(loanId, approveLoanRequest(1000.0, "01 January 2024"));
+            disburseLoan(loanId, BigDecimal.valueOf(1000.0), "01 January 2024");
+            aLoanId.set(loanId);
+        });
+
+        runAt("05 February 2024", () -> {
+            Long loanId = aLoanId.get();
+            double outstandingWithoutPenalty = Utils.getDoubleValue(getLoanDetails(loanId).getSummary().getTotalOutstanding());
+            schedulerHelper.executeAndAwaitJob("Apply penalty to overdue loans");
+            assertEquals(10.0, Utils.getDoubleValue(getLoanDetails(loanId).getSummary().getPenaltyChargesOutstanding()));
+
+            deactivateOverdueLoanCharges(loanId, "01 February 2024");
+
+            verifyNoPenaltyOwed(loanId, outstandingWithoutPenalty);
+        });
+    }
+
+    private Long createOverdueLoanWithPenalties() {
+        AtomicReference<Long> loanId = new AtomicReference<>();
+        runAt("01 January 2023", () -> loanId.set(createBackdatedPenaltyLoan()));
+        runAt("09 January 2023", () -> {
+            schedulerHelper.executeAndAwaitJob("Apply penalty to overdue loans");
+            assertEquals(66.68, Utils.getDoubleValue(getLoanDetails(loanId.get()).getSummary().getPenaltyChargesOutstanding()));
+        });
+        return loanId.get();
+    }
+
+    private void verifyNoPenaltyOwed(Long loanId, double expectedTotalOutstanding) {
+        GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+        assertEquals(0.0, Utils.getDoubleValue(loan.getSummary().getPenaltyChargesOutstanding()));
+        assertEquals(expectedTotalOutstanding, Utils.getDoubleValue(loan.getSummary().getTotalOutstanding()));
+        loan.getRepaymentSchedule().getPeriods().stream().filter(period -> period.getPeriod() != null)
+                .forEach(period -> assertEquals(0.0, Utils.getDoubleValue(period.getPenaltyChargesOutstanding())));
     }
 
     private Long createBackdatedPenaltyLoan() {

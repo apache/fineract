@@ -429,12 +429,13 @@ public class LoanAccountConfiguration {
             ConfigurationDomainService configurationDomainService, LoanChargeAssembler loanChargeAssembler,
             LoanAccrualsProcessingService loanAccrualsProcessingService, LoanScheduleService loanScheduleService,
             ReprocessLoanTransactionsService reprocessLoanTransactionsService, LoanAccountService loanAccountService,
-            LoanAdjustmentService loanAdjustmentService, LoanChargeWriteHelper loanChargeWriteHelper) {
+            LoanAdjustmentService loanAdjustmentService, LoanChargeWriteHelper loanChargeWriteHelper,
+            LoanLifecycleStateMachine loanLifecycleStateMachine) {
         return new LoanOverdueChargeWritePlatformService(loanAssembler, chargeRepository, businessEventNotifierService,
                 loanRepositoryWrapper, loanAccountDomainService, loanChargeRepository, loanWritePlatformService, loanUtilService,
                 loanChargeReadPlatformService, fromApiJsonHelper, configurationDomainService, loanChargeAssembler,
                 loanAccrualsProcessingService, loanScheduleService, reprocessLoanTransactionsService, loanAccountService,
-                loanAdjustmentService, loanChargeWriteHelper);
+                loanAdjustmentService, loanChargeWriteHelper, loanLifecycleStateMachine);
     }
 
     @Bean
