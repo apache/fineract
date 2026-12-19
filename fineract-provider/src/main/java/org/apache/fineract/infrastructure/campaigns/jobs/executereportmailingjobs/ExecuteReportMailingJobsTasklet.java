@@ -216,6 +216,14 @@ public class ExecuteReportMailingJobsTasklet implements Tasklet {
         } catch (IOException e) {
             errorLog.append("The ReportMailingJobWritePlatformServiceImpl.sendReportFileToEmailRecipients method threw an IOException "
                     + "exception: ").append(e).append(" ---------- ");
+        } finally {
+            // Nothing else removes the generated report, so without this the content root grows by one file per job
+            // run. A failed delete is logged rather than thrown: the mail has gone out already.
+            try {
+                Files.deleteIfExists(fileName);
+            } catch (IOException e) {
+                log.warn("Could not delete the generated report file {}", fileName, e);
+            }
         }
     }
 
