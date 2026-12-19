@@ -167,6 +167,7 @@ import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncom
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.domain.LoanTermVariationsRepository;
 import org.apache.fineract.portfolio.loanaccount.service.GLIMAccountInfoReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeReadPlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanSummaryDataProvider;
 import org.apache.fineract.portfolio.loanaccount.service.LoanSummaryProviderDelegate;
@@ -279,6 +280,7 @@ public class LoansApiResource {
 
     private final PlatformSecurityContext context;
     private final LoanReadPlatformService loanReadPlatformService;
+    private final LoanDisbursementDataReadService loanDisbursementDataReadService;
     private final LoanProductReadPlatformService loanProductReadPlatformService;
     private final LoanDropdownReadPlatformService dropdownReadPlatformService;
     private final FundReadPlatformService fundReadPlatformService;
@@ -524,7 +526,8 @@ public class LoansApiResource {
         if (associationParameters.contains(DataTableApiConstant.summaryAssociateParamName)) {
 
             List<Long> loanIds = loanBasicDetails.getPageItems().stream().map(LoanAccountData::getId).toList();
-            Map<Long, List<DisbursementData>> disbursementDataByLoanIds = loanReadPlatformService.retrieveLoanDisbursementDetails(loanIds);
+            Map<Long, List<DisbursementData>> disbursementDataByLoanIds = loanDisbursementDataReadService
+                    .retrieveLoanDisbursementDetails(loanIds);
             Map<Long, List<LoanTransactionRepaymentPeriodData>> repaymentPeriodDataByLoanIds = loanCapitalizedIncomeBalanceRepository
                     .findRepaymentPeriodDataByLoanIds(loanIds);
             Map<Long, List<LoanTransactionBalanceWithLoanId>> loanTransactionBalancesByLoanIds = loanSummaryBalancesRepository
@@ -1115,7 +1118,7 @@ public class LoansApiResource {
             if (associationParameters.contains(DataTableApiConstant.multiDisburseDetailsAssociateParamName)
                     || associationParameters.contains(DataTableApiConstant.repaymentScheduleAssociateParamName)) {
                 mandatoryResponseParameters.add(DataTableApiConstant.multiDisburseDetailsAssociateParamName);
-                disbursementData = this.loanReadPlatformService.retrieveLoanDisbursementDetails(resolvedLoanId);
+                disbursementData = this.loanDisbursementDataReadService.retrieveLoanDisbursementDetails(resolvedLoanId);
             }
 
             if (associationParameters.contains(DataTableApiConstant.emiAmountVariationsAssociateParamName)
