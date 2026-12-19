@@ -38,12 +38,15 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanSchedul
 import org.apache.fineract.portfolio.loanproduct.domain.PaymentAllocationType;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Slf4j
 public class AdvancedPaymentAllocationWaiveLoanCharges extends FeignLoanTestBase {
 
-    @Test
-    public void testAddFeeAndWaiveAdvancedPaymentAllocationNoBackdated() {
+    @ParameterizedTest(name = "penalty={0}")
+    @ValueSource(booleans = { false, true })
+    public void testAddChargeAndWaiveAdvancedPaymentAllocationNoBackdated(boolean isPenalty) {
         runAt("01 January 2023", () -> {
             // Create Client
             Long clientId = createClient();
@@ -55,42 +58,9 @@ public class AdvancedPaymentAllocationWaiveLoanCharges extends FeignLoanTestBase
                             .loanScheduleProcessingType(LoanScheduleProcessingType.HORIZONTAL.toString()));
             // Disburse Loan
             disburseLoan(loanId, BigDecimal.valueOf(1000.00), "01 January 2023");
-            // Add Penalty
-            Long loanChargeId = addCharge(loanId, false, 50, "01 January 2023");
-            // When Waive Created Penalty
-            waiveLoanCharge(loanId, loanChargeId, new PostLoansLoanIdChargesChargeIdRequest());
-
-            // Then verify
-            verifyTransactions(loanId, //
-                    transaction(1000, "Disbursement", "01 January 2023", 1000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
-                    transaction(50, "Waive loan charges", "01 January 2023", 1000.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0) //
-            );
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            GetLoansLoanIdTransactions waiveTransaction = loanDetails.getTransactions().get(1);
-            Assertions.assertNotNull(waiveTransaction.getLoanChargePaidByList());
-            Assertions.assertEquals(1, waiveTransaction.getLoanChargePaidByList().size());
-            Assertions.assertEquals(loanChargeId, waiveTransaction.getLoanChargePaidByList().get(0).getChargeId());
-            Assertions.assertEquals(50.0, Utils.getDoubleValue(waiveTransaction.getLoanChargePaidByList().get(0).getAmount()));
-        });
-    }
-
-    @Test
-    public void testAddPenaltyAndWaiveAdvancedPaymentAllocationNoBackDated() {
-        runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient();
-            // Create Loan Product
-            Long loanProductId = createLoanProductWithAdvancedAllocation();
-            // Apply and Approve Loan
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 1000.0, 1,
-                    (req) -> req.transactionProcessingStrategyCode(ADVANCED_PAYMENT_ALLOCATION_STRATEGY)
-                            .loanScheduleProcessingType(LoanScheduleProcessingType.HORIZONTAL.toString()));
-            // Disburse Loan
-            disburseLoan(loanId, BigDecimal.valueOf(1000.00), "01 January 2023");
-            // Add Penalty
-            Long loanChargeId = addCharge(loanId, true, 50, "01 January 2023");
-            // When Waive Created Penalty
+            // Add Fee or Penalty
+            Long loanChargeId = addCharge(loanId, isPenalty, 50, "01 January 2023");
+            // When Waive Created Charge
             waiveLoanCharge(loanId, loanChargeId, new PostLoansLoanIdChargesChargeIdRequest());
 
             // Then verify
