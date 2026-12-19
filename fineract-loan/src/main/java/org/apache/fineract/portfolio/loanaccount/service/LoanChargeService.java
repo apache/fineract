@@ -48,7 +48,6 @@ import org.apache.fineract.portfolio.charge.exception.LoanChargeCannotBeAddedExc
 import org.apache.fineract.portfolio.charge.exception.LoanChargeWithoutMandatoryFieldException;
 import org.apache.fineract.portfolio.loanaccount.domain.DownPaymentFees;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargePaidBy;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargeTaxDetails;
@@ -86,8 +85,7 @@ public class LoanChargeService {
         for (final LoanCharge loanCharge : charges) {
             recalculateLoanCharge(loan, loanCharge, penaltyWaitPeriod);
         }
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
     }
 
     public void recalculateParticularChargesAfterTransactionOccurs(final Loan loan, final List<LoanCharge> loanCharges,
@@ -95,8 +93,7 @@ public class LoanChargeService {
         for (final LoanCharge loanCharge : loanCharges) {
             recalculateLoanCharge(loan, loanCharge, 0, transactionDate);
         }
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
     }
 
     public void recalculateLoanCharge(final Loan loan, final LoanCharge loanCharge, final int penaltyWaitPeriod) {
@@ -250,8 +247,7 @@ public class LoanChargeService {
             loan.setCharges(new HashSet<>());
         }
         loan.getLoanCharges().add(loanCharge);
-        loan.setSummary(loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges())));
+        loan.setSummary(loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement()));
 
         // store Id's of existing loan transactions and existing reversed loan transactions
         final SingleLoanChargeRepaymentScheduleProcessingWrapper wrapper = new SingleLoanChargeRepaymentScheduleProcessingWrapper();
@@ -272,8 +268,7 @@ public class LoanChargeService {
             case PERCENT_OF_AMOUNT_AND_INTEREST -> {
                 final BigDecimal totalInterestCharged = loan.isMultiDisburmentLoan()
                         ? loanScheduleGeneratorService.calculateInteresOnlyWithFirtDisbursement(loan)
-                        : LoanBalanceCalculator.calculateTotalInterestCharged(loan.getSummary(), loan.getRepaymentScheduleInstallments(),
-                                loan.getCurrency());
+                        : loan.getTotalInterest();
                 if (loan.isMultiDisburmentLoan() && loanCharge.isDisbursementCharge()) {
                     yield sumMultiDisbursementAmounts(loan, false).getAmount().add(totalInterestCharged);
                 } else if (loan.isMultiDisburmentLoan() && loanCharge.isTrancheDisbursementCharge()) {
@@ -286,8 +281,7 @@ public class LoanChargeService {
                 if (loan.isMultiDisburmentLoan() && loanCharge.isDisbursementCharge()) {
                     yield loanScheduleGeneratorService.calculateInteresOnlyWithFirtDisbursement(loan);
                 } else {
-                    yield LoanBalanceCalculator.calculateTotalInterestCharged(loan.getSummary(), loan.getRepaymentScheduleInstallments(),
-                            loan.getCurrency());
+                    yield loan.getTotalInterest();
                 }
             }
             case PERCENT_OF_DISBURSEMENT_AMOUNT -> {
@@ -387,8 +381,7 @@ public class LoanChargeService {
                 charge.setActive(false);
             }
         }
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
     }
 
     public BigDecimal calculatePerInstallmentChargeAmount(final Loan loan, final ChargeCalculationType calculationType,
@@ -545,11 +538,8 @@ public class LoanChargeService {
                     }
                 }
                 case PERCENT_OF_AMOUNT_AND_INTEREST -> amountPercentageAppliedTo = loanCharge.getLoan().getPrincipal().getAmount()
-                        .add(LoanBalanceCalculator.calculateTotalInterestCharged(loanCharge.getLoan().getSummary(),
-                                loanCharge.getLoan().getRepaymentScheduleInstallments(), loanCharge.getLoan().getCurrency()));
-                case PERCENT_OF_INTEREST ->
-                    amountPercentageAppliedTo = LoanBalanceCalculator.calculateTotalInterestCharged(loanCharge.getLoan().getSummary(),
-                            loanCharge.getLoan().getRepaymentScheduleInstallments(), loanCharge.getLoan().getCurrency());
+                        .add(loanCharge.getLoan().getTotalInterest());
+                case PERCENT_OF_INTEREST -> amountPercentageAppliedTo = loanCharge.getLoan().getTotalInterest();
                 case PERCENT_OF_DISBURSEMENT_AMOUNT -> {
                     LoanTrancheDisbursementCharge loanTrancheDisbursementCharge = loanCharge.getLoanTrancheDisbursementCharge();
                     amountPercentageAppliedTo = loanTrancheDisbursementCharge.getloanDisbursementDetails().getPrincipal();
@@ -1146,8 +1136,7 @@ public class LoanChargeService {
 
         final LoanRepaymentScheduleProcessingWrapper wrapper = new LoanRepaymentScheduleProcessingWrapper();
         wrapper.reprocess(loan.getCurrency(), loan.getDisbursementDate(), loan.getRepaymentScheduleInstallments(), loan.getActiveCharges());
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
     }
 
     /**
@@ -1168,8 +1157,7 @@ public class LoanChargeService {
             final LoanRepaymentScheduleProcessingWrapper wrapper = new LoanRepaymentScheduleProcessingWrapper();
             wrapper.reprocess(loan.getCurrency(), loan.getDisbursementDate(), loan.getRepaymentScheduleInstallments(),
                     loan.getActiveCharges());
-            loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                    LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+            loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         }
 
         removeOrModifyTransactionAssociatedWithLoanChargeIfDueAtDisbursement(loan, loanCharge);

@@ -82,7 +82,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleIns
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.exception.DateMismatchException;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanStateTransitionException;
@@ -93,7 +92,6 @@ import org.apache.fineract.portfolio.loanaccount.exception.LoanChargeRefundExcep
 import org.apache.fineract.portfolio.loanaccount.exception.LoanDisbursalException;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanRepaymentScheduleNotFoundException;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.service.LoanUtilService;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
@@ -756,14 +754,11 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
 
     @Override
     public void validateActivityNotBeforeLastTransactionDate(final Loan loan, final LocalDate activityDate, final LoanEvent event) {
-        if (!(LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) || loan.loanProduct().isHoldGuaranteeFunds())
+        if (!(loan.isInterestBearingAndInterestRecalculationEnabled() || loan.loanProduct().isHoldGuaranteeFunds())
                 || !loan.getLoanRepaymentScheduleDetail().getLoanScheduleType().equals(LoanScheduleType.CUMULATIVE)) {
             return;
         }
-        LocalDate lastTransactionDate = LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(),
-                loan.getLoanTransactions());
+        LocalDate lastTransactionDate = loan.getLastUserTransactionDate();
         if (DateUtils.isAfter(lastTransactionDate, activityDate)) {
             String errorMessage = null;
             String action = null;
@@ -1078,14 +1073,10 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
     private void validateTransactionNotBeforeLastTransactionDate(final Loan loan, LoanTransactionType loanTransactionType,
             final LocalDate transactionDate) {
         if (!((LoanScheduleType.CUMULATIVE.equals(loan.getLoanProductRelatedDetail().getLoanScheduleType())
-                && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()))
-                || loan.getLoanProduct().isHoldGuaranteeFunds())) {
+                && loan.isInterestBearingAndInterestRecalculationEnabled()) || loan.getLoanProduct().isHoldGuaranteeFunds())) {
             return;
         }
-        LocalDate lastTransactionDate = LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(),
-                loan.getLoanTransactions());
+        LocalDate lastTransactionDate = loan.getLastUserTransactionDate();
 
         String humanReadable;
         String action;

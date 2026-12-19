@@ -60,6 +60,7 @@ import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.core.domain.AbstractAuditableWithUTCDateTimeCustom;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
+import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.infrastructure.security.service.RandomPasswordGenerator;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
@@ -522,8 +523,7 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         this.loanStatus = loanStatus;
         if (loanCharges != null && !loanCharges.isEmpty()) {
             this.charges = associateChargesWithThisLoan(loanCharges);
-            this.summary = updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                    LoanBalanceCalculator.calculateChargesDueAtDisbursement(getActiveCharges()));
+            this.summary = updateSummaryWithTotalFeeChargesDueAtDisbursement(deriveSumTotalOfChargesDueAtDisbursement());
         } else {
             this.charges = null;
             this.summary = new LoanSummary();
@@ -560,8 +560,7 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         this.fixedPrincipalPercentagePerInstallment = fixedPrincipalPercentagePerInstallment;
 
         // Add net get net disbursal amount from charges and principal
-        this.netDisbursalAmount = this.approvedPrincipal
-                .subtract(LoanBalanceCalculator.calculateChargesDueAtDisbursement(getActiveCharges()));
+        this.netDisbursalAmount = this.approvedPrincipal.subtract(deriveSumTotalOfChargesDueAtDisbursement());
         this.loanStatus = LoanStatus.SUBMITTED_AND_PENDING_APPROVAL;
         this.externalId = externalId;
         this.termFrequency = loanApplicationTerms.getLoanTermFrequency();
@@ -572,7 +571,7 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         this.submittedOnDate = submittedOnDate != null ? submittedOnDate : DateUtils.getBusinessLocalDate();
         this.repaymentStartDateType = loanApplicationTerms.getRepaymentStartDateType();
 
-        updateSummaryWithTotalFeeChargesDueAtDisbursement(LoanBalanceCalculator.calculateChargesDueAtDisbursement(getActiveCharges()));
+        updateSummaryWithTotalFeeChargesDueAtDisbursement(deriveSumTotalOfChargesDueAtDisbursement());
 
         // Copy interest recalculation settings if interest recalculation is enabled
         if (this.loanRepaymentScheduleDetail.isInterestRecalculationEnabled()) {
@@ -611,6 +610,13 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         this.summary.updateTotalWaived(this.summary.getTotalWaived().subtract(amountWaived));
     }
 
+    public BigDecimal deriveSumTotalOfChargesDueAtDisbursement() {
+        return getActiveCharges().stream() //
+                .filter(LoanCharge::isDueAtDisbursement) //
+                .map(LoanCharge::amount) //
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     private Set<LoanCharge> associateChargesWithThisLoan(final Set<LoanCharge> loanCharges) {
         for (final LoanCharge loanCharge : loanCharges) {
             loanCharge.update(this);
@@ -642,6 +648,10 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
 
     public boolean removeLoanTransaction(LoanTransaction transactionToRemove) {
         return this.loanTransactions.remove(transactionToRemove);
+    }
+
+    public BigDecimal getTotalInterest() {
+        return this.summary.calculateTotalInterestCharged(getRepaymentScheduleInstallments(), getCurrency()).getAmount();
     }
 
     public BigDecimal getTotalWrittenOff() {
@@ -866,6 +876,12 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
                 .sorted(LoanTransactionComparator.INSTANCE).collect(Collectors.toList());
     }
 
+    public boolean isAfterLastRepayment(final LoanTransaction loanTransaction, final List<LoanTransaction> loanTransactions) {
+        return loanTransactions.stream() //
+                .filter(t -> t.isRepaymentLikeType() && t.isNotReversed()) //
+                .noneMatch(t -> DateUtils.isBefore(loanTransaction.getTransactionDate(), t.getTransactionDate()));
+    }
+
     public LoanTransaction findWriteOffTransaction() {
         return this.loanTransactions.stream() //
                 .filter(transaction -> !transaction.isReversed() && transaction.isWriteOff()) //
@@ -1007,6 +1023,29 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
             }
         }
         return isRegenerationRequired || !DateUtils.isEqual(actualDisbursedOnDate, this.expectedDisbursementDate);
+    }
+
+    public Money getTotalPaidInRepayments() {
+        Money cumulativePaid = Money.zero(getCurrency());
+
+        for (final LoanTransaction repayment : this.loanTransactions) {
+            if (repayment.isRepaymentLikeType() && !repayment.isReversed()) {
+                cumulativePaid = cumulativePaid.plus(repayment.getAmount(getCurrency()));
+            }
+        }
+
+        return cumulativePaid;
+    }
+
+    public Money getTotalInterestOutstandingOnLoan() {
+        Money cumulativeInterest = Money.zero(getCurrency());
+
+        List<LoanRepaymentScheduleInstallment> installments = getRepaymentScheduleInstallments();
+        for (final LoanRepaymentScheduleInstallment scheduledRepayment : installments) {
+            cumulativeInterest = cumulativeInterest.plus(scheduledRepayment.getInterestOutstanding(getCurrency()));
+        }
+
+        return cumulativeInterest;
     }
 
     @SuppressWarnings("unused")
@@ -1178,9 +1217,20 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         this.loanTransactions.add(loanTransaction);
     }
 
+    public LocalDate getLastUserTransactionDate() {
+        return this.loanTransactions.stream().filter(this::isUserTransaction).map(LoanTransaction::getTransactionDate)
+                .filter(date -> DateUtils.isBefore(getDisbursementDate(), date)).max(LocalDate::compareTo).orElse(getDisbursementDate());
+    }
+
     public boolean isUserTransaction(LoanTransaction transaction) {
         return !(transaction.isReversed() || transaction.isAccrualRelated() || transaction.isIncomePosting()
                 || transaction.isDeferredCharge());
+    }
+
+    public LocalDate getLastUserTransactionDateExcludingAmortization() {
+        return this.loanTransactions.stream().filter(this::isUserTransaction).filter(t -> !t.isAmortizationRelated())
+                .map(LoanTransaction::getTransactionDate).filter(date -> DateUtils.isBefore(getDisbursementDate(), date))
+                .max(LocalDate::compareTo).orElse(getDisbursementDate());
     }
 
     public LocalDate getLastRepaymentDate() {
@@ -1308,12 +1358,37 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         return null;
     }
 
+    public boolean isInterestBearing() {
+        return BigDecimal.ZERO.compareTo(getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate()) < 0
+                || (isProgressiveSchedule() && !getLoanTermVariations().isEmpty()
+                        && loanTermVariations.stream().anyMatch(ltv -> ltv.getTermType().isInterestRateFromInstallment()
+                                && ltv.getTermValue() != null && MathUtil.isGreaterThanZero(ltv.getTermValue())));
+    }
+
+    public boolean isInterestBearingAndInterestRecalculationEnabled() {
+        return isInterestBearing() && isInterestRecalculationEnabled();
+    }
+
     public boolean isInterestRecalculationEnabled() {
         return this.loanRepaymentScheduleDetail.isInterestRecalculationEnabled();
     }
 
     public LocalDate getMaturityDate() {
         return this.actualMaturityDate;
+    }
+
+    public boolean isMatured(final LocalDate referenceDate) {
+        return (this.actualMaturityDate != null) ? (referenceDate.compareTo(this.actualMaturityDate) >= 0) : false;
+    }
+
+    public LocalDate fetchInterestRecalculateFromDate() {
+        LocalDate recalculatedOn;
+        if (this.interestRecalculatedOn == null) {
+            recalculatedOn = getDisbursementDate();
+        } else {
+            recalculatedOn = this.interestRecalculatedOn;
+        }
+        return recalculatedOn;
     }
 
     public String transactionProcessingStrategy() {
@@ -1399,6 +1474,14 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         if (rescheduledOnDate != null) {
             this.rescheduledOnDate = rescheduledOnDate;
         }
+    }
+
+    public boolean isFeeCompoundingEnabledForInterestRecalculation() {
+        boolean isEnabled = false;
+        if (this.getLoanProductRelatedDetail().isInterestRecalculationEnabled()) {
+            isEnabled = this.loanInterestRecalculationDetails.getInterestRecalculationCompoundingMethod().isFeeCompoundingEnabled();
+        }
+        return isEnabled;
     }
 
     public Boolean shouldCreateStandingInstructionAtDisbursement() {
@@ -1602,7 +1685,7 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
     }
 
     public void adjustNetDisbursalAmount(BigDecimal adjustedAmount) {
-        this.netDisbursalAmount = adjustedAmount.subtract(LoanBalanceCalculator.calculateChargesDueAtDisbursement(getActiveCharges()));
+        this.netDisbursalAmount = adjustedAmount.subtract(this.deriveSumTotalOfChargesDueAtDisbursement());
     }
 
     /**

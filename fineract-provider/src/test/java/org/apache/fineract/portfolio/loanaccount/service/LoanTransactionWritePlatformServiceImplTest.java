@@ -60,7 +60,6 @@ import org.apache.fineract.portfolio.loanaccount.guarantor.service.GuarantorDoma
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.service.adjustment.LoanAdjustmentService;
-import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -171,9 +170,7 @@ class LoanTransactionWritePlatformServiceImplTest {
         LocalDate date = LocalDate.of(2025, 5, 20);
 
         when(chargebackTransaction.getTransactionDate()).thenReturn(date);
-        LoanProductRelatedDetail detail = mock(LoanProductRelatedDetail.class);
-        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
+        when(loan.isInterestBearing()).thenReturn(true);
         when(loan.isInterestRecalculationEnabled()).thenReturn(true);
 
         underTest.handleChargebackTransaction(loan, chargebackTransaction);

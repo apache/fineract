@@ -59,7 +59,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanEvent;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanTransactionProcessingException;
@@ -332,8 +331,7 @@ public class ProgressiveLoanTransactionValidatorImpl implements ProgressiveLoanT
      */
     private void validateBackdatedEarlyTermination(final DataValidatorBuilder baseDataValidator, final LocalDate transactionDate,
             final Loan loan, final EarlyTerminationRules rules) {
-        if (DateUtils.isBefore(transactionDate, LoanTransactionDateCalculator
-                .calculateLastUserTransactionDateExcludingAmortization(loan.getDisbursementDate(), loan.getLoanTransactions()))) {
+        if (DateUtils.isBefore(transactionDate, loan.getLastUserTransactionDateExcludingAmortization())) {
             baseDataValidator.reset().parameter(TRANSACTION_DATE).value(transactionDate).failWithCode(
                     "cannot.be.before.last.transaction.date",
                     rules.label() + " transaction date cannot be before the last transaction date");

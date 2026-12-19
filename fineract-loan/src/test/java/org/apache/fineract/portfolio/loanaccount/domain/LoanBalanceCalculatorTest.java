@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.loanaccount.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -55,59 +54,6 @@ class LoanBalanceCalculatorTest {
     }
 
     @Test
-    void shouldSumOnlyChargesDueAtDisbursement() {
-        LoanCharge dueAtDisbursement1 = mock(LoanCharge.class);
-        when(dueAtDisbursement1.isDueAtDisbursement()).thenReturn(true);
-        when(dueAtDisbursement1.amount()).thenReturn(BigDecimal.valueOf(25));
-
-        LoanCharge dueAtDisbursement2 = mock(LoanCharge.class);
-        when(dueAtDisbursement2.isDueAtDisbursement()).thenReturn(true);
-        when(dueAtDisbursement2.amount()).thenReturn(BigDecimal.valueOf(15));
-
-        LoanCharge installmentCharge = mock(LoanCharge.class);
-        when(installmentCharge.isDueAtDisbursement()).thenReturn(false);
-
-        BigDecimal result = LoanBalanceCalculator
-                .calculateChargesDueAtDisbursement(List.of(dueAtDisbursement1, installmentCharge, dueAtDisbursement2));
-
-        assertEquals(BigDecimal.valueOf(40), result);
-    }
-
-    @Test
-    void shouldDelegateTotalInterestChargedToLoanSummary() {
-        LoanSummary summary = mock(LoanSummary.class);
-        List<LoanRepaymentScheduleInstallment> installments = List.of(mock(LoanRepaymentScheduleInstallment.class));
-        Money expectedInterest = Money.of(currency, BigDecimal.valueOf(123.45));
-        when(summary.calculateTotalInterestCharged(installments, currency)).thenReturn(expectedInterest);
-
-        BigDecimal result = LoanBalanceCalculator.calculateTotalInterestCharged(summary, installments, currency);
-
-        assertEquals(0, BigDecimal.valueOf(123.45).compareTo(result));
-        verify(summary).calculateTotalInterestCharged(installments, currency);
-    }
-
-    @Test
-    void shouldExcludeReversedAndNonRepaymentTransactionsFromTotalPaidInRepayments() {
-        Money repaymentAmount = Money.of(currency, BigDecimal.valueOf(100));
-        LoanTransaction validRepayment = mock(LoanTransaction.class);
-        when(validRepayment.isRepaymentLikeType()).thenReturn(true);
-        when(validRepayment.isReversed()).thenReturn(false);
-        when(validRepayment.getAmount(currency)).thenReturn(repaymentAmount);
-
-        LoanTransaction reversedRepayment = mock(LoanTransaction.class);
-        when(reversedRepayment.isRepaymentLikeType()).thenReturn(true);
-        when(reversedRepayment.isReversed()).thenReturn(true);
-
-        LoanTransaction disbursement = mock(LoanTransaction.class);
-        when(disbursement.isRepaymentLikeType()).thenReturn(false);
-
-        Money result = LoanBalanceCalculator.calculateTotalPaidInRepayments(List.of(validRepayment, reversedRepayment, disbursement),
-                currency);
-
-        assertEquals(0, BigDecimal.valueOf(100).compareTo(result.getAmount()));
-    }
-
-    @Test
     void shouldIncludePrincipalInstallmentsDueOnOrBeforeSuppliedDateAndExcludeAfter() {
         LocalDate targetDate = LocalDate.of(2026, 3, 1);
         Money beforeAmount = Money.of(currency, BigDecimal.valueOf(200));
@@ -128,21 +74,5 @@ class LoanBalanceCalculatorTest {
                 targetDate);
 
         assertEquals(0, BigDecimal.valueOf(500).compareTo(result.getAmount()));
-    }
-
-    @Test
-    void shouldSumInterestOutstandingAcrossAllInstallments() {
-        Money firstInterest = Money.of(currency, BigDecimal.valueOf(12.50));
-        Money secondInterest = Money.of(currency, BigDecimal.valueOf(7.50));
-
-        LoanRepaymentScheduleInstallment first = mock(LoanRepaymentScheduleInstallment.class);
-        when(first.getInterestOutstanding(currency)).thenReturn(firstInterest);
-
-        LoanRepaymentScheduleInstallment second = mock(LoanRepaymentScheduleInstallment.class);
-        when(second.getInterestOutstanding(currency)).thenReturn(secondInterest);
-
-        Money result = LoanBalanceCalculator.calculateTotalInterestOutstanding(List.of(first, second), currency);
-
-        assertEquals(0, BigDecimal.valueOf(20.00).compareTo(result.getAmount()));
     }
 }

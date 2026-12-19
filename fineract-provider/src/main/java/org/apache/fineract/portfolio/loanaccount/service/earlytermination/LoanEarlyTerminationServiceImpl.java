@@ -52,7 +52,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanSubStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
@@ -132,9 +131,7 @@ public class LoanEarlyTerminationServiceImpl {
         loan.setLoanSubStatus(kind.subStatus());
         changes.put(LoanApiConstants.subStatusAttributeName, loan.getLoanSubStatus().getCode());
 
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
             loanScheduleService.regenerateRepaymentSchedule(loan);
             reprocessLoanTransactionsService.reprocessTransactions(loan, List.of(termination));
             loan.addLoanTransaction(termination);
@@ -194,9 +191,7 @@ public class LoanEarlyTerminationServiceImpl {
         loanTransactionRepository.saveAndFlush(termination);
 
         final ScheduleGeneratorDTO scheduleGeneratorDTO = this.loanUtilService.buildScheduleGeneratorDTO(loan, null, null);
-        if (loan.isCumulativeSchedule() && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
             loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
         } else if (loan.isProgressiveSchedule()) {
             loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);

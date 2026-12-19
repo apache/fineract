@@ -110,7 +110,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.Abs
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.MoneyHolder;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.TransactionCtx;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanApplicationTerms;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleProcessingType;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.ScheduledDateGenerator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.SemiMonthlyDueDays;
@@ -395,9 +394,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         final BiFunction<LocalDate, Long, LocalDate> shiftByPeriods = resolvePeriodShifter(repaymentFrequency,
                 loan.getLoanProductRelatedDetail().getFirstRepaymentDayOfMonth(),
                 loan.getLoanProductRelatedDetail().getSecondRepaymentDayOfMonth(), monthEndDueDateStrategy);
-        boolean canUseEmiCalculator = !reAgeAlreadyProcessed || LoanInterestRecalculationCalculator
-                .isInterestBearingAndInterestRecalculationEnabled(loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                        loan.isProgressiveSchedule(), loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled());
+        boolean canUseEmiCalculator = !reAgeAlreadyProcessed || loan.isInterestBearingAndInterestRecalculationEnabled();
 
         if (canUseEmiCalculator && targetExistsInScheduleModel && !isStalePreReAgeVariation) {
             final LoanApplicationTerms loanApplicationTerms = new LoanApplicationTerms.Builder() //
@@ -676,10 +673,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                         transactionCtx);
             }
 
-            if (!LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loanTransaction.getLoan().getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                    loanTransaction.getLoan().isProgressiveSchedule(), loanTransaction.getLoan().getLoanTermVariations(),
-                    loanTransaction.getLoan().isInterestRecalculationEnabled())) {
+            if (!loanTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
                 recalculateInstallmentFeeCharges(loanTransaction, true);
             }
 
@@ -804,8 +798,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
     private void handleReAmortization(LoanTransaction loanTransaction, TransactionCtx transactionCtx) {
         final Loan loan = loanTransaction.getLoan();
         final LoanReAmortizationParameter loanReAmortizationParameter = loanTransaction.getLoanReAmortizationParameter();
-        if (LoanInterestRecalculationCalculator.isInterestBearing(loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                loan.isProgressiveSchedule(), loan.getLoanTermVariations())) {
+        if (loan.isInterestBearing()) {
             switch (loanReAmortizationParameter.getInterestHandlingType()) {
                 case DEFAULT -> handleReamortizationWithDefaultInterestHandlingType(loanTransaction, transactionCtx);
                 case WAIVE_INTEREST -> handleReamortizationWithWaiveInterestHandlingType(loanTransaction, transactionCtx);
@@ -820,10 +813,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
     private void handleReamortizationWithEqualAmortizationInterestSplitHandlingType(final LoanTransaction loanTransaction,
             final TransactionCtx transactionCtx) {
         if (transactionCtx instanceof ProgressiveTransactionCtx progressiveTransactionCtx
-                && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loanTransaction.getLoan().getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                        loanTransaction.getLoan().isProgressiveSchedule(), loanTransaction.getLoan().getLoanTermVariations(),
-                        loanTransaction.getLoan().isInterestRecalculationEnabled())) {
+                && loanTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
             final LocalDate transactionDate = loanTransaction.getTransactionDate();
             final MonetaryCurrency currency = progressiveTransactionCtx.getCurrency();
 
@@ -902,10 +892,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
     private void handleReamortizationWithDefaultInterestHandlingType(LoanTransaction loanTransaction, TransactionCtx transactionCtx) {
         // re-amortization logic for interest-bearing loans
         if (transactionCtx instanceof ProgressiveTransactionCtx progressiveTransactionCtx
-                && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loanTransaction.getLoan().getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                        loanTransaction.getLoan().isProgressiveSchedule(), loanTransaction.getLoan().getLoanTermVariations(),
-                        loanTransaction.getLoan().isInterestRecalculationEnabled())) {
+                && loanTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
             handleReAmortizationWithInterestRecalculationEnabled(loanTransaction, progressiveTransactionCtx);
         } else {
             // TODO: implement interestRecalculation = false logic
@@ -1772,10 +1759,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         } else {
             handleDisbursementWithoutEMICalculator(disbursementTransaction, transactionCtx);
         }
-        if (!LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                disbursementTransaction.getLoan().getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                disbursementTransaction.getLoan().isProgressiveSchedule(), disbursementTransaction.getLoan().getLoanTermVariations(),
-                disbursementTransaction.getLoan().isInterestRecalculationEnabled())) {
+        if (!disbursementTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
             recalculateInstallmentFeeCharges(disbursementTransaction);
         }
     }
@@ -2106,8 +2090,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         final boolean hasActiveReAmortizeOrReAge = progressiveTransactionCtx.getAlreadyProcessedTransactions().stream()
                 .anyMatch(t -> (t.getTypeOf().isReAmortize() || t.getTypeOf().isReAge()) && t.isNotReversed());
 
-        if (!LoanInterestRecalculationCalculator.isInterestBearing(loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                loan.isProgressiveSchedule(), loan.getLoanTermVariations()) && hasActiveReAmortizeOrReAge) {
+        if (!loan.isInterestBearing() && hasActiveReAmortizeOrReAge) {
             return false;
         }
 
@@ -2335,10 +2318,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             createMissingAccrualTransactionDuringChargeOffIfNeeded(newInterest, loanTransaction, loanTransaction.getTransactionDate(),
                     transactionCtx);
 
-            if (!LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loanTransaction.getLoan().getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                    loanTransaction.getLoan().isProgressiveSchedule(), loanTransaction.getLoan().getLoanTermVariations(),
-                    loanTransaction.getLoan().isInterestRecalculationEnabled())) {
+            if (!loanTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
                 recalculateInstallmentFeeCharges(loanTransaction);
             }
 
@@ -2405,9 +2385,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             // Additional installments are excluded from repaymentPeriods(), so skip them here.
             if ((currentInstallment.isNotFullyPaidOff() || currentInstallment.isReAged()) && !currentInstallment.isAdditional()) {
                 if (transactionCtx instanceof ProgressiveTransactionCtx progressiveTransactionCtx
-                        && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+                        && loan.isInterestBearingAndInterestRecalculationEnabled()) {
                     final BigDecimal interestOutstanding = currentInstallment.getInterestOutstanding(loan.getCurrency()).getAmount();
                     final BigDecimal newInterest = emiCalculator.getPeriodInterestTillDate(progressiveTransactionCtx.getModel(),
                             currentInstallment.getFromDate(), currentInstallment.getDueDate(), transactionDate, true, false).getAmount();
@@ -2665,10 +2643,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
 
         if (!installments.isEmpty()) {
             if (transactionCtx instanceof ProgressiveTransactionCtx progressiveTransactionCtx
-                    && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                            loanTransaction.getLoan().getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                            loanTransaction.getLoan().isProgressiveSchedule(), loanTransaction.getLoan().getLoanTermVariations(),
-                            loanTransaction.getLoan().isInterestRecalculationEnabled())) {
+                    && loanTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
                 // Additional installments are excluded from repaymentPeriods(), so exclude them here.
                 installments.stream()
                         .filter(installment -> !installment.getFromDate().isAfter(transactionDate)
@@ -3790,22 +3765,15 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         Loan loan = loanTransaction.getLoan();
         LoanReAgeParameter loanReAgeParameter = loanTransaction.getLoanReAgeParameter();
 
-        if (LoanInterestRecalculationCalculator.isInterestBearing(loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                loan.isProgressiveSchedule(), loan.getLoanTermVariations())) {
+        if (loan.isInterestBearing()) {
             if (((loanReAgeParameter.getInterestHandlingType() == null)
                     || loanReAgeParameter.getInterestHandlingType().equals(LoanReAgeInterestHandlingType.DEFAULT))) {
 
                 // re-aging logic for interest-bearing loans
                 if (ctx instanceof ProgressiveTransactionCtx progressiveTransactionCtx
-                        && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                                loanTransaction.getLoan().getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                                loanTransaction.getLoan().isProgressiveSchedule(), loanTransaction.getLoan().getLoanTermVariations(),
-                                loanTransaction.getLoan().isInterestRecalculationEnabled())) {
+                        && loanTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
                     handleReAgeWithInterestRecalculationEnabled(loanTransaction, progressiveTransactionCtx);
-                } else if (LoanInterestRecalculationCalculator.isInterestBearing(
-                        loanTransaction.getLoan().getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                        loanTransaction.getLoan().isProgressiveSchedule(), loanTransaction.getLoan().getLoanTermVariations())
-                        && !loanTransaction.getLoan().isInterestRecalculationEnabled()) {
+                } else if (loanTransaction.getLoan().isInterestBearing() && !loanTransaction.getLoan().isInterestRecalculationEnabled()) {
                     // TODO: implement interestRecalculation = false logic
                     throw new UnsupportedOperationException(
                             "Logic for re-aging when interest bearing loan has interestRecalculation disabled is not implemented");
@@ -4299,9 +4267,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 interest = installment.getInterestCharged(currency).minus(installment.getCreditedInterest()).getAmount();
             } else if (isInPeriod) {
                 if (transactionCtx instanceof ProgressiveTransactionCtx progressiveTransactionCtx
-                        && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+                        && loan.isInterestBearingAndInterestRecalculationEnabled()) {
                     interest = emiCalculator.getPeriodInterestTillDate(progressiveTransactionCtx.getModel(), installment.getFromDate(),
                             installment.getDueDate(), chargeOffDate, true, false).getAmount();
                 } else {
@@ -4463,9 +4429,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
 
     private boolean isInterestRecalculationSupported(TransactionCtx ctx, Loan loan) {
         if (ctx instanceof ProgressiveTransactionCtx progressiveTransactionCtx) {
-            return LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) && !progressiveTransactionCtx.isChargedOff()
+            return loan.isInterestBearingAndInterestRecalculationEnabled() && !progressiveTransactionCtx.isChargedOff()
                     && !progressiveTransactionCtx.isWrittenOff() && !progressiveTransactionCtx.isContractTerminated();
         } else {
             return false;

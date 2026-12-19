@@ -45,7 +45,6 @@ import org.apache.fineract.portfolio.common.service.Validator;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTermVariations;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.domain.LoanTermVariationsRepository;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
@@ -215,8 +214,7 @@ public class InterestPauseWritePlatformServiceImpl implements InterestPauseWrite
                     "Interest pause is only supported for progressive loans.");
         }
 
-        if (!LoanInterestRecalculationCalculator.isInterestBearing(loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                loan.isProgressiveSchedule(), loan.getLoanTermVariations())) {
+        if (!loan.isInterestBearing()) {
             throw new GeneralPlatformDomainRuleException("loan.must.be.interest.bearing",
                     "Interest pause is only supported for interest bearing loans.");
         }

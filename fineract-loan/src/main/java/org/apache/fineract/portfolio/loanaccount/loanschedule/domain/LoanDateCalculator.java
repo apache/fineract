@@ -41,12 +41,4 @@ public final class LoanDateCalculator {
 
         return lastRepaymentDate;
     }
-
-    public static LocalDate calculateInterestRecalculateFromDate(final LocalDate interestRecalculatedOn, final LocalDate disbursementDate) {
-        return interestRecalculatedOn == null ? disbursementDate : interestRecalculatedOn;
-    }
-
-    public static boolean isMatured(final LocalDate maturityDate, final LocalDate referenceDate) {
-        return maturityDate != null && referenceDate.compareTo(maturityDate) >= 0;
-    }
 }

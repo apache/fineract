@@ -95,7 +95,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.GroupLoanIndividualMonit
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountService;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanEvent;
@@ -107,7 +106,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTermVariationType;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTermVariations;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.exception.DateMismatchException;
@@ -115,7 +113,6 @@ import org.apache.fineract.portfolio.loanaccount.exception.ExceedingTrancheCount
 import org.apache.fineract.portfolio.loanaccount.exception.LoanMultiDisbursementException;
 import org.apache.fineract.portfolio.loanaccount.exception.MultiDisbursementDataNotAllowedException;
 import org.apache.fineract.portfolio.loanaccount.exception.MultiDisbursementDataRequiredException;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleDerivationCalculator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
@@ -323,9 +320,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             loanDisbursementService.completeDownPaymentFeesForDisbursement(loan, disbursedTranches, actualDisbursementDate,
                     skipDownPaymentFee, downPaymentFeeAmount, downPaymentFees.replacedFee());
             boolean downPaymentEnabled = loan.getLoanProductRelatedDetail().isEnableDownPayment();
-            if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) || downPaymentEnabled) {
+            if (loan.isInterestBearingAndInterestRecalculationEnabled() || downPaymentEnabled) {
                 loanWriteServiceHelper.createAndSaveLoanScheduleArchive(loan, scheduleGeneratorDTO);
             }
             disburseLoan(command, isPaymentTypeApplicableForDisbursementCharge, paymentDetail, loan, currentUser, changes,
@@ -335,9 +330,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
 
             LocalDate firstInstallmentDueDate = loan.fetchRepaymentScheduleInstallment(1).getDueDate();
-            if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
+            if (loan.isInterestBearingAndInterestRecalculationEnabled()
                     && (DateUtils.isBeforeBusinessDate(firstInstallmentDueDate) || loan.isDisbursementMissed())) {
                 loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
             }
@@ -375,9 +368,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                 } else {
                     loanDownPaymentHandlerService.handleDownPayment(scheduleGeneratorDTO, command, disbursementTransaction, loan);
                     loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-                    if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                            loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                            loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+                    if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
                         loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
                     }
                 }
@@ -419,10 +410,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             this.loanAccountService.saveAndFlushLoanAndInstallmentsWithDataIntegrityViolationChecks(loan);
         }
         updateRecurringCalendarDatesForInterestRecalculation(loan);
-        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
-                LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()),
+        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, loan.isInterestBearingAndInterestRecalculationEnabled(),
                 true);
         this.loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());
 
@@ -481,18 +469,14 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
         boolean disbursementMissedParam = loan.isDisbursementMissed();
         LocalDate firstInstallmentDueDate = loan.fetchRepaymentScheduleInstallment(1).getDueDate();
-        if ((loan.isCumulativeSchedule()
-                && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
+        if ((loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()
                 && (DateUtils.isBeforeBusinessDate(firstInstallmentDueDate) || disbursementMissedParam))) {
             loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
         } else {
             loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
         }
 
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loan.updateLoanRepaymentPeriodsDerivedFields(actualDisbursementDate1);
         loanTransactionValidator.validateActivityNotBeforeClientOrGroupTransferDate(loan, LoanEvent.LOAN_DISBURSED,
                 actualDisbursementDate1);
@@ -605,9 +589,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
     private void updateRecurringCalendarDatesForInterestRecalculation(final Loan loan) {
 
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
+        if (loan.isInterestBearingAndInterestRecalculationEnabled()
                 && loan.loanInterestRecalculationDetails().getRestFrequencyType().isSameAsRepayment()) {
             final CalendarInstance calendarInstanceForInterestRecalculation = this.calendarInstanceRepository
                     .findByEntityIdAndEntityTypeIdAndCalendarTypeId(loan.loanInterestRecalculationDetailId(),
@@ -685,9 +667,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                 regenerateScheduleOnDisbursement(command, loan, recalculateSchedule, scheduleGeneratorDTO, nextPossibleRepaymentDate,
                         rescheduledRepaymentDate);
                 boolean downPaymentEnabled = loan.getLoanProductRelatedDetail().isEnableDownPayment();
-                if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) || downPaymentEnabled) {
+                if (loan.isInterestBearingAndInterestRecalculationEnabled() || downPaymentEnabled) {
                     loanWriteServiceHelper.createAndSaveLoanScheduleArchive(loan, scheduleGeneratorDTO);
                 }
                 disburseLoan(command, configurationDomainService.isPaymentTypeApplicableForDisbursementCharge(), paymentDetail, loan,
@@ -702,9 +682,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                 loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
 
                 LocalDate firstInstallmentDueDate = loan.fetchRepaymentScheduleInstallment(1).getDueDate();
-                if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
+                if (loan.isInterestBearingAndInterestRecalculationEnabled()
                         && (DateUtils.isBeforeBusinessDate(firstInstallmentDueDate) || loan.isDisbursementMissed())) {
                     loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
                 }
@@ -736,10 +714,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             }
             updateRecurringCalendarDatesForInterestRecalculation(loan);
             loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
-                    LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                            loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                            loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()),
-                    true);
+                    loan.isInterestBearingAndInterestRecalculationEnabled(), true);
             loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());
             businessEventNotifierService.notifyPostBusinessEvent(new LoanDisbursalBusinessEvent(loan));
         }
@@ -980,9 +955,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             updateDisbursementDateAndAmountForTranche(loan, loanDisbursementDetails, command, changes, scheduleGeneratorDTO);
         } else {
             loan.getLoanProductRelatedDetail().setPrincipal(loan.getPrincipalAmountForRepaymentSchedule());
-            if (loan.isCumulativeSchedule() && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+            if (loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
             } else if (loan.isProgressiveSchedule()) {
                 loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
@@ -991,22 +964,15 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         }
 
         loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
             loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
         }
 
         loan = this.loanAccountService.saveAndFlushLoanAndInstallmentsWithDataIntegrityViolationChecks(loan);
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
             loanWriteServiceHelper.createLoanScheduleArchive(loan, scheduleGeneratorDTO);
         }
-        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
-                LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()),
+        loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, loan.isInterestBearingAndInterestRecalculationEnabled(),
                 true);
         this.loanAccountDomainService.setLoanDelinquencyTag(loan, DateUtils.getBusinessLocalDate());
 
@@ -1079,9 +1045,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
         if (loan.isActualDisbursedOnDateEarlierOrLaterThanExpected(actualDisbursementDate) || recalculateSchedule || isEmiAmountChanged
                 || rescheduledRepaymentDate != null) {
-            if (loan.isCumulativeSchedule() && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+            if (loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
             } else if (loan.isProgressiveSchedule()) {
                 loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
@@ -1089,9 +1053,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         }
         loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
 
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
             loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
         }
 
@@ -1130,9 +1092,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             this.accountTransfersWritePlatformService.reverseTransfersWithFromAccountTransactions(reversedTransactionIds,
                     PortfolioAccountType.LOAN);
             loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-            if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+            if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
             }
             this.loanUtilService.createNote(loan, command, changes);
@@ -1209,16 +1169,13 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             loanDisbursementService.moveDownPaymentFeesToExpectedDisbursementDate(loan, loan.getExpectedDisbursedOnLocalDate());
             loan.getDisbursementDetails().forEach(tranche -> loanDisbursementService.updateDownPaymentFeesOfTranche(loan, tranche));
             if (isScheduleRegenerateRequired || isDisbursedAmountChanged || isEmiAmountChanged
-                    || LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                            loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                            loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+                    || loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 // clear off actual disbusrement date so schedule regeneration
                 // uses expected date.
 
                 loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
                 if (isDisbursedAmountChanged) {
-                    loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                            LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+                    loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
                 }
             } else if (loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()) {
                 for (final LoanRepaymentScheduleInstallment period : loan.getRepaymentScheduleInstallments()) {
@@ -1303,9 +1260,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
         loan.getLoanRepaymentScheduleDetail().setPrincipal(loan.getPrincipalAmountForRepaymentSchedule());
 
-        if (loan.isCumulativeSchedule() && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
             loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
         } else if (loan.isProgressiveSchedule()) {
             loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
@@ -1335,13 +1290,11 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         loanDisbursementService.deactivateDownPaymentFeesOfTranche(loan, disbursementDetail);
         // Recalculate after deactivating the undone tranche's due-at-disbursement fees; otherwise the summary keeps a
         // stale totalFeeChargesDueAtDisbursement and fee outstanding never returns to zero.
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loanScheduleService.regenerateScheduleWithReprocessingTransactions(loan, scheduleGeneratorDTO);
         actualChanges.put("undolastdisbursal", "true");
         actualChanges.put("disbursedAmount", loan.getDisbursedAmount());
-        loanLifecycleStateMachine.determineAndTransition(loan,
-                LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(), loan.getLoanTransactions()));
+        loanLifecycleStateMachine.determineAndTransition(loan, loan.getLastUserTransactionDate());
 
         return actualChanges;
     }
@@ -1383,8 +1336,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         // No-op when nothing was deleted; does not recognize further income on remaining charges.
         loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationForDeletedBalances(loan,
                 DateUtils.getBusinessLocalDate(), true);
-        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(
-                LoanBalanceCalculator.calculateChargesDueAtDisbursement(loan.getActiveCharges()));
+        loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loanBalanceService.updateLoanSummaryDerivedFields(loan);
         return reversedTransactionIds;
     }

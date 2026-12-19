@@ -24,7 +24,6 @@ import org.apache.fineract.infrastructure.core.domain.ActionContext;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanWritePlatformService;
 import org.springframework.stereotype.Component;
 
@@ -40,9 +39,7 @@ public class LoanInterestRecalculationCOBBusinessStep implements LoanCOBBusiness
         try {
             ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
             if (!loan.getStatus().isActive() || loan.isNpa() || loan.isChargedOff()
-                    || !LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                            loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                            loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
+                    || !loan.isInterestBearingAndInterestRecalculationEnabled()
                     || loan.getLoanInterestRecalculationDetails().disallowInterestCalculationOnPastDue() || !hasOverdueInstallment(loan)) {
                 log.debug(
                         "Skip processing loan interest recalculation [{}] - Possible reasons: Loan is not an interest bearing loan, Loan is not active, Interest recalculation on past due is disabled on this loan",

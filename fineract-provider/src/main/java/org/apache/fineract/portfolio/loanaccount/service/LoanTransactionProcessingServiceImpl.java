@@ -49,7 +49,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.imp
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.ProgressiveTransactionCtx;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleDTO;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanApplicationTerms;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleGenerator;
 import org.apache.fineract.portfolio.loanaccount.mapper.LoanTermVariationsMapper;
 import org.apache.fineract.portfolio.loanproduct.calc.data.ProgressiveLoanInterestScheduleModel;
@@ -71,9 +70,7 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
     @Override
     public boolean canProcessLatestTransactionOnly(Loan loan, LoanTransaction loanTransaction,
             LoanRepaymentScheduleInstallment currentInstallment) {
-        if (!LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (!loan.isInterestBearingAndInterestRecalculationEnabled()) {
             return true;
         }
         if (!DateUtils.isEqualBusinessDate(loanTransaction.getTransactionDate())) {
@@ -140,9 +137,7 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
 
     @Override
     public LoanScheduleDTO getRecalculatedSchedule(final ScheduleGeneratorDTO generatorDTO, Loan loan) {
-        if (!LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) || loan.isNpa()
+        if (!loan.isInterestBearingAndInterestRecalculationEnabled() || loan.isNpa()
                 || (loan.isChargedOff() && loan.isCumulativeSchedule())) {
             return null;
         }
@@ -165,9 +160,7 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
     public OutstandingAmountsDTO fetchPrepaymentDetail(final ScheduleGeneratorDTO scheduleGeneratorDTO, final LocalDate onDate, Loan loan) {
         OutstandingAmountsDTO outstandingAmounts;
 
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) && !loan.isChargeOffOnDate(onDate)
+        if (loan.isInterestBearingAndInterestRecalculationEnabled() && !loan.isChargeOffOnDate(onDate)
                 && !loan.isTerminatedEarlyOnDate(onDate)) {
             final MathContext mc = MoneyHelper.getMathContext();
 
@@ -190,9 +183,7 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
     public OutstandingAmountsDTO fetchEarlyTerminationDetail(final ScheduleGeneratorDTO scheduleGeneratorDTO, final LocalDate onDate,
             final Loan loan) {
         final LoanRepaymentScheduleInstallment currentInstallment = loan.getRelatedRepaymentScheduleInstallment(onDate);
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled()) || currentInstallment == null
+        if (loan.isInterestBearingAndInterestRecalculationEnabled() || currentInstallment == null
                 || !DateUtils.isBefore(onDate, loan.getMaturityDate())) {
             return fetchPrepaymentDetail(scheduleGeneratorDTO, onDate, loan);
         }

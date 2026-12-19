@@ -71,7 +71,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionToRepayme
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.domain.reaging.LoanReAgeInterestHandlingType;
 import org.apache.fineract.portfolio.loanaccount.domain.reaging.LoanReAgeParameter;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleGenerator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleGeneratorFactory;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
@@ -406,8 +405,7 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
             final LoanScheduleGenerator scheduleGenerator, @NonNull final LoanRepaymentScheduleInstallment installment,
             @NonNull final AccrualPeriodsData accrualPeriods, @NonNull final InterestTransactionTotals interestTotals) {
         // No interest, no need for calculations
-        if (!LoanInterestRecalculationCalculator.isInterestBearing(loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(),
-                loan.isProgressiveSchedule(), loan.getLoanTermVariations())) {
+        if (!loan.isInterestBearing()) {
             return;
         }
         final LoanTransaction reAgeTransaction = loan.findReAgeTransaction();

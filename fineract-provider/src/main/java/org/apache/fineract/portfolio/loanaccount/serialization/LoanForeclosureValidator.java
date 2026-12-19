@@ -21,18 +21,14 @@ package org.apache.fineract.portfolio.loanaccount.serialization;
 import java.time.LocalDate;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanForeclosureException;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.springframework.stereotype.Component;
 
 @Component
 public final class LoanForeclosureValidator {
 
     public void validateForForeclosure(final Loan loan, final LocalDate transactionDate) {
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
             final String defaultUserMessage = "The loan with interest recalculation enabled cannot be foreclosed.";
             throw new LoanForeclosureException("loan.with.interest.recalculation.enabled.cannot.be.foreclosured", defaultUserMessage,
                     loan.getId());
@@ -43,8 +39,7 @@ public final class LoanForeclosureValidator {
             throw new LoanForeclosureException("loan.foreclosure.transaction.date.is.in.future", defaultUserMessage, transactionDate);
         }
 
-        if (DateUtils.isBefore(transactionDate,
-                LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(), loan.getLoanTransactions()))) {
+        if (DateUtils.isBefore(transactionDate, loan.getLastUserTransactionDate())) {
             final String defaultUserMessage = "The transactionDate cannot be earlier than the last transaction date.";
             throw new LoanForeclosureException("loan.foreclosure.transaction.date.cannot.before.the.last.transaction.date",
                     defaultUserMessage, transactionDate);

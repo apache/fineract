@@ -26,7 +26,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.math.BigDecimal;
 import java.util.Set;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -35,7 +34,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepositor
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleModel;
 import org.apache.fineract.portfolio.loanaccount.mapper.LoanMapper;
 import org.apache.fineract.portfolio.loanaccount.service.schedule.LoanScheduleComponent;
-import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -80,10 +78,7 @@ class LoanScheduleServiceTest {
 
     @BeforeEach
     void setUp() {
-        LoanProductRelatedDetail detail = mock(LoanProductRelatedDetail.class);
-        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
-        when(loan.isInterestRecalculationEnabled()).thenReturn(true);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(true);
         when(loan.isProgressiveSchedule()).thenReturn(true);
         when(loan.getActiveCharges()).thenReturn(Set.of());
         when(loanMapper.regenerateScheduleModel(generatorDTO, loan)).thenReturn(scheduleModel);

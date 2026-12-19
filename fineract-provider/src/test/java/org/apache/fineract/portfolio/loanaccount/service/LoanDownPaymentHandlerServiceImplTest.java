@@ -165,8 +165,7 @@ public class LoanDownPaymentHandlerServiceImplTest {
         when(loanForProcessing.getLoanRepaymentScheduleDetail()).thenReturn(loanRepaymentRelatedDetail);
         when(loanForProcessing.getLoanProductRelatedDetail()).thenReturn(loanRepaymentRelatedDetail);
         when(loanRepaymentRelatedDetail.isInterestRecalculationEnabled()).thenReturn(true);
-        when(loanRepaymentRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
-        when(loanForProcessing.isInterestRecalculationEnabled()).thenReturn(true);
+        when(loanForProcessing.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(true);
         when(loanRepaymentRelatedDetail.getDisbursedAmountPercentageForDownPayment()).thenReturn(BigDecimal.valueOf(10));
         when(loanForProcessing.getCurrency()).thenReturn(loanCurrency);
         when(loanForProcessing.loanCurrency()).thenReturn(loanCurrency);
@@ -289,13 +288,12 @@ public class LoanDownPaymentHandlerServiceImplTest {
     private Loan loanProcessedOnTheLatestTransactionPath() {
         final Loan loan = Mockito.mock(Loan.class);
         final LoanProduct loanProduct = Mockito.mock(LoanProduct.class);
-        final LoanProductRelatedDetail detail = Mockito.mock(LoanProductRelatedDetail.class);
-        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
+        final Money interestOutstanding = Mockito.mock(Money.class);
         final MonetaryCurrency currency = new MonetaryCurrency("USD", 2, 1);
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.loanCurrency()).thenReturn(currency);
         when(loan.getLoanProduct()).thenReturn(loanProduct);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
+        when(loan.getTotalInterestOutstandingOnLoan()).thenReturn(interestOutstanding);
         when(loanTransactionService.isChronologicallyLatestRepaymentOrWaiver(any(), any())).thenReturn(true);
         when(loanTransactionProcessingService.canProcessLatestTransactionOnly(any(), any(), any())).thenReturn(true);
         return loan;
