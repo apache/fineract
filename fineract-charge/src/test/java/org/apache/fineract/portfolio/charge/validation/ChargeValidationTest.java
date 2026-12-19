@@ -79,6 +79,7 @@ public class ChargeValidationTest {
     private static final String FREE_WITHDRAWAL_FREQUENCY_NOT_NULL = PREFIX + "free-withdrawal-frequency.not-null}";
     private static final String RESTART_COUNT_FREQUENCY_NOT_NULL = PREFIX + "restart-count-frequency.not-null}";
     private static final String COUNT_FREQUENCY_TYPE_NOT_NULL = PREFIX + "count-frequency-type.not-null}";
+    private static final String MIN_CAP_GREATER_THAN_MAX_CAP = PREFIX + "min-cap.greater-than-max-cap}";
 
     // the format/value combination the platform is actually called with; it only parses leniently
     private static final String FEE_ON_MONTH_DAY = "04 March";
@@ -598,6 +599,69 @@ public class ChargeValidationTest {
                 true, chargePaymentMode, feeOnMonthDay, null, null, null, null, false, null, null, null, null, null, false, null);
         ReflectionTestUtils.setField(charge, "id", 1L);
         return charge;
+    }
+
+    @Test
+    public void createChargeWithMinCapGreaterThanMaxCapFails() {
+        final ChargeCreateRequest request = loanChargeRequest();
+        request.setChargeCalculationType(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue());
+        request.setMinCap(BigDecimal.valueOf(500));
+        request.setMaxCap(BigDecimal.valueOf(100));
+
+        assertThat(validate(request)).containsExactly(MIN_CAP_GREATER_THAN_MAX_CAP);
+    }
+
+    @Test
+    public void createChargeWithMinCapEqualToMaxCapHasNoViolations() {
+        final ChargeCreateRequest request = loanChargeRequest();
+        request.setChargeCalculationType(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue());
+        request.setMinCap(BigDecimal.valueOf(100));
+        request.setMaxCap(BigDecimal.valueOf(100));
+
+        assertThat(validate(request)).isEmpty();
+    }
+
+    @Test
+    public void updateChargeWithMinCapGreaterThanExistingMaxCapFails() {
+        final Charge existing = charge(ChargeAppliesTo.LOAN, ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.PERCENT_OF_AMOUNT,
+                ChargePaymentMode.REGULAR, null);
+        existing.setMinCap(BigDecimal.valueOf(50));
+        existing.setMaxCap(BigDecimal.valueOf(100));
+        givenCharge(existing);
+
+        final ChargeUpdateRequest request = updateRequest();
+        request.setMinCap(BigDecimal.valueOf(150));
+
+        assertThat(validate(request)).containsExactly(MIN_CAP_GREATER_THAN_MAX_CAP);
+    }
+
+    @Test
+    public void updateChargeWithMaxCapLessThanExistingMinCapFails() {
+        final Charge existing = charge(ChargeAppliesTo.LOAN, ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.PERCENT_OF_AMOUNT,
+                ChargePaymentMode.REGULAR, null);
+        existing.setMinCap(BigDecimal.valueOf(50));
+        existing.setMaxCap(BigDecimal.valueOf(100));
+        givenCharge(existing);
+
+        final ChargeUpdateRequest request = updateRequest();
+        request.setMaxCap(BigDecimal.valueOf(25));
+
+        assertThat(validate(request)).containsExactly(MIN_CAP_GREATER_THAN_MAX_CAP);
+    }
+
+    @Test
+    public void updateChargeWithValidMinAndMaxCapHasNoViolations() {
+        final Charge existing = charge(ChargeAppliesTo.LOAN, ChargeTimeType.SPECIFIED_DUE_DATE, ChargeCalculationType.PERCENT_OF_AMOUNT,
+                ChargePaymentMode.REGULAR, null);
+        existing.setMinCap(BigDecimal.valueOf(50));
+        existing.setMaxCap(BigDecimal.valueOf(100));
+        givenCharge(existing);
+
+        final ChargeUpdateRequest request = updateRequest();
+        request.setMinCap(BigDecimal.valueOf(75));
+        request.setMaxCap(BigDecimal.valueOf(200));
+
+        assertThat(validate(request)).isEmpty();
     }
 
     private TaxGroup taxGroup(final Long id) {

@@ -401,22 +401,12 @@ public class LoanCharge extends AbstractAuditableWithUTCDateTimeCustom<Long> {
      *          amount is within min and max cap
      */
     public BigDecimal minimumAndMaximumCap(final BigDecimal percentageOf) {
-        BigDecimal minMaxCap;
-        if (this.minCap != null) {
-            final int minimumCap = percentageOf.compareTo(this.minCap);
-            if (minimumCap == -1) {
-                minMaxCap = this.minCap;
-                return minMaxCap;
-            }
+        BigDecimal minMaxCap = percentageOf;
+        if (this.minCap != null && percentageOf.compareTo(this.minCap) < 0) {
+            minMaxCap = this.minCap;
+        } else if (this.maxCap != null && percentageOf.compareTo(this.maxCap) > 0) {
+            minMaxCap = this.maxCap;
         }
-        if (this.maxCap != null) {
-            final int maximumCap = percentageOf.compareTo(this.maxCap);
-            if (maximumCap == 1) {
-                minMaxCap = this.maxCap;
-                return minMaxCap;
-            }
-        }
-        minMaxCap = percentageOf;
         // this will round the amount value
         if (this.loan != null && minMaxCap != null) {
             minMaxCap = Money.of(this.loan.getCurrency(), minMaxCap).getAmount();

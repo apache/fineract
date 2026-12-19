@@ -28,6 +28,7 @@ import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.FREE_WITHDRAWAL_FREQUENCY;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.RESTART_COUNT_FREQUENCY;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.checkChargeTimeAndCalculationType;
+import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.checkMinAndMaxCap;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.isOneOf;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.validChargeCalculationValuesFor;
 import static org.apache.fineract.portfolio.charge.validation.ChargeRulesChecker.validChargeTimeValuesFor;
@@ -65,6 +66,7 @@ final class ChargeCreateValidator implements ConstraintValidator<ValidChargeCrea
         valid &= checkFeeFrequency(request, context);
         valid &= checkFeeOnMonthDay(request, context);
         valid &= checkFreeWithdrawal(request, context);
+        valid &= checkMinAndMaxCap(request.getMinCap(), request.getMaxCap(), context);
 
         if (appliesTo == ChargeAppliesTo.INVALID) {
             return valid;
