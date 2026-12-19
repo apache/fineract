@@ -53,6 +53,10 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         if (loanCharge == null || !loanCharge.isAmortized() || loanCharge.isWaived()) {
             return;
         }
+        // Remaining deferred income was released on charge-off; do not open a new deferral while charged off.
+        if (loan != null && loan.isChargedOff()) {
+            return;
+        }
         // Future-dated specified-due-date charges wait until due (e.g. a later COB run); never post a future
         // DEFERRED_CHARGE.
         if (loanCharge.isSpecifiedDueDate() && DateUtils.isAfter(loanCharge.getDueLocalDate(), DateUtils.getBusinessLocalDate())) {
@@ -88,6 +92,20 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
 
         businessEventNotifierService
                 .notifyPostBusinessEvent(new LoanDeferredChargeTransactionCreatedBusinessEvent(deferredChargeTransaction));
+    }
+
+    @Override
+    @Transactional
+    public void createDueSpecifiedDueDateDeferrals(final Loan loan, final LocalDate asOfDate) {
+        if (loan == null || asOfDate == null) {
+            return;
+        }
+        for (final LoanCharge charge : loan.getCharges()) {
+            if (charge.isActive() && charge.isAmortized() && charge.isSpecifiedDueDate() && !charge.isWaived()
+                    && !DateUtils.isAfter(charge.getDueLocalDate(), asOfDate)) {
+                createForEffectiveCharge(loan, charge, charge.getDueLocalDate());
+            }
+        }
     }
 
     @Override
