@@ -518,13 +518,13 @@ public class LoanAccountConfiguration {
             LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository,
             LoanBuyDownFeeBalanceRepository loanBuyDownFeeBalanceRepository,
             @Lazy InterestRefundServiceDelegate interestRefundServiceDelegate, LoanMaximumAmountCalculator loanMaximumAmountCalculator,
-            LoanAccountDataReadService loanAccountDataReadService) {
+            LoanAccountDataReadService loanAccountDataReadService, LoanBalanceService loanBalanceService) {
         return new LoanTemplateReadPlatformServiceImpl(jdbcTemplate, context, loanRepositoryWrapper, applicationCurrencyRepository,
                 loanProductReadPlatformService, loanDropdownReadPlatformService, fundReadPlatformService, chargeReadService,
                 codeValueReadPlatformService, paymentTypeReadPlatformService, loanUtilService, accountDetailsReadPlatformService,
                 sqlGenerator, delinquencyReadPlatformService, loanForeclosureValidator, loadTransactionProcessingService,
                 loanForeclosureDetailService, loanCapitalizedIncomeBalanceRepository, loanBuyDownFeeBalanceRepository,
-                interestRefundServiceDelegate, loanMaximumAmountCalculator, loanAccountDataReadService);
+                interestRefundServiceDelegate, loanMaximumAmountCalculator, loanAccountDataReadService, loanBalanceService);
     }
 
     @Bean

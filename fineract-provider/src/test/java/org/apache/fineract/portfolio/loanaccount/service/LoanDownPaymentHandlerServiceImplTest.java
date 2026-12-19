@@ -293,7 +293,7 @@ public class LoanDownPaymentHandlerServiceImplTest {
         when(loan.getCurrency()).thenReturn(currency);
         when(loan.loanCurrency()).thenReturn(currency);
         when(loan.getLoanProduct()).thenReturn(loanProduct);
-        when(loan.getTotalInterestOutstandingOnLoan()).thenReturn(interestOutstanding);
+        when(loanBalanceService.getTotalInterestOutstandingOnLoan(loan)).thenReturn(interestOutstanding);
         when(loanTransactionService.isChronologicallyLatestRepaymentOrWaiver(any(), any())).thenReturn(true);
         when(loanTransactionProcessingService.canProcessLatestTransactionOnly(any(), any(), any())).thenReturn(true);
         return loan;
