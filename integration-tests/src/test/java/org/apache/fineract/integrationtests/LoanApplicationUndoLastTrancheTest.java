@@ -18,13 +18,18 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.ChargeCreateRequest;
 import org.apache.fineract.client.models.GetLoansLoanIdDisbursementDetails;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
@@ -38,8 +43,12 @@ import org.apache.fineract.client.models.PostLoansLoanIdRequest;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.PostLoansRequestChargeData;
 import org.apache.fineract.client.models.PostLoansRequestCollateralData;
+import org.apache.fineract.client.models.SavingsAccountData;
+import org.apache.fineract.client.models.SavingsAccountTransactionData;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignCollateralHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsTransactionHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
@@ -51,6 +60,9 @@ import org.junit.jupiter.api.Test;
 public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
 
     private final FeignCollateralHelper collateralHelper = new FeignCollateralHelper(FineractFeignClientHelper.getFineractFeignClient());
+    private final FeignSavingsHelper savingsHelper = new FeignSavingsHelper(FineractFeignClientHelper.getFineractFeignClient());
+    private final FeignSavingsTransactionHelper savingsTransactionHelper = new FeignSavingsTransactionHelper(
+            FineractFeignClientHelper.getFineractFeignClient());
 
     @Test
     public void loanApplicationUndoLastTranche() {
@@ -169,6 +181,95 @@ public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
         validateLoanStatus(loanDetails, "loanStatusType.active");
         evaluateLoanDisbursementDetails(loanDetails, 1, 1000.00);
         validateLoanTotalOutstandingBalance(loanDetails, 1000.00);
+    }
+
+    @Test
+    public void loanApplicationUndoLastTrancheToSavings() {
+        final String approveDate = "01 March 2014";
+        final String firstDisbursalDate = "01 March 2014";
+        final String secondDisbursalDate = "05 March 2014";
+
+        final Long clientId = createClient("01 January 2014");
+        final Long savingsId = openSavingsAccount(clientId, null, approveDate).longValue();
+
+        final Long loanProductId = createLoanProduct(new LoanProductTestBuilder().withInterestTypeAsDecliningBalance().withTranches(true)
+                .withDisallowExpectedDisbursements(true).withInterestCalculationPeriodTypeAsRepaymentPeriod(true).buildRequest(null));
+
+        final Long loanId = applyForLoanApplicationWithTranches(clientId, loanProductId, 1000.0, 0.0, List.of(), savingsId);
+        approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, approveDate));
+
+        disburseToSavings(loanId, LoanRequestBuilders.disburseLoan(600.0, firstDisbursalDate));
+        assertSavingsBalance(savingsId, 600.0);
+
+        disburseToSavings(loanId, LoanRequestBuilders.disburseLoan(400.0, secondDisbursalDate));
+        assertSavingsBalance(savingsId, 1000.0);
+
+        assertEquals(0, BigDecimal.valueOf(600.0).compareTo(undoLastDisbursal(loanId)));
+
+        final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
+        validateLoanStatus(loanDetails, "loanStatusType.active");
+        evaluateLoanDisbursementDetails(loanDetails, 1, 600.00);
+        validateLoanTotalOutstandingBalance(loanDetails, 600.00);
+
+        final SavingsAccountData savingsDetails = savingsHelper.getSavingsDetails(savingsId);
+        assertEquals(0, BigDecimal.valueOf(600.0).compareTo(savingsDetails.getSummary().getAccountBalance()));
+        final List<SavingsAccountTransactionData> transactions = savingsDetails.getTransactions();
+        assertNotNull(transactions);
+        assertEquals(2, transactions.size());
+        final SavingsAccountTransactionData secondTrancheDeposit = transactions.stream()
+                .filter(tx -> tx.getAmount() != null && BigDecimal.valueOf(400.0).compareTo(tx.getAmount()) == 0).findFirst().orElseThrow();
+        final SavingsAccountTransactionData firstTrancheDeposit = transactions.stream()
+                .filter(tx -> tx.getAmount() != null && BigDecimal.valueOf(600.0).compareTo(tx.getAmount()) == 0).findFirst().orElseThrow();
+        assertTrue(Boolean.TRUE.equals(secondTrancheDeposit.getReversed()));
+        assertFalse(Boolean.TRUE.equals(firstTrancheDeposit.getReversed()));
+    }
+
+    @Test
+    public void loanApplicationUndoLastTrancheToSavingsFailsWhenSavingsBalanceInsufficient() {
+        final String approveDate = "01 March 2014";
+        final String firstDisbursalDate = "01 March 2014";
+        final String secondDisbursalDate = "05 March 2014";
+        final String withdrawalDate = "06 March 2014";
+
+        final Long clientId = createClient("01 January 2014");
+        final Long savingsId = openSavingsAccount(clientId, null, approveDate).longValue();
+
+        final Long loanProductId = createLoanProduct(new LoanProductTestBuilder().withInterestTypeAsDecliningBalance().withTranches(true)
+                .withDisallowExpectedDisbursements(true).withInterestCalculationPeriodTypeAsRepaymentPeriod(true).buildRequest(null));
+
+        final Long loanId = applyForLoanApplicationWithTranches(clientId, loanProductId, 1000.0, 0.0, List.of(), savingsId);
+        approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, approveDate));
+
+        disburseToSavings(loanId, LoanRequestBuilders.disburseLoan(600.0, firstDisbursalDate));
+        disburseToSavings(loanId, LoanRequestBuilders.disburseLoan(400.0, secondDisbursalDate));
+        assertSavingsBalance(savingsId, 1000.0);
+
+        savingsTransactionHelper.withdraw(savingsId, "800", withdrawalDate);
+        assertSavingsBalance(savingsId, 200.0);
+
+        final CallFailedRuntimeException exception = fail(
+                () -> FineractFeignClientHelper.getFineractFeignClient().loans().handleCommandsLoan(loanId,
+                        new PostLoansLoanIdRequest().note("UNDO LAST DISBURSAL"), Map.of("command", "undolastdisbursal")));
+        assertEquals(400, exception.getStatus());
+        assertErrorGlobalisationCode(exception, "validation.msg.savingsaccount.undotransaction.results.in.balance.going.negative");
+
+        final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
+        validateLoanStatus(loanDetails, "loanStatusType.active");
+        evaluateLoanDisbursementDetails(loanDetails, 2, 1000.00);
+        validateLoanTotalOutstandingBalance(loanDetails, 1000.00);
+
+        final SavingsAccountData savingsDetails = savingsHelper.getSavingsDetails(savingsId);
+        assertEquals(0, BigDecimal.valueOf(200.0).compareTo(savingsDetails.getSummary().getAccountBalance()));
+        final List<SavingsAccountTransactionData> transactions = savingsDetails.getTransactions();
+        assertNotNull(transactions);
+        final SavingsAccountTransactionData secondTrancheDeposit = transactions.stream()
+                .filter(tx -> tx.getAmount() != null && BigDecimal.valueOf(400.0).compareTo(tx.getAmount()) == 0).findFirst().orElseThrow();
+        assertFalse(Boolean.TRUE.equals(secondTrancheDeposit.getReversed()));
+    }
+
+    private void assertSavingsBalance(final Long savingsId, final Double expectedBalance) {
+        final BigDecimal actualBalance = savingsHelper.getSavingsDetails(savingsId).getSummary().getAccountBalance();
+        assertEquals(0, BigDecimal.valueOf(expectedBalance).compareTo(actualBalance));
     }
 
     @Test
@@ -434,6 +535,11 @@ public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
 
     private Long applyForLoanApplicationWithTranches(final Long clientId, final Long loanProductId, final Double principal,
             final Double interestRate, final List<PostLoansDisbursementData> tranches) {
+        return applyForLoanApplicationWithTranches(clientId, loanProductId, principal, interestRate, tranches, null);
+    }
+
+    private Long applyForLoanApplicationWithTranches(final Long clientId, final Long loanProductId, final Double principal,
+            final Double interestRate, final List<PostLoansDisbursementData> tranches, final Long linkAccountId) {
         final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
         assertNotNull(collateralId);
         final Long clientCollateralId = collateralHelper.createClientCollateral(clientId, collateralId).getResourceId();
@@ -445,6 +551,9 @@ public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
                 .maxOutstandingLoanBalance(BigDecimal.valueOf(36000))//
                 .collateral(List.of(new PostLoansRequestCollateralData().clientCollateralId(clientCollateralId).quantity(BigDecimal.ONE)));
 
+        if (linkAccountId != null) {
+            application.linkAccountId(linkAccountId);
+        }
         if (!tranches.isEmpty()) {
             application.disbursementData(tranches).fixedEmiAmount(BigDecimal.valueOf(10000));
         }
