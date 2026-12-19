@@ -415,6 +415,7 @@ cucumber {
 
 tasks.jib.dependsOn(bootJar, resolve, generateGitProperties)
 tasks.jibDockerBuild.dependsOn(bootJar, resolve, generateGitProperties)
+tasks.jibBuildTar.dependsOn(bootJar, resolve, generateGitProperties)
 
 // Configuration for git properties gradle plugin
 // https://github.com/n0mer/gradle-git-properties
