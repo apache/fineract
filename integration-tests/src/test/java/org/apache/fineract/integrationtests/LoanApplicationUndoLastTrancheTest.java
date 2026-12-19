@@ -40,6 +40,7 @@ import org.apache.fineract.client.models.PostLoansRequestChargeData;
 import org.apache.fineract.client.models.PostLoansRequestCollateralData;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignCollateralHelper;
+import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
@@ -271,6 +272,39 @@ public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
             undoLastDisbursal(loanIds[1]);
 
             assertSameBalancesAndSchedule(getLoanDetails(loanIds[0]), getLoanDetails(loanIds[1]));
+        });
+    }
+
+    @Test
+    public void loanApplicationUndoLastTrancheKeepsTheOverduePenaltyPaidByAKeptRepayment() {
+        final Long[] loanIds = new Long[2];
+        runAt("01 January 2026", () -> {
+            final Long clientId = createClient("01 January 2026");
+            final Long penaltyId = chargesHelper
+                    .createCharge(ChargeRequestBuilders.loanOverdueFeePercentageOfAmountAndInterest(1.0).currencyCode("EUR"))
+                    .getResourceId();
+            final Long loanProductId = createLoanProduct(fourInstallmentsCumulativeWithInterestRecalculation()
+                    .interestCalculationPeriodType(LoanTestData.InterestCalculationPeriodType.DAILY).multiDisburseLoan(true)
+                    .maxTrancheCount(3).outstandingLoanBalance(10000.0).disallowExpectedDisbursements(true)
+                    .charges(List.of(new LoanProductChargeData().id(penaltyId))));
+            loanIds[0] = createCumulativeLoanWithFirstTranche(clientId, loanProductId);
+            loanIds[1] = createCumulativeLoanWithFirstTranche(clientId, loanProductId);
+        });
+        runAt("10 February 2026", () -> schedulerHelper.executeAndAwaitJob("Apply penalty to overdue loans"));
+        runAt("15 February 2026", () -> disburseLoan(loanIds[1], LoanRequestBuilders.disburseLoan(1000.0, "15 February 2026")));
+        runAt("20 February 2026", () -> {
+            makeLoanRepayment(loanIds[0], LoanRequestBuilders.repayLoan(300.00, "20 February 2026"));
+            makeLoanRepayment(loanIds[1], LoanRequestBuilders.repayLoan(300.00, "20 February 2026"));
+
+            undoLastDisbursal(loanIds[1]);
+
+            final GetLoansLoanIdResponse expected = getLoanDetails(loanIds[0]);
+            final GetLoansLoanIdResponse actual = getLoanDetails(loanIds[1]);
+            assertThat(expected.getSummary().getPenaltyChargesPaid()).isPositive();
+            assertThat(actual.getSummary().getPenaltyChargesCharged())
+                    .isEqualByComparingTo(expected.getSummary().getPenaltyChargesCharged());
+            assertThat(actual.getSummary().getPenaltyChargesPaid()).isEqualByComparingTo(expected.getSummary().getPenaltyChargesPaid());
+            assertSameBalancesAndSchedule(expected, actual);
         });
     }
 

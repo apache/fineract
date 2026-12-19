@@ -21,20 +21,27 @@ package org.apache.fineract.portfolio.loanaccount.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.LinkedHashSet;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.persistence.FlushModeHandler;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanOverdueInstallmentCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -186,6 +193,50 @@ class LoanBalanceServiceTest {
         when(loan.getCurrency()).thenReturn(USD);
         when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
         return loan;
+    }
+
+    @Test
+    void undoLastTrancheKeepsPenaltiesOfInstallmentsDueBeforeTheTranche() {
+        final LocalDate trancheDate = LocalDate.of(2026, 2, 15);
+        final LoanCharge earlierPenalty = overduePenalty(LocalDate.of(2026, 2, 1));
+        final LoanCharge sameDayPenalty = overduePenalty(trancheDate);
+        final LoanCharge laterPenalty = overduePenalty(LocalDate.of(2026, 3, 1));
+        final LoanCharge unlinkedPenalty = mock(LoanCharge.class);
+        when(unlinkedPenalty.isOverdueInstallmentCharge()).thenReturn(true);
+        final Loan loan = loanWithCharges(earlierPenalty, sameDayPenalty, laterPenalty, unlinkedPenalty);
+
+        service.updateLoanToLastDisbursalState(loan, tranche(trancheDate));
+
+        verify(earlierPenalty, never()).setActive(false);
+        verify(sameDayPenalty).setActive(false);
+        verify(laterPenalty).setActive(false);
+        verify(unlinkedPenalty).setActive(false);
+    }
+
+    private static LoanCharge overduePenalty(LocalDate installmentDueDate) {
+        LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getDueDate()).thenReturn(installmentDueDate);
+        LoanOverdueInstallmentCharge overdueInstallmentCharge = mock(LoanOverdueInstallmentCharge.class);
+        when(overdueInstallmentCharge.getInstallment()).thenReturn(installment);
+        LoanCharge charge = mock(LoanCharge.class);
+        when(charge.isOverdueInstallmentCharge()).thenReturn(true);
+        when(charge.getOverdueInstallmentCharge()).thenReturn(overdueInstallmentCharge);
+        return charge;
+    }
+
+    private static Loan loanWithCharges(LoanCharge... charges) {
+        Loan loan = mock(Loan.class);
+        when(loan.getActiveCharges()).thenReturn(new LinkedHashSet<>(List.of(charges)));
+        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(mock(LoanProductRelatedDetail.class));
+        when(loan.getDisbursedAmount()).thenReturn(new BigDecimal("2000"));
+        return loan;
+    }
+
+    private static LoanDisbursementDetails tranche(LocalDate disbursementDate) {
+        LoanDisbursementDetails tranche = mock(LoanDisbursementDetails.class);
+        when(tranche.actualDisbursementDate()).thenReturn(disbursementDate);
+        when(tranche.getPrincipal()).thenReturn(new BigDecimal("1000"));
+        return tranche;
     }
 
     private static LoanRepaymentScheduleInstallment installment(LocalDate fromDate, LocalDate dueDate, String interestCharged) {
