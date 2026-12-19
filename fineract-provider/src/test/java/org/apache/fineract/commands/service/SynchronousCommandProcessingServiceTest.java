@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.atLeast;
@@ -40,6 +41,8 @@ import io.github.resilience4j.retry.RetryRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +64,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.infrastructure.core.domain.BatchRequestContextHolder;
 import org.apache.fineract.infrastructure.core.domain.FineractRequestContextHolder;
+import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessAbandonedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessSucceedException;
 import org.apache.fineract.infrastructure.core.exception.IdempotentCommandProcessUnderProcessingException;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
@@ -396,6 +400,117 @@ public class SynchronousCommandProcessingServiceTest {
         verify(commandSourceService, never()).generateErrorInfo(any());
         verify(commandSource).setStatus(CommandProcessingResultType.PROCESSED);
         assertEquals(actualCommandProcessingResult, commandProcessingResult);
+    }
+
+    /**
+     * Another request left its command under processing for longer than the claim timeout: it never recorded an outcome
+     * and never will. A repeat with the same key is refused at once instead of being told to come back later, and the
+     * row is left as it is.
+     */
+    @Test
+    public void repeatOfACommandUnderProcessingLongerThanTheClaimTimeoutIsRefused() {
+        claimTimeout(Duration.ofMinutes(10));
+        CommandWrapper wrapper = mock(CommandWrapper.class);
+        JsonCommand command = commandOfANewRequest();
+        CommandSource abandoned = underProcessingSince(wrapper, OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(11));
+
+        IdempotentCommandProcessAbandonedException exception = assertThrows(IdempotentCommandProcessAbandonedException.class,
+                () -> underTest.executeCommand(wrapper, command, false));
+
+        assertEquals(IDK, exception.getIdempotencyKey());
+        assertTrue(exception.getResponse().contains("never finished"), "The answer has to say why the key cannot be used");
+        verify(abandoned, times(1)).getStatus(); // answered on the first attempt, not retried
+        verify(commandSourceService, never()).saveInitial(any(), any(), any(), any());
+        verify(commandSourceService, never()).saveResult(any(CommandSource.class));
+        verify(commandSourceService, never()).generateErrorInfo(any());
+        verifyNoInteractions(commandHandlerProvider);
+    }
+
+    /** Within the claim timeout the other request may still be running, so the repeat is told to come back later. */
+    @Test
+    public void repeatOfACommandUnderProcessingWithinTheClaimTimeoutIsStillUnderProcessing() {
+        claimTimeout(Duration.ofMinutes(10));
+        CommandWrapper wrapper = mock(CommandWrapper.class);
+        JsonCommand command = commandOfANewRequest();
+        CommandSource running = underProcessingSince(wrapper, OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+
+        assertThrows(IdempotentCommandProcessUnderProcessingException.class, () -> underTest.executeCommand(wrapper, command, false));
+
+        verify(running, times(3)).getStatus(); // retried as before
+        verify(commandSourceService, never()).saveInitial(any(), any(), any(), any());
+        verifyNoInteractions(commandHandlerProvider);
+    }
+
+    /** Zero or an empty value switches the timeout off: however old the command is, the repeat is told to come back. */
+    @Test
+    public void withoutAClaimTimeoutAnOldCommandUnderProcessingIsNeverRefused() {
+        for (Duration off : new Duration[] { Duration.ZERO, null }) {
+            claimTimeout(off);
+            CommandWrapper wrapper = mock(CommandWrapper.class);
+            JsonCommand command = commandOfANewRequest();
+            underProcessingSince(wrapper, OffsetDateTime.now(ZoneOffset.UTC).minusDays(1));
+
+            assertThrows(IdempotentCommandProcessUnderProcessingException.class, () -> underTest.executeCommand(wrapper, command, false),
+                    "claim timeout " + off);
+        }
+    }
+
+    /**
+     * The claim timeout is about commands of other requests. A request that retries its own command after a retryable
+     * failure goes on, however long ago the command row was written.
+     */
+    @Test
+    public void retryOfTheRequestsOwnCommandIsNotRefusedByTheClaimTimeout() {
+        claimTimeout(Duration.ofMinutes(10));
+        CommandWrapper wrapper = mock(CommandWrapper.class);
+        JsonCommand command = commandOfANewRequest();
+        long commandId = 1L;
+        CommandProcessingResult result = mock(CommandProcessingResult.class);
+        NewCommandSourceHandler handler = mock(NewCommandSourceHandler.class);
+        when(handler.processCommand(command)).thenThrow(new RetryException()).thenReturn(result);
+        when(commandHandlerProvider.getHandler(any(), any())).thenReturn(handler);
+        when(idempotencyKeyResolver.resolve(wrapper)).thenReturn(IDK);
+        AppUser user = mock(AppUser.class);
+        when(context.authenticatedUser(any(CommandWrapper.class))).thenReturn(user);
+        CommandSource own = mock(CommandSource.class);
+        when(own.getId()).thenReturn(commandId);
+        when(own.getIdempotencyKey()).thenReturn(IDK);
+        when(own.getStatus()).thenReturn(CommandProcessingResultType.UNDER_PROCESSING.getValue());
+        when(own.getMadeOnDate()).thenReturn(OffsetDateTime.now(ZoneOffset.UTC).minusHours(1));
+        when(commandSourceService.saveInitial(wrapper, command, user, IDK)).thenReturn(own);
+        when(commandSourceService.getCommandSource(commandId)).thenReturn(own);
+        when(commandSourceService.findCommandSource(any(), any())).thenReturn(null).thenReturn(own);
+        when(retryConfigurationAssembler.getLastException()).thenAnswer(i -> RetryException.class);
+
+        CommandProcessingResult actual = underTest.executeCommand(wrapper, command, false);
+
+        assertEquals(result, actual);
+        verify(own).setStatus(CommandProcessingResultType.PROCESSED);
+    }
+
+    private void claimTimeout(Duration timeout) {
+        FineractProperties.FineractCommandIdempotencyProperties idempotency = new FineractProperties.FineractCommandIdempotencyProperties();
+        idempotency.setClaimTimeout(timeout);
+        FineractProperties.FineractCommandProperties command = new FineractProperties.FineractCommandProperties();
+        command.setIdempotency(idempotency);
+        when(fineractProperties.getCommand()).thenReturn(command);
+    }
+
+    /** A command that does not refer to an existing command row, so its idempotency key comes from the request. */
+    private static JsonCommand commandOfANewRequest() {
+        JsonCommand command = mock(JsonCommand.class);
+        when(command.commandId()).thenReturn(null);
+        return command;
+    }
+
+    /** The command row that another request wrote under the same idempotency key at the given time and never finished. */
+    private CommandSource underProcessingSince(CommandWrapper wrapper, OffsetDateTime claimedAt) {
+        when(idempotencyKeyResolver.resolve(wrapper)).thenReturn(IDK);
+        CommandSource other = mock(CommandSource.class);
+        when(other.getStatus()).thenReturn(CommandProcessingResultType.UNDER_PROCESSING.getValue());
+        when(other.getMadeOnDate()).thenReturn(claimedAt);
+        when(commandSourceService.findCommandSource(wrapper, IDK)).thenReturn(other);
+        return other;
     }
 
     @Test
