@@ -261,16 +261,28 @@ public class AccrualBasedAccountingProcessorForSavings implements AccountingProc
             else if (savingsTransactionDTO.getTransactionType().isOverdraftInterest()) {
                 // the client owes the overdrawn part, anything above zero comes out of the balance
                 final BigDecimal overdrawn = savingsTransactionDTO.isOverdraftTransaction() ? overdraftAmount : BigDecimal.ZERO;
-                if (overdrawn.compareTo(BigDecimal.ZERO) > 0) {
-                    this.helper.createCashBasedJournalEntriesAndReversalsForSavings(office, currencyCode,
-                            AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL.getValue(),
-                            AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(), savingsProductId, paymentTypeId, savingsId,
+                // accrued interest is already income, so it clears Interest Receivable and only the rest is new income
+                final BigDecimal accrued = this.helper.getUnpostedAccruedOverdraftInterest(savingsProductId, savingsId).max(BigDecimal.ZERO)
+                        .min(amount);
+                if (MathUtil.isGreaterThanZero(overdrawn)) {
+                    this.helper.createAccrualBasedDebitJournalEntriesAndReversalsForSavings(office, currencyCode,
+                            AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL.getValue(), savingsProductId, paymentTypeId, savingsId,
                             transactionId, transactionDate, overdrawn, false);
                 }
                 if (amount.compareTo(overdrawn) > 0) {
-                    this.helper.createCashBasedJournalEntriesAndReversalsForSavings(office, currencyCode,
-                            AccrualAccountsForSavings.SAVINGS_CONTROL.getValue(), AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
-                            savingsProductId, paymentTypeId, savingsId, transactionId, transactionDate, amount.subtract(overdrawn), false);
+                    this.helper.createAccrualBasedDebitJournalEntriesAndReversalsForSavings(office, currencyCode,
+                            AccrualAccountsForSavings.SAVINGS_CONTROL.getValue(), savingsProductId, paymentTypeId, savingsId, transactionId,
+                            transactionDate, amount.subtract(overdrawn), false);
+                }
+                if (MathUtil.isGreaterThanZero(accrued)) {
+                    this.helper.createAccrualBasedCreditJournalEntriesAndReversalsForSavings(office, currencyCode,
+                            AccrualAccountsForSavings.INTEREST_RECEIVABLE.getValue(), savingsProductId, paymentTypeId, savingsId,
+                            transactionId, transactionDate, accrued, false);
+                }
+                if (amount.compareTo(accrued) > 0) {
+                    this.helper.createAccrualBasedCreditJournalEntriesAndReversalsForSavings(office, currencyCode,
+                            AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(), savingsProductId, paymentTypeId, savingsId,
+                            transactionId, transactionDate, amount.subtract(accrued), false);
                 }
             } else if (savingsTransactionDTO.getTransactionType().isWrittenoff()) {
                 this.helper.createCashBasedJournalEntriesAndReversalsForSavings(office, currencyCode,
