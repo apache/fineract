@@ -22,10 +22,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -131,5 +133,49 @@ class BulkImportEventListenerTest {
         assertThat(importDocument.getSuccessCount()).isEqualTo(2);
         assertThat(importDocument.getFailureCount()).isEqualTo(1);
         verify(importRepository).saveAndFlush(importDocument);
+    }
+
+    /**
+     * The workbook comes in with the event and the import is its last reader, so the import closes it. Nothing used to,
+     * so every bulk import left a POI workbook open for the life of the JVM - an OPC package for an .xlsx, a POIFS file
+     * system for an .xls, and the temporary files a large .xlsx spools its zip parts to.
+     */
+    @Test
+    void aFinishedImportClosesItsWorkbook() throws Exception {
+        final Workbook handedOver = mock(Workbook.class);
+        when(importHandler.process(any(), any(), any())).thenReturn(Count.instance(2, 1));
+        when(dispatcher.dispatch(any())).thenReturn(() -> null);
+
+        listener.onApplicationEvent(eventCarrying(handedOver));
+
+        verify(handedOver).close();
+    }
+
+    @Test
+    void anImportThatFailsStillClosesItsWorkbook() throws Exception {
+        final Workbook handedOver = mock(Workbook.class);
+        when(importHandler.process(any(), any(), any())).thenThrow(new NullPointerException("sheet is null"));
+
+        listener.onApplicationEvent(eventCarrying(handedOver));
+
+        verify(handedOver).close();
+    }
+
+    @Test
+    void aWorkbookThatWillNotCloseDoesNotFailTheImport() throws Exception {
+        final Workbook handedOver = mock(Workbook.class);
+        doThrow(new IOException("package already gone")).when(handedOver).close();
+        when(importHandler.process(any(), any(), any())).thenReturn(Count.instance(2, 1));
+        when(dispatcher.dispatch(any())).thenReturn(() -> null);
+
+        listener.onApplicationEvent(eventCarrying(handedOver));
+
+        assertThat(importDocument.getSuccessCount()).isEqualTo(2);
+        verify(importRepository).saveAndFlush(importDocument);
+    }
+
+    private BulkImportEvent eventCarrying(final Workbook handedOver) {
+        return new BulkImportEvent(this, handedOver, "CLIENTS_ENTITY_TEMPLATE.xls", "application/vnd.ms-excel", importDocument, "en",
+                DATE_FORMAT, ThreadLocalContextUtil.getContext(), 1L);
     }
 }
