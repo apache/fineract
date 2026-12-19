@@ -39,6 +39,7 @@ import org.apache.fineract.infrastructure.configuration.exception.GlobalConfigur
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.security.exception.ForcePasswordResetException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @AllArgsConstructor
@@ -47,6 +48,7 @@ public class GlobalConfigurationPropertyUpdateService {
     private final SQLQueryFactory queryFactory;
     private final GlobalConfigurationDataValidator globalConfigurationDataValidator;
 
+    @Transactional
     public Map<String, Object> update(final GlobalConfigurationProperty property, final JsonCommand command) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>(7);
 
