@@ -216,6 +216,8 @@ public class GroupReadPlatformServiceImpl implements GroupReadPlatformService {
             extraCriteria.addNonNullCriteria("o.hierarchy like ", hierarchy + "%");
         }
         extraCriteria.addNonNullCriteria("g.staff_id =", searchCriteria.getStaffId());
+        GroupingStatusFilter.apply(extraCriteria, "g.status_enum", GroupingTypesApiConstants.GROUP_RESOURCE_NAME,
+                searchCriteria.getStatus());
 
         return extraCriteria;
     }
