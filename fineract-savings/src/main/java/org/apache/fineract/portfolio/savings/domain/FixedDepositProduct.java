@@ -265,7 +265,7 @@ public class FixedDepositProduct extends SavingsProduct {
         final Set<InterestRateChart> charts = setOfCharts();
 
         for (InterestRateChart chart : charts) {
-            if (chart.getId().equals(chartId)) {
+            if (chart.getId() != null && chart.getId().equals(chartId)) {
                 return chart;
             }
         }
