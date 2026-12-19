@@ -1020,7 +1020,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
+                .graceOnInterestCharged(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
 
         PostLoansResponse response = ok(() -> fineractClient.loans().calculateOrSubmitLoanApplication(loansRequest, Map.of()));
         testContext().set(TestContextKey.LOAN_CREATE_RESPONSE, response);
@@ -1090,7 +1090,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
+                .graceOnInterestCharged(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
 
         CallFailedRuntimeException exception = fail(() -> fineractClient.loans().calculateOrSubmitLoanApplication(loansRequest, Map.of()));
         assertThat(exception.getStatus()).as(ErrorMessageHelper.dateFailureErrorCodeMsg()).isEqualTo(403);
@@ -1161,7 +1161,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
+                .graceOnInterestCharged(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
 
         PostLoansResponse response = ok(() -> fineractClient.loans().calculateOrSubmitLoanApplication(loansRequest, Map.of()));
         testContext().set(TestContextKey.LOAN_CREATE_RESPONSE, response);
@@ -1232,7 +1232,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
+                .graceOnInterestCharged(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
 
         PostLoansResponse response = ok(() -> fineractClient.loans().calculateOrSubmitLoanApplication(loansRequest, Map.of()));
         testContext().set(TestContextKey.LOAN_CREATE_RESPONSE, response);
@@ -1301,7 +1301,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)//
                 .fixedLength(fixedLength);//
 
@@ -1372,7 +1372,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)//
                 .fixedLength(fixedLength);//
 
@@ -1448,7 +1448,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue);//
 
         CallFailedRuntimeException exception = fail(() -> fineractClient.loans().calculateOrSubmitLoanApplication(loansRequest, Map.of()));
@@ -1525,7 +1525,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)//
                 .enableInstallmentLevelDelinquency(true);//
 
@@ -4801,7 +4801,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .numberOfRepayments(numberOfRepayments).repaymentEvery(repaymentFrequency)
                 .repaymentFrequencyType(repaymentFrequencyTypeValue).submittedOnDate(submitDate).expectedDisbursementDate(submitDate)
                 .graceOnPrincipalPayment(graceOnPrincipalPayment).graceOnInterestPayment(graceOnInterestPayment)
-                .graceOnInterestPayment(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)
+                .graceOnInterestCharged(graceOnInterestCharged).transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)
                 .charges(loanCharges);
 
         final PostLoansResponse response = ok(() -> fineractClient.loans().calculateOrSubmitLoanApplication(loansRequest, Map.of()));
@@ -4873,7 +4873,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)//
                 .interestRateFrequencyType(interestRateFrequencyTypeValue);//
 
@@ -4945,7 +4945,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)//
                 .graceOnArrearsAgeing(graceOnArrearsAgeingValue);//
 
@@ -5024,7 +5024,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)//
                 .charges(charges);//
 
@@ -5129,7 +5129,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)//
                 .disbursementData(disbursementDetail)//
                 .charges(charges);//
@@ -5248,7 +5248,7 @@ public class LoanStepDef extends AbstractStepDef {
                 .expectedDisbursementDate(submitDate)//
                 .graceOnPrincipalPayment(graceOnPrincipalPayment)//
                 .graceOnInterestPayment(graceOnInterestPayment)//
-                .graceOnInterestPayment(graceOnInterestCharged)//
+                .graceOnInterestCharged(graceOnInterestCharged)//
                 .transactionProcessingStrategyCode(transactionProcessingStrategyCodeValue)//
                 .disbursementData(disbursementDetail);//
 
