@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -32,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import org.apache.fineract.client.models.SavingsAccountTransactionData;
 import org.apache.fineract.integrationtests.client.feign.FeignSavingsTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestBuilders;
@@ -75,8 +77,9 @@ public class SavingsAccrualIntegrationTest extends FeignSavingsTestBase {
             assertTrue(actualNumberOfTransactions >= daysBetween && actualNumberOfTransactions <= daysBetween + 1, "For a period of "
                     + daysBetween + " days, a close number of transactions was expected, but found " + actualNumberOfTransactions);
 
-            final BigDecimal expectedTotalAccrual = dailyInterest(new BigDecimal(DEPOSIT_AMOUNT), 8)
-                    .multiply(BigDecimal.valueOf(actualNumberOfTransactions)).setScale(2, RoundingMode.HALF_EVEN);
+            final BigDecimal deposit = new BigDecimal(DEPOSIT_AMOUNT);
+            final BigDecimal expectedTotalAccrual = dailyCompoundedAccruals(startDate, actualNumberOfTransactions, date -> deposit).values()
+                    .stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_EVEN);
 
             SavingsTestValidators.verifyAmount(expectedTotalAccrual, savingsTransactionHelper.getTotalAccrualAmount(savingsAccountId),
                     "Verifying the total accrual");
@@ -101,13 +104,15 @@ public class SavingsAccrualIntegrationTest extends FeignSavingsTestBase {
                     .getAccrualTransactions(savingsAccountId);
             verifyAccrualsWereReversedFrom(backdatedTransactionDate, accrualTransactions);
 
-            final BigDecimal remainingBalance = new BigDecimal(DEPOSIT_AMOUNT).subtract(withdrawalAmount);
-            final BigDecimal expectedDailyInterest = dailyInterest(remainingBalance, 4);
+            final BigDecimal deposit = new BigDecimal(DEPOSIT_AMOUNT);
+            final Map<LocalDate, BigDecimal> expectedAccruals = dailyCompoundedAccruals(startDate, DAYS_TO_TEST + 1,
+                    date -> date.isBefore(backdatedTransactionDate) ? deposit : deposit.subtract(withdrawalAmount));
 
             boolean newAccrualVerified = false;
             for (SavingsAccountTransactionData accrual : accrualTransactions) {
                 if (!Boolean.TRUE.equals(accrual.getReversed()) && !accrual.getDate().isBefore(backdatedTransactionDate)) {
-                    SavingsTestValidators.verifyAmount(expectedDailyInterest, accrual.getAmount().setScale(4, RoundingMode.HALF_EVEN),
+                    SavingsTestValidators.verifyAmount(expectedAccruals.get(accrual.getDate()).setScale(4, RoundingMode.HALF_EVEN),
+                            accrual.getAmount().setScale(4, RoundingMode.HALF_EVEN),
                             "Verifying the recalculated accrual of " + accrual.getDate());
                     newAccrualVerified = true;
                 }
@@ -142,8 +147,22 @@ public class SavingsAccrualIntegrationTest extends FeignSavingsTestBase {
         }
     }
 
-    private BigDecimal dailyInterest(final BigDecimal balance, final int scale) {
-        return balance.multiply(BigDecimal.valueOf(INTEREST_RATE)).divide(PERCENT.multiply(DAYS_IN_YEAR), scale, RoundingMode.HALF_EVEN);
+    /**
+     * The accrual of each day from {@code startDate}, with the product's daily compounding: a day's interest is earned
+     * on the balance plus the interest accrued on the days before it.
+     */
+    private Map<LocalDate, BigDecimal> dailyCompoundedAccruals(final LocalDate startDate, final long days,
+            final Function<LocalDate, BigDecimal> balanceOn) {
+        final BigDecimal dailyRate = BigDecimal.valueOf(INTEREST_RATE).divide(PERCENT.multiply(DAYS_IN_YEAR), MathContext.DECIMAL64);
+        final Map<LocalDate, BigDecimal> accruals = new HashMap<>();
+        BigDecimal accrued = BigDecimal.ZERO;
+        for (int day = 0; day < days; day++) {
+            final LocalDate date = startDate.plusDays(day);
+            final BigDecimal interest = balanceOn.apply(date).add(accrued).multiply(dailyRate, MathContext.DECIMAL64);
+            accruals.put(date, interest);
+            accrued = accrued.add(interest);
+        }
+        return accruals;
     }
 
     private Long createFundedSavingsAccount(final LocalDate startDate) {
