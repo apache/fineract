@@ -204,7 +204,7 @@ class TaxValidatorTest {
         final PlatformApiDataValidationException rejection = assertThrows(PlatformApiDataValidationException.class,
                 () -> validator.validateTaxGroup(taxGroup));
 
-        assertThat(codesOf(rejection)).containsExactly("validation.msg.tax.group.total.percentage.not.greater.than.max");
+        assertThat(codesOf(rejection)).containsExactly("validation.msg.tax.group.total.percentage.is.greater.than.max");
     }
 
     @Test
