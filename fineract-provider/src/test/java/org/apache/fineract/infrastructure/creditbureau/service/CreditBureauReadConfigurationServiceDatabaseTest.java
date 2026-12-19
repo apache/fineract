@@ -62,9 +62,8 @@ class CreditBureauReadConfigurationServiceDatabaseTest extends QuerydslDatabaseT
     static class TestConfig {
 
         @Bean
-        CreditBureauReadConfigurationService creditBureauReadConfigurationService(final JdbcTemplate jdbcTemplate,
-                final SQLQueryFactory queryFactory) {
-            return new CreditBureauReadConfigurationServiceImpl(mock(PlatformSecurityContext.class), jdbcTemplate, queryFactory);
+        CreditBureauReadConfigurationService creditBureauReadConfigurationService(final SQLQueryFactory queryFactory) {
+            return new CreditBureauReadConfigurationServiceImpl(mock(PlatformSecurityContext.class), queryFactory);
         }
     }
 
