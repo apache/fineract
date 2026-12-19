@@ -19,6 +19,9 @@
 package org.apache.fineract.infrastructure.campaigns.email.api;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PUT;
@@ -35,10 +38,8 @@ import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformS
 import org.apache.fineract.infrastructure.campaigns.email.data.EmailConfigurationData;
 import org.apache.fineract.infrastructure.campaigns.email.service.EmailConfigurationReadPlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.springframework.stereotype.Component;
 
@@ -50,34 +51,28 @@ public class EmailConfigurationApiResource {
 
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "EMAIL_CONFIGURATION";
     private final PlatformSecurityContext context;
-    private final DefaultToApiJsonSerializer<EmailConfigurationData> toApiJsonSerializer;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
     private final EmailConfigurationReadPlatformService emailConfigurationReadPlatformService;
 
     @GET
     @Operation(summary = "List all email configurations", operationId = "retrieveAllEmailConfigurations")
     @AlternativeOperationId("retrieveAll_5")
-    public String retrieveAll(@Context final UriInfo uriInfo) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public Collection<EmailConfigurationData> retrieveAll(@Context final UriInfo uriInfo) {
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
-        final Collection<EmailConfigurationData> configuration = this.emailConfigurationReadPlatformService.retrieveAll();
-
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-
-        return this.toApiJsonSerializer.serialize(settings, configuration);
+        return this.emailConfigurationReadPlatformService.retrieveAll();
     }
 
     @PUT
     @Consumes({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Update email configuration", operationId = "updateEmailConfiguration")
     @AlternativeOperationId("updateConfiguration")
-    public String updateConfiguration(@Context final UriInfo uriInfo, final String apiRequestBodyAsJson) {
-
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public CommandProcessingResult updateConfiguration(@Context final UriInfo uriInfo, final String apiRequestBodyAsJson) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().updateEmailConfiguration().withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 }
