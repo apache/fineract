@@ -179,12 +179,16 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Long> retrieveAllPending(final Integer limit) {
-        final String sqlPlusLimit = limit > 0 ? " " + sqlGenerator.limit(limit) : "";
-        final String sql = "select external_id from " + this.smsRowMapper.tableName() + " where status_enum = "
-                + SmsMessageStatusType.PENDING.getValue() + sqlPlusLimit;
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final SQLQuery<String> query = this.sqlQueryFactory.select(smo.externalId).from(smo)
+                .where(smo.statusEnum.eq(SmsMessageStatusType.PENDING.getValue()));
+        if (limit != null && limit > 0) {
+            query.limit(limit);
+        }
 
-        return this.jdbcTemplate.queryForList(sql, Long.class); // NOSONAR
+        return query.fetch().stream().map(externalId -> externalId == null ? null : Long.valueOf(externalId)).toList();
     }
 
     @Override
