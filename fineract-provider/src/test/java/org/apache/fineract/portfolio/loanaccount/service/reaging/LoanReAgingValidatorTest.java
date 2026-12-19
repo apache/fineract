@@ -32,6 +32,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
@@ -42,6 +43,7 @@ import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRu
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.portfolio.loanaccount.api.request.ReAgePreviewRequest;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
@@ -56,6 +58,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -421,6 +425,38 @@ class LoanReAgingValidatorTest {
         // when
         underTest.validateUndoReAge(loan);
         // then no exception thrown
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "fr_FR", "fr-FR", "de_DE", "de-DE", "es_ES", "es-ES" })
+    public void testValidateReAgePreview_ShouldAcceptRegionalLocaleTags(String localeTag) {
+        // given
+        Loan loan = loan();
+        Locale locale = Locale.forLanguageTag(localeTag.replace('_', '-'));
+        LocalDate startDate = LocalDate.of(2026, 3, 15);
+        given(loan.getMaturityDate()).willReturn(startDate.minusDays(10));
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, startDate.minusDays(5))));
+        ReAgePreviewRequest request = ReAgePreviewRequest.builder().frequencyType("MONTHS").frequencyNumber(1).numberOfInstallments(3)
+                .dateFormat(DATE_FORMAT).locale(localeTag).startDate(DateTimeFormatter.ofPattern(DATE_FORMAT, locale).format(startDate))
+                .build();
+
+        // when / then no exception thrown
+        underTest.validateReAge(loan, request);
+    }
+
+    @Test
+    public void testValidateReAgePreview_ShouldFallbackToDefaultLocaleWhenNull() {
+        // given
+        Loan loan = loan();
+        LocalDate startDate = LocalDate.of(2026, 3, 15);
+        given(loan.getMaturityDate()).willReturn(startDate.minusDays(10));
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, startDate.minusDays(5))));
+        ReAgePreviewRequest request = ReAgePreviewRequest.builder().frequencyType("MONTHS").frequencyNumber(1).numberOfInstallments(3)
+                .dateFormat(DATE_FORMAT).locale(null)
+                .startDate(DateTimeFormatter.ofPattern(DATE_FORMAT, Locale.getDefault()).format(startDate)).build();
+
+        // when / then no exception thrown
+        underTest.validateReAge(loan, request);
     }
 
     private JsonCommand jsonCommand() {

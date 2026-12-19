@@ -247,7 +247,7 @@ public class InterestPauseWritePlatformServiceImpl implements InterestPauseWrite
 
     private LocalDate parseDate(String date, String dateFormat, String locale) {
         try {
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat, Locale.forLanguageTag(locale));
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat, Locale.forLanguageTag(locale.replace('_', '-')));
             return LocalDate.parse(date, formatter);
         } catch (DateTimeParseException e) {
             throw new PlatformApiDataValidationException("validation.msg.invalid.date.format",
