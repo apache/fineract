@@ -477,19 +477,21 @@ class DatatableWriteServiceImplTest {
 
     @Test
     void testHasNonNullValuesQuerySqlGeneration() {
-        RelationalPathBase<Object> table = new RelationalPathBase<>(Object.class, "dt_test_loan", null, "dt_test_loan");
+        RelationalPathBase<Object> table = new RelationalPathBase<>(Object.class, "m_client_AbCdE", null, "m_client_AbCdE");
 
-        SQLQueryFactory pgFactory = new SQLQueryFactory(new Configuration(PostgreSQLTemplates.builder().build()),
+        SQLQueryFactory pgFactory = new SQLQueryFactory(new Configuration(PostgreSQLTemplates.builder().quote().build()),
                 (Supplier<Connection>) () -> null);
-        String pgSql = pgFactory.select(Wildcard.count).from(table).where(Expressions.path(Object.class, table, "notes").isNotNull())
-                .getSQL().getSQL();
-        assertEquals("select count(*)\nfrom dt_test_loan dt_test_loan\nwhere dt_test_loan.notes is not null", pgSql);
+        String pgSql = pgFactory.select(Wildcard.count).from(table)
+                .where(Expressions.path(Object.class, table, "columnWithNull").isNotNull()).getSQL().getSQL();
+        assertEquals("select count(*)\nfrom \"m_client_AbCdE\" \"m_client_AbCdE\"\nwhere \"m_client_AbCdE\".\"columnWithNull\" is not null",
+                pgSql);
 
-        SQLQueryFactory mysqlFactory = new SQLQueryFactory(new Configuration(MySQLTemplates.builder().build()),
+        SQLQueryFactory mysqlFactory = new SQLQueryFactory(new Configuration(MySQLTemplates.builder().quote().build()),
                 (Supplier<Connection>) () -> null);
-        String mysqlSql = mysqlFactory.select(Wildcard.count).from(table).where(Expressions.path(Object.class, table, "notes").isNotNull())
-                .getSQL().getSQL();
-        assertEquals("select count(*)\nfrom dt_test_loan dt_test_loan\nwhere dt_test_loan.notes is not null", mysqlSql);
+        String mysqlSql = mysqlFactory.select(Wildcard.count).from(table)
+                .where(Expressions.path(Object.class, table, "columnWithNull").isNotNull()).getSQL().getSQL();
+        assertEquals("select count(*)\nfrom `m_client_AbCdE` `m_client_AbCdE`\nwhere `m_client_AbCdE`.`columnWithNull` is not null",
+                mysqlSql);
     }
 
     private void setupDeleteEntryMocks(boolean multiRow) {
