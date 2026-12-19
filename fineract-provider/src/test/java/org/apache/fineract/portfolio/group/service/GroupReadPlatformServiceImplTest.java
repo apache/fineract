@@ -107,6 +107,46 @@ class GroupReadPlatformServiceImplTest {
         assertFalse(sql.contains(" order by "), "SQL should not contain an order by clause");
     }
 
+    @Test
+    void testRetrievePagedAll_OrphansOnly_FiltersOutGroupsWithACenter() {
+        // Arrange
+        SearchParameters searchParameters = SearchParameters.builder().orphansOnly(true).orderBy("name").sortOrder("ASC").build();
+        PaginationParameters parameters = PaginationParameters.builder().paged(true).orderBy("name").sortOrder("ASC").build();
+
+        // Act
+        String sql = retrievePagedAllAndCaptureSql(searchParameters, parameters);
+
+        // Assert
+        assertTrue(sql.contains(" and g.parent_id is NULL"), "SQL should only return groups without a center: " + sql);
+        assertTrue(sql.indexOf("g.parent_id is NULL") < sql.indexOf(" order by "), "The filter should come before the order by: " + sql);
+    }
+
+    @Test
+    void testRetrievePagedAll_OrphansOnlyFalse_DoesNotFilterOnCenter() {
+        // Arrange
+        SearchParameters searchParameters = SearchParameters.builder().orphansOnly(false).build();
+        PaginationParameters parameters = PaginationParameters.builder().paged(true).build();
+
+        // Act
+        String sql = retrievePagedAllAndCaptureSql(searchParameters, parameters);
+
+        // Assert
+        assertFalse(sql.contains("g.parent_id is NULL"), "SQL should not filter on the center: " + sql);
+    }
+
+    @Test
+    void testRetrievePagedAll_OrphansOnlyNotGiven_DoesNotFilterOnCenter() {
+        // Arrange
+        SearchParameters searchParameters = SearchParameters.builder().build();
+        PaginationParameters parameters = PaginationParameters.builder().paged(true).build();
+
+        // Act
+        String sql = retrievePagedAllAndCaptureSql(searchParameters, parameters);
+
+        // Assert
+        assertFalse(sql.contains("g.parent_id is NULL"), "SQL should not filter on the center: " + sql);
+    }
+
     private String retrievePagedAllAndCaptureSql(SearchParameters searchParameters, PaginationParameters parameters) {
         when(context.authenticatedUser()).thenReturn(appUser);
         when(appUser.getOffice()).thenReturn(office);
