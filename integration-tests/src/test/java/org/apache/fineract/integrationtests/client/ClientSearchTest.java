@@ -443,6 +443,48 @@ public class ClientSearchTest extends FeignIntegrationTest {
     }
 
     @Test
+    public void testClientListPagesAcrossStatuses() {
+        String lastname = Utils.randomStringGenerator("Client_LastName_", 10);
+        Long pendingId = clientHelper
+                .createClient(ClientRequestBuilders.createPendingClient(ClientTestData.DEFAULT_ACTIVATION_DATE).lastname(lastname))
+                .getClientId();
+        Long activeId = clientHelper.createClient(ClientRequestBuilders.defaultClient().lastname(lastname)).getClientId();
+        Long closedId = clientHelper.createClient(ClientRequestBuilders.defaultClient().lastname(lastname)).getClientId();
+        clientHelper.closeClient(closedId, ClientTestData.CREATED_DATE_PLUS_ONE);
+
+        Map<String, Object> query = ordering("id", "ASC");
+        query.put("lastName", lastname);
+        assertThat(clientHelper.retrieveClients(query).getTotalFilteredRecords()).isEqualTo(3);
+        query.put("status", "AcTiVe");
+        GetClientsResponse active = clientHelper.retrieveClients(query);
+        assertThat(active.getPageItems()).hasSize(1);
+        assertThat(active.getPageItems().get(0).getId()).isEqualTo(activeId);
+
+        query.put("status", "ACTIVE,PeNdInG,active");
+        query.put("limit", 1);
+        query.put("offset", 0);
+        GetClientsResponse first = clientHelper.retrieveClients(query);
+        assertThat(first.getTotalFilteredRecords()).isEqualTo(2);
+        assertThat(first.getPageItems()).hasSize(1);
+        assertThat(first.getPageItems().get(0).getId()).isEqualTo(pendingId);
+
+        query.put("offset", 1);
+        GetClientsResponse second = clientHelper.retrieveClients(query);
+        assertThat(second.getTotalFilteredRecords()).isEqualTo(2);
+        assertThat(second.getPageItems()).hasSize(1);
+        assertThat(second.getPageItems().get(0).getId()).isEqualTo(activeId);
+    }
+
+    @Test
+    public void testClientListRejectsUnknownStatusWithinList() {
+        CallFailedRuntimeException error = clientHelper.retrieveClientsExpectingError(Map.of("status", "active,unknown"));
+        assertThat(error.getStatus()).isEqualTo(400);
+        assertThat(FeignErrors.errorGlobalisationCode(error)).isEqualTo("validation.msg.client.status.value.is.not.supported");
+        assertThat(FeignErrors.firstError(error).parameterName()).isEqualTo("status");
+        assertThat(FeignErrors.firstError(error).defaultUserMessage()).contains("'unknown'");
+    }
+
+    @Test
     public void testClientSearchByLegalForm() {
         // given
         PostOfficesResponse newOffice = officeHelper.createOffice(LocalDate.of(1970, 1, 1));
