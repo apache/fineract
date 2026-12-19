@@ -72,19 +72,16 @@ import org.apache.fineract.portfolio.tax.service.TaxUtils;
 @RequiredArgsConstructor
 public class LoanChargeService {
 
-    protected final LoanChargeValidator loanChargeValidator;
-    protected final LoanTransactionProcessingService loanTransactionProcessingService;
-    protected final LoanLifecycleStateMachine loanLifecycleStateMachine;
-    protected final LoanBalanceService loanBalanceService;
-    protected final LoanScheduleGeneratorService loanScheduleGeneratorService;
-    protected final ChargeTaxApplicationService chargeTaxApplicationService;
+    private final LoanChargeValidator loanChargeValidator;
+    private final LoanTransactionProcessingService loanTransactionProcessingService;
+    private final LoanLifecycleStateMachine loanLifecycleStateMachine;
+    private final LoanBalanceService loanBalanceService;
+    private final LoanScheduleGeneratorService loanScheduleGeneratorService;
+    private final ChargeTaxApplicationService chargeTaxApplicationService;
+    private final LoanChargeCalculationService loanChargeCalculationService;
 
     public void recalculateAllCharges(final Loan loan) {
-        Set<LoanCharge> charges = loan.getActiveCharges();
-        int penaltyWaitPeriod = 0;
-        for (final LoanCharge loanCharge : charges) {
-            recalculateLoanCharge(loan, loanCharge, penaltyWaitPeriod);
-        }
+        loanChargeCalculationService.recalculateAllCharges(loan);
         loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
     }
 
@@ -97,54 +94,12 @@ public class LoanChargeService {
     }
 
     public void recalculateLoanCharge(final Loan loan, final LoanCharge loanCharge, final int penaltyWaitPeriod) {
-        BigDecimal amount = BigDecimal.ZERO;
-        BigDecimal chargeAmt;
-        BigDecimal totalChargeAmt = BigDecimal.ZERO;
-        if (loanCharge.getChargeCalculation().isPercentageBased()) {
-            if (loanCharge.isOverdueInstallmentCharge()) {
-                amount = calculateOverdueAmountPercentageAppliedTo(loan, loanCharge, penaltyWaitPeriod);
-            } else {
-                amount = calculateAmountPercentageAppliedTo(loan, loanCharge);
-            }
-            chargeAmt = loanCharge.getPercentage();
-            if (loanCharge.isInstalmentFee()) {
-                totalChargeAmt = calculatePerInstallmentChargeAmount(loan, loanCharge);
-            }
-        } else {
-            chargeAmt = loanCharge.amountOrPercentage();
-        }
-        if (loanCharge.isActive()) {
-            clearLoanInstallmentChargesBeforeRegeneration(loanCharge);
-            update(loanCharge, chargeAmt, loanCharge.getDueLocalDate(), amount, loan.fetchNumberOfInstallmentsAfterExceptions(),
-                    totalChargeAmt);
-            loanChargeValidator.validateChargeHasValidSpecifiedDateIfApplicable(loan, loanCharge, loan.getDisbursementDate());
-        }
+        loanChargeCalculationService.recalculateLoanCharge(loan, loanCharge, penaltyWaitPeriod);
     }
 
     public void recalculateLoanCharge(final Loan loan, final LoanCharge loanCharge, final int penaltyWaitPeriod,
             final LocalDate transactionDate) {
-        BigDecimal amount = BigDecimal.ZERO;
-        BigDecimal chargeAmt;
-        BigDecimal totalChargeAmt = BigDecimal.ZERO;
-        if (loanCharge.getChargeCalculation().isPercentageBased()) {
-            if (loanCharge.isOverdueInstallmentCharge()) {
-                amount = calculateOverdueAmountPercentageAppliedTo(loan, loanCharge, penaltyWaitPeriod);
-            } else {
-                amount = calculateAmountPercentageAppliedTo(loan, loanCharge);
-            }
-            chargeAmt = loanCharge.getPercentage();
-            if (loanCharge.isInstalmentFee()) {
-                totalChargeAmt = calculatePerInstallmentChargeAmount(loan, loanCharge);
-            }
-        } else {
-            chargeAmt = loanCharge.amountOrPercentage();
-        }
-        if (loanCharge.isActive()) {
-            clearLoanInstallmentChargesBeforeRegeneration(loanCharge);
-            update(loanCharge, chargeAmt, loanCharge.getDueLocalDate(), amount, loan.fetchNumberOfInstallmentsAfterExceptions(),
-                    totalChargeAmt, transactionDate);
-            loanChargeValidator.validateChargeHasValidSpecifiedDateIfApplicable(loan, loanCharge, loan.getDisbursementDate());
-        }
+        loanChargeCalculationService.recalculateLoanCharge(loan, loanCharge, penaltyWaitPeriod, transactionDate);
     }
 
     public void makeChargePayment(final Loan loan, final Long chargeId, final LoanTransaction paymentTransaction,
@@ -907,23 +862,6 @@ public class LoanChargeService {
         loanCharge.setAmount(totalAmount.getAmount());
     }
 
-    private BigDecimal calculateOverdueAmountPercentageAppliedTo(final Loan loan, final LoanCharge loanCharge,
-            final int penaltyWaitPeriod) {
-        LoanRepaymentScheduleInstallment installment = loanCharge.getOverdueInstallmentCharge().getInstallment();
-        LocalDate graceDate = DateUtils.getBusinessLocalDate().minusDays(penaltyWaitPeriod);
-        Money amount = Money.zero(loan.getCurrency());
-
-        if (DateUtils.isAfter(graceDate, installment.getDueDate())) {
-            amount = calculateOverdueAmountPercentageAppliedTo(loan, installment, loanCharge.getChargeCalculation());
-            if (!amount.isGreaterThanZero()) {
-                loanCharge.setActive(false);
-            }
-        } else {
-            loanCharge.setActive(false);
-        }
-        return amount.getAmount();
-    }
-
     private Money calculateOverdueAmountPercentageAppliedTo(final Loan loan, final LoanRepaymentScheduleInstallment installment,
             final ChargeCalculationType calculationType) {
         return switch (calculationType) {
@@ -974,44 +912,6 @@ public class LoanChargeService {
             loanCharge.setAmountOutstanding(loanCharge.calculateOutstanding());
             if (loanCharge.getLoan() != null && loanCharge.isInstalmentFee()) {
                 updateInstallmentCharges(loanCharge);
-            }
-        }
-    }
-
-    private void update(final LoanCharge loanCharge, final BigDecimal amount, final LocalDate dueDate, final BigDecimal loanPrincipal,
-            Integer numberOfRepayments, BigDecimal loanChargeAmount, final LocalDate transactionDate) {
-        if (dueDate != null) {
-            loanCharge.setDueDate(dueDate);
-        }
-
-        if (amount != null) {
-            switch (loanCharge.getChargeCalculation()) {
-                case INVALID -> {
-                }
-                case FLAT -> {
-                    if (loanCharge.isInstalmentFee()) {
-                        if (numberOfRepayments == null) {
-                            numberOfRepayments = loanCharge.getLoan().fetchNumberOfInstallmentsAfterExceptions();
-                        }
-                        loanCharge.setAmount(amount.multiply(BigDecimal.valueOf(numberOfRepayments)));
-                    } else {
-                        loanCharge.setAmount(amount);
-                    }
-                }
-                case PERCENT_OF_AMOUNT, PERCENT_OF_AMOUNT_AND_INTEREST, PERCENT_OF_INTEREST, PERCENT_OF_DISBURSEMENT_AMOUNT -> {
-                    loanCharge.setPercentage(amount);
-                    loanCharge.setAmountPercentageAppliedTo(loanPrincipal);
-                    if (loanChargeAmount.compareTo(BigDecimal.ZERO) == 0) {
-                        loanChargeAmount = loanCharge.percentageOf(loanCharge.getAmountPercentageAppliedTo());
-                    }
-                    loanCharge.setAmount(loanCharge.minimumAndMaximumCap(loanChargeAmount));
-                }
-            }
-            loanCharge.setAmountOrPercentage(amount);
-            applyTaxIfConfigured(loanCharge);
-            loanCharge.setAmountOutstanding(loanCharge.calculateOutstanding());
-            if (loanCharge.getLoan() != null && loanCharge.isInstalmentFee()) {
-                updateInstallmentCharges(loanCharge, transactionDate);
             }
         }
     }
