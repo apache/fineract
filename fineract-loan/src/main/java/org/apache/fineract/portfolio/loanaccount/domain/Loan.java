@@ -45,7 +45,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.ListIterator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -76,6 +75,7 @@ import org.apache.fineract.portfolio.fund.domain.Fund;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.LoanRepaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanApplicationTerms;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanMaturityDateCalculator;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanSupportedFeeRefundTypes;
@@ -634,18 +634,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         return collateral;
     }
 
-    public LocalDate getLastRepaymentPeriodDueDate(final boolean includeRecalculatedInterestComponent) {
-        LocalDate lastRepaymentDate = getDisbursementDate();
-        List<LoanRepaymentScheduleInstallment> installments = getRepaymentScheduleInstallments();
-        for (LoanRepaymentScheduleInstallment installment : installments) {
-            if ((includeRecalculatedInterestComponent || !installment.isRecalculatedInterestComponent())
-                    && DateUtils.isAfter(installment.getDueDate(), lastRepaymentDate)) {
-                lastRepaymentDate = installment.getDueDate();
-            }
-        }
-        return lastRepaymentDate;
-    }
-
     public void removeDisbursementDetails(final long id) {
         this.disbursementDetails.remove(fetchLoanDisbursementsById(id));
     }
@@ -749,8 +737,10 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
 
     public void updateLoanScheduleDependentDerivedFields() {
         if (this.getLoanRepaymentScheduleInstallmentsSize() > 0) {
-            this.expectedMaturityDate = determineExpectedMaturityDate();
-            this.actualMaturityDate = determineExpectedMaturityDate();
+            final LocalDate maturityDate = LoanMaturityDateCalculator
+                    .calculateExpectedMaturityDate(this.getRepaymentScheduleInstallments());
+            this.expectedMaturityDate = maturityDate;
+            this.actualMaturityDate = maturityDate;
         }
     }
 
@@ -780,22 +770,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         return getDisbursementDetails().stream() //
                 .map(LoanDisbursementDetails::getId) //
                 .collect(Collectors.toList());
-    }
-
-    public LocalDate determineExpectedMaturityDate() {
-        List<LoanRepaymentScheduleInstallment> installments = getRepaymentScheduleInstallments().stream()
-                .filter(i -> !i.isDownPayment() && !i.isAdditional()).toList();
-        final int numberOfInstallments = installments.size();
-        LocalDate maturityDate = installments.get(numberOfInstallments - 1).getDueDate();
-        ListIterator<LoanRepaymentScheduleInstallment> iterator = installments.listIterator(numberOfInstallments);
-        while (iterator.hasPrevious()) {
-            LoanRepaymentScheduleInstallment loanRepaymentScheduleInstallment = iterator.previous();
-            if (!loanRepaymentScheduleInstallment.isRecalculatedInterestComponent()) {
-                maturityDate = loanRepaymentScheduleInstallment.getDueDate();
-                break;
-            }
-        }
-        return maturityDate;
     }
 
     public List<LoanDisbursementDetails> getDisbursedLoanDisbursementDetails() {
@@ -1061,13 +1035,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         }
 
         return cumulativePaid;
-    }
-
-    public Money getTotalPrincipalOutstandingUntil(LocalDate date) {
-        return getRepaymentScheduleInstallments().stream()
-                .filter(installment -> installment.getDueDate().isBefore(date) || installment.getDueDate().isEqual(date))
-                .map(installment -> installment.getPrincipalOutstanding(getCurrency())).reduce(Money.zero(getCurrency()), Money::add);
-
     }
 
     public Money getTotalInterestOutstandingOnLoan() {
@@ -1372,19 +1339,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         return principalAmount;
     }
 
-    public BigDecimal retriveLastEmiAmount() {
-        BigDecimal emiAmount = this.fixedEmiAmount;
-        LocalDate startDate = this.getDisbursementDate();
-        for (LoanTermVariations loanTermVariations : this.loanTermVariations) {
-            if (loanTermVariations.getTermType().isEMIAmountVariation()
-                    && !DateUtils.isAfter(startDate, loanTermVariations.getTermApplicableFrom())) {
-                startDate = loanTermVariations.getTermApplicableFrom();
-                emiAmount = loanTermVariations.getTermValue();
-            }
-        }
-        return emiAmount;
-    }
-
     public Money getTotalOverpaidAsMoney() {
         return Money.of(this.getLoanProductRelatedDetail().getCurrency(), this.totalOverpaid);
     }
@@ -1616,28 +1570,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
             return numberOfInstallments;
         }
         return this.getLoanProductRelatedDetail().getNumberOfRepayments() + adjustNumberOfRepayments();
-    }
-
-    /*
-     * get the next repayment LocalDate for rescheduling at the time of disbursement
-     */
-    public LocalDate getNextPossibleRepaymentDateForRescheduling() {
-        List<LoanDisbursementDetails> loanDisbursementDetails = getDisbursementDetails();
-        LocalDate nextRepaymentDate = DateUtils.getBusinessLocalDate();
-        for (LoanDisbursementDetails loanDisbursementDetail : loanDisbursementDetails) {
-            if (loanDisbursementDetail.actualDisbursementDate() == null) {
-                List<LoanRepaymentScheduleInstallment> installments = getRepaymentScheduleInstallments();
-                for (final LoanRepaymentScheduleInstallment installment : installments) {
-                    if (!DateUtils.isBefore(installment.getDueDate(), loanDisbursementDetail.expectedDisbursementDateAsLocalDate())
-                            && installment.isNotFullyPaidOff()) {
-                        nextRepaymentDate = installment.getDueDate();
-                        break;
-                    }
-                }
-                break;
-            }
-        }
-        return nextRepaymentDate;
     }
 
     public void updateWriteOffReason(CodeValue writeOffReason) {

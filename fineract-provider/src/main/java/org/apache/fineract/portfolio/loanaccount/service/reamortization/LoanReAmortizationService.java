@@ -50,6 +50,7 @@ import org.apache.fineract.portfolio.loanaccount.api.request.ReAmortizationPrevi
 import org.apache.fineract.portfolio.loanaccount.data.DisbursementData;
 import org.apache.fineract.portfolio.loanaccount.data.RepaymentScheduleRelatedLoanData;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepaymentPeriodData;
@@ -191,7 +192,8 @@ public class LoanReAmortizationService {
 
         // in case of a reamortize transaction, only the outstanding principal amount until the business date is
         // considered
-        Money txPrincipal = loan.getTotalPrincipalOutstandingUntil(transactionDate);
+        Money txPrincipal = LoanBalanceCalculator.calculateTotalPrincipalOutstandingUntil(loan.getRepaymentScheduleInstallments(),
+                loan.getCurrency(), transactionDate);
         BigDecimal txPrincipalAmount = txPrincipal.getAmount();
 
         return new LoanTransaction(loan, loan.getOffice(), LoanTransactionType.REAMORTIZE, transactionDate, txPrincipalAmount,
@@ -202,7 +204,8 @@ public class LoanReAmortizationService {
             final ReAmortizationPreviewRequest reAmortizationPreviewRequest) {
         // re-amortization transaction date is always the current business date
         final LocalDate transactionDate = DateUtils.getBusinessLocalDate();
-        final Money txPrincipal = loan.getTotalPrincipalOutstandingUntil(transactionDate);
+        final Money txPrincipal = LoanBalanceCalculator.calculateTotalPrincipalOutstandingUntil(loan.getRepaymentScheduleInstallments(),
+                loan.getCurrency(), transactionDate);
         final BigDecimal txPrincipalAmount = txPrincipal.getAmount();
 
         final LoanTransaction reAmortizationTransaction = new LoanTransaction(loan, loan.getOffice(), LoanTransactionType.REAMORTIZE,
