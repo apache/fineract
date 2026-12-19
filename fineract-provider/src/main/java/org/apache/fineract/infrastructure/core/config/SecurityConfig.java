@@ -61,6 +61,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.DefaultAuthenticationEventPublisher;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -277,6 +278,7 @@ public class SecurityConfig {
     public AuthenticationManager authenticationManagerBean() throws Exception {
         ProviderManager providerManager = new ProviderManager(authProvider());
         providerManager.setEraseCredentialsAfterAuthentication(false);
+        providerManager.setAuthenticationEventPublisher(new DefaultAuthenticationEventPublisher(applicationContext));
         return providerManager;
     }
 

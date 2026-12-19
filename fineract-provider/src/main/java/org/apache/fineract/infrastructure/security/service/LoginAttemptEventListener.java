@@ -24,19 +24,27 @@ import org.apache.fineract.useradministration.domain.AppUser;
 import org.apache.fineract.useradministration.domain.AppUserRepository;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
-import org.springframework.context.event.EventListener;
+import org.springframework.context.ApplicationListener;
 import org.springframework.security.authentication.LockedException;
+import org.springframework.security.authentication.event.AbstractAuthenticationEvent;
 import org.springframework.security.authentication.event.AbstractAuthenticationFailureEvent;
 import org.springframework.security.authentication.event.AuthenticationSuccessEvent;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
+/**
+ * Counts failed logins and locks the account when the configured limit is reached.
+ * <p>
+ * Application events are normally handled on a separate thread pool, whose threads do not know the tenant of the
+ * request. This listener needs the tenant to look up the user, so it opts out and runs on the thread of the login
+ * request.
+ */
 @Component
 @RequiredArgsConstructor
-public class LoginAttemptEventListener {
+public class LoginAttemptEventListener implements ApplicationListener<AbstractAuthenticationEvent> {
 
     private static final String USERS_CACHE = "users";
     private static final String USERS_BY_USERNAME_CACHE = "usersByUsername";
@@ -44,9 +52,23 @@ public class LoginAttemptEventListener {
     private final ConfigurationDomainService configurationDomainService;
     private final AppUserRepository appUserRepository;
     private final CacheManager cacheManager;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
-    @EventListener
+    @Override
+    public boolean supportsAsyncExecution() {
+        return false;
+    }
+
+    @Override
+    public void onApplicationEvent(final AbstractAuthenticationEvent event) {
+        if (event instanceof AbstractAuthenticationFailureEvent failureEvent) {
+            transactionTemplate.executeWithoutResult(status -> onAuthenticationFailure(failureEvent));
+        } else if (event instanceof AuthenticationSuccessEvent successEvent) {
+            // published for every basic-auth request, so no transaction is opened unless there is something to reset
+            onAuthenticationSuccess(successEvent);
+        }
+    }
+
     public void onAuthenticationFailure(final AbstractAuthenticationFailureEvent event) {
         if (!configurationDomainService.isMaxLoginRetriesEnabled()) {
             return;
@@ -76,8 +98,6 @@ public class LoginAttemptEventListener {
         evictUserCaches();
     }
 
-    @Transactional
-    @EventListener
     public void onAuthenticationSuccess(final AuthenticationSuccessEvent event) {
         Authentication authentication = event.getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof AppUser user)) {

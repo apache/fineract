@@ -21,6 +21,7 @@ package org.apache.fineract.infrastructure.security.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -43,12 +44,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.event.SimpleApplicationEventMulticaster;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.event.AuthenticationFailureBadCredentialsEvent;
 import org.springframework.security.authentication.event.AuthenticationSuccessEvent;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class LoginAttemptEventListenerTest {
@@ -63,6 +67,8 @@ class LoginAttemptEventListenerTest {
     private Cache usersCache;
     @Mock
     private Cache usersByUsernameCache;
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     private LoginAttemptEventListener listener;
 
@@ -70,7 +76,8 @@ class LoginAttemptEventListenerTest {
     void setUp() {
         ThreadLocalContextUtil
                 .setTenant(FineractPlatformTenant.builder().id(1L).tenantIdentifier("default").name("default").timezoneId("UTC").build());
-        listener = new LoginAttemptEventListener(configurationDomainService, appUserRepository, cacheManager);
+        listener = new LoginAttemptEventListener(configurationDomainService, appUserRepository, cacheManager,
+                new TransactionTemplate(transactionManager));
     }
 
     @AfterEach
@@ -190,6 +197,43 @@ class LoginAttemptEventListenerTest {
         assertEquals(1, user.getFailedLoginAttempts());
         assertFalse(user.isAccountNonLocked());
         verify(appUserRepository, times(1)).saveAndFlush(user);
+    }
+
+    @Test
+    void shouldCountFailedLoginOnTheRequestThread() {
+        when(configurationDomainService.isMaxLoginRetriesEnabled()).thenReturn(true);
+        when(configurationDomainService.retrieveMaxLoginRetries()).thenReturn(3);
+        AppUser user = buildUser("user");
+        user.updateLoginRetryLimitEnabled(true);
+        when(appUserRepository.findAppUserByName("user")).thenReturn(user);
+
+        multicasterThatMustNotUseItsThreadPool().multicastEvent(new AuthenticationFailureBadCredentialsEvent(
+                new UsernamePasswordAuthenticationToken("user", "bad"), new BadCredentialsException("bad")));
+
+        assertEquals(1, user.getFailedLoginAttempts());
+        verify(appUserRepository).saveAndFlush(user);
+    }
+
+    @Test
+    void shouldNotOpenTransactionForSuccessfulLoginWithoutFailedAttempts() {
+        AppUser user = buildUser("user");
+
+        multicasterThatMustNotUseItsThreadPool().multicastEvent(
+                new AuthenticationSuccessEvent(new UsernamePasswordAuthenticationToken(user, "pass", user.getAuthorities())));
+
+        verifyNoInteractions(transactionManager);
+        verifyNoInteractions(appUserRepository);
+    }
+
+    /**
+     * Fineract's multicaster hands listeners to a thread pool that does not know the tenant. This listener must not be
+     * handed over.
+     */
+    private SimpleApplicationEventMulticaster multicasterThatMustNotUseItsThreadPool() {
+        SimpleApplicationEventMulticaster multicaster = new SimpleApplicationEventMulticaster();
+        multicaster.setTaskExecutor(task -> fail("The listener must run on the request thread, where the tenant is set"));
+        multicaster.addApplicationListener(listener);
+        return multicaster;
     }
 
     private AppUser buildUser(String username) {
