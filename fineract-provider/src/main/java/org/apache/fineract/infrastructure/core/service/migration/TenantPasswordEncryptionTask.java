@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.infrastructure.core.service.migration;
 
+import com.querydsl.sql.SQLQueryFactory;
+import org.apache.fineract.query.QTenantServerConnections;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -42,20 +44,13 @@ import org.springframework.stereotype.Component;
 public class TenantPasswordEncryptionTask implements CustomTaskChange, ApplicationContextAware {
 
     private static DatabasePasswordEncryptor databasePasswordEncryptor;
+    private static SQLQueryFactory queryFactory;
 
     private static final String SELECT_UNENCRYPTED_PASSWORDS = """
             SELECT id, schema_password
             FROM tenant_server_connections
             WHERE master_password_hash IS NULL
                OR master_password_hash = ''
-            """;
-
-    private static final String UPDATE_PASSWORD = """
-            UPDATE tenant_server_connections
-            SET schema_password = ?,
-                master_password_hash = ?
-            WHERE id = ?
-              AND (master_password_hash IS NULL OR master_password_hash = '')
             """;
 
     @Override
@@ -73,20 +68,23 @@ public class TenantPasswordEncryptionTask implements CustomTaskChange, Applicati
             }
 
             try (PreparedStatement selectStatement = dbConn.prepareStatement(SELECT_UNENCRYPTED_PASSWORDS);
-                    PreparedStatement updateStatement = dbConn.prepareStatement(UPDATE_PASSWORD);
-                    ResultSet rs = selectStatement.executeQuery()) {
+                 ResultSet rs = selectStatement.executeQuery()) {
 
                 String masterPasswordHash = databasePasswordEncryptor.getMasterPasswordHash();
+                QTenantServerConnections tsc = new QTenantServerConnections("tsc");
 
                 while (rs.next()) {
                     long id = rs.getLong("id");
                     String schemaPassword = rs.getString("schema_password");
                     String encryptedPassword = databasePasswordEncryptor.encrypt(schemaPassword);
 
-                    updateStatement.setString(1, encryptedPassword);
-                    updateStatement.setString(2, masterPasswordHash);
-                    updateStatement.setLong(3, id);
-                    updateStatement.executeUpdate();
+                    queryFactory.update(tsc)
+                            .set(tsc.schemaPassword, encryptedPassword)
+                            .set(tsc.masterPasswordHash, masterPasswordHash)
+                            .where(tsc.id.eq(id),
+                                    tsc.masterPasswordHash.isNull()
+                                            .or(tsc.masterPasswordHash.eq("")))
+                            .execute();
                 }
             }
         } catch (CustomChangeException e) {
@@ -129,5 +127,6 @@ public class TenantPasswordEncryptionTask implements CustomTaskChange, Applicati
     @SuppressFBWarnings("ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD")
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
         TenantPasswordEncryptionTask.databasePasswordEncryptor = applicationContext.getBean(DatabasePasswordEncryptor.class);
+        TenantPasswordEncryptionTask.queryFactory = applicationContext.getBean(SQLQueryFactory.class);
     }
 }
