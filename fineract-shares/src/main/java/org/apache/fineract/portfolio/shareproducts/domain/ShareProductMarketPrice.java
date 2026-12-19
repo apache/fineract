@@ -33,6 +33,7 @@ public class ShareProductMarketPrice extends AbstractPersistableCustom<Long> {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "product_id", referencedColumnName = "id", nullable = false)
+    @SuppressWarnings("unused")
     private ShareProduct product;
 
     @Column(name = "from_date")

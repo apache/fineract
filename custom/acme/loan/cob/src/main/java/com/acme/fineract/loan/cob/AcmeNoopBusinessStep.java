@@ -36,6 +36,7 @@ public class AcmeNoopBusinessStep implements LoanCOBBusinessStep, InitializingBe
     private static final String HUMAN_READABLE_NAME = "ACME Loan Noop";
 
     // NOTE: just to demonstrate that dependency injection is working
+    @SuppressWarnings("unused")
     private final LoanAccountDomainService loanAccountDomainService;
 
     @Override

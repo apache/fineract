@@ -55,6 +55,7 @@ class WorkingCapitalLoanAssemblerAccountNumberTest {
     private static final Long PRODUCT_ID = 2L;
 
     @Spy
+    @SuppressWarnings("unused")
     private FromJsonHelper fromApiJsonHelper;
 
     @Mock
@@ -64,12 +65,15 @@ class WorkingCapitalLoanAssemblerAccountNumberTest {
     private ClientRepository clientRepository;
 
     @Mock
+    @SuppressWarnings("unused")
     private ExternalIdFactory externalIdFactory;
 
     @Mock
+    @SuppressWarnings("unused")
     private WorkingCapitalLoanRepository workingCapitalLoanRepository;
 
     @Mock
+    @SuppressWarnings("unused")
     private WorkingCapitalLoanPaymentAllocationMapper workingCapitalLoanPaymentAllocationMapper;
 
     @Mock

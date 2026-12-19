@@ -39,6 +39,7 @@ public class ShareAccountTransaction extends AbstractPersistableCustom<Long> {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "account_id", referencedColumnName = "id", nullable = false)
+    @SuppressWarnings("unused")
     private ShareAccount shareAccount;
 
     @Column(name = "transaction_date")

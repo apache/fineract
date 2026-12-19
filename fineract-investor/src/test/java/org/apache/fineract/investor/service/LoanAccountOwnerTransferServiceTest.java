@@ -73,14 +73,15 @@ public class LoanAccountOwnerTransferServiceTest {
     @Mock
     private ExternalAssetOwnerTransferRepository externalAssetOwnerTransferRepository;
     @Mock
+    @SuppressWarnings("unused")
     private ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository;
-    @Mock
-    private AccountingService accountingService;
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
     @Mock
+    @SuppressWarnings("unused")
     private ExternalAssetOwnerTransferOutstandingInterestCalculation externalAssetOwnerTransferOutstandingInterestCalculation;
     @Mock
+    @SuppressWarnings("unused")
     private LoanJournalEntryPoster loanJournalEntryPoster;
 
     @InjectMocks

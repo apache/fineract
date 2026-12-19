@@ -30,14 +30,23 @@ import org.apache.fineract.infrastructure.core.data.StringEnumOptionData;
 @JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE)
 public class EntityDataTableChecksData implements Serializable {
 
+    @SuppressWarnings("unused")
     private final long id;
+    @SuppressWarnings("unused")
     private final String entity;
+    @SuppressWarnings("unused")
     private final StringEnumOptionData entityData;
+    @SuppressWarnings("unused")
     private final EnumOptionData status;
+    @SuppressWarnings("unused")
     private final String datatableName;
+    @SuppressWarnings("unused")
     private final boolean systemDefined;
+    @SuppressWarnings("unused")
     private final Long order;
+    @SuppressWarnings("unused")
     private final Long productId;
+    @SuppressWarnings("unused")
     private final String productName;
 
     public EntityDataTableChecksData(final long id, final String entity, final StringEnumOptionData entityData, final EnumOptionData status,
