@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.loanaccount.rescheduleloan.data;
 
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
+import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
@@ -27,6 +29,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
  **/
 @Getter
 @Accessors(fluent = true)
+@JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE)
 public class LoanRescheduleRequestStatusEnumData {
 
     private final Long id;
