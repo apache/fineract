@@ -477,10 +477,6 @@ configure(project.fineractJavaProjects) {
         if (project.hasProperty('warnings') && project.warnings.contains('none')) {
             options.compilerArgs << '-nowarn'
         }
-        if (project.plugins.hasPlugin('org.springframework.boot')) {
-            options.generatedSourceOutputDirectory = file("$buildDir/generated/sources/annotationProcessor/java/main")
-        }
-        options.generatedSourceOutputDirectory = file("$buildDir/generated/sources/annotationProcessor/java/main")
     }
 
     apply plugin: 'eclipse'
