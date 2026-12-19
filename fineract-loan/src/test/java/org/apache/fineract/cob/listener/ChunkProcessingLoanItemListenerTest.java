@@ -74,8 +74,8 @@ class ChunkProcessingLoanItemListenerTest {
         listener.onSkipInWrite(1L, new IllegalStateException("business step failed for this loan"));
 
         ArgumentCaptor<String> stacktrace = ArgumentCaptor.forClass(String.class);
-        verify(lockingService).updateLockError(eq(1L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING), eq("Loan (id: 1) writing is failed"),
-                stacktrace.capture());
+        verify(lockingService).updateLockError(eq(1L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
+                eq("Loan (id: 1) writing is failed: IllegalStateException: business step failed for this loan"), stacktrace.capture());
         assertThat(stacktrace.getValue()).contains("business step failed for this loan");
         verify(transactionManager).commit(any());
     }
@@ -94,8 +94,8 @@ class ChunkProcessingLoanItemListenerTest {
     void aFailedSingleLoanChunkIsThatLoansOwnFailure() {
         listener.onWriteError(new IllegalStateException("loan failed"), new Chunk<>(List.of(3L)));
 
-        verify(lockingService).updateLockError(eq(3L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING), eq("Loan (id: 3) writing is failed"),
-                anyString());
+        verify(lockingService).updateLockError(eq(3L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
+                eq("Loan (id: 3) writing is failed: IllegalStateException: loan failed"), anyString());
     }
 
     @Test
@@ -115,8 +115,8 @@ class ChunkProcessingLoanItemListenerTest {
                 new Chunk<>(List.of(1L, 2L, 3L)));
 
         ArgumentCaptor<String> stacktrace = ArgumentCaptor.forClass(String.class);
-        verify(lockingService).updateLockError(eq(2L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING), eq("Loan (id: 2) writing is failed"),
-                stacktrace.capture());
+        verify(lockingService).updateLockError(eq(2L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
+                eq("Loan (id: 2) writing is failed: IllegalStateException: business step failed for loan 2"), stacktrace.capture());
         assertThat(stacktrace.getValue()).startsWith(IllegalStateException.class.getName()).contains("business step failed for loan 2");
         verify(lockingService).updateLockError(eq(1L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
                 eq("Loan (id: 1) was rolled back with its failed chunk"), anyString());
@@ -137,8 +137,8 @@ class ChunkProcessingLoanItemListenerTest {
                 new RetryException("retry exhausted", new COBAccountFailedException(2L, new IllegalStateException("loan 2 failed"))),
                 new Chunk<>(List.of(1L, 2L)));
 
-        verify(lockingService).updateLockError(eq(2L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING), eq("Loan (id: 2) writing is failed"),
-                anyString());
+        verify(lockingService).updateLockError(eq(2L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
+                eq("Loan (id: 2) writing is failed: IllegalStateException: loan 2 failed"), anyString());
         verify(lockingService).updateLockError(eq(1L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
                 eq("Loan (id: 1) was rolled back with its failed chunk"), anyString());
     }
@@ -152,9 +152,34 @@ class ChunkProcessingLoanItemListenerTest {
                 new Chunk<>());
 
         ArgumentCaptor<String> stacktrace = ArgumentCaptor.forClass(String.class);
-        verify(lockingService).updateLockError(eq(4L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING), eq("Loan (id: 4) writing is failed"),
-                stacktrace.capture());
+        verify(lockingService).updateLockError(eq(4L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
+                eq("Loan (id: 4) writing is failed: IllegalStateException: loan 4 failed"), stacktrace.capture());
         assertThat(stacktrace.getValue()).contains("loan 4 failed");
+    }
+
+    @Test
+    void theErrorNamesTheRootCauseAndNotItsWrappers() {
+        listener.onSkipInWrite(5L, new RuntimeException("wrapper", new IllegalStateException("100% of the period is closed")));
+
+        verify(lockingService).updateLockError(eq(5L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
+                eq("Loan (id: 5) writing is failed: IllegalStateException: 100% of the period is closed"), anyString());
+    }
+
+    @Test
+    void aCauseWithoutAMessageIsNamedByItsType() {
+        listener.onSkipInWrite(6L, new RuntimeException("wrapper", new NullPointerException()));
+
+        verify(lockingService).updateLockError(eq(6L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
+                eq("Loan (id: 6) writing is failed: NullPointerException"), anyString());
+    }
+
+    @Test
+    void aLongCauseIsCutToTheLengthOfTheErrorColumn() {
+        listener.onSkipInWrite(7L, new IllegalStateException("x".repeat(600)));
+
+        ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);
+        verify(lockingService).updateLockError(eq(7L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING), error.capture(), anyString());
+        assertThat(error.getValue()).hasSize(255).startsWith("Loan (id: 7) writing is failed: IllegalStateException: xxx").endsWith("...");
     }
 
     @Test
