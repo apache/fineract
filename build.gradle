@@ -1135,6 +1135,54 @@ allprojects {
     }
 }
 
+// The plugin copies each <license> of a POM into its own entry, which reads as "all of these apply".
+// The POM reference says the opposite: "If multiple licenses are listed, it is assumed that the user
+// can select any of them, not that they must accept all." So a dual-licensed library (EPL-2.0 or
+// GPL-2.0 with the Classpath exception, EPL-2.0 or LGPL-2.1, ...) looked as if it carried the
+// copyleft licence too. Rewrite such entries as one SPDX OR expression, and turn the licence names
+// the plugin could not map into SPDX identifiers, so that release tooling can classify them.
+def sbomLicenseIds = [
+    'Apache License, 2.0'                                                      : 'Apache-2.0',
+    'GPL-2.0-with-classpath-exception'                                         : 'GPL-2.0-only WITH Classpath-exception-2.0',
+    'The GNU General Public License (GPL), Version 2, With Classpath Exception': 'GPL-2.0-only WITH Classpath-exception-2.0',
+    'Modified BSD'                                                             : 'BSD-3-Clause',
+    'Mozilla Public License Version 2.0'                                       : 'MPL-2.0',
+    'jQuery license'                                                           : 'MIT',
+    'W3C license'                                                              : 'W3C',
+    'Public Domain'                                                            : 'LicenseRef-Public-Domain',
+]
+tasks.named('cyclonedxBom') {
+    def bomFile = jsonOutput
+    doLast {
+        def file = bomFile.get().asFile
+        def bom = new groovy.json.JsonSlurper().parse(file)
+        bom.metadata.supplier = [name: 'The Apache Software Foundation', url: ['https://www.apache.org/']]
+        bom.components?.each { component ->
+            def licenses = component.licenses?.findAll { it.license }
+            if (!licenses || licenses.size() != component.licenses.size()) {
+                return
+            }
+            def ids = licenses.collect { entry ->
+                def license = entry.license
+                sbomLicenseIds[license.id] ?: license.id ?: sbomLicenseIds[license.name] ?:
+                        'LicenseRef-' + license.name.replaceAll('[^A-Za-z0-9.-]+', '-')
+            }.unique()
+            if (ids.size() > 1) {
+                // No parentheses needed: WITH binds tighter than OR, and some readers only take a flat OR list
+                component.licenses = [[expression: ids.join(' OR ')]]
+            } else if (ids[0] != licenses[0].license.id && !ids[0].startsWith('LicenseRef-')) {
+                if (ids[0].contains(' WITH ')) {
+                    component.licenses = [[expression: ids[0]]]
+                } else {
+                    licenses[0].license.remove('name')
+                    licenses[0].license.id = ids[0]
+                }
+            }
+        }
+        file.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(bom))
+    }
+}
+
 tasks.register('printSourceSetInformation') {
     doLast {
         sourceSets.each { srcSet ->
