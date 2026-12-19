@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
@@ -55,11 +56,12 @@ public class GuarantorCommand {
     private final LocalDate dob;
     private final Long savingsId;
     private final BigDecimal amount;
+    private final Set<String> parametersPassedInRequest;
 
     public GuarantorCommand(final Long clientRelationshipTypeId, final Integer guarantorTypeId, final Long entityId, final String firstname,
             final String lastname, final String addressLine1, final String addressLine2, final String city, final String state,
             final String zip, final String country, final String mobileNumber, final String housePhoneNumber, final String comment,
-            final LocalDate dob, final Long savingsId, final BigDecimal amount) {
+            final LocalDate dob, final Long savingsId, final BigDecimal amount, final Set<String> parametersPassedInRequest) {
 
         this.clientRelationshipTypeId = clientRelationshipTypeId;
 
@@ -82,6 +84,11 @@ public class GuarantorCommand {
         this.dob = dob;
         this.savingsId = savingsId;
         this.amount = amount;
+        this.parametersPassedInRequest = parametersPassedInRequest != null ? Set.copyOf(parametersPassedInRequest) : Set.of();
+    }
+
+    public boolean hasParameter(final String parameterName) {
+        return this.parametersPassedInRequest.contains(parameterName);
     }
 
     public boolean isExternalGuarantor() {
@@ -215,5 +222,49 @@ public class GuarantorCommand {
 
     public BigDecimal getAmount() {
         return this.amount;
+    }
+
+    public String getFirstname() {
+        return this.firstname;
+    }
+
+    public String getLastname() {
+        return this.lastname;
+    }
+
+    public String getAddressLine1() {
+        return this.addressLine1;
+    }
+
+    public String getAddressLine2() {
+        return this.addressLine2;
+    }
+
+    public String getCity() {
+        return this.city;
+    }
+
+    public String getState() {
+        return this.state;
+    }
+
+    public String getZip() {
+        return this.zip;
+    }
+
+    public String getCountry() {
+        return this.country;
+    }
+
+    public String getMobileNumber() {
+        return this.mobileNumber;
+    }
+
+    public String getHousePhoneNumber() {
+        return this.housePhoneNumber;
+    }
+
+    public String getComment() {
+        return this.comment;
     }
 }

@@ -31,7 +31,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Set;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.portfolio.client.domain.ClientAddress;
 
@@ -131,40 +130,6 @@ public class Address extends AbstractPersistableCustom<Long> {
 
     public Address() {
 
-    }
-
-    public static Address fromJson(final JsonCommand command, final CodeValue stateProvince, final CodeValue country) {
-
-        final String street = command.stringValueOfParameterNamed("street");
-
-        final String addressLine1 = command.stringValueOfParameterNamed("addressLine1");
-
-        final String addressLine2 = command.stringValueOfParameterNamed("addressLine2");
-
-        final String addressLine3 = command.stringValueOfParameterNamed("addressLine3");
-
-        final String townVillage = command.stringValueOfParameterNamed("townVillage");
-
-        final String city = command.stringValueOfParameterNamed("city");
-
-        final String countyDistrict = command.stringValueOfParameterNamed("countyDistrict");
-
-        final String postalCode = command.stringValueOfParameterNamed("postalCode");
-
-        final BigDecimal latitude = command.bigDecimalValueOfParameterNamed("latitude");
-
-        final BigDecimal longitude = command.bigDecimalValueOfParameterNamed("longitude");
-
-        final String createdBy = command.stringValueOfParameterNamed("createdBy");
-
-        final LocalDate createdOn = command.localDateValueOfParameterNamed("createdOn");
-
-        final String updatedBy = command.stringValueOfParameterNamed("updatedBy");
-
-        final LocalDate updatedOn = command.localDateValueOfParameterNamed("updatedOn");
-
-        return new Address(street, addressLine1, addressLine2, addressLine3, townVillage, city, countyDistrict, stateProvince, country,
-                postalCode, latitude, longitude, createdBy, createdOn, updatedBy, updatedOn);
     }
 
     public static Address fromJsonObject(final JsonObject jsonObject, final CodeValue state_province, final CodeValue country) {
