@@ -144,6 +144,39 @@ class AdvancedPaymentScheduleReAgeLoanTermsTest {
         assertFalse(isInterestRecognitionOnDisbursementDate(terms));
     }
 
+    @Test
+    void reAgeTermsKeepTheRateAndFrequencyItWasEnteredWithForARatePerDay() {
+        LoanProductRelatedDetail loanDetail = relatedDetail(DaysInMonthType.ACTUAL, DaysInYearType.ACTUAL, null, false, false);
+        when(loanDetail.getInterestPeriodFrequencyType()).thenReturn(PeriodFrequencyType.DAYS);
+        when(loanDetail.getNominalInterestRatePerPeriod()).thenReturn(new BigDecimal("0.1"));
+        when(loanDetail.getAnnualNominalInterestRate()).thenReturn(new BigDecimal("36.5"));
+
+        ILoanConfigurationDetails configuration = reAgeTerms(loanDetail, loanDetail).toLoanConfigurationDetails();
+
+        // 0.1% a day, stored as 36.5% a year: the re-aged periods are charged 36.5% / 365, not 36.5% / 366
+        assertEquals(PeriodFrequencyType.DAYS, configuration.getInterestPeriodFrequencyType());
+        assertEquals(0, new BigDecimal("0.1").compareTo(configuration.getNominalInterestRatePerPeriod()));
+        assertEquals(0, new BigDecimal("36.5").compareTo(configuration.getAnnualNominalInterestRate()));
+        // the repayment frequency of the re-age is not the interest frequency
+        assertEquals(PeriodFrequencyType.MONTHS, configuration.getRepaymentPeriodFrequencyType());
+    }
+
+    @Test
+    void reAgeTermsKeepTheInterestFrequencyOfALoanThatIsNotChargedPerDay() {
+        LoanProductRelatedDetail loanDetail = relatedDetail(DaysInMonthType.ACTUAL, DaysInYearType.ACTUAL, null, false, false);
+        when(loanDetail.getInterestPeriodFrequencyType()).thenReturn(PeriodFrequencyType.YEARS);
+        when(loanDetail.getNominalInterestRatePerPeriod()).thenReturn(new BigDecimal("12"));
+
+        ILoanConfigurationDetails configuration = reAgeTerms(loanDetail, loanDetail).toLoanConfigurationDetails();
+
+        // 12% a year, re-aged in monthly installments: the interest frequency stays YEARS, it is not the MONTHS of the
+        // installments
+        assertEquals(PeriodFrequencyType.YEARS, configuration.getInterestPeriodFrequencyType());
+        assertEquals(0, new BigDecimal("12").compareTo(configuration.getNominalInterestRatePerPeriod()));
+        assertEquals(0, new BigDecimal("12").compareTo(configuration.getAnnualNominalInterestRate()));
+        assertEquals(PeriodFrequencyType.MONTHS, configuration.getRepaymentPeriodFrequencyType());
+    }
+
     private LoanApplicationTerms reAgeTerms(LoanProductRelatedDetail loanDetail, LoanProductRelatedDetail productDetail) {
         DaysInMonthType productDaysInMonthType = productDetail.fetchDaysInMonthType();
         DaysInYearType productDaysInYearType = productDetail.fetchDaysInYearType();
