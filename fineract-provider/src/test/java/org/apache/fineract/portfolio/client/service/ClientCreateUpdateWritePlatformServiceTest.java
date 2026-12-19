@@ -18,8 +18,11 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -42,6 +45,7 @@ import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -192,5 +196,50 @@ class ClientCreateUpdateWritePlatformServiceTest {
             factory.verifyNoInteractions();
             verifyNoInteractions(codeValueRepository, clientNonPersonRepository);
         }
+    }
+
+    @Test
+    void updateClientSavesIsStaffWhenItChanges() {
+        Long clientId = 1L;
+        LocalDate activationDate = LocalDate.of(2026, 1, 9);
+
+        Office office = mock(Office.class);
+        Client client = Client.instance(null, ClientStatus.ACTIVE, office, null, "12345", "John", null, "Doe", null, activationDate,
+                activationDate, ExternalId.empty(), null, null, null, activationDate.minusDays(1), null, null, null, null, null, null,
+                LegalForm.PERSON.getValue(), false);
+        JsonCommand command = mock(JsonCommand.class);
+
+        when(clientRepository.findOneWithNotFoundDetection(clientId)).thenReturn(client);
+        when(command.isChangeInBooleanParameterNamed(ClientApiConstants.isStaffParamName, false)).thenReturn(true);
+        when(command.booleanPrimitiveValueOfParameterNamed(ClientApiConstants.isStaffParamName)).thenReturn(true);
+
+        CommandProcessingResult result = service.updateClient(clientId, command);
+
+        assertTrue(client.isStaff());
+        assertEquals(true, result.getChanges().get(ClientApiConstants.isStaffParamName));
+        verify(clientRepository).saveAndFlush(client);
+    }
+
+    @Test
+    void updateClientSavesIsStaffWhenTurnedOff() {
+        Long clientId = 1L;
+        LocalDate activationDate = LocalDate.of(2026, 1, 9);
+
+        Office office = mock(Office.class);
+        Client client = Client.instance(null, ClientStatus.ACTIVE, office, null, "12345", "John", null, "Doe", null, activationDate,
+                activationDate, ExternalId.empty(), null, null, null, activationDate.minusDays(1), null, null, null, null, null, null,
+                LegalForm.PERSON.getValue(), false);
+        client.setStaff(true);
+        JsonCommand command = mock(JsonCommand.class);
+
+        when(clientRepository.findOneWithNotFoundDetection(clientId)).thenReturn(client);
+        when(command.isChangeInBooleanParameterNamed(ClientApiConstants.isStaffParamName, true)).thenReturn(true);
+        when(command.booleanPrimitiveValueOfParameterNamed(ClientApiConstants.isStaffParamName)).thenReturn(false);
+
+        CommandProcessingResult result = service.updateClient(clientId, command);
+
+        assertFalse(client.isStaff());
+        assertEquals(false, result.getChanges().get(ClientApiConstants.isStaffParamName));
+        verify(clientRepository).saveAndFlush(client);
     }
 }

@@ -272,6 +272,31 @@ class ClientDataValidatorTest {
     }
 
     @Test
+    void validateForUpdate_withOnlyIsStaff_doesNotThrow() {
+        String json = """
+                {
+                  "isStaff": true
+                }
+                """;
+
+        assertDoesNotThrow(() -> validator.validateForUpdate(json));
+    }
+
+    @Test
+    void validateForUpdate_withNullIsStaff_reportsIsStaffError() {
+        String json = """
+                {
+                  "isStaff": null
+                }
+                """;
+
+        PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateForUpdate(json));
+
+        assertTrue(ex.getErrors().stream().anyMatch(e -> "isStaff".equals(e.getParameterName())));
+    }
+
+    @Test
     void validateForCreate_withInvalidMobileNumber_throwsPlatformApiDataValidationException() {
         String json = """
                 {
