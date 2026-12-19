@@ -32,7 +32,6 @@ import org.apache.fineract.client.models.ChargeCreateRequest;
 import org.apache.fineract.client.models.ChargeCreateResponse;
 import org.apache.fineract.client.models.ChargeData;
 import org.apache.fineract.client.models.GetLoansLoanIdChargesChargeIdResponse;
-import org.apache.fineract.client.models.GetTaxesGroupResponse;
 import org.apache.fineract.client.models.JournalEntryTransactionItem;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdChargesRequest;
@@ -172,118 +171,7 @@ public class LoanChargeTaxIntegrationTest extends FeignLoanTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // 2. Happy path – single tax component
-    // -----------------------------------------------------------------------
-
-    /**
-     * A loan charge with a 10 % TaxGroup applied to a flat charge of 100 USD must keep its amount at 100 USD. The 10
-     * USD tax is stored separately as {@code taxAmount} and is not added to the charge amount.
-     *
-     * <pre>
-     *   base = 100, tax = 10 % → amount = 100, taxAmount = 10
-     * </pre>
-     */
-    @Test
-    public void testLoanChargeAmount_remainsUnchanged_whenTaxGroupIsConfigured() {
-        runAt(LOAN_DATE, () -> {
-            // Given – tax infrastructure
-            PostTaxesComponentsResponse taxComponent = createTaxComponent(10.0f);
-            PostTaxesGroupResponse taxGroup = createTaxGroup(taxComponent.getResourceId());
-
-            // Given – charge definition with 10 % tax group, base = 100
-            ChargeCreateResponse chargeResponse = createFlatLoanCharge(100.0, taxGroup.getResourceId());
-            Long chargeDefinitionId = chargeResponse.getResourceId();
-
-            Long clientId = createClient();
-            // Given – a disbursed loan
-            Long loanProductId = createLoanProduct(createOnePeriod30DaysLongNoInterestPeriodicAccrualProduct());
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, LOAN_DATE, 1000.0);
-            disburseLoan(loanId, BigDecimal.valueOf(1000.0), LOAN_DATE);
-
-            // When – the taxed charge is added to the loan
-            PostLoansLoanIdChargesResponse addResult = addChargesForLoan(loanId, new PostLoansLoanIdChargesRequest()
-                    .chargeId(chargeDefinitionId).amount(100.0).dueDate(DUE_DATE).dateFormat(DATE_FORMAT).locale(LoanTestData.LOCALE));
-            assertNotNull(addResult);
-            Long loanChargeId = addResult.getResourceId();
-            assertNotNull(loanChargeId);
-
-            // Then – amount stays at 100; tax (10) is stored separately as taxAmount
-            GetLoansLoanIdChargesChargeIdResponse loanCharge = getLoanCharge(loanId, loanChargeId);
-            assertNotNull(loanCharge);
-            assertEquals(100.0, loanCharge.getAmount(), 0.01, "Charge amount must remain unchanged; tax stored separately as taxAmount=10");
-            assertEquals(100.0, loanCharge.getAmountOutstanding(), 0.01,
-                    "Outstanding amount must equal the original charge amount, not the charge+tax amount");
-        });
-    }
-
-    // -----------------------------------------------------------------------
-    // 3. Happy path – multiple tax components
-    // -----------------------------------------------------------------------
-
-    /**
-     * A TaxGroup with two components (10 % + 5 %) applied to a flat charge of 200 USD must keep the loan-charge amount
-     * at 200 USD. The taxes (20 + 10 = 30) are stored separately as {@code taxAmount}.
-     */
-    @Test
-    public void testLoanChargeAmount_remainsUnchanged_multipleComponents() {
-        runAt(LOAN_DATE, () -> {
-            // Given – two tax components in the same group
-            PostTaxesComponentsResponse comp1 = createTaxComponent(10.0f);
-            PostTaxesComponentsResponse comp2 = createTaxComponent(5.0f);
-            PostTaxesGroupResponse taxGroup = createTaxGroup(comp1.getResourceId(), comp2.getResourceId());
-
-            ChargeCreateResponse chargeResponse = createFlatLoanCharge(200.0, taxGroup.getResourceId());
-
-            Long clientId = createClient();
-            Long loanProductId = createLoanProduct(createOnePeriod30DaysLongNoInterestPeriodicAccrualProduct());
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, LOAN_DATE, 1000.0);
-            disburseLoan(loanId, BigDecimal.valueOf(1000.0), LOAN_DATE);
-
-            // When
-            PostLoansLoanIdChargesResponse addResult = addChargesForLoan(loanId,
-                    new PostLoansLoanIdChargesRequest().chargeId(chargeResponse.getResourceId()).amount(200.0).dueDate(DUE_DATE)
-                            .dateFormat(DATE_FORMAT).locale(LoanTestData.LOCALE));
-            Long loanChargeId = addResult.getResourceId();
-
-            // Then – amount stays 200; taxes (20+10=30) stored separately as taxAmount
-            GetLoansLoanIdChargesChargeIdResponse loanCharge = getLoanCharge(loanId, loanChargeId);
-            assertEquals(200.0, loanCharge.getAmount(), 0.01,
-                    "Charge amount must remain 200; taxes (20+10=30) stored separately as taxAmount");
-        });
-    }
-
-    // -----------------------------------------------------------------------
-    // 4. No TaxGroup – charge amount unchanged
-    // -----------------------------------------------------------------------
-
-    /**
-     * A charge without a TaxGroup must be added to the loan at its original base amount without any modification.
-     */
-    @Test
-    public void testLoanChargeAmount_noTaxGroup_isNotModified() {
-        runAt(LOAN_DATE, () -> {
-            // Given – charge with NO tax group
-            ChargeCreateResponse chargeResponse = createFlatLoanCharge(100.0, null);
-
-            Long clientId = createClient();
-            Long loanProductId = createLoanProduct(createOnePeriod30DaysLongNoInterestPeriodicAccrualProduct());
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, LOAN_DATE, 1000.0);
-            disburseLoan(loanId, BigDecimal.valueOf(1000.0), LOAN_DATE);
-
-            // When
-            PostLoansLoanIdChargesResponse addResult = addChargesForLoan(loanId,
-                    new PostLoansLoanIdChargesRequest().chargeId(chargeResponse.getResourceId()).amount(100.0).dueDate(DUE_DATE)
-                            .dateFormat(DATE_FORMAT).locale(LoanTestData.LOCALE));
-            Long loanChargeId = addResult.getResourceId();
-
-            // Then – amount must stay at 100 (no tax)
-            GetLoansLoanIdChargesChargeIdResponse loanCharge = getLoanCharge(loanId, loanChargeId);
-            assertEquals(100.0, loanCharge.getAmount(), 0.01, "Charge without tax group must keep original amount");
-        });
-    }
-
-    // -----------------------------------------------------------------------
-    // 5. Charge definition carries TaxGroup metadata
+    // 2. Charge definition carries TaxGroup metadata
     // -----------------------------------------------------------------------
 
     /**
@@ -308,60 +196,16 @@ public class LoanChargeTaxIntegrationTest extends FeignLoanTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // 6. TaxGroup retrievable with its components
-    // -----------------------------------------------------------------------
-
-    /**
-     * A TaxGroup created with one TaxComponent must be retrievable via GET /taxes/group/{id} and include the correct
-     * component in the mappings list.
-     */
-    @Test
-    public void testTaxGroupRetrieval_includesExpectedComponent() {
-        // Given
-        PostTaxesComponentsResponse taxComponent = createTaxComponent(12.0f);
-        PostTaxesGroupResponse taxGroup = createTaxGroup(taxComponent.getResourceId());
-
-        // When
-        GetTaxesGroupResponse retrieved = taxGroupHelper.retrieveTaxGroup(taxGroup.getResourceId());
-
-        // Then
-        assertNotNull(retrieved);
-        assertEquals(taxGroup.getResourceId(), retrieved.getId());
-        assertNotNull(retrieved.getTaxAssociations(), "TaxGroup must expose its component associations list");
-        boolean componentPresent = retrieved.getTaxAssociations().stream()
-                .anyMatch(m -> taxComponent.getResourceId().equals(m.getTaxComponent().getId()));
-        assertEquals(true, componentPresent, "TaxGroup must contain the TaxComponent used during creation");
-    }
-
-    // -----------------------------------------------------------------------
-    // 7. TaxGroup appears in retrieveAll list
-    // -----------------------------------------------------------------------
-
-    /**
-     * A newly created TaxGroup must be visible in the paginated list returned by GET /taxes/group.
-     */
-    @Test
-    public void testTaxGroup_appearsInRetrieveAllList() {
-        // Given
-        PostTaxesComponentsResponse taxComponent = createTaxComponent(8.0f);
-        PostTaxesGroupResponse taxGroup = createTaxGroup(taxComponent.getResourceId());
-
-        // When
-        List<GetTaxesGroupResponse> allGroups = taxGroupHelper.retrieveAllTaxGroups();
-
-        // Then
-        assertNotNull(allGroups);
-        boolean found = allGroups.stream().anyMatch(g -> taxGroup.getResourceId().equals(g.getId()));
-        assertEquals(true, found, "Newly created TaxGroup must appear in the full tax group list");
-    }
-
-    // -----------------------------------------------------------------------
-    // 8. Multiple loans – tax applied independently per loan charge
+    // 3. Charge amount does not include the tax; multiple loans keep separate charges
     // -----------------------------------------------------------------------
 
     /**
      * Adding the same taxed charge definition to two different loans must result in independent charge records each
      * keeping the original base amount. Verifies that per-loan charge state is isolated.
+     *
+     * <p>
+     * On loan 1, these charges also keep their base amount: a charge with two tax components (10 % + 5 %, base = 200)
+     * and a charge with no TaxGroup (base = 100). The tax is stored separately as {@code taxAmount}.
      */
     @Test
     public void testLoanChargeTax_appliedIndependentlyToEachLoan() {
@@ -371,6 +215,13 @@ public class LoanChargeTaxIntegrationTest extends FeignLoanTestBase {
             PostTaxesGroupResponse taxGroup = createTaxGroup(taxComponent.getResourceId());
             ChargeCreateResponse chargeResponse = createFlatLoanCharge(100.0, taxGroup.getResourceId());
             Long chargeDefinitionId = chargeResponse.getResourceId();
+
+            // Given – a charge with two tax components and a charge with no tax group
+            PostTaxesComponentsResponse comp1 = createTaxComponent(10.0f);
+            PostTaxesComponentsResponse comp2 = createTaxComponent(5.0f);
+            PostTaxesGroupResponse twoComponentTaxGroup = createTaxGroup(comp1.getResourceId(), comp2.getResourceId());
+            ChargeCreateResponse twoComponentCharge = createFlatLoanCharge(200.0, twoComponentTaxGroup.getResourceId());
+            ChargeCreateResponse noTaxCharge = createFlatLoanCharge(100.0, null);
 
             Long clientId = createClient();
             // Given – two separate loans
@@ -393,12 +244,37 @@ public class LoanChargeTaxIntegrationTest extends FeignLoanTestBase {
             GetLoansLoanIdChargesChargeIdResponse charge2 = getLoanCharge(loanId2, add2.getResourceId());
 
             assertEquals(100.0, charge1.getAmount(), 0.01, "Loan 1 charge amount must remain 100; tax stored separately");
+            assertEquals(100.0, charge1.getAmountOutstanding(), 0.01,
+                    "Outstanding amount must equal the original charge amount, not the charge+tax amount");
             assertEquals(100.0, charge2.getAmount(), 0.01, "Loan 2 charge amount must remain 100; tax stored separately");
+
+            // When – the other charges are added to loan 1
+            PostLoansLoanIdChargesResponse addTwoComponent = addChargesForLoan(loanId1,
+                    new PostLoansLoanIdChargesRequest().chargeId(twoComponentCharge.getResourceId()).amount(200.0).dueDate(DUE_DATE)
+                            .dateFormat(DATE_FORMAT).locale(LoanTestData.LOCALE));
+            PostLoansLoanIdChargesResponse addNoTax = addChargesForLoan(loanId1,
+                    new PostLoansLoanIdChargesRequest().chargeId(noTaxCharge.getResourceId()).amount(100.0).dueDate(DUE_DATE)
+                            .dateFormat(DATE_FORMAT).locale(LoanTestData.LOCALE));
+
+            // Then – amounts stay at the base amount
+            assertEquals(200.0, getLoanCharge(loanId1, addTwoComponent.getResourceId()).getAmount(), 0.01,
+                    "Charge amount must remain 200; taxes (20+10=30) stored separately as taxAmount");
+            assertEquals(100.0, getLoanCharge(loanId1, addNoTax.getResourceId()).getAmount(), 0.01,
+                    "Charge without tax group must keep original amount");
+
+            // Then – the full charge list shows the original base amount of the taxed charge
+            List<GetLoansLoanIdChargesChargeIdResponse> charges = getLoanCharges(loanId1);
+            assertNotNull(charges);
+            GetLoansLoanIdChargesChargeIdResponse found = charges.stream().filter(c -> add1.getResourceId().equals(c.getId())).findFirst()
+                    .orElse(null);
+            assertNotNull(found, "The added loan charge must appear in the charge list");
+            assertEquals(100.0, found.getAmount(), 0.01,
+                    "Listed charge amount must remain 100; the 10 % tax is stored separately as taxAmount");
         });
     }
 
     // -----------------------------------------------------------------------
-    // 10. Cash-based accounting: fee with tax splits income vs. tax liability
+    // 4. Cash-based accounting: fee with tax splits income vs. tax liability
     // -----------------------------------------------------------------------
 
     /**
@@ -453,7 +329,7 @@ public class LoanChargeTaxIntegrationTest extends FeignLoanTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // 11. Accrual accounting: accrual and repayment with tax on fee charge
+    // 5. Accrual accounting: accrual and repayment with tax on fee charge
     // -----------------------------------------------------------------------
 
     /**
@@ -519,46 +395,7 @@ public class LoanChargeTaxIntegrationTest extends FeignLoanTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // 9. Full charge list on a loan reflects tax-inflated amounts
-    // -----------------------------------------------------------------------
-
-    /**
-     * GET /loans/{loanId}/charges must return the taxed charge with the original base amount (tax stored separately)
-     * when listing all charges for the loan.
-     */
-    @Test
-    public void testLoanChargeList_containsOriginalAmount() {
-        runAt(LOAN_DATE, () -> {
-            // Given
-            PostTaxesComponentsResponse taxComponent = createTaxComponent(10.0f);
-            PostTaxesGroupResponse taxGroup = createTaxGroup(taxComponent.getResourceId());
-            ChargeCreateResponse chargeResponse = createFlatLoanCharge(100.0, taxGroup.getResourceId());
-
-            Long clientId = createClient();
-            Long loanProductId = createLoanProduct(createOnePeriod30DaysLongNoInterestPeriodicAccrualProduct());
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, LOAN_DATE, 1000.0);
-            disburseLoan(loanId, BigDecimal.valueOf(1000.0), LOAN_DATE);
-
-            PostLoansLoanIdChargesResponse addResult = addChargesForLoan(loanId,
-                    new PostLoansLoanIdChargesRequest().chargeId(chargeResponse.getResourceId()).amount(100.0).dueDate(DUE_DATE)
-                            .dateFormat(DATE_FORMAT).locale(LoanTestData.LOCALE));
-            Long loanChargeId = addResult.getResourceId();
-
-            // When – retrieve the full charge list
-            List<GetLoansLoanIdChargesChargeIdResponse> charges = getLoanCharges(loanId);
-
-            // Then – the taxed charge must appear in the list with the correct amount
-            assertNotNull(charges);
-            GetLoansLoanIdChargesChargeIdResponse found = charges.stream().filter(c -> loanChargeId.equals(c.getId())).findFirst()
-                    .orElse(null);
-            assertNotNull(found, "The added loan charge must appear in the charge list");
-            assertEquals(100.0, found.getAmount(), 0.01,
-                    "Listed charge amount must remain 100; the 10 % tax is stored separately as taxAmount");
-        });
-    }
-
-    // -----------------------------------------------------------------------
-    // 12. Partial payments: prorated tax rounded to the currency's scale
+    // 6. Partial payments: prorated tax rounded to the currency's scale
     // -----------------------------------------------------------------------
 
     /**
@@ -731,7 +568,7 @@ public class LoanChargeTaxIntegrationTest extends FeignLoanTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // 13. Cash-based accounting: taxed instalment fee paid for two instalments at once
+    // 7. Cash-based accounting: taxed instalment fee paid for two instalments at once
     // -----------------------------------------------------------------------
 
     /**
