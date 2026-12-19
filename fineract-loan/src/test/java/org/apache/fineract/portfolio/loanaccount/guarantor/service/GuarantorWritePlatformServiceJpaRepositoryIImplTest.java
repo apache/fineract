@@ -36,6 +36,7 @@ import com.google.gson.JsonParser;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.Set;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
@@ -120,7 +121,11 @@ public class GuarantorWritePlatformServiceJpaRepositoryIImplTest {
     private void givenGuarantorCommand(final GuarantorType type, final Long entityId) {
         when(fromApiJsonDeserializer.commandFromApiJson(any()))
                 .thenReturn(new GuarantorCommand(null, type.getValue(), entityId, null, null, null, null, null, null, null, null, null,
-                        null, null, null, SAVINGS_ID, BigDecimal.TEN));
+                        null, null, null, SAVINGS_ID, BigDecimal.TEN,
+                        Set.of(GuarantorConstants.GuarantorJSONinputParams.GUARANTOR_TYPE_ID.getValue(),
+                                GuarantorConstants.GuarantorJSONinputParams.ENTITY_ID.getValue(),
+                                GuarantorConstants.GuarantorJSONinputParams.SAVINGS_ID.getValue(),
+                                GuarantorConstants.GuarantorJSONinputParams.AMOUNT.getValue())));
     }
 
     @Test
