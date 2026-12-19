@@ -223,15 +223,15 @@ public class SavingsAccountChargeData implements Serializable {
     }
 
     public boolean isWithdrawalFee() {
-        return ChargeTimeType.fromInt(this.chargeTimeType.getId().intValue()).isWithdrawalFee();
+        return this.chargeTimeType != null && ChargeTimeType.fromInt(this.chargeTimeType.getId().intValue()).isWithdrawalFee();
     }
 
     public boolean isAnnualFee() {
-        return ChargeTimeType.fromInt(this.chargeTimeType.getId().intValue()).isAnnualFee();
+        return this.chargeTimeType != null && ChargeTimeType.fromInt(this.chargeTimeType.getId().intValue()).isAnnualFee();
     }
 
     public boolean isSavingsActivation() {
-        return ChargeTimeType.fromInt(this.chargeTimeType.getId().intValue()).isSavingsActivation();
+        return this.chargeTimeType != null && ChargeTimeType.fromInt(this.chargeTimeType.getId().intValue()).isSavingsActivation();
     }
 
 }

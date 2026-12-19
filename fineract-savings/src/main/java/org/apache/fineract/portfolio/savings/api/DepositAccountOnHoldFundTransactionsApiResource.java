@@ -28,14 +28,11 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.UriInfo;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -47,24 +44,28 @@ import org.springframework.stereotype.Component;
 
 @Path("/v1/savingsaccounts/{savingsId}/onholdtransactions")
 @Component
+// the parameters the Gson serialization supported for ?fields=
+@PartialResponseParameters({ SavingsApiConstants.idParamName, SavingsApiConstants.amountParamName,
+        SavingsApiConstants.onHoldTransactionTypeParamName, SavingsApiConstants.onHoldTransactionDateParamName,
+        SavingsApiConstants.onHoldReversedParamName })
 @Tag(name = "Deposit Account On Hold Fund Transactions", description = "")
 @RequiredArgsConstructor
 public class DepositAccountOnHoldFundTransactionsApiResource {
 
     private final PlatformSecurityContext context;
-    private final DefaultToApiJsonSerializer<DepositAccountOnHoldTransactionData> toApiJsonSerializer;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final DepositAccountOnHoldTransactionReadPlatformService depositAccountOnHoldTransactionReadPlatformService;
     private final SqlValidator sqlValidator;
 
     @GET
+    @JsonLocalDateArrayFormat
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve deposit account on hold fund transactions", operationId = "retrieveAllDepositAccountOnHoldFundTransactions")
     @AlternativeOperationId("retrieveAll_28")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = DepositAccountOnHoldFundTransactionsApiResourceSwagger.GetSavingsAccountsSavingsAccountIdOnHoldTransactionsResponse.class)))
-    public String retrieveAll(@PathParam("savingsId") final Long savingsId, @QueryParam("guarantorFundingId") final Long guarantorFundingId,
-            @Context final UriInfo uriInfo, @QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
-            @QueryParam("orderBy") final String orderBy, @QueryParam("sortOrder") final String sortOrder) {
+    public Page<DepositAccountOnHoldTransactionData> retrieveAll(@PathParam("savingsId") final Long savingsId,
+            @QueryParam("guarantorFundingId") final Long guarantorFundingId, @QueryParam("offset") final Integer offset,
+            @QueryParam("limit") final Integer limit, @QueryParam("orderBy") final String orderBy,
+            @QueryParam("sortOrder") final String sortOrder) {
 
         this.context.authenticatedUser().validateHasReadPermission(SavingsApiConstants.SAVINGS_ACCOUNT_RESOURCE_NAME);
 
@@ -73,12 +74,7 @@ public class DepositAccountOnHoldFundTransactionsApiResource {
         final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset)
                 .orderBy(orderBy).sortOrder(sortOrder).build();
 
-        final Page<DepositAccountOnHoldTransactionData> transfers = this.depositAccountOnHoldTransactionReadPlatformService
-                .retriveAll(savingsId, guarantorFundingId, searchParameters);
-
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, transfers,
-                SavingsApiSetConstants.SAVINGS_ACCOUNT_ON_HOLD_RESPONSE_DATA_PARAMETERS);
+        return this.depositAccountOnHoldTransactionReadPlatformService.retriveAll(savingsId, guarantorFundingId, searchParameters);
     }
 
 }
