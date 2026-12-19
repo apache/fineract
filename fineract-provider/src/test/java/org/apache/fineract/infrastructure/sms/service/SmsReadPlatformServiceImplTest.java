@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.sms.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -35,6 +36,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
@@ -55,6 +57,12 @@ class SmsReadPlatformServiceImplTest {
             from sms_messages_outbound smo
             inner join sms_campaign smc
             on smc.id = smo.campaign_id
+            """;
+
+    private static final String EXPECTED_EXTERNAL_IDS_OF_ALL_SENT_SQL = """
+            select smo.external_id
+            from sms_messages_outbound smo
+            where smo.status_enum = ?
             """;
 
     private final Connection connection = mock(Connection.class);
@@ -113,6 +121,38 @@ class SmsReadPlatformServiceImplTest {
 
         assertTrue(messages.isEmpty());
         assertEquals(1, executedSql.size());
+    }
+
+    @Test
+    void retrieveExternalIdsOfAllSentConvertsIdsOnPostgreSQL() throws SQLException {
+        assertExternalIdsOfAllSent(PostgreSQLTemplates.builder().build());
+    }
+
+    @Test
+    void retrieveExternalIdsOfAllSentConvertsIdsOnMySQL() throws SQLException {
+        assertExternalIdsOfAllSent(MySQLTemplates.builder().build());
+    }
+
+    private void assertExternalIdsOfAllSent(final SQLTemplates templates) throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(templates, new Object[] { "1001" }, new Object[] { null });
+
+        final List<Long> externalIds = service.retrieveExternalIdsOfAllSent(0);
+
+        assertEquals(Arrays.asList(1001L, null), externalIds);
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_EXTERNAL_IDS_OF_ALL_SENT_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveExternalIdsOfAllSentAppliesLimitOnlyWhenPositive() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        service.retrieveExternalIdsOfAllSent(5);
+        service.retrieveExternalIdsOfAllSent(0);
+
+        assertEquals(2, executedSql.size());
+        assertTrue(normalize(executedSql.get(0)).contains("limit"));
+        assertFalse(normalize(executedSql.get(1)).contains("limit"));
     }
 
     private static Object[] messageRow(final Long id, final Long groupId, final Long clientId, final Long staffId,

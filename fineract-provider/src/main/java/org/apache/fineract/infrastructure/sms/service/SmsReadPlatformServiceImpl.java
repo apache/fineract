@@ -162,12 +162,15 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Long> retrieveExternalIdsOfAllSent(final Integer limit) {
-        final String sqlPlusLimit = limit > 0 ? " " + sqlGenerator.limit(limit) : "";
-        final String sql = "select external_id from " + this.smsRowMapper.tableName() + " where status_enum = "
-                + SmsMessageStatusType.SENT.getValue() + sqlPlusLimit;
-
-        return this.jdbcTemplate.queryForList(sql, Long.class); // NOSONAR
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final SQLQuery<String> query = this.sqlQueryFactory.select(smo.externalId).from(smo)
+                .where(smo.statusEnum.eq(SmsMessageStatusType.SENT.getValue()));
+        if (limit > 0) {
+            query.limit(limit);
+        }
+        return query.fetch().stream().map(externalId -> externalId == null ? null : Long.valueOf(externalId)).toList();
     }
 
     @Override
