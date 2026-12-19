@@ -1124,10 +1124,17 @@ public class EventCheckHelper {
 
     private void assertWorkingCapitalLoanDelinquencyData(final WorkingCapitalLoanDelinquencyDataV1 eventDelinquency,
             final GetWorkingCapitalLoansLoanIdResponse body) {
-        if (body.getDelinquencyStartType() == null && body.getDelinquencyStartDate() == null) {
+        if (body.getDelinquencyStartType() == null && body.getDelinquencyStartDate() == null && body.getDelinquencyBucket() == null) {
             return;
         }
         assertThat(eventDelinquency).as("delinquency").isNotNull();
+        Optional.ofNullable(body.getDelinquencyBucket()).ifPresent(bodyBucket -> {
+            assertThat(eventDelinquency.getDelinquencyBucket()).as("delinquency.delinquencyBucket").isNotNull();
+            assertThat(eventDelinquency.getDelinquencyBucket().getId()).as("delinquency.delinquencyBucket.id")
+                    .isEqualTo(bodyBucket.getId());
+            assertThat(eventDelinquency.getDelinquencyBucket().getName()).as("delinquency.delinquencyBucket.name")
+                    .isEqualTo(bodyBucket.getName());
+        });
         Optional.ofNullable(body.getDelinquencyStartType()).ifPresent(bodyStartType -> {
             assertThat(eventDelinquency.getDelinquencyStartType()).as("delinquency.delinquencyStartType").isNotNull();
             assertThat(eventDelinquency.getDelinquencyStartType().getCode()).as("delinquency.delinquencyStartType.code")
