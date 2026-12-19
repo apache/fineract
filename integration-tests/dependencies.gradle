@@ -47,6 +47,7 @@ dependencies {
         exclude group: 'javax.validation'
     }
     testImplementation 'org.awaitility:awaitility'
+    testImplementation 'com.icegreen:greenmail-junit5'
 
     testCompileOnly 'com.github.spotbugs:spotbugs-annotations'
     testCompileOnly 'org.projectlombok:lombok'

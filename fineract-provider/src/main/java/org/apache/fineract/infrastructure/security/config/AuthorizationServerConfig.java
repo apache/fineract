@@ -47,6 +47,7 @@ import org.apache.fineract.infrastructure.security.filter.TenantAwareAuthenticat
 import org.apache.fineract.infrastructure.security.filter.TwoFactorAuthenticationFilter;
 import org.apache.fineract.infrastructure.security.service.AuthTenantDetailsService;
 import org.apache.fineract.infrastructure.security.service.TemporaryPasswordAwareAuthenticationProvider;
+import org.apache.fineract.infrastructure.security.service.TemporaryPasswordLoginService;
 import org.apache.fineract.infrastructure.security.service.TenantAwareJpaPlatformUserDetailsService;
 import org.apache.fineract.infrastructure.security.service.TwoFactorService;
 import org.apache.fineract.useradministration.domain.AppUser;
@@ -103,6 +104,9 @@ public class AuthorizationServerConfig {
     public static final String TENANT_ID = "tenantId";
     @Autowired
     private TenantAwareJpaPlatformUserDetailsService userDetailsService;
+
+    @Autowired
+    private TemporaryPasswordLoginService temporaryPasswordLoginService;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -244,7 +248,8 @@ public class AuthorizationServerConfig {
 
     @Bean
     public DaoAuthenticationProvider customAuthenticationProvider() {
-        DaoAuthenticationProvider authProvider = new TemporaryPasswordAwareAuthenticationProvider(userDetailsService);
+        DaoAuthenticationProvider authProvider = new TemporaryPasswordAwareAuthenticationProvider(userDetailsService,
+                temporaryPasswordLoginService);
         authProvider.setPasswordEncoder(passwordEncoder());
         return authProvider;
     }
