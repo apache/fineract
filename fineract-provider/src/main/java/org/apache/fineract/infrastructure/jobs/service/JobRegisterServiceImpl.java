@@ -42,6 +42,7 @@ import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.jobs.data.JobParameterDTO;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetail;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetail;
+import org.apache.fineract.infrastructure.jobs.exception.JobAlreadyRunningException;
 import org.apache.fineract.infrastructure.jobs.exception.JobNodeIdMismatchingException;
 import org.apache.fineract.infrastructure.jobs.exception.JobNotFoundException;
 import org.apache.fineract.infrastructure.jobs.service.jobname.JobNameData;
@@ -250,6 +251,9 @@ public class JobRegisterServiceImpl implements JobRegisterService, ApplicationLi
         final ScheduledJobDetail scheduledJobDetail = this.scheduledJobReadService.findByJobId(jobId);
         if (scheduledJobDetail == null) {
             throw new JobNotFoundException(String.valueOf(jobId));
+        }
+        if (scheduledJobDetail.isCurrentlyRunning()) {
+            throw new JobAlreadyRunningException(scheduledJobDetail.getJobName());
         }
         final String nodeIdStored = scheduledJobDetail.getNodeId().toString();
 

@@ -44,6 +44,9 @@ public class ExecuteAllDirtyJobsTasklet implements Tasklet {
         List<ScheduledJobDetail> jobDetails = scheduledJobDetailsRepository.findAllMismatchedJobs(true);
 
         for (ScheduledJobDetail scheduledJobDetail : jobDetails) {
+            if (scheduledJobDetail.isCurrentlyRunning()) {
+                continue;
+            }
             if (scheduledJobDetail.getNodeId().toString().equals(fineractProperties.getNodeId())) {
                 jobRegisterService.executeJobWithParameters(scheduledJobDetail.getId(), Set.of());
             }
