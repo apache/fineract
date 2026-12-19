@@ -283,6 +283,11 @@ public class StandingInstructionWriteServiceImpl implements StandingInstructionW
             baseDataValidator.reset().parameter(transferTypeParamName).failWithCode(errorCode);
         }
 
+        if (StandingInstructionStatus.fromInt(instruction.getStatus()).isActive() && details.toLoanAccount() != null
+                && !details.toLoanAccount().getStatus().isActive()) {
+            baseDataValidator.reset().parameter(statusParamName).failWithCode("loan.not.active");
+        }
+
         if (!dataValidationErrors.isEmpty()) {
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }

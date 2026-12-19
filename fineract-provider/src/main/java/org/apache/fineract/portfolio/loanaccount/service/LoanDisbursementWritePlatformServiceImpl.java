@@ -35,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
@@ -554,8 +555,18 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
 
                 // name is auto-generated
                 final String name = "To loan " + loan.getAccountNumber() + " from savings " + linkedSavingsAccount.getAccountNumber();
-                // the instruction created for an earlier tranche already pays the dues of the loan
-                if (this.standingInstructionRepository.existsByName(name)) {
+                // reuse the existing instruction; a disabled one is reactivated only on the first disbursement (e.g.
+                // after undo
+                // disbursal), so a user's disable is kept for later tranches
+                final Optional<AccountTransferStandingInstruction> existingInstruction = this.standingInstructionRepository
+                        .findByName(name);
+                if (existingInstruction.isPresent()) {
+                    final AccountTransferStandingInstruction instruction = existingInstruction.get();
+                    final boolean isFirstDisbursement = (loan.isMultiDisburmentLoan()
+                            && loan.getDisbursedLoanDisbursementDetails().size() == 1) || !loan.isMultiDisburmentLoan();
+                    if (StandingInstructionStatus.fromInt(instruction.getStatus()).isDisabled() && isFirstDisbursement) {
+                        instruction.updateStatus(StandingInstructionStatus.ACTIVE.getValue());
+                    }
                     return;
                 }
                 final Office fromOffice = loan.getOffice();
@@ -754,11 +765,10 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             throw new GeneralPlatformDomainRuleException("error.msg.loan.is.charged.off",
                     "Undo Loan: " + loanId + " disbursement is not allowed. Loan Account is Charged-off", loanId);
         }
-        if (standingInstructionRepository.existsByLoanAccountAndStatuses(loan,
-                List.of(StandingInstructionStatus.ACTIVE.getValue(), StandingInstructionStatus.DISABLED.getValue()))) {
+        if (standingInstructionRepository.existsByLoanAccountAndStatuses(loan, List.of(StandingInstructionStatus.ACTIVE.getValue()))) {
             throw new GeneralPlatformDomainRuleException("error.msg.loan.undo.disbursal.standing.instruction.exists",
                     "Undo disbursal is not allowed for loan " + loanId
-                            + " because it has active or disabled standing instructions. Delete them and try again.",
+                            + " because it has active standing instructions. Disable them and try again.",
                     loanId);
         }
 
