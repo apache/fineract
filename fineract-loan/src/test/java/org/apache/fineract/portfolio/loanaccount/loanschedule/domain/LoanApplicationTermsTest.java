@@ -38,21 +38,30 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.ApplicationCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
+import org.apache.fineract.organisation.monetary.mapper.CurrencyMapper;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDays;
 import org.apache.fineract.portfolio.common.domain.DaysInMonthType;
 import org.apache.fineract.portfolio.common.domain.DaysInYearCustomStrategyType;
 import org.apache.fineract.portfolio.common.domain.DaysInYearType;
+import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
+import org.apache.fineract.portfolio.loanproduct.domain.InterestCalculationPeriodMethod;
 import org.apache.fineract.portfolio.loanproduct.domain.InterestMethod;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class LoanApplicationTermsTest {
 
@@ -127,6 +136,74 @@ class LoanApplicationTermsTest {
                 null, null, ZERO, null, NONE, null, ZERO, emptyList(), true, 0, false, holidayDetailDTO, false, false, false, null, false,
                 false, null, false, DISBURSEMENT_DATE, disbursementDate, CUMULATIVE, LoanScheduleProcessingType.HORIZONTAL, null, false,
                 null, null, null, false, null, false, null, null, null, false, null, null, null, false, false, null);
+    }
+
+    @Test
+    void cumulativeSchedule_yearlyTermWithMonthlyRepayments_usesRepaymentFrequencyForIdealDisbursementDate() {
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 1, 15))));
+
+        // 1-year loan (loanTermPeriodFrequencyType = YEARS) repaid monthly (repaymentPeriodFrequencyType = MONTHS)
+        // Disbursed 2026-01-15, first repayment 2026-02-01, interestChargedFromSameAsDisbursalDate = false
+        // Ideal disbursement date must step back 1 MONTH (to 2026-01-01 -> 30/360 = 1.00 interest),
+        // NOT 1 YEAR (to 2025-02-01 -> 12.00 interest).
+        LoanApplicationTerms terms = yearlyTermMonthlyRepaymentDecliningTerms(LocalDate.of(2026, 1, 15), LocalDate.of(2026, 2, 1), null,
+                false);
+
+        HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
+                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
+                false, false);
+        CurrencyMapper currencyMapper = Mockito.mock(CurrencyMapper.class);
+        Mockito.when(currencyMapper.map(Mockito.any())).thenReturn(currency.toData());
+
+        CumulativeDecliningBalanceInterestLoanScheduleGenerator generator = new CumulativeDecliningBalanceInterestLoanScheduleGenerator(
+                new DefaultScheduledDateGenerator(), new DefaultPaymentPeriodsInOneYearCalculator(),
+                Mockito.mock(LoanTransactionRepository.class), currencyMapper);
+
+        LoanScheduleModel schedule = generator.generate(MC, terms, Collections.emptySet(), holidayDetailDTO);
+
+        assertThat(schedule.getPeriods().get(1).interestDue()).isEqualByComparingTo(new BigDecimal("1.00"));
+    }
+
+    @Test
+    void cumulativeSchedule_yearlyTermWithMonthlyRepayments_usesRepaymentFrequencyForGraceFraction() {
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 1, 1))));
+
+        // 1-year loan (YEARS) repaid monthly (MONTHS), disbursed 2026-01-01, first repayment 2026-02-01,
+        // with interestChargedFromDate = 2026-01-16 (15 grace days in a 1-month period -> 15/30 = 0.5, not 15/365)
+        LoanApplicationTerms terms = yearlyTermMonthlyRepaymentDecliningTerms(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1),
+                LocalDate.of(2026, 1, 16), true);
+
+        HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
+                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
+                false, false);
+        CurrencyMapper currencyMapper = Mockito.mock(CurrencyMapper.class);
+        Mockito.when(currencyMapper.map(Mockito.any())).thenReturn(currency.toData());
+
+        CumulativeDecliningBalanceInterestLoanScheduleGenerator generator = new CumulativeDecliningBalanceInterestLoanScheduleGenerator(
+                new DefaultScheduledDateGenerator(), new DefaultPaymentPeriodsInOneYearCalculator(),
+                Mockito.mock(LoanTransactionRepository.class), currencyMapper);
+
+        LoanScheduleModel schedule = generator.generate(MC, terms, Collections.emptySet(), holidayDetailDTO);
+
+        assertThat(schedule.getPeriods().get(1).interestDue()).isEqualByComparingTo(new BigDecimal("0.52"));
+        assertThat(schedule.getPeriods().get(2).interestDue()).isEqualByComparingTo(new BigDecimal("0.92"));
+    }
+
+    private LoanApplicationTerms yearlyTermMonthlyRepaymentDecliningTerms(LocalDate disbursementDate, LocalDate firstRepaymentDate,
+            LocalDate interestChargedFromDate, boolean interestChargedFromSameAsDisbursalDate) {
+        HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
+                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
+                false, false);
+        Money principalAmount = Money.of(fromApplicationCurrency(currency), BigDecimal.valueOf(100));
+        return LoanApplicationTerms.assembleFrom(currency.toData(), 1, PeriodFrequencyType.YEARS, 12, 1, MONTHS, null, null, null, INVALID,
+                org.apache.fineract.portfolio.loanproduct.domain.AmortizationMethod.EQUAL_PRINCIPAL, InterestMethod.DECLINING_BALANCE,
+                BigDecimal.ONE, MONTHS, BigDecimal.valueOf(12), InterestCalculationPeriodMethod.DAILY, false, principalAmount,
+                disbursementDate, null, firstRepaymentDate, null, null, null, null, interestChargedFromDate,
+                Money.of(fromApplicationCurrency(currency), ZERO), false, null, emptyList(), BigDecimal.valueOf(36_000L), null,
+                DaysInMonthType.DAYS_30, DaysInYearType.DAYS_360, false, null, null, null, null, null, ZERO, null, NONE, null, ZERO,
+                emptyList(), interestChargedFromSameAsDisbursalDate, 0, false, holidayDetailDTO, false, false, false, null, false, false,
+                null, false, DISBURSEMENT_DATE, disbursementDate, CUMULATIVE, LoanScheduleProcessingType.HORIZONTAL, null, false, null,
+                null, null, false, null, false, null, null, null, false, null, null, null, false, false, null);
     }
 
     @Test
