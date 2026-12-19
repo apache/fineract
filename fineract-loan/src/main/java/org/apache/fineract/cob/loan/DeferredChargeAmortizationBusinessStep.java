@@ -22,7 +22,6 @@ import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
 import org.springframework.stereotype.Component;
@@ -38,23 +37,17 @@ public class DeferredChargeAmortizationBusinessStep implements LoanCOBBusinessSt
     @Transactional
     @Override
     public Loan execute(final Loan loan) {
-        if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+        if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization() || loan.isChargedOff()) {
+            // Remaining deferred income was released on charge-off. Do not create new deferrals or amortize while
+            // charged off — otherwise post-charge-off AM would credit expense without a RELATED link and undo could
+            // not reverse them cleanly.
             return loan;
         }
 
         final LocalDate businessDate = DateUtils.getBusinessLocalDate();
-        createDueSpecifiedDueDateDeferral(loan, businessDate);
+        loanDeferredChargeWritePlatformService.createDueSpecifiedDueDateDeferrals(loan, businessDate);
         loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationTillDate(loan, businessDate, true);
         return loan;
-    }
-
-    private void createDueSpecifiedDueDateDeferral(final Loan loan, final LocalDate businessDate) {
-        for (final LoanCharge charge : loan.getCharges()) {
-            if (charge.isActive() && charge.isAmortized() && charge.isSpecifiedDueDate() && !charge.isWaived()
-                    && !DateUtils.isAfter(charge.getDueLocalDate(), businessDate)) {
-                loanDeferredChargeWritePlatformService.createForEffectiveCharge(loan, charge, charge.getDueLocalDate());
-            }
-        }
     }
 
     @Override
