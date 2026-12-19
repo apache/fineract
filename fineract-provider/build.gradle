@@ -401,6 +401,132 @@ tasks.register('migrateDatabase') {
     }
 }
 
+// Aggregated changelogs (FSIP-13): the generator is kept in its own source set so it is not part of the application jar.
+sourceSets {
+    changelogAggregation {
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath + configurations.driver
+    }
+    changelogAggregationTest {
+        compileClasspath += sourceSets.changelogAggregation.output + sourceSets.changelogAggregation.compileClasspath + configurations.testCompileClasspath
+        runtimeClasspath += sourceSets.changelogAggregation.output + sourceSets.changelogAggregation.runtimeClasspath + configurations.testRuntimeClasspath
+    }
+}
+
+tasks.register('testChangelogAggregation', Test) {
+    group = 'verification'
+    description = 'Runs the unit tests of the aggregated changelog generator (no database needed).'
+    testClassesDirs = sourceSets.changelogAggregationTest.output.classesDirs
+    classpath = sourceSets.changelogAggregationTest.runtimeClasspath
+    useJUnitPlatform()
+}
+tasks.named('check') { dependsOn 'testChangelogAggregation' }
+
+tasks.register('generateAggregatedChangelogs', JavaExec) {
+    group = 'liquibase'
+    description = 'Builds a fresh tenant store and tenant database through db.changelog-master.xml and generates the aggregated DDL and DML from them. ' +
+            'Properties: aggregationDbType (postgresql or mysql), aggregationTenantStoreJdbcUrl, aggregationJdbcUrl (tenant), ' +
+            'aggregationUsername, aggregationPassword, aggregationRelease (changeset id prefix, default 1.18.0), ' +
+            'aggregationPreviousRelease (release whose marker makes the changesets MARK_RAN, default 1.17.0; none leaves the preconditions out). ' +
+            'Both databases must exist and be empty. Raw output goes to build/aggregated-changelogs/raw/<db>, the aggregated changelogs to build/aggregated-changelogs/<db>.'
+
+    def dbType = (project.findProperty('aggregationDbType') ?: 'postgresql').toString()
+    def defaultUrl = dbType == 'mysql' ? 'jdbc:mysql://localhost:3306/fineract_aggregation' : 'jdbc:postgresql://localhost:5432/fineract_aggregation'
+    def defaultTenantStoreUrl = defaultUrl + '_tenants'
+    def defaultUsername = dbType == 'mysql' ? project.ext.mysqlUser : project.ext.pgUser
+    def defaultPassword = dbType == 'mysql' ? project.ext.mysqlPassword : project.ext.pgPassword
+
+    classpath = sourceSets.changelogAggregation.runtimeClasspath
+    mainClass = 'org.apache.fineract.infrastructure.core.service.migration.aggregation.AggregatedChangelogGenerator'
+    args = [
+        dbType,
+        (project.findProperty('aggregationTenantStoreJdbcUrl') ?: defaultTenantStoreUrl).toString(),
+        (project.findProperty('aggregationJdbcUrl') ?: defaultUrl).toString(),
+        (project.findProperty('aggregationUsername') ?: defaultUsername).toString(),
+        layout.buildDirectory.dir('aggregated-changelogs').get().asFile.path,
+        (project.findProperty('aggregationRelease') ?: '1.18.0').toString(),
+        (project.findProperty('aggregationPreviousRelease') ?: '1.17.0').toString()
+    ]
+    environment 'AGGREGATION_DB_PASSWORD', (project.findProperty('aggregationPassword') ?: defaultPassword).toString()
+    systemProperty 'user.timezone', 'UTC'
+    outputs.upToDateWhen { false }
+}
+
+tasks.register('postProcessAggregatedChangelogs', JavaExec) {
+    group = 'liquibase'
+    description = 'Runs only the post-processing step of generateAggregatedChangelogs again, on the raw output in build/aggregated-changelogs/raw/<db>, without a database. ' +
+            'Properties: aggregationDbType (postgresql or mysql), aggregationRelease (default 1.18.0), aggregationPreviousRelease (default 1.17.0, or none).'
+
+    def dbType = (project.findProperty('aggregationDbType') ?: 'postgresql').toString()
+    def outputDir = layout.buildDirectory.dir('aggregated-changelogs').get().asFile
+
+    classpath = sourceSets.changelogAggregation.runtimeClasspath
+    mainClass = 'org.apache.fineract.infrastructure.core.service.migration.aggregation.AggregatedChangelogPostProcessor'
+    args = [
+        dbType,
+        new File(outputDir, "raw/${dbType}").path,
+        new File(outputDir, dbType).path,
+        (project.findProperty('aggregationRelease') ?: '1.18.0').toString(),
+        (project.findProperty('aggregationPreviousRelease') ?: '1.17.0').toString()
+    ]
+    outputs.upToDateWhen { false }
+}
+
+tasks.register('copyAggregatedChangelogs', Copy) {
+    group = 'liquibase'
+    description = 'Copies the aggregated changelogs from build/aggregated-changelogs/<db>/<tenant|tenant-store> to ' +
+            'src/main/resources/db/changelog/<tenant|tenant-store>/aggregated/<db>, the path their logicalFilePath names. ' +
+            'Run generateAggregatedChangelogs for each database type first.'
+
+    def generated = layout.buildDirectory.dir('aggregated-changelogs')
+    into layout.projectDirectory.dir('src/main/resources/db/changelog')
+    // A partial copy would leave the files of the other database type from an older release next to the new ones
+    doFirst {
+        def missing = []
+        ['postgresql', 'mysql'].each { dbType ->
+            ['tenant', 'tenant-store'].each { database ->
+                ['ddl.xml', 'dml.xml', 'fk.xml'].each { file ->
+                    def path = generated.get().file("${dbType}/${database}/${file}").asFile
+                    if (!path.exists()) {
+                        missing << path
+                    }
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new GradleException('Not copied, run generateAggregatedChangelogs for both database types first. Missing: ' + missing.join(', '))
+        }
+    }
+    ['postgresql', 'mysql'].each { dbType ->
+        ['tenant', 'tenant-store'].each { database ->
+            from(generated.map { it.dir("${dbType}/${database}") }) {
+                include 'ddl.xml', 'dml.xml', 'fk.xml'
+                into "${database}/aggregated/${dbType}"
+            }
+        }
+    }
+}
+
+tasks.register('archiveReleaseChangelogs', JavaExec) {
+    group = 'liquibase'
+    description = 'Moves the standalone changelogs that shipped in a release to the archive and removes their includes from the master changelogs, ' +
+            'once the aggregated changelogs replace them. Prints what it would do unless archiveApply=true. ' +
+            'Properties: archiveReleaseRef (git ref of the release, default 1.17.0; - archives everything reachable), ' +
+            'archiveDir (per module, default src/archive), archiveExtraDirs (comma separated, default the upgrades/ changelogs; - for none), ' +
+            'archiveApply (default false).'
+
+    classpath = sourceSets.changelogAggregation.runtimeClasspath
+    mainClass = 'org.apache.fineract.infrastructure.core.service.migration.aggregation.ChangelogArchiver'
+    args = [
+        rootDir.path,
+        (project.findProperty('archiveReleaseRef') ?: '1.17.0').toString(),
+        (project.findProperty('archiveDir') ?: 'src/archive').toString(),
+        (project.findProperty('archiveExtraDirs') ?: 'default').toString(),
+        (project.findProperty('archiveApply') ?: 'false').toString()
+    ]
+    outputs.upToDateWhen { false }
+}
+
 cucumber {
     tags = 'not @ignore'
     main = 'io.cucumber.core.cli.Main'
