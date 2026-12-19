@@ -50,7 +50,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionComparator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 
@@ -313,9 +312,7 @@ public class LoanAccrualReprocessingServiceImpl implements LoanAccrualReprocessi
         return installment.getFeeChargesCharged(loan.getCurrency()).isLessThan(fee)
                 || installment.getInterestCharged(loan.getCurrency()).isLessThan(interest)
                 || installment.getPenaltyChargesCharged(loan.getCurrency()).isLessThan(penalty)
-                || (LoanInterestRecalculationCalculator.isInterestBearing(
-                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                        loan.getLoanTermVariations()) && DateUtils.isEqual(loan.getAccruedTill(), loanTransaction.getTransactionDate())
+                || (loan.isInterestBearing() && DateUtils.isEqual(loan.getAccruedTill(), loanTransaction.getTransactionDate())
                         && !DateUtils.isEqual(loan.getAccruedTill(), installment.getDueDate()));
     }
 

@@ -24,7 +24,6 @@ import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanRepaymentScheduleModelData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.ProgressiveLoanScheduleGenerator;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
@@ -39,8 +38,7 @@ public class LoanScheduleGeneratorServiceImpl implements LoanScheduleGeneratorSe
     @Override
     public BigDecimal calculateInteresOnlyWithFirtDisbursement(final Loan loan) {
         if (!loan.isMultiDisburmentLoan() || loan.getDisbursementDetails().isEmpty() || loan.getDisbursementDetails().size() == 1) {
-            return LoanBalanceCalculator.calculateTotalInterestCharged(loan.getSummary(), loan.getRepaymentScheduleInstallments(),
-                    loan.getCurrency());
+            return loan.getTotalInterest();
         }
 
         final MathContext mc = MoneyHelper.getMathContext();

@@ -25,7 +25,6 @@ import org.apache.fineract.infrastructure.core.domain.BatchRequestContextHolder;
 import org.apache.fineract.infrastructure.core.domain.FineractRequestContextHolder;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionProcessingService;
 import org.springframework.stereotype.Component;
@@ -64,9 +63,7 @@ public class LoanAccountDomainServiceJpaHelper {
                 return null;
             }
             loan = loanAssembler.assembleFrom(loan.getId());
-            if (loan.isCumulativeSchedule() && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+            if (loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 Money outstanding = loanTransactionProcessingService
                         .fetchPrepaymentDetail(scheduleGeneratorDTOForPrepay, transactionDate, loan).getTotalOutstanding();
                 if (repaymentAmount.isGreaterThanOrEqualTo(outstanding)) {

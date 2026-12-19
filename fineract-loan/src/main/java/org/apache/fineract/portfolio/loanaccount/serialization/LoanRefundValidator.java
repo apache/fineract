@@ -26,9 +26,7 @@ import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanStateTransitionException;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanTransactionTypeException;
 import org.springframework.stereotype.Component;
@@ -42,7 +40,7 @@ public final class LoanRefundValidator {
                 final String errorMessage = "The refund amount must be less than or equal to overpaid amount ";
                 throw new InvalidLoanStateTransitionException("transaction", "is.exceeding.overpaid.amount", errorMessage,
                         loan.getTotalOverpaid(), loanTransaction.getAmount(loan.getCurrency()).getAmount());
-            } else if (!LoanTransactionDateCalculator.isAfterLastRepayment(loanTransaction, loan.getLoanTransactions())) {
+            } else if (!loan.isAfterLastRepayment(loanTransaction, loan.getLoanTransactions())) {
                 final String errorMessage = "Transfer funds is allowed only after last repayment date";
                 throw new InvalidLoanStateTransitionException("transaction", "is.not.after.repayment.date", errorMessage);
             }
@@ -82,7 +80,7 @@ public final class LoanRefundValidator {
             final String errorMessage = "This refund option is only for active loans ";
             throw new InvalidLoanStateTransitionException("transaction", "is.exceeding.overpaid.amount", errorMessage,
                     loan.getTotalOverpaid(), loanTransaction.getAmount(loan.getCurrency()).getAmount());
-        } else if (LoanBalanceCalculator.calculateTotalPaidInRepayments(loan.getLoanTransactions(), loan.getCurrency()).isZero()) {
+        } else if (loan.getTotalPaidInRepayments().isZero()) {
             final String errorMessage = "Cannot refund when no payment has been made";
             throw new InvalidLoanStateTransitionException("transaction", "no.payment.yet.made.for.loan", errorMessage);
         }

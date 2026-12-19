@@ -36,18 +36,15 @@ import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanEvent;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.MoneyHolder;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.TransactionCtx;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanStateTransitionException;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanTransactionTypeException;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanRefundValidator;
 
@@ -118,8 +115,7 @@ public class LoanDownPaymentHandlerServiceImpl implements LoanDownPaymentHandler
         }
 
         if (loanTransaction.isInterestWaiver()) {
-            Money totalInterestOutstandingOnLoan = LoanBalanceCalculator
-                    .calculateTotalInterestOutstanding(loan.getRepaymentScheduleInstallments(), loan.getCurrency());
+            Money totalInterestOutstandingOnLoan = loan.getTotalInterestOutstandingOnLoan();
             if (adjustedTransaction != null) {
                 totalInterestOutstandingOnLoan = totalInterestOutstandingOnLoan.plus(adjustedTransaction.getAmount(loan.loanCurrency()));
             }
@@ -150,9 +146,7 @@ public class LoanDownPaymentHandlerServiceImpl implements LoanDownPaymentHandler
             if (loanTransaction.isInterestWaiver()) {
                 loanTransaction.adjustInterestComponent();
             }
-            if (!loan.isProgressiveSchedule() && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+            if (!loan.isProgressiveSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 if (currentInstallment == null || currentInstallment.isNotFullyPaidOff()) {
                     reprocessOnPostConditions = true;
                 } else {
@@ -165,9 +159,7 @@ public class LoanDownPaymentHandlerServiceImpl implements LoanDownPaymentHandler
             }
         }
         if (!processLatest || reprocessOnPostConditions) {
-            if (loan.isCumulativeSchedule() && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                    loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                    loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+            if (loan.isCumulativeSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()) {
                 loanScheduleService.regenerateRepaymentScheduleWithInterestRecalculation(loan, scheduleGeneratorDTO);
             } else if (loan.isProgressiveSchedule()) {
                 loanScheduleService.regenerateRepaymentSchedule(loan, scheduleGeneratorDTO);
@@ -180,10 +172,7 @@ public class LoanDownPaymentHandlerServiceImpl implements LoanDownPaymentHandler
          **/
         if (loanTransaction.isNotRecoveryRepayment()) {
             loanLifecycleStateMachine.determineAndTransition(loan,
-                    adjustedTransaction != null
-                            ? LoanTransactionDateCalculator.calculateLastUserTransactionDate(loan.getDisbursementDate(),
-                                    loan.getLoanTransactions())
-                            : loanTransaction.getTransactionDate());
+                    adjustedTransaction != null ? loan.getLastUserTransactionDate() : loanTransaction.getTransactionDate());
         } else {
             loanBalanceService.updateLoanSummaryDerivedFields(loan);
         }

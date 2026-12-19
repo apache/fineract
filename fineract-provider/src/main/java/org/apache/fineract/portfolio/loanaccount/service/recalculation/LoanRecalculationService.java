@@ -38,8 +38,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachin
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallmentRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionDateCalculator;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAccrualsProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
@@ -95,22 +93,16 @@ public class LoanRecalculationService {
         loanScheduleService.regenerateScheduleWithReprocessingTransactions(loan);
 
         loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-        if (LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())) {
+        if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
             loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
         }
 
         loanRepaymentScheduleInstallmentRepository.saveAll(loan.getRepaymentScheduleInstallments());
         final Loan savedLoan = loanRepositoryWrapper.saveAndFlush(loan);
 
-        loanLifecycleStateMachine.determineAndTransition(savedLoan, LoanTransactionDateCalculator
-                .calculateLastUserTransactionDate(savedLoan.getDisbursementDate(), savedLoan.getLoanTransactions()));
+        loanLifecycleStateMachine.determineAndTransition(savedLoan, savedLoan.getLastUserTransactionDate());
         loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(savedLoan,
-                LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        savedLoan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), savedLoan.isProgressiveSchedule(),
-                        savedLoan.getLoanTermVariations(), savedLoan.isInterestRecalculationEnabled()),
-                true);
+                savedLoan.isInterestBearingAndInterestRecalculationEnabled(), true);
         loanAccountDomainService.setLoanDelinquencyTag(savedLoan, DateUtils.getBusinessLocalDate());
 
         businessEventNotifierService.notifyPostBusinessEvent(new LoanBalanceChangedBusinessEvent(savedLoan));

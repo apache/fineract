@@ -70,7 +70,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.arrears.LoanArrearsData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanSchedulePeriodData;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.query.QMLoan;
 import org.apache.fineract.query.QMLoanRepaymentScheduleHistory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -402,10 +401,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     private void handleArrearsForLoan(Loan loan) {
-        if (loan != null && loan.isOpen()
-                && LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                        loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                        loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
+        if (loan != null && loan.isOpen() && loan.isInterestBearingAndInterestRecalculationEnabled()
                 && loan.loanProduct().isArrearsBasedOnOriginalSchedule()) {
             updateLoanArrearsAgeingDetailsWithOriginalSchedule(loan);
         } else {

@@ -33,7 +33,6 @@ import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCreditAllocationRule;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
@@ -54,7 +53,7 @@ public class LoanBalanceService {
     private final FlushModeHandler flushModeHandler;
 
     public Money calculateTotalOverpayment(final Loan loan) {
-        Money totalPaidInRepayments = LoanBalanceCalculator.calculateTotalPaidInRepayments(loan.getLoanTransactions(), loan.getCurrency());
+        Money totalPaidInRepayments = loan.getTotalPaidInRepayments();
 
         final MonetaryCurrency currency = loan.getCurrency();
         Money cumulativeTotalPaidOnInstallments = Money.zero(currency);

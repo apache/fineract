@@ -627,9 +627,7 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         LoanPaymentAllocationRule loanPaymentAllocationRule = mock(LoanPaymentAllocationRule.class);
         when(loan.getLoanProductRelatedDetail()).thenReturn(loanProductRelatedDetail);
         when(loanProductRelatedDetail.getLoanScheduleProcessingType()).thenReturn(LoanScheduleProcessingType.HORIZONTAL);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductRelatedDetail);
-        when(loanProductRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
-        when(loan.isInterestRecalculationEnabled()).thenReturn(true);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(Boolean.TRUE);
 
         when(loanTransaction.getLoan()).thenReturn(loan);
         when(loan.getCurrency()).thenReturn(currency);
@@ -701,10 +699,10 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         LoanProductRelatedDetail loanProductRelatedDetail = mock(LoanProductRelatedDetail.class);
         when(loanProductRelatedDetail.getInstallmentAmountInMultiplesOf()).thenReturn(null);
         when(loanProductRelatedDetail.isEnableDownPayment()).thenReturn(false);
-        when(loanProductRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
 
         Loan loan = mock(Loan.class);
         when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductRelatedDetail);
+        when(loan.isInterestBearing()).thenReturn(true);
 
         LoanRepaymentScheduleInstallment installment1 = spy(
                 new LoanRepaymentScheduleInstallment(loan, 1, disbursementDate, disbursementDate.plusMonths(1), BigDecimal.valueOf(200.0),
@@ -771,7 +769,6 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         when(detail.getInstallmentAmountInMultiplesOf()).thenReturn(null);
         when(detail.isEnableDownPayment()).thenReturn(true);
         when(detail.getDisbursedAmountPercentageForDownPayment()).thenReturn(BigDecimal.valueOf(25));
-        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
 
         Loan loan = mock(Loan.class);
         when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
@@ -826,7 +823,6 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         when(detail.getInstallmentAmountInMultiplesOf()).thenReturn(null);
         when(detail.isEnableDownPayment()).thenReturn(true);
         when(detail.getDisbursedAmountPercentageForDownPayment()).thenReturn(BigDecimal.valueOf(25));
-        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
 
         Loan loan = mock(Loan.class);
         when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
@@ -881,7 +877,6 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         when(detail.getInstallmentAmountInMultiplesOf()).thenReturn(null);
         when(detail.isEnableDownPayment()).thenReturn(true);
         when(detail.getDisbursedAmountPercentageForDownPayment()).thenReturn(BigDecimal.valueOf(25));
-        when(detail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
 
         Loan loan = mock(Loan.class);
         when(loan.getLoanRepaymentScheduleDetail()).thenReturn(detail);
@@ -956,9 +951,7 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         when(loanProductRelatedDetail.getLoanScheduleProcessingType()).thenReturn(LoanScheduleProcessingType.HORIZONTAL);
         when(loan.getLoanProductRelatedDetail()).thenReturn(loanProductRelatedDetail);
         when(loan.getCurrency()).thenReturn(currency);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductRelatedDetail);
-        when(loanProductRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
-        when(loan.isInterestRecalculationEnabled()).thenReturn(true);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(Boolean.TRUE);
         final LoanInterestRecalculationDetails interestRecalculationDetails = mock(LoanInterestRecalculationDetails.class);
         when(interestRecalculationDetails.disallowInterestCalculationOnPastDue()).thenReturn(Boolean.FALSE);
         // Only consulted on the EMI calculator branch, which the additional installment must not take
@@ -1056,9 +1049,7 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         when(loanProductRelatedDetail.getLoanScheduleProcessingType()).thenReturn(LoanScheduleProcessingType.HORIZONTAL);
         when(loan.getLoanProductRelatedDetail()).thenReturn(loanProductRelatedDetail);
         when(loan.getCurrency()).thenReturn(currency);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductRelatedDetail);
-        when(loanProductRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
-        when(loan.isInterestRecalculationEnabled()).thenReturn(true);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(Boolean.TRUE);
         final LoanInterestRecalculationDetails interestRecalculationDetails = mock(LoanInterestRecalculationDetails.class);
         when(interestRecalculationDetails.disallowInterestCalculationOnPastDue()).thenReturn(Boolean.FALSE);
         lenient().when(interestRecalculationDetails.getRestFrequencyType()).thenReturn(RecalculationFrequencyType.DAILY);
@@ -1985,9 +1976,7 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         final LoanProductRelatedDetail loanProductRelatedDetail = mock(LoanProductRelatedDetail.class);
         when(loan.getLoanProductRelatedDetail()).thenReturn(loanProductRelatedDetail);
         when(loanProductRelatedDetail.getChargeOffBehaviour()).thenReturn(LoanChargeOffBehaviour.ZERO_INTEREST);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanProductRelatedDetail);
-        when(loanProductRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.TEN);
-        when(loan.isInterestRecalculationEnabled()).thenReturn(true);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(true);
         when(loan.isNpa()).thenReturn(true);
         when(loan.getCurrency()).thenReturn(MONETARY_CURRENCY);
         // Money.of() reads the statically mocked MoneyHelper, so it must not be evaluated inside a when() call
@@ -2054,8 +2043,6 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         when(emiCalculator.generateInstallmentInterestScheduleModel(anyList(), any(ILoanConfigurationDetails.class),
                 nullable(Integer.class), any(MathContext.class))).thenReturn(scheduleModel);
         when(loan.getLoanProductRelatedDetail()).thenReturn(productRelatedDetail);
-        when(loan.getLoanRepaymentScheduleDetail()).thenReturn(productRelatedDetail);
-        when(productRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
         when(productRelatedDetail.getInstallmentAmountInMultiplesOf()).thenReturn(1);
         when(loan.getCurrency()).thenReturn(MONETARY_CURRENCY);
         when(loanTermVariations.toData()).thenReturn(loanTermVariationsData);

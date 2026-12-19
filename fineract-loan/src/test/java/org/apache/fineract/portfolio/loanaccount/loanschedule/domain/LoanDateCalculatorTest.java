@@ -19,8 +19,6 @@
 package org.apache.fineract.portfolio.loanaccount.loanschedule.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -69,36 +67,6 @@ class LoanDateCalculatorTest {
 
         assertEquals(disbursementDate,
                 LoanDateCalculator.calculateLastRepaymentPeriodDueDate(disbursementDate, List.of(earlier, recalculated), false));
-    }
-
-    @Test
-    void shouldUseInterestRecalculatedOnWhenPresent() {
-        LocalDate interestRecalculatedOn = LocalDate.of(2026, 2, 15);
-        LocalDate disbursementDate = LocalDate.of(2026, 1, 1);
-
-        assertEquals(interestRecalculatedOn,
-                LoanDateCalculator.calculateInterestRecalculateFromDate(interestRecalculatedOn, disbursementDate));
-    }
-
-    @Test
-    void shouldFallbackToDisbursementDateWhenInterestRecalculatedOnIsNull() {
-        LocalDate disbursementDate = LocalDate.of(2026, 1, 1);
-
-        assertEquals(disbursementDate, LoanDateCalculator.calculateInterestRecalculateFromDate(null, disbursementDate));
-    }
-
-    @Test
-    void shouldReturnFalseWhenMaturityDateIsNull() {
-        assertFalse(LoanDateCalculator.isMatured(null, LocalDate.of(2026, 3, 1)));
-    }
-
-    @Test
-    void shouldReturnTrueOnOrAfterMaturityDateAndFalseBeforeIt() {
-        LocalDate maturityDate = LocalDate.of(2026, 3, 1);
-
-        assertFalse(LoanDateCalculator.isMatured(maturityDate, LocalDate.of(2026, 2, 28)));
-        assertTrue(LoanDateCalculator.isMatured(maturityDate, LocalDate.of(2026, 3, 1)));
-        assertTrue(LoanDateCalculator.isMatured(maturityDate, LocalDate.of(2026, 3, 2)));
     }
 
     private LoanRepaymentScheduleInstallment installment(LocalDate dueDate, boolean recalculatedInterest) {

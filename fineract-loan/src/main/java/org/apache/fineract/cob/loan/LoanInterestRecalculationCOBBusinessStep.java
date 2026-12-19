@@ -29,7 +29,6 @@ import org.apache.fineract.portfolio.floatingrates.domain.FloatingRate;
 import org.apache.fineract.portfolio.floatingrates.domain.FloatingRatePeriod;
 import org.apache.fineract.portfolio.floatingrates.domain.FloatingRateRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanInterestRecalculationCalculator;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.domain.LoanRescheduleRequestRepository;
 import org.apache.fineract.portfolio.loanaccount.service.LoanWritePlatformService;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductFloatingRates;
@@ -75,9 +74,7 @@ public class LoanInterestRecalculationCOBBusinessStep implements LoanCOBBusiness
     }
 
     private boolean isBehindSchedule(Loan loan) {
-        return LoanInterestRecalculationCalculator.isInterestBearingAndInterestRecalculationEnabled(
-                loan.getLoanRepaymentScheduleDetail().getAnnualNominalInterestRate(), loan.isProgressiveSchedule(),
-                loan.getLoanTermVariations(), loan.isInterestRecalculationEnabled())
+        return loan.isInterestBearingAndInterestRecalculationEnabled()
                 && !loan.getLoanInterestRecalculationDetails().disallowInterestCalculationOnPastDue()
                 && (hasOverdueInstallment(loan) || hasMissedDisbursement(loan));
     }

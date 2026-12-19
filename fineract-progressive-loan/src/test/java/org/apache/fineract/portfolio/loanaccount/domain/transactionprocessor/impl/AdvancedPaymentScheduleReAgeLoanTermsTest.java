@@ -156,7 +156,8 @@ class AdvancedPaymentScheduleReAgeLoanTermsTest {
         when(loan.getLoanProduct()).thenReturn(loanProduct);
         when(loan.getLoanProductRelatedDetail()).thenReturn(loanDetail);
         when(loan.getLoanRepaymentScheduleDetail()).thenReturn(loanDetail);
-        when(loan.isInterestRecalculationEnabled()).thenReturn(true);
+        when(loan.isInterestBearing()).thenReturn(true);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(true);
         when(loan.getDisbursementDate()).thenReturn(DISBURSEMENT_DATE);
 
         LoanReAgeParameter reAgeParameter = mock(LoanReAgeParameter.class);
