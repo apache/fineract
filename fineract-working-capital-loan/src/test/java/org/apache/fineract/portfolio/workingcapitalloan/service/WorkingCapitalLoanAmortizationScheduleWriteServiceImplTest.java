@@ -161,12 +161,12 @@ class WorkingCapitalLoanAmortizationScheduleWriteServiceImplTest {
 
         assertThrows(WorkingCapitalLoanEirNotCalculableException.class, () -> service.applyDiscountFeeAdjustment(loan));
         assertThrows(WorkingCapitalLoanEirNotCalculableException.class,
-                () -> service.rebuildScheduleFromPrincipalPayments(loan, List.of(), List.of()));
+                () -> service.rebuildScheduleFromPrincipalPayments(loan, List.of(), List.of(), List.of()));
         verify(scheduleRepositoryWrapper, never()).writeModel(any(), any());
 
         when(steepChange.getNewRate()).thenReturn(new BigDecimal("20"));
         assertDoesNotThrow(() -> service.applyDiscountFeeAdjustment(loan));
-        assertDoesNotThrow(() -> service.rebuildScheduleFromPrincipalPayments(loan, List.of(), List.of()));
+        assertDoesNotThrow(() -> service.rebuildScheduleFromPrincipalPayments(loan, List.of(), List.of(), List.of()));
     }
 
     /** A disbursed TPV loan whose stored schedule is about to be rebuilt with {@code change} replayed into it. */
@@ -284,7 +284,7 @@ class WorkingCapitalLoanAmortizationScheduleWriteServiceImplTest {
         when(scheduleRepositoryWrapper.readModel(any(), any(), any()))
                 .thenReturn(Optional.of(referenceSchedule(WorkingCapitalLoanPeriodFrequencyType.DAYS, 1)));
 
-        service.rebuildScheduleFromPrincipalPayments(loan, List.of(), List.of());
+        service.rebuildScheduleFromPrincipalPayments(loan, List.of(), List.of(), List.of());
 
         final ProjectedAmortizationScheduleModel written = writtenModel(loan);
         assertEquals(WorkingCapitalLoanPeriodFrequencyType.DAYS, written.repaymentFrequencyType());
@@ -297,7 +297,7 @@ class WorkingCapitalLoanAmortizationScheduleWriteServiceImplTest {
     void rebuildWithoutAStoredSchedule_ShouldUseTheLoansFrequency() {
         final WorkingCapitalLoan loan = loanStoringFrequency(WorkingCapitalLoanPeriodFrequencyType.DAYS, 30);
 
-        service.rebuildScheduleFromPrincipalPayments(loan, List.of(), List.of());
+        service.rebuildScheduleFromPrincipalPayments(loan, List.of(), List.of(), List.of());
 
         final ProjectedAmortizationScheduleModel written = writtenModel(loan);
         assertEquals(WorkingCapitalLoanPeriodFrequencyType.DAYS, written.repaymentFrequencyType());

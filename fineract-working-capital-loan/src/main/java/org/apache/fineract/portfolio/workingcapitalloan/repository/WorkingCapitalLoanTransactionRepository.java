@@ -216,6 +216,22 @@ public interface WorkingCapitalLoanTransactionRepository extends JpaRepository<W
             @Param("date") LocalDate date);
 
     /**
+     * Whether the loan has a non-reversed transaction of the given types that was saved after the transaction
+     * {@code transactionId} and is dated on or after {@code date}.
+     */
+    @Query("""
+            SELECT CASE WHEN COUNT(t) > 0 THEN TRUE ELSE FALSE END FROM WorkingCapitalLoanTransaction t
+            WHERE t.wcLoan.id = :wcLoanId
+            AND t.reversed = FALSE
+            AND t.transactionType in :transactionTypes
+            AND t.id > :transactionId
+            AND t.transactionDate >= :date
+            """)
+    boolean existsActiveTransactionPostedAfter(@Param("wcLoanId") Long wcLoanId,
+            @Param("transactionTypes") List<LoanTransactionType> transactionTypes, @Param("transactionId") Long transactionId,
+            @Param("date") LocalDate date);
+
+    /**
      * Non-reversed transactions of the loan whose type is none of {@code excludedTypes}, latest first in the
      * (transaction date, id) order the replay uses. Used to find the last user transaction without loading the loan's
      * whole transaction history.
