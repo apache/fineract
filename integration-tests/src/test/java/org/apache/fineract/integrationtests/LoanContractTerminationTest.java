@@ -152,7 +152,23 @@ public class LoanContractTerminationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void futureDatedContractTerminationChargesInterestUntilTheTransactionDate() {
+    public void futureDatedContractTerminationKeepsAccruingDailyUntilTheTerminationDate() {
+        final Long clientId = createClient();
+        final Long loanProductId = createLoanProduct(create4IProgressive());
+        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
+
+        runAt("1 March 2024", () -> applyContractTermination(loanId, "31 March 2024"));
+
+        runAt("16 March 2024", () -> {
+            executeInlineCOB(loanId);
+
+            assertEquals(1.29, accruedInterest(loanId), "Interest accrued up to 15 March 2024");
+            assertNoAccrualAfter(loanId, LocalDate.of(2024, 3, 15));
+        });
+    }
+
+    @Test
+    public void futureDatedContractTerminationAccruesNoInterestBeyondTheTerminationDate() {
         final Long clientId = createClient();
         final Long loanProductId = createLoanProduct(create4IProgressive());
         final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
@@ -181,31 +197,6 @@ public class LoanContractTerminationTest extends FeignLoanTestBase {
 
             assertNoAccrualAfter(loanId, LocalDate.of(2024, 3, 1));
         });
-    }
-
-    @Test
-    public void futureDatedContractTerminationKeepsAccruingDailyUntilTheTerminationDate() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
-
-        runAt("1 March 2024", () -> applyContractTermination(loanId, "31 March 2024"));
-
-        runAt("16 March 2024", () -> {
-            executeInlineCOB(loanId);
-
-            assertEquals(1.29, accruedInterest(loanId), "Interest accrued up to 15 March 2024");
-            assertNoAccrualAfter(loanId, LocalDate.of(2024, 3, 15));
-        });
-    }
-
-    @Test
-    public void futureDatedContractTerminationAccruesNoInterestBeyondTheTerminationDate() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
-
-        runAt("1 March 2024", () -> applyContractTermination(loanId, "31 March 2024"));
 
         runAt("31 March 2024", () -> executeInlineCOB(loanId));
         runAt("15 April 2024", () -> {
@@ -231,15 +222,32 @@ public class LoanContractTerminationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void unsupportedContractTerminationParameterIsRejected() {
+    public void invalidContractTerminationRequestsAreRejected() {
         final Long clientId = createClient();
         final Long loanProductId = createLoanProduct(create4IProgressive());
         final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
 
         runAt("1 March 2024", () -> {
-            CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
+            CallFailedRuntimeException unsupportedParameter = Assertions.assertThrows(CallFailedRuntimeException.class,
                     () -> moveLoanState(loanId, new PostLoansLoanIdRequest().paymentTypeId(1), "contractTermination"));
-            assertErrorGlobalisationCode(exception, "error.msg.parameter.unsupported");
+            assertErrorGlobalisationCode(unsupportedParameter, "error.msg.parameter.unsupported");
+
+            CallFailedRuntimeException backdated = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> applyContractTermination(loanId, "28 February 2024"));
+            assertErrorGlobalisationCode(backdated,
+                    "validation.msg.loan.contract.termination.transactionDate.cannot.be.before.business.date");
+
+            assertEquals(LocalDate.of(2024, 7, 1), getLoanDetails(loanId).getTimeline().getActualMaturityDate());
+
+            CallFailedRuntimeException afterMaturity = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> applyContractTermination(loanId, "15 July 2024"));
+            assertErrorGlobalisationCode(afterMaturity,
+                    "validation.msg.loan.contract.termination.transactionDate.must.be.before.maturity.date");
+
+            CallFailedRuntimeException onMaturity = Assertions.assertThrows(CallFailedRuntimeException.class,
+                    () -> applyContractTermination(loanId, "01 July 2024"));
+            assertErrorGlobalisationCode(onMaturity,
+                    "validation.msg.loan.contract.termination.transactionDate.must.be.before.maturity.date");
 
             assertNoContractTermination(loanId);
         });
@@ -276,58 +284,6 @@ public class LoanContractTerminationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void backdatedContractTerminationIsRejected() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
-
-        runAt("1 March 2024", () -> {
-            CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> applyContractTermination(loanId, "28 February 2024"));
-            assertErrorGlobalisationCode(exception,
-                    "validation.msg.loan.contract.termination.transactionDate.cannot.be.before.business.date");
-
-            assertNoContractTermination(loanId);
-        });
-    }
-
-    @Test
-    public void futureDatedContractTerminationAfterTheMaturityDateIsRejected() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
-
-        runAt("1 March 2024", () -> {
-            assertEquals(LocalDate.of(2024, 7, 1), getLoanDetails(loanId).getTimeline().getActualMaturityDate());
-
-            CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> applyContractTermination(loanId, "15 July 2024"));
-            assertErrorGlobalisationCode(exception,
-                    "validation.msg.loan.contract.termination.transactionDate.must.be.before.maturity.date");
-
-            assertNoContractTermination(loanId);
-        });
-    }
-
-    @Test
-    public void futureDatedContractTerminationOnTheMaturityDateIsRejected() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
-
-        runAt("1 March 2024", () -> {
-            assertEquals(LocalDate.of(2024, 7, 1), getLoanDetails(loanId).getTimeline().getActualMaturityDate());
-
-            CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                    () -> applyContractTermination(loanId, "01 July 2024"));
-            assertErrorGlobalisationCode(exception,
-                    "validation.msg.loan.contract.termination.transactionDate.must.be.before.maturity.date");
-
-            assertNoContractTermination(loanId);
-        });
-    }
-
-    @Test
     public void contractTerminationOnTheBusinessDateAfterMaturityStillSucceeds() {
         final Long clientId = createClient();
         updateGlobalConfiguration(GlobalConfigurationConstants.IS_PRINCIPAL_COMPOUNDING_DISABLED_FOR_OVERDUE_LOANS,
@@ -355,37 +311,6 @@ public class LoanContractTerminationTest extends FeignLoanTestBase {
             updateGlobalConfiguration(GlobalConfigurationConstants.IS_PRINCIPAL_COMPOUNDING_DISABLED_FOR_OVERDUE_LOANS,
                     new PutGlobalConfigurationsRequest().enabled(false));
         }
-    }
-
-    @Test
-    public void undoOfAFutureDatedContractTerminationRestoresTheOriginalSchedule() {
-        final Long clientId = createClient();
-        final Long loanProductId = createLoanProduct(create4IProgressive());
-        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
-
-        runAt("1 March 2024", () -> {
-            applyContractTermination(loanId, "31 March 2024");
-            undoContractTermination(loanId);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0, "Disbursement", "01 January 2024"), //
-                    transaction(17.01, "Repayment", "01 February 2024"), //
-                    reversedTransaction(84.53, "Contract Termination", "31 March 2024"));
-
-            verifyRepaymentSchedule(loanId, //
-                    installment(100.0, null, "01 January 2024"), //
-                    installment(16.43, 0.58, 0.0, 0.0, 0.0, true, "01 February 2024"), //
-                    installment(16.52, 0.49, 0.0, 0.0, 17.01, false, "01 March 2024"), //
-                    installment(16.62, 0.39, 0.0, 0.0, 17.01, false, "01 April 2024"), //
-                    installment(16.72, 0.29, 0.0, 0.0, 17.01, false, "01 May 2024"), //
-                    installment(16.81, 0.2, 0.0, 0.0, 17.01, false, "01 June 2024"), //
-                    installment(16.9, 0.1, 0.0, 0.0, 17.0, false, "01 July 2024"));
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            verifyLoanStatus(loanDetails, GetLoansLoanIdStatus::getActive);
-            assertNull(loanDetails.getSubStatus());
-            validateLoanSummaryBalances(loanDetails, 85.04, 17.01, 83.57, 16.43, null);
-        });
     }
 
     @Test
@@ -496,11 +421,10 @@ public class LoanContractTerminationTest extends FeignLoanTestBase {
     public void contractTerminationWithAnUnparseableTransactionDateIsRejected() {
         final Long clientId = createClient();
         final Long loanProductId = createLoanProduct(create4IProgressive());
+        final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
 
-        for (String unparseableValue : List.of("null", "\"\"", "\"   \"", "[\"31 March 2024\"]", "{\"date\":\"31 March 2024\"}")) {
-            final Long loanId = disburseSpecSheetLoanAndRepayFirstInstallment(clientId, loanProductId);
-
-            runAt("1 March 2024", () -> {
+        runAt("1 March 2024", () -> {
+            for (String unparseableValue : List.of("null", "\"\"", "\"   \"", "[\"31 March 2024\"]", "{\"date\":\"31 March 2024\"}")) {
                 String body = "{\"dateFormat\":\"dd MMMM yyyy\",\"locale\":\"en\",\"note\":\"Contract Termination\",\"transactionDate\":"
                         + unparseableValue + "}";
 
@@ -510,9 +434,9 @@ public class LoanContractTerminationTest extends FeignLoanTestBase {
                 assertTrue(exception.getMessage().startsWith("HTTP 400 "), "Expected HTTP 400 for " + body + " but got " + exception);
                 assertTrue(exception.getMessage().contains("validation.msg.loan.contract.termination.transactionDate.invalid.date.format"),
                         "Expected the unparseable date error code for " + body + " but got " + exception);
-                assertNoContractTermination(loanId);
-            });
-        }
+            }
+            assertNoContractTermination(loanId);
+        });
     }
 
     @Test
@@ -524,6 +448,25 @@ public class LoanContractTerminationTest extends FeignLoanTestBase {
         runAt("1 March 2024", () -> {
             applyContractTermination(loanId, "31 March 2024");
             undoContractTermination(loanId);
+
+            verifyTransactions(loanId, //
+                    transaction(100.0, "Disbursement", "01 January 2024"), //
+                    transaction(17.01, "Repayment", "01 February 2024"), //
+                    reversedTransaction(84.53, "Contract Termination", "31 March 2024"));
+
+            verifyRepaymentSchedule(loanId, //
+                    installment(100.0, null, "01 January 2024"), //
+                    installment(16.43, 0.58, 0.0, 0.0, 0.0, true, "01 February 2024"), //
+                    installment(16.52, 0.49, 0.0, 0.0, 17.01, false, "01 March 2024"), //
+                    installment(16.62, 0.39, 0.0, 0.0, 17.01, false, "01 April 2024"), //
+                    installment(16.72, 0.29, 0.0, 0.0, 17.01, false, "01 May 2024"), //
+                    installment(16.81, 0.2, 0.0, 0.0, 17.01, false, "01 June 2024"), //
+                    installment(16.9, 0.1, 0.0, 0.0, 17.0, false, "01 July 2024"));
+
+            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
+            verifyLoanStatus(loanDetails, GetLoansLoanIdStatus::getActive);
+            assertNull(loanDetails.getSubStatus());
+            validateLoanSummaryBalances(loanDetails, 85.04, 17.01, 83.57, 16.43, null);
         });
 
         for (String businessDate : List.of("2 March 2024", "15 March 2024", "1 April 2024")) {
