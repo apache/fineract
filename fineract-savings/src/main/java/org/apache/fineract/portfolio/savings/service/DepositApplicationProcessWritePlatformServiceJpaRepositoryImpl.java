@@ -56,9 +56,6 @@ import org.apache.fineract.infrastructure.event.business.service.BusinessEventNo
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.staff.domain.Staff;
 import org.apache.fineract.organisation.staff.domain.StaffRepositoryWrapper;
-import org.apache.fineract.portfolio.account.domain.AccountAssociationType;
-import org.apache.fineract.portfolio.account.domain.AccountAssociations;
-import org.apache.fineract.portfolio.account.domain.AccountAssociationsRepository;
 import org.apache.fineract.portfolio.calendar.domain.Calendar;
 import org.apache.fineract.portfolio.calendar.domain.CalendarEntityType;
 import org.apache.fineract.portfolio.calendar.domain.CalendarFrequencyType;
@@ -75,8 +72,6 @@ import org.apache.fineract.portfolio.group.domain.GroupRepository;
 import org.apache.fineract.portfolio.group.exception.CenterNotActiveException;
 import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
 import org.apache.fineract.portfolio.group.exception.GroupNotFoundException;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.savings.DepositAccountType;
 import org.apache.fineract.portfolio.savings.DepositsApiConstants;
 import org.apache.fineract.portfolio.savings.SavingsApiConstants;
@@ -112,12 +107,12 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
     private final ClientRepositoryWrapper clientRepository;
     private final GroupRepository groupRepository;
     private final SavingsProductRepository savingsProductRepository;
-    private final NoteRepository noteRepository;
+    private final SavingsNoteWriteService savingsNoteWriteService;
     private final StaffRepositoryWrapper staffRepository;
     private final SavingsAccountApplicationTransitionApiJsonValidator savingsAccountApplicationTransitionApiJsonValidator;
     private final SavingsAccountApplicationTransitionValidator savingsAccountApplicationTransitionValidator;
     private final SavingsAccountChargeAssembler savingsAccountChargeAssembler;
-    private final AccountAssociationsRepository accountAssociationsRepository;
+    private final DepositAccountLinkService depositAccountLinkService;
     private final FromJsonHelper fromJsonHelper;
     private final CalendarInstanceRepository calendarInstanceRepository;
     private final ConfigurationDomainService configurationDomainService;
@@ -188,10 +183,7 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
                 final SavingsAccount savingsAccount = this.depositAccountAssembler.assembleFrom(savingsAccountId,
                         DepositAccountType.SAVINGS_DEPOSIT);
                 this.depositAccountDataValidator.validatelinkedSavingsAccount(savingsAccount, account);
-                boolean isActive = true;
-                final AccountAssociations accountAssociations = AccountAssociations.associateSavingsAccount(account, savingsAccount,
-                        AccountAssociationType.LINKED_ACCOUNT_ASSOCIATION.getValue(), isActive);
-                this.accountAssociationsRepository.save(accountAssociations);
+                depositAccountLinkService.create(account, savingsAccount);
             }
 
             final Long savingsId = account.getId();
@@ -368,12 +360,11 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             // Save linked account information
             final Long savingsAccountId = command.longValueOfParameterNamed(DepositsApiConstants.linkedAccountParamName);
-            AccountAssociations accountAssociations = this.accountAssociationsRepository.findBySavingsIdAndType(accountId,
-                    AccountAssociationType.LINKED_ACCOUNT_ASSOCIATION.getValue());
+            final DepositAccountLinkService.Link link = this.depositAccountLinkService.findByDepositId(accountId);
             if (savingsAccountId == null) {
-                if (accountAssociations != null) {
+                if (link != null) {
                     if (this.fromJsonHelper.parameterExists(DepositsApiConstants.linkedAccountParamName, command.parsedJson())) {
-                        this.accountAssociationsRepository.delete(accountAssociations);
+                        link.delete();
                         changes.put(DepositsApiConstants.linkedAccountParamName, null);
                         if (isLinkedAccRequired) {
                             this.depositAccountDataValidator.throwLinkedAccountRequiredError();
@@ -384,10 +375,10 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
                 }
             } else {
                 boolean isModified = false;
-                if (accountAssociations == null) {
+                if (link == null) {
                     isModified = true;
                 } else {
-                    final SavingsAccount savingsAccount = accountAssociations.linkedSavingsAccount();
+                    final SavingsAccount savingsAccount = link.linkedSavingsAccount();
                     if (savingsAccount == null || !savingsAccount.getId().equals(savingsAccountId)) {
                         isModified = true;
                     }
@@ -396,15 +387,12 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
                     final SavingsAccount savingsAccount = this.depositAccountAssembler.assembleFrom(savingsAccountId,
                             DepositAccountType.SAVINGS_DEPOSIT);
                     this.depositAccountDataValidator.validatelinkedSavingsAccount(savingsAccount, account);
-                    if (accountAssociations == null) {
-                        boolean isActive = true;
-                        accountAssociations = AccountAssociations.associateSavingsAccount(account, savingsAccount,
-                                AccountAssociationType.LINKED_ACCOUNT_ASSOCIATION.getValue(), isActive);
+                    if (link == null) {
+                        depositAccountLinkService.create(account, savingsAccount);
                     } else {
-                        accountAssociations.updateLinkedSavingsAccount(savingsAccount);
+                        link.updateLinkedSavingsAccount(savingsAccount);
                     }
                     changes.put(DepositsApiConstants.linkedAccountParamName, savingsAccountId);
-                    this.accountAssociationsRepository.save(accountAssociations);
                 }
             }
 
@@ -593,8 +581,7 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
             }
         }
 
-        final List<Note> relatedNotes = this.noteRepository.findBySavingsAccount(account);
-        this.noteRepository.deleteAllInBatch(relatedNotes);
+        this.savingsNoteWriteService.deleteDepositNotesInBatch(account);
 
         this.savingAccountRepository.delete(account);
 
@@ -626,9 +613,8 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(savingsAccount, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.saveAccountNote(savingsAccount, noteText);
             }
         }
 
@@ -661,9 +647,8 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(savingsAccount, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.saveAccountNote(savingsAccount, noteText);
             }
         }
 
@@ -697,9 +682,8 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(savingsAccount, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.saveAccountNote(savingsAccount, noteText);
             }
         }
 
@@ -732,9 +716,8 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(savingsAccount, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.saveAccountNote(savingsAccount, noteText);
             }
         }
 
