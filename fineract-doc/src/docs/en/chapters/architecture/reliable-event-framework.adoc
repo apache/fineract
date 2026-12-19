@@ -24,7 +24,7 @@ The system is able to send the raised events to downstream message channels. The
 * ActiveMQ
 
 === Ordering guarantee
-The events that are raised will be sent to the downstream message channels in the same order as they were raised.
+The events that are raised will be sent to the downstream message channels ordered by the business date they were raised on and, within the same business date, in the order they were raised. See <<Message ordering>> for the details.
 
 === Delivery guarantee
 The framework supports the at-least-once delivery guarantee for the raised events.
@@ -231,9 +231,11 @@ These are the main attributes in the message wrapper one can use to decide wheth
 If the event needs to be deserialized, the next step is to find the corresponding schema definition. That's going to be sent in the `dataschema` attribute within the message wrapper. Since the attribute contains the fully-qualified name of the respective schema, it can be easily resolved to a Class object. Based on that class, the payload data can be easily deserialized using the `fromByteBuffer` method on every generated schema POJO.
 
 === Message ordering
-One of the requirements for the framework is to provide ordering guarantees. All the events have to conform a happens-before relation.
+One of the requirements for the framework is to provide ordering guarantees.
 
-For the downstream consumers, this can be verified by the `id` attribute within the messages. Since it's going to be a strictly-monotonic numeric sequence, it can be used for ordering purposes.
+The `id` attribute within the messages is a strictly-monotonic numeric sequence that reflects the order in which the events were raised. Consumers that need the raise order can use it for ordering purposes.
+
+The order in which the events are sent is different: the send job picks up the unsent events ordered by `business_date` first and by `id` second. This is intended. For example, events raised by a catch-up COB run for an older business date are sent before the events of a more recent business date, even if they were raised later (and therefore have a higher `id`). As a consequence, messages can reach the downstream channel in an order that differs from their `id` order, and consumers must not assume that they arrive sorted by `id`.
 
 === Event categorization
 For easier consumption, the terminology event category is introduced. This is nothing else but the bounded context an event is related to.
@@ -247,7 +249,7 @@ The existing event categories can be found under the <<event-categories>> sectio
 === Asynchronous event processor
 The events stored in the database will be picked up and sent by a regularly executed job.
 
-This job is a Fineract job, scheduled to run for every minute and will pick a number of events in order. Those events will be put onto the downstream message channel in the same order as they were raised.
+This job is a Fineract job, scheduled to run for every minute and will pick a number of events ordered by business date first and `id` second. Those events will be put onto the downstream message channel in that order.
 
 === Purging events
 The events database table is going to grow continuously. That's why Fineract has a purging functionality in place that's gonna delete old and already sent events.
