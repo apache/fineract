@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.cob.service;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.apache.fineract.cob.domain.AccountLock;
 
@@ -30,6 +31,15 @@ public interface AccountLockService<T extends AccountLock> {
     boolean isAnyLockOverrulable(List<Long> loanIds);
 
     void updateCobAndRemoveLocks();
+
+    /**
+     * Records an error on the COB chunk locks placed before the given time that carry none, so that they are released
+     * like the lock of any failed account. Only to be called when no run of the COB job is live: such a lock then
+     * belongs to a run that ended without processing the account.
+     *
+     * @return the number of locks marked
+     */
+    int markAbandonedChunkLocks(OffsetDateTime placedBefore);
 
     int removeOrphanedLocksForProcessedAccounts();
 }
