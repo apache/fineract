@@ -18,7 +18,12 @@
  */
 package org.apache.fineract.infrastructure.dataqueries.starter;
 
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.spring.SpringConnectionProvider;
+import com.querydsl.sql.spring.SpringExceptionTranslator;
+import javax.sql.DataSource;
 import org.apache.fineract.infrastructure.codes.service.CodeReadPlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.configuration.domain.GlobalConfigurationRepositoryWrapper;
@@ -71,11 +76,17 @@ public class DataQueriesAutoConfiguration {
             final DataTableValidator dataTableValidator, final NamedParameterJdbcTemplate namedParameterJdbcTemplate,
             final DatatableKeywordGenerator datatableKeywordGenerator, final SearchUtil searchUtil,
             final DatatableReadService datatableReadService, final DatatableUtil datatableUtil,
-            final GlobalConfigurationRepositoryWrapper globalConfigurationRepository, final TableColumnReader tableColumnReader) {
+            final GlobalConfigurationRepositoryWrapper globalConfigurationRepository, final TableColumnReader tableColumnReader,
+            final DataSource dataSource) {
+        var templates = databaseTypeResolver.isPostgreSQL() ? PostgreSQLTemplates.builder().quote().build()
+                : MySQLTemplates.builder().quote().build();
+        com.querydsl.sql.Configuration config = new com.querydsl.sql.Configuration(templates);
+        config.setExceptionTranslator(new SpringExceptionTranslator());
+        SQLQueryFactory quotedQueryFactory = new SQLQueryFactory(config, new SpringConnectionProvider(dataSource));
         return new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver, sqlGenerator, context, fromJsonHelper, genericDataService,
                 fromApiJsonDeserializer, configurationDomainService, codeReadPlatformService, dataTableValidator,
                 namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil, datatableReadService, datatableUtil,
-                globalConfigurationRepository, tableColumnReader);
+                globalConfigurationRepository, tableColumnReader, quotedQueryFactory);
     }
 
     @Bean
