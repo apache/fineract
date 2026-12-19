@@ -147,6 +147,60 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
         });
     }
 
+    /**
+     * FINERACT-3602: a product that allows overdraft but has no Interest Receivable account still accrues the interest
+     * earned on a positive balance to Interest Payable.
+     */
+    @Test
+    public void testOverdraftProductWithoutInterestReceivableAccruesInterestOnAPositiveBalance() {
+        runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+            final Long savingsAccountId = createActiveSavingsAccount(createOverdraftProductWithoutInterestReceivable(accounts));
+            deposit(savingsAccountId, AMOUNT, startDateString());
+
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+
+            final List<SavingsAccountTransactionData> accrualTransactions = savingsTransactionHelper
+                    .getAccrualTransactions(savingsAccountId);
+            assertFalse(accrualTransactions.isEmpty(), "No accrual transactions were found for the positive balance.");
+            final List<JournalEntryTransactionItem> journalEntries = journalEntriesOf(accrualTransactions.get(0));
+            assertHasEntry(journalEntries, DEBIT, accounts.interestOnSavings(),
+                    "DEBIT to Interest on Savings (Expense) Account not found for positive accrual.");
+            assertHasEntry(journalEntries, CREDIT, accounts.interestPayable(),
+                    "CREDIT to Interest Payable (Liability) Account not found for positive accrual.");
+            verifyEveryAccrualIsOneDayOfInterest(accrualTransactions, INTEREST_RATE);
+        });
+    }
+
+    /**
+     * FINERACT-3602: without an Interest Receivable account, the overdraft interest itself is still not accrued, and
+     * the job does not fail.
+     */
+    @Test
+    public void testOverdraftProductWithoutInterestReceivableDoesNotAccrueOverdraftInterest() {
+        runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+            final Long savingsAccountId = createActiveSavingsAccount(createOverdraftProductWithoutInterestReceivable(accounts));
+            withdraw(savingsAccountId, AMOUNT, startDateString());
+
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+
+            assertTrue(savingsTransactionHelper.getAccrualTransactions(savingsAccountId).isEmpty(),
+                    "Overdraft interest was accrued although the product has no Interest Receivable account.");
+        });
+    }
+
+    private Long createOverdraftProductWithoutInterestReceivable(final AccrualAccounts accounts) {
+        final PostSavingsProductsRequest product = withMappings(accrualProduct(INTEREST_RATE), accounts)//
+                .interestReceivableAccountId(null)//
+                .allowOverdraft(true)//
+                .overdraftLimit(OVERDRAFT_LIMIT)//
+                .nominalAnnualInterestRateOverdraft(BigDecimal.valueOf(OVERDRAFT_INTEREST_RATE));
+        final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
+        assertNotNull(savingsProductId, "Failed to create savings product with overdraft and no Interest Receivable account.");
+        return savingsProductId;
+    }
+
     @Test
     public void testPostInterestJobPostsCashBasedJournalEntries() {
         runAtWithSavingsCleanup(POST_INTEREST_BUSINESS_DATE, () -> {
