@@ -152,6 +152,7 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SmsData> retrieveAllSent(final Integer limit) {
         final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
         final QSmsCampaign smc = new QSmsCampaign("smc");
