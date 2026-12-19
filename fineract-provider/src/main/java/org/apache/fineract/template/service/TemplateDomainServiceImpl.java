@@ -47,9 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnMissingBean(value = TemplateDomainService.class, ignored = TemplateDomainServiceImpl.class)
 public class TemplateDomainServiceImpl implements TemplateDomainService {
 
-    private final TemplateRepository templateRepository;
-    private final TemplateMapper templateMapper;
-    private final TemplateMapperDataMapper templateMapperDataMapper;
+    protected final TemplateRepository templateRepository;
+    protected final TemplateMapper templateMapper;
+    protected final TemplateMapperDataMapper templateMapperDataMapper;
 
     @Override
     public List<TemplateData> getAll() {

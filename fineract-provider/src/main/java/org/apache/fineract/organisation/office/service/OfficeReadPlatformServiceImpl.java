@@ -50,14 +50,14 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final PlatformSecurityContext context;
-    private final CurrencyReadPlatformService currencyReadPlatformService;
-    private final InputValidator inputValidator;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final PlatformSecurityContext context;
+    protected final CurrencyReadPlatformService currencyReadPlatformService;
+    protected final InputValidator inputValidator;
 
-    private final OfficeRepository officeRepository;
-    private final OfficeDataMapper officeDataMapper;
+    protected final OfficeRepository officeRepository;
+    protected final OfficeDataMapper officeDataMapper;
     private static final String nameDecoratedBaseOnHierarchy = "concat(substring('........................................', 1, ((LENGTH(o.hierarchy) - LENGTH(REPLACE(o.hierarchy, '.', '')) - 1) * 4)), o.name)";
 
     private static final class OfficeMapper implements RowMapper<OfficeData> {

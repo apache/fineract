@@ -106,23 +106,23 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     private static final String FOREIGN_KEY_CLAUSE = " FOREIGN KEY (";
     private static final String REFERENCES_CLAUSE = "REFERENCES ";
     private static final String NOT_NULL_CLAUSE = " NOT NULL";
-    private final JdbcTemplate jdbcTemplate;
-    private final DatabaseTypeResolver databaseTypeResolver;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final PlatformSecurityContext context;
-    private final FromJsonHelper fromJsonHelper;
-    private final GenericDataService genericDataService;
-    private final DatatableCommandFromApiJsonDeserializer fromApiJsonDeserializer;
-    private final ConfigurationDomainService configurationDomainService;
-    private final CodeReadPlatformService codeReadPlatformService;
-    private final DataTableValidator dataTableValidator;
-    private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
-    private final DatatableKeywordGenerator datatableKeywordGenerator;
-    private final SearchUtil searchUtil;
-    private final DatatableReadService datatableReadService;
-    private final DatatableUtil datatableUtil;
-    private final GlobalConfigurationRepositoryWrapper globalConfigurationRepository;
-    private final TableColumnReader tableColumnReader;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final DatabaseTypeResolver databaseTypeResolver;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final PlatformSecurityContext context;
+    protected final FromJsonHelper fromJsonHelper;
+    protected final GenericDataService genericDataService;
+    protected final DatatableCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    protected final ConfigurationDomainService configurationDomainService;
+    protected final CodeReadPlatformService codeReadPlatformService;
+    protected final DataTableValidator dataTableValidator;
+    protected final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+    protected final DatatableKeywordGenerator datatableKeywordGenerator;
+    protected final SearchUtil searchUtil;
+    protected final DatatableReadService datatableReadService;
+    protected final DatatableUtil datatableUtil;
+    protected final GlobalConfigurationRepositoryWrapper globalConfigurationRepository;
+    protected final TableColumnReader tableColumnReader;
 
     @Transactional
     @Override

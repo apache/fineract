@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class ExternalOwnerJournalEntryWriteServiceImpl implements ExternalOwnerJournalEntryWriteService {
 
-    private final AccountingService accountingService;
+    protected final AccountingService accountingService;
 
     @Override
     public void createJournalEntriesForExternalOwnerTransfer(final Loan loan, final ExternalAssetOwnerTransfer externalAssetOwnerTransfer,

@@ -28,8 +28,8 @@ import org.apache.fineract.spm.domain.Survey;
 @RequiredArgsConstructor
 public class LookupTableService {
 
-    private final PlatformSecurityContext securityContext;
-    private final LookupTableRepository lookupTableRepository;
+    protected final PlatformSecurityContext securityContext;
+    protected final LookupTableRepository lookupTableRepository;
 
     public List<LookupTable> findByKey(final String key) {
         this.securityContext.authenticatedUser();

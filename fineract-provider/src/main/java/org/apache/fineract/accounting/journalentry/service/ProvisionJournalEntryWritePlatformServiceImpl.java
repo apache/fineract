@@ -44,8 +44,8 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class ProvisionJournalEntryWritePlatformServiceImpl implements ProvisionJournalEntryWritePlatformService {
 
-    private final JournalEntryRepository glJournalEntryRepository;
-    private final AccountingProcessorHelper helper;
+    protected final JournalEntryRepository glJournalEntryRepository;
+    protected final AccountingProcessorHelper helper;
 
     @Override
     public String revertProvisioningJournalEntries(final LocalDate reversalTransactionDate, final Long entityId, final Integer entityType) {
