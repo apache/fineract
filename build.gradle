@@ -1158,6 +1158,11 @@ tasks.named('cyclonedxBom') {
         def bom = new groovy.json.JsonSlurper().parse(file)
         bom.metadata.supplier = [name: 'The Apache Software Foundation', url: ['https://www.apache.org/']]
         bom.components?.each { component ->
+            // The plugin puts the POM's <organization> into 'publisher'; the NTIA minimum elements
+            // ask for it as the supplier. Components whose POM names no organization stay without one.
+            if (component.publisher && !component.supplier) {
+                component.supplier = [name: component.publisher]
+            }
             def licenses = component.licenses?.findAll { it.license }
             if (!licenses || licenses.size() != component.licenses.size()) {
                 return
