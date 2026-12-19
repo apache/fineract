@@ -142,7 +142,10 @@ public class GroupReadPlatformServiceImpl implements GroupReadPlatformService {
         extraCriteria.addCriteria(" o.hierarchy like ", hierarchySearchString);
         sqlBuilder.append(" ").append(extraCriteria.getSQLTemplate());
         if (parameters.hasOrderBy()) {
-            sqlBuilder.append(" order by ").append(searchParameters.getOrderBy()).append(' ').append(searchParameters.getSortOrder());
+            sqlBuilder.append(" order by ").append(searchParameters.getOrderBy());
+            if (searchParameters.hasSortOrder()) {
+                sqlBuilder.append(' ').append(searchParameters.getSortOrder());
+            }
             this.columnValidator.validateSqlInjection(sqlBuilder.toString(), searchParameters.getOrderBy(),
                     searchParameters.getSortOrder());
         }
