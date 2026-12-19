@@ -178,7 +178,7 @@ public class FixedDepositAccountWritePlatformService {
     }
 
     @Transactional
-    public CommandProcessingResult depositToFDAccount(final Long savingsId, @SuppressWarnings("unused") final JsonCommand command) {
+    public CommandProcessingResult depositToFDAccount(final Long savingsId, final JsonCommand command) {
         // this.context.authenticatedUser();
         this.depositAccountTransactionDataValidator.validate(command, DepositAccountType.FIXED_DEPOSIT);
 
@@ -196,6 +196,8 @@ public class FixedDepositAccountWritePlatformService {
         final PaymentDetail paymentDetail = this.paymentDetailWritePlatformService.createAndPersistPaymentDetail(command, changes);
         final SavingsAccountTransaction deposit = this.depositAccountDomainService.handleFDDeposit(account, fmt, transactionDate,
                 transactionAmount, paymentDetail);
+
+        this.depositAccountWriteHelper.saveTransactionNote(account, deposit, command);
 
         return new CommandProcessingResultBuilder() //
                 .withEntityId(deposit.getId()) //

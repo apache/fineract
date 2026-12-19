@@ -25,7 +25,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
+import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
@@ -34,6 +36,9 @@ import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
+import org.apache.fineract.portfolio.note.domain.Note;
+import org.apache.fineract.portfolio.note.domain.NoteRepository;
+import org.apache.fineract.portfolio.savings.DepositsApiConstants;
 import org.apache.fineract.portfolio.savings.domain.FixedDepositAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountCharge;
@@ -48,6 +53,7 @@ public class DepositAccountWriteHelper {
 
     private final SavingsAccountTransactionRepository savingsAccountTransactionRepository;
     private final JournalEntryWritePlatformService journalEntryWritePlatformService;
+    private final NoteRepository noteRepository;
 
     public Money getActivationCharge(final FixedDepositAccount account) {
         Money activationChargeAmount = Money.zero(account.getCurrency());
@@ -71,6 +77,17 @@ public class DepositAccountWriteHelper {
     public Long saveTransactionToGenerateTransactionId(final SavingsAccountTransaction transaction) {
         this.savingsAccountTransactionRepository.saveAndFlush(transaction);
         return transaction.getId();
+    }
+
+    /**
+     * Saves the note sent with a deposit account transaction, the same way a savings account does.
+     */
+    public void saveTransactionNote(final SavingsAccount account, final SavingsAccountTransaction transaction, final JsonCommand command) {
+        final String noteText = command.stringValueOfParameterNamed(DepositsApiConstants.noteParamName);
+        if (StringUtils.isNotBlank(noteText)) {
+            final Note note = Note.savingsTransactionNote(account, transaction, noteText);
+            this.noteRepository.save(note);
+        }
     }
 
     /**
