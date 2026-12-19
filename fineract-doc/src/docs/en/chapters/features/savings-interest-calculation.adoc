@@ -95,7 +95,7 @@ Nothing else enforces this. A caller that skips the refresh saves stale totals w
 |Stateless summary math: `calculateSummaryTotals` and `calculatePivotSummaryTotals` return the totals that the services store on the account through `SavingsAccountSummary`. Not a Spring bean.
 
 |`SavingsInterestCalculationUtil`
-|`fineract-core`
+|`fineract-savings`
 |Stateless period math: splits a date range into posting periods (`determineInterestPostingPeriods`) and calculates the interest of each period (`calculateInterestForAllPostingPeriods`). Called only by the services above.
 
 |`SavingsHelper`

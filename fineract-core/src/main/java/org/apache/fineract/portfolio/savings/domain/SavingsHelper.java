@@ -25,8 +25,7 @@ import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatfor
 import org.springframework.stereotype.Service;
 
 /**
- * Thin service exposing the DB-backed interest-transaction lookups for a {@link SavingsAccount}. The stateless interest
- * posting-period math previously living here now sits in the static {@link SavingsInterestCalculationUtil}.
+ * Looks up interest posting transaction IDs linked to account transfers.
  */
 @Service
 @RequiredArgsConstructor
