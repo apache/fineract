@@ -28,15 +28,18 @@ import feign.Param;
 import feign.RequestLine;
 import feign.Response;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.fineract.client.feign.FineractMultipartEncoder.MultipartData;
+import org.apache.fineract.client.feign.services.ImagesApi;
 import org.apache.fineract.client.util.FeignParts;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -234,6 +237,22 @@ class ImageTest extends FeignIntegrationTest {
         try (Response response = fineractClient().images().create("clients", clientId, part)) {
             assertRejected(response, "Should not be able to upload a file with a forbidden name pattern");
         }
+    }
+
+    @Test
+    @Order(110)
+    void createAndUpdateWithDataUrl() {
+        Long dataUrlStaffId = new StaffTest().create();
+        File testImage = Path.of(requireNonNull(ImageTest.class.getResource("/" + TEST_RESOURCE)).getFile()).toFile();
+        String dataUrl = ImagesApi.prepareFileUpload(testImage);
+
+        assertSuccess(fineractClient().images().create("staff", dataUrlStaffId, dataUrl));
+        try (Response r = fineractClient().images().get("staff", dataUrlStaffId, Map.of())) {
+            assertThat(r.status()).isEqualTo(200);
+            assertThat(bodyAsBytes(r).length).isGreaterThan(0);
+        }
+        assertSuccess(fineractClient().images().update("staff", dataUrlStaffId, dataUrl));
+        assertSuccess(fineractClient().images().delete("staff", dataUrlStaffId));
     }
 
     private MultipartData createPart(String fileResource, String fileName, String mediaType) {

@@ -68,7 +68,7 @@ public class OfficeIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testOfficeModificationWithExternalId() {
+    public void testOfficeModificationAndFetchWithExternalId() {
         String externalId = UUID.randomUUID().toString();
         PostOfficesResponse createResponse = officeHelper.createOffice(externalId, LocalDate.of(2007, 7, 1));
         Long officeId = createResponse.getResourceId();
@@ -80,24 +80,12 @@ public class OfficeIntegrationTest extends FeignIntegrationTest {
         Assertions.assertEquals(officeId, updateResult.getOfficeId());
 
         GetOfficesResponse updatedOffice = officeHelper.retrieveOffice(officeId);
-
         Assertions.assertEquals(name, updatedOffice.getName());
         Assertions.assertTrue(DateUtils.isEqual(updatedOffice.getOpeningDate(), LocalDate.of(2007, 7, 2)));
-    }
 
-    @Test
-    public void testOfficeModificationAndFetchWithExternalId() {
-        String externalId = UUID.randomUUID().toString();
-        officeHelper.createOffice(externalId, LocalDate.of(2007, 7, 1));
-
-        String name = Utils.uniqueRandomStringGenerator("New_Office_", 4);
-        String date = "02 July 2007";
-
-        officeHelper.updateOfficeByExternalId(externalId, name, date);
-        GetOfficesResponse updatedOffice = officeHelper.retrieveOfficeByExternalId(externalId);
-
-        Assertions.assertEquals(name, updatedOffice.getName());
-        Assertions.assertTrue(DateUtils.isEqual(updatedOffice.getOpeningDate(), LocalDate.of(2007, 7, 2)));
+        GetOfficesResponse officeByExternalId = officeHelper.retrieveOfficeByExternalId(externalId);
+        Assertions.assertEquals(name, officeByExternalId.getName());
+        Assertions.assertTrue(DateUtils.isEqual(officeByExternalId.getOpeningDate(), LocalDate.of(2007, 7, 2)));
     }
 
     @Test
@@ -147,7 +135,12 @@ public class OfficeIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testOfficeListFieldsKeepOpeningDateAsArray() {
+    public void testOfficeListReturnsOpeningDateWithAndWithoutFields() {
+        // FINERACT-1220: the typed client reads openingDate from the full list
+        List<GetOfficesResponse> typedOffices = ok(() -> fineractClient().offices().retrieveAllOffices(true, null, null));
+        Assertions.assertFalse(typedOffices.isEmpty());
+        Assertions.assertNotNull(typedOffices.get(0).getOpeningDate());
+
         List<Map<String, Object>> offices = ok(() -> rawOfficeApi.retrieveOffices("id,openingDate"));
 
         Assertions.assertFalse(offices.isEmpty());

@@ -112,8 +112,11 @@ class GLClosureByIdIntegrationTest extends FeignIntegrationTest {
         final String updatedComment = "Updated comment";
         ok(() -> updaterClient.accountingClosure().updateGLClosure(closureId, new PutGlClosuresRequest().comments(updatedComment)));
 
-        final GetGlClosureResponse listedClosure = ok(() -> fineractClient().accountingClosure().retrieveAllGLClosures(officeId)).stream()
-                .filter(candidate -> closureId.equals(candidate.getId())).findFirst().orElseThrow();
+        // The office list is sorted by closing date, latest first
+        final List<GetGlClosureResponse> listedClosures = ok(() -> fineractClient().accountingClosure().retrieveAllGLClosures(officeId));
+        assertThat(listedClosures).hasSize(2);
+        final GetGlClosureResponse listedClosure = listedClosures.getLast();
+        assertEquals(closureId, listedClosure.getId());
         final LocalDate expectedCreatedDate = listedClosure.getCreatedDate();
         final LocalDate expectedLastUpdatedDate = listedClosure.getLastUpdatedDate();
         assertNotNull(expectedCreatedDate);
@@ -129,6 +132,9 @@ class GLClosureByIdIntegrationTest extends FeignIntegrationTest {
                 .createdDate(expectedCreatedDate).lastUpdatedByUserId(updaterId).lastUpdatedByUsername(updaterName)
                 .lastUpdatedDate(expectedLastUpdatedDate).comments(updatedComment);
         assertThat(closure).usingRecursiveComparison().ignoringFields("allowedOffices").isEqualTo(expectedClosure);
+        assertThat(listedClosure).usingRecursiveComparison().ignoringFields("allowedOffices").isEqualTo(expectedClosure);
+        assertEquals(otherClosureId, listedClosures.getFirst().getId());
+        assertNull(listedClosures.getFirst().getComments());
 
         final GetGlClosureResponse otherClosure = ok(() -> fineractClient().accountingClosure().retrieveOneGLClosure(otherClosureId));
         assertNotNull(otherClosure);

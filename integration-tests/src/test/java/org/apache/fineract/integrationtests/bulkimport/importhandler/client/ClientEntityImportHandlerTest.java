@@ -84,11 +84,16 @@ public class ClientEntityImportHandlerTest {
         Workbook workbook = bulkImportHelper.downloadTemplate("clients",
                 Map.of("legalFormType", GlobalEntityType.CLIENTS_ENTITY.toString(), "dateFormat", DATE_FORMAT));
 
+        // the helper sheets hold the offices and the staff
+        Sheet officeSheet = workbook.getSheet(TemplatePopulateImportConstants.OFFICE_SHEET_NAME);
+        Assertions.assertNotNull(officeSheet.getRow(1).getCell(1), "No offices found for given OfficeId ");
+        Sheet staffSheet = workbook.getSheet(TemplatePopulateImportConstants.STAFF_SHEET_NAME);
+        Assertions.assertNotNull(staffSheet.getRow(1).getCell(1), "No staff found for given staffId");
+
         // insert dummy data into client entity sheet
         Sheet clientEntitySheet = workbook.getSheet(TemplatePopulateImportConstants.CLIENT_ENTITY_SHEET_NAME);
         Row firstClientRow = clientEntitySheet.getRow(1);
         firstClientRow.createCell(ClientEntityConstants.NAME_COL).setCellValue(Utils.randomStringGenerator("C_E_", 6));
-        Sheet staffSheet = workbook.getSheet(TemplatePopulateImportConstants.STAFF_SHEET_NAME);
         firstClientRow.createCell(ClientEntityConstants.OFFICE_NAME_COL).setCellValue(staffSheet.getRow(1).getCell(0).getStringCellValue());
         firstClientRow.createCell(ClientEntityConstants.STAFF_NAME_COL).setCellValue(staffSheet.getRow(1).getCell(1).getStringCellValue());
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
