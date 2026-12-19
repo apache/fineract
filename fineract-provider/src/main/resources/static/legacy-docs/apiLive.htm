@@ -43293,7 +43293,29 @@ No Request Body:
 			<div class="method-section">
 				<div class="method-description">
 					<h4>List Cashiers</h4>
-					<p></p><br>
+					<p>Lists the cashiers of the teller.</p>
+					<h5>Arguments</h5>
+					<dl class="argument-list">
+						<dt>fromdate</dt>
+						<dd>
+							Date <span>optional, as yyyyMMdd</span>
+						</dd>
+						<dd>The first day of the window: cashiers whose assignment ended before it are left out.</dd>
+
+						<dt>todate</dt>
+						<dd>
+							Date <span>optional, as yyyyMMdd</span>
+						</dd>
+						<dd>The last day of the window: cashiers whose assignment begins after it are left out.</dd>
+					</dl>
+					<p>Given either argument, only the cashiers whose assignment overlaps that window are listed, and a
+						cashier with no start or end date is assigned open-endedly and is listed. Given neither, every
+						cashier of the teller is listed.</p>
+					<p>Example Requests:</p>
+					<div class=apiClick>tellers/1/cashiers</div>
+					<br>
+					<div class=apiClick>tellers/1/cashiers?fromdate=20150220&todate=20150227</div>
+					<br>
 				</div>
 				<div class="method-example">
 					<code class="method-declaration">
