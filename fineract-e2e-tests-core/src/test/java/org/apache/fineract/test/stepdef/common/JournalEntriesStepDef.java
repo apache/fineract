@@ -321,6 +321,18 @@ public class JournalEntriesStepDef extends AbstractStepDef {
         checkJournalEntriesData(journalLinesActualList, table);
     }
 
+    /** Also sees the entries of reversed transactions, which the loan no longer lists. */
+    @Then("Loan has the following Journal entries on {string}, including reversed transactions:")
+    public void journalEntriesOfLoanOnDateCheck(final String transactionDate, final DataTable table) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final LocalDate date = LocalDate.parse(transactionDate, FORMATTER_EN);
+
+        final List<JournalEntryTransactionItem> journalEntries = PageReader
+                .readAllJournalEntries(journalEntriesApi(), Map.of("loanId", loanResponse.getLoanId())).getPageItems().stream()
+                .filter(entry -> date.equals(entry.getTransactionDate())).toList();
+        checkJournalEntriesData(List.of(journalEntries), table);
+    }
+
     @Then("Reversed loan capitalized income amortization transaction has the following Journal entries:")
     public void capitalizedIncomeAmortizationJournalEntryDataCheck(final DataTable table) {
         final long capitalizedIncomeAmortizationId = testContext().get(TestContextKey.LOAN_CAPITALIZED_INCOME_AMORTIZATION_ID);
