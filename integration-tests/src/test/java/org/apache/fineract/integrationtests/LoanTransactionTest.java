@@ -19,7 +19,9 @@
 package org.apache.fineract.integrationtests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -27,8 +29,10 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.models.GetCodesResponse;
+import org.apache.fineract.client.models.GetLoansLoanIdTransactions;
 import org.apache.fineract.client.models.GetLoansLoanIdTransactionsResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdTransactionsTemplateResponse;
+import org.apache.fineract.client.models.GetLoansLoanIdTransactionsTransactionIdResponse;
 import org.apache.fineract.client.models.PostCodeValuesDataRequest;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdTransactionsRequest;
@@ -85,6 +89,47 @@ public class LoanTransactionTest extends FeignLoanTestBase {
                     loanExternalIdStr, List.of(TransactionType.ACCRUAL));
             Assertions.assertEquals(3L, nonAccrualLoanTransactionsByExternalIdPage.getTotalElements());
         });
+    }
+
+    /**
+     * FINERACT-3617: a transaction that the system reversed and replayed is not listed, a transaction that a user
+     * reversed is.
+     */
+    @Test
+    public void testGetLoanTransactionsLeavesOutReplayedTransactions() {
+        final Long clientId = createClient();
+        final Long loanProductId = createLoanProduct(create4IProgressive());
+        final String loanExternalId = UUID.randomUUID().toString();
+
+        runAt("20 March 2025", () -> {
+            final Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6,
+                    request -> request.externalId(loanExternalId));
+            disburseLoan(loanId, BigDecimal.valueOf(430), "20 December 2024");
+            addRepayment(loanId, repayment(75.0, "20 January 2025"));
+            final Long replayedRepaymentId = addRepayment(loanId, repayment(75.0, "20 February 2025"));
+            final Long undoneRepaymentId = addRepayment(loanId, repayment(75.0, "20 March 2025"));
+
+            undoRepayment(loanId, undoneRepaymentId, "20 March 2025");
+            // the backdated repayment changes the allocation of the one on 20 February, thus that one is replayed
+            addRepayment(loanId, repayment(10.0, "05 February 2025"));
+
+            final GetLoansLoanIdTransactionsTransactionIdResponse replayedRepayment = getLoanTransaction(loanId, replayedRepaymentId);
+            assertNotNull(replayedRepayment.getReversedOnDate());
+            assertEquals(Boolean.FALSE, replayedRepayment.getManuallyReversed());
+
+            final List<Long> expectedIds = getLoanDetails(loanId).getTransactions().stream().map(GetLoansLoanIdTransactions::getId).sorted()
+                    .toList();
+            assertTrue(expectedIds.contains(undoneRepaymentId));
+            assertFalse(expectedIds.contains(replayedRepaymentId));
+
+            assertTransactionIds(expectedIds, getLoanTransactions(loanId));
+            assertTransactionIds(expectedIds, getLoanTransactionsByExternalId(loanExternalId));
+        });
+    }
+
+    private void assertTransactionIds(final List<Long> expectedIds, final GetLoansLoanIdTransactionsResponse page) {
+        assertEquals(expectedIds, page.getContent().stream().map(GetLoansLoanIdTransactionsTransactionIdResponse::getId).sorted().toList());
+        assertEquals(expectedIds.size(), page.getTotalElements());
     }
 
     @Test
