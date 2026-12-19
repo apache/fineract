@@ -154,61 +154,6 @@ public class LoanTransactionAccrualActivityPostingTest extends FeignLoanTestBase
     }
 
     /**
-     * Using Interest bearing Progressive Loan, Accrual Activity Posting, InterestRecalculation, 25% yearly interest 6
-     * repayment 450 USD principal.
-     * <li>apply, approve and disburse backdated on 17 August 2024</li>
-     * <li>repay 600 on 17 January 2025</li>
-     * <li>verify Accrual and Accrual Activity transaction creation</li>
-     * <li>verify that the loan become overpaid</li>
-     * <li>reverse repayment on same day</li>
-     * <li>verify transaction reversals</li>
-     */
-    @Test
-    public void testInterestBearingProgressiveInterestRecalculationReopenDueReverseRepayment() {
-        runAt("17 January 2025", () -> {
-            final PostLoanProductsResponse loanProductsResponse = loanHelper.createLoanProduct(create4IProgressive() //
-                    .description("Interest bearing Progressive Loan USD, Accrual Activity Posting, NO InterestRecalculation") //
-                    .enableAccrualActivityPosting(true) //
-                    .daysInMonthType(DaysInMonthType.ACTUAL) //
-                    .daysInYearType(DaysInYearType.ACTUAL) //
-                    .isInterestRecalculationEnabled(false));//
-            PostLoansResponse postLoansResponse = loanHelper.applyForLoan(
-                    applyLP2ProgressiveLoanRequest(clientId, loanProductsResponse.getResourceId(), "17 August 2024", 450.0, 25.0, 6, null));
-            Long loanId = postLoansResponse.getLoanId();
-            Assertions.assertNotNull(loanId);
-            approveLoan(loanId, approveLoanRequest(450.0, "17 August 2024"));
-            disburseLoan(loanId, BigDecimal.valueOf(450.0), "17 August 2024");
-            verifyTransactions(loanId, //
-                    transaction(450.0, "Disbursement", "17 August 2024") //
-            );
-            Long repaymentId = makeLoanRepayment("17 January 2025", 600.0f, loanId.intValue()).getResourceId();
-            Assertions.assertNotNull(repaymentId);
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            verifyLoanStatus(loanDetails, GetLoansLoanIdStatus::getOverpaid);
-            verifyTransactions(loanId, //
-                    transaction(450.0, "Disbursement", "17 August 2024"), //
-                    transaction(600.0, "Repayment", "17 January 2025"), //
-                    transaction(33.52, "Accrual", "17 January 2025"), //
-                    transaction(9.53, "Accrual Activity", "17 September 2024"), //
-                    transaction(7.77, "Accrual Activity", "17 October 2024"), //
-                    transaction(6.48, "Accrual Activity", "17 November 2024"), //
-                    transaction(4.75, "Accrual Activity", "17 December 2024"), //
-                    transaction(4.99, "Accrual Activity", "17 January 2025")); //
-            reverseRepayment(loanId.intValue(), repaymentId.intValue(), "17 January 2025");
-
-            loanDetails = getLoanDetails(loanId);
-            verifyLoanStatus(loanDetails, GetLoansLoanIdStatus::getActive);
-            verifyTransactions(loanId, transaction(450.0, "Disbursement", "17 August 2024"), //
-                    transaction(33.52, "Accrual", "17 January 2025"), //
-                    reversedTransaction(600.0, "Repayment", "17 January 2025"), //
-                    transaction(9.53, "Accrual Activity", "17 September 2024"), //
-                    transaction(7.77, "Accrual Activity", "17 October 2024"), //
-                    transaction(6.48, "Accrual Activity", "17 November 2024"), //
-                    transaction(4.75, "Accrual Activity", "17 December 2024")); //
-        });
-    }
-
-    /**
      * Using Interest bearing Progressive Loan, Accrual Activity Posting, NO InterestRecalculation, 25% yearly interest
      * 6 repayment 450 USD principal.
      * <li>apply, approve and disburse backdated on 17 August 2024</li>

@@ -42,6 +42,8 @@ import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Order(1)
 public class LoanAccrualTransactionOnChargeSubmittedDateTest extends FeignLoanTestBase {
@@ -49,9 +51,12 @@ public class LoanAccrualTransactionOnChargeSubmittedDateTest extends FeignLoanTe
     private static final String STRATEGY = "mifos-standard-strategy";
     private static final String CHARGE_ACCRUAL_DATE_SUBMITTED = "submitted-date";
     private static final String CHARGE_ACCRUAL_DATE_DUE = "due-date";
+    private static final String ACCRUAL_BY_API = "Periodic accrual accounting API";
+    private static final String LOAN_COB_JOB = "Loan COB";
 
-    @Test
-    public void loanAccrualTransactionOnChargeSubmittedTest_Accrual_Accounting_Api() {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { ACCRUAL_BY_API, "Add Periodic Accrual Transactions", LOAN_COB_JOB, "Add Accrual Transactions" })
+    public void loanAccrualTransactionOnChargeSubmittedTest(String accrualTrigger) {
         try {
             // Set business date
             enableSubmittedDateChargeAccrual(LocalDate.of(2023, 3, 3));
@@ -68,8 +73,7 @@ public class LoanAccrualTransactionOnChargeSubmittedDateTest extends FeignLoanTe
             // Add Charge Fee
             addFeeCharge(loanId, "14 March 2023", 10.0);
 
-            // Run accrual for charge created date
-            runPeriodicAccrualAccounting("03 March 2023");
+            runChargeAccrual(accrualTrigger, LocalDate.of(2023, 3, 3));
             // verify accrual transaction created for charges create date
             checkAccrualTransaction(LocalDate.of(2023, 3, 3), 0.0, 10.0, 10.0, loanId);
 
@@ -80,132 +84,7 @@ public class LoanAccrualTransactionOnChargeSubmittedDateTest extends FeignLoanTe
             // Add Charge
             addFeeCharge(loanId, "21 March 2023", 10.0);
 
-            // Run accrual for charge created date
-            runPeriodicAccrualAccounting("04 March 2023");
-            // verify accrual transaction created for charges create date
-            checkAccrualTransaction(LocalDate.of(2023, 3, 4), 0.0, 10.0, 0.0, loanId);
-        } finally {
-            resetChargeAccrualConfig();
-        }
-    }
-
-    @Test
-    public void loanAccrualTransactionOnChargeSubmittedTest_Add_Periodic_Accrual_Transactions_Job() {
-        try {
-            // Set business date
-            enableSubmittedDateChargeAccrual(LocalDate.of(2023, 3, 3));
-            // Loan ExternalId
-            String loanExternalIdStr = UUID.randomUUID().toString();
-            // Client and Loan account creation
-            final Long clientId = createClient();
-            // Accounts oof periodic accrual
-            final Long loanProductId = createLoanProduct(singleRepaymentAccrualProduct());
-            final Long loanId = createSingleRepaymentLoan(clientId, loanProductId, loanExternalIdStr);
-
-            // Add Charge Penalty
-            addPenaltyCharge(loanId, "10 March 2023", 10.0);
-            // Add Charge Fee
-            addFeeCharge(loanId, "14 March 2023", 10.0);
-
-            // Run periodic accrual job for business date
-            final String jobName = "Add Periodic Accrual Transactions";
-            schedulerHelper.executeAndAwaitJob(jobName);
-            // verify accrual transaction created for charges create date
-            checkAccrualTransaction(LocalDate.of(2023, 3, 3), 0.0, 10.0, 10.0, loanId);
-
-            // Set business date
-            updateBusinessDate("04 March 2023");
-            // make repayment
-            makeLoanRepayment(loanExternalIdStr, repaymentRequest("4 March 2023", 100.0));
-            // Add Charge
-            addFeeCharge(loanId, "21 March 2023", 10.0);
-
-            // Run periodic accrual job for business date
-            schedulerHelper.executeAndAwaitJob(jobName);
-            // verify accrual transaction created for charges create date
-            checkAccrualTransaction(LocalDate.of(2023, 3, 4), 0.0, 10.0, 0.0, loanId);
-        } finally {
-            resetChargeAccrualConfig();
-        }
-    }
-
-    @Test
-    public void loanAccrualTransactionOnChargeSubmittedTest_Loan_COB_AddPeriodicAccrualEntriesBusinessStep() {
-        try {
-            // Set business date
-            LocalDate currentDate = LocalDate.of(2023, 3, 3);
-            enableSubmittedDateChargeAccrual(currentDate);
-            // Loan ExternalId
-            String loanExternalIdStr = UUID.randomUUID().toString();
-            // Client and Loan account creation
-            final Long clientId = createClient();
-            // Accounts oof periodic accrual
-            final Long loanProductId = createLoanProduct(singleRepaymentAccrualProduct());
-            final Long loanId = createSingleRepaymentLoan(clientId, loanProductId, loanExternalIdStr);
-
-            // Add Charge Penalty
-            addPenaltyCharge(loanId, "10 March 2023", 10.0);
-            // Add Charge Fee
-            addFeeCharge(loanId, "14 March 2023", 10.0);
-
-            // Run cob job for business date + 1
-            updateBusinessDate(Utils.dateFormatter.format(currentDate.plusDays(1)));
-            final String jobName = "Loan COB";
-            schedulerHelper.executeAndAwaitJob(jobName);
-            // verify accrual transaction created for charges create date
-            checkAccrualTransaction(LocalDate.of(2023, 3, 3), 0.0, 10.0, 10.0, loanId);
-
-            // Set business date
-            LocalDate futureDate = LocalDate.of(2023, 3, 4);
-            updateBusinessDate("04 March 2023");
-            // make repayment
-            makeLoanRepayment(loanExternalIdStr, repaymentRequest("4 March 2023", 100.0));
-            // Add Charge
-            addFeeCharge(loanId, "21 March 2023", 10.0);
-
-            // Run cob job for business date + 1
-            updateBusinessDate(Utils.dateFormatter.format(futureDate.plusDays(1)));
-            schedulerHelper.executeAndAwaitJob(jobName);
-            // verify accrual transaction created for charges create date
-            checkAccrualTransaction(futureDate, 0.0, 10.0, 0.0, loanId);
-        } finally {
-            resetChargeAccrualConfig();
-        }
-    }
-
-    @Test
-    public void loanAccrualTransactionOnChargeSubmittedTest_Add_Accrual_Transactions_Job() {
-        try {
-            // Set business date
-            enableSubmittedDateChargeAccrual(LocalDate.of(2023, 3, 3));
-            // Loan ExternalId
-            String loanExternalIdStr = UUID.randomUUID().toString();
-            // Client and Loan account creation
-            final Long clientId = createClient();
-            // Accounts oof periodic accrual
-            final Long loanProductId = createLoanProduct(singleRepaymentAccrualProduct());
-            final Long loanId = createSingleRepaymentLoan(clientId, loanProductId, loanExternalIdStr);
-
-            // Add Charge Penalty
-            addPenaltyCharge(loanId, "10 March 2023", 10.0);
-            // Add Charge Fee
-            addFeeCharge(loanId, "14 March 2023", 10.0);
-
-            // Run accrual entries job for business date
-            final String jobName = "Add Accrual Transactions";
-            schedulerHelper.executeAndAwaitJob(jobName);
-            // verify accrual transaction created for charges create date
-            checkAccrualTransaction(LocalDate.of(2023, 3, 3), 0.0, 10.0, 10.0, loanId);
-
-            // Set business date
-            updateBusinessDate("04 March 2023");
-            // make repayment
-            makeLoanRepayment(loanExternalIdStr, repaymentRequest("4 March 2023", 100.0));
-            // Add Charge
-            addFeeCharge(loanId, "21 March 2023", 10.0);
-
-            // Run accrual entries job for business date
-            schedulerHelper.executeAndAwaitJob(jobName);
+            runChargeAccrual(accrualTrigger, LocalDate.of(2023, 3, 4));
             // verify accrual transaction created for charges create date
             checkAccrualTransaction(LocalDate.of(2023, 3, 4), 0.0, 10.0, 0.0, loanId);
         } finally {
@@ -347,6 +226,20 @@ public class LoanAccrualTransactionOnChargeSubmittedDateTest extends FeignLoanTe
             verifyPeriodDates(periods);
         } finally {
             resetChargeAccrualConfig();
+        }
+    }
+
+    /**
+     * Runs the accrual for the business date. The Loan COB job closes the business date, so it runs on the next day.
+     */
+    private void runChargeAccrual(String accrualTrigger, LocalDate businessDate) {
+        switch (accrualTrigger) {
+            case ACCRUAL_BY_API -> runPeriodicAccrualAccounting(Utils.dateFormatter.format(businessDate));
+            case LOAN_COB_JOB -> {
+                updateBusinessDate(Utils.dateFormatter.format(businessDate.plusDays(1)));
+                schedulerHelper.executeAndAwaitJob(LOAN_COB_JOB);
+            }
+            default -> schedulerHelper.executeAndAwaitJob(accrualTrigger);
         }
     }
 

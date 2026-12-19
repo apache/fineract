@@ -35,45 +35,13 @@ import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Order(1)
 public class LoanDelinquencyForNonActiveAccountsTest extends FeignLoanTestBase {
 
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
-
-    @Test
-    public void testDelinquencyCalculationsForRejectedLoanAccount() {
-        runAt("06 May 2024", () -> {
-            Long clientId = clientHelper.createClient(ClientRequestBuilders.defaultClient()).getClientId();
-
-            Long delinquencyBucketId = delinquencyHelper.createBucket(List.of(//
-                    Pair.of(1, 10), //
-                    Pair.of(11, 30), //
-                    Pair.of(31, 60), //
-                    Pair.of(61, null)//
-            ));
-
-            PostLoanProductsRequest loanProductsRequest = create1InstallmentAmountInMultiplesOf4Period1MonthLongWithInterestAndAmortizationProduct(
-                    InterestType.FLAT, AmortizationType.EQUAL_INSTALLMENTS);
-            loanProductsRequest.setEnableInstallmentLevelDelinquency(true);
-            loanProductsRequest.setDelinquencyBucketId(delinquencyBucketId.longValue());
-            Long loanProductId = createLoanProduct(loanProductsRequest);
-
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, "06 May 2024", 1000.0, 4);
-
-            verifyDelinquency(loanId, 0, "0.0", null, null);
-
-            updateBusinessDate("17 June 2024");
-
-            undoLoanApproval(loanId);
-
-            verifyDelinquency(loanId, 0, "0.0", null, null);
-
-            rejectLoan(loanId, "17 June 2024");
-
-            verifyDelinquency(loanId, 0, "0.0", null, null);
-        });
-    }
 
     @Test
     public void testDelinquencyCalculationsForRejectedLoanAccountCOBTest() {
@@ -116,8 +84,9 @@ public class LoanDelinquencyForNonActiveAccountsTest extends FeignLoanTestBase {
         });
     }
 
-    @Test
-    public void testDelinquencyCalculationsForClosedLoanAccount() {
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "closed loan, 1000.0", "overpaid loan, 1200.0" })
+    public void testDelinquencyCalculationsForClosedOrOverpaidLoanAccount(String name, double repaymentAmount) {
         runAt("06 May 2024", () -> {
             Long clientId = clientHelper.createClient(ClientRequestBuilders.defaultClient()).getClientId();
 
@@ -145,44 +114,9 @@ public class LoanDelinquencyForNonActiveAccountsTest extends FeignLoanTestBase {
             verifyDelinquency(loanId, 12, "250.0", null, null, //
                     delinquency(11, 30, "250.0"));
 
-            addRepaymentForLoan(loanId, 1000.0, "17 June 2024");
+            addRepaymentForLoan(loanId, repaymentAmount, "17 June 2024");
 
-            verifyDelinquency(loanId, 0, "0.0", "17 June 2024", "1000.0");
-        });
-    }
-
-    @Test
-    public void testDelinquencyCalculationsForOverPaidLoanAccount() {
-        runAt("06 May 2024", () -> {
-            Long clientId = clientHelper.createClient(ClientRequestBuilders.defaultClient()).getClientId();
-
-            Long delinquencyBucketId = delinquencyHelper.createBucket(List.of(//
-                    Pair.of(1, 10), //
-                    Pair.of(11, 30), //
-                    Pair.of(31, 60), //
-                    Pair.of(61, null)//
-            ));
-
-            PostLoanProductsRequest loanProductsRequest = create1InstallmentAmountInMultiplesOf4Period1MonthLongWithInterestAndAmortizationProduct(
-                    InterestType.FLAT, AmortizationType.EQUAL_INSTALLMENTS);
-            loanProductsRequest.setEnableInstallmentLevelDelinquency(true);
-            loanProductsRequest.setDelinquencyBucketId(delinquencyBucketId.longValue());
-            Long loanProductId = createLoanProduct(loanProductsRequest);
-
-            Long loanId = applyAndApproveLoan(clientId, loanProductId, "06 May 2024", 1000.0, 4);
-
-            verifyDelinquency(loanId, 0, "0.0", null, null);
-
-            updateBusinessDate("17 June 2024");
-
-            disburseLoan(loanId, BigDecimal.valueOf(1000), "06 May 2024");
-
-            verifyDelinquency(loanId, 12, "250.0", null, null, //
-                    delinquency(11, 30, "250.0"));
-
-            addRepaymentForLoan(loanId, 1200.0, "17 June 2024");
-
-            verifyDelinquency(loanId, 0, "0.0", "17 June 2024", "1200.0");
+            verifyDelinquency(loanId, 0, "0.0", "17 June 2024", String.valueOf(repaymentAmount));
         });
     }
 
