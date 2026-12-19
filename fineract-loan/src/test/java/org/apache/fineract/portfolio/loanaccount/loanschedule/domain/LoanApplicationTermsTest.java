@@ -53,6 +53,8 @@ import org.apache.fineract.portfolio.loanproduct.domain.InterestMethod;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class LoanApplicationTermsTest {
 
@@ -109,6 +111,30 @@ class LoanApplicationTermsTest {
         assertThat(nextPeriod.getAmount()).isEqualByComparingTo(new BigDecimal("17.50"));
     }
 
+    @ParameterizedTest
+    @CsvSource({ "0, 2, 2.00", "2, 0, 4.00", "1, 2, 2.00", "2, 2, 2.00", "2, 1, 3.00" })
+    void flatEqualPrincipalLoan_interestFreePeriodsInsideInterestPaymentGraceAreNotCharged(final int interestPaymentGrace,
+            final int interestChargingGrace, final String expectedTotalInterest) {
+        final LoanApplicationTerms terms = flatLoanTermsWithGrace(interestPaymentGrace, interestChargingGrace);
+        final PaymentPeriodsInOneYearCalculator calculator = new DefaultPaymentPeriodsInOneYearCalculator();
+        Money interestBroughtForward = zero();
+        Money totalInterest = zero();
+        LocalDate periodStart = LocalDate.of(2024, 1, 1);
+
+        for (int period = 1; period <= NUMBER_OF_REPAYMENTS; period++) {
+            final LocalDate periodEnd = periodStart.plusMonths(1);
+            final PrincipalInterest result = terms.calculateTotalInterestForPeriod(calculator, ZERO, period, MC, interestBroughtForward,
+                    terms.getPrincipal(), periodStart, periodEnd);
+            totalInterest = totalInterest.plus(result.interest());
+            interestBroughtForward = result.interestPaymentDueToGrace();
+            periodStart = periodEnd;
+        }
+
+        assertThat(totalInterest.getAmount()).isEqualByComparingTo(expectedTotalInterest);
+        assertThat(totalInterest.getAmount()).isEqualByComparingTo(terms.calculateTotalInterestCharged(calculator, MC).getAmount());
+        assertThat(interestBroughtForward.getAmount()).isEqualByComparingTo(ZERO);
+    }
+
     private Money zero() {
         return Money.zero(fromApplicationCurrency(currency));
     }
@@ -127,6 +153,24 @@ class LoanApplicationTermsTest {
                 null, null, ZERO, null, NONE, null, ZERO, emptyList(), true, 0, false, holidayDetailDTO, false, false, false, null, false,
                 false, null, false, DISBURSEMENT_DATE, disbursementDate, CUMULATIVE, LoanScheduleProcessingType.HORIZONTAL, null, false,
                 null, null, null, false, null, false, null, null, null, false, null, null, null, false, false, null);
+    }
+
+    private LoanApplicationTerms flatLoanTermsWithGrace(final int graceOnInterestPayment, final int graceOnInterestCharged) {
+        HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
+                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
+                false, false);
+        Money principalAmount = Money.of(fromApplicationCurrency(currency), BigDecimal.valueOf(100));
+        LocalDate disbursementDate = LocalDate.of(2024, 1, 1);
+        LocalDate firstRepaymentDate = LocalDate.of(2024, 2, 1);
+        return LoanApplicationTerms.assembleFrom(currency.toData(), NUMBER_OF_REPAYMENTS, MONTHS, NUMBER_OF_REPAYMENTS, 1, MONTHS, null,
+                null, null, INVALID, EQUAL_PRINCIPAL, FLAT, BigDecimal.ONE, MONTHS, BigDecimal.valueOf(12), SAME_AS_REPAYMENT_PERIOD, false,
+                principalAmount, disbursementDate, null, firstRepaymentDate, null, null,
+                graceOnInterestPayment == 0 ? null : graceOnInterestPayment, graceOnInterestCharged == 0 ? null : graceOnInterestCharged,
+                null, Money.of(fromApplicationCurrency(currency), ZERO), false, null, emptyList(), BigDecimal.valueOf(36_000L), null,
+                DaysInMonthType.ACTUAL, DaysInYearType.ACTUAL, false, null, null, null, null, null, ZERO, null, NONE, null, ZERO,
+                emptyList(), true, 0, false, holidayDetailDTO, false, false, false, null, false, false, null, false, DISBURSEMENT_DATE,
+                disbursementDate, CUMULATIVE, LoanScheduleProcessingType.HORIZONTAL, null, false, null, null, null, false, null, false,
+                null, null, null, false, null, null, null, false, false, null);
     }
 
     @Test
