@@ -54,18 +54,18 @@ class LockingConfiguration {
     @Bean
     LockingService loanLocks(final DatabaseSpecificSQLGenerator sqlGenerator) {
         return new DatabaseLockingService(jdbcTemplate, sqlGenerator, queryFactory, mLoanAccountLocks, mLoanAccountLocks.loanId,
-                mLoanAccountLocks.lockOwner);
+                mLoanAccountLocks.lockOwner, mLoanAccountLocks.version, mLoanAccountLocks.lockPlacedOn);
     }
 
     @Bean
     LockingService workingCapitalLoanLocks(final DatabaseSpecificSQLGenerator sqlGenerator) {
         return new DatabaseLockingService(jdbcTemplate, sqlGenerator, queryFactory, mWcLoanAccountLocks, mWcLoanAccountLocks.loanId,
-                mWcLoanAccountLocks.lockOwner);
+                mWcLoanAccountLocks.lockOwner, mWcLoanAccountLocks.version, mWcLoanAccountLocks.lockPlacedOn);
     }
 
     @Bean
     LockingService savingsLocks(final DatabaseSpecificSQLGenerator sqlGenerator) {
         return new DatabaseLockingService(jdbcTemplate, sqlGenerator, queryFactory, mSavingsAccountLocks, mSavingsAccountLocks.savingsId,
-                mSavingsAccountLocks.lockOwner);
+                mSavingsAccountLocks.lockOwner, mSavingsAccountLocks.version, mSavingsAccountLocks.lockPlacedOn);
     }
 }

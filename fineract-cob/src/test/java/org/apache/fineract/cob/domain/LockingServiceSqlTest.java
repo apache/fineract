@@ -71,7 +71,7 @@ class LockingServiceSqlTest {
     void setUp() {
         final DatabaseSpecificSQLGenerator sqlGenerator = new DatabaseSpecificSQLGenerator(databaseTypeResolver, dataSource);
         underTest = new AbstractLockingService(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mLoanAccountLocks,
-                mLoanAccountLocks.loanId, mLoanAccountLocks.lockOwner) {
+                mLoanAccountLocks.loanId, mLoanAccountLocks.lockOwner, mLoanAccountLocks.version, mLoanAccountLocks.lockPlacedOn) {
 
             @Override
             protected String getTableName() {
@@ -80,11 +80,6 @@ class LockingServiceSqlTest {
 
             @Override
             protected String getBatchLoanLockInsert() {
-                return "";
-            }
-
-            @Override
-            protected String getBatchLoanLockUpgrade() {
                 return "";
             }
         };
