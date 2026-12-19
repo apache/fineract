@@ -107,13 +107,20 @@ public class COBBusinessStepServiceImpl implements COBBusinessStepService {
         List<BatchBusinessStep> cobStepConfigs = batchBusinessStepRepository.findAllByJobName(cobJobName);
         List<String> businessSteps = Arrays.stream(beanFactory.getBeanNamesForType(businessStepClass)).toList();
         Set<BusinessStepNameAndOrder> executionMap = new HashSet<>();
+        Set<String> availableStepNames = new HashSet<>();
         for (String businessStep : businessSteps) {
             T businessStepBean = applicationContext.getBean(businessStep, businessStepClass);
+            availableStepNames.add(businessStepBean.getEnumStyledName());
             Optional<BatchBusinessStep> businessStepConfig = cobStepConfigs.stream()
                     .filter(stepConfig -> businessStepBean.getEnumStyledName().equals(stepConfig.getStepName())).findFirst();
             businessStepConfig.ifPresent(
                     batchBusinessStep -> executionMap.add(new BusinessStepNameAndOrder(businessStep, batchBusinessStep.getStepOrder())));
         }
+        // A configured step has no bean when its module is disabled (for example EXTERNAL_ASSET_OWNER_TRANSFER without
+        // the investor module). The job runs without it.
+        cobStepConfigs.stream().map(BatchBusinessStep::getStepName).filter(stepName -> !availableStepNames.contains(stepName))
+                .forEach(stepName -> log.info("Business step {} of job {} is configured, but no business step is registered for it, "
+                        + "for example because its module is disabled. The job skips it.", stepName, cobJobName));
         return executionMap;
     }
 }
