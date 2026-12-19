@@ -1219,3 +1219,28 @@ Feature: LoanRepayment - Part1
       | Principal due | Interest | Fees | Penalties | Due     | Paid   | In advance | Late | Outstanding |
       | 5000.0        | 156.56   | 0.0  | 0.0       | 5156.56 | 3000.0 | 0.0        | 0.0  | 2156.56     |
 
+
+  # FINERACT-3442: the 1000 was paid before the 3000 on the same day, so it must keep taking the interest
+  # first after the back-dated repayments of 4 and 5 January replay the loan (FINERACT-1946).
+  Scenario: Cumulative loan keeps the order of same-date repayments after back-dated repayments
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                           | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy                        |
+      | LP1_INTEREST_DECLINING_BALANCE_PERIOD_SAME_AS_PAYMENT | 01 January 2026   | 10000          | 24                     | DECLINING_BALANCE | SAME_AS_REPAYMENT_PERIOD    | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 0                    | PENALTIES_FEES_INTEREST_PRINCIPAL_ORDER |
+    And Admin successfully approves the loan on "01 January 2026" with "10000" amount and expected disbursement date on "01 January 2026"
+    When Admin successfully disburse the loan on "01 January 2026" with "10000" EUR transaction amount
+    When Admin sets the business date to "08 January 2026"
+    When Admin creates new user with "SAME_DAY_REPAYMENT_USER" username, "SAME_DAY_REPAYMENT_ROLE" role name and given permissions:
+      | REPAYMENT_LOAN |
+    And Created user makes "AUTOPAY" repayment on "08 January 2026" with 1000 EUR transaction amount
+    And Created user makes "AUTOPAY" repayment on "08 January 2026" with 3000 EUR transaction amount
+    And Created user makes "AUTOPAY" repayment on "05 January 2026" with 100 EUR transaction amount
+    And Created user makes "AUTOPAY" repayment on "04 January 2026" with 50 EUR transaction amount
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount  | Principal | Interest | Fees | Penalties | Loan Balance |
+      | 01 January 2026  | Disbursement     | 10000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 10000.0      |
+      | 04 January 2026  | Repayment        | 50.0    | 0.0       | 50.0     | 0.0  | 0.0       | 10000.0      |
+      | 05 January 2026  | Repayment        | 100.0   | 0.0       | 100.0    | 0.0  | 0.0       | 10000.0      |
+      | 08 January 2026  | Repayment        | 1000.0  | 950.0     | 50.0     | 0.0  | 0.0       | 9050.0       |
+      | 08 January 2026  | Repayment        | 3000.0  | 2848.52   | 151.48   | 0.0  | 0.0       | 6201.48      |
