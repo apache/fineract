@@ -1683,7 +1683,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         while (isDue(charge, transactionDate)) {
             final LocalDate dueDate = charge.getDueDate();
             assertDueDateAdvanced(charge, dueDate, lastPaidDueDate);
-            if (!hasBalanceFor(account, charge.amoutOutstanding(), transactionDate)) {
+            if (!hasBalanceFor(account, charge, charge.amoutOutstanding(), transactionDate)) {
                 log.warn("Skipped due savings charge {} of account {}, instalment due {}: insufficient balance", charge.getId(),
                         account.getId(), dueDate);
                 return;
@@ -1704,7 +1704,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         while (DateUtils.isBefore(charge.getDueDate(), currentDate)) {
             final LocalDate dueDate = charge.getDueDate();
             assertDueDateAdvanced(charge, dueDate, lastPaidDueDate);
-            if (!hasBalanceFor(account, charge.amount(), dueDate)) {
+            if (!hasBalanceFor(account, charge, charge.amount(), dueDate)) {
                 log.warn("Skipped annual fee {} of account {}, instalment due {}: insufficient balance", charge.getId(), account.getId(),
                         dueDate);
                 return;
@@ -1734,21 +1734,30 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
     }
 
     /**
-     * The affordability check payCharge(..) itself runs before it touches the account, done up front so an unaffordable
-     * charge can be skipped without leaving a half-applied payment on the managed entity. Rejections raised once the
-     * payment is applied (minimum balance, held funds) still propagate: inside the caller's transaction they cannot be
-     * undone, so the account's COB has to fail rather than commit them.
+     * Check before mutating the managed account: minimum-balance/held-fund failures raised by payCharge cannot be
+     * undone inside the COB chunk. The isolated calculation also includes any interest/tax corrections a historical fee
+     * causes.
      */
-    private boolean hasBalanceFor(final SavingsAccount account, final BigDecimal amount, final LocalDate transactionDate) {
+    private boolean hasBalanceFor(final SavingsAccount account, final SavingsAccountCharge charge, final BigDecimal amount,
+            final LocalDate transactionDate) {
         final List<SavingsAccountTransaction> lastTransaction = this.savingsAccountTransactionRepository
                 .findBySavingsAccountIdAndLessThanDateOfAndReversedIsFalse(account.getId(), transactionDate,
                         PageRequest.of(0, 1, Sort.by("dateOf", "id").descending()));
         try {
             account.validateAccountBalanceDoesNotViolateOverdraft(lastTransaction, amount);
-            return true;
         } catch (final InsufficientAccountBalanceException e) {
             return false;
         }
+        final List<DepositAccountOnHoldTransaction> holds = findChargeValidationHolds(account);
+        final SavingsAccount preview = account.copyForChargeValidation(charge, amount, transactionDate);
+        recalculateInterestAfterCharge(preview, transactionDate, false);
+        return preview.hasBalanceForCharge(holds);
+    }
+
+    private List<DepositAccountOnHoldTransaction> findChargeValidationHolds(final SavingsAccount account) {
+        return account.getOnHoldFunds().compareTo(BigDecimal.ZERO) > 0
+                ? this.depositAccountOnHoldTransactionRepository.findBySavingsAccountAndReversedFalseOrderByCreatedDateAsc(account)
+                : null;
     }
 
     private boolean isDue(final SavingsAccountCharge charge, final LocalDate transactionDate) {
@@ -1757,10 +1766,6 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
     private SavingsAccountTransaction payCharge(final SavingsAccountCharge savingsAccountCharge, final LocalDate transactionDate,
             final BigDecimal amountPaid, final DateTimeFormatter formatter, final boolean backdatedTxnsAllowedTill) {
-        final boolean isSavingsInterestPostingAtCurrentPeriodEnd = this.configurationDomainService
-                .isSavingsInterestPostingAtCurrentPeriodEnd();
-        final Integer financialYearBeginningMonth = this.configurationDomainService.retrieveFinancialYearBeginningMonth();
-
         // Get Savings account from savings charge
         final SavingsAccount account = savingsAccountCharge.savingsAccount();
         final Set<Long> existingTransactionIds = new HashSet<>();
@@ -1775,27 +1780,8 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         updateExistingTransactionsDetails(account, existingTransactionIds, existingReversedTransactionIds);
         SavingsAccountTransaction chargeTransaction = account.payCharge(savingsAccountCharge, amountPaid, transactionDate, formatter,
                 backdatedTxnsAllowedTill, null);
-        boolean isInterestTransfer = false;
-        LocalDate postInterestOnDate = null;
-        final MathContext mc = MathContext.DECIMAL64;
-        boolean postReversals = false;
-        if (account.isBeforeLastPostingPeriod(transactionDate, backdatedTxnsAllowedTill)) {
-            final LocalDate today = DateUtils.getBusinessLocalDate();
-            savingsAccountPostInterestService.postInterest(account, mc, today, isInterestTransfer,
-                    isSavingsInterestPostingAtCurrentPeriodEnd, financialYearBeginningMonth, postInterestOnDate, isInterestTransfer,
-                    postReversals);
-        } else {
-            final LocalDate today = DateUtils.getBusinessLocalDate();
-            this.savingsAccountInterestCalculationService.calculateInterestUsing(account, mc, today, isInterestTransfer,
-                    isSavingsInterestPostingAtCurrentPeriodEnd, financialYearBeginningMonth, postInterestOnDate, backdatedTxnsAllowedTill,
-                    postReversals);
-        }
-        List<DepositAccountOnHoldTransaction> depositAccountOnHoldTransactions = null;
-
-        if (account.getOnHoldFunds().compareTo(BigDecimal.ZERO) > 0) {
-            depositAccountOnHoldTransactions = this.depositAccountOnHoldTransactionRepository
-                    .findBySavingsAccountAndReversedFalseOrderByCreatedDateAsc(account);
-        }
+        recalculateInterestAfterCharge(account, transactionDate, backdatedTxnsAllowedTill);
+        final List<DepositAccountOnHoldTransaction> depositAccountOnHoldTransactions = findChargeValidationHolds(account);
 
         account.validateAccountBalanceConstraints("." + SavingsAccountTransactionType.PAY_CHARGE.getCode(),
                 depositAccountOnHoldTransactions, backdatedTxnsAllowedTill);
@@ -1807,6 +1793,20 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         postJournalEntries(account, existingTransactionIds, existingReversedTransactionIds, backdatedTxnsAllowedTill);
 
         return chargeTransaction;
+    }
+
+    private void recalculateInterestAfterCharge(final SavingsAccount account, final LocalDate transactionDate,
+            final boolean backdatedTxnsAllowedTill) {
+        final boolean atPeriodEnd = this.configurationDomainService.isSavingsInterestPostingAtCurrentPeriodEnd();
+        final Integer financialYearBeginningMonth = this.configurationDomainService.retrieveFinancialYearBeginningMonth();
+        final LocalDate today = DateUtils.getBusinessLocalDate();
+        if (account.isBeforeLastPostingPeriod(transactionDate, backdatedTxnsAllowedTill)) {
+            this.savingsAccountPostInterestService.postInterest(account, MathContext.DECIMAL64, today, false, atPeriodEnd,
+                    financialYearBeginningMonth, null, false, false);
+        } else {
+            this.savingsAccountInterestCalculationService.calculateInterestUsing(account, MathContext.DECIMAL64, today, false, atPeriodEnd,
+                    financialYearBeginningMonth, null, backdatedTxnsAllowedTill, false);
+        }
     }
 
     private void updateExistingTransactionsDetails(SavingsAccount account, Set<Long> existingTransactionIds,
