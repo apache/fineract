@@ -30,7 +30,7 @@ import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
 import org.apache.fineract.infrastructure.dataqueries.data.StatusEnum;
-import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChecksReadService;
+import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableTemplatesReadService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
@@ -38,7 +38,6 @@ import org.apache.fineract.organisation.staff.data.StaffData;
 import org.apache.fineract.organisation.staff.service.StaffReadService;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.charge.service.ChargeReadService;
-import org.apache.fineract.portfolio.charge.util.ConvertChargeDataToSpecificChargeData;
 import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
 import org.apache.fineract.portfolio.group.data.GroupGeneralData;
@@ -73,13 +72,13 @@ public class SavingsAccountTemplateReadPlatformServiceImpl implements SavingsAcc
     private final SavingsDropdownReadPlatformService dropdownReadPlatformService;
     private final ChargeReadService chargeReadService;
 
-    private final EntityDatatableChecksReadService entityDatatableChecksReadService;
+    private final EntityDatatableTemplatesReadService entityDatatableTemplatesReadService;
 
     public SavingsAccountTemplateReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate,
             final ClientReadPlatformService clientReadPlatformService, final GroupReadPlatformService groupReadPlatformService,
             final SavingsProductReadPlatformService savingProductReadPlatformService, final StaffReadService staffReadPlatformService,
             final SavingsDropdownReadPlatformService dropdownReadPlatformService, final ChargeReadService chargeReadService,
-            final EntityDatatableChecksReadService entityDatatableChecksReadService, final ColumnValidator columnValidator) {
+            final EntityDatatableTemplatesReadService entityDatatableTemplatesReadService, final ColumnValidator columnValidator) {
         this.context = context;
         this.jdbcTemplate = jdbcTemplate;
         this.clientReadPlatformService = clientReadPlatformService;
@@ -88,7 +87,7 @@ public class SavingsAccountTemplateReadPlatformServiceImpl implements SavingsAcc
         this.staffReadPlatformService = staffReadPlatformService;
         this.dropdownReadPlatformService = dropdownReadPlatformService;
         this.chargeReadService = chargeReadService;
-        this.entityDatatableChecksReadService = entityDatatableChecksReadService;
+        this.entityDatatableTemplatesReadService = entityDatatableTemplatesReadService;
     }
 
     @Override
@@ -210,8 +209,8 @@ public class SavingsAccountTemplateReadPlatformServiceImpl implements SavingsAcc
                     charges, chargeOptions);
         }
 
-        final List<DatatableData> datatableTemplates = this.entityDatatableChecksReadService.retrieveTemplates(StatusEnum.CREATE.getValue(),
-                EntityTables.SAVINGS.getName(), productId);
+        final List<DatatableData> datatableTemplates = this.entityDatatableTemplatesReadService
+                .retrieveTemplates(StatusEnum.CREATE.getValue(), EntityTables.SAVINGS.getName(), productId);
         template.setDatatables(datatableTemplates);
 
         return template;
@@ -402,7 +401,7 @@ public class SavingsAccountTemplateReadPlatformServiceImpl implements SavingsAcc
     private Collection<SavingsAccountChargeData> fromChargesToSavingsCharges(final Collection<ChargeData> productCharges) {
         final Collection<SavingsAccountChargeData> savingsCharges = new ArrayList<>();
         for (final ChargeData chargeData : productCharges) {
-            final SavingsAccountChargeData savingsCharge = ConvertChargeDataToSpecificChargeData.toSavingsAccountChargeData(chargeData);
+            final SavingsAccountChargeData savingsCharge = SavingsAccountChargeData.fromChargeData(chargeData);
             savingsCharges.add(savingsCharge);
         }
         return savingsCharges;

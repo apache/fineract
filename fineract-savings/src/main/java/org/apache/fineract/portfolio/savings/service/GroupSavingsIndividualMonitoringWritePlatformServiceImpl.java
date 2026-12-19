@@ -22,7 +22,6 @@ import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.group.domain.Group;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.savings.domain.GSIMRepositoy;
 import org.apache.fineract.portfolio.savings.domain.GroupSavingsIndividualMonitoring;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,8 +33,6 @@ public class GroupSavingsIndividualMonitoringWritePlatformServiceImpl implements
     private final PlatformSecurityContext context;
 
     private final GSIMRepositoy gsimAccountRepository;
-
-    private final LoanRepository loanRepository;
 
     @Override
     public GroupSavingsIndividualMonitoring addGSIMAccountInfo(String accountNumber, Group group, BigDecimal parentDeposit,

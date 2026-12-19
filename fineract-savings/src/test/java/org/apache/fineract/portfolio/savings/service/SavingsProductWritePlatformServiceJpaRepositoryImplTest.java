@@ -28,7 +28,7 @@ import java.sql.SQLException;
 import org.apache.fineract.accounting.producttoaccountmapping.service.ProductToGLAccountMappingWritePlatformService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
-import org.apache.fineract.infrastructure.entityaccess.service.FineractEntityAccessUtil;
+import org.apache.fineract.infrastructure.entityaccess.service.FineractEntityVisibilityService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.savings.data.SavingsProductDataValidator;
 import org.apache.fineract.portfolio.savings.domain.SavingsProduct;
@@ -58,7 +58,7 @@ class SavingsProductWritePlatformServiceJpaRepositoryImplTest {
     @Mock
     private ProductToGLAccountMappingWritePlatformService accountMappingWritePlatformService;
     @Mock
-    private FineractEntityAccessUtil fineractEntityAccessUtil;
+    private FineractEntityVisibilityService fineractEntityVisibilityService;
     @Mock
     private JsonCommand command;
 
@@ -67,7 +67,7 @@ class SavingsProductWritePlatformServiceJpaRepositoryImplTest {
     @BeforeEach
     void setUp() {
         underTest = new SavingsProductWritePlatformServiceJpaRepositoryImpl(context, savingsProductRepository, dataValidator,
-                savingsProductAssembler, accountMappingWritePlatformService, fineractEntityAccessUtil);
+                savingsProductAssembler, accountMappingWritePlatformService, fineractEntityVisibilityService);
         when(command.json()).thenReturn("{}");
         when(command.stringValueOfParameterNamed("name")).thenReturn("Savings A");
         when(command.stringValueOfParameterNamed("shortName")).thenReturn("SA");

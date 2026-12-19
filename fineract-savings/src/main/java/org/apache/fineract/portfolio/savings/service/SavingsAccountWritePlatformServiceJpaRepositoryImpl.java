@@ -43,7 +43,6 @@ import java.time.MonthDay;
 import java.time.OffsetTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -87,9 +86,6 @@ import org.apache.fineract.organisation.staff.domain.Staff;
 import org.apache.fineract.organisation.staff.domain.StaffRepositoryWrapper;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDaysRepositoryWrapper;
 import org.apache.fineract.portfolio.account.PortfolioAccountType;
-import org.apache.fineract.portfolio.account.domain.AccountTransferStandingInstruction;
-import org.apache.fineract.portfolio.account.domain.StandingInstructionRepository;
-import org.apache.fineract.portfolio.account.domain.StandingInstructionStatus;
 import org.apache.fineract.portfolio.account.service.AccountAssociationsReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatformService;
 import org.apache.fineract.portfolio.charge.domain.Charge;
@@ -97,12 +93,9 @@ import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.client.domain.Client;
-import org.apache.fineract.portfolio.client.domain.ClientTransactionRepository;
 import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.paymentdetail.domain.PaymentDetail;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.savings.SavingsAccountTransactionType;
@@ -160,9 +153,9 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
     private final SavingsAccountChargeDataValidator savingsAccountChargeDataValidator;
     private final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
     private final SavingsAccountDomainService savingsAccountDomainService;
-    private final NoteRepository noteRepository;
+    private final SavingsNoteWriteService savingsNoteWriteService;
     private final AccountTransfersReadPlatformService accountTransfersReadPlatformService;
-    private final ClientTransactionRepository clientTransactionRepository;
+    private final SavingsTransactionFundingReadService savingsTransactionFundingReadService;
     private final AccountAssociationsReadPlatformService accountAssociationsReadPlatformService;
     private final ChargeRepositoryWrapper chargeRepository;
     private final SavingsAccountChargeRepositoryWrapper savingsAccountChargeRepository;
@@ -172,7 +165,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
     private final DepositAccountOnHoldTransactionRepository depositAccountOnHoldTransactionRepository;
     private final EntityDatatableChecksWritePlatformService entityDatatableChecksWritePlatformService;
     private final AppUserRepositoryWrapper appuserRepository;
-    private final StandingInstructionRepository standingInstructionRepository;
+    private final SavingsStandingInstructionService savingsStandingInstructionService;
     private final BusinessEventNotifierService businessEventNotifierService;
     private final GSIMRepositoy gsimRepository;
     private final SavingsAccountInterestPostingService savingsAccountInterestPostingService;
@@ -415,8 +408,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(account, deposit, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.saveTransactionNote(account, deposit, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -486,8 +478,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(account, withdrawal, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.saveTransactionNote(account, withdrawal, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -553,8 +544,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(account, withdrawal, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.saveTransactionNote(account, withdrawal, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -839,7 +829,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         if (!allowAccountTransferModification
                 && (this.accountTransfersReadPlatformService.isAccountTransfer(transactionId, PortfolioAccountType.SAVINGS)
-                        || clientTransactionRepository.existsByFundingSavingsTransactionId(transactionId))) {
+                        || savingsTransactionFundingReadService.existsByFundingSavingsTransactionId(transactionId))) {
             throw new PlatformServiceUnavailableException("error.msg.saving.account.transfer.transaction.update.not.allowed",
                     "Savings account transaction:" + transactionId + " update not allowed as it involves in account transfer",
                     transactionId);
@@ -861,7 +851,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
             savingsAccountTransactions = this.savingsAccountTransactionRepository.findByRefNo(transactionRefNo);
             if (!allowAccountTransferModification) {
                 for (SavingsAccountTransaction transaction : savingsAccountTransactions) {
-                    if (clientTransactionRepository.existsByFundingSavingsTransactionId(transaction.getId())) {
+                    if (savingsTransactionFundingReadService.existsByFundingSavingsTransactionId(transaction.getId())) {
                         throw new PlatformServiceUnavailableException(
                                 "error.msg.saving.account.transfer.transaction.update.not.allowed", "Savings account transaction:"
                                         + transaction.getId() + " update not allowed as it involves in account transfer",
@@ -909,7 +899,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         if (!allowAccountTransferModification
                 && (this.accountTransfersReadPlatformService.isAccountTransfer(transactionId, PortfolioAccountType.SAVINGS)
-                        || clientTransactionRepository.existsByFundingSavingsTransactionId(transactionId))) {
+                        || savingsTransactionFundingReadService.existsByFundingSavingsTransactionId(transactionId))) {
             throw new PlatformServiceUnavailableException("error.msg.saving.account.transfer.transaction.update.not.allowed",
                     "Savings account transaction:" + transactionId + " update not allowed as it involves in account transfer",
                     transactionId);
@@ -983,7 +973,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         }
 
         if (this.accountTransfersReadPlatformService.isAccountTransfer(transactionId, PortfolioAccountType.SAVINGS)
-                || clientTransactionRepository.existsByFundingSavingsTransactionId(transactionId)) {
+                || savingsTransactionFundingReadService.existsByFundingSavingsTransactionId(transactionId)) {
             throw new PlatformServiceUnavailableException("error.msg.saving.account.transfer.transaction.update.not.allowed",
                     "Savings account transaction:" + transactionId + " update not allowed as it involves in account transfer",
                     transactionId);
@@ -1215,9 +1205,8 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
             this.savingAccountRepositoryWrapper.save(account);
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(account, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.saveAccountNote(account, noteText);
             }
 
         }
@@ -1641,8 +1630,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(savingsAccountCharge.savingsAccount(), chargeTransaction, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.saveTransactionNote(savingsAccountCharge.savingsAccount(), chargeTransaction, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -2049,16 +2037,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
     @Transactional
     private void disableStandingInstructionsLinkedToClosedSavings(final SavingsAccount savingsAccount) {
         if (savingsAccount != null && savingsAccount.isClosed()) {
-            final Integer standingInstructionStatus = StandingInstructionStatus.ACTIVE.getValue();
-            final Collection<AccountTransferStandingInstruction> accountTransferStandingInstructions = this.standingInstructionRepository
-                    .findBySavingsAccountAndStatus(savingsAccount, standingInstructionStatus);
-
-            if (!accountTransferStandingInstructions.isEmpty()) {
-                for (AccountTransferStandingInstruction accountTransferStandingInstruction : accountTransferStandingInstructions) {
-                    accountTransferStandingInstruction.updateStatus(StandingInstructionStatus.DISABLED.getValue());
-                    this.standingInstructionRepository.save(accountTransferStandingInstruction);
-                }
-            }
+            this.savingsStandingInstructionService.disableActiveInstructions(savingsAccount);
         }
     }
 
