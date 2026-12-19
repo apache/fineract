@@ -3497,6 +3497,23 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         }
     }
 
+    /**
+     * Taking a transaction back moves money the other way, so the blocked sub-status is read against the direction the
+     * account's balance actually moves: taking back a credit takes funds out of the account, which a debit block
+     * refuses, and taking back a debit puts funds in, which a credit block refuses. A full block refuses either.
+     *
+     * @param transaction
+     *            the transaction being undone or reversed
+     */
+    public void validateForBlockBeforeUndo(final SavingsAccountTransaction transaction) {
+        validateForAccountBlock();
+        if (transaction.isCreditType()) {
+            validateForDebitBlock();
+        } else if (transaction.isDebitType()) {
+            validateForCreditBlock();
+        }
+    }
+
     public LocalDate retrieveLastTransactionDate() {
         final List<SavingsAccountTransaction> transactionsSortedByDate = retrieveListOfTransactions();
         SavingsAccountTransaction lastTransaction = null;
