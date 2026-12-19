@@ -36,6 +36,7 @@ import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetLoanProductsProductIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
 import org.apache.fineract.client.models.PostLoansLoanIdScheduleExceptions;
@@ -259,6 +260,31 @@ public class VariableInstallmentsIntegrationTest extends FeignLoanTestBase {
         verifyCalculated(variationsHelper.validateVariations(loanId, request), dates, amounts);
         variationsHelper.submitVariations(loanId, request);
         verifyPersisted(loanId, dates, amounts);
+    }
+
+    @Test
+    public void testDeleteVariationsOfALoanPendingApproval() {
+        final Long loanId = createDecliningBalanceLoan();
+        variationsHelper.submitVariations(loanId, variations(deleted(dueDateOf(loanId, 1))));
+
+        variationsHelper.deleteVariations(loanId);
+
+        // the disbursement period and the four installments of the application
+        assertEquals(5, persistedPeriods(loanId).size());
+    }
+
+    @Test
+    public void testDeleteVariationsIsRefusedForADisbursedLoan() {
+        final Long loanId = createDecliningBalanceLoan();
+        variationsHelper.submitVariations(loanId, variations(deleted(dueDateOf(loanId, 1))));
+        approveLoan(loanId, LoanRequestBuilders.approveLoan(100000.00, APPLICATION_DATE));
+        disburseLoan(loanId, LoanRequestBuilders.disburseLoan(100000.00, APPLICATION_DATE));
+
+        final CallFailedRuntimeException failure = variationsHelper.deleteVariationsExpectingError(loanId);
+
+        assertTrue(failure.getResponseBody().contains("account.is.not.submitted.and.pending.state"), failure.getResponseBody());
+        // the disbursement period and the three installments that the variation left
+        assertEquals(4, persistedPeriods(loanId).size());
     }
 
     private LoanProductTestBuilder variableProductBuilder() {
