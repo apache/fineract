@@ -19,14 +19,14 @@
 package org.apache.fineract.integrationtests.common;
 
 import java.math.BigDecimal;
-import java.text.ParseException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.apache.fineract.client.models.GetLoansLoanIdStatus;
 import org.apache.fineract.client.models.GetProvisioningCriteriaCriteriaIdResponse;
 import org.apache.fineract.client.models.LoanProductData;
 import org.apache.fineract.client.models.PageLoanProductProvisioningEntryData;
-import org.apache.fineract.client.models.PageProvisioningEntryData;
 import org.apache.fineract.client.models.PostLoansLoanIdRequest;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.PostLoansRequestCollateralData;
@@ -51,7 +51,6 @@ import org.apache.fineract.integrationtests.common.provisioning.ProvisioningHelp
 import org.apache.fineract.integrationtests.common.provisioning.ProvisioningTransactionHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -67,9 +66,8 @@ public class ProvisioningIntegrationTest extends FeignLoanTestBase {
     private FeignCollateralHelper collateralHelper;
 
     @BeforeEach
-    public void setup() throws ParseException {
+    public void setup() {
         this.collateralHelper = new FeignCollateralHelper(fineractClient());
-        Assumptions.assumeTrue(!isAlreadyProvisioningEntriesCreated());
     }
 
     @Test
@@ -128,17 +126,22 @@ public class ProvisioningIntegrationTest extends FeignLoanTestBase {
         criteriaRequest = ProvisioningHelper.buildProvisioningCriteriaRequest(loanProducts, categories, liability, expense);
         createdCriteria = transactionHelper.createProvisioningCriteria(criteriaRequest);
         Assertions.assertNotNull(createdCriteria.getResourceId());
-        ProvisionEntryRequest provisioningEntryRequest = ProvisioningHelper.createProvisioningEntryRequest();
-        PostProvisioningEntriesResponse createdEntry = transactionHelper.createProvisioningEntries(provisioningEntryRequest);
-        Long provisioningEntryId = createdEntry.getResourceId();
-        Assertions.assertNotNull(provisioningEntryId);
+        LocalDate entryDate = nextProvisioningDate(transactionHelper);
+        runAt(entryDate.toString(), () -> {
+            ProvisionEntryRequest provisioningEntryRequest = ProvisioningHelper.createProvisioningEntryRequest()
+                    .date(Utils.dateFormatter.format(entryDate));
+            PostProvisioningEntriesResponse createdEntry = transactionHelper.createProvisioningEntries(provisioningEntryRequest);
+            Long provisioningEntryId = createdEntry.getResourceId();
+            Assertions.assertNotNull(provisioningEntryId);
 
-        transactionHelper.updateProvisioningEntry("recreateprovisioningentry", provisioningEntryId, new PutProvisioningEntriesRequest());
-        transactionHelper.updateProvisioningEntry("createjournalentry", provisioningEntryId, new PutProvisioningEntriesRequest());
-        ProvisioningEntryData entry = transactionHelper.retrieveProvisioningEntry(provisioningEntryId);
-        Assertions.assertTrue(entry.getJournalEntry());
-        PageLoanProductProvisioningEntryData provisioningEntry = transactionHelper.retrieveProvisioningEntries(provisioningEntryId);
-        Assertions.assertTrue(provisioningEntry.getPageItems().size() > 0);
+            transactionHelper.updateProvisioningEntry("recreateprovisioningentry", provisioningEntryId,
+                    new PutProvisioningEntriesRequest());
+            transactionHelper.updateProvisioningEntry("createjournalentry", provisioningEntryId, new PutProvisioningEntriesRequest());
+            ProvisioningEntryData entry = transactionHelper.retrieveProvisioningEntry(provisioningEntryId);
+            Assertions.assertTrue(entry.getJournalEntry());
+            PageLoanProductProvisioningEntryData provisioningEntry = transactionHelper.retrieveProvisioningEntries(provisioningEntryId);
+            Assertions.assertTrue(provisioningEntry.getPageItems().size() > 0);
+        });
     }
 
     @Test
@@ -233,19 +236,11 @@ public class ProvisioningIntegrationTest extends FeignLoanTestBase {
         return applyForLoan(loanApplication);
     }
 
-    private boolean isAlreadyProvisioningEntriesCreated() throws ParseException {
-        ProvisioningTransactionHelper transactionHelper = new ProvisioningTransactionHelper();
-        PageProvisioningEntryData entries = transactionHelper.retrieveAllProvisioningEntries();
-
-        boolean provisioningetryAlreadyCreated = false;
-
-        for (ProvisioningEntryData item : entries.getPageItems()) {
-            if (item.getCreatedDate().equals(Utils.getLocalDateOfTenant())) {
-                provisioningetryAlreadyCreated = true;
-                break;
-            }
-        }
-
-        return provisioningetryAlreadyCreated;
+    // Entries cannot be deleted, and journal entries are refused when another entry with journals has the same or a
+    // later date. Other tests leave such entries, also with dates after today.
+    private static LocalDate nextProvisioningDate(ProvisioningTransactionHelper transactionHelper) {
+        Stream<LocalDate> entryDates = transactionHelper.retrieveAllProvisioningEntries().getPageItems().stream()
+                .map(ProvisioningEntryData::getCreatedDate);
+        return Stream.concat(Stream.of(Utils.getLocalDateOfTenant()), entryDates).max(LocalDate::compareTo).orElseThrow().plusDays(1);
     }
 }
