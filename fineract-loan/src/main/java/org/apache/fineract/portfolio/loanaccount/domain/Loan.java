@@ -1051,51 +1051,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
         return isRegenerationRequired || !DateUtils.isEqual(actualDisbursedOnDate, this.expectedDisbursementDate);
     }
 
-    public Money getTotalPaidInRepayments() {
-        Money cumulativePaid = Money.zero(getCurrency());
-
-        for (final LoanTransaction repayment : this.loanTransactions) {
-            if (repayment.isRepaymentLikeType() && !repayment.isReversed()) {
-                cumulativePaid = cumulativePaid.plus(repayment.getAmount(getCurrency()));
-            }
-        }
-
-        return cumulativePaid;
-    }
-
-    public Money getTotalPrincipalOutstandingUntil(LocalDate date) {
-        return getRepaymentScheduleInstallments().stream()
-                .filter(installment -> installment.getDueDate().isBefore(date) || installment.getDueDate().isEqual(date))
-                .map(installment -> installment.getPrincipalOutstanding(getCurrency())).reduce(Money.zero(getCurrency()), Money::add);
-
-    }
-
-    public Money getTotalInterestOutstandingOnLoan() {
-        Money cumulativeInterest = Money.zero(getCurrency());
-
-        List<LoanRepaymentScheduleInstallment> installments = getRepaymentScheduleInstallments();
-        for (final LoanRepaymentScheduleInstallment scheduledRepayment : installments) {
-            cumulativeInterest = cumulativeInterest.plus(scheduledRepayment.getInterestOutstanding(getCurrency()));
-        }
-
-        return cumulativeInterest;
-    }
-
-    @SuppressWarnings("unused")
-    private Money getTotalInterestOverdueOnLoan() {
-        Money cumulativeInterestOverdue = Money.zero(this.loanRepaymentScheduleDetail.getPrincipal().getCurrency());
-        List<LoanRepaymentScheduleInstallment> installments = getRepaymentScheduleInstallments();
-        for (final LoanRepaymentScheduleInstallment scheduledRepayment : installments) {
-
-            final Money interestOutstandingForPeriod = scheduledRepayment.getInterestOutstanding(getCurrency());
-            if (scheduledRepayment.isOverdueOn(DateUtils.getBusinessLocalDate())) {
-                cumulativeInterestOverdue = cumulativeInterestOverdue.plus(interestOutstandingForPeriod);
-            }
-        }
-
-        return cumulativeInterestOverdue;
-    }
-
     public Money getInArrearsTolerance() {
         return this.loanRepaymentScheduleDetail.getInArrearsTolerance();
     }
