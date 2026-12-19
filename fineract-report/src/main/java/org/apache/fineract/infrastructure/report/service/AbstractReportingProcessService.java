@@ -62,7 +62,7 @@ public abstract class AbstractReportingProcessService implements ReportingProces
                                 paramVariable, reportName));
                     }
 
-                    validateParamByType(paramVariable, pValue, formatType);
+                    validateParamByType(pValue, formatType);
                 }
 
                 reportParams.put(pKey, pValue);
@@ -71,7 +71,7 @@ public abstract class AbstractReportingProcessService implements ReportingProces
         return reportParams;
     }
 
-    private void validateParamByType(final String paramName, final String value, final String formatType) {
+    private void validateParamByType(final String value, final String formatType) {
         if (NUMERIC_FORMAT_TYPE.equalsIgnoreCase(formatType) || INTEGER_FORMAT_TYPE.equalsIgnoreCase(formatType)) {
             inputValidator.validate(NUMERIC_FORMAT_TYPE, value);
         } else if (DATE_FORMAT_TYPE.equalsIgnoreCase(formatType)) {
