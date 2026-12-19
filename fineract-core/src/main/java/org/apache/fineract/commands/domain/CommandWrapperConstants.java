@@ -224,8 +224,6 @@ public final class CommandWrapperConstants {
     public static final String ENTITY_FIXEDDEPOSITACCOUNT = "FIXEDDEPOSITACCOUNT";
     public static final String ENTITY_RECURRINGDEPOSITACCOUNT = "RECURRINGDEPOSITACCOUNT";
     public static final String ENTITY_FINANCIALACTIVITYACCOUNT = "FINANCIALACTIVITYACCOUNT";
-    public static final String ENTITY_SURVEY = "SURVEY";
-    public static final String ENTITY_LIKELIHOOD = "LIKELIHOOD";
     public static final String ENTITY_TELLER = "TELLER";
     public static final String ENTITY_ENTITYMAPPING = "ENTITYMAPPING";
     public static final String ENTITY_EXTERNALSERVICES = "EXTERNALSERVICES";

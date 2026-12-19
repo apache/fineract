@@ -62,6 +62,4 @@ public interface DatatableWriteService {
      */
     void deleteDatatableEntriesOfEntity(EntityTables entityTable, Long appTableId);
 
-    CommandProcessingResult createPPIEntry(String datatable, Long appTableId, JsonCommand command);
-
 }

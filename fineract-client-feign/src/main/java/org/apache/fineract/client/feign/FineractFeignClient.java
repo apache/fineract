@@ -85,7 +85,6 @@ import org.apache.fineract.client.feign.services.InternalCobApi;
 import org.apache.fineract.client.feign.services.InternalExternalEventsApi;
 import org.apache.fineract.client.feign.services.InternalWorkingCapitalLoansApi;
 import org.apache.fineract.client.feign.services.JournalEntriesApi;
-import org.apache.fineract.client.feign.services.LikelihoodApi;
 import org.apache.fineract.client.feign.services.ListReportMailingJobHistoryApi;
 import org.apache.fineract.client.feign.services.LoanAccountLockApi;
 import org.apache.fineract.client.feign.services.LoanBuyDownFeesApi;
@@ -113,7 +112,6 @@ import org.apache.fineract.client.feign.services.PaymentTypeApi;
 import org.apache.fineract.client.feign.services.PayoffSchedulePreviewApi;
 import org.apache.fineract.client.feign.services.PeriodicAccrualAccountingApi;
 import org.apache.fineract.client.feign.services.PermissionsApi;
-import org.apache.fineract.client.feign.services.PovertyLineApi;
 import org.apache.fineract.client.feign.services.ProductMixApi;
 import org.apache.fineract.client.feign.services.ProductsApi;
 import org.apache.fineract.client.feign.services.ProgressiveLoanApi;
@@ -145,7 +143,6 @@ import org.apache.fineract.client.feign.services.SpmSurveysApi;
 import org.apache.fineract.client.feign.services.StaffApi;
 import org.apache.fineract.client.feign.services.StandingInstructionsApi;
 import org.apache.fineract.client.feign.services.StandingInstructionsHistoryApi;
-import org.apache.fineract.client.feign.services.SurveyApi;
 import org.apache.fineract.client.feign.services.TaxComponentsApi;
 import org.apache.fineract.client.feign.services.TaxGroupApi;
 import org.apache.fineract.client.feign.services.TellerCashManagementApi;
@@ -480,10 +477,6 @@ public final class FineractFeignClient {
         return create(JournalEntriesApi.class);
     }
 
-    public LikelihoodApi likelihood() {
-        return create(LikelihoodApi.class);
-    }
-
     public ListReportMailingJobHistoryApi listReportMailingJobHistory() {
         return create(ListReportMailingJobHistoryApi.class);
     }
@@ -590,10 +583,6 @@ public final class FineractFeignClient {
 
     public PermissionsApi permissions() {
         return create(PermissionsApi.class);
-    }
-
-    public PovertyLineApi povertyLine() {
-        return create(PovertyLineApi.class);
     }
 
     public ProductMixApi productMix() {
@@ -718,10 +707,6 @@ public final class FineractFeignClient {
 
     public StandingInstructionsHistoryApi standingInstructionsHistory() {
         return create(StandingInstructionsHistoryApi.class);
-    }
-
-    public SurveyApi survey() {
-        return create(SurveyApi.class);
     }
 
     public TaxComponentsApi taxComponents() {

@@ -28,8 +28,6 @@ public interface DatatableEntryWriteService {
 
     CommandProcessingResult createNewDatatableEntry(String dataTableName, Long appTableId, String json);
 
-    CommandProcessingResult createPPIEntry(String dataTableName, Long appTableId, JsonCommand command);
-
     CommandProcessingResult updateDatatableEntryOneToOne(String dataTableName, Long appTableId, JsonCommand command);
 
     CommandProcessingResult updateDatatableEntryOneToMany(String dataTableName, Long appTableId, Long datatableId, JsonCommand command);

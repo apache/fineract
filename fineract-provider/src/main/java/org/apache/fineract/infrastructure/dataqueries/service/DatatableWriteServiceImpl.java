@@ -77,11 +77,6 @@ public class DatatableWriteServiceImpl implements DatatableWriteService {
     }
 
     @Override
-    public CommandProcessingResult createPPIEntry(final String dataTableName, final Long appTableId, final JsonCommand command) {
-        return datatableEntryWriteService.createPPIEntry(dataTableName, appTableId, command);
-    }
-
-    @Override
     public CommandProcessingResult updateDatatableEntryOneToOne(final String dataTableName, final Long appTableId,
             final JsonCommand command) {
         return datatableEntryWriteService.updateDatatableEntryOneToOne(dataTableName, appTableId, command);

@@ -18,8 +18,6 @@
  */
 package org.apache.fineract.infrastructure.dataqueries.service;
 
-import static org.apache.fineract.infrastructure.core.service.database.JdbcJavaType.BIGINT;
-import static org.apache.fineract.infrastructure.core.service.database.SqlOperator.IN;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.CREATEDAT_FIELD_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.UPDATEDAT_FIELD_NAME;
@@ -85,19 +83,7 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
     @Transactional
     @Override
     public CommandProcessingResult createNewDatatableEntry(final String dataTableName, final Long appTableId, final JsonCommand command) {
-        return createNewDatatableEntry(dataTableName, appTableId, command.json(), false);
-    }
-
-    @Transactional
-    @Override
-    public CommandProcessingResult createNewDatatableEntry(final String dataTableName, final Long appTableId, final String json) {
-        return createNewDatatableEntry(dataTableName, appTableId, json, false);
-    }
-
-    @Transactional
-    @Override
-    public CommandProcessingResult createPPIEntry(final String dataTableName, final Long appTableId, final JsonCommand command) {
-        return createNewDatatableEntry(dataTableName, appTableId, command.json(), true);
+        return createNewDatatableEntry(dataTableName, appTableId, command.json());
     }
 
     @Transactional
@@ -144,8 +130,9 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
         }
     }
 
-    private CommandProcessingResult createNewDatatableEntry(final String dataTableName, final Long appTableId, final String json,
-            boolean addScore) {
+    @Transactional
+    @Override
+    public CommandProcessingResult createNewDatatableEntry(final String dataTableName, final Long appTableId, final String json) {
         final EntityTables entityTable = datatableUtil.queryForApplicationEntity(dataTableName);
         CommandProcessingResult commandProcessingResult = datatableUtil.checkMainResourceExistsWithinScope(entityTable, appTableId);
 
@@ -180,21 +167,6 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
             params.add(valueParam);
             dataObjectParams.put(entry.getKey(), valueParam);
 
-        }
-        if (addScore) {
-            List<Object> scoreIds = params.stream().filter(e -> e != null && !String.valueOf(e).isBlank()).toList();
-            int scoreValue;
-            if (scoreIds.isEmpty()) {
-                scoreValue = 0;
-            } else {
-                StringBuilder scoreSql = new StringBuilder("SELECT SUM(code_score) FROM m_code_value WHERE m_code_value.");
-                ArrayList<Object> scoreParams = new ArrayList<>();
-                searchUtil.buildCondition("id", BIGINT, IN, scoreIds, scoreSql, scoreParams, null, sqlGenerator);
-                Integer score = jdbcTemplate.queryForObject(scoreSql.toString(), Integer.class, scoreParams.toArray(Object[]::new));
-                scoreValue = score == null ? 0 : score;
-            }
-            insertColumns.add("score");
-            params.add(scoreValue);
         }
 
         GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
