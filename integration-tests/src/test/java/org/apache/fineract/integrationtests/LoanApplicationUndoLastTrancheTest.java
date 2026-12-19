@@ -47,6 +47,8 @@ import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
 
@@ -171,22 +173,10 @@ public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
         validateLoanTotalOutstandingBalance(loanDetails, 1000.00);
     }
 
-    @Test
-    public void loanApplicationUndoLastTrancheKeepsRepaymentOnTheSameDate() {
-        final Long loanId = createLoanWithTwoTranchesAndRepayment("03 March 2014", 100.00);
-
-        undoLastDisbursal(loanId);
-
-        final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-        validateLoanStatus(loanDetails, "loanStatusType.active");
-        evaluateLoanDisbursementDetails(loanDetails, 1, 500.00);
-        assertThat(loanDetails.getSummary().getPrincipalPaid()).isEqualByComparingTo("100");
-        validateLoanTotalOutstandingBalance(loanDetails, 400.00);
-    }
-
-    @Test
-    public void loanApplicationUndoLastTrancheKeepsRepaymentAfterTheLastTranche() {
-        final Long loanId = createLoanWithTwoTranchesAndRepayment("05 March 2014", 100.00);
+    @ParameterizedTest(name = "repayment on {0}")
+    @ValueSource(strings = { "03 March 2014", "05 March 2014" })
+    public void loanApplicationUndoLastTrancheKeepsRepaymentOnOrAfterTheLastTranche(final String repaymentDate) {
+        final Long loanId = createLoanWithTwoTranchesAndRepayment(repaymentDate, 100.00);
 
         undoLastDisbursal(loanId);
 
