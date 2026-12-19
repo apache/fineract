@@ -16,14 +16,24 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-package org.apache.fineract.portfolio.fund.service;
+package org.apache.fineract.portfolio.fund.command;
 
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
-import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import org.apache.fineract.command.core.Command;
+import org.apache.fineract.portfolio.fund.data.FundCreateRequest;
 
-public interface FundWritePlatformService {
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class FundCreateCommand extends Command<FundCreateRequest> {
 
-    CommandProcessingResult createFund(JsonCommand command);
+    @Override
+    public String entityName() {
+        return "FUND";
+    }
 
-    CommandProcessingResult updateFund(Long fundId, JsonCommand command);
+    @Override
+    public String actionName() {
+        return "CREATE";
+    }
 }
