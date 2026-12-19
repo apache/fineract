@@ -60,4 +60,13 @@ public interface LoanRepaymentScheduleTransactionProcessor {
      * Used in interest recalculation to introduce new interest only installment.
      */
     boolean isInterestFirstRepaymentScheduleTransactionProcessor();
+
+    /**
+     * Whether a repayment made before an installment's due date pays that installment's interest before its principal.
+     * Interest recalculation uses this to apply a repayment made on the disbursement date to the first installment,
+     * instead of treating it as an early principal reduction, so the schedule matches the transaction's allocation.
+     */
+    default boolean isInterestBeforePrincipalForPaymentInAdvance() {
+        return false;
+    }
 }
