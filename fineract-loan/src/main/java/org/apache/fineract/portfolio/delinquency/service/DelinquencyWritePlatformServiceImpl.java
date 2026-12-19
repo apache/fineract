@@ -124,7 +124,9 @@ public class DelinquencyWritePlatformServiceImpl implements DelinquencyWritePlat
         final DelinquencyRange delinquencyRange = repositoryRange.getReferenceById(delinquencyRangeId);
         if (delinquencyRange != null) {
             final Long delinquencyRangeLinked = this.loanDelinquencyTagRepository.countByDelinquencyRange(delinquencyRange);
-            if (delinquencyRangeLinked > 0) {
+            final Long bucketMappingsLinked = this.repositoryBucketMappings.countByDelinquencyRange(delinquencyRange);
+            final Long installmentTagsLinked = this.loanInstallmentDelinquencyTagRepository.countByDelinquencyRange(delinquencyRange);
+            if (delinquencyRangeLinked > 0 || bucketMappingsLinked > 0 || installmentTagsLinked > 0) {
                 throw new PlatformDataIntegrityException("error.msg.data.integrity.issue.entity.linked",
                         "Data integrity issue with resource: " + delinquencyRange.getId());
             }
