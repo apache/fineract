@@ -60,7 +60,7 @@ import org.apache.fineract.portfolio.savings.SavingsInterestCalculationDaysInYea
 import org.apache.fineract.portfolio.savings.SavingsInterestCalculationType;
 import org.apache.fineract.portfolio.savings.SavingsPeriodFrequencyType;
 import org.apache.fineract.portfolio.savings.SavingsPostingInterestPeriodType;
-import org.apache.fineract.portfolio.savings.data.DepositAccountValidator;
+import org.apache.fineract.portfolio.savings.data.FixedDepositAccountValidator;
 import org.apache.fineract.portfolio.savings.domain.interest.PostingPeriod;
 import org.apache.fineract.portfolio.savings.service.SavingsEnumerations;
 import org.apache.fineract.useradministration.domain.AppUser;
@@ -138,7 +138,7 @@ public class FixedDepositAccount extends SavingsAccount {
         super.modifyApplication(command, actualChanges, baseDataValidator);
         final Map<String, Object> termAndPreClosureChanges = accountTermAndPreClosure.update(command, baseDataValidator);
         actualChanges.putAll(termAndPreClosureChanges);
-        DepositAccountValidator.validateFixedDepositDomainRules(this, baseDataValidator);
+        FixedDepositAccountValidator.validateFixedDepositDomainRules(this, baseDataValidator);
         super.validateInterestPostingAndCompoundingPeriodTypes(baseDataValidator);
         if (!dataValidationErrors.isEmpty()) {
             throw new PlatformApiDataValidationException(dataValidationErrors);

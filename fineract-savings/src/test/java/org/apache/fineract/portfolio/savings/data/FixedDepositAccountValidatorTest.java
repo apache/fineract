@@ -38,7 +38,7 @@ import org.apache.fineract.portfolio.savings.domain.FixedDepositAccount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class DepositAccountValidatorTest {
+class FixedDepositAccountValidatorTest {
 
     private static final LocalDate SUBMITTED_ON = LocalDate.of(2026, 3, 1);
     private static final LocalDate MATURES_ON = LocalDate.of(2027, 3, 1);
@@ -71,7 +71,7 @@ class DepositAccountValidatorTest {
 
     @Test
     void accountWithNominalRateAndValidTermPasses() {
-        assertDoesNotThrow(() -> DepositAccountValidator.validateFixedDepositAccount(account));
+        assertDoesNotThrow(() -> FixedDepositAccountValidator.validateFixedDepositAccount(account));
     }
 
     @Test
@@ -159,7 +159,7 @@ class DepositAccountValidatorTest {
     }
 
     private List<ApiParameterError> errors() {
-        return assertThrows(PlatformApiDataValidationException.class, () -> DepositAccountValidator.validateFixedDepositAccount(account))
-                .getErrors();
+        return assertThrows(PlatformApiDataValidationException.class,
+                () -> FixedDepositAccountValidator.validateFixedDepositAccount(account)).getErrors();
     }
 }

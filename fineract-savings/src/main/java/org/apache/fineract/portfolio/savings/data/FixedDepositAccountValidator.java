@@ -43,9 +43,9 @@ import org.apache.fineract.portfolio.savings.domain.FixedDepositAccount;
  * spanning the deposit term, the interest rate chart and the nominal interest rate are checked against the resulting
  * values.
  */
-public final class DepositAccountValidator {
+public final class FixedDepositAccountValidator {
 
-    private DepositAccountValidator() {}
+    private FixedDepositAccountValidator() {}
 
     /**
      * Checks a new fixed deposit account and throws {@link PlatformApiDataValidationException} listing every rule it
