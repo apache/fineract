@@ -20,7 +20,9 @@ package org.apache.fineract.infrastructure.core.jersey.serializer;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.Map;
+import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTermVariationsData;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.data.LoanRescheduleRequestData;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductBorrowerCycleVariationData;
@@ -34,10 +36,13 @@ public final class LoanApiJacksonMixins {
     public static final Map<Class<?>, Class<?>> MIXINS = Map.of(LoanProductData.class, Fields.class,
             LoanProductInterestRecalculationData.class, Fields.class, LoanProductConfigurableAttributes.class, Fields.class,
             LoanProductBorrowerCycleVariationData.class, Fields.class, LoanRescheduleRequestData.class, Fields.class,
-            LoanTermVariationsData.class, Fields.class);
+            LoanTermVariationsData.class, Fields.class, ChargeData.class, IgnoreOverdueInstallmentCharge.class);
 
     private LoanApiJacksonMixins() {}
 
-    @JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE)
-    abstract static class Fields {}
+    @JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE, setterVisibility = Visibility.NONE, creatorVisibility = Visibility.NONE)
+    private interface Fields {}
+
+    @JsonIgnoreProperties("overdueInstallmentCharge")
+    private interface IgnoreOverdueInstallmentCharge {}
 }
