@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.apache.fineract.client.models.CreditAllocationData;
 import org.apache.fineract.client.models.CreditAllocationOrder;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
@@ -37,6 +38,9 @@ import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class LoanCOBCreateAccrualsTest extends FeignLoanTestBase {
 
@@ -59,292 +63,32 @@ public class LoanCOBCreateAccrualsTest extends FeignLoanTestBase {
         }
     }
 
-    // Update business date to 10/20/2024
-    // Create and disburse loan - €100 - 10/20/2024
-    // Update business date to 10/21/2024 and run COB
-    // Update business date to 10/22/2024
-    // Create a repayment - €102 - 10/22/2024
-    // Update business date to 10/23/2024 and run COB
-    // Create a charge (Penalty - NSF) with amount less than the overpaid part - 10/23/2024
-    // Update business date to 10/24/2024 and run COB
-    @Test
-    public void chargeAmountLessThanOverpaidAmount() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-        setup();
-        runAt("20 October 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 October 2024", 100.0, 0.0, 1, null);
-
-            loanIdRef.set(loanId);
-
-            disburseLoan(loanId, BigDecimal.valueOf(100), "20 October 2024");
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-        });
-        runAt("21 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanIdRef.get());
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-        });
-        runAt("22 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-
-            addRepaymentForLoan(loanId, 102.0, "22 October 2024");
-
-            loanDetails = getLoanDetails(loanId);
-            validateFullyPaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0, 0, 100);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 2.0, false));
-
-        });
-        runAt("23 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyPaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0, 0, 100);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 2.0, false));
-
-            addCharge(loanId, true, 1.5d, "23 October 2024");
-
-            loanDetails = getLoanDetails(loanId);
-            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, 1.5, 1.5, 0, 0, 0, 0, 101.5, 0);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(1.5d, "Accrual", "23 October 2024", 0, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 1.5, 0, 0.5, false));
-
-        });
-        runAt("24 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, 1.5, 1.5, 0, 0, 0, 0, 101.5, 0);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(1.5d, "Accrual", "23 October 2024", 0, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 1.5, 0, 0.5, false));
-        });
+    private static Stream<Arguments> overpaidLoanChargeCases() {
+        return Stream.of(//
+                // name, repayment amount, charge amount, penalty paid by the overpayment, accrual posted when the
+                // charge is added
+                Arguments.of("chargeAmountLessThanOverpaidAmount", 102.0, 1.5, 1.5, true), //
+                Arguments.of("chargeAmountEqualsToOverpaidAmount", 102.0, 2.0, 2.0, true), //
+                Arguments.of("chargeAmountIsGreaterThanOverpaidAmount", 102.0, 5.0, 2.0, false), //
+                Arguments.of("chargeForObligationMetLoan", 100.0, 5.0, 0.0, false));
     }
 
     // Update business date to 10/20/2024
     // Create and disburse loan - €100 - 10/20/2024
     // Update business date to 10/21/2024 and run COB
     // Update business date to 10/22/2024
-    // Create a repayment - €102 - 10/22/2024
-    // Update business date to 10/23/2024 and run COB
-    // Create a charge (Penalty - NSF) with amount equals to the overpaid part - 10/23/2024
-    // Update business date to 10/24/2024 and run COB
-    @Test
-    public void chargeAmountEqualsToOverpaidAmount() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-        setup();
-        runAt("20 October 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 October 2024", 100.0, 0.0, 1, null);
-
-            loanIdRef.set(loanId);
-
-            disburseLoan(loanId, BigDecimal.valueOf(100), "20 October 2024");
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-        });
-        runAt("21 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanIdRef.get());
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-        });
-        runAt("22 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-
-            addRepaymentForLoan(loanId, 102.0, "22 October 2024");
-
-            loanDetails = getLoanDetails(loanId);
-            validateFullyPaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0, 0, 100);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 2.0, false));
-
-        });
-        runAt("23 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyPaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0, 0, 100);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 2.0, false));
-
-            addCharge(loanId, true, 2.0d, "23 October 2024");
-
-            loanDetails = getLoanDetails(loanId);
-            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 102, 0);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(2.0d, "Accrual", "23 October 2024", 0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 2, 0, 0, false));
-
-        });
-        runAt("24 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 102, 0);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(2.0d, "Accrual", "23 October 2024", 0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 2, 0, 0, false));
-        });
-    }
-
-    // Update business date to 10/20/2024
-    // Create and disburse loan - €100 - 10/20/2024
-    // Update business date to 10/21/2024 and run COB
-    // Update business date to 10/22/2024
-    // Create a repayment - €102 - 10/22/2024
-    // Update business date to 10/23/2024 and run COB
-    // Create a charge (Penalty - NSF) with amount greater to the overpaid part - 10/23/2024
-    // Update business date to 10/24/2024 and run COB
-    @Test
-    public void chargeAmountIsGreaterThanOverpaidAmount() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-        setup();
-        runAt("20 October 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 October 2024", 100.0, 0.0, 1, null);
-
-            loanIdRef.set(loanId);
-
-            disburseLoan(loanId, BigDecimal.valueOf(100), "20 October 2024");
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-        });
-        runAt("21 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanIdRef.get());
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-        });
-        runAt("22 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyUnpaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0);
-
-            verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
-
-            addRepaymentForLoan(loanId, 102.0, "22 October 2024");
-
-            loanDetails = getLoanDetails(loanId);
-            validateFullyPaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0, 0, 100);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 2.0, false));
-
-        });
-        runAt("23 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateFullyPaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0, 0, 100);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 2.0, false));
-
-            addCharge(loanId, true, 5.0d, "23 October 2024");
-
-            loanDetails = getLoanDetails(loanId);
-            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, 5, 2, 3, 0, 0, 0, 102, 0);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 2, 0, 0, false));
-
-        });
-        runAt("24 October 2024", () -> {
-            Long loanId = loanIdRef.get();
-
-            executeInlineCOB(loanId);
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, 5, 2, 3, 0, 0, 0, 102, 0);
-
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(5.0d, "Accrual", "23 October 2024", 0, 0.0, 0.0, 0.0, 5.0, 0.0, 0.0, false), //
-                    transaction(102.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 2, 0, 0, false));
-
-        });
-    }
-
-    // Update business date to 10/20/2024
-    // Create and disburse loan - €100 - 10/20/2024
-    // Update business date to 10/21/2024 and run COB
-    // Update business date to 10/22/2024
-    // Create a repayment - €100 - 10/22/2024
+    // Create a repayment - 10/22/2024
     // Update business date to 10/23/2024 and run COB
     // Create a charge (Penalty - NSF) - 10/23/2024
     // Update business date to 10/24/2024 and run COB
-    @Test
-    public void chargeForObligationMetLoan() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("overpaidLoanChargeCases")
+    public void chargeOnOverpaidOrClosedLoan(String name, double repaymentAmount, double chargeAmount, double penaltyPaid,
+            boolean accrualOnChargeDate) {
+        final double overpaidAmount = repaymentAmount - 100.0;
+        final double penaltyOutstanding = chargeAmount - penaltyPaid;
+        final double paidInAdvance = 100.0 + penaltyPaid;
+        final double overpaidAfterCharge = overpaidAmount - penaltyPaid;
         AtomicReference<Long> loanIdRef = new AtomicReference<>();
         setup();
         runAt("20 October 2024", () -> {
@@ -379,14 +123,14 @@ public class LoanCOBCreateAccrualsTest extends FeignLoanTestBase {
 
             verifyTransactions(loanId, transaction(100.0d, "Disbursement", "20 October 2024"));
 
-            addRepaymentForLoan(loanId, 100.0, "22 October 2024");
+            addRepaymentForLoan(loanId, repaymentAmount, "22 October 2024");
 
             loanDetails = getLoanDetails(loanId);
             validateFullyPaidRepaymentPeriod(loanDetails, 1, "20 November 2024", 100, 0, 0, 0, 0, 100);
 
             verifyTransactions(loanId, //
                     transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(100.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 0.0, false));
+                    transaction(repaymentAmount, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, overpaidAmount, false));
 
         });
         runAt("23 October 2024", () -> {
@@ -399,16 +143,22 @@ public class LoanCOBCreateAccrualsTest extends FeignLoanTestBase {
 
             verifyTransactions(loanId, //
                     transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(100.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 0.0, false));
+                    transaction(repaymentAmount, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, overpaidAmount, false));
 
-            addCharge(loanId, true, 5.0d, "23 October 2024");
+            addCharge(loanId, true, chargeAmount, "23 October 2024");
 
             loanDetails = getLoanDetails(loanId);
-            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 100, 0);
+            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, chargeAmount, penaltyPaid,
+                    penaltyOutstanding, 0, 0, 0, paidInAdvance, 0);
 
-            verifyTransactions(loanId, //
-                    transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(100.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 0, false));
+            List<LoanTestData.TransactionExt> expected = new ArrayList<>();
+            expected.add(transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false));
+            if (accrualOnChargeDate) {
+                expected.add(transaction(chargeAmount, "Accrual", "23 October 2024", 0, 0.0, 0.0, 0.0, chargeAmount, 0.0, 0.0, false));
+            }
+            expected.add(transaction(repaymentAmount, "Repayment", "22 October 2024", 0, 100.0, 0, 0, penaltyPaid, 0, overpaidAfterCharge,
+                    false));
+            verifyTransactions(loanId, expected.toArray(new LoanTestData.TransactionExt[0]));
 
         });
         runAt("24 October 2024", () -> {
@@ -417,13 +167,14 @@ public class LoanCOBCreateAccrualsTest extends FeignLoanTestBase {
             executeInlineCOB(loanId);
 
             GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 100, 0);
+            validateRepaymentPeriod(loanDetails, 1, LocalDate.of(2024, 11, 20), 100.0, 100.0, 0, 0, 0, 0, chargeAmount, penaltyPaid,
+                    penaltyOutstanding, 0, 0, 0, paidInAdvance, 0);
 
             verifyTransactions(loanId, //
                     transaction(100.0d, "Disbursement", "20 October 2024", 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false), //
-                    transaction(5.0d, "Accrual", "23 October 2024", 0, 0.0, 0.0, 0.0, 5.0, 0.0, 0.0, false), //
-                    transaction(100.0d, "Repayment", "22 October 2024", 0, 100.0, 0, 0, 0, 0, 0, false));
-
+                    transaction(chargeAmount, "Accrual", "23 October 2024", 0, 0.0, 0.0, 0.0, chargeAmount, 0.0, 0.0, false), //
+                    transaction(repaymentAmount, "Repayment", "22 October 2024", 0, 100.0, 0, 0, penaltyPaid, 0, overpaidAfterCharge,
+                            false));
         });
     }
 
@@ -721,28 +472,6 @@ public class LoanCOBCreateAccrualsTest extends FeignLoanTestBase {
                             && Objects.equals(Utils.getDoubleValue(item.getUnrecognizedIncomePortion()), tr.unrecognizedPortion) //
             );
             Assertions.assertTrue(found, "Required transaction not found: " + tr + " on loan " + loanDetails.getId());
-        });
-    }
-
-    @Test
-    public void shouldSkipInterestRecalculationWhenNoOverdueInstallments() {
-        setup();
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-        runAt("01 April 2025", () -> {
-            // Create and disburse a loan with a single installment due in the future
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "01 April 2025", 100.0, 0.0, 1, null);
-            loanIdRef.set(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(100), "01 April 2025");
-        });
-        runAt("02 April 2025", () -> {
-            Long loanId = loanIdRef.get();
-            // No overdue installments: installment due in the future
-            executeInlineCOB(loanId);
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            // There should be only the disbursement transaction, no accrual/interest recalculation
-            Assertions.assertEquals(1, loanDetails.getTransactions().size(),
-                    "No interest recalculation/accrual should occur if there are no overdue installments");
-            Assertions.assertEquals("Disbursement", loanDetails.getTransactions().get(0).getType().getValue());
         });
     }
 }

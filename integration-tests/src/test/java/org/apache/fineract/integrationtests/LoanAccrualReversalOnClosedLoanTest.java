@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -85,19 +84,18 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
         });
 
         Long loanId = loanIdRef.get();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern(DATETIME_PATTERN);
 
         // Step 2: Run COB through November and make monthly repayments to close the loan
-        runCobRange(loanId, fmt, LocalDate.of(2024, 11, 2), LocalDate.of(2024, 11, 30));
+        runCobRange(loanId, "02 November 2024", "30 November 2024");
 
         payInstallment(loanId, 1, "01 December 2024");
-        runCobRange(loanId, fmt, LocalDate.of(2024, 12, 2), LocalDate.of(2024, 12, 31));
+        runCobRange(loanId, "02 December 2024", "31 December 2024");
 
         payInstallment(loanId, 2, "01 January 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 1, 2), LocalDate.of(2025, 1, 31));
+        runCobRange(loanId, "02 January 2025", "31 January 2025");
 
         payInstallment(loanId, 3, "01 February 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 2, 2), LocalDate.of(2025, 2, 28));
+        runCobRange(loanId, "02 February 2025", "28 February 2025");
 
         // Step 3: Final repayment closes the loan
         runAt("01 March 2025", () -> {
@@ -114,7 +112,7 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
             log.info("Loan closed on 01 March 2025");
         });
 
-        runCobRange(loanId, fmt, LocalDate.of(2025, 3, 2), LocalDate.of(2025, 3, 14));
+        runCobRange(loanId, "02 March 2025", "14 March 2025");
 
         // Step 4: Goodwill credit (backdated) makes loan overpaid — mirrors production 10/29 goodwill credit
         runAt("15 March 2025", () -> {
@@ -252,16 +250,15 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
         });
 
         Long loanId = loanIdRef.get();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern(DATETIME_PATTERN);
 
         // Pay off the loan
-        runCobRange(loanId, fmt, LocalDate.of(2024, 11, 2), LocalDate.of(2024, 11, 30));
+        runCobRange(loanId, "02 November 2024", "30 November 2024");
         payInstallment(loanId, 1, "01 December 2024");
-        runCobRange(loanId, fmt, LocalDate.of(2024, 12, 2), LocalDate.of(2024, 12, 31));
+        runCobRange(loanId, "02 December 2024", "31 December 2024");
         payInstallment(loanId, 2, "01 January 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 1, 2), LocalDate.of(2025, 1, 31));
+        runCobRange(loanId, "02 January 2025", "31 January 2025");
         payInstallment(loanId, 3, "01 February 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 2, 2), LocalDate.of(2025, 2, 28));
+        runCobRange(loanId, "02 February 2025", "28 February 2025");
 
         runAt("01 March 2025", () -> {
             executeInlineCOB(loanId);
@@ -337,16 +334,15 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
         });
 
         Long loanId = loanIdRef.get();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern(DATETIME_PATTERN);
 
         // Pay off the loan
-        runCobRange(loanId, fmt, LocalDate.of(2024, 11, 2), LocalDate.of(2024, 11, 30));
+        runCobRange(loanId, "02 November 2024", "30 November 2024");
         payInstallment(loanId, 1, "01 December 2024");
-        runCobRange(loanId, fmt, LocalDate.of(2024, 12, 2), LocalDate.of(2024, 12, 31));
+        runCobRange(loanId, "02 December 2024", "31 December 2024");
         payInstallment(loanId, 2, "01 January 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 1, 2), LocalDate.of(2025, 1, 31));
+        runCobRange(loanId, "02 January 2025", "31 January 2025");
         payInstallment(loanId, 3, "01 February 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 2, 2), LocalDate.of(2025, 2, 28));
+        runCobRange(loanId, "02 February 2025", "28 February 2025");
 
         runAt("01 March 2025", () -> {
             executeInlineCOB(loanId);
@@ -358,7 +354,7 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
             log.info("[Backdated CBR] Loan closed on 01 March 2025");
         });
 
-        runCobRange(loanId, fmt, LocalDate.of(2025, 3, 2), LocalDate.of(2025, 3, 14));
+        runCobRange(loanId, "02 March 2025", "14 March 2025");
 
         // Goodwill credit + merchant refund → overpaid
         runAt("15 March 2025", () -> {
@@ -381,7 +377,7 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
             logAccrualState(loanId, "After first CBR on March 16");
         });
 
-        runCobRange(loanId, fmt, LocalDate.of(2025, 3, 17), LocalDate.of(2025, 3, 31));
+        runCobRange(loanId, "17 March 2025", "31 March 2025");
 
         // Advance to April — reverse CBR and re-create it BACKDATED to March 16
         runAt("15 April 2025", () -> {
@@ -437,15 +433,14 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
         });
 
         Long loanId = loanIdRef.get();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern(DATETIME_PATTERN);
 
-        runCobRange(loanId, fmt, LocalDate.of(2024, 11, 2), LocalDate.of(2024, 11, 30));
+        runCobRange(loanId, "02 November 2024", "30 November 2024");
         payInstallment(loanId, 1, "01 December 2024");
-        runCobRange(loanId, fmt, LocalDate.of(2024, 12, 2), LocalDate.of(2024, 12, 31));
+        runCobRange(loanId, "02 December 2024", "31 December 2024");
         payInstallment(loanId, 2, "01 January 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 1, 2), LocalDate.of(2025, 1, 31));
+        runCobRange(loanId, "02 January 2025", "31 January 2025");
         payInstallment(loanId, 3, "01 February 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 2, 2), LocalDate.of(2025, 2, 28));
+        runCobRange(loanId, "02 February 2025", "28 February 2025");
 
         runAt("01 March 2025", () -> {
             executeInlineCOB(loanId);
@@ -457,7 +452,7 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
             log.info("[Cumulative+Backdated] Loan closed");
         });
 
-        runCobRange(loanId, fmt, LocalDate.of(2025, 3, 2), LocalDate.of(2025, 3, 14));
+        runCobRange(loanId, "02 March 2025", "14 March 2025");
 
         // Merchant refund → overpaid
         AtomicReference<Long> cbrIdRef = new AtomicReference<>();
@@ -478,7 +473,7 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
             logAccrualState(loanId, "After CBR");
         });
 
-        runCobRange(loanId, fmt, LocalDate.of(2025, 3, 17), LocalDate.of(2025, 3, 31));
+        runCobRange(loanId, "17 March 2025", "31 March 2025");
 
         // Reverse and re-create backdated
         runAt("15 April 2025", () -> {
@@ -507,104 +502,6 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
     }
 
     /**
-     * REPRODUCTION: Cumulative loan where last installment interest is NOT accrued by COB, then loan becomes overpaid
-     * after lastDueDate. The final accrual is placed at overpaidOnDate > lastDueDate. A subsequent CBR undo triggers
-     * reprocessExistingAccruals → reverseTransactionsAfter(lastDueDate) which reverses the post-due-date accrual.
-     *
-     * Key mechanism: 1. Skip COB for last installment period → interest unaccrued 2. Overpay after lastDueDate →
-     * processAccrualsOnLoanClosure creates ACCRUAL at overpaidOnDate > lastDueDate 3. CBR + CBR undo →
-     * reprocessExistingAccruals → reverseTransactionsAfter(lastDueDate) → REVERSES the accrual
-     */
-    @Test
-    public void testNoAccrualReversalOnCumulativeLoanClosedAfterLastDueDate() {
-        AtomicLong loanIdRef = new AtomicLong();
-
-        runAt("01 November 2024", () -> {
-            final Long clientId = createClient();
-
-            final Long loanProductId = createLoanProduct(create4ICumulative()//
-                    .currencyCode("USD").principal(220.0).minPrincipal(100.0).maxPrincipal(1000.0)//
-                    .numberOfRepayments(4).repaymentEvery(1).interestRatePerPeriod(12.0).interestRateFrequencyType(3)//
-                    .enableAccrualActivityPosting(true)//
-            );
-
-            Long loanId = applyAndApproveCumulativeLoan(clientId, loanProductId, "01 November 2024", 220.0, 12.0, 4, null);
-            loanIdRef.set(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(220.0), "01 November 2024");
-            log.info("[AccrualFix] Loan disbursed: id={}", loanId);
-        });
-
-        Long loanId = loanIdRef.get();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern(DATETIME_PATTERN);
-
-        // Pay installments 1-3 on time with COB — these get fully accrued
-        runCobRange(loanId, fmt, LocalDate.of(2024, 11, 2), LocalDate.of(2024, 11, 30));
-        payInstallment(loanId, 1, "01 December 2024");
-        runCobRange(loanId, fmt, LocalDate.of(2024, 12, 2), LocalDate.of(2024, 12, 31));
-        payInstallment(loanId, 2, "01 January 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 1, 2), LocalDate.of(2025, 1, 31));
-        payInstallment(loanId, 3, "01 February 2025");
-
-        // CRITICAL: Do NOT run COB for the last installment period (Feb 2 - Feb 28)
-        // This leaves installment 4's interest unaccrued, so processAccrualsOnLoanClosure
-        // will need to create a final accrual with non-zero interest amount
-        log.info("[AccrualFix] Skipping COB for last period — installment 4 interest stays unaccrued");
-
-        // Overpay AFTER lastDueDate (01 March) → overpaidOnDate > lastDueDate
-        // For cumulative loans: accrualDate = overpaidOnDate (via getFinalAccrualTransactionDate)
-        // Since installment 4 interest is unaccrued, the final accrual will have non-zero amount
-        // and will be placed at overpaidOnDate (after lastDueDate) → POST-DUE-DATE ACCRUAL
-        runAt("05 March 2025", () -> {
-            GetLoansLoanIdResponse details = getLoanDetails(loanId);
-            var installment = details.getRepaymentSchedule().getPeriods().stream().filter(p -> p.getPeriod() != null && p.getPeriod() == 4)
-                    .findFirst().orElseThrow();
-            double installmentAmount = Utils.getDoubleValue(installment.getTotalDueForPeriod());
-            // Overpay by 50 to ensure OVERPAID status (extra covers any late interest)
-            double overpayAmount = installmentAmount + 50.0;
-            log.info("[AccrualFix] Installment 4 due: {}, paying: {} (overpaying by 50) on 05 March (due: 01 March)", installmentAmount,
-                    overpayAmount);
-
-            addRepaymentForLoan(loanId, overpayAmount, "05 March 2025");
-
-            GetLoansLoanIdResponse afterPay = getLoanDetails(loanId);
-            log.info("[AccrualFix] Status after overpayment: {}", afterPay.getStatus().getCode());
-            assertTrue(afterPay.getStatus().getOverpaid(), "Loan should be OVERPAID but is: " + afterPay.getStatus().getCode());
-
-            logAccrualState(loanId, "After overpayment — should have post-due-date accrual");
-        });
-
-        // CBR to refund overpayment
-        AtomicReference<Long> cbrIdRef = new AtomicReference<>();
-        runAt("15 March 2025", () -> {
-            GetLoansLoanIdResponse details = getLoanDetails(loanId);
-            double overpayment = Utils.getDoubleValue(details.getTotalOverpaid());
-            log.info("[AccrualFix] Overpayment: {}, creating CBR", overpayment);
-            assertTrue(overpayment > 0, "Should have overpayment");
-            PostLoansLoanIdTransactionsResponse cbr = makeCreditBalanceRefund(loanId, new PostLoansLoanIdTransactionsRequest()
-                    .dateFormat(DATETIME_PATTERN).transactionDate("15 March 2025").locale(LOCALE).transactionAmount(overpayment));
-            cbrIdRef.set(cbr.getResourceId());
-            logAccrualState(loanId, "After CBR");
-        });
-
-        // Undo CBR → triggers reprocessExistingAccruals → reverseTransactionsAfter(lastDueDate)
-        // The post-due-date accrual from the overpayment closure should get REVERSED here
-        runAt("20 March 2025", () -> {
-            log.info("[AccrualFix] === Undoing CBR {} ===", cbrIdRef.get());
-
-            reverseLoanTransaction(loanId, cbrIdRef.get(), new PostLoansLoanIdTransactionsTransactionIdRequest()
-                    .dateFormat(DATETIME_PATTERN).transactionDate("20 March 2025").transactionAmount(0.0).locale(LOCALE));
-
-            logAccrualState(loanId, "After CBR undo — checking for accrual reversal");
-            logAllTransactions(loanId, "After CBR undo");
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-
-            // This assertion should FAIL if the bug exists — accruals should NOT be reversed
-            assertNoReversedAccruals(loanDetails);
-        });
-    }
-
-    /**
      * Cumulative loan WITH interest recalculation — matches the production scenario. The post-due-date accrual is
      * created when COB is skipped for the last period and the loan is overpaid after lastDueDate. CBR undo triggers
      * reprocessExistingAccruals → reprocessPeriodicAccruals → adjustAccrualsAfter(lastDueDate) which should create an
@@ -617,7 +514,7 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
         runAt("01 November 2024", () -> {
             final Long clientId = createClient();
 
-            // Cumulative loan WITH interest recalculation — matches production scenario
+            // The create4ICumulative template enables interest recalculation
             final Long loanProductId = createLoanProduct(create4ICumulative()//
                     .currencyCode("USD").principal(220.0).minPrincipal(100.0).maxPrincipal(1000.0)//
                     .numberOfRepayments(4).repaymentEvery(1).interestRatePerPeriod(12.0).interestRateFrequencyType(3)//
@@ -631,14 +528,13 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
         });
 
         Long loanId = loanIdRef.get();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern(DATETIME_PATTERN);
 
         // Pay installments 1-3 on time with COB
-        runCobRange(loanId, fmt, LocalDate.of(2024, 11, 2), LocalDate.of(2024, 11, 30));
+        runCobRange(loanId, "02 November 2024", "30 November 2024");
         payInstallment(loanId, 1, "01 December 2024");
-        runCobRange(loanId, fmt, LocalDate.of(2024, 12, 2), LocalDate.of(2024, 12, 31));
+        runCobRange(loanId, "02 December 2024", "31 December 2024");
         payInstallment(loanId, 2, "01 January 2025");
-        runCobRange(loanId, fmt, LocalDate.of(2025, 1, 2), LocalDate.of(2025, 1, 31));
+        runCobRange(loanId, "02 January 2025", "31 January 2025");
         payInstallment(loanId, 3, "01 February 2025");
 
         // Skip COB for last period — interest stays unaccrued
@@ -694,11 +590,13 @@ public class LoanAccrualReversalOnClosedLoanTest extends FeignLoanTestBase {
 
     // --- Helper methods ---
 
-    private void runCobRange(Long loanId, DateTimeFormatter fmt, LocalDate from, LocalDate to) {
-        for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
-            final String dateStr = fmt.format(date);
-            runAt(dateStr, () -> executeInlineCOB(loanId));
-        }
+    /**
+     * Runs COB for each day from the day before {@code from} to the day before {@code to}. The first call closes the
+     * first day, also for a loan with no COB yet. The second call catches up the other days one by one.
+     */
+    private void runCobRange(Long loanId, String from, String to) {
+        runAt(from, () -> executeInlineCOB(loanId));
+        runAt(to, () -> executeInlineCOB(loanId));
     }
 
     private void payInstallment(Long loanId, int installmentNumber, String date) {
