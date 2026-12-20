@@ -88,25 +88,7 @@ public class GLAccountIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testDeleteGLAccountWhileMappedToProduct() {
-        String uniqueString = Utils.uniqueRandomStringGenerator("UNIQUE_FEE_INCOME" + Calendar.getInstance().getTimeInMillis(), 5);
-        final PostGLAccountsResponse newAccount = createGLAccount(uniqueString);
-        createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                .deferredIncomeLiabilityAccountId(deferredIncomeLiabilityAccount().getAccountID().longValue())
-                .incomeFromCapitalizationAccountId(newAccount.getResourceId())
-                .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE));
-
-        // DELETE
-        CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> accountHelper.deleteGLAccount(newAccount.getResourceId()));
-        assertEquals(403, exception.getStatus());
-        assertTrue(exception.getMessage().contains("error.msg.glaccount.glcode.invalid.delete.product.mapping"));
-    }
-
-    @Test
-    public void testDisableGLAccountWhileMappedToProduct() {
+    public void testDisableAndDeleteGLAccountWhileMappedToProduct() {
         String uniqueString = Utils.uniqueRandomStringGenerator("UNIQUE_FEE_INCOME" + Calendar.getInstance().getTimeInMillis(), 5);
         final PostGLAccountsResponse newAccount = createGLAccount(uniqueString);
         createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
@@ -122,6 +104,11 @@ public class GLAccountIntegrationTest extends FeignLoanTestBase {
         assertEquals(403, exception.getStatus());
         assertTrue(exception.getMessage().contains("error.msg.glaccount.attached.to.product"));
         assertEquals(Boolean.FALSE, accountHelper.getGLAccount(newAccount.getResourceId()).getDisabled());
+
+        // DELETE
+        exception = assertThrows(CallFailedRuntimeException.class, () -> accountHelper.deleteGLAccount(newAccount.getResourceId()));
+        assertEquals(403, exception.getStatus());
+        assertTrue(exception.getMessage().contains("error.msg.glaccount.glcode.invalid.delete.product.mapping"));
     }
 
     @Test
