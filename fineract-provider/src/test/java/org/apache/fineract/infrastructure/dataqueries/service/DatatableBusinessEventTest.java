@@ -29,6 +29,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -115,6 +116,8 @@ class DatatableBusinessEventTest {
     private DatatableReadService datatableReadService;
     @Mock
     private DatatableUtil datatableUtil;
+    @Mock
+    private SQLQueryFactory queryFactory;
 
     @InjectMocks
     private DatatableSchemaServiceImpl datatableSchemaService;

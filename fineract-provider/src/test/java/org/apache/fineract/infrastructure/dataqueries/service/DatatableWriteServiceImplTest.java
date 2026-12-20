@@ -33,18 +33,34 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Predicate;
+import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.Configuration;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.SQLTemplates;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.apache.fineract.infrastructure.codes.service.CodeReadPlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.configuration.domain.GlobalConfigurationRepositoryWrapper;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.serialization.DatatableCommandFromApiJsonDeserializer;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -117,6 +133,8 @@ class DatatableWriteServiceImplTest {
     private GlobalConfigurationRepositoryWrapper globalConfigurationRepository;
     @Mock
     private TableColumnReader tableColumnReader;
+    @Mock
+    private SQLQueryFactory queryFactory;
 
     @InjectMocks
     private DatatableSchemaServiceImpl datatableSchemaService;
@@ -406,6 +424,108 @@ class DatatableWriteServiceImplTest {
         Object[] params = paramsCaptor.getValue();
         assertEquals(3L, params[params.length - 1], "the UPDATE must key on the primary key of the row read for appTableId");
         assertEquals(3L, result.getResourceId());
+    }
+
+    @Test
+    void testUpdateDatatableDropColumnThrowsWhenColumnHasNonNullValues() {
+        SQLQuery<Long> sqlQuery = setupDropColumnMocks(1L);
+        JsonCommand command = mock(JsonCommand.class);
+
+        GeneralPlatformDomainRuleException exception = assertThrows(GeneralPlatformDomainRuleException.class,
+                () -> underTest.updateDatatable(DATATABLE_NAME, command));
+
+        assertEquals("error.msg.non.empty.datatable.column.cannot.be.deleted", exception.getGlobalisationMessageCode());
+        verify(queryFactory).select(Wildcard.count);
+        verify(sqlQuery).from(any(Expression.class));
+        verify(sqlQuery).where(any(Predicate.class));
+        verify(sqlQuery).fetchOne();
+        verify(jdbcTemplate, never()).execute(anyString());
+    }
+
+    @Test
+    void testUpdateDatatableDropColumnSucceedsWhenColumnHasOnlyNullValues() {
+        SQLQuery<Long> sqlQuery = setupDropColumnMocks(0L);
+        JsonCommand command = mock(JsonCommand.class);
+
+        underTest.updateDatatable(DATATABLE_NAME, command);
+
+        verify(queryFactory).select(Wildcard.count);
+        verify(sqlQuery).from(any(Expression.class));
+        verify(sqlQuery).where(any(Predicate.class));
+        verify(sqlQuery).fetchOne();
+        verify(jdbcTemplate).execute(argThat((String sql) -> sql.startsWith("ALTER TABLE ")));
+    }
+
+    @Test
+    void testHasNonNullValuesGeneratesExpectedSqlWithQueryDsl() throws SQLException {
+        for (SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            String quote = templates instanceof MySQLTemplates ? "`" : "\"";
+            List<String> executedSql = new ArrayList<>();
+            Connection connection = mock(Connection.class);
+            PreparedStatement statement = mock(PreparedStatement.class);
+            ResultSet resultSet = mock(ResultSet.class);
+            when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+                executedSql.add(invocation.getArgument(0));
+                return statement;
+            });
+            when(statement.executeQuery()).thenReturn(resultSet);
+            when(resultSet.next()).thenReturn(true, false);
+            when(resultSet.getLong(1)).thenReturn(0L);
+            when(resultSet.wasNull()).thenReturn(false);
+
+            SQLQueryFactory realFactory = new SQLQueryFactory(new Configuration(templates), () -> connection);
+            DatatableSchemaServiceImpl schemaServiceWithRealFactory = new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver,
+                    sqlGenerator, context, fromJsonHelper, genericDataService, fromApiJsonDeserializer, configurationDomainService,
+                    codeReadPlatformService, dataTableValidator, namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil,
+                    datatableReadService, datatableUtil, globalConfigurationRepository, tableColumnReader, realFactory);
+
+            JsonObject dropCol = new JsonObject();
+            dropCol.addProperty(DataTableApiConstant.API_FIELD_NAME, "columnWithNull");
+            JsonArray dropColumns = new JsonArray();
+            dropColumns.add(dropCol);
+            JsonElement rootElement = new JsonObject();
+            when(fromJsonHelper.parse(any())).thenReturn(rootElement);
+            when(fromJsonHelper.extractJsonArrayNamed(DataTableApiConstant.API_PARAM_DROPCOLUMNS, rootElement)).thenReturn(dropColumns);
+            when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> quote + invocation.getArgument(0) + quote);
+            when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(1);
+            when(genericDataService.fillResultsetColumnHeaders(DATATABLE_NAME)).thenReturn(List.of());
+            when(searchUtil.mapHeadersToName(any())).thenReturn(Map.of());
+
+            schemaServiceWithRealFactory.updateDatatable(DATATABLE_NAME, mock(JsonCommand.class));
+
+            assertEquals(1, executedSql.size());
+            String sql = executedSql.get(0);
+            assertTrue(sql.toLowerCase(Locale.ROOT).contains("select count(*)"), "Unexpected SQL: " + sql);
+            assertTrue(sql.contains(DATATABLE_NAME), "Missing table name in SQL: " + sql);
+            assertTrue(sql.contains("columnWithNull"), "Missing column name in SQL: " + sql);
+            assertTrue(sql.toLowerCase(Locale.ROOT).contains("is not null"), "Missing IS NOT NULL in SQL: " + sql);
+            // Check exact SQL for debugging/verification
+            assertEquals("select count(*)\nfrom " + quote + DATATABLE_NAME + quote + "\nwhere " + quote + "columnWithNull" + quote
+                    + " is not null", sql, "Generated SQL for " + templates.getClass().getSimpleName());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private SQLQuery<Long> setupDropColumnMocks(Long nonNullCount) {
+        JsonObject dropCol = new JsonObject();
+        dropCol.addProperty(DataTableApiConstant.API_FIELD_NAME, "note");
+        JsonArray dropColumns = new JsonArray();
+        dropColumns.add(dropCol);
+        JsonElement rootElement = new JsonObject();
+
+        when(fromJsonHelper.parse(any())).thenReturn(rootElement);
+        when(fromJsonHelper.extractJsonArrayNamed(DataTableApiConstant.API_PARAM_DROPCOLUMNS, rootElement)).thenReturn(dropColumns);
+        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(1);
+        when(genericDataService.fillResultsetColumnHeaders(DATATABLE_NAME)).thenReturn(List.of());
+        when(searchUtil.mapHeadersToName(any())).thenReturn(Map.of());
+
+        SQLQuery<Long> sqlQuery = mock(SQLQuery.class);
+        when(queryFactory.select(Wildcard.count)).thenReturn(sqlQuery);
+        when(sqlQuery.from(any(Expression.class))).thenReturn(sqlQuery);
+        when(sqlQuery.where(any(Predicate.class))).thenReturn(sqlQuery);
+        when(sqlQuery.fetchOne()).thenReturn(nonNullCount);
+        return sqlQuery;
     }
 
     private void setupDeleteEntryMocks(boolean multiRow) {
