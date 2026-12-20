@@ -40,6 +40,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -190,8 +192,14 @@ public class ClientLoanMultipleDisbursementsIntegrationTest extends FeignLoanTes
                 "Checking Principal Loan Balance Outstanding is zero");
     }
 
-    @Test
-    public void checkThatAllMultiDisbursalsAppearOnLoanScheduleAndOutStandingBalanceIsZeroButLoanGotReopenedTest() {
+    /**
+     * The first tranche is repaid in full (closed) or overpaid. The second tranche then reopens the loan.
+     */
+    @ParameterizedTest(name = "repayment {0}: {1}")
+    @CsvSource({ "1.0, CLOSED_OBLIGATIONS_MET, 1.0, 2.0", "2.0, OVERPAID, 2.0, 1.0" })
+    public void checkThatAllMultiDisbursalsAppearOnLoanScheduleAndOutStandingBalanceIsZeroButLoanGotReopenedTest(
+            final double repaymentAmount, final LoanStatus statusAfterRepayment, final double expectedPaid,
+            final double expectedOutstanding) {
         // Create loan product with allowing multiple disbursals
         boolean allowMultipleDisbursals = true;
         final Long loanProductID = createLoanProduct(allowMultipleDisbursals);
@@ -218,8 +226,8 @@ public class ClientLoanMultipleDisbursementsIntegrationTest extends FeignLoanTes
                 "-------------------------------DISBURSE 1, repay fully, disburse again LOANS -------------------------------------------");
         disburseLoanWithAmount(loanID, "12 January 2021", 1);
         verifyLoanStatus(loanID, LoanStatus.ACTIVE);
-        makeLoanRepayment(loanID, "Repayment", "13 January 2021", 1.0);
-        verifyLoanStatus(loanID, LoanStatus.CLOSED_OBLIGATIONS_MET);
+        makeLoanRepayment(loanID, "Repayment", "13 January 2021", repaymentAmount);
+        verifyLoanStatus(loanID, statusAfterRepayment);
         disburseLoanWithAmount(loanID, "14 January 2021", 2);
         verifyLoanStatus(loanID, LoanStatus.ACTIVE);
 
@@ -230,8 +238,8 @@ public class ClientLoanMultipleDisbursementsIntegrationTest extends FeignLoanTes
         final int expectedDisbursals = 2;
         final BigDecimal expectedTotalPrincipalDisbursed = BigDecimal.valueOf(3.0);
         final BigDecimal expectedPrincipalDue = BigDecimal.valueOf(3.0);
-        final BigDecimal expectedPrincipalPaid = BigDecimal.valueOf(1.0);
-        final BigDecimal expectedPrincipalOutstanding = BigDecimal.valueOf(2.0);
+        final BigDecimal expectedPrincipalPaid = BigDecimal.valueOf(expectedPaid);
+        final BigDecimal expectedPrincipalOutstanding = BigDecimal.valueOf(expectedOutstanding);
         final BigDecimal expectedPrincipalLoanBalanceOutstanding = BigDecimal.valueOf(0.0);
 
         assertEquals(expectedLoanScheduleLineCount, loanScheduleLineCount, "Checking 3 lines in schedule");
@@ -250,78 +258,10 @@ public class ClientLoanMultipleDisbursementsIntegrationTest extends FeignLoanTes
         final BigDecimal principalDue = lastPeriod.getPrincipalDue();
         assertTrue(expectedPrincipalDue.compareTo(principalDue) == 0, "Checking Principal Due is 3");
         final BigDecimal principalPaid = lastPeriod.getPrincipalPaid();
-        assertTrue(expectedPrincipalPaid.compareTo(principalPaid) == 0, "Checking Principal Paid is 1");
+        assertTrue(expectedPrincipalPaid.compareTo(principalPaid) == 0, "Checking Principal Paid is " + expectedPaid);
         final BigDecimal principalOutstanding = lastPeriod.getPrincipalOutstanding();
-        assertTrue(expectedPrincipalOutstanding.compareTo(principalOutstanding) == 0, "Checking Principal Due is 2");
-
-        final BigDecimal principalLoanBalanceOutstanding = lastPeriod.getPrincipalLoanBalanceOutstanding();
-        assertTrue(expectedPrincipalLoanBalanceOutstanding.compareTo(principalLoanBalanceOutstanding) == 0,
-                "Checking Principal Loan Balance Outstanding is zero");
-    }
-
-    @Test
-    public void checkThatAllMultiDisbursalsAppearOnLoanScheduleAndOutStandingBalanceIsZeroButLoanGotReopenedFromOverPaidTest() {
-        // Create loan product with allowing multiple disbursals
-        boolean allowMultipleDisbursals = true;
-        final Long loanProductID = createLoanProduct(allowMultipleDisbursals);
-        Assertions.assertNotNull(loanProductID);
-
-        // Apply for loan application and verify loan status
-        final String principal = "12,000.00";
-
-        LOG.info("-----------------------------------2 Tranches--------------------------------------");
-        List<PostLoansDisbursementData> tranches = new ArrayList<>();
-        tranches.add(createTrancheDetail("01 January 2021", "1"));
-        tranches.add(createTrancheDetail("02 January 2021", "2"));
-        String submitDate = "01 January 2021";
-
-        final Long loanID = applyForLoanApplicationWithTranches(clientId, loanProductID, principal, tranches, submitDate);
-        Assertions.assertNotNull(loanID);
-        verifyLoanStatus(loanID, LoanStatus.SUBMITTED_AND_PENDING_APPROVAL);
-
-        LOG.info("-----------------------------------APPROVE LOAN-----------------------------------------");
-        approveLoan(loanID, approveLoanRequest(12000.0, "01 January 2021"));
-        verifyLoanStatus(loanID, LoanStatus.APPROVED);
-
-        LOG.info(
-                "-------------------------------DISBURSE 1, repay fully, disburse again LOANS -------------------------------------------");
-        disburseLoanWithAmount(loanID, "12 January 2021", 1);
-        verifyLoanStatus(loanID, LoanStatus.ACTIVE);
-        makeLoanRepayment(loanID, "Repayment", "13 January 2021", 2.0);
-        verifyLoanStatus(loanID, LoanStatus.OVERPAID);
-        disburseLoanWithAmount(loanID, "14 January 2021", 2);
-        verifyLoanStatus(loanID, LoanStatus.ACTIVE);
-
-        GetLoansLoanIdResponse loanDetails = getLoanDetails(loanID);
-        List<GetLoansLoanIdRepaymentPeriod> loanSchedule = loanDetails.getRepaymentSchedule().getPeriods();
-        final int loanScheduleLineCount = loanSchedule.size();
-        final int expectedLoanScheduleLineCount = 3;
-        final int expectedDisbursals = 2;
-        final BigDecimal expectedTotalPrincipalDisbursed = BigDecimal.valueOf(3.0);
-        final BigDecimal expectedPrincipalDue = BigDecimal.valueOf(3.0);
-        final BigDecimal expectedPrincipalPaid = BigDecimal.valueOf(2.0);
-        final BigDecimal expectedPrincipalOutstanding = BigDecimal.valueOf(1.0);
-        final BigDecimal expectedPrincipalLoanBalanceOutstanding = BigDecimal.valueOf(0.0);
-
-        assertEquals(expectedLoanScheduleLineCount, loanScheduleLineCount, "Checking nine lines in schedule");
-
-        int disbursalCount = 0;
-        for (int i = 0; i < loanScheduleLineCount - 1; i++) {
-            if (loanSchedule.get(i).getPeriod() == null) {
-                disbursalCount += 1;
-            }
-        }
-        assertEquals(expectedDisbursals, disbursalCount, "Checking for 2 disbursals");
-        final BigDecimal totalPrincipalDisbursed = sumDisbursedPrincipal(loanID);
-        assertTrue(expectedTotalPrincipalDisbursed.compareTo(totalPrincipalDisbursed) == 0, "Checking Principal Disburse is 3");
-
-        GetLoansLoanIdRepaymentPeriod lastPeriod = loanSchedule.get(2);
-        final BigDecimal principalDue = lastPeriod.getPrincipalDue();
-        assertTrue(expectedPrincipalDue.compareTo(principalDue) == 0, "Checking Principal Due is 3");
-        final BigDecimal principalPaid = lastPeriod.getPrincipalPaid();
-        assertTrue(expectedPrincipalPaid.compareTo(principalPaid) == 0, "Checking Principal Paid is 1");
-        final BigDecimal principalOutstanding = lastPeriod.getPrincipalOutstanding();
-        assertTrue(expectedPrincipalOutstanding.compareTo(principalOutstanding) == 0, "Checking Principal Due is 2");
+        assertTrue(expectedPrincipalOutstanding.compareTo(principalOutstanding) == 0,
+                "Checking Principal Outstanding is " + expectedOutstanding);
 
         final BigDecimal principalLoanBalanceOutstanding = lastPeriod.getPrincipalLoanBalanceOutstanding();
         assertTrue(expectedPrincipalLoanBalanceOutstanding.compareTo(principalLoanBalanceOutstanding) == 0,

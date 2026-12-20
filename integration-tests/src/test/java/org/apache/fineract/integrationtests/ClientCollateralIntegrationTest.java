@@ -45,18 +45,6 @@ public class ClientCollateralIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void createClientCollateralTest() {
-        LOG.info("-------------------------Creating Client Collateral---------------------------");
-        final Long clientID = clientHelper.createClient(DEFAULT_ACTIVATION_DATE);
-        Assertions.assertEquals(clientID, clientHelper.getClient(clientID).getId());
-
-        final Long collateralId = collateralHelper.createCollateralProduct().getResourceId();
-        Assertions.assertNotNull(collateralId);
-        final Long clientCollateralId = collateralHelper.createClientCollateral(clientID, collateralId).getResourceId();
-        Assertions.assertNotNull(clientCollateralId);
-    }
-
-    @Test
     public void updateClientCollateral() {
         LOG.info("-------------------------Updating Client Collateral---------------------------");
         final Long clientID = clientHelper.createClient(DEFAULT_ACTIVATION_DATE);
@@ -66,6 +54,7 @@ public class ClientCollateralIntegrationTest extends FeignIntegrationTest {
         Assertions.assertNotNull(collateralId);
 
         final Long clientCollateralId = collateralHelper.createClientCollateral(clientID, collateralId).getResourceId();
+        Assertions.assertNotNull(clientCollateralId);
         final ClientCollateralUpdateResponse response = collateralHelper.updateClientCollateralQuantity(clientID, clientCollateralId,
                 BigDecimal.ONE);
         Assertions.assertEquals(0, BigDecimal.ONE.compareTo(response.getChanges().getQuantity()),
