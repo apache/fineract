@@ -94,8 +94,6 @@ class LoanMaturityDateCalculatorTest {
 
     private static final class TestLoan extends Loan {
 
-        private TestLoan() {
-            super();
-        }
+        private TestLoan() {}
     }
 }
