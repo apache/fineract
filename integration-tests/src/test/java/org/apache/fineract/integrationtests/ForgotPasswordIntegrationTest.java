@@ -34,6 +34,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -147,7 +148,7 @@ public class ForgotPasswordIntegrationTest extends FeignIntegrationTest {
 
     private PostUsersRequest createUserAllowedToResetPassword() {
         // every user gets its own address: a reset request for an address that several users share fails
-        String email = Utils.uniqueRandomStringGenerator("reset", 8).toLowerCase() + "@example.com";
+        String email = Utils.uniqueRandomStringGenerator("reset", 8).toLowerCase(Locale.ROOT) + "@example.com";
         PostUsersRequest request = FeignUserHelper.buildUserRequest(PASSWORD).email(email).isPasswordResetAllowed(true);
         Long userId = FeignUserHelper.createUser(request).getResourceId();
         assertNotNull(userId, "User creation failed to return an ID");
