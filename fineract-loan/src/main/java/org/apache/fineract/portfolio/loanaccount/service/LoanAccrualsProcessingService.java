@@ -36,6 +36,12 @@ public interface LoanAccrualsProcessingService {
 
     void reprocessExistingAccruals(@NonNull Loan loan, boolean addEvent);
 
+    /**
+     * Like {@link #reprocessExistingAccruals(Loan, boolean)}, but also counts accruals of the loan that are not saved
+     * yet, such as the accrual a foreclosure creates before it saves its transactions.
+     */
+    void reprocessExistingAccruals(@NonNull Loan loan, boolean addEvent, @NonNull List<LoanTransaction> unsavedAccruals);
+
     void processAccrualsOnInterestRecalculation(@NonNull Loan loan, boolean isInterestRecalculationEnabled, boolean addJournal);
 
     void addIncomePostingAndAccruals(Long loanId) throws Exception;

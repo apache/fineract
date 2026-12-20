@@ -18,10 +18,14 @@
  */
 package org.apache.fineract.portfolio.loanaccount.service;
 
+import java.util.List;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.jspecify.annotations.NonNull;
 
 public interface LoanAccrualReprocessingService {
 
     void reprocessExistingAccruals(@NonNull Loan loan, boolean addEvent);
+
+    void reprocessExistingAccruals(@NonNull Loan loan, boolean addEvent, @NonNull List<LoanTransaction> unsavedAccruals);
 }
