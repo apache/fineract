@@ -37,15 +37,20 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.querydsl.core.types.Constant;
 import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Operation;
+import com.querydsl.core.types.Ops;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.sql.Configuration;
 import com.querydsl.sql.MySQLTemplates;
 import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.RelationalPath;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
+import com.querydsl.sql.dml.SQLDeleteClause;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -99,6 +104,8 @@ class DatatableWriteServiceImplTest {
 
     @Mock
     private JdbcTemplate jdbcTemplate;
+    @Mock
+    private SQLDeleteClause sqlDeleteClause;
     @Mock
     private DatabaseTypeResolver databaseTypeResolver;
     @Mock
@@ -230,6 +237,22 @@ class DatatableWriteServiceImplTest {
         assertTrue(sql.contains("DELETE FROM x_table_column_code_mappings"), "Should delete from x_table_column_code_mappings");
         assertTrue(sql.contains("column_alias_name = ?"), "Should use ? placeholder for column_alias_name");
         assertFalse(sql.contains("test_column"), "SQL should not contain concatenated column name");
+    }
+
+    @Test
+    void testDeleteDatatableUsesQuerydslForColumnCodeMappings() {
+        when(configurationDomainService.isConstraintApproachEnabledForDatatables()).thenReturn(true);
+        when(queryFactory.delete(any(RelationalPath.class))).thenReturn(sqlDeleteClause);
+        when(sqlDeleteClause.where(any(Predicate.class))).thenReturn(sqlDeleteClause);
+        when(sqlDeleteClause.execute()).thenReturn(1L);
+
+        datatableSchemaService.deleteDatatable("Test Data");
+
+        ArgumentCaptor<Predicate> predicateCaptor = ArgumentCaptor.forClass(Predicate.class);
+        verify(sqlDeleteClause).where(predicateCaptor.capture());
+        Operation<?> likePredicate = (Operation<?>) predicateCaptor.getValue();
+        assertEquals(Ops.LIKE, likePredicate.getOperator());
+        assertEquals("test_data_%", ((Constant<?>) likePredicate.getArg(1)).getConstant());
     }
 
     @Test
