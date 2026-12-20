@@ -42,14 +42,17 @@ public class LoanOriginationValidationTest extends FeignLoanTestBase {
         clientId = clientHelper.createClient();
     }
 
-    // uc1: Negative Test: Loan approval transaction without approvedOnDate parameter
-    // uc1: Negative Test: Loan approval transaction without approvedOnDate parameter
+    // uc1 and uc2: Negative Test: Loan approval without approvedOnDate and disbursement without actualDisbursementDate
     // 1. Create a Loan product
     // 2. Submit a Loan application
-    // 3. Try to Approve a Loan account without approvedOnDate parameter to catch The request was invalid error due
+    // 3. Try to Approve the Loan account without approvedOnDate parameter to catch The request was invalid error due
     // missed required attribute
+    // 4. Approve the Loan application
+    // 5. Try to Disburse the Loan account without actualDisbursementDate parameter to catch The request was invalid
+    // error
+    // due missed required attribute
     @Test
-    public void uc1() {
+    public void uc1AndUc2() {
         String operationDate = "15 August 2024";
         runAt(operationDate, () -> {
             Long loanProductId = createLoanProduct(createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation()
@@ -61,32 +64,11 @@ public class LoanOriginationValidationTest extends FeignLoanTestBase {
 
             Long loanId = applyForLoan(applicationRequest);
 
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+            CallFailedRuntimeException approveException = assertThrows(CallFailedRuntimeException.class,
                     () -> approveLoan(loanId, new PostLoansLoanIdRequest().approvedLoanAmount(BigDecimal.valueOf(100))
                             .dateFormat(DATETIME_PATTERN).approvedOnDate(null).locale("en")));
 
-            assertTrue(exception.getMessage().contains("The parameter `approvedOnDate` is mandatory."));
-        });
-    }
-
-    // uc2: Negative Test: Loan disbursement transaction without actualDisbursementDate parameter
-    // uc2: Negative Test: Loan disbursement transaction without actualDisbursementDate parameter
-    // 1. Create a Loan product
-    // 2. Submit and Approve Loan application
-    // 3. Try to Disburse a Loan account without actualDisbursementDate parameter to catch The request was invalid error
-    // due missed required attribute
-    @Test
-    public void uc2() {
-        String operationDate = "15 August 2024";
-        runAt(operationDate, () -> {
-            Long loanProductId = createLoanProduct(createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation()
-                    .loanScheduleType(LoanScheduleType.PROGRESSIVE.toString()));
-            PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, operationDate, 100.0, 5).numberOfRepayments(6)
-                    .loanTermFrequency(6).loanTermFrequencyType(2)
-                    .transactionProcessingStrategyCode(LoanProductTestBuilder.ADVANCED_PAYMENT_ALLOCATION_STRATEGY).repaymentEvery(1)
-                    .repaymentFrequencyType(2).maxOutstandingLoanBalance(BigDecimal.valueOf(10000.0));
-
-            Long loanId = applyForLoan(applicationRequest);
+            assertTrue(approveException.getMessage().contains("The parameter `approvedOnDate` is mandatory."));
 
             approveLoan(loanId, new PostLoansLoanIdRequest().approvedLoanAmount(BigDecimal.valueOf(100)).dateFormat(DATETIME_PATTERN)
                     .approvedOnDate(operationDate).locale("en"));
