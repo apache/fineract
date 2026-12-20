@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
@@ -849,6 +850,28 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
 
         verify(downPayment).reverse();
+        verifyDeletedBalancesAmortizationAdjusted();
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void undoLastLoanDisbursal_withAmortizedDownPaymentFeeOfTheLastTranche_shouldReverseItsDeferredCharge() {
+        final LoanCharge downPaymentFee = mock(LoanCharge.class);
+        when(downPaymentFee.getId()).thenReturn(42L);
+        when(downPaymentFee.isDownPaymentFeeOf(any(LoanDisbursementDetails.class))).thenReturn(true);
+        when(downPaymentFee.isTrancheDisbursementChargeOf(any(LoanDisbursementDetails.class))).thenReturn(false);
+        final LoanTransaction deferredCharge = transaction(3L, LoanTransactionType.DEFERRED_CHARGE, LAST_TRANCHE_DATE);
+        when(loanDeferredChargeWritePlatformService.reverseForLoanCharge(42L)).thenReturn(Optional.of(deferredCharge));
+        givenLoanWithTwoTranches();
+        final Loan loan = loanAssembler.assembleFromInUserScope(LOAN_ID);
+        when(loan.getCharges()).thenReturn(Set.of(downPaymentFee));
+        when(loan.getCurrency()).thenReturn(mock(MonetaryCurrency.class));
+
+        loanDisbursementWritePlatformService.undoLastLoanDisbursal(LOAN_ID, mock(JsonCommand.class));
+
+        verify(downPaymentFee).setActive(false);
+        verify(loanDeferredChargeWritePlatformService).reverseForLoanCharge(42L);
+        verify(journalEntryPoster).postJournalEntriesForLoanTransaction(deferredCharge, false, false);
         verifyDeletedBalancesAmortizationAdjusted();
     }
 

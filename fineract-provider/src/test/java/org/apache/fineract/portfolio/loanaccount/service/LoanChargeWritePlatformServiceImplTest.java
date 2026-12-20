@@ -187,13 +187,15 @@ class LoanChargeWritePlatformServiceImplTest {
     @Mock
     private ExternalIdFactory externalIdFactory;
 
+    @Mock
+    private LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
+
     @BeforeEach
     void setUp() {
         // build the real services around the mocks, as @InjectMocks did for the single class before the split
         final LoanChargeWriteHelper loanChargeWriteHelper = new LoanChargeWriteHelper(loanChargeRepository, loanUtilService, null,
                 configurationDomainService, loanAccrualsProcessingService, loanChargeValidator, loanScheduleService,
-                reprocessLoanTransactionsService, loanAccountService, loanChargeService,
-                mock(LoanDeferredChargeWritePlatformService.class));
+                reprocessLoanTransactionsService, loanAccountService, loanChargeService, loanDeferredChargeWritePlatformService);
         loanChargeWritePlatformService = new LoanChargeWritePlatformServiceImpl(
                 new LoanChargeAddUpdateWritePlatformService(loanChargeApiJsonValidator, loanAssembler, chargeRepository,
                         businessEventNotifierService, loanTransactionRepository, null, loanAccountDomainService, null, loanUtilService,
@@ -389,6 +391,34 @@ class LoanChargeWritePlatformServiceImplTest {
 
         verify(loanAccrualsProcessingService, times(1)).processRealTimeChargeAccruals(loan,
                 List.of(firstTrancheCharge, secondTrancheCharge));
+    }
+
+    @ParameterizedTest(name = "loan {0}, tranche not disbursed yet: {1} -> deferred on add: {2}")
+    @MethodSource("downPaymentFeeDeferralCases")
+    @DisplayName("A down payment fee added after its tranche was disbursed is deferred on its due date")
+    void shouldDeferAddedDownPaymentFee_OnlyWhenItsTrancheIsDisbursed(final LoanStatus loanStatus, final boolean awaitingDisbursement,
+            final boolean deferred) {
+        final LocalDate dueDate = LocalDate.of(2024, 2, 1);
+        when(loan.getStatus()).thenReturn(loanStatus);
+        when(loan.getMaturityDate()).thenReturn(MATURITY_DATE);
+        when(loan.getDisbursementDate()).thenReturn(dueDate);
+        when(loanCharge.getDueLocalDate()).thenReturn(dueDate);
+        when(loanCharge.isAmortized()).thenReturn(true);
+        when(loanCharge.isDueAtDownPayment()).thenReturn(true);
+        when(loanCharge.isDownPaymentFeeAwaitingDisbursement()).thenReturn(awaitingDisbursement);
+
+        try (MockedStatic<DateUtils> mockedDateUtils = mockStatic(DateUtils.class)) {
+            mockedDateUtils.when(DateUtils::getBusinessLocalDate).thenReturn(BUSINESS_DATE_BEFORE);
+
+            loanChargeWritePlatformService.addLoanCharge(LOAN_ID, jsonCommand);
+        }
+
+        verify(loanDeferredChargeWritePlatformService, times(deferred ? 1 : 0)).createForEffectiveCharge(loan, loanCharge, dueDate);
+    }
+
+    private static Stream<Arguments> downPaymentFeeDeferralCases() {
+        return Stream.of(Arguments.of(LoanStatus.ACTIVE, false, true), Arguments.of(LoanStatus.ACTIVE, true, false),
+                Arguments.of(LoanStatus.APPROVED, false, false));
     }
 
     private static LoanDisbursementDetails pendingTranche(final LocalDate expectedDisbursementDate) {
