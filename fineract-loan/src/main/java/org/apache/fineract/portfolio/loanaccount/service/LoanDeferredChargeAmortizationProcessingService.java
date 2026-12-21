@@ -39,7 +39,7 @@ public interface LoanDeferredChargeAmortizationProcessingService {
     /**
      * Pre charge-off: reverse Deferred Charge / amortization dated after {@code chargeOffDate} (and remove those
      * balances), create due specified-due-date deferrals with due ≤ charge-off date, then catch up amortization through
-     * the charge-off date.
+     * the charge-off date. Stores the window end of each balance, because the charge-off can shorten the loan.
      */
     void processDeferredChargeAmortizationBeforeChargeOff(@NonNull Loan loan, @NonNull LocalDate chargeOffDate);
 
@@ -63,6 +63,30 @@ public interface LoanDeferredChargeAmortizationProcessingService {
      * charge-off).
      */
     void processDeferredChargeAmortizationOnLoanUndoChargeOff(@NonNull LoanTransaction chargeOffTransaction);
+
+    /**
+     * When a replay leaves nothing to charge off and lifts the charge-off, reverses the deferred-charge AM / AM_ADJ
+     * RELATED to it and restores the balances, as undo charge-off does. The charge whose waive caused the replay is
+     * left for its own lifecycle adjustment.
+     */
+    void processDeferredChargeAmortizationOnChargeOffLift(@NonNull LoanTransaction liftedChargeOff);
+
+    /**
+     * When a charge-off is reverse-replayed, reverses the deferred-charge AM / AM_ADJ RELATED to the old charge-off and
+     * settles each balance again on the replayed charge-off: AM_ADJ for income recognized above the charge-off date
+     * target or AM for income missing below it, then AM for the rest of the deferred income. Adjustments made before
+     * the charge-off reduce the release. Charge adjustments made after it do not, because they debit fee income. The
+     * charge whose waive or changed charge adjustment caused the replay is left for its own lifecycle adjustment.
+     */
+    void processDeferredChargeAmortizationOnChargeOffReplay(@NonNull LoanTransaction oldChargeOff, @NonNull LoanTransaction newChargeOff);
+
+    /**
+     * For a waive or a changed charge adjustment made on a charged-off loan, but effective before the charge-off (COB
+     * does not run on charged-off loans): settles the balance linked by {@code ADJUSTMENT} from
+     * {@code lifecycleTransaction} on the charge-off date, as the charge-off replay does. The posted transactions are
+     * RELATED to the charge-off so undo charge-off reverses them, except the AM for missing income. No-op otherwise.
+     */
+    void processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(@NonNull LoanTransaction lifecycleTransaction);
 
     /**
      * Closes deleted-but-not-closed balances with an AM_ADJ for already recognized amounts only. Does not recognize

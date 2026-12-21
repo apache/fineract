@@ -89,10 +89,8 @@ public class LoanChargeWaiverWritePlatformService {
     private final LoanJournalEntryPoster loanJournalEntryPoster;
     private final LoanChargeWriteHelper loanChargeWriteHelper;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
-
-    private static boolean isPartOfThisInstallment(LoanCharge loanCharge, LoanRepaymentScheduleInstallment e) {
-        return DateUtils.isAfter(loanCharge.getDueDate(), e.getFromDate()) && !DateUtils.isAfter(loanCharge.getDueDate(), e.getDueDate());
-    }
+    private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
+    private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
 
     @Transactional
     public CommandProcessingResult waiveLoanCharge(final Long loanId, final Long loanChargeId, final JsonCommand command) {
@@ -170,6 +168,10 @@ public class LoanChargeWaiverWritePlatformService {
         }
 
         this.loanTransactionRepository.saveAndFlush(waiveTransaction);
+        loanDeferredChargeWritePlatformService.applyChargeLifecycleAdjustment(loanCharge, waiveTransaction,
+                waiveTransaction.getAmount(loan.getCurrency()).getAmount());
+        // Due-date waive while charged off: COB does not run, so claw back income recognized above the new target now.
+        loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waiveTransaction);
         this.loanRepositoryWrapper.save(loan);
 
         loanJournalEntryPoster.postJournalEntriesForLoanTransaction(waiveTransaction, false, false);
@@ -232,6 +234,8 @@ public class LoanChargeWaiverWritePlatformService {
 
         businessEventNotifierService.notifyPreBusinessEvent(new LoanWaiveChargeUndoBusinessEvent(loanCharge));
 
+        // Restore deferred balance while the ADJUSTMENT relation is still intact, then reverse the waive.
+        loanDeferredChargeWritePlatformService.restoreChargeLifecycleAdjustment(loanTransaction);
         undoWaivedCharge(changes, loan, loanTransaction, loanChargePaidBy);
         this.loanChargeWriteHelper.updateProgressiveInterestModel(loan);
 
@@ -420,8 +424,9 @@ public class LoanChargeWaiverWritePlatformService {
         loanCharge.setOutstandingAmount(loanCharge.amountOutstanding().add(amountWaived));
         loanCharge.setAmountWaived(null);
         loanCharge.undoWaived();
-        LoanRepaymentScheduleInstallment installment = loan.getRepaymentScheduleInstallments().stream()
-                .filter(e -> isPartOfThisInstallment(loanCharge, e)).findFirst().orElseThrow();
+        // First normal period is inclusive of fromDate (same rule as schedule charge allocation).
+        final LoanRepaymentScheduleInstallment installment = LoanRepaymentScheduleProcessingWrapper
+                .findInPeriod(loanCharge.getDueLocalDate(), loan.getRepaymentScheduleInstallments()).orElseThrow();
         updateRepaymentInstalmentWithWaivedAmount(loanCharge, installment, amountWaived);
         loan.updateLoanSummaryForUndoWaiveCharge(amountWaived, loanCharge.isPenaltyCharge());
         loanJournalEntryPoster.postJournalEntriesForLoanTransaction(loanTransaction, false, false);

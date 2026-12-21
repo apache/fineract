@@ -31,6 +31,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.accounting.closure.domain.GLClosure;
+import org.apache.fineract.accounting.closure.domain.GLClosureRepository;
 import org.apache.fineract.accounting.journalentry.data.AccountingBridgeDataDTO;
 import org.apache.fineract.accounting.journalentry.data.AccountingBridgeLoanTransactionDTO;
 import org.apache.fineract.accounting.journalentry.data.AdvancedMappingtDTO;
@@ -41,6 +43,7 @@ import org.apache.fineract.accounting.journalentry.service.ExternalOwnerJournalE
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.investor.domain.ExternalAssetOwner;
 import org.apache.fineract.investor.domain.ExternalAssetOwnerTransfer;
@@ -86,6 +89,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
     private final LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository;
     private final LoanTransactionRepository loanTransactionRepository;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
+    private final GLClosureRepository glClosureRepository;
 
     @Override
     public void postJournalEntriesForLoanTransaction(final LoanTransaction loanTransaction, final boolean isAccountTransfer,
@@ -93,6 +97,23 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
         AccountingBridgeDataDTO accountingBridgeDataDTO = createAccountingBridgeDataForSingleTransaction(loanTransaction,
                 isAccountTransfer);
         this.journalEntryWritePlatformService.createJournalEntriesForLoanTransaction(accountingBridgeDataDTO, isLoanToLoanTransfer);
+    }
+
+    @Override
+    public void repostJournalEntriesForLoanTransaction(final LoanTransaction loanTransaction) {
+        final AccountingBridgeDataDTO reversal = createAccountingBridgeDataForSingleTransaction(loanTransaction, false);
+        reversal.getNewLoanTransactions().forEach(transaction -> transaction.setReversed(true));
+        this.journalEntryWritePlatformService.createJournalEntriesForLoanTransaction(reversal, false);
+        postJournalEntriesForLoanTransaction(loanTransaction, false, false);
+    }
+
+    @Override
+    public boolean isAccountingClosedFor(final LoanTransaction loanTransaction) {
+        if (loanTransaction.getLoan().isAccountingDisabledOnLoanProduct()) {
+            return false;
+        }
+        final GLClosure latestClosure = glClosureRepository.getLatestGLClosureByBranch(loanTransaction.getOffice().getId());
+        return latestClosure != null && !DateUtils.isBefore(latestClosure.getClosingDate(), loanTransaction.getTransactionDate());
     }
 
     @Override
@@ -120,8 +141,14 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
 
         boolean wasChargedOffAtTransactionTime = loan.isChargedOff();
         if (loan.isChargedOff() && loan.getChargedOffOnDate() != null) {
-            // If transaction date is before charge-off date, treat as non-charged-off
-            if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate())) {
+            // If transaction date is before charge-off date, treat as non-charged-off. Same for an amortized waive
+            // dated on that date: the replayed charge-off no longer includes the fee, so the waive clears it. Same also
+            // for an amortized charge adjustment made on that date before the charge-off, and for the fee income
+            // recognized up to that date, which is not a part of the charge-off release.
+            if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate())
+                    || (loanTransaction.getTransactionDate().isEqual(loan.getChargedOffOnDate())
+                            && (isAmortizedChargeWaive(loanTransaction) || isAmortizedChargeAdjustmentBeforeChargeOff(loanTransaction)
+                                    || isDeferredChargeCatchUpAmortization(loanTransaction)))) {
                 wasChargedOffAtTransactionTime = false;
             }
         }
@@ -144,6 +171,31 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
                 isAccountTransfer, wasChargedOffAtTransactionTime, loan.isFraud(), loan.fetchChargeOffReasonId(), loan.isClosedWrittenOff(),
                 transactions, loan.getLoanProductRelatedDetail().isMerchantBuyDownFee(), buydownFeeAdvancedMappingData,
                 capitalizedIncomeAdvancedMappingData, writeOffReasonAdvancedMappingData);
+    }
+
+    private static boolean isAmortizedChargeWaive(final LoanTransaction loanTransaction) {
+        return loanTransaction.isWaiveCharge()
+                && loanTransaction.getLoanChargesPaid().stream().anyMatch(chargePaidBy -> chargePaidBy.getLoanCharge().isAmortized());
+    }
+
+    private static boolean isAmortizedChargeAdjustmentBeforeChargeOff(final LoanTransaction loanTransaction) {
+        if (!loanTransaction.isChargeAdjustment() || !isLinkedToDeferredCharge(loanTransaction)) {
+            return false;
+        }
+        final LoanTransaction chargeOffTransaction = loanTransaction.getLoan().findChargedOffTransaction();
+        return chargeOffTransaction != null
+                && LoanDeferredChargeAmortizationProcessingServiceImpl.isAdjustedBeforeChargeOff(loanTransaction, chargeOffTransaction);
+    }
+
+    private static boolean isDeferredChargeCatchUpAmortization(final LoanTransaction loanTransaction) {
+        return loanTransaction.isDeferredChargeAmortization() && loanTransaction.getLoanTransactionRelations().stream()
+                .noneMatch(relation -> LoanTransactionRelationTypeEnum.RELATED.equals(relation.getRelationType()));
+    }
+
+    private static boolean isLinkedToDeferredCharge(final LoanTransaction loanTransaction) {
+        return loanTransaction.getLoanTransactionRelations().stream()
+                .anyMatch(relation -> LoanTransactionRelationTypeEnum.ADJUSTMENT.equals(relation.getRelationType())
+                        && relation.getToTransaction() != null && relation.getToTransaction().getTypeOf().isDeferredCharge());
     }
 
     private List<AdvancedMappingtDTO> getLoanTransactionClassificationId(final LoanTransaction loanTransaction) {
@@ -268,10 +320,15 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
         LoanTransactionRelation loanTransactionRelation = loanTransaction.getLoanTransactionRelations().stream()
                 .filter(e -> LoanTransactionRelationTypeEnum.CHARGE_ADJUSTMENT.equals(e.getRelationType())).findAny().orElse(null);
         if (loanTransactionRelation != null) {
-            transactionDTO.setLoanChargeDTO(toLoanChargeDTO(loanTransactionRelation.getToCharge()));
+            // A charge adjustment made before the deferral debits fee income, also when it is replayed after the
+            // deferral. Only the relation to the deferred charge shows that it reduced the deferred income.
+            final LoanCharge loanCharge = loanTransactionRelation.getToCharge();
+            transactionDTO
+                    .setLoanChargeDTO(toLoanChargeDTO(loanCharge, loanCharge.isAmortized() && isLinkedToDeferredCharge(loanTransaction)));
         } else if (loanTransaction.isWaiveCharge() && !loanTransaction.getLoanChargesPaid().isEmpty()) {
             final LoanCharge loanCharge = loanTransaction.getLoanChargesPaid().iterator().next().getLoanCharge();
-            transactionDTO.setLoanChargeDTO(toLoanChargeDTO(loanCharge));
+            transactionDTO.setLoanChargeDTO(toLoanChargeDTO(loanCharge, loanCharge.isAmortized()
+                    && loanDeferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(loanCharge.getId()).isPresent()));
         }
 
         // Set loanToLoanTransfer
@@ -280,9 +337,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
         return transactionDTO;
     }
 
-    private LoanChargeDTO toLoanChargeDTO(final LoanCharge loanCharge) {
-        final boolean deferredReceivableBooked = loanCharge.isAmortized()
-                && loanDeferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(loanCharge.getId()).isPresent();
+    private static LoanChargeDTO toLoanChargeDTO(final LoanCharge loanCharge, final boolean deferredReceivableBooked) {
         return new LoanChargeDTO(loanCharge.getCharge().getId(), loanCharge.isPenaltyCharge(), loanCharge.isAmortized(),
                 deferredReceivableBooked);
     }

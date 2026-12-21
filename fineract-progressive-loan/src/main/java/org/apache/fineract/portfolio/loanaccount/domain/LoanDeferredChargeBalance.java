@@ -66,6 +66,10 @@ public class LoanDeferredChargeBalance extends AbstractAuditableWithUTCDateTimeC
     @Column(name = "window_end_date")
     private LocalDate windowEndDate;
 
+    // Window end that applied at the charge-off. The charge-off itself can move the maturity date.
+    @Column(name = "charge_off_window_end_date")
+    private LocalDate chargeOffWindowEndDate;
+
     @Column(name = "unrecognized_amount", scale = 6, precision = 19, nullable = false)
     private BigDecimal unrecognizedAmount;
 
