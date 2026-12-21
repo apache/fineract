@@ -128,6 +128,31 @@ public class FeignOutdatedProgressiveLoanModelTest extends FeignLoanTestBase {
         });
     }
 
+    /**
+     * A model without a saved date is built up to the current business date, and the installments are not changed. This
+     * is also the state of a loan whose model was rebuilt before the rebuild kept the saved date.
+     */
+    @ParameterizedTest(name = "same as repayment period rest: {0}")
+    @ValueSource(booleans = { false, true })
+    void installmentsBehindCurrentModelAreUpdatedAfterMaturity(boolean restOnRepaymentPeriod) {
+        runAt(DISBURSEMENT_DATE, () -> {
+            Long currentLoanId = createLoan(restOnRepaymentPeriod);
+            Long behindLoanId = createLoan(restOnRepaymentPeriod);
+
+            updateBusinessDate("10 May 2026");
+            deleteModel(behindLoanId);
+            addNote(behindLoanId);
+            assertInterestCharged(25.13, behindLoanId);
+
+            updateBusinessDate("12 May 2026");
+            executeInlineCOB(List.of(currentLoanId, behindLoanId));
+
+            // the saved models differ, because they are saved for different dates
+            assertInterestCharged(40.0, behindLoanId);
+            assertSameBalances(currentLoanId, behindLoanId);
+        });
+    }
+
     private Long createLoan(boolean restOnRepaymentPeriod) {
         Long clientId = createClient(DISBURSEMENT_DATE);
         Long productId = createLoanProduct(progressiveWithInterestRecalculation(restOnRepaymentPeriod));
@@ -139,6 +164,10 @@ public class FeignOutdatedProgressiveLoanModelTest extends FeignLoanTestBase {
 
     private void outdateModel(Long loanId) {
         ok(() -> fineractClient().progressiveLoan().outdateInternalProgressiveLoan(loanId));
+    }
+
+    private void deleteModel(Long loanId) {
+        ok(() -> fineractClient().progressiveLoan().deleteInternalProgressiveLoan(loanId));
     }
 
     /**
@@ -153,13 +182,17 @@ public class FeignOutdatedProgressiveLoanModelTest extends FeignLoanTestBase {
     }
 
     private void assertSameLoan(Long expectedLoanId, Long actualLoanId) {
+        assertSameBalances(expectedLoanId, actualLoanId);
+        assertEquals(fetchModel(expectedLoanId), fetchModel(actualLoanId), "model");
+    }
+
+    private void assertSameBalances(Long expectedLoanId, Long actualLoanId) {
         GetLoansLoanIdResponse expected = getLoanDetails(expectedLoanId);
         GetLoansLoanIdResponse actual = getLoanDetails(actualLoanId);
         assertEquals(periodRows(expected), periodRows(actual), "schedule");
         assertEquals(transactionRows(expected), transactionRows(actual), "transactions");
         assertEquals(Utils.getDoubleValue(expected.getSummary().getTotalOutstanding()),
                 Utils.getDoubleValue(actual.getSummary().getTotalOutstanding()), "total outstanding");
-        assertEquals(fetchModel(expectedLoanId), fetchModel(actualLoanId), "model");
     }
 
     private Map<String, Object> fetchModel(Long loanId) {
