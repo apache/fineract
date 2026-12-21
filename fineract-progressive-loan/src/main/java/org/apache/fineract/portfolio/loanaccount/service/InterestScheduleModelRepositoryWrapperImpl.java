@@ -54,6 +54,13 @@ public class InterestScheduleModelRepositoryWrapperImpl implements InterestSched
     @Transactional
     @Override
     public ProgressiveLoanInterestScheduleModel writeInterestScheduleModel(Loan loan, ProgressiveLoanInterestScheduleModel model) {
+        return writeInterestScheduleModel(loan, model, ThreadLocalContextUtil.getBusinessDate());
+    }
+
+    @Transactional
+    @Override
+    public ProgressiveLoanInterestScheduleModel writeInterestScheduleModel(Loan loan, ProgressiveLoanInterestScheduleModel model,
+            LocalDate calculatedTillDate) {
         if (model == null) {
             return null;
         }
@@ -65,7 +72,7 @@ public class InterestScheduleModelRepositoryWrapperImpl implements InterestSched
                 plm.setJsonModelVersion(ProgressiveLoanInterestScheduleModel.getModelVersion());
                 return plm;
             });
-            progressiveLoanModel.setBusinessDate(ThreadLocalContextUtil.getBusinessDate());
+            progressiveLoanModel.setBusinessDate(calculatedTillDate);
             progressiveLoanModel.setLastModifiedDate(DateUtils.getAuditOffsetDateTime());
             progressiveLoanModel.setJsonModel(jsonModel);
             progressiveLoanModel.setJsonModelVersion(ProgressiveLoanInterestScheduleModel.getModelVersion());
