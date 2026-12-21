@@ -901,6 +901,7 @@ Feature: Working Capital Loan Chargeback
       | realizedIncome | unrealizedIncome |
       | 0.0            | 1000.0           |
 
+  @TestRailId:C132277
   Scenario Outline: Verify working capital loan chargeback - UC31: the product settings control the minimum payments that the chargeback raises - <case>
     When Admin sets the business date to "01 January 2026"
     And Admin creates WC Delinquency Bucket With Values:
@@ -952,6 +953,7 @@ Feature: Working Capital Loan Chargeback
       | only breach setting on      | false       | true   | 1000.0   | 0.0                    | true        | 1050.0     | 50.0              | true     |
       | both settings off           | false       | false  | 1000.0   | 0.0                    | true        | 1000.0     | 0.0               | false    |
 
+  @TestRailId:C132278
   Scenario: Verify working capital loan chargeback - UC32: the raised minimum payments are met when the customer pays the amount again
     When Admin sets the business date to "01 January 2026"
     And Admin creates WC Delinquency Bucket With Values:
@@ -992,6 +994,7 @@ Feature: Working Capital Loan Chargeback
       | 1            | 2026-01-01 | 2026-01-30 | 1050.0           | 0.0               | false  |
       | 2            | 2026-01-31 | 2026-03-01 | 1000.0           | 1000.0            | null   |
 
+  @TestRailId:C132279
   Scenario: Verify working capital loan chargeback - UC33: a chargeback in the second period keeps the first period and undo restores the second period
     When Admin sets the business date to "01 January 2026"
     And Admin creates WC Delinquency Bucket With Values:
@@ -1030,6 +1033,7 @@ Feature: Working Capital Loan Chargeback
       | 1            | 2026-01-01 | 2026-01-30 | 1000.0           | 0.0               | false  |
       | 2            | 2026-01-31 | 2026-03-01 | 1000.0           | 1000.0            | null   |
 
+  @TestRailId:C132280
   Scenario: Verify working capital loan chargeback - UC34: a product update does not change the minimum payment settings of an existing loan
     When Admin sets the business date to "01 January 2026"
     And Admin creates WC Delinquency Bucket With Values:
@@ -1068,6 +1072,7 @@ Feature: Working Capital Loan Chargeback
       | delinquency | breach |
       | false       | true   |
 
+  @TestRailId:C132281
   Scenario: Verify working capital loan chargeback - UC35: an overpayment of a backdated repayment counts only once
     When Admin sets the business date to "01 January 2026"
     And Admin creates WC Delinquency Bucket With Values:
@@ -1113,3 +1118,91 @@ Feature: Working Capital Loan Chargeback
       | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
       | 1            | 2026-01-01 | 2026-01-30 | 1050.0           | 20.0              | true   |
       | 2            | 2026-01-31 | 2026-03-01 | 20.0             | 20.0              | null   |
+
+  @TestRailId:C132282
+  Scenario: Verify working capital loan chargeback - UC36: two chargebacks in one period add up and undo of one subtracts only its amount
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates WC Delinquency Bucket With Values:
+      | frequency | frequencyType | minimumPayment | minimumPaymentType |
+      | 30        | DAYS          | 1000           | FLAT               |
+    And Admin creates a new Working Capital Breach Configuration:
+      | breachFrequency | breachFrequencyType | breachAmountCalculationType | breachAmount |
+      | 30              | DAYS                | FLAT                        | 1000         |
+    And Admin creates a Working Capital Loan Product with the created delinquency bucket and breach and the following chargeback minimum payment settings:
+      | delinquency | breach |
+      | true        | true   |
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    When Admin sets the business date to "06 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "06 January 2026" with 700.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "10 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "10 January 2026" with 300.0 transaction amount on Working Capital loan
+    # --- Two chargebacks in period 1 ---
+    When Admin sets the business date to "20 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes chargeback with 50.0 transaction amount on the "1"th "REPAYMENT" transaction made on "06 January 2026" on Working Capital loan
+    When Admin sets the business date to "25 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes chargeback with 30.0 transaction amount on the "1"th "REPAYMENT" transaction made on "10 January 2026" on Working Capital loan
+    Then Working Capital loan delinquency range schedule has the following data:
+      | periodNumber | fromDate   | toDate     | expectedAmount | paidAmount | outstandingAmount | minPaymentCriteriaMet |
+      | 1            | 2026-01-01 | 2026-01-30 | 1080.0         | 1000.0     | 80.0              | null                  |
+    And Working Capital loan breach schedule has the following data:
+      | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
+      | 1            | 2026-01-01 | 2026-01-30 | 1080.0           | 80.0              | null   |
+    # --- Undo of the second chargeback ---
+    When Customer undo "1"th "CHARGEBACK" transaction made on "25 January 2026" on Working Capital loan
+    Then Working Capital loan delinquency range schedule has the following data:
+      | periodNumber | fromDate   | toDate     | expectedAmount | paidAmount | outstandingAmount | minPaymentCriteriaMet |
+      | 1            | 2026-01-01 | 2026-01-30 | 1050.0         | 1000.0     | 50.0              | null                  |
+    And Working Capital loan breach schedule has the following data:
+      | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
+      | 1            | 2026-01-01 | 2026-01-30 | 1050.0           | 50.0              | null   |
+
+  @TestRailId:C132283
+  Scenario: Verify working capital loan chargeback - UC37: undo of a chargeback with the settings off keeps the minimum payments unchanged
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates WC Delinquency Bucket With Values:
+      | frequency | frequencyType | minimumPayment | minimumPaymentType |
+      | 30        | DAYS          | 1000           | FLAT               |
+    And Admin creates a new Working Capital Breach Configuration:
+      | breachFrequency | breachFrequencyType | breachAmountCalculationType | breachAmount |
+      | 30              | DAYS                | FLAT                        | 1000         |
+    And Admin creates a Working Capital Loan Product with the created delinquency bucket and breach and the following chargeback minimum payment settings:
+      | delinquency | breach |
+      | false       | false  |
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    When Admin sets the business date to "06 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "06 January 2026" with 1000.0 transaction amount on Working Capital loan
+    # --- Chargeback with both settings off ---
+    When Admin sets the business date to "20 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes chargeback with 50.0 transaction amount on the "1"th "REPAYMENT" transaction made on "06 January 2026" on Working Capital loan
+    Then Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 50.0   |
+      | principalOutstanding | 8050.0 |
+    And Working Capital loan delinquency range schedule has the following data:
+      | periodNumber | fromDate   | toDate     | expectedAmount | paidAmount | outstandingAmount | minPaymentCriteriaMet |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0         | 1000.0     | 0.0               | true                  |
+    And Working Capital loan breach schedule has the following data:
+      | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0           | 0.0               | false  |
+    # --- Undo of the chargeback ---
+    When Customer undo "1"th "CHARGEBACK" transaction made on "20 January 2026" on Working Capital loan
+    Then Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 0.0    |
+      | principalOutstanding | 8000.0 |
+    And Working Capital loan delinquency range schedule has the following data:
+      | periodNumber | fromDate   | toDate     | expectedAmount | paidAmount | outstandingAmount | minPaymentCriteriaMet |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0         | 1000.0     | 0.0               | true                  |
+    And Working Capital loan breach schedule has the following data:
+      | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0           | 0.0               | false  |

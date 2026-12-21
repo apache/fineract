@@ -32,12 +32,16 @@ import org.apache.fineract.client.models.PutWorkingCapitalLoanProductsProductIdR
 import org.apache.fineract.client.models.PutWorkingCapitalLoansLoanIdRequest;
 import org.apache.fineract.client.models.WorkingCapitalLoanBreachScheduleData;
 import org.apache.fineract.client.models.WorkingCapitalLoanDelinquencyRangeScheduleData;
+import org.apache.fineract.client.models.WorkingCapitalNearBreachRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignWorkingCapitalTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.WorkingCapitalLoanRequestBuilders;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCapitalLoanDelinquencyRangeScheduleHelper;
+import org.apache.fineract.integrationtests.common.workingcapitalloannearbreach.WorkingCapitalNearBreachHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A chargeback raises the minimum payment of the delinquency range period and of the breach period that contain its
@@ -49,6 +53,8 @@ public class FeignWorkingCapitalLoanChargebackMinimumPaymentTest extends FeignWo
     private static final String START = "2026-01-01";
     private static final String START_DATE = "01 January 2026";
     private static final int FLAT_MINIMUM_PAYMENT = 2;
+
+    private final WorkingCapitalNearBreachHelper nearBreachHelper = new WorkingCapitalNearBreachHelper();
 
     @Test
     void productSettingsAreTrueByDefaultAndCanBeChanged() {
@@ -253,7 +259,99 @@ public class FeignWorkingCapitalLoanChargebackMinimumPaymentTest extends FeignWo
         });
     }
 
+    /** Period 1 ends with 400 paid and 500 principal outstanding, so its minimum payment is 900 and not 1,000. */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void chargebackAfterACappedPeriodDoesNotChangeThatPeriod(final boolean raisesMinimumPayments) {
+        runAt(START, () -> {
+            final Long loanId = disburse(createProduct(raisesMinimumPayments, raisesMinimumPayments), 900);
+            final Long repaymentId = repay(loanId, "2026-01-06", "06 January 2026", 400);
+            advanceBusinessDateWithCob(loanId, "2026-01-06", "2026-02-05");
+            assertDelinquency(loanId, 1, 900, 400, 500);
+            assertBreach(loanId, 1, 900, 400, 500);
+
+            final Long chargebackId = chargeback(loanId, repaymentId, "2026-02-05", 100);
+
+            assertPrincipalOutstanding(loanId, 600);
+            assertDelinquency(loanId, 1, 900, 400, 500);
+            assertBreach(loanId, 1, 900, 400, 500);
+            assertDelinquency(loanId, 2, 600, 0, 600);
+            assertBreach(loanId, 2, 600, 0, 600);
+
+            undoWcTransaction(loanId, chargebackId);
+
+            assertDelinquency(loanId, 1, 900, 400, 500);
+            assertBreach(loanId, 1, 900, 400, 500);
+            assertDelinquency(loanId, 2, 500, 0, 500);
+            assertBreach(loanId, 2, 500, 0, 500);
+        });
+    }
+
+    /**
+     * Period 2 ends with 400 paid and 500 principal outstanding, so its minimum payment is 900. The repayment of 600
+     * after the chargeback pays 500 into period 2 and 100 into period 3. A new calculation must give the same amounts.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void reprocessKeepsARepaymentThatPaidACappedPeriodAfterAChargeback(final boolean raisesDelinquency) {
+        runAt(START, () -> {
+            final Long loanId = disburse(createProduct(raisesDelinquency, null), 2900);
+            final Long repaymentId = repay(loanId, "2026-01-06", "06 January 2026", 2000);
+            advanceBusinessDateWithCob(loanId, "2026-01-06", "2026-02-05");
+            repay(loanId, "2026-02-05", "05 February 2026", 400);
+            advanceBusinessDateWithCob(loanId, "2026-02-05", "2026-03-10");
+            assertDelinquency(loanId, 2, 900, 400, 500);
+
+            chargeback(loanId, repaymentId, "2026-03-10", 1500);
+            repay(loanId, "2026-03-10", "10 March 2026", 600);
+
+            final long expected = raisesDelinquency ? 1500 : 1000;
+            assertDelinquency(loanId, 2, 900, 900, 0);
+            assertDelinquency(loanId, 3, expected, 100, expected - 100);
+
+            final Long chargebackId = chargeback(loanId, repaymentId, "2026-03-10", 10);
+            undoWcTransaction(loanId, chargebackId);
+
+            assertPrincipalOutstanding(loanId, 1400);
+            assertDelinquency(loanId, 1, 1000, 2000, 0);
+            assertDelinquency(loanId, 2, 900, 900, 0);
+            assertDelinquency(loanId, 3, expected, 100, expected - 100);
+        });
+    }
+
+    /**
+     * The checkpoint of 14 January needs 50% of the minimum payment. The 500 paid is sufficient for a minimum payment
+     * of 1,000, but not for 1,050.
+     */
+    @Test
+    void nearBreachUsesTheRaisedMinimumPaymentAtACheckpointInThePast() {
+        runAt(START, () -> {
+            final Long nearBreachId = nearBreachHelper
+                    .create(new WorkingCapitalNearBreachRequest().nearBreachName(Utils.uniqueRandomStringGenerator("WC_NB_", 8))
+                            .nearBreachThreshold(BigDecimal.valueOf(50)).nearBreachFrequency(14).nearBreachFrequencyType("DAYS"))
+                    .getResourceId();
+            final Long loanId = disburse(createProduct(null, null, nearBreachId), 9000);
+            final Long repaymentId = repay(loanId, "2026-01-06", "06 January 2026", 500);
+            advanceBusinessDateWithCob(loanId, "2026-01-06", "2026-01-20");
+            assertFalse(breachPeriod(loanId, 1).getNearBreach(), "near breach before the chargeback");
+
+            final Long chargebackId = chargeback(loanId, repaymentId, "2026-01-20", 50);
+
+            assertBreach(loanId, 1, 1050, 500, 550);
+            assertTrue(breachPeriod(loanId, 1).getNearBreach(), "near breach after the chargeback");
+
+            undoWcTransaction(loanId, chargebackId);
+
+            assertBreach(loanId, 1, 1000, 500, 500);
+            assertFalse(breachPeriod(loanId, 1).getNearBreach(), "near breach after the undo");
+        });
+    }
+
     private Long createProduct(final Boolean raisesDelinquency, final Boolean raisesBreach) {
+        return createProduct(raisesDelinquency, raisesBreach, null);
+    }
+
+    private Long createProduct(final Boolean raisesDelinquency, final Boolean raisesBreach, final Long nearBreachId) {
         final Long rangeId = createDelinquencyRange(Utils.uniqueRandomStringGenerator("WCL_CB_", 8), 1, 30);
         final Long bucketId = WorkingCapitalLoanDelinquencyRangeScheduleHelper
                 .createWorkingCapitalLoanDelinquencyBucket(List.of(rangeId), 30, 0, BigDecimal.valueOf(1000), FLAT_MINIMUM_PAYMENT)
@@ -262,7 +360,7 @@ public class FeignWorkingCapitalLoanChargebackMinimumPaymentTest extends FeignWo
                 "FLAT", BigDecimal.valueOf(1000)));
         return productHelper.createWorkingCapitalLoanProduct(new WorkingCapitalLoanProductTestBuilder()
                 .withName("WCL CB min " + Utils.uniqueRandomStringGenerator("", 8)).withShortName(Utils.uniqueRandomStringGenerator("", 4))
-                .withDelinquencyBucketId(bucketId).withBreachId(breachId).withBreachGraceDays(0).build()
+                .withDelinquencyBucketId(bucketId).withBreachId(breachId).withNearBreachId(nearBreachId).withBreachGraceDays(0).build()
                 .chargebackRaisesDelinquencyMinimumPayment(raisesDelinquency).chargebackRaisesBreachMinimumPayment(raisesBreach))
                 .getResourceId();
     }

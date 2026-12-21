@@ -51,6 +51,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -270,6 +273,142 @@ class WorkingCapitalLoanDelinquencyChargebackTest {
         assertPeriod(2, "1050", "0", "1050", null);
     }
 
+    /** Period 1 ended with 400 paid and 500 principal outstanding, so its minimum payment is 900 and not 1,000. */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void chargebackAfterACappedPeriodDoesNotChangeThatPeriod(final boolean raisesMinimumPayment) {
+        details.setChargebackRaisesDelinquencyMinimumPayment(raisesMinimumPayment);
+        addPeriod(2);
+        businessDate(START.plusDays(40));
+        repayments(payment(5, "400"));
+        principalOutstanding("500");
+        underTest.reprocessSchedulePeriods(loan);
+        assertPeriod(1, "900", "400", "500", false);
+        assertPeriod(2, "500", "0", "500", null);
+
+        chargebacks(chargeback(40, "100"));
+        principalChargedBack("100");
+        principalOutstanding("600");
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(1, "900", "400", "500", false);
+        assertPeriod(2, "600", "0", "600", null);
+
+        repayments(payment(5, "400"), payment(41, "300"));
+        principalOutstanding("300");
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(1, "900", "700", "200", false);
+        assertPeriod(2, "300", "0", "300", null);
+
+        repayments(payment(5, "400"));
+        chargebacks();
+        principalChargedBack("0");
+        principalOutstanding("500");
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(1, "900", "400", "500", false);
+        assertPeriod(2, "500", "0", "500", null);
+    }
+
+    @Test
+    void chargebackInACappedPeriodRaisesTheCapOfThatPeriod() {
+        addPeriod(2);
+        businessDate(START.plusDays(40));
+        repayments(payment(5, "400"));
+        chargebacks(chargeback(29, "100"));
+        principalChargedBack("100");
+        principalOutstanding("600");
+
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(1, "1000", "400", "600", false);
+    }
+
+    /**
+     * The loan of 2,900 has 500 principal outstanding when period 2 ends, so the minimum payment of period 2 is 900.
+     * The repayment of 600 comes after the chargeback in period 3. It pays 500 into period 2 and 100 into period 3.
+     */
+    @ParameterizedTest
+    @CsvSource({ "true, 1500, 1400", "false, 1000, 900" })
+    void repaymentAfterAChargebackPaysAnEndedPeriodOnlyUpToItsCap(final boolean raisesMinimumPayment, final String expected,
+            final String outstanding) {
+        details.setChargebackRaisesDelinquencyMinimumPayment(raisesMinimumPayment);
+        cappedSecondPeriodWithAChargebackInTheThird();
+
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(1, "1000", "2000", "0", true);
+        assertPeriod(2, "900", "900", "0", true);
+        assertPeriod(3, expected, "100", outstanding, null);
+    }
+
+    /** The two repayments are in the period of the chargeback, one before and one after it. */
+    @Test
+    void repaymentsBeforeAndAfterAChargebackInOnePeriodUseTheCapOfTheirOwnTime() {
+        cappedSecondPeriodWithAChargebackInTheThird();
+        repayments(payment(5, "2000"), payment(35, "400"), payment(62, "300"), payment(70, "300"));
+
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(2, "900", "900", "0", true);
+        assertPeriod(3, "1500", "100", "1400", null);
+    }
+
+    /** A second chargeback on a later date must not stop the cap of the first one. */
+    @Test
+    void eachChargebackDateCapsTheEndedPeriods() {
+        cappedSecondPeriodWithAChargebackInTheThird();
+        chargebacks(chargeback(68, "1500"), chargeback(75, "10"));
+        principalChargedBack("1510");
+        principalOutstanding("1410");
+
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(2, "900", "900", "0", true);
+        assertPeriod(3, "1510", "100", "1410", null);
+    }
+
+    /**
+     * The write-off and the discount fee adjustment are after the chargeback, so they do not change the cap before it.
+     */
+    @Test
+    void laterPrincipalReductionsDoNotChangeTheCapBeforeTheChargeback() {
+        cappedSecondPeriodWithAChargebackInTheThird();
+        when(transactionRepository.sumDiscountFeeAdjustmentsAfter(LOAN_ID, LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT, START.plusDays(67)))
+                .thenReturn(new BigDecimal("200"));
+        when(balance.getPrincipalWrittenOff()).thenReturn(new BigDecimal("1200"));
+        principalOutstanding("0");
+
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(2, "900", "900", "0", true);
+        assertPeriod(3, "100", "100", "0", true);
+    }
+
+    /** Only the principal of the later repayment was owed before the chargeback. The other 50 paid a fee. */
+    @Test
+    void feePartOfALaterRepaymentDoesNotRaiseTheCap() {
+        cappedSecondPeriodWithAChargebackInTheThird();
+        repaidPrincipal(payment(5, "2000"), payment(35, "400"), payment(68, "550"));
+        principalOutstanding("1450");
+
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(2, "900", "900", "0", true);
+        assertPeriod(3, "1550", "100", "1450", null);
+    }
+
+    private void cappedSecondPeriodWithAChargebackInTheThird() {
+        addPeriod(2);
+        addPeriod(3);
+        businessDate(START.plusDays(75));
+        repayments(payment(5, "2000"), payment(35, "400"), payment(68, "600"));
+        chargebacks(chargeback(68, "1500"));
+        principalChargedBack("1500");
+        principalOutstanding("1400");
+    }
+
     private void addPeriod(final int number) {
         final WorkingCapitalLoanDelinquencyRangeSchedule period = new WorkingCapitalLoanDelinquencyRangeSchedule();
         period.setLoan(loan);
@@ -295,6 +434,10 @@ class WorkingCapitalLoanDelinquencyChargebackTest {
         when(balance.getPrincipalOutstanding()).thenReturn(new BigDecimal(amount));
     }
 
+    private void principalChargedBack(final String amount) {
+        when(balance.getPrincipalChargedBack()).thenReturn(new BigDecimal(amount));
+    }
+
     private void businessDate(final LocalDate date) {
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, date)));
     }
@@ -302,10 +445,18 @@ class WorkingCapitalLoanDelinquencyChargebackTest {
     private void repayments(final TransactionDateAndAmountHolder... repayments) {
         when(transactionRepository.fetchTransactionDateAndAmount(LOAN_ID, LoanTransactionType.getRepaymentLikeTransactionTypes()))
                 .thenReturn(List.of(repayments));
+        repaidPrincipal(repayments);
+    }
+
+    private void repaidPrincipal(final TransactionDateAndAmountHolder... principal) {
+        when(transactionRepository.fetchTransactionDateAndPrincipalPortion(LOAN_ID, LoanTransactionType.getRepaymentLikeTransactionTypes()))
+                .thenReturn(List.of(principal));
     }
 
     private void chargebacks(final TransactionDateAndAmountHolder... chargebacks) {
         when(transactionRepository.findActiveChargebackAmounts(LOAN_ID)).thenReturn(List.of(chargebacks));
+        when(transactionRepository.fetchTransactionDateAndPrincipalPortion(LOAN_ID, List.of(LoanTransactionType.CHARGEBACK)))
+                .thenReturn(List.of(chargebacks));
     }
 
     private static TransactionDateAndAmountHolder payment(final int day, final String amount) {
