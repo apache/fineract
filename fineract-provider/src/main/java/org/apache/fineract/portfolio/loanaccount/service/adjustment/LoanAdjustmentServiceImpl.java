@@ -64,6 +64,7 @@ import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidat
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAccrualsProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDownPaymentHandlerService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanJournalEntryPoster;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
@@ -101,6 +102,7 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
     private final LoanBuyDownFeeBalanceRepository loanBuyDownFeeBalanceRepository;
     private final LoanScheduleService loanScheduleService;
     private final LoanTransactionRelationRepository loanTransactionRelationRepository;
+    private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
 
     @Override
     public CommandProcessingResult adjustLoanTransaction(Loan loan, LoanTransaction transactionToAdjust, LoanAdjustmentParameter parameter,
@@ -125,6 +127,10 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
 
                 loanCharge.undoWaive(currency, installmentNumber);
             });
+            loanDeferredChargeWritePlatformService.restoreChargeLifecycleAdjustment(transactionToAdjust);
+        }
+        if (transactionToAdjust.isChargeAdjustment()) {
+            loanDeferredChargeWritePlatformService.restoreChargeLifecycleAdjustment(transactionToAdjust);
         }
 
         if (transactionToAdjust.isCapitalizedIncome()) {
@@ -218,6 +224,11 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
         if (thereIsNewTransaction) {
             if (paymentDetail != null) {
                 this.paymentDetailWritePlatformService.persistPaymentDetail(paymentDetail);
+            }
+            if (newTransactionDetail.isChargeAdjustment()) {
+                loanDeferredChargeWritePlatformService.applyChargeLifecycleAdjustment(
+                        loanChargeValidator.getAdjustedCharge(newTransactionDetail), newTransactionDetail,
+                        newTransactionDetail.getAmount());
             }
             this.loanTransactionRepository.saveAndFlush(newTransactionDetail);
             journalEntryPoster.postJournalEntriesForLoanTransaction(newTransactionDetail, false, false);
