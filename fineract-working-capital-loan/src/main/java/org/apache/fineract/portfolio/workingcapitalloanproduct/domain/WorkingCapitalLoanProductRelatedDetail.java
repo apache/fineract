@@ -91,6 +91,14 @@ public class WorkingCapitalLoanProductRelatedDetail {
     @Column(name = "breach_start_type")
     private WorkingCapitalLoanBreachStartType breachStartType;
 
+    /** Tells if a chargeback raises the minimum payment of the delinquency range period that contains its date. */
+    @Column(name = "chargeback_raises_delinquency_min_payment", nullable = false)
+    private boolean chargebackRaisesDelinquencyMinimumPayment = true;
+
+    /** Tells if a chargeback raises the minimum payment of the breach period that contains its date. */
+    @Column(name = "chargeback_raises_breach_min_payment", nullable = false)
+    private boolean chargebackRaisesBreachMinimumPayment = true;
+
     // Clears grace days and start type that depend on a delinquency bucket
     public void clearDelinquencySettings(final Map<String, Object> changes) {
         if (this.delinquencyGraceDays != null) {

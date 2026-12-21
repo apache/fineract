@@ -86,6 +86,8 @@ public class WorkingCapitalLoanTestHelper {
                 // SimpleJdbcInsert without usingColumns() binds explicit NULL for every unmapped
                 // table column, which bypasses the DB default and violates the NOT NULL constraint.
                 .addValue("payment_amount_calculation_strategy", "TPV")//
+                .addValue("chargeback_raises_delinquency_min_payment", true)//
+                .addValue("chargeback_raises_breach_min_payment", true)//
                 .addValue("is_charged_off", false).addValue("is_fraud", Boolean.FALSE);
         final Number key = wcLoanInsert.executeAndReturnKey(params);
         return Objects.requireNonNull(key, "Generated key must not be null").longValue();
