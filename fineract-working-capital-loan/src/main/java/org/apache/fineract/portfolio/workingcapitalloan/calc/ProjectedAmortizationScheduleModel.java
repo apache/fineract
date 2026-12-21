@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.experimental.Accessors;
@@ -419,6 +420,37 @@ public final class ProjectedAmortizationScheduleModel {
 
     public List<Chargeback> chargebacks() {
         return chargebacks != null ? List.copyOf(chargebacks) : List.of();
+    }
+
+    /**
+     * The chargebacks dated after the loan was paid off, in date order. Such a chargeback comes after the last row that
+     * the schedule had, so the schedule continues again on its date. Empty rows fill the days between.
+     *
+     * <p>
+     * When two chargebacks are on one row, only the first one is after the maturity date. The second one comes when
+     * principal is already owed again.
+     */
+    public List<ChargebackAfterMaturity> chargebacksAfterMaturity() {
+        final Map<LocalDate, LocalDate> firstChargebackByRow = chargebacks().stream()
+                .collect(Collectors.toMap(Chargeback::date, Chargeback::effectiveDate, (a, b) -> a.isBefore(b) ? a : b));
+        if (firstChargebackByRow.isEmpty()) {
+            return List.of();
+        }
+        final List<ChargebackAfterMaturity> result = new ArrayList<>();
+        LocalDate paidOffOn = null;
+        for (final ProjectedPayment row : projectedPayments()) {
+            final LocalDate chargebackDate = row.paymentNo() > 0 ? firstChargebackByRow.get(row.date()) : null;
+            if (paidOffOn != null && chargebackDate != null) {
+                result.add(new ChargebackAfterMaturity(chargebackDate, paidOffOn));
+            }
+            final boolean paidOff = row.actualBalance() != null && row.actualBalance().getAmount().signum() <= 0;
+            if (!paidOff) {
+                paidOffOn = null;
+            } else if (paidOffOn == null) {
+                paidOffOn = row.date();
+            }
+        }
+        return List.copyOf(result);
     }
 
     /**
@@ -1340,6 +1372,13 @@ public final class ProjectedAmortizationScheduleModel {
         public LocalDate effectiveDate() {
             return chargebackDate != null ? chargebackDate : date;
         }
+    }
+
+    /**
+     * A chargeback dated after the loan was paid off: the day it was posted, and the last row that the schedule had
+     * without it.
+     */
+    public record ChargebackAfterMaturity(LocalDate chargebackDate, LocalDate maturityDate) {
     }
 
     public static String getModelVersion() {

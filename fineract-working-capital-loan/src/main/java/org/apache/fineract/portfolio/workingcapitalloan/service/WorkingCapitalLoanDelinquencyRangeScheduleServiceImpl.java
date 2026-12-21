@@ -37,6 +37,7 @@ import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymen
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentPeriodAndRuleRepository;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentType;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.workingcapitalloan.calc.ProjectedAmortizationScheduleModel.ChargebackAfterMaturity;
 import org.apache.fineract.portfolio.workingcapitalloan.data.TransactionDateAndAmountHolder;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanDelinquencyRangeScheduleData;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
@@ -68,6 +69,7 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
     private final DelinquencyMinimumPaymentPeriodAndRuleRepository minimumPaymentPeriodAndRuleRepository;
     private final WorkingCapitalLoanDelinquencyClassificationService delinquencyClassificationService;
     private final WorkingCapitalLoanTransactionRepository transactionRepository;
+    private final WorkingCapitalLoanChargebackAfterMaturityResolver chargebackAfterMaturityResolver;
 
     @Override
     public boolean generateInitialPeriod(WorkingCapitalLoan loan) {
@@ -156,12 +158,26 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
 
     @Override
     public WorkingCapitalLoanDelinquencyClassificationMode reprocessSchedulePeriods(final WorkingCapitalLoan loan) {
+        return reprocessSchedulePeriods(loan, true);
+    }
+
+    @Override
+    public WorkingCapitalLoanDelinquencyClassificationMode reprocessSchedulePeriodsAfterChargeback(final WorkingCapitalLoan loan) {
+        return reprocessSchedulePeriods(loan, false);
+    }
+
+    private WorkingCapitalLoanDelinquencyClassificationMode reprocessSchedulePeriods(final WorkingCapitalLoan loan,
+            final boolean generateWhenNothingIsOwed) {
         if (isDelinquencyDisabled(loan)) {
             log.debug("Skipping delinquency range schedule reprocessing for WC loan {} - delinquency is disabled", loan.getId());
             return WorkingCapitalLoanDelinquencyClassificationMode.NONE;
         }
         final LocalDate businessDate = DateUtils.getBusinessLocalDate();
-        generateNextPeriodIfNeeded(loan, businessDate);
+        final boolean periodsRemoved = removePeriodsOfObsoleteChargebacks(loan);
+        // The undo of a chargeback can pay the loan off again. Then the schedule stops where it stopped before.
+        if ((generateWhenNothingIsOwed && !periodsRemoved) || hasOutstandingBalance(loan)) {
+            generateNextPeriodIfNeeded(loan, businessDate);
+        }
         List<WorkingCapitalLoanDelinquencyRangeSchedule> delinquencyRangePeriods = resetAllPeriodsForReprocessing(loan);
 
         final List<TransactionDateAndAmountHolder> repayments = transactionRepository.fetchTransactionDateAndAmount(loan.getId(),
@@ -176,6 +192,107 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
         evaluateUnevaluatedExpiredPeriods(loan, businessDate);
         // The rebuild may have changed any period, so the classification it owes is unconditional.
         return WorkingCapitalLoanDelinquencyClassificationMode.ALWAYS;
+    }
+
+    @Override
+    public void startPeriodsAtChargebacksAfterMaturity(final WorkingCapitalLoan loan, final LocalDate since) {
+        final DelinquencyMinimumPaymentPeriodAndRule rule = getMinimumPaymentRule(loan);
+        if (rule == null || isDelinquencyDisabled(loan)) {
+            return;
+        }
+        chargebackAfterMaturityResolver.resolve(loan).stream() //
+                .filter(chargeback -> !DateUtils.isBefore(chargeback.chargebackDate(), since)) //
+                .forEach(chargeback -> startPeriodAtChargeback(loan, rule, chargeback));
+    }
+
+    /**
+     * Starts a new period on the date of a chargeback after the maturity date. The period that contains the date stops
+     * on the day before. When no period contains it, the days without a period stay without one, because the customer
+     * owed nothing on them. The new period uses the latest reschedule, as each generated period does.
+     */
+    private void startPeriodAtChargeback(final WorkingCapitalLoan loan, final DelinquencyMinimumPaymentPeriodAndRule rule,
+            final ChargebackAfterMaturity chargeback) {
+        final LocalDate chargebackDate = chargeback.chargebackDate();
+        // The periods must reach the payoff before the new period starts. The day before: a period that ends on the
+        // payoff date already contains it.
+        generateNextPeriodIfNeeded(loan, chargeback.maturityDate().minusDays(1));
+        final List<WorkingCapitalLoanDelinquencyRangeSchedule> periods = loanDelinquencyRangeScheduleRepository
+                .findByLoanIdOrderByPeriodNumberAsc(loan.getId());
+        final Optional<WorkingCapitalLoanDelinquencyRangeSchedule> previousPeriodOpt = periods.stream()
+                .filter(period -> DateUtils.isBefore(period.getFromDate(), chargebackDate)).reduce((first, second) -> second);
+        if (previousPeriodOpt.isEmpty() || periods.stream().anyMatch(period -> chargebackDate.equals(period.getFromDate()))) {
+            return;
+        }
+        final WorkingCapitalLoanDelinquencyRangeSchedule previousPeriod = previousPeriodOpt.get();
+        deletePeriodsWithTags(periods.stream().filter(period -> period.getPeriodNumber() > previousPeriod.getPeriodNumber()).toList());
+        final LocalDate previousToDate = previousPeriod.getToDate();
+        if (!DateUtils.isBefore(previousToDate, chargebackDate)) {
+            previousPeriod.setToDate(chargebackDate.minusDays(1));
+            loanDelinquencyRangeScheduleRepository.saveAndFlush(previousPeriod);
+        }
+
+        final EffectiveDelinquencyRescheduleParams params = resolveEffectiveRescheduleParams(loan.getId(), rule);
+        final LocalDate toDate = extendToDateFrom(loan, chargebackDate, WorkingCapitalLoanDelinquencyRangeScheduleEvaluationUtils
+                .calculateToDate(chargebackDate, params.frequency(), params.frequencyType()));
+        final WorkingCapitalLoanDelinquencyRangeSchedule newPeriod = buildPeriod(loan, previousPeriod.getPeriodNumber() + 1, chargebackDate,
+                toDate, calculateExpectedAmount(loan, params));
+        newPeriod.setPreviousToDateBeforeChargeback(previousToDate);
+        loanDelinquencyRangeScheduleRepository.saveAndFlush(newPeriod);
+        log.debug("Started delinquency range schedule period {} for WC loan {} on the chargeback date {}", newPeriod.getPeriodNumber(),
+                loan.getId(), chargebackDate);
+    }
+
+    /** The end date of a period whose start date does not move: a pause counts only from the start date on. */
+    private LocalDate extendToDateFrom(final WorkingCapitalLoan loan, final LocalDate fromDate, final LocalDate toDate) {
+        return WorkingCapitalLoanPausePeriodUtils.applyPauses(fromDate, toDate,
+                WorkingCapitalLoanDelinquencyPauseUtils.toEffectivePauses(findAllActions(loan.getId())), List.of(fromDate)).toDate();
+    }
+
+    /**
+     * Removes the periods that a chargeback after the maturity date started, when it is not such a chargeback any more.
+     * This occurs after the undo of the chargeback, or after a change of the transactions before it. The previous
+     * period gets its end date back. The chargebacks that are still after the maturity date start their periods again.
+     *
+     * @return whether periods were removed
+     */
+    private boolean removePeriodsOfObsoleteChargebacks(final WorkingCapitalLoan loan) {
+        if (!loanDelinquencyRangeScheduleRepository.existsByLoanIdAndPreviousToDateBeforeChargebackIsNotNull(loan.getId())) {
+            return false;
+        }
+        final List<LocalDate> chargebackDates = chargebackAfterMaturityResolver.resolve(loan).stream()
+                .map(ChargebackAfterMaturity::chargebackDate).toList();
+        final List<WorkingCapitalLoanDelinquencyRangeSchedule> periods = loanDelinquencyRangeScheduleRepository
+                .findByLoanIdOrderByPeriodNumberAsc(loan.getId());
+        final Optional<WorkingCapitalLoanDelinquencyRangeSchedule> obsoletePeriodOpt = periods.stream()
+                .filter(period -> period.isStartedByChargeback() && !chargebackDates.contains(period.getFromDate())).findFirst();
+        if (obsoletePeriodOpt.isEmpty()) {
+            return false;
+        }
+        final WorkingCapitalLoanDelinquencyRangeSchedule obsoletePeriod = obsoletePeriodOpt.get();
+        final LocalDate obsoleteFromDate = obsoletePeriod.getFromDate();
+        final WorkingCapitalLoanDelinquencyRangeSchedule previousPeriod = periods.get(periods.indexOf(obsoletePeriod) - 1);
+        previousPeriod.setToDate(obsoletePeriod.getPreviousToDateBeforeChargeback());
+        deletePeriodsWithTags(periods.subList(periods.indexOf(obsoletePeriod), periods.size()));
+        loanDelinquencyRangeScheduleRepository.saveAndFlush(previousPeriod);
+        startPeriodsAtChargebacksAfterMaturity(loan, obsoleteFromDate);
+        log.debug("Removed the delinquency range schedule periods from {} on for WC loan {}: no chargeback after maturity on that date",
+                obsoleteFromDate, loan.getId());
+        return true;
+    }
+
+    /** The tag history references the periods, so it has to go first. The new periods use the period numbers again. */
+    private void deletePeriodsWithTags(final List<WorkingCapitalLoanDelinquencyRangeSchedule> periods) {
+        if (periods.isEmpty()) {
+            return;
+        }
+        delinquencyRangeScheduleTagHistoryRepository.deleteAll(delinquencyRangeScheduleTagHistoryRepository.findByRangeScheduleIn(periods));
+        delinquencyRangeScheduleTagHistoryRepository.flush();
+        loanDelinquencyRangeScheduleRepository.deleteAll(periods);
+        loanDelinquencyRangeScheduleRepository.flush();
+    }
+
+    private static boolean hasOutstandingBalance(final WorkingCapitalLoan loan) {
+        return loan.getBalance() != null && MathUtil.isGreaterThanZero(loan.getBalance().getTotalOutstanding());
     }
 
     @Override
@@ -397,6 +514,10 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
     private LocalDate resolveRescheduledToDate(final WorkingCapitalLoan loan,
             final WorkingCapitalLoanDelinquencyRangeSchedule currentPeriod, final Integer frequency,
             final DelinquencyFrequencyType frequencyType) {
+        if (currentPeriod.isStartedByChargeback()) {
+            return extendToDateFrom(loan, currentPeriod.getFromDate(), WorkingCapitalLoanDelinquencyRangeScheduleEvaluationUtils
+                    .calculateToDate(currentPeriod.getFromDate(), frequency, frequencyType));
+        }
         return WorkingCapitalLoanDelinquencyRangeScheduleEvaluationUtils.calculateRescheduledToDate(currentPeriod.getFromDate(),
                 currentPeriod.getPeriodNumber(), frequency, frequencyType, getDelinquencyGraceDays(loan), findAllActions(loan.getId()));
     }
@@ -529,7 +650,8 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
      * hard boundary here as well: a period the reset already cut keeps its end on the day before the reset, and the
      * period the reset started keeps its start on the reset date, whether the pause began before it or not. This still
      * holds after the reset is undone, since the undo leaves the cut in place. The days removed are the same seen from
-     * the pause start or from the reset date, since a resume cannot predate the reset.
+     * the pause start or from the reset date, since a resume cannot predate the reset. A period that a chargeback after
+     * the maturity date started keeps its start date for the same reason.
      */
     private void shrinkPeriodsForPause(final WorkingCapitalLoan loan, final LocalDate pauseStart, final LocalDate originalPauseEnd,
             final LocalDate newPauseEnd) {
@@ -548,7 +670,8 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
             if (!period.getToDate().isBefore(pauseStart)) {
                 period.setToDate(period.getToDate().minusDays(daysToRemove));
             }
-            if (period.getFromDate().isAfter(pauseStart) && !restartResetDates.contains(period.getFromDate())) {
+            if (period.getFromDate().isAfter(pauseStart) && !restartResetDates.contains(period.getFromDate())
+                    && !period.isStartedByChargeback()) {
                 period.setFromDate(period.getFromDate().minusDays(daysToRemove));
             }
         }
@@ -770,14 +893,23 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
 
     @Override
     public void extendPeriodsForPause(final WorkingCapitalLoan loan, final LocalDate pauseStart, final LocalDate pauseEnd) {
-        final long pauseDays = WorkingCapitalLoanPausePeriodUtils.calculatePauseExtensionDays(pauseStart, pauseEnd);
-        List<WorkingCapitalLoanDelinquencyRangeSchedule> periods = loanDelinquencyRangeScheduleRepository
+        final List<WorkingCapitalLoanDelinquencyRangeSchedule> allPeriods = loanDelinquencyRangeScheduleRepository
                 .findByLoanIdOrderByPeriodNumberAsc(loan.getId());
+        // The payoff settled the periods before a chargeback after the maturity date, so a pause does not move them.
+        // The
+        // period that the chargeback started keeps its start date, and the pause counts only from that date on.
+        final Optional<WorkingCapitalLoanDelinquencyRangeSchedule> startedByChargeback = allPeriods.stream()
+                .filter(WorkingCapitalLoanDelinquencyRangeSchedule::isStartedByChargeback).reduce((first, second) -> second);
+        final List<WorkingCapitalLoanDelinquencyRangeSchedule> periods = startedByChargeback
+                .map(first -> allPeriods.subList(allPeriods.indexOf(first), allPeriods.size())).orElse(allPeriods);
+        final LocalDate effectivePauseStart = startedByChargeback.map(WorkingCapitalLoanDelinquencyRangeSchedule::getFromDate)
+                .filter(fromDate -> DateUtils.isAfter(fromDate, pauseStart)).orElse(pauseStart);
+        final long pauseDays = WorkingCapitalLoanPausePeriodUtils.calculatePauseExtensionDays(effectivePauseStart, pauseEnd);
         for (WorkingCapitalLoanDelinquencyRangeSchedule period : periods) {
-            if (!period.getToDate().isBefore(pauseStart)) {
+            if (!period.getToDate().isBefore(effectivePauseStart)) {
                 period.setToDate(period.getToDate().plusDays(pauseDays));
             }
-            if (period.getFromDate().isAfter(pauseStart)) {
+            if (period.getFromDate().isAfter(effectivePauseStart)) {
                 period.setFromDate(period.getFromDate().plusDays(pauseDays));
             }
         }

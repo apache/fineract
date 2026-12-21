@@ -76,6 +76,20 @@ public interface WorkingCapitalLoanBreachScheduleService {
      */
     void syncChargebackAmounts(WorkingCapitalLoan loan);
 
+    /**
+     * Starts a new period on the date of each chargeback after the maturity date that is dated on or after
+     * {@code since}, then sets the amounts of all periods again. Save the amortization schedule before you call this,
+     * because it holds the dates. The new period starts also when a chargeback does not raise the minimum payments.
+     */
+    void startPeriodsAtChargebacksAfterMaturity(WorkingCapitalLoan loan, LocalDate since);
+
+    /**
+     * Removes the periods that a chargeback after the maturity date started, when it is not such a chargeback any more.
+     * This occurs after the undo of the chargeback, or after a change of the transactions before it. Does nothing on a
+     * loan without such periods.
+     */
+    void removePeriodsOfObsoleteChargebacks(WorkingCapitalLoan loan);
+
     /** Derives the reset flags from the persisted breach actions, so a new RESET or UNDO_RESET must be saved first. */
     void applyActiveResetFlags(WorkingCapitalLoan loan);
 

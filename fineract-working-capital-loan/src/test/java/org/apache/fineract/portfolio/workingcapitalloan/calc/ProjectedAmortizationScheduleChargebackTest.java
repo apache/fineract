@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.Money;
+import org.apache.fineract.portfolio.workingcapitalloan.calc.ProjectedAmortizationScheduleModel.ChargebackAfterMaturity;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodFrequencyType;
 import org.apache.fineract.portfolio.workingcapitalloan.service.ProjectedAmortizationScheduleModelParserServiceGsonImpl;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAmortizationType;
@@ -302,5 +303,124 @@ class ProjectedAmortizationScheduleChargebackTest {
         assertTrue(restored.chargebacks().isEmpty());
         restored.applyChargeback(CHARGEBACK_DATE, INSTALMENT);
         assertAmount("-9.57", rowOn(restored, CHARGEBACK_DATE).chargebackAmortizationAmount(), "chargeback amortization");
+    }
+
+    /** A loan of 10000 that a single repayment pays off, and a chargeback ten days after the payoff row. */
+    @Test
+    void chargebackAfterThePayoffRow_LandsOnItsOwnDateWithEmptyRowsBeforeIt() {
+        final ProjectedAmortizationScheduleModel model = repaidTwice();
+        final LocalDate payoffDate = CHARGEBACK_DATE;
+        final LocalDate chargebackDate = payoffDate.plusDays(10);
+        model.applyPayment(payoffDate, new BigDecimal("9900"));
+        assertEquals(payoffDate, lastRow(model).date());
+        final List<String> closedSchedule = figures(model);
+
+        model.applyChargeback(chargebackDate, INSTALMENT);
+
+        assertEquals(closedSchedule, figures(model).subList(0, closedSchedule.size()), "rows up to the payoff");
+        for (LocalDate date = payoffDate.plusDays(1); date.isBefore(chargebackDate); date = date.plusDays(1)) {
+            final ProjectedPayment gapRow = rowOn(model, date);
+            assertAmount("0", gapRow.expectedPaymentAmount(), "expected payment of " + date);
+            assertAmount("0", gapRow.actualPaymentAmount(), "actual payment of " + date);
+            assertAmount("0", gapRow.expectedAmortizationAmount(), "expected amortization of " + date);
+            assertAmount("0", gapRow.actualAmortizationAmount(), "actual amortization of " + date);
+            assertAmount("0", gapRow.chargebackAmount(), "chargeback of " + date);
+            assertAmount("0", gapRow.actualBalance(), "actual balance of " + date);
+        }
+        final ProjectedPayment row = rowOn(model, chargebackDate);
+        assertAmount("50", row.chargebackAmount(), "chargeback on the row");
+        assertAmount("50", row.expectedPaymentAmount(), "expected payment");
+        assertTrue(row.chargebackAmortizationAmount().getAmount().signum() < 0, "chargeback amortization");
+        assertEquals(chargebackDate.plusDays(1), lastRow(model).date());
+        assertAmount("50", lastRow(model).expectedPaymentAmount(), "expected payment after the chargeback");
+        assertAmount("1000.00", lifetimeFee(model), "fee over the life of the loan");
+
+        model.undoChargeback(chargebackDate, INSTALMENT);
+        assertEquals(closedSchedule, figures(model), "schedule after the undo");
+    }
+
+    @Test
+    void chargebackAfterThePayoffRow_SurvivesTheStoredModelAndABackdatedRepayment() {
+        final LocalDate payoffDate = CHARGEBACK_DATE;
+        final LocalDate chargebackDate = payoffDate.plusDays(10);
+        final ProjectedAmortizationScheduleModel model = repaidTwice();
+        model.applyPayment(payoffDate, new BigDecimal("9900"));
+        model.applyChargeback(chargebackDate, new BigDecimal("500"));
+        final ProjectedAmortizationScheduleModelParserServiceGsonImpl parser = new ProjectedAmortizationScheduleModelParserServiceGsonImpl();
+
+        final ProjectedAmortizationScheduleModel restored = parser.fromJson(parser.toJson(model), MC, CURRENCY);
+        assertEquals(figures(model), figures(restored));
+
+        final BigDecimal expectedOnTheChargebackDate = rowOn(model, chargebackDate).expectedPaymentAmount().getAmount();
+        restored.undoPayment(payoffDate, new BigDecimal("9900"));
+        restored.applyPayment(payoffDate.minusDays(1), new BigDecimal("100"));
+        restored.applyPayment(payoffDate, new BigDecimal("9800"));
+        assertAmount(expectedOnTheChargebackDate.toPlainString(), rowOn(restored, chargebackDate).expectedPaymentAmount(),
+                "expected payment on the chargeback date");
+        assertAmount("500", rowOn(restored, chargebackDate).actualBalance().getAmount().add(lifetimeFeeStillToEarn(restored)),
+                "money still to collect");
+        assertEquals(lastRow(model).date(), lastRow(restored).date());
+    }
+
+    /** The fee that the rows after the last known row still earn. */
+    private static BigDecimal lifetimeFeeStillToEarn(final ProjectedAmortizationScheduleModel model) {
+        return model.projectedPayments().stream().filter(row -> row.paymentNo() > 0 && row.actualAmortizationAmount() == null)
+                .map(row -> row.expectedAmortizationAmount().getAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    @Test
+    void chargebacksAfterMaturity_ListsOnlyTheChargebacksOfAPaidOffLoan() {
+        final LocalDate payoffDate = CHARGEBACK_DATE.plusDays(5);
+        final LocalDate secondPayoffDate = payoffDate.plusDays(12);
+        final ProjectedAmortizationScheduleModel model = repaidTwice();
+        model.applyChargeback(CHARGEBACK_DATE, INSTALMENT);
+        assertTrue(model.chargebacksAfterMaturity().isEmpty(), "a chargeback in the term");
+
+        model.applyPayment(payoffDate, new BigDecimal("9950"));
+        assertEquals(payoffDate, lastRow(model).date());
+        model.applyChargeback(payoffDate, new BigDecimal("20"));
+        model.applyPayment(payoffDate, new BigDecimal("20"));
+        assertTrue(model.chargebacksAfterMaturity().isEmpty(), "a chargeback on the payoff date");
+
+        model.applyChargeback(payoffDate.plusDays(10), new BigDecimal("20"));
+        model.applyChargeback(payoffDate.plusDays(11), new BigDecimal("20"));
+        model.applyPayment(secondPayoffDate, new BigDecimal("40"));
+        model.applyChargeback(secondPayoffDate.plusDays(1), new BigDecimal("20"));
+
+        assertEquals(List.of(new ChargebackAfterMaturity(payoffDate.plusDays(10), payoffDate),
+                new ChargebackAfterMaturity(secondPayoffDate.plusDays(1), secondPayoffDate)), model.chargebacksAfterMaturity());
+    }
+
+    /** With weekly instalments the row carries the due date, and the chargeback keeps the day it was posted. */
+    @Test
+    void chargebacksAfterMaturity_WithWeeklyInstalments() {
+        final ProjectedAmortizationScheduleModel model = ProjectedAmortizationScheduleModel.generate(WorkingCapitalAmortizationType.EIR,
+                DISCOUNT_FEE, new BigDecimal("9000"), new BigDecimal("100000"), new BigDecimal("18"), 360,
+                WorkingCapitalLoanPeriodFrequencyType.WEEKS, 1, DISBURSEMENT, MC, CURRENCY, DISBURSEMENT);
+        model.applyPayment(LocalDate.of(2026, 1, 6), new BigDecimal("10000"));
+        assertEquals(LocalDate.of(2026, 1, 8), lastRow(model).date());
+
+        model.applyChargeback(LocalDate.of(2026, 1, 28), INSTALMENT);
+
+        assertAmount("50", rowOn(model, LocalDate.of(2026, 1, 29)).chargebackAmount(), "chargeback");
+        assertAmount("0", rowOn(model, LocalDate.of(2026, 1, 15)).expectedPaymentAmount(), "expected payment of a gap row");
+        assertAmount("0", rowOn(model, LocalDate.of(2026, 1, 22)).expectedPaymentAmount(), "expected payment of a gap row");
+        assertEquals(List.of(new ChargebackAfterMaturity(LocalDate.of(2026, 1, 28), LocalDate.of(2026, 1, 8))),
+                model.chargebacksAfterMaturity());
+    }
+
+    /** The payoff is dated before the rate change, so the change has nothing to re-price until the chargeback. */
+    @Test
+    void chargebackAfterThePayoffRow_BillsAtTheLatestRate() {
+        final LocalDate rateChangeDate = CHARGEBACK_DATE.plusDays(4);
+        final LocalDate chargebackDate = CHARGEBACK_DATE.plusDays(10);
+        final ProjectedAmortizationScheduleModel model = repaidTwice();
+        model.applyRateChange(new BigDecimal("36"), rateChangeDate, rateChangeDate);
+        model.applyPayment(CHARGEBACK_DATE, new BigDecimal("9900"));
+
+        model.applyChargeback(chargebackDate, new BigDecimal("1000"));
+
+        assertAmount("100", rowOn(model, chargebackDate.plusDays(1)).expectedPaymentAmount(), "expected payment after the chargeback");
+        assertAmount("1000.00", lifetimeFee(model), "fee over the life of the loan");
     }
 }

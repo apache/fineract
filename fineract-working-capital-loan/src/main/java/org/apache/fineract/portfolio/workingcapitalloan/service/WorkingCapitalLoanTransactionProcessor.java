@@ -172,6 +172,8 @@ public class WorkingCapitalLoanTransactionProcessor {
             final LocalDate transactionDate, final BigDecimal transactionAmount) {
         // Breach schedule is maintained incrementally here; reprocessing does not rebuild it.
         breachScheduleService.applyRepayment(loan, transactionDate, transactionAmount);
+        // A backdated repayment can use up a later chargeback, which then does not extend the schedules any more.
+        breachScheduleService.removePeriodsOfObsoleteChargebacks(loan);
 
         stateMachine.determineAndTransition(loan, transactionDate);
         recalculateOverpaidOnDate(loan, transaction);

@@ -244,7 +244,8 @@ final class AmortizationWalk {
                 final RateChange change = rateChanges.get(nextRateChange++);
                 if (normalize(balance).signum() <= 0) {
                     // Nothing left to re-price. A loan that went square before the change took effect is simply not
-                    // affected by it, and the walk is about to end anyway.
+                    // affected by it. The rate is still the one in force when a chargeback makes principal owed again.
+                    rateInForce = change.periodPaymentRate();
                     continue;
                 }
                 plan.changeRateTo(change.periodPaymentRate(), balance, discountFee.subtract(aggregatedNormalizedExpected, mc), collected);
