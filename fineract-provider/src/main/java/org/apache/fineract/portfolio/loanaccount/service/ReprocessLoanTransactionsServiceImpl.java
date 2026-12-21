@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import jakarta.persistence.FlushModeType;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -128,7 +129,11 @@ public class ReprocessLoanTransactionsServiceImpl implements ReprocessLoanTransa
 
     @Override
     public void updateModel(Loan loan) {
-        interestScheduleModelRepositoryWrapper.getSavedModel(loan, ThreadLocalContextUtil.getBusinessDate());
+        final LocalDate businessDate = ThreadLocalContextUtil.getBusinessDate();
+        interestScheduleModelRepositoryWrapper.getSavedModel(loan, businessDate);
+        if (loan.isInterestBearingAndInterestRecalculationEnabled() && !loan.isNpa()) {
+            loan.setInterestRecalculatedOn(businessDate);
+        }
     }
 
     private void handleChangedDetail(final ChangedTransactionDetail changedTransactionDetail) {
