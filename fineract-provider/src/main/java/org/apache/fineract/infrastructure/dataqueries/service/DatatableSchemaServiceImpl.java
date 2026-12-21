@@ -522,14 +522,14 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
             datatableUtil.validateDatatableName(datatableName);
             assertDataTableEmpty(datatableName);
             deregisterDatatable(datatableName);
+            final String sql = "DROP TABLE " + sqlGenerator.escape(datatableName);
+            this.jdbcTemplate.execute(sql);
             if (this.configurationDomainService.isConstraintApproachEnabledForDatatables()) {
                 final QXTableColumnCodeMappings xTableColumnCodeMappings = new QXTableColumnCodeMappings("xTableColumnCodeMappings");
                 final String columnAliasPattern = datatableName.toLowerCase(Locale.ROOT).replaceAll("\\s", "_") + "_%";
                 queryFactory.delete(xTableColumnCodeMappings).where(xTableColumnCodeMappings.columnAliasName.like(columnAliasPattern))
                         .execute();
             }
-            final String sql = "DROP TABLE " + sqlGenerator.escape(datatableName);
-            this.jdbcTemplate.execute(sql);
             tableColumnReader.evict(datatableName);
         } catch (final JpaSystemException | DataIntegrityViolationException e) {
             final Throwable realCause = e.getCause();

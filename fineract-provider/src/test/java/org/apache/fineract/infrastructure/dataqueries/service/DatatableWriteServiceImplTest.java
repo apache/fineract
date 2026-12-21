@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -87,6 +88,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -242,17 +244,32 @@ class DatatableWriteServiceImplTest {
     @Test
     void testDeleteDatatableUsesQuerydslForColumnCodeMappings() {
         when(configurationDomainService.isConstraintApproachEnabledForDatatables()).thenReturn(true);
+        when(sqlGenerator.escape("Test Data")).thenReturn("\"Test Data\"");
         when(queryFactory.delete(any(RelationalPath.class))).thenReturn(sqlDeleteClause);
         when(sqlDeleteClause.where(any(Predicate.class))).thenReturn(sqlDeleteClause);
         when(sqlDeleteClause.execute()).thenReturn(1L);
 
         datatableSchemaService.deleteDatatable("Test Data");
 
+        InOrder inOrder = inOrder(jdbcTemplate, sqlDeleteClause);
+        inOrder.verify(jdbcTemplate).execute("DROP TABLE \"Test Data\"");
         ArgumentCaptor<Predicate> predicateCaptor = ArgumentCaptor.forClass(Predicate.class);
-        verify(sqlDeleteClause).where(predicateCaptor.capture());
+        inOrder.verify(sqlDeleteClause).where(predicateCaptor.capture());
+        inOrder.verify(sqlDeleteClause).execute();
         Operation<?> likePredicate = (Operation<?>) predicateCaptor.getValue();
         assertEquals(Ops.LIKE, likePredicate.getOperator());
         assertEquals("test_data_%", ((Constant<?>) likePredicate.getArg(1)).getConstant());
+    }
+
+    @Test
+    void testDeleteDatatableSkipsMappingDeleteWhenConstraintApproachDisabled() {
+        when(configurationDomainService.isConstraintApproachEnabledForDatatables()).thenReturn(false);
+        when(sqlGenerator.escape("Test Data")).thenReturn("\"Test Data\"");
+
+        datatableSchemaService.deleteDatatable("Test Data");
+
+        verify(jdbcTemplate).execute("DROP TABLE \"Test Data\"");
+        verify(queryFactory, never()).delete(any(RelationalPath.class));
     }
 
     @Test
