@@ -315,7 +315,10 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
                 + " union (select " + ctm.clientTxnSchema()
                 + " where cli_txn.is_reversed = false and c.id = ? and cli_txn.currency_code = ? " + "and cli_txn.transaction_date "
                 + " between c.start_date and  " + nextDay + " and renum.enum_value IN ('PAY_CHARGE', 'WAIVE_CHARGE') "
-                + " and (cli_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) ) " + " order by created_date ";
+                + " and (cli_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) ) "
+                // Pages are stable only with a total order. entity_type identifies the savings, loan or client table.
+                // txn_type identifies the cashier table, because only this table has the types 101 and 102.
+                + " order by created_date, txn_id, entity_type, txn_type ";
 
         if (searchParameters.hasLimit()) {
             sql += " ";
@@ -373,6 +376,10 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
         }
     }
 
+    /**
+     * The savings, loan and client tables have their creation time in {@code created_on_utc}. Only rows from before the
+     * introduction of that column have it in {@code created_date} instead.
+     */
     private static final class CashierTransactionMapper implements RowMapper<CashierTransactionData> {
 
         private String cashierTxnSchema() {
@@ -411,7 +418,8 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
             sqlBuilder.append(" sav_txn.amount as txn_amount, sav_txn.transaction_date as txn_date, ");
             sqlBuilder.append(
                     " concat (renum.enum_value, ', Sav:', sav.id, '-', sav.account_no, ',Client:', cl.id, '-',cl.display_name) as txn_note, ");
-            sqlBuilder.append(" 'savings' as entity_type, sav.id as entity_id, sav_txn.created_date as created_date, ");
+            sqlBuilder.append(
+                    " 'savings' as entity_type, sav.id as entity_id, coalesce(sav_txn.created_on_utc, sav_txn.created_date) as created_date, ");
             sqlBuilder.append(
                     " o.id as office_id, o.name as office_name, null as teller_id, null as teller_name, staff.display_name as cashier_name ");
             sqlBuilder.append(" from m_savings_account_transaction sav_txn ");
@@ -449,7 +457,8 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
             sqlBuilder.append(" loan_txn.amount as txn_amount, loan_txn.transaction_date as txn_date, ");
             sqlBuilder.append(
                     " concat (renum.enum_value, ', Loan:', loan.id, '-', loan.account_no, ',Client:', cl.id, '-',cl.display_name) as txn_note, ");
-            sqlBuilder.append(" 'loans' as entity_type, loan.id as entity_id, loan_txn.created_date as created_date, ");
+            sqlBuilder.append(
+                    " 'loans' as entity_type, loan.id as entity_id, coalesce(loan_txn.created_on_utc, loan_txn.created_date) as created_date, ");
             sqlBuilder.append(
                     " o.id as office_id, o.name as office_name, null as teller_id, null as teller_name, staff.display_name as cashier_name ");
             sqlBuilder.append(" from m_loan_transaction loan_txn ");
@@ -486,7 +495,8 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
             sqlBuilder.append(" cli_txn.amount as txn_amount, cli_txn.transaction_date as txn_date, ");
             sqlBuilder.append(
                     " concat (renum.enum_value, ', Client:', cl.id, '-', cl.account_no, ',Client:', cl.id, '-',cl.display_name) as txn_note, ");
-            sqlBuilder.append(" 'client' as entity_type, cl.id as entity_id, cli_txn.created_date as created_date, ");
+            sqlBuilder.append(
+                    " 'client' as entity_type, cl.id as entity_id, coalesce(cli_txn.created_on_utc, cli_txn.created_date) as created_date, ");
             sqlBuilder.append(
                     " o.id as office_id, o.name as office_name, null as teller_id, null as teller_name, staff.display_name as cashier_name ");
             sqlBuilder.append(" from m_client_transaction cli_txn ");
