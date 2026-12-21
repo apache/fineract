@@ -37,6 +37,11 @@ public class CapitalizedIncomeAmortizationBusinessStep implements LoanCOBBusines
     @Transactional
     @Override
     public Loan execute(Loan loan) {
+        if (!loan.getLoanProductRelatedDetail().isEnableIncomeCapitalization()) {
+            log.debug("Skip capitalized income amortization for loan [{}]: income capitalization is not enabled", loan.getId());
+            return loan;
+        }
+
         LocalDate businessDate = DateUtils.getBusinessLocalDate();
 
         loanCapitalizedIncomeAmortizationProcessingService.processCapitalizedIncomeAmortizationTillDate(loan, businessDate, true);

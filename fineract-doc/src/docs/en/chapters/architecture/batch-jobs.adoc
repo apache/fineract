@@ -298,6 +298,8 @@ Some business steps are available only when their module is enabled. For example
 
 If a business step is available but the job does not have it, the job does not run the step. Fineract writes an `INFO` message with the names of these steps to the log when the job starts. An inline COB run writes this message at the `DEBUG` level. Use this message to find the steps that you can add.
 
+Some business steps do work only for loans that use a related feature. For example, `CAPITALIZED_INCOME_AMORTIZATION` does nothing for a loan without income capitalization, and `BUY_DOWN_FEE_AMORTIZATION` does nothing for a loan without buy down fees.
+
 == Inline Jobs
 
 Some jobs that work with business entities have a corresponding job that can trigger the job with a list of specified entities.
