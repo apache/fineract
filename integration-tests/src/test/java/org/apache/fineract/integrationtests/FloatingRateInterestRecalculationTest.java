@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.function.LongConsumer;
 import org.apache.fineract.client.models.FloatingRateCreateRequest;
 import org.apache.fineract.client.models.FloatingRateCreateResponse;
 import org.apache.fineract.client.models.FloatingRatePeriodRequest;
@@ -30,7 +31,9 @@ import org.apache.fineract.client.models.FloatingRateUpdateRequest;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignBusinessStepHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
+import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.apache.fineract.integrationtests.common.SchedulerJobHelper;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.accounting.Account;
@@ -66,6 +69,24 @@ public class FloatingRateInterestRecalculationTest extends FeignLoanTestBase {
      */
     @Test
     public void testScheduledJobRecalculatesEmiOnFloatingRateChangeAddedAfterDisbursement() {
+        runFloatingRateChangeAfterDisbursementScenario("job",
+                loanId -> SchedulerJobHelper.executeAndAwaitJob("Recalculate Interest For Loans"));
+    }
+
+    /**
+     * FINERACT-3559: the Loan COB business step also recalculates the interest after a floating rate change. The loan
+     * has no overdue installment, thus only the rate change starts the recalculation.
+     */
+    @Test
+    public void testLoanCobRecalculatesEmiOnFloatingRateChangeAddedAfterDisbursement() {
+        new FeignBusinessStepHelper(FineractFeignClientHelper.getFineractFeignClient()).updateSteps("LOAN_CLOSE_OF_BUSINESS",
+                "APPLY_CHARGE_TO_OVERDUE_LOANS", "LOAN_DELINQUENCY_CLASSIFICATION", "CHECK_LOAN_REPAYMENT_DUE",
+                "CHECK_LOAN_REPAYMENT_OVERDUE", "UPDATE_LOAN_ARREARS_AGING", "ADD_PERIODIC_ACCRUAL_ENTRIES",
+                "EXTERNAL_ASSET_OWNER_TRANSFER", "CHECK_DUE_INSTALLMENTS", "ACCRUAL_ACTIVITY_POSTING", "LOAN_INTEREST_RECALCULATION");
+        runFloatingRateChangeAfterDisbursementScenario("COB", this::executeInlineCOB);
+    }
+
+    private void runFloatingRateChangeAfterDisbursementScenario(String trigger, LongConsumer recalculation) {
         runAt("01 February 2024", () -> {
             Long floatingRateId = createFloatingRateWithSinglePeriod(INITIAL_INTEREST_RATE, "01 March 2024");
 
@@ -93,14 +114,14 @@ public class FloatingRateInterestRecalculationTest extends FeignLoanTestBase {
             addFloatingRatePeriod(floatingRateId, CHANGED_INTEREST_RATE, "17 March 2024");
             updateBusinessDate("20 March 2024");
 
-            SchedulerJobHelper.executeAndAwaitJob("Recalculate Interest For Loans");
+            recalculation.accept(loanId);
 
             BigDecimal updatedEmi = emiForPeriod(getLoanDetails(loanId), 2);
             assertNotNull(updatedEmi, "Could not find updated EMI for period 2");
             assertTrue(updatedEmi.compareTo(initialEmi) < 0,
                     "Period 2 EMI (" + updatedEmi + ") should be lower than the initial EMI (" + initialEmi
                             + ") after the floating rate changed from " + INITIAL_INTEREST_RATE + "% to " + CHANGED_INTEREST_RATE
-                            + "% via the scheduled job, with no repayment to trigger recalculation otherwise");
+                            + "% via the " + trigger + ", with no repayment to trigger recalculation otherwise");
         });
     }
 

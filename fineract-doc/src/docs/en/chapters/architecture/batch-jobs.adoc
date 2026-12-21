@@ -300,6 +300,22 @@ If a business step is available but the job does not have it, the job does not r
 
 Some business steps do work only for loans that use a related feature. For example, `CAPITALIZED_INCOME_AMORTIZATION` does nothing for a loan without income capitalization, and `BUY_DOWN_FEE_AMORTIZATION` does nothing for a loan without buy down fees.
 
+==== Interest recalculation in Loan COB
+
+The `LOAN_INTEREST_RECALCULATION` step recalculates the interest of an active loan in these conditions:
+
+* Interest recalculation is enabled, and the loan has an overdue installment.
+* Interest recalculation is enabled, and the loan has an expected disbursement date in the past without a disbursement.
+* The loan uses a floating interest rate, and a new period was added to this rate or to its base lending rate. The period was added on the business date or on the day before it. The step ignores loans that have a reschedule request.
+
+The step ignores non performing loans and charged-off loans.
+
+Fineract keeps the date of the last interest recalculation in the `interest_recalcualated_on` column of the `m_loan` table. The job, the step and all other operations that recalculate the interest set this date to the business date.
+
+The step ignores a loan if its interest was recalculated on the same business date. Thus the job and the step can both be active, and the step does not repeat the work of the job. The job has the same check, but not for a change of the floating rate. If the job runs after the step, it can recalculate these loans again.
+
+If the `Loan COB` job is active and has this step, it is not necessary to activate the job.
+
 == Inline Jobs
 
 Some jobs that work with business entities have a corresponding job that can trigger the job with a list of specified entities.
