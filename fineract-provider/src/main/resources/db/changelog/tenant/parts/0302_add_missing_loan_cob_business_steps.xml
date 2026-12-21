@@ -136,4 +136,56 @@
             <column name="step_order" valueComputed="(SELECT COALESCE(MAX(s.step_order), 0) + 1 FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING', 'CAPITALIZED_INCOME_AMORTIZATION', 'BUY_DOWN_FEE_AMORTIZATION', 'DEFERRED_CHARGE_AMORTIZATION', 'LOAN_INTEREST_RECALCULATION')) s)"/>
         </insert>
     </changeSet>
+    <!--
+        The LOAN_INTEREST_RECALCULATION step replaces the "Recalculate Interest For Loans" job.
+        The changeset makes the job inactive only if the job did not run before. This is the condition of each new tenant.
+        The next changeset makes the Loan COB job active on a new tenant.
+    -->
+    <changeSet id="7" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE name = 'Recalculate Interest For Loans' AND previous_run_start_time IS NOT NULL</sqlCheck>
+        </preConditions>
+        <update tableName="job">
+            <column name="is_active" valueBoolean="false"/>
+            <where>name = 'Recalculate Interest For Loans'</where>
+        </update>
+    </changeSet>
+    <!--
+        The changeset makes the Loan COB job active only on a new tenant. On a new tenant, no scheduled job and no COB ran.
+        It is not sufficient to examine the Loan COB job. That job was not active by default, thus it also did not run for
+        the existing tenants that do not use COB. The upgrade must not start COB for these tenants.
+        Some jobs that are active by default run each minute. Thus each tenant that is in use has a job with a run.
+
+        The changeset also makes the jobs inactive that do the same work as a Loan COB business step:
+        - Apply penalty to overdue loans: APPLY_CHARGE_TO_OVERDUE_LOANS
+        - Loan Delinquency Classification: LOAN_DELINQUENCY_CLASSIFICATION
+        - Update Loan Arrears Ageing: UPDATE_LOAN_ARREARS_AGING
+        - Add Periodic Accrual Transactions, Add Accrual Transactions: ADD_PERIODIC_ACCRUAL_ENTRIES
+        "Add Accrual Transactions For Loans With Income Posted As Transactions" stays active, because the
+        ADD_PERIODIC_ACCRUAL_ENTRIES step ignores these loans.
+
+        "Update Non Performing Assets" reads the arrears that UPDATE_LOAN_ARREARS_AGING writes. Thus it must run after
+        Loan COB. The changeset puts it in the scheduler group of Loan COB, which has one thread (see
+        0259_put_cob_jobs_in_one_scheduler_group.xml). If the two jobs are due at the same time, the job with the higher
+        task_priority goes first. Thus the changeset gives it a priority that is lower than the priority of Loan COB (5).
+    -->
+    <changeSet id="8" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE previous_run_start_time IS NOT NULL</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME IN ('LOAN_COB', 'INLINE_LOAN_COB')</sqlCheck>
+        </preConditions>
+        <update tableName="job">
+            <column name="is_active" valueBoolean="true"/>
+            <where>name = 'Loan COB'</where>
+        </update>
+        <update tableName="job">
+            <column name="is_active" valueBoolean="false"/>
+            <where>name IN ('Apply penalty to overdue loans', 'Loan Delinquency Classification', 'Update Loan Arrears Ageing', 'Add Periodic Accrual Transactions', 'Add Accrual Transactions')</where>
+        </update>
+        <update tableName="job">
+            <column name="scheduler_group" valueNumeric="1"/>
+            <column name="task_priority" valueNumeric="1"/>
+            <where>name = 'Update Non Performing Assets'</where>
+        </update>
+    </changeSet>
 </databaseChangeLog>

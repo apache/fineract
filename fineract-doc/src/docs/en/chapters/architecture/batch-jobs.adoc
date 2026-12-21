@@ -330,6 +330,47 @@ Liquibase makes this decision only one time, during the upgrade. These steps can
 |Processes only the transfers with a settlement date equal to the COB date. It does not process transfers with an earlier settlement date.
 |===
 
+The `Recalculate Interest For Loans` job and the `LOAN_INTEREST_RECALCULATION` step do the same work. The changelog makes the job inactive if the job did not run before. This is the condition of each new tenant. If the job ran at least one time, the upgrade does not change the job.
+
+The changelog also makes the `Loan COB` job active on a new tenant. A tenant is new if no scheduled job and no COB ran. For all other tenants, the upgrade does not change the `Loan COB` job.
+
+On a new tenant, the changelog also makes the jobs inactive that do the same work as a Loan COB business step:
+
+[cols="3,3",options="header"]
+|===
+|Inactive job on a new tenant |Business step that does the work
+
+|`Apply penalty to overdue loans`
+|`APPLY_CHARGE_TO_OVERDUE_LOANS`
+
+|`Loan Delinquency Classification`
+|`LOAN_DELINQUENCY_CLASSIFICATION`
+
+|`Update Loan Arrears Ageing`
+|`UPDATE_LOAN_ARREARS_AGING`
+
+|`Add Periodic Accrual Transactions`, `Add Accrual Transactions`
+|`ADD_PERIODIC_ACCRUAL_ENTRIES`
+
+|`Recalculate Interest For Loans`
+|`LOAN_INTEREST_RECALCULATION`
+|===
+
+The `Add Accrual Transactions For Loans With Income Posted As Transactions` job stays active, because the `ADD_PERIODIC_ACCRUAL_ENTRIES` step ignores these loans.
+
+The `Update Non Performing Assets` job reads the arrears data that the `UPDATE_LOAN_ARREARS_AGING` step writes. On a new tenant, this job is in the scheduler group of the `Loan COB` job. Thus it starts after `Loan COB` is completed. If you use the `Update Loan Arrears Ageing` job as an alternative to the step, that job is in a different scheduler group. In this condition, make sure that the cron expression of `Update Non Performing Assets` gives the arrears job sufficient time.
+
+IMPORTANT: If you deactivate the `Loan COB` job, or remove one of these steps from it, activate the related jobs from the table. If you do not, Fineract does not do this work automatically.
+
+[WARNING]
+====
+If a `Loan COB` run did not occur on a day, start the COB catch-up with `POST /loans/catch-up`. If you do not, Fineract does not add accruals or penalties to the loans that are more than one day behind. It also does not update their arrears and delinquency, and it does not recalculate their interest.
+
+A scheduled `Loan COB` run includes only the loans that are one day behind, and the loans that COB never closed. The jobs from the table do not have this limit, but they are inactive on a new tenant.
+
+If `fineract.job.execute-missed-runs` is `true`, the catch-up starts automatically after a completed `Loan COB` run. The default is `false`. See <<COB catch-up after a replayed COB run>>.
+====
+
 ==== Interest recalculation in Loan COB
 
 The `LOAN_INTEREST_RECALCULATION` step recalculates the interest of an active loan in these conditions:

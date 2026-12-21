@@ -54,12 +54,24 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     private static final List<String> ADDED_STEPS = List.of("CHECK_DUE_INSTALLMENTS", "ACCRUAL_ACTIVITY_POSTING",
             "CAPITALIZED_INCOME_AMORTIZATION", "BUY_DOWN_FEE_AMORTIZATION", "LOAN_INTEREST_RECALCULATION", "EXTERNAL_ASSET_OWNER_TRANSFER");
 
+    private static final String LOAN_COB_JOB = "Loan COB";
+    private static final String INTEREST_RECALCULATION_JOB = "Recalculate Interest For Loans";
+    private static final String NON_PERFORMING_ASSETS_JOB = "Update Non Performing Assets";
+
+    // The other jobs that do the same work as a Loan COB business step
+    private static final List<String> JOBS_COVERED_BY_LOAN_COB = List.of("Apply penalty to overdue loans",
+            "Loan Delinquency Classification", "Update Loan Arrears Ageing", "Add Periodic Accrual Transactions",
+            "Add Accrual Transactions");
+
     @Container
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
     private static HikariDataSource dataSource;
     private static JdbcTemplate jdbc;
     private static List<String> stepsAfterInstall;
+    private static List<String> activeJobsAfterInstall;
+    private static int loanCobPriorityAfterInstall;
+    private static int nonPerformingAssetsPriorityAfterInstall;
 
     @BeforeAll
     static void install() throws Exception {
@@ -72,6 +84,9 @@ class LoanCobBusinessStepsChangelogPostgresTest {
         update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT, TenantDatabaseUpgradeService.INITIAL_SWITCH_CONTEXT);
         update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT);
         stepsAfterInstall = loanCobSteps();
+        activeJobsAfterInstall = activeJobs();
+        loanCobPriorityAfterInstall = priority(LOAN_COB_JOB);
+        nonPerformingAssetsPriorityAfterInstall = priority(NON_PERFORMING_ASSETS_JOB);
     }
 
     @AfterAll
@@ -82,6 +97,59 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     @Test
     void newTenantGetsAllLoanCobStepsInTheE2EOrder() {
         assertThat(stepsAfterInstall).containsExactlyElementsOf(LOAN_COB_STEPS);
+    }
+
+    @Test
+    void newTenantHasAnInactiveInterestRecalculationJob() {
+        assertThat(activeJobsAfterInstall).doesNotContain(INTEREST_RECALCULATION_JOB);
+    }
+
+    @Test
+    void newTenantHasAnActiveLoanCobJob() {
+        assertThat(activeJobsAfterInstall).contains(LOAN_COB_JOB);
+    }
+
+    @Test
+    void newTenantHasNoActiveJobThatLoanCobCovers() {
+        assertThat(activeJobsAfterInstall).doesNotContainAnyElementsOf(JOBS_COVERED_BY_LOAN_COB)
+                // No Loan COB business step does the work of these jobs
+                .contains("Add Accrual Transactions For Loans With Income Posted As Transactions", NON_PERFORMING_ASSETS_JOB);
+    }
+
+    @Test
+    void newTenantUpdatesTheNonPerformingAssetsAfterLoanCob() {
+        // The two jobs are in one group. If they are due at the same time, the job with the higher priority goes first.
+        assertThat(nonPerformingAssetsPriorityAfterInstall).isLessThan(loanCobPriorityAfterInstall);
+    }
+
+    @Test
+    void tenantThatDoesNotUseLoanCobKeepsItsJobsOnUpgrade() throws Exception {
+        restoreStepsBeforeUpgrade();
+        jdbc.update("UPDATE job SET previous_run_start_time = CURRENT_TIMESTAMP WHERE name = 'Send Asynchronous Events'");
+        try {
+            update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT);
+
+            assertThat(activeJobs()).doesNotContain(LOAN_COB_JOB).containsAll(JOBS_COVERED_BY_LOAN_COB);
+            assertThat(priority(NON_PERFORMING_ASSETS_JOB)).isEqualTo(6);
+        } finally {
+            jdbc.update("UPDATE job SET previous_run_start_time = NULL WHERE name = 'Send Asynchronous Events'");
+        }
+    }
+
+    @Test
+    void tenantWithAnInterestRecalculationJobRunKeepsTheJobActiveOnUpgrade() throws Exception {
+        restoreStepsBeforeUpgrade();
+        jdbc.update("UPDATE job SET previous_run_start_time = CURRENT_TIMESTAMP WHERE name = 'Recalculate Interest For Loans'");
+        try {
+            update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT);
+
+            assertThat(activeJobs()).contains(INTEREST_RECALCULATION_JOB);
+            assertThat(activeJobs()).doesNotContain(LOAN_COB_JOB).containsAll(JOBS_COVERED_BY_LOAN_COB);
+            // Loan COB did not run, thus the upgrade adds the steps
+            assertThat(loanCobSteps()).containsExactlyElementsOf(LOAN_COB_STEPS);
+        } finally {
+            jdbc.update("UPDATE job SET previous_run_start_time = NULL WHERE name = 'Recalculate Interest For Loans'");
+        }
     }
 
     @Test
@@ -106,6 +174,7 @@ class LoanCobBusinessStepsChangelogPostgresTest {
 
             assertThat(loanCobSteps()).containsExactlyElementsOf(stepsBeforeUpgrade);
             assertThat(addStepsExecTypes()).hasSize(ADDED_STEPS.size()).containsOnly("MARK_RAN");
+            assertThat(activeJobs()).doesNotContain(LOAN_COB_JOB).containsAll(JOBS_COVERED_BY_LOAN_COB);
         } finally {
             jdbc.update("DELETE FROM BATCH_JOB_INSTANCE");
             jdbc.update("UPDATE job SET previous_run_start_time = NULL WHERE name = 'Loan COB'");
@@ -113,11 +182,16 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     }
 
     /**
-     * Removes the added steps and the changelog rows of 0302_add_missing_loan_cob_business_steps.xml. The other steps
-     * get the orders 1 to n, as before the upgrade.
+     * Removes the added steps and the changelog rows of 0302_add_missing_loan_cob_business_steps.xml. The Loan COB job
+     * is inactive, the jobs that it covers are active, and the other steps get the orders 1 to n, as before the
+     * upgrade.
      */
     private static List<String> restoreStepsBeforeUpgrade() {
         jdbc.update("DELETE FROM databasechangelog WHERE filename LIKE ?", ADD_STEPS_CHANGELOG);
+        jdbc.update("UPDATE job SET is_active = TRUE WHERE name = ?", INTEREST_RECALCULATION_JOB);
+        JOBS_COVERED_BY_LOAN_COB.forEach(job -> jdbc.update("UPDATE job SET is_active = TRUE WHERE name = ?", job));
+        jdbc.update("UPDATE job SET is_active = FALSE WHERE name = ?", LOAN_COB_JOB);
+        jdbc.update("UPDATE job SET scheduler_group = 3, task_priority = 6 WHERE name = ?", NON_PERFORMING_ASSETS_JOB);
         jdbc.update("DELETE FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ("
                 + String.join(",", ADDED_STEPS.stream().map(step -> "'" + step + "'").toList()) + ")");
         List<String> steps = loanCobSteps();
@@ -149,6 +223,15 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     }
 
     private static List<String> addStepsExecTypes() {
-        return jdbc.queryForList("SELECT exectype FROM databasechangelog WHERE filename LIKE ?", String.class, ADD_STEPS_CHANGELOG);
+        return jdbc.queryForList("SELECT exectype FROM databasechangelog WHERE filename LIKE ? AND id NOT IN ('7', '8')", String.class,
+                ADD_STEPS_CHANGELOG);
+    }
+
+    private static int priority(String jobName) {
+        return jdbc.queryForObject("SELECT task_priority FROM job WHERE name = ?", Integer.class, jobName);
+    }
+
+    private static List<String> activeJobs() {
+        return jdbc.queryForList("SELECT name FROM job WHERE is_active = TRUE", String.class);
     }
 }
