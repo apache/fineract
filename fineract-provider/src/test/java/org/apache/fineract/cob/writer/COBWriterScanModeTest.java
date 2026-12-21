@@ -376,7 +376,7 @@ class COBWriterScanModeTest {
 
         @Override
         public <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> Set<BusinessStepNameAndOrder> getCOBBusinessSteps(
-                Class<T> businessStepClass, String cobJobName) {
+                Class<T> businessStepClass, String cobJobName, boolean logStepConfiguration) {
             throw new UnsupportedOperationException();
         }
     }
