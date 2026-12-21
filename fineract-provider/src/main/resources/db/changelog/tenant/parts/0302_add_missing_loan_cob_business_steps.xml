@@ -188,4 +188,25 @@
             <where>name = 'Update Non Performing Assets'</where>
         </update>
     </changeSet>
+    <!--
+        Loan COB and the savings jobs are in scheduler group 1, which has one thread. Thus a long savings job delays Loan COB,
+        and Loan COB delays the savings jobs. The changeset puts the savings jobs in group 2, which was not in use.
+        This group also has one thread. Thus the savings jobs do not run at the same time as each other, as before.
+        The changeset has no precondition, because each tenant has this problem. For a new tenant,
+        0303_set_job_scheduler_groups.xml sets the groups of all jobs.
+
+        In group 1, the savings jobs also ran after the business date jobs, which start at 00:00. In group 2, they do not wait
+        for the business date jobs. Thus the changeset moves the savings jobs that start at 00:00 to 00:01. If a tenant
+        changed the cron expression of a job, the changeset does not change it.
+    -->
+    <changeSet id="9" author="fineract">
+        <update tableName="job">
+            <column name="scheduler_group" valueNumeric="2"/>
+            <where>scheduler_group = 1 AND name IN ('Post Interest For Savings', 'Transfer Interest To Savings', 'Update Savings Dormant Accounts')</where>
+        </update>
+        <update tableName="job">
+            <column name="cron_expression" value="0 1 0 1/1 * ? *"/>
+            <where>name IN ('Post Interest For Savings', 'Update Savings Dormant Accounts') AND cron_expression = '0 0 0 1/1 * ? *'</where>
+        </update>
+    </changeSet>
 </databaseChangeLog>

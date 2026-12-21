@@ -438,7 +438,32 @@ The replay happens in two places:
 
 `next_run_time` is the instant of a Quartz fire time and is compared as an instant, so neither the tenant's nor the JVM's time zone changes what counts as missed. The cron expression itself is evaluated in the tenant's time zone. The column has no zone, a `Date` is mapped with the JVM's default zone, so keep the same default zone (the shipped images use `-Duser.timezone=UTC`) across restarts.
 
-There is no dependency between jobs in general. The jobs that have to run in order are `Increase Business Date by 1 day`, `Increase COB Date by 1 day`, `Loan COB` and `Working Capital Loan COB`: the COB reads the COB date when it starts, so it must not start before the business date has caught up. They are in `scheduler_group` 1, which has a Quartz scheduler of its own with a single thread, so they never run concurrently. Jobs are registered by `task_priority` (highest first, then by id), and when several fires are due the one with the oldest fire time goes first, so the replayed business date runs come before the COB runs. Every other job is in `scheduler_group` 0, the shared scheduler with several threads. The group of a job cannot be changed through the API. The consequence of the single thread is that a long Loan COB delays the Working Capital COB and the next midnight fires of the group; the business date job still fires once per missed day.
+There is no dependency between jobs in general. The jobs that have to run in order are `Increase Business Date by 1 day`, `Increase COB Date by 1 day`, `Loan COB` and `Working Capital Loan COB`: the COB reads the COB date when it starts, so it must not start before the business date has caught up. On a tenant that was in use before the upgrade, they are in `scheduler_group` 1, which has a Quartz scheduler of its own with a single thread, so they never run concurrently. Jobs are registered by `task_priority` (highest first, then by id), and when several fires are due the one with the oldest fire time goes first, so the replayed business date runs come before the COB runs. `Post Interest For Savings`, `Transfer Interest To Savings` and `Update Savings Dormant Accounts` are in `scheduler_group` 2, so they do not delay the COB. The upgrade also moves `Post Interest For Savings` and `Update Savings Dormant Accounts` from 00:00 to 00:01, after the business date jobs. If you changed the cron expression of one of these jobs, the upgrade does not change it. Most other jobs are in `scheduler_group` 0, the shared scheduler with several threads. The group of a job cannot be changed through the API. The consequence of the single thread is that a long Loan COB delays the Working Capital COB and the next midnight fires of the group; the business date job still fires once per missed day.
+
+A new tenant has different scheduler groups:
+
+[cols="1,4",options="header"]
+|===
+|Group |Jobs
+
+|1
+|`Loan COB`, then `Update Non Performing Assets`
+
+|2
+|`Savings COB`, `Post Interest For Savings`, `Transfer Interest To Savings`, `Update Savings Dormant Accounts`, `Apply Annual Fee For Savings`, `Pay Due Savings Charges`, `Generate Mandatory Savings Schedule`, `Update Deposit Accounts Maturity details`, `Add Accrual Transactions For Savings`
+
+|3
+|`Working Capital Loan COB`
+
+|0
+|All other jobs, also `Increase Business Date by 1 day` and `Increase COB Date by 1 day`
+|===
+
+Jobs in groups 1 to 3 run one at a time in their group. The groups run in parallel.
+
+On a new tenant, the business date jobs start at 00:00. The jobs in groups 1 to 3 do not wait for the business date jobs. Thus no job in these groups starts before 00:01. `Loan COB`, `Savings COB` and `Working Capital Loan COB` start at 00:01. On a tenant that was in use before the upgrade, `Savings COB` starts at 01:00.
+
+IMPORTANT: If you change the cron expression of a business date job, make sure that the jobs in groups 1 to 3 start later. If you set `fineract.job.execute-missed-runs` to `true` on a new tenant, all missed runs start immediately after a restart. In this condition, a COB job can start before the business date jobs are completed, and it can use an incorrect date.
 
 A replayed run executes on the day of the catch-up, not on the day it was missed, so a job that depends on the real clock or on a business date that has not caught up yet sees the current state. Known limits:
 

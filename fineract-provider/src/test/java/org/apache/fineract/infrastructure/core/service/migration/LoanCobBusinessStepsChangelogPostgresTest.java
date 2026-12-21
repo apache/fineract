@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class LoanCobBusinessStepsChangelogPostgresTest {
 
     private static final String CHANGELOG = "classpath:/db/changelog/db.changelog-master.xml";
+    private static final String SCHEDULER_GROUPS_CHANGELOG = "%/0303_set_job_scheduler_groups.xml";
     private static final String ADD_STEPS_CHANGELOG = "%/0302_add_missing_loan_cob_business_steps.xml";
 
     // The order that the E2E tests configure (WorkFlowJobHelper)
@@ -55,8 +58,33 @@ class LoanCobBusinessStepsChangelogPostgresTest {
             "CAPITALIZED_INCOME_AMORTIZATION", "BUY_DOWN_FEE_AMORTIZATION", "LOAN_INTEREST_RECALCULATION", "EXTERNAL_ASSET_OWNER_TRANSFER");
 
     private static final String LOAN_COB_JOB = "Loan COB";
+    private static final String SAVINGS_COB_JOB = "Savings COB";
+    private static final String WORKING_CAPITAL_LOAN_COB_JOB = "Working Capital Loan COB";
     private static final String INTEREST_RECALCULATION_JOB = "Recalculate Interest For Loans";
     private static final String NON_PERFORMING_ASSETS_JOB = "Update Non Performing Assets";
+
+    // The jobs of each scheduler group that has one thread. All other jobs are in group 0.
+    private static final Map<Integer, Set<String>> GROUPS_BEFORE_UPGRADE = Map.of(//
+            1,
+            Set.of("Increase Business Date by 1 day", "Increase COB Date by 1 day", LOAN_COB_JOB, "Working Capital Loan COB",
+                    "Post Interest For Savings", "Transfer Interest To Savings", "Update Savings Dormant Accounts"),
+            3,
+            Set.of("Update Loan Arrears Ageing", NON_PERFORMING_ASSETS_JOB, "Add Accrual Transactions", "Add Periodic Accrual Transactions",
+                    INTEREST_RECALCULATION_JOB, "Add Accrual Transactions For Loans With Income Posted As Transactions"),
+            4,
+            Set.of("Update SMS Outbound with Campaign Message", "Send Messages to SMS Gateway", "Get Delivery Reports from SMS Gateway"));
+    private static final Map<Integer, Set<String>> GROUPS_AFTER_UPGRADE = Map.of(//
+            1, Set.of("Increase Business Date by 1 day", "Increase COB Date by 1 day", LOAN_COB_JOB, "Working Capital Loan COB"), //
+            2, Set.of("Post Interest For Savings", "Transfer Interest To Savings", "Update Savings Dormant Accounts"), //
+            3, GROUPS_BEFORE_UPGRADE.get(3), //
+            4, GROUPS_BEFORE_UPGRADE.get(4));
+    private static final Map<Integer, Set<String>> GROUPS_OF_NEW_TENANT = Map.of(//
+            1, Set.of(LOAN_COB_JOB, NON_PERFORMING_ASSETS_JOB), //
+            2,
+            Set.of("Savings COB", "Post Interest For Savings", "Transfer Interest To Savings", "Update Savings Dormant Accounts",
+                    "Apply Annual Fee For Savings", "Pay Due Savings Charges", "Generate Mandatory Savings Schedule",
+                    "Update Deposit Accounts Maturity details", "Add Accrual Transactions For Savings"), //
+            3, Set.of("Working Capital Loan COB"));
 
     // The other jobs that do the same work as a Loan COB business step
     private static final List<String> JOBS_COVERED_BY_LOAN_COB = List.of("Apply penalty to overdue loans",
@@ -70,6 +98,9 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     private static JdbcTemplate jdbc;
     private static List<String> stepsAfterInstall;
     private static List<String> activeJobsAfterInstall;
+    private static Map<Integer, Set<String>> schedulerGroupsAfterInstall;
+    private static Set<String> midnightJobsAfterInstall;
+    private static List<String> cobCronExpressionsAfterInstall;
     private static int loanCobPriorityAfterInstall;
     private static int nonPerformingAssetsPriorityAfterInstall;
 
@@ -85,6 +116,10 @@ class LoanCobBusinessStepsChangelogPostgresTest {
         update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT);
         stepsAfterInstall = loanCobSteps();
         activeJobsAfterInstall = activeJobs();
+        schedulerGroupsAfterInstall = schedulerGroups();
+        midnightJobsAfterInstall = midnightJobs();
+        cobCronExpressionsAfterInstall = List.of(cronExpression(LOAN_COB_JOB), cronExpression(SAVINGS_COB_JOB),
+                cronExpression(WORKING_CAPITAL_LOAN_COB_JOB));
         loanCobPriorityAfterInstall = priority(LOAN_COB_JOB);
         nonPerformingAssetsPriorityAfterInstall = priority(NON_PERFORMING_ASSETS_JOB);
     }
@@ -117,6 +152,18 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     }
 
     @Test
+    void newTenantHasSeparateSchedulerGroupsForTheCobJobs() {
+        assertThat(schedulerGroupsAfterInstall).isEqualTo(GROUPS_OF_NEW_TENANT);
+    }
+
+    @Test
+    void newTenantStartsTheCobAndSavingsJobsAfterTheBusinessDateJobs() {
+        assertThat(midnightJobsAfterInstall).contains("Increase Business Date by 1 day", "Increase COB Date by 1 day");
+        GROUPS_OF_NEW_TENANT.values().forEach(jobs -> assertThat(midnightJobsAfterInstall).doesNotContainAnyElementsOf(jobs));
+        assertThat(cobCronExpressionsAfterInstall).containsOnly("0 1 0 1/1 * ? *");
+    }
+
+    @Test
     void newTenantUpdatesTheNonPerformingAssetsAfterLoanCob() {
         // The two jobs are in one group. If they are due at the same time, the job with the higher priority goes first.
         assertThat(nonPerformingAssetsPriorityAfterInstall).isLessThan(loanCobPriorityAfterInstall);
@@ -125,12 +172,18 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     @Test
     void tenantThatDoesNotUseLoanCobKeepsItsJobsOnUpgrade() throws Exception {
         restoreStepsBeforeUpgrade();
+        jdbc.update("UPDATE job SET cron_expression = '0 30 3 * * ?' WHERE name = 'Update Savings Dormant Accounts'");
         jdbc.update("UPDATE job SET previous_run_start_time = CURRENT_TIMESTAMP WHERE name = 'Send Asynchronous Events'");
         try {
             update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT);
 
             assertThat(activeJobs()).doesNotContain(LOAN_COB_JOB).containsAll(JOBS_COVERED_BY_LOAN_COB);
+            assertThat(schedulerGroups()).isEqualTo(GROUPS_AFTER_UPGRADE);
             assertThat(priority(NON_PERFORMING_ASSETS_JOB)).isEqualTo(6);
+            // The upgrade changes only the default time of the savings jobs that it moves to a different group
+            assertThat(midnightJobs()).contains(LOAN_COB_JOB).doesNotContain("Post Interest For Savings");
+            assertThat(cronExpression("Update Savings Dormant Accounts")).isEqualTo("0 30 3 * * ?");
+            assertThat(cronExpression(SAVINGS_COB_JOB)).isEqualTo("0 0 1 * * ?");
         } finally {
             jdbc.update("UPDATE job SET previous_run_start_time = NULL WHERE name = 'Send Asynchronous Events'");
         }
@@ -182,16 +235,24 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     }
 
     /**
-     * Removes the added steps and the changelog rows of 0302_add_missing_loan_cob_business_steps.xml. The Loan COB job
-     * is inactive, the jobs that it covers are active, and the other steps get the orders 1 to n, as before the
-     * upgrade.
+     * Removes the added steps and the changelog rows of 0302_add_missing_loan_cob_business_steps.xml and
+     * 0303_set_job_scheduler_groups.xml. The Loan COB job is inactive, the jobs that it covers are active, the jobs are
+     * in their initial scheduler groups and at their initial times, and the other steps get the orders 1 to n, as
+     * before the upgrade.
      */
     private static List<String> restoreStepsBeforeUpgrade() {
-        jdbc.update("DELETE FROM databasechangelog WHERE filename LIKE ?", ADD_STEPS_CHANGELOG);
+        jdbc.update("DELETE FROM databasechangelog WHERE filename LIKE ? OR filename LIKE ?", ADD_STEPS_CHANGELOG,
+                SCHEDULER_GROUPS_CHANGELOG);
         jdbc.update("UPDATE job SET is_active = TRUE WHERE name = ?", INTEREST_RECALCULATION_JOB);
         JOBS_COVERED_BY_LOAN_COB.forEach(job -> jdbc.update("UPDATE job SET is_active = TRUE WHERE name = ?", job));
         jdbc.update("UPDATE job SET is_active = FALSE WHERE name = ?", LOAN_COB_JOB);
-        jdbc.update("UPDATE job SET scheduler_group = 3, task_priority = 6 WHERE name = ?", NON_PERFORMING_ASSETS_JOB);
+        jdbc.update("UPDATE job SET task_priority = 6 WHERE name = ?", NON_PERFORMING_ASSETS_JOB);
+        jdbc.update("UPDATE job SET cron_expression = '0 0 0 1/1 * ? *' WHERE name IN ('Loan COB', 'Working Capital Loan COB', "
+                + "'Post Interest For Savings', 'Update Savings Dormant Accounts', 'Update Deposit Accounts Maturity details')");
+        jdbc.update("UPDATE job SET cron_expression = '0 0 1 * * ?' WHERE name = ?", SAVINGS_COB_JOB);
+        jdbc.update("UPDATE job SET scheduler_group = 0");
+        GROUPS_BEFORE_UPGRADE.forEach(
+                (group, jobs) -> jobs.forEach(job -> jdbc.update("UPDATE job SET scheduler_group = ? WHERE name = ?", group, job)));
         jdbc.update("DELETE FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ("
                 + String.join(",", ADDED_STEPS.stream().map(step -> "'" + step + "'").toList()) + ")");
         List<String> steps = loanCobSteps();
@@ -223,12 +284,26 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     }
 
     private static List<String> addStepsExecTypes() {
-        return jdbc.queryForList("SELECT exectype FROM databasechangelog WHERE filename LIKE ? AND id NOT IN ('7', '8')", String.class,
+        return jdbc.queryForList("SELECT exectype FROM databasechangelog WHERE filename LIKE ? AND id NOT IN ('7', '8', '9')", String.class,
                 ADD_STEPS_CHANGELOG);
     }
 
     private static int priority(String jobName) {
         return jdbc.queryForObject("SELECT task_priority FROM job WHERE name = ?", Integer.class, jobName);
+    }
+
+    private static String cronExpression(String jobName) {
+        return jdbc.queryForObject("SELECT cron_expression FROM job WHERE name = ?", String.class, jobName);
+    }
+
+    private static Set<String> midnightJobs() {
+        return Set.copyOf(jdbc.queryForList("SELECT name FROM job WHERE cron_expression LIKE '0 0 0 %'", String.class));
+    }
+
+    private static Map<Integer, Set<String>> schedulerGroups() {
+        return jdbc.queryForList("SELECT name, scheduler_group FROM job WHERE scheduler_group > 0").stream()
+                .collect(Collectors.groupingBy(row -> ((Number) row.get("scheduler_group")).intValue(),
+                        Collectors.mapping(row -> (String) row.get("name"), Collectors.toSet())));
     }
 
     private static List<String> activeJobs() {
