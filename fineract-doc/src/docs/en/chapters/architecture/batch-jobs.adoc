@@ -294,7 +294,7 @@ Here `{jobName}` is either the job name (`LOAN_CLOSE_OF_BUSINESS`, `SAVINGS_CLOS
 
 The business step configuration for jobs are tracked within the database in the `m_batch_business_steps` table.
 
-Some business steps are available only when their module is enabled. For example, `EXTERNAL_ASSET_OWNER_TRANSFER` is available only when `fineract.module.investor.enabled` is `true`. A job can have such a step in its configuration while the module is disabled. In this condition, the job does not run the step and Fineract writes an `INFO` message to the log when the job starts. An inline COB run writes this message at the `DEBUG` level.
+Some business steps are available only when their module is enabled. For example, `EXTERNAL_ASSET_OWNER_TRANSFER` is available only when `fineract.module.investor.enabled` is `true`. A job can have such a step in its configuration while the module is disabled. In this condition, the job does not run the step and Fineract writes an `INFO` message to the log when the job starts. An inline COB run writes this message at the `DEBUG` level. The configuration API returns the step, and an update can keep it in the list. An update cannot add a step that is not available and that the job does not have.
 
 If a business step is available but the job does not have it, the job does not run the step. Fineract writes an `INFO` message with the names of these steps to the log when the job starts. An inline COB run writes this message at the `DEBUG` level. Use this message to find the steps that you can add.
 
