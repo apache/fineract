@@ -296,9 +296,39 @@ The business step configuration for jobs are tracked within the database in the 
 
 Some business steps are available only when their module is enabled. For example, `EXTERNAL_ASSET_OWNER_TRANSFER` is available only when `fineract.module.investor.enabled` is `true`. A job can have such a step in its configuration while the module is disabled. In this condition, the job does not run the step and Fineract writes an `INFO` message to the log when the job starts. An inline COB run writes this message at the `DEBUG` level. The configuration API returns the step, and an update can keep it in the list. An update cannot add a step that is not available and that the job does not have.
 
-If a business step is available but the job does not have it, the job does not run the step. Fineract writes an `INFO` message with the names of these steps to the log when the job starts. An inline COB run writes this message at the `DEBUG` level. Use this message to find the steps that you can add.
+If a business step is available but the job does not have it, the job does not run the step. Fineract writes an `INFO` message with the names of these steps to the log when the job starts. An inline COB run writes this message at the `DEBUG` level. Use this message to find the steps that an upgrade did not add (see <<loan-cob-steps-added-on-upgrade>>).
 
 Some business steps do work only for loans that use a related feature. For example, `CAPITALIZED_INCOME_AMORTIZATION` does nothing for a loan without income capitalization, and `BUY_DOWN_FEE_AMORTIZATION` does nothing for a loan without buy down fees.
+
+[[loan-cob-steps-added-on-upgrade]]
+=== Loan COB steps that an upgrade adds
+
+The changelog `0302_add_missing_loan_cob_business_steps.xml` adds six business steps to `LOAN_CLOSE_OF_BUSINESS`. It adds a step only if the job does not have it. The result for a tenant is different if Loan COB ran before the upgrade:
+
+* If Loan COB did not run, the upgrade adds the steps. This is the condition of each new tenant.
+* If Loan COB ran, the upgrade does not change the steps. A scheduled, manual, catch-up or inline run has the same result, and also a run that failed. To add the steps, use the business step configuration API.
+
+Liquibase makes this decision only one time, during the upgrade. These steps can have an effect in the first COB run after you or the upgrade add them:
+
+[cols="2,4",options="header"]
+|===
+|Business step |Effect in the first COB run
+
+|`ACCRUAL_ACTIVITY_POSTING`
+|Applies to open loans with accrual activity posting enabled. The step adds each missing accrual activity transaction for all installments that are due on or before the COB date. The date of each transaction is the due date of its installment.
+
+|`CAPITALIZED_INCOME_AMORTIZATION`, `BUY_DOWN_FEE_AMORTIZATION`
+|Applies to loans with income capitalization or buy down fees. The step adds one amortization transaction for the full amount that is not yet amortized up to the COB date. The date of the transaction is the COB date.
+
+|`LOAN_INTEREST_RECALCULATION`
+|Applies to the same active loans as the `Recalculate Interest For Loans` job. See <<Interest recalculation in Loan COB>>.
+
+|`CHECK_DUE_INSTALLMENTS`
+|Sends `LoanAccountCustomSnapshotBusinessEvent` only if this external event is enabled.
+
+|`EXTERNAL_ASSET_OWNER_TRANSFER`
+|Processes only the transfers with a settlement date equal to the COB date. It does not process transfers with an earlier settlement date.
+|===
 
 ==== Interest recalculation in Loan COB
 

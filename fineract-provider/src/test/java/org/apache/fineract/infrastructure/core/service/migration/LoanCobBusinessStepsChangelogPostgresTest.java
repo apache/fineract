@@ -1,0 +1,154 @@
+/**
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements. See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership. The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License. You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+package org.apache.fineract.infrastructure.core.service.migration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.zaxxer.hikari.HikariDataSource;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/**
+ * Runs the tenant changelog on PostgreSQL and checks the LOAN_CLOSE_OF_BUSINESS business steps that it configures.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+class LoanCobBusinessStepsChangelogPostgresTest {
+
+    private static final String CHANGELOG = "classpath:/db/changelog/db.changelog-master.xml";
+    private static final String ADD_STEPS_CHANGELOG = "%/0302_add_missing_loan_cob_business_steps.xml";
+
+    // The order that the E2E tests configure (WorkFlowJobHelper)
+    private static final List<String> LOAN_COB_STEPS = List.of("APPLY_CHARGE_TO_OVERDUE_LOANS", "LOAN_DELINQUENCY_CLASSIFICATION",
+            "CHECK_LOAN_REPAYMENT_DUE", "CHECK_LOAN_REPAYMENT_OVERDUE", "CHECK_DUE_INSTALLMENTS", "UPDATE_LOAN_ARREARS_AGING",
+            "ADD_PERIODIC_ACCRUAL_ENTRIES", "ACCRUAL_ACTIVITY_POSTING", "CAPITALIZED_INCOME_AMORTIZATION", "BUY_DOWN_FEE_AMORTIZATION",
+            "DEFERRED_CHARGE_AMORTIZATION", "LOAN_INTEREST_RECALCULATION", "EXTERNAL_ASSET_OWNER_TRANSFER");
+
+    // The steps that 0302_add_missing_loan_cob_business_steps.xml adds
+    private static final List<String> ADDED_STEPS = List.of("CHECK_DUE_INSTALLMENTS", "ACCRUAL_ACTIVITY_POSTING",
+            "CAPITALIZED_INCOME_AMORTIZATION", "BUY_DOWN_FEE_AMORTIZATION", "LOAN_INTEREST_RECALCULATION", "EXTERNAL_ASSET_OWNER_TRANSFER");
+
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    private static HikariDataSource dataSource;
+    private static JdbcTemplate jdbc;
+    private static List<String> stepsAfterInstall;
+
+    @BeforeAll
+    static void install() throws Exception {
+        dataSource = new HikariDataSource();
+        dataSource.setJdbcUrl(POSTGRES.getJdbcUrl());
+        dataSource.setUsername(POSTGRES.getUsername());
+        dataSource.setPassword(POSTGRES.getPassword());
+        jdbc = new JdbcTemplate(dataSource);
+        // The same two runs as TenantDatabaseUpgradeService does for a new tenant
+        update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT, TenantDatabaseUpgradeService.INITIAL_SWITCH_CONTEXT);
+        update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT);
+        stepsAfterInstall = loanCobSteps();
+    }
+
+    @AfterAll
+    static void tearDown() {
+        dataSource.close();
+    }
+
+    @Test
+    void newTenantGetsAllLoanCobStepsInTheE2EOrder() {
+        assertThat(stepsAfterInstall).containsExactlyElementsOf(LOAN_COB_STEPS);
+    }
+
+    @Test
+    void tenantWithoutLoanCobRunGetsTheMissingStepsOnUpgrade() throws Exception {
+        restoreStepsBeforeUpgrade();
+
+        update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT);
+
+        assertThat(loanCobSteps()).containsExactlyElementsOf(LOAN_COB_STEPS);
+        assertThat(addStepsExecTypes()).hasSize(ADDED_STEPS.size()).containsOnly("EXECUTED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "INSERT INTO BATCH_JOB_INSTANCE (JOB_INSTANCE_ID, VERSION, JOB_NAME, JOB_KEY) VALUES (1, 0, 'LOAN_COB', 'k')",
+            "INSERT INTO BATCH_JOB_INSTANCE (JOB_INSTANCE_ID, VERSION, JOB_NAME, JOB_KEY) VALUES (1, 0, 'INLINE_LOAN_COB', 'k')",
+            "UPDATE job SET previous_run_start_time = CURRENT_TIMESTAMP WHERE name = 'Loan COB'" })
+    void tenantWithLoanCobRunKeepsItsStepsOnUpgrade(String loanCobRun) throws Exception {
+        List<String> stepsBeforeUpgrade = restoreStepsBeforeUpgrade();
+        jdbc.update(loanCobRun);
+        try {
+            update(TenantDatabaseUpgradeService.TENANT_DB_CONTEXT);
+
+            assertThat(loanCobSteps()).containsExactlyElementsOf(stepsBeforeUpgrade);
+            assertThat(addStepsExecTypes()).hasSize(ADDED_STEPS.size()).containsOnly("MARK_RAN");
+        } finally {
+            jdbc.update("DELETE FROM BATCH_JOB_INSTANCE");
+            jdbc.update("UPDATE job SET previous_run_start_time = NULL WHERE name = 'Loan COB'");
+        }
+    }
+
+    /**
+     * Removes the added steps and the changelog rows of 0302_add_missing_loan_cob_business_steps.xml. The other steps
+     * get the orders 1 to n, as before the upgrade.
+     */
+    private static List<String> restoreStepsBeforeUpgrade() {
+        jdbc.update("DELETE FROM databasechangelog WHERE filename LIKE ?", ADD_STEPS_CHANGELOG);
+        jdbc.update("DELETE FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ("
+                + String.join(",", ADDED_STEPS.stream().map(step -> "'" + step + "'").toList()) + ")");
+        List<String> steps = loanCobSteps();
+        for (int i = 0; i < steps.size(); i++) {
+            jdbc.update("UPDATE m_batch_business_steps SET step_order = ? WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name = ?",
+                    i + 1, steps.get(i));
+        }
+        assertThat(loanCobSteps()).isEqualTo(steps).doesNotContainAnyElementsOf(ADDED_STEPS);
+        return steps;
+    }
+
+    private static void update(String... contexts) throws Exception {
+        LiquibaseProperties properties = new LiquibaseProperties();
+        // The default of fineract.tenant.config.rounding-mode in application.properties
+        properties.setParameters(Map.of("fineract.tenant.rounding-mode", "6"));
+        ExtendedSpringLiquibase liquibase = new ExtendedSpringLiquibaseBuilder(properties).withDataSource(dataSource)
+                .withResourceLoader(new DefaultResourceLoader()).withContexts(contexts).withContext("postgresql").build();
+        liquibase.setChangeLog(CHANGELOG);
+        liquibase.afterPropertiesSet();
+    }
+
+    private static List<String> loanCobSteps() {
+        List<Long> orders = jdbc.queryForList(
+                "SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' ORDER BY step_order", Long.class);
+        // COB uses the order as a map key
+        assertThat(orders).doesNotHaveDuplicates();
+        return jdbc.queryForList(
+                "SELECT step_name FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' ORDER BY step_order", String.class);
+    }
+
+    private static List<String> addStepsExecTypes() {
+        return jdbc.queryForList("SELECT exectype FROM databasechangelog WHERE filename LIKE ?", String.class, ADD_STEPS_CHANGELOG);
+    }
+}
