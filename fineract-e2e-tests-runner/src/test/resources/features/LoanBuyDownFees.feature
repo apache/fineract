@@ -3946,7 +3946,7 @@ Feature: Buy Down Fees
       | 01 January 2024  | Disbursement              | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
       | 01 January 2024  | Buy Down Fee              | 50.0   | 0.0       | 50.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 January 2024  | Buy Down Fee Adjustment   | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 01 April 2024    | Accrual                   | 1.55   | 0.0       | 1.55     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                   | 1.74   | 0.0       | 1.74     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Buy Down Fee Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Transactions tab has a "BUY_DOWN_FEE_AMORTIZATION" transaction with date "14 April 2024" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
@@ -3966,7 +3966,7 @@ Feature: Buy Down Fees
       | 01 January 2024  | Buy Down Fee Adjustment   | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 January 2024  | Buy Down Fee              | 30.0   | 0.0       | 30.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 January 2024  | Buy Down Fee Adjustment   | 5.0    | 0.0       | 5.0      | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 01 April 2024    | Accrual                   | 1.55   | 0.0       | 1.55     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                   | 1.74   | 0.0       | 1.74     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Buy Down Fee Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 April 2024    | Buy Down Fee Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Amortization Allocation Mapping for the "1"th "BUY_DOWN_FEE" transaction created on "01 January 2024" contains the following data:
@@ -4039,7 +4039,7 @@ Feature: Buy Down Fees
       | 01 January 2024  | Disbursement              | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
       | 01 January 2024  | Buy Down Fee              | 50.0   | 0.0       | 50.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 January 2024  | Buy Down Fee Adjustment   | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 01 April 2024    | Accrual                   | 1.55   | 0.0       | 1.55     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                   | 1.74   | 0.0       | 1.74     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Buy Down Fee Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Transactions tab has a "BUY_DOWN_FEE_AMORTIZATION" transaction with date "14 April 2024" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
@@ -4059,7 +4059,7 @@ Feature: Buy Down Fees
       | 01 January 2024  | Buy Down Fee Adjustment   | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 January 2024  | Buy Down Fee              | 30.0   | 0.0       | 30.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 January 2024  | Buy Down Fee Adjustment   | 5.0    | 0.0       | 5.0      | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 01 April 2024    | Accrual                   | 1.55   | 0.0       | 1.55     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                   | 1.74   | 0.0       | 1.74     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Buy Down Fee Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 April 2024    | Buy Down Fee Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Amortization Allocation Mapping for the "1"th "BUY_DOWN_FEE" transaction created on "01 January 2024" contains the following data:

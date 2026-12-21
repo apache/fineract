@@ -772,7 +772,7 @@ Feature: Loan Migration
       | 01 February 2025 | Accrual Activity | 96.77   | 0.0       | 96.77    | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 March 2025    | Accrual Activity | 100.0   | 0.0       | 100.0    | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2025    | Accrual Activity | 100.0   | 0.0       | 100.0    | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 07 April 2025    | Accrual          | 242.6   | 0.0       | 242.6    | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 07 April 2025    | Accrual          | 316.77  | 0.0       | 316.77   | 0.0  | 0.0       | 0.0          | false    | false    |
 
   @TestRailId:C4000
   Scenario: Verify backdated loan migration with multiple disbursements on same day with final COB

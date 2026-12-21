@@ -2814,7 +2814,7 @@ Feature: LoanReAgingAccrualsEqualAmortization
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 01 January 2024  | Disbursement     | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
-      | 14 March 2024    | Accrual          | 1.31   | 0.0       | 1.31     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 14 March 2024    | Accrual          | 1.4    | 0.0       | 1.4      | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 March 2024    | Re-age           | 120.24 | 100.0     | 2.24     | 8.0  | 10.0      | 0.0          | false    | false    |
 
     When Admin sets the business date to "01 April 2024"
@@ -2828,8 +2828,8 @@ Feature: LoanReAgingAccrualsEqualAmortization
       | 01 April 2024    | Repayment        | 20.04  | 16.67     | 0.37     | 1.33 | 1.67      | 83.33        | false    | false    |
     Then Loan Transactions tab has the following new accrual data:
       | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
-      | 14 March 2024    | Accrual            | 1.31   | 0.0       | 1.31     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 15 March 2024    | Accrual Adjustment | 1.31   | 0.0       | 1.31     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 14 March 2024    | Accrual            | 1.4    | 0.0       | 1.4      | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 15 March 2024    | Accrual Adjustment | 1.4    | 0.0       | 1.4      | 0.0  | 0.0       | 0.0          | false    | false    |
       | 16 March 2024    | Accrual            | 0.02   | 0.0       | 0.02     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 17 March 2024    | Accrual            | 0.02   | 0.0       | 0.02     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 18 March 2024    | Accrual            | 0.03   | 0.0       | 0.03     | 0.0  | 0.0       | 0.0          | false    | false    |

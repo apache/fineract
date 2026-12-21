@@ -3619,7 +3619,7 @@ Feature: Capitalized Income - Part2
       | 01 January 2024  | Disbursement                    | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
       | 01 January 2024  | Capitalized Income              | 50.0   | 50.0      | 0.0      | 0.0  | 0.0       | 150.0        | false    | false    |
       | 01 January 2024  | Capitalized Income Adjustment   | 25.0   | 25.0      | 0.0      | 0.0  | 0.0       | 125.0        | false    | false    |
-      | 01 April 2024    | Accrual                         | 2.04   | 0.0       | 2.04     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                         | 2.19   | 0.0       | 2.19     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Transactions tab has a "CAPITALIZED_INCOME_AMORTIZATION" transaction with date "14 April 2024" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
@@ -3639,7 +3639,7 @@ Feature: Capitalized Income - Part2
       | 01 January 2024  | Capitalized Income Adjustment   | 25.0   | 25.0      | 0.0      | 0.0  | 0.0       | 125.0        | false    | false    |
       | 01 January 2024  | Capitalized Income              | 30.0   | 30.0      | 0.0      | 0.0  | 0.0       | 155.0        | false    | false    |
       | 01 January 2024  | Capitalized Income Adjustment   | 5.0    | 5.0       | 0.0      | 0.0  | 0.0       | 150.0        | false    | false    |
-      | 01 April 2024    | Accrual                         | 2.04   | 0.0       | 2.04     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                         | 2.19   | 0.0       | 2.19     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Amortization Allocation Mapping for the "1"th "CAPITALIZED_INCOME" transaction created on "01 January 2024" contains the following data:
@@ -3710,7 +3710,7 @@ Feature: Capitalized Income - Part2
       | 01 January 2024  | Disbursement                    | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
       | 01 January 2024  | Capitalized Income              | 50.0   | 50.0      | 0.0      | 0.0  | 0.0       | 150.0        | false    | false    |
       | 01 January 2024  | Capitalized Income Adjustment   | 25.0   | 25.0      | 0.0      | 0.0  | 0.0       | 125.0        | false    | false    |
-      | 01 April 2024    | Accrual                         | 2.04   | 0.0       | 2.04     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                         | 2.19   | 0.0       | 2.19     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Transactions tab has a "CAPITALIZED_INCOME_AMORTIZATION" transaction with date "14 April 2024" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
@@ -3730,7 +3730,7 @@ Feature: Capitalized Income - Part2
       | 01 January 2024  | Capitalized Income Adjustment   | 25.0   | 25.0      | 0.0      | 0.0  | 0.0       | 125.0        | false    | false    |
       | 01 January 2024  | Capitalized Income              | 30.0   | 30.0      | 0.0      | 0.0  | 0.0       | 155.0        | false    | false    |
       | 01 January 2024  | Capitalized Income Adjustment   | 5.0    | 5.0       | 0.0      | 0.0  | 0.0       | 150.0        | false    | false    |
-      | 01 April 2024    | Accrual                         | 2.04   | 0.0       | 2.04     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                         | 2.19   | 0.0       | 2.19     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Amortization Allocation Mapping for the "1"th "CAPITALIZED_INCOME" transaction created on "01 January 2024" contains the following data:

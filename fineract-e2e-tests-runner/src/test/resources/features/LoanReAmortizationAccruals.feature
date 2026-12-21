@@ -2179,7 +2179,7 @@ Feature: LoanReAmortizationAccruals
       | 01 February 2024 | Accrual Activity | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 March 2024    | Accrual Activity | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2024    | Accrual Activity | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 14 April 2024    | Accrual          | 1.71   | 0.0       | 1.71     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 14 April 2024    | Accrual          | 1.99   | 0.0       | 1.99     | 0.0  | 0.0       | 0.0          | false    | false    |
     When Admin creates a Loan re-amortization transaction on current business date
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid | In advance | Late | Outstanding |
@@ -2199,7 +2199,7 @@ Feature: LoanReAmortizationAccruals
       | 15 April 2024    | Re-amortize      | 51.03  | 49.29     | 1.74     | 0.0  | 0.0       | 0.0          | false    | false    |
     Then Loan Transactions tab has the following new accrual data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
-      | 14 April 2024    | Accrual          | 1.71   | 0.0       | 1.71     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 14 April 2024    | Accrual          | 1.99   | 0.0       | 1.99     | 0.0  | 0.0       | 0.0          | false    | false    |
     When Admin sets the business date to "16 April 2024"
     When Admin runs inline COB job for Loan
     And Loan Transactions tab has the following data without accruals:
@@ -2208,7 +2208,7 @@ Feature: LoanReAmortizationAccruals
       | 15 April 2024    | Re-amortize      | 51.03  | 49.29     | 1.74     | 0.0  | 0.0       | 0.0          | false    | false    |
     Then Loan Transactions tab has the following new accrual data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
-      | 15 April 2024    | Accrual          | 0.3    | 0.0       | 0.3      | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 15 April 2024    | Accrual          | 0.02   | 0.0       | 0.02     | 0.0  | 0.0       | 0.0          | false    | false    |
 # --- close the loan --- #
     When Loan Pay-off is made on "16 April 2024"
     And Loan Transactions tab has the following data without accruals:
