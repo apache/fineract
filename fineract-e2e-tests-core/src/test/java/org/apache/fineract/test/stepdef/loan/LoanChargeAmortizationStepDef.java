@@ -44,6 +44,7 @@ import org.apache.fineract.client.models.PostLoansLoanIdChargesResponse;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.PostLoansRequestChargeData;
 import org.apache.fineract.client.models.PostLoansResponse;
+import org.apache.fineract.client.models.PutChargeTransactionChangesRequest;
 import org.apache.fineract.client.models.StringEnumOptionData;
 import org.apache.fineract.test.factory.LoanChargeRequestFactory;
 import org.apache.fineract.test.factory.LoanRequestFactory;
@@ -151,20 +152,53 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
     @When("Admin waives the added amortized charge")
     public void waiveAddedAmortizedCharge() {
         final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
-        final Long loanChargeId = testContext().get(LOAN_CHARGE_ID);
-        assertThat(loanChargeId).as("a charge must be added to the loan first in this scenario").isNotNull();
+        final Long loanChargeId = resolvedLoanChargeId(loanResponse.getLoanId());
         ok(() -> fineractClient.loanCharges().executeLoanChargeOnExistingCharge(loanResponse.getLoanId(), loanChargeId,
                 new PostLoansLoanIdChargesChargeIdRequest(), Map.<String, Object>of("command", "waive")));
+    }
+
+    @When("Admin waives the amortized charge due on {string}")
+    public void waiveAmortizedChargeDueOn(final String dueDate) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final Long loanId = loanResponse.getLoanId();
+        final Long loanChargeId = amortizedLoanChargeIdDueOn(loanId, dueDate);
+        ok(() -> fineractClient.loanCharges().executeLoanChargeOnExistingCharge(loanId, loanChargeId,
+                new PostLoansLoanIdChargesChargeIdRequest(), Map.<String, Object>of("command", "waive")));
+    }
+
+    @When("Admin undoes the charge waive dated {string}")
+    public void undoChargeWaiveDated(final String transactionDate) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final Long loanId = loanResponse.getLoanId();
+        final GetLoansLoanIdResponse loan = ok(
+                () -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("associations", "transactions")));
+        final Long transactionId = loan.getTransactions().stream()
+                .filter(t -> "loanTransactionType.waiveCharges".equals(t.getType().getCode()))
+                .filter(t -> transactionDate.equals(LoanRequestFactory.FORMATTER.format(t.getDate())))
+                .map(GetLoansLoanIdTransactions::getId).findFirst()
+                .orElseThrow(() -> new AssertionError("charge waive dated " + transactionDate + " not found"));
+        ok(() -> fineractClient.loanTransactions().undoWaiveChargeLoanTransaction(loanId, transactionId,
+                new PutChargeTransactionChangesRequest()));
     }
 
     @When("Admin makes a charge adjustment for the added amortized charge with {double} EUR transaction amount")
     public void adjustAddedAmortizedCharge(final Double amount) {
         final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
-        final Long loanChargeId = testContext().get(LOAN_CHARGE_ID);
-        assertThat(loanChargeId).as("a charge must be added to the loan first in this scenario").isNotNull();
+        final Long loanChargeId = resolvedLoanChargeId(loanResponse.getLoanId());
         final PostLoansLoanIdChargesChargeIdRequest request = loanRequestFactory.defaultChargeAdjustmentRequest().amount(amount)
                 .externalId("");
         ok(() -> fineractClient.loanCharges().executeLoanChargeOnExistingCharge(loanResponse.getLoanId(), loanChargeId, request,
+                Map.<String, Object>of("command", "adjustment")));
+    }
+
+    @When("Admin makes a charge adjustment for the amortized charge due on {string} with {double} EUR transaction amount")
+    public void adjustAmortizedChargeDueOn(final String dueDate, final Double amount) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final Long loanId = loanResponse.getLoanId();
+        final Long loanChargeId = amortizedLoanChargeIdDueOn(loanId, dueDate);
+        final PostLoansLoanIdChargesChargeIdRequest request = loanRequestFactory.defaultChargeAdjustmentRequest().amount(amount)
+                .externalId("");
+        ok(() -> fineractClient.loanCharges().executeLoanChargeOnExistingCharge(loanId, loanChargeId, request,
                 Map.<String, Object>of("command", "adjustment")));
     }
 
@@ -281,6 +315,34 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
         final PostLoansLoanIdChargesResponse response = ok(
                 () -> fineractClient.loanCharges().createOrPayLoanCharge(loanResponse.getLoanId(), chargeRequest(dueDate), Map.of()));
         testContext().set(LOAN_CHARGE_ID, Long.valueOf(response.getResourceId()));
+    }
+
+    /**
+     * Prefer the id from an explicit add-charge step; otherwise resolve the loan charge created from the amortized
+     * charge definition (e.g. DOWN_PAYMENT attached on loan submit).
+     */
+    private Long amortizedLoanChargeIdDueOn(final Long loanId, final String dueDate) {
+        final Long chargeDefinitionId = createdChargeId();
+        final GetLoansLoanIdResponse loan = ok(() -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("associations", "charges")));
+        return loan.getCharges().stream().filter(c -> chargeDefinitionId.equals(c.getChargeId()))
+                .filter(c -> dueDate.equals(LoanRequestFactory.FORMATTER.format(c.getDueDate()))).map(GetLoansLoanIdLoanChargeData::getId)
+                .findFirst().orElseThrow(() -> new AssertionError(
+                        "loan charge for charge definition id " + chargeDefinitionId + " due on " + dueDate + " not found"));
+    }
+
+    private Long resolvedLoanChargeId(final Long loanId) {
+        final Long loanChargeId = testContext().get(LOAN_CHARGE_ID);
+        if (loanChargeId != null) {
+            return loanChargeId;
+        }
+        final Long chargeDefinitionId = createdChargeId();
+        final GetLoansLoanIdResponse loan = ok(() -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("associations", "charges")));
+        assertThat(loan.getCharges()).as("loan charges").isNotEmpty();
+        final Long resolved = loan.getCharges().stream().filter(c -> chargeDefinitionId.equals(c.getChargeId())).findFirst()
+                .map(GetLoansLoanIdLoanChargeData::getId)
+                .orElseThrow(() -> new AssertionError("loan charge for charge definition id " + chargeDefinitionId + " not found"));
+        testContext().set(LOAN_CHARGE_ID, resolved);
+        return resolved;
     }
 
     private PostLoansLoanIdChargesRequest chargeRequest(final String dueDate) {
