@@ -25,6 +25,7 @@ import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.configuration.domain.ChargeAccrualTimeConfig;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanAccrualTransactionBusinessEvent;
@@ -118,7 +119,17 @@ public class WorkingCapitalLoanChargeAccrualService {
             return;
         }
         final List<WorkingCapitalLoanCharge> activeCharges = chargeRepository.findByLoanIdAndActiveTrueOrderByDueDateAscIdAsc(loan.getId());
-        activeCharges.forEach(charge -> createChargeAccrualIfMissing(loan, charge, closingDate));
+        activeCharges.forEach(charge -> createChargeAccrualIfMissing(loan, charge, closureAccrualDate(charge, closingDate)));
+    }
+
+    /**
+     * The closing date, but not before the date on which the charge was added. A charge can come after the settlement
+     * date, for example when it is added to a closed loan and an undo then settles the loan again. The income must not
+     * have a date before the charge existed.
+     */
+    private static LocalDate closureAccrualDate(final WorkingCapitalLoanCharge charge, final LocalDate closingDate) {
+        return closingDate != null && DateUtils.isAfter(charge.getSubmittedOnDate(), closingDate) ? charge.getSubmittedOnDate()
+                : closingDate;
     }
 
     private boolean isAccrualPostingDisabled(final WorkingCapitalLoan loan) {

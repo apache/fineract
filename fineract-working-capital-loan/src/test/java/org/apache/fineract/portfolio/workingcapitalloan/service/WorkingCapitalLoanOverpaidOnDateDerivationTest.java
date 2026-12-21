@@ -34,7 +34,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The overpaid-on date is the first day of the overpaid period that is open at the end of the history. A refund or a
- * chargeback that uses all of the overpayment stops a period, and the next overpaying repayment starts a new one.
+ * chargeback that uses all of the overpayment stops a period, and the next overpaying repayment starts a new one. A
+ * repayment is allocated against the final discount fee, so a later discount fee adjustment is not yet an overpayment
+ * on the day of the repayment.
  */
 class WorkingCapitalLoanOverpaidOnDateDerivationTest {
 
@@ -114,6 +116,86 @@ class WorkingCapitalLoanOverpaidOnDateDerivationTest {
         assertThat(start()).contains(LocalDate.of(2026, 1, 10));
     }
 
+    @Test
+    void adjustmentThatMakesTheLoanOverpaidStartsThePeriodAndSettlesTheLoan() {
+        addRepayment("2026-01-05", "1080", "30");
+        addAdjustment("2026-01-08", "50");
+
+        assertThat(start()).contains(LocalDate.of(2026, 1, 8));
+        assertThat(settledOn()).contains(LocalDate.of(2026, 1, 8));
+    }
+
+    @Test
+    void adjustmentOfAnOverpaidLoanKeepsThePeriodOpen() {
+        addRepayment("2026-01-05", "1120", "70");
+        addAdjustment("2026-01-08", "50");
+
+        assertThat(start()).contains(LocalDate.of(2026, 1, 5));
+        assertThat(settledOn()).contains(LocalDate.of(2026, 1, 5));
+    }
+
+    @Test
+    void adjustmentOfAClosedLoanStartsThePeriodButDoesNotMoveTheSettlement() {
+        addRepayment("2026-01-05", "1100", "50");
+        addAdjustment("2026-01-08", "50");
+
+        assertThat(start()).contains(LocalDate.of(2026, 1, 8));
+        assertThat(settledOn()).contains(LocalDate.of(2026, 1, 5));
+    }
+
+    @Test
+    void repaymentBetweenTheLastDuePaymentAndTheAdjustmentSettlesTheLoan() {
+        addRepayment("2026-01-05", "1080", "30");
+        addRepayment("2026-01-07", "40", "40");
+        addAdjustment("2026-01-08", "50");
+
+        assertThat(start()).contains(LocalDate.of(2026, 1, 7));
+        assertThat(settledOn()).contains(LocalDate.of(2026, 1, 7));
+    }
+
+    @Test
+    void refundOfAllTheOverpaymentBeforeTheAdjustmentStopsThePeriod() {
+        addRepayment("2026-01-05", "1200", "150");
+        add(LoanTransactionType.CREDIT_BALANCE_REFUND, "2026-01-06", "100", false);
+        addAdjustment("2026-01-08", "50");
+
+        assertThat(start()).contains(LocalDate.of(2026, 1, 8));
+        assertThat(settledOn()).contains(LocalDate.of(2026, 1, 5));
+    }
+
+    @Test
+    void backdatedRepaymentBookedAfterTheAdjustmentSettlesTheLoanOnItsOwnDate() {
+        addAdjustment("2026-01-04", "50");
+        addRepayment("2026-01-02", "1060", "10");
+
+        assertThat(start()).contains(LocalDate.of(2026, 1, 2));
+        assertThat(settledOn()).contains(LocalDate.of(2026, 1, 2));
+    }
+
+    @Test
+    void backdatedSurplusRepaymentDoesNotSettleTheLoanBeforeTheAdjustment() {
+        addRepayment("2026-01-05", "1080", "30");
+        addAdjustment("2026-01-08", "50");
+        addRepayment("2026-01-06", "10", "10");
+
+        assertThat(start()).contains(LocalDate.of(2026, 1, 8));
+        assertThat(settledOn()).contains(LocalDate.of(2026, 1, 8));
+    }
+
+    private Optional<LocalDate> settledOn() {
+        return WorkingCapitalLoanTransactionProcessor.findSettlementDate(transactions);
+    }
+
+    private void addRepayment(final String date, final String amount, final String overpaymentPortion) {
+        add(LoanTransactionType.REPAYMENT, date, overpaymentPortion, false);
+        when(transactions.getLast().getTransactionAmount()).thenReturn(new BigDecimal(amount));
+    }
+
+    private void addAdjustment(final String date, final String amount) {
+        add(LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT, date, "0", false);
+        when(transactions.getLast().getTransactionAmount()).thenReturn(new BigDecimal(amount));
+    }
+
     private Optional<LocalDate> start() {
         return WorkingCapitalLoanTransactionProcessor.findStartOfCurrentOverpayment(transactions);
     }
@@ -131,6 +213,7 @@ class WorkingCapitalLoanOverpaidOnDateDerivationTest {
         final LocalDate transactionDate = LocalDate.parse(date);
         when(txn.getId()).thenReturn(nextId++);
         when(txn.getTypeOf()).thenReturn(type);
+        when(txn.getTransactionAmount()).thenReturn(new BigDecimal("100"));
         when(txn.isReversed()).thenReturn(reversed);
         when(txn.getTransactionDate()).thenReturn(transactionDate);
         when(txn.getSubmittedOnDate()).thenReturn(transactionDate);

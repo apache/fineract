@@ -1223,3 +1223,85 @@ Feature: Working Capital Loan Credit Balance Refund
       | 02 January 2026 | Repayment             | 200.0             | 200.0            | 0.0               | 0.0                   | true     |
       | 05 January 2026 | Repayment             | 9100.0            | 9000.0           | 0.0               | 0.0                   | false    |
       | 07 January 2026 | Credit Balance Refund | 150.0             | 50.0             | 0.0               | 0.0                   | false    |
+
+  Scenario: Verify that undoing a full credit balance refund returns the closed loan to overpaid and mirrors its journal entries
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a working capital loan with the following data:
+      | LoanProduct         | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount |
+      | WCLP_ACC_DEF_REV_AM | 01 January 2026 | 01 January 2026          | 9000            | 100000             | 18                | 0        |
+    And Admin successfully approves the working capital loan on "01 January 2026" with "9000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the Working Capital loan on "01 January 2026" with "9000" EUR transaction amount
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "05 January 2026" with 9300.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "OVERPAID"
+    When Admin sets the business date to "10 January 2026"
+    And Customer makes credit balance refund on "07 January 2026" with 300.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    When Customer undo "1"th "CREDIT_BALANCE_REFUND" transaction made on "07 January 2026" on Working Capital loan
+    Then a Working Capital Loan Adjust Transaction business event is raised for the reversed "creditBalanceRefund" transaction
+    And Working Capital loan status will be "OVERPAID"
+    And Working capital loan details has the following field values:
+      | timeline.overpaidOnDate     | 2026-01-05 |
+      | timeline.actualMaturityDate | 2026-01-05 |
+    And Working capital loan account has the correct data:
+      | principal | totalPaidPrincipal | realizedIncome | unrealizedIncome | overpaymentAmount |
+      | 9000.0    | 9000.0             | 0.0            | 0.0              | 300.0             |
+    And Working Capital Loan Transactions tab has a reversed "CREDIT_BALANCE_REFUND" transaction with date "07 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | LIABILITY | 245000       | Other Credit Liability    | 300.0 |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 300.0  |
+      | LIABILITY | 245000       | Other Credit Liability    |       | 300.0  |
+      | LIABILITY | 145023       | Suspense/Clearing account | 300.0 |        |
+    When Customer tries to undo "1"th "CREDIT_BALANCE_REFUND" transaction made on "07 January 2026" on Working Capital loan and gets error:
+      | httpCode | errorMessage        |
+      | 403      | is already undone   |
+    # --- The next COB run leaves the loan as it is ---
+    When Admin sets the business date to "11 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    Then Working Capital loan status will be "OVERPAID"
+    And Working Capital Loan has transactions:
+      | transactionDate | type                  | transactionAmount | principalPortion | feeChargesPortion | penaltyChargesPortion | reversed |
+      | 01 January 2026 | Disbursement          | 9000.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 05 January 2026 | Repayment             | 9300.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 07 January 2026 | Credit Balance Refund | 300.0             | 0.0              | 0.0               | 0.0                   | true     |
+
+  Scenario: Verify that undoing an over-refunded credit balance refund removes the principal it made due again and mirrors the restated journal entries
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin creates a working capital loan with the following data:
+      | LoanProduct         | submittedOnDate | expectedDisbursementDate | principalAmount | totalPaymentVolume | periodPaymentRate | discount |
+      | WCLP_ACC_DEF_REV_AM | 01 January 2026 | 01 January 2026          | 9000            | 100000             | 18                | 0        |
+    And Admin successfully approves the working capital loan on "01 January 2026" with "9000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the Working Capital loan on "01 January 2026" with "9000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Customer makes repayment on "02 January 2026" with 200.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "05 January 2026"
+    And Customer makes repayment on "05 January 2026" with 9100.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "10 January 2026"
+    And Customer makes credit balance refund on "10 January 2026" with 300.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    When Customer undo "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "ACTIVE"
+    When Customer undo "1"th "CREDIT_BALANCE_REFUND" transaction made on "10 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "OVERPAID"
+    And Working capital loan account has the correct data:
+      | principal | totalPaidPrincipal | realizedIncome | unrealizedIncome | overpaymentAmount |
+      | 9000.0    | 9000.0             | 0.0            | 0.0              | 100.0             |
+    # Booking lines, their mirrors, the split restated by the repayment undo, and the mirrors of that split: NET = 0
+    And Working Capital Loan Transactions tab has a reversed "CREDIT_BALANCE_REFUND" transaction with date "10 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | LIABILITY | 245000       | Other Credit Liability    | 300.0 |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 300.0  |
+      | LIABILITY | 245000       | Other Credit Liability    |       | 300.0  |
+      | LIABILITY | 145023       | Suspense/Clearing account | 300.0 |        |
+      | LIABILITY | 245000       | Other Credit Liability    | 100.0 |        |
+      | ASSET     | 112601       | Loans Receivable          | 200.0 |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 300.0  |
+      | LIABILITY | 245000       | Other Credit Liability    |       | 100.0  |
+      | ASSET     | 112601       | Loans Receivable          |       | 200.0  |
+      | LIABILITY | 145023       | Suspense/Clearing account | 300.0 |        |
+    When Admin sets the business date to "11 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    Then Working Capital loan status will be "OVERPAID"

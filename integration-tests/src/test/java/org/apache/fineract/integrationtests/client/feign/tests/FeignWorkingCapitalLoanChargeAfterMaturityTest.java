@@ -506,6 +506,39 @@ public class FeignWorkingCapitalLoanChargeAfterMaturityTest extends FeignIntegra
         });
     }
 
+    @Test
+    @DisplayName("undo of a refund that settles the loan accrues a later charge on the charge's own date, not on the earlier settlement date")
+    void undoOfRefund_accruesChargeAddedAfterSettlement_onChargeDate() {
+        businessDateHelper.runAt("2026-01-01", () -> {
+            final Long loanId = createOverpaidAccrualLoan();
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
+            final Long refundId = wcLoanHelper.creditBalanceRefund(loanId,
+                    WorkingCapitalLoanRequestBuilders.creditBalanceRefund(BigDecimal.valueOf(100), "15 January 2026"));
+
+            assertUndoAccruesTheChargeOfJanuary18(loanId, refundId);
+        });
+    }
+
+    @Test
+    @DisplayName("undo of a chargeback that settles the loan accrues a later charge on the charge's own date, not on the earlier settlement date")
+    void undoOfChargeback_accruesChargeAddedAfterSettlement_onChargeDate() {
+        businessDateHelper.runAt("2026-01-01", () -> {
+            final Long loanId = submitApproveDisburse(clientHelper.createClient("01 January 2026"),
+                    createAccrualWithDeferredRevenueProduct(), "01 January 2026");
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(900), "10 January 2026"));
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
+            final Long chargebackId = wcLoanHelper.chargeback(loanId, findRepayment(loanId).getId(),
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(100)));
+            // The chargeback makes the loan owe 200, and this repayment closes it. Without the chargeback, 100 of the
+            // repayment is an overpayment.
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-16");
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(200), "16 January 2026"));
+
+            assertUndoAccruesTheChargeOfJanuary18(loanId, chargebackId);
+        });
+    }
+
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
@@ -518,6 +551,48 @@ public class FeignWorkingCapitalLoanChargeAfterMaturityTest extends FeignIntegra
             throw new AssertionError(scenarioContext + " — adding a charge on a closed/overpaid/past-maturity WC loan must be allowed, "
                     + "but the server rejected it: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Disburses 1000 on 01 January and repays 1100 on 10 January: overpaid by 100, on a product that accrues charges.
+     */
+    private Long createOverpaidAccrualLoan() {
+        final Long loanId = submitApproveDisburse(clientHelper.createClient("01 January 2026"), createAccrualWithDeferredRevenueProduct(),
+                "01 January 2026");
+        businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
+        wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(1100), "10 January 2026"));
+        assertStatus(loanId, STATUS_OVERPAID, "the repayment must leave an overpayment of 100");
+        return loanId;
+    }
+
+    /**
+     * The transaction to undo used the overpayment of 100, so a charge of 40 on 18 January opens the closed loan again.
+     * The undo on 20 January pays the charge from the overpayment and settles the loan. COB does not process a settled
+     * loan, so the undo must accrue the charge. The loan was settled before 18 January, when the charge did not exist.
+     */
+    private void assertUndoAccruesTheChargeOfJanuary18(final Long loanId, final Long transactionId) {
+        assertStatus(loanId, STATUS_CLOSED_OBLIGATIONS_MET, "the loan must be closed before the charge");
+        businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-18");
+        addChargeExpectingAllowed(loanId, false, 40, "18 January 2026", "closed loan");
+        assertStatus(loanId, STATUS_ACTIVE, "the charge must open the loan again");
+        assertTrue(accruals(loanId).isEmpty(), "the charge must not be accrued before the undo");
+
+        businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-20");
+        wcLoanHelper.undoTransaction(loanId, transactionId);
+
+        assertStatus(loanId, STATUS_OVERPAID, "the overpayment must exceed the charge after the undo");
+        assertEqualBigDecimal(BigDecimal.valueOf(60), balanceOf(wcLoanHelper.getLoanDetails(loanId)).getOverpaymentAmount(),
+                "the overpayment must be reduced by the charge (100 - 40)");
+        final List<GetWorkingCapitalLoanTransactionIdResponse> accruals = accruals(loanId);
+        assertEquals(1, accruals.size(), "the undo must accrue the charge exactly once");
+        assertEqualBigDecimal(BigDecimal.valueOf(40), accruals.getFirst().getTransactionAmount(), "accrued charge income");
+        assertEquals(LocalDate.of(2026, 1, 18), accruals.getFirst().getTransactionDate(),
+                "the income must not be recognized before the charge exists");
+    }
+
+    private List<GetWorkingCapitalLoanTransactionIdResponse> accruals(final Long loanId) {
+        return wcLoanHelper.getTransactions(loanId).stream().filter(txn -> !Boolean.TRUE.equals(txn.getReversed()))
+                .filter(txn -> txn.getType() != null && "loanTransactionType.accrual".equals(txn.getType().getCode())).toList();
     }
 
     private void assertDelinquencyExtendedTo(final Long loanId, final LocalDate chargeDueDate, final int periodsBefore) {
