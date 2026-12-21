@@ -45,12 +45,10 @@ import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformS
 import org.apache.fineract.infrastructure.campaigns.email.data.EmailData;
 import org.apache.fineract.infrastructure.campaigns.email.service.EmailReadPlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.api.DateParam;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.DateFormat;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -66,24 +64,25 @@ public class EmailApiResource {
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "Email";
     private final PlatformSecurityContext context;
     private final EmailReadPlatformService readPlatformService;
-    private final DefaultToApiJsonSerializer<EmailData> toApiJsonSerializer;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
     private final SqlValidator sqlValidator;
 
     @GET
     @Operation(summary = "List all email messages", operationId = "retrieveAllEmails")
-    public String retrieveAllEmails(@Context final UriInfo uriInfo) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public Collection<EmailData> retrieveAllEmails(@Context final UriInfo uriInfo) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
-        final Collection<EmailData> emailMessages = readPlatformService.retrieveAll();
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, emailMessages);
+
+        return readPlatformService.retrieveAll();
     }
 
     @GET
     @Path("pendingEmail")
     @Operation(summary = "Retrieve pending email messages", operationId = "retrievePendingEmail")
-    public String retrievePendingEmail(@QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public Collection<EmailData> retrievePendingEmail(@QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
             @QueryParam("orderBy") final String orderBy, @QueryParam("sortOrder") final String sortOrder, @Context final UriInfo uriInfo) {
 
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
@@ -91,40 +90,39 @@ public class EmailApiResource {
         sqlValidator.validate(sortOrder);
         final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset)
                 .orderBy(orderBy).sortOrder(sortOrder).build();
-        Collection<EmailData> emailMessages = readPlatformService.retrieveAllPending(searchParameters);
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, emailMessages);
+
+        return readPlatformService.retrieveAllPending(searchParameters);
     }
 
     @GET
     @Path("sentEmail")
     @Operation(summary = "Retrieve sent email messages", operationId = "retrieveSentEmail")
-    public String retrieveSentEmail(@QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public Collection<EmailData> retrieveSentEmail(@QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
             @QueryParam("orderBy") final String orderBy, @QueryParam("sortOrder") final String sortOrder, @Context final UriInfo uriInfo) {
 
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
-
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
         final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset)
                 .orderBy(orderBy).sortOrder(sortOrder).build();
-        Collection<EmailData> emailMessages = readPlatformService.retrieveAllSent(searchParameters);
 
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, emailMessages);
+        return readPlatformService.retrieveAllSent(searchParameters);
     }
 
     @GET
     @Path("messageByStatus")
     @Operation(summary = "Retrieve email messages by status", operationId = "retrieveAllEmailByStatus")
-    public String retrieveAllEmailByStatus(@QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public Page<EmailData> retrieveAllEmailByStatus(@QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
             @QueryParam("status") final Integer status, @QueryParam("orderBy") final String orderBy,
             @QueryParam("sortOrder") final String sortOrder, @QueryParam("fromDate") final DateParam fromDateParam,
             @QueryParam("toDate") final DateParam toDateParam, @QueryParam("locale") final String locale,
             @QueryParam("dateFormat") final String rawDateFormat, @Context final UriInfo uriInfo) {
 
         final DateFormat dateFormat = StringUtils.isBlank(rawDateFormat) ? null : new DateFormat(rawDateFormat);
-
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
         LocalDate fromDate = null;
         if (fromDateParam != null) {
@@ -134,27 +132,25 @@ public class EmailApiResource {
         if (toDateParam != null) {
             toDate = toDateParam.getDate("toDate", dateFormat, locale);
         }
-        Page<EmailData> emailMessages = readPlatformService.retrieveEmailByStatus(limit, status, fromDate, toDate);
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, emailMessages);
+
+        return readPlatformService.retrieveEmailByStatus(limit, status, fromDate, toDate);
     }
 
     @GET
     @Path("failedEmail")
     @Operation(summary = "Retrieve failed email messages", operationId = "retrieveFailedEmail")
-    public String retrieveFailedEmail(@QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public Collection<EmailData> retrieveFailedEmail(@QueryParam("offset") final Integer offset, @QueryParam("limit") final Integer limit,
             @QueryParam("orderBy") final String orderBy, @QueryParam("sortOrder") final String sortOrder, @Context final UriInfo uriInfo) {
 
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
-
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
         final SearchParameters searchParameters = SearchParameters.builder().limit(SearchParameters.pageLimit(limit)).offset(offset)
                 .orderBy(orderBy).sortOrder(sortOrder).build();
-        Collection<EmailData> emailMessages = readPlatformService.retrieveAllFailed(searchParameters);
 
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, emailMessages);
+        return readPlatformService.retrieveAllFailed(searchParameters);
     }
 
     @POST
@@ -163,13 +159,10 @@ public class EmailApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = EmailApiResourceSwagger.PostEmailRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CommandProcessingResult.class)))
     @AlternativeOperationId("create_1")
-    public String create(final String apiRequestBodyAsJson) {
-
+    public CommandProcessingResult create(final String apiRequestBodyAsJson) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().createEmail().withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @GET
@@ -177,12 +170,9 @@ public class EmailApiResource {
     @Operation(summary = "Retrieve an email message", operationId = "retrieveOneEmail")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = EmailData.class)))
     @AlternativeOperationId("retrieveOne_1")
-    public String retrieveOne(@PathParam("resourceId") final Long resourceId, @Context final UriInfo uriInfo) {
-
-        final EmailData emailMessage = readPlatformService.retrieveOne(resourceId);
-
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, emailMessage);
+    @PartialResponseParameters({})
+    public EmailData retrieveOne(@PathParam("resourceId") final Long resourceId, @Context final UriInfo uriInfo) {
+        return readPlatformService.retrieveOne(resourceId);
     }
 
     @PUT
@@ -192,13 +182,10 @@ public class EmailApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = EmailApiResourceSwagger.PutEmailRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CommandProcessingResult.class)))
     @AlternativeOperationId("update_2")
-    public String update(@PathParam("resourceId") final Long resourceId, final String apiRequestBodyAsJson) {
-
+    public CommandProcessingResult update(@PathParam("resourceId") final Long resourceId, final String apiRequestBodyAsJson) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().updateEmail(resourceId).withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @DELETE
@@ -206,12 +193,9 @@ public class EmailApiResource {
     @Operation(summary = "Delete an email message", operationId = "deleteEmail")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CommandProcessingResult.class)))
     @AlternativeOperationId("delete_1")
-    public String delete(@PathParam("resourceId") final Long resourceId) {
-
+    public CommandProcessingResult delete(@PathParam("resourceId") final Long resourceId) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().deleteEmail(resourceId).build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 }
