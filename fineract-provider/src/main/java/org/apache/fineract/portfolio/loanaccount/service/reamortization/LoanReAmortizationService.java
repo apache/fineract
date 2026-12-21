@@ -83,7 +83,7 @@ public class LoanReAmortizationService {
     private final CodeValueRepository codeValueRepository;
     private final LoanScheduleService loanScheduleService;
     private final LoanRepaymentScheduleService loanRepaymentScheduleService;
-    private final LoanDisbursementDataReadService LoanDisbursementDataReadService;
+    private final LoanDisbursementDataReadService loanDisbursementDataReadService;
     private final LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository;
 
     public CommandProcessingResult reAmortize(final Long loanId, final JsonCommand command) {
@@ -163,7 +163,7 @@ public class LoanReAmortizationService {
         final RepaymentScheduleRelatedLoanData repaymentScheduleRelatedLoanData = new RepaymentScheduleRelatedLoanData(
                 loan.getDisbursementDate(), loan.getDisbursementDate(), currencyData, loan.getPrincipal().getAmount(),
                 loan.getInArrearsTolerance().getAmount(), ZERO);
-        final Collection<DisbursementData> disbursementData = LoanDisbursementDataReadService.retrieveLoanDisbursementDetails(loan.getId());
+        final Collection<DisbursementData> disbursementData = loanDisbursementDataReadService.retrieveLoanDisbursementDetails(loan.getId());
         final Collection<LoanTransactionRepaymentPeriodData> capitalizedIncomeData = loanCapitalizedIncomeBalanceRepository
                 .findRepaymentPeriodDataByLoanId(loan.getId());
         final List<LoanRepaymentScheduleInstallment> sortedInstallments = loan.getRepaymentScheduleInstallments().stream()

@@ -57,6 +57,7 @@ import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncom
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.domain.LoanTermVariationsRepository;
 import org.apache.fineract.portfolio.loanaccount.service.GLIMAccountInfoReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeReadPlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanSummaryProviderDelegate;
 import org.apache.fineract.portfolio.loanproduct.service.LoanDropdownReadPlatformService;
@@ -124,21 +125,22 @@ class LoansApiResourceRetrieveApprovalTemplateTest {
 
         ApiRequestParameterHelper helper = mock(ApiRequestParameterHelper.class);
 
-        return new LoansApiResource(context, loanReadPlatformService, mock(LoanProductReadPlatformService.class),
-                mock(LoanDropdownReadPlatformService.class), mock(FundReadPlatformService.class), mock(ChargeReadService.class),
-                mock(LoanChargeReadPlatformService.class), mock(LoanScheduleCalculationPlatformService.class),
-                mock(GuarantorReadPlatformService.class), mock(CodeValueReadPlatformService.class), mock(GroupReadPlatformService.class),
+        return new LoansApiResource(context, loanReadPlatformService, mock(LoanDisbursementDataReadService.class),
+                mock(LoanProductReadPlatformService.class), mock(LoanDropdownReadPlatformService.class),
+                mock(FundReadPlatformService.class), mock(ChargeReadService.class), mock(LoanChargeReadPlatformService.class),
+                mock(LoanScheduleCalculationPlatformService.class), mock(GuarantorReadPlatformService.class),
+                mock(CodeValueReadPlatformService.class), mock(GroupReadPlatformService.class), mock(DefaultToApiJsonSerializer.class),
                 mock(DefaultToApiJsonSerializer.class), mock(DefaultToApiJsonSerializer.class), mock(DefaultToApiJsonSerializer.class),
-                mock(DefaultToApiJsonSerializer.class), helper, mock(FromJsonHelper.class),
-                mock(PortfolioCommandSourceWritePlatformService.class), mock(CalendarReadPlatformService.class),
-                mock(NoteReadPlatformService.class), mock(PortfolioAccountReadPlatformService.class),
-                mock(AccountAssociationsReadPlatformService.class), mock(LoanScheduleHistoryReadPlatformService.class),
-                mock(AccountDetailsReadPlatformService.class), mock(EntityDatatableChecksReadService.class),
-                mock(BulkImportWorkbookService.class), mock(BulkImportWorkbookPopulatorService.class), mock(RateReadService.class),
-                mock(ConfigurationDomainService.class), mock(DefaultToApiJsonSerializer.class),
-                mock(GLIMAccountInfoReadPlatformService.class), mock(LoanCollateralManagementReadService.class),
-                mock(DelinquencyReadPlatformService.class), mock(SqlValidator.class), mock(LoanSummaryBalancesRepository.class),
-                mock(ClientReadPlatformService.class), mock(LoanTermVariationsRepository.class), mock(LoanSummaryProviderDelegate.class),
-                mock(LoanCapitalizedIncomeBalanceRepository.class), mock(LoanApprovedAmountHistoryRepository.class), Optional.empty());
+                helper, mock(FromJsonHelper.class), mock(PortfolioCommandSourceWritePlatformService.class),
+                mock(CalendarReadPlatformService.class), mock(NoteReadPlatformService.class),
+                mock(PortfolioAccountReadPlatformService.class), mock(AccountAssociationsReadPlatformService.class),
+                mock(LoanScheduleHistoryReadPlatformService.class), mock(AccountDetailsReadPlatformService.class),
+                mock(EntityDatatableChecksReadService.class), mock(BulkImportWorkbookService.class),
+                mock(BulkImportWorkbookPopulatorService.class), mock(RateReadService.class), mock(ConfigurationDomainService.class),
+                mock(DefaultToApiJsonSerializer.class), mock(GLIMAccountInfoReadPlatformService.class),
+                mock(LoanCollateralManagementReadService.class), mock(DelinquencyReadPlatformService.class), mock(SqlValidator.class),
+                mock(LoanSummaryBalancesRepository.class), mock(ClientReadPlatformService.class), mock(LoanTermVariationsRepository.class),
+                mock(LoanSummaryProviderDelegate.class), mock(LoanCapitalizedIncomeBalanceRepository.class),
+                mock(LoanApprovedAmountHistoryRepository.class), Optional.empty());
     }
 }
