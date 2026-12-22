@@ -22,54 +22,25 @@ import static com.querydsl.core.types.ExpressionUtils.template;
 
 import com.querydsl.core.types.Path;
 import com.querydsl.core.types.TemplateExpression;
-import com.querydsl.core.types.dsl.Expressions;
-import com.querydsl.core.types.dsl.NumberPath;
-import com.querydsl.sql.ColumnMetadata;
-import com.querydsl.sql.RelationalPath;
 import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-public final class AlterTableClause {
+public final class AlterTableClause extends TableClause {
 
-    private final DdlContext ddl;
     private final List<TemplateExpression<Action>> renames = new ArrayList<>();
     private final List<TemplateExpression<Action>> actions = new ArrayList<>();
     private final List<TemplateExpression<Action>> constraints = new ArrayList<>();
 
     public AlterTableClause(final SQLQueryFactory queries, final String name) {
-        this.ddl = new DdlContext(queries, name);
-    }
-
-    public record ConstraintName(String value) {
-    }
-
-    public record IndexName(String value) {
+        super(queries, name);
     }
 
     public record ColumnName(String value) {
     }
 
     private interface Action {}
-
-    private interface ColumnDefinition {}
-
-    public String table() {
-        return ddl.table().getTableName();
-    }
-
-    public <T extends Number & Comparable<?>> NumberPath<T> numberPath(final Class<T> type, final String name) {
-        return Expressions.numberPath(type, ddl.table(), name);
-    }
-
-    public <T> Path<T> path(final Class<T> type, final String name) {
-        return Expressions.path(type, ddl.table(), name);
-    }
-
-    public <T> Column<T> column(final String name, final Column.Type<T> type) {
-        return Column.of(path(type.javaType(), name), type);
-    }
 
     public AlterTableClause addColumn(final Column<?> column, final ColumnName after) {
         actions.add(template(Action.class, "ADD {0}", columnDefinition(column, after)));
@@ -132,21 +103,9 @@ public final class AlterTableClause {
         return this;
     }
 
-    public AlterTableClause addUniqueConstraint(final ConstraintName name, final Path<?> column) {
-        constraints.add(template(Action.class, "ADD CONSTRAINT {0s} UNIQUE ({1})", ddl.quote(name.value()), ddl.local(column)));
-        return this;
-    }
-
-    public <T> AlterTableClause addForeignKey(final ConstraintName name, final Path<T> column, final Path<T> reference) {
-        DdlContext.requireSameType(column, reference);
-        if (reference instanceof RelationalPath<?> || !(reference.getMetadata().getParent() instanceof RelationalPath<?> target)) {
-            throw new IllegalArgumentException("Missing referenced table for " + reference);
-        }
-        final String referencedColumn = ddl.configuration().getColumnOverride(target.getSchemaAndTable(),
-                ColumnMetadata.getName(reference));
-        constraints.add(template(Action.class, "ADD CONSTRAINT {0s} FOREIGN KEY ({1}) REFERENCES {2} ({3s})", ddl.quote(name.value()),
-                ddl.local(column), target, ddl.quote(referencedColumn)));
-        return this;
+    @Override
+    void addConstraint(final TemplateExpression<Definition> constraint) {
+        constraints.add(template(Action.class, "ADD {0}", constraint));
     }
 
     public AlterTableClause dropForeignKey(final ConstraintName name) {
@@ -188,10 +147,8 @@ public final class AlterTableClause {
         return true;
     }
 
-    private TemplateExpression<ColumnDefinition> columnDefinition(final Column<?> column, final ColumnName after) {
-        final String nullability = column.metadata().isNullable() ? "DEFAULT NULL" : "NOT NULL";
-        final TemplateExpression<ColumnDefinition> definition = template(ColumnDefinition.class, "{0} {1s} {2s}", ddl.local(column.path()),
-                column.sqlType(), nullability);
-        return after == null ? definition : template(ColumnDefinition.class, "{0} AFTER {1s}", definition, ddl.quote(after.value()));
+    private TemplateExpression<Definition> columnDefinition(final Column<?> column, final ColumnName after) {
+        final TemplateExpression<Definition> definition = columnDefinition(column);
+        return after == null ? definition : template(Definition.class, "{0} AFTER {1s}", definition, ddl.quote(after.value()));
     }
 }

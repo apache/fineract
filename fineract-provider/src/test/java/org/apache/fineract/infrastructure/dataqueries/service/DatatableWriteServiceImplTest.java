@@ -332,7 +332,7 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testCreateDatatableUsesUtf8mb4UnicodeCiForMySql() {
+    void testCreateDatatableUsesUtf8mb4UnicodeCiForMySql() throws SQLException {
         final JsonElement payload = JsonParser.parseString("""
                 {
                   "datatableName": "dt_charset_test",
@@ -370,11 +370,17 @@ class DatatableWriteServiceImplTest {
         when(fromJsonHelper.extractBooleanNamed(eq("multiRow"), eq(payload))).thenReturn(false);
         when(jdbcTemplate.queryForObject(anyString(), eq(String.class), eq("dt_charset_test"))).thenReturn("true");
 
+        final Connection connection = mock(Connection.class);
+        final Statement statement = mock(Statement.class);
+        when(queryFactory.getConfiguration()).thenReturn(new Configuration(MySQLTemplates.DEFAULT));
+        when(queryFactory.getConnection()).thenReturn(connection);
+        when(connection.createStatement()).thenReturn(statement);
         underTest.createDatatable(command);
 
         final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).execute(sqlCaptor.capture());
-        assertTrue(sqlCaptor.getValue().contains("ENGINE=InnoDB DEFAULT CHARSET=UTF8MB4 COLLATE=UTF8MB4_UNICODE_CI;"),
+        verify(statement).execute(sqlCaptor.capture());
+        verify(statement).close();
+        assertTrue(sqlCaptor.getValue().contains("ENGINE=InnoDB DEFAULT CHARSET=UTF8MB4 COLLATE=UTF8MB4_UNICODE_CI"),
                 "MySQL table creation must include utf8mb4 charset and utf8mb4_unicode_ci collation");
     }
 
