@@ -366,7 +366,7 @@ public class DelinquencyWritePlatformServiceImpl implements DelinquencyWritePlat
             delinquencyRange.setMinimumAgeDays(data.getMinimumAgeDays());
             changes.put(DelinquencyApiConstants.MINIMUMAGEDAYS_PARAM_NAME, data.getMinimumAgeDays());
         }
-        if (!data.getMaximumAgeDays().equals(delinquencyRange.getMaximumAgeDays())) {
+        if (!Objects.equals(data.getMaximumAgeDays(), delinquencyRange.getMaximumAgeDays())) {
             delinquencyRange.setMaximumAgeDays(data.getMaximumAgeDays());
             changes.put(DelinquencyApiConstants.MAXIMUMAGEDAYS_PARAM_NAME, data.getMaximumAgeDays());
         }
