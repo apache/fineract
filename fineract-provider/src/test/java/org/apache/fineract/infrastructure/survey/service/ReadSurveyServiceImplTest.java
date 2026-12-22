@@ -25,6 +25,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableReadService;
@@ -67,6 +68,8 @@ class ReadSurveyServiceImplTest {
     @Mock
     private DatabaseSpecificSQLGenerator sqlGenerator;
     @Mock
+    private SQLQueryFactory queryFactory;
+    @Mock
     private AppUser appUser;
 
     private ReadSurveyServiceImpl underTest;
@@ -75,7 +78,8 @@ class ReadSurveyServiceImplTest {
     void setUp() {
         when(context.authenticatedUser()).thenReturn(appUser);
         when(appUser.getId()).thenReturn(USER_ID);
-        underTest = new ReadSurveyServiceImpl(context, jdbcTemplate, sqlValidator, genericDataService, datatableReadService, sqlGenerator);
+        underTest = new ReadSurveyServiceImpl(context, jdbcTemplate, sqlValidator, genericDataService, datatableReadService, sqlGenerator,
+                queryFactory);
     }
 
     @Test

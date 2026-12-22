@@ -18,6 +18,11 @@
  */
 package org.apache.fineract.infrastructure.survey.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.DatePath;
+import com.querydsl.core.types.dsl.NumberPath;
+import com.querydsl.core.types.dsl.PathBuilder;
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +39,9 @@ import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.infrastructure.survey.data.ClientScoresOverview;
 import org.apache.fineract.infrastructure.survey.data.LikelihoodStatus;
 import org.apache.fineract.infrastructure.survey.data.SurveyDataTableData;
+import org.apache.fineract.query.QPpiLikelihoods;
+import org.apache.fineract.query.QPpiLikelihoodsPpi;
+import org.apache.fineract.query.QPpiScores;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.rowset.SqlRowSet;
 import org.springframework.stereotype.Service;
@@ -49,6 +57,7 @@ public class ReadSurveyServiceImpl implements ReadSurveyService {
     private final GenericDataService genericDataService;
     private final DatatableReadService datatableReadService;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public List<SurveyDataTableData> retrieveAllSurveys() {
@@ -146,31 +155,34 @@ public class ReadSurveyServiceImpl implements ReadSurveyService {
         final String surveyNameSql = retrieveAllSurveyNameSQL();
         final SqlRowSet surveyNames = this.jdbcTemplate.queryForRowSet(surveyNameSql);
 
-        ArrayList<String> sqls = new ArrayList<>();
-
-        while (surveyNames.next()) {
-            sqls.add("SELECT '" + surveyNames.getString("name")
-                    + "' as surveyName, tz.id, lkh.name, lkh.code, poverty_line, tz.date, tz.score FROM " + surveyNames.getString("name")
-                    + " tz" + " JOIN ppi_likelihoods_ppi lkp on lkp.ppi_name = '" + surveyNames.getString("name") + "' AND enabled = '"
-                    + LikelihoodStatus.ENABLED + "' JOIN ppi_scores sc on score_from  <= tz.score AND score_to >=tz.score"
-                    + " JOIN ppi_poverty_line pvl on pvl.likelihood_ppi_id = lkp.id AND pvl.score_id = sc.id"
-                    + " JOIN ppi_likelihoods lkh on lkh.id = lkp.likelihood_id " + " WHERE  client_id = ?");
-        }
-
         List<ClientScoresOverview> scoresOverviews = new ArrayList<>();
 
-        for (String sql : sqls) {
-            final SqlRowSet rs = this.jdbcTemplate.queryForRowSet(sql, clientId);
+        while (surveyNames.next()) {
+            final String surveyName = surveyNames.getString("name");
+            final PathBuilder<Object> tz = new PathBuilder<>(Object.class, surveyName);
+            final NumberPath<Long> id = tz.getNumber("id", Long.class);
+            final NumberPath<Long> dynamicClientId = tz.getNumber("client_id", Long.class);
+            final NumberPath<Integer> score = tz.getNumber("score", Integer.class);
+            final NumberPath<Double> povertyLine = new PathBuilder<>(Object.class, "pvl").getNumber("poverty_line", Double.class);
+            final DatePath<java.sql.Date> date = tz.getDate("date", java.sql.Date.class);
+            final QPpiLikelihoodsPpi lkp = new QPpiLikelihoodsPpi("lkp");
+            final QPpiScores sc = new QPpiScores("sc");
+            final QPpiLikelihoods lkh = new QPpiLikelihoods("lkh");
+            final PathBuilder<Object> pvl = new PathBuilder<>(Object.class, "pvl");
+            final NumberPath<Long> pvlLikelihoodPpiId = pvl.getNumber("likelihood_ppi_id", Long.class);
+            final NumberPath<Long> pvlScoreId = pvl.getNumber("score_id", Long.class);
 
-            while (rs.next()) {
-                scoresOverviews.add(new ClientScoresOverview().setLikelihoodCode(rs.getString("code"))
-                        .setLikelihoodName(rs.getString("name")).setScore(rs.getLong("score")).setPovertyLine(rs.getDouble("poverty_line"))
-                        .setDate(rs.getDate("date").toLocalDate()).setId(rs.getLong("id")).setSurveyName(rs.getString("surveyName"))
+            List<Tuple> rows = this.queryFactory.select(id, lkh.name, lkh.code, povertyLine, date, score).from(tz).innerJoin(lkp)
+                    .on(lkp.ppiName.eq(surveyName).and(lkp.enabled.eq((int) LikelihoodStatus.ENABLED))).innerJoin(sc)
+                    .on(sc.scoreFrom.loe(score).and(sc.scoreTo.goe(score))).innerJoin(pvl)
+                    .on(pvlLikelihoodPpiId.eq(lkp.id).and(pvlScoreId.eq(sc.id))).innerJoin(lkh).on(lkh.id.eq(lkp.likelihoodId))
+                    .where(dynamicClientId.eq(clientId)).fetch();
 
-                );
-
+            for (Tuple row : rows) {
+                scoresOverviews.add(new ClientScoresOverview().setLikelihoodCode(row.get(lkh.code)).setLikelihoodName(row.get(lkh.name))
+                        .setScore(row.get(score).longValue()).setPovertyLine(row.get(povertyLine)).setDate(row.get(date).toLocalDate())
+                        .setId(row.get(id)).setSurveyName(surveyName));
             }
-
         }
 
         return scoresOverviews;
