@@ -25,16 +25,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.google.gson.JsonParser;
 import java.util.Map;
 import java.util.Optional;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
-import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
-import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
-import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
+import org.apache.fineract.portfolio.fund.data.FundRequest;
+import org.apache.fineract.portfolio.fund.data.FundResponse;
 import org.apache.fineract.portfolio.fund.domain.Fund;
 import org.apache.fineract.portfolio.fund.domain.FundRepository;
-import org.apache.fineract.portfolio.fund.serialization.FundCommandFromApiJsonDeserializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,24 +44,19 @@ class FundWritePlatformServiceJpaRepositoryImplTest {
     private static final Long FUND_ID = 5L;
 
     @Mock
-    private PlatformSecurityContext context;
-    @Mock
-    private FundCommandFromApiJsonDeserializer fromApiJsonDeserializer;
-    @Mock
     private FundRepository fundRepository;
 
     private FundWritePlatformServiceJpaRepositoryImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new FundWritePlatformServiceJpaRepositoryImpl(context, fromApiJsonDeserializer, fundRepository);
+        service = new FundWritePlatformServiceJpaRepositoryImpl(fundRepository);
     }
 
     @Test
     void createFundTakesNameAndExternalIdFromTheCommand() {
-        service.createFund(command("""
-                {"name": "Donor fund", "externalId": "donor-1"}
-                """));
+        var request = FundRequest.builder().name("Donor fund").externalId("donor-1").build();
+        service.createFund(request);
 
         final ArgumentCaptor<Fund> saved = ArgumentCaptor.forClass(Fund.class);
         verify(fundRepository).saveAndFlush(saved.capture());
@@ -75,9 +66,8 @@ class FundWritePlatformServiceJpaRepositoryImplTest {
 
     @Test
     void createFundStoresAnEmptyExternalIdAsNull() {
-        service.createFund(command("""
-                {"name": "Donor fund", "externalId": ""}
-                """));
+        var request = FundRequest.builder().name("Donor fund").externalId("").build();
+        service.createFund(request);
 
         final ArgumentCaptor<Fund> saved = ArgumentCaptor.forClass(Fund.class);
         verify(fundRepository).saveAndFlush(saved.capture());
@@ -89,9 +79,8 @@ class FundWritePlatformServiceJpaRepositoryImplTest {
         final Fund fund = Fund.createNew("Donor fund", "donor-1");
         when(fundRepository.findById(FUND_ID)).thenReturn(Optional.of(fund));
 
-        final CommandProcessingResult result = service.updateFund(FUND_ID, command("""
-                {"name": "Renamed fund", "externalId": "donor-1"}
-                """));
+        var request = FundRequest.builder().name("Renamed fund").externalId("donor-1").build();
+        final FundResponse result = service.updateFund(FUND_ID, request);
 
         assertEquals(Map.of("name", "Renamed fund"), result.getChanges());
         assertEquals("Renamed fund", fund.getName());
@@ -104,11 +93,9 @@ class FundWritePlatformServiceJpaRepositoryImplTest {
         final Fund fund = Fund.createNew("Donor fund", "donor-1");
         when(fundRepository.findById(FUND_ID)).thenReturn(Optional.of(fund));
 
-        final CommandProcessingResult result = service.updateFund(FUND_ID, command("""
-                {"externalId": ""}
-                """));
+        var request = FundRequest.builder().externalId("").build();
+        final FundResponse result = service.updateFund(FUND_ID, request);
 
-        // the change set reports the value as sent, while the entity stores an empty external ID as null
         assertEquals(Map.of("externalId", ""), result.getChanges());
         assertNull(fund.getExternalId());
         verify(fundRepository).saveAndFlush(fund);
@@ -119,17 +106,10 @@ class FundWritePlatformServiceJpaRepositoryImplTest {
         final Fund fund = Fund.createNew("Donor fund", "donor-1");
         when(fundRepository.findById(FUND_ID)).thenReturn(Optional.of(fund));
 
-        final CommandProcessingResult result = service.updateFund(FUND_ID, command("""
-                {"name": "Donor fund"}
-                """));
+        var request = FundRequest.builder().name("Donor fund").build();
+        final FundResponse result = service.updateFund(FUND_ID, request);
 
-        // CommandProcessingResult reports an empty change set as null
         assertNull(result.getChanges());
         verify(fundRepository, never()).saveAndFlush(any(Fund.class));
-    }
-
-    private static JsonCommand command(final String json) {
-        return JsonCommand.from(json, JsonParser.parseString(json), new FromJsonHelper(), "funds", FUND_ID, null, null, null, null, null,
-                null, null, null, null, null, null, null);
     }
 }

@@ -18,12 +18,12 @@
  */
 package org.apache.fineract.portfolio.fund.service;
 
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
-import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.portfolio.fund.data.FundRequest;
+import org.apache.fineract.portfolio.fund.data.FundResponse;
 
 public interface FundWritePlatformService {
 
-    CommandProcessingResult createFund(JsonCommand command);
+    FundResponse createFund(FundRequest request);
 
-    CommandProcessingResult updateFund(Long fundId, JsonCommand command);
+    FundResponse updateFund(Long fundId, FundRequest request);
 }
