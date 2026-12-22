@@ -840,6 +840,21 @@ public class LoanStepDef extends AbstractStepDef {
         eventCheckHelper.loanBalanceChangedEventCheck(loanId);
     }
 
+    @When("Admin waives interest on {string} with {double} EUR transaction amount")
+    public void waiveInterest(String transactionDate, double transactionAmount) throws IOException {
+        eventCheckHelper.sleepIfEventVerificationEnabled(1000L);
+        eventStore.reset();
+        PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        long loanId = loanResponse.getLoanId();
+
+        PostLoansLoanIdTransactionsRequest waiveInterestRequest = loanRequestFactory.defaultPaymentTransactionRequest()
+                .transactionDate(transactionDate).transactionAmount(transactionAmount);
+
+        ApiResponse<PostLoansLoanIdTransactionsResponse> waiveInterestApiResponse = ok(() -> fineractClient.loanTransactions()
+                .handleCommandsLoanTransactionWithHttpInfo(loanId, waiveInterestRequest, "waiveinterest", Map.of()));
+        storePaymentTransactionResponse(waiveInterestApiResponse);
+    }
+
     public void checkCBRerror(PostLoansLoanIdTransactionsRequest paymentTransactionRequest, int errorCodeExpected,
             String errorMessageExpected) {
         PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);

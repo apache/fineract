@@ -3081,3 +3081,26 @@ Feature: Loan - Part4
     # --- close loan ---
     When Loan Pay-off is made on "15 January 2026"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @AdvancedPaymentAllocation
+  Scenario: Verify total overpaid amount of an advanced payment allocation loan after an interest waiver and an overpaying repayment
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                             | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30 | 01 January 2026   | 1000           | 12                     | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "15 January 2026"
+    And Admin waives interest on "15 January 2026" with 5 EUR transaction amount
+    # --- the waiver is allocated to principal: 995 principal and 35.28 interest are left, 1030.28 in all ---
+    And Customer makes "AUTOPAY" repayment on "15 January 2026" with 2000 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+      | 01 January 2026  | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    | false    |
+      | 15 January 2026  | Waive interest   | 5.0    | 5.0       | 0.0      | 0.0  | 0.0       | 995.0        | false    | false    |
+      | 15 January 2026  | Repayment        | 2000.0 | 995.0     | 35.28    | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 15 January 2026  | Accrual          | 35.28  | 0.0       | 35.28    | 0.0  | 0.0       | 0.0          | false    | false    |
+    # --- 2000 - 1030.28: the waived 5 is not money received, so it is not part of the overpayment ---
+    And Loan has 969.72 total overpaid amount
