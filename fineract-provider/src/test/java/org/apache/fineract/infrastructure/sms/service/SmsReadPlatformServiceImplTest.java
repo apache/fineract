@@ -57,6 +57,19 @@ class SmsReadPlatformServiceImplTest {
             on smc.id = smo.campaign_id
             """;
 
+    private static final String EXPECTED_PENDING_EXTERNAL_IDS_SQL = """
+            select smo.external_id
+            from sms_messages_outbound smo
+            where smo.status_enum = ?
+            """;
+
+    private static final String EXPECTED_PENDING_EXTERNAL_IDS_WITH_LIMIT_SQL = """
+            select smo.external_id
+            from sms_messages_outbound smo
+            where smo.status_enum = ?
+            limit ?
+            """;
+
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);
     private final List<String> executedSql = new ArrayList<>();
@@ -113,6 +126,52 @@ class SmsReadPlatformServiceImplTest {
 
         assertTrue(messages.isEmpty());
         assertEquals(1, executedSql.size());
+    }
+
+    @Test
+    void retrieveAllPendingMapsExternalIdsWithLimitOnPostgreSQL() throws SQLException {
+        assertPendingExternalIdsWithLimit(PostgreSQLTemplates.builder().build());
+    }
+
+    @Test
+    void retrieveAllPendingMapsExternalIdsWithLimitOnMySQL() throws SQLException {
+        assertPendingExternalIdsWithLimit(MySQLTemplates.builder().build());
+    }
+
+    private void assertPendingExternalIdsWithLimit(final SQLTemplates templates) throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(templates, new Object[] { "101" }, new Object[] { null },
+                new Object[] { "202" });
+
+        final List<Long> externalIds = service.retrieveAllPending(5);
+
+        assertEquals(3, externalIds.size());
+        assertEquals(101L, externalIds.get(0));
+        assertNull(externalIds.get(1));
+        assertEquals(202L, externalIds.get(2));
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_PENDING_EXTERNAL_IDS_WITH_LIMIT_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveAllPendingOmitsLimitWhenLimitIsNotPositive() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), new Object[] { "303" });
+
+        final List<Long> externalIds = service.retrieveAllPending(0);
+
+        assertEquals(List.of(303L), externalIds);
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_PENDING_EXTERNAL_IDS_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveAllPendingOmitsLimitWhenLimitIsNull() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        final List<Long> externalIds = service.retrieveAllPending(null);
+
+        assertTrue(externalIds.isEmpty());
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_PENDING_EXTERNAL_IDS_SQL), normalize(executedSql.get(0)));
     }
 
     private static Object[] messageRow(final Long id, final Long groupId, final Long clientId, final Long staffId,
