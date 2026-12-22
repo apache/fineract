@@ -38,20 +38,51 @@ import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCap
 import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCapitalLoanHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class WorkingCapitalLoanApprovalRejectionTest {
 
     private final FeignClientHelper clientHelper = new FeignClientHelper(FineractFeignClientHelper.getFineractFeignClient());
     private final WorkingCapitalLoanHelper applicationHelper = new WorkingCapitalLoanHelper();
     private final WorkingCapitalLoanProductHelper productHelper = new WorkingCapitalLoanProductHelper();
 
+    private Long clientId;
+    private Long productId;
+    private Long discountProductId;
+    // Use these loans only for rejected requests. A test that changes a loan must create its own loan.
+    private Long submittedLoanId;
+    private LocalDate submittedLoanSubmittedOnDate;
+    private Long approvedLoanId;
+    private LocalDate approvedLoanSubmittedOnDate;
+
+    @BeforeAll
+    void createSharedFixtures() {
+        clientId = createClient();
+        productId = createProduct();
+        discountProductId = createProductWithDiscountOverride();
+        submittedLoanId = submitLoan(clientId, productId);
+        submittedLoanSubmittedOnDate = getSubmittedOnDate(submittedLoanId);
+        approvedLoanId = submitLoan(clientId, productId);
+        approvedLoanSubmittedOnDate = getSubmittedOnDate(approvedLoanId);
+        applicationHelper.approveById(approvedLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(approvedLoanSubmittedOnDate));
+    }
+
+    @AfterAll
+    void deleteSharedLoans() {
+        applicationHelper.undoApprovalById(approvedLoanId, WorkingCapitalLoanApplicationTestBuilder.buildUndoApproveRequest());
+        applicationHelper.deleteById(approvedLoanId);
+        applicationHelper.deleteById(submittedLoanId);
+    }
+
     // ===== AC: User should be able to approve the created loan account (via API) =====
 
     @Test
     public void testApproveWorkingCapitalLoan() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final Long loanId = submitLoan(clientId, productId);
 
         final LocalDate approvedOnDate = getSubmittedOnDate(loanId);
@@ -69,13 +100,10 @@ public class WorkingCapitalLoanApprovalRejectionTest {
 
     @Test
     public void testApproveWithPrincipalAndDiscountOverride() {
-        final Long productId = createProductWithDiscountOverride();
-        final Long clientId = createClient();
-
         // Submit with discount = 100
         final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
                 .withClientId(clientId) //
-                .withProductId(productId) //
+                .withProductId(discountProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(100000)) //
@@ -100,8 +128,6 @@ public class WorkingCapitalLoanApprovalRejectionTest {
 
     @Test
     public void testRejectWorkingCapitalLoan() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final Long loanId = submitLoan(clientId, productId);
 
         final LocalDate rejectedOnDate = getSubmittedOnDate(loanId);
@@ -116,32 +142,11 @@ public class WorkingCapitalLoanApprovalRejectionTest {
     // ===== AC: User should be able to undo the approval; moves back to created state =====
 
     @Test
-    public void testUndoApproval() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        applicationHelper.approveById(loanId, WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(getSubmittedOnDate(loanId)));
-
-        applicationHelper.undoApprovalById(loanId, WorkingCapitalLoanApplicationTestBuilder.buildUndoApproveRequest());
-
-        final GetWorkingCapitalLoansLoanIdResponse data = retrieveLoan(loanId);
-        assert data.getStatus() != null;
-        assertEquals("loanStatusType.submitted.and.pending.approval", data.getStatus().getCode());
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
-    }
-
-    @Test
     public void testUndoApprovalResetsToCreatedState() {
-        final Long productId = createProductWithDiscountOverride();
-        final Long clientId = createClient();
-
         // Submit with discount = 100
         final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
                 .withClientId(clientId) //
-                .withProductId(productId) //
+                .withProductId(discountProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(100000)) //
@@ -168,172 +173,90 @@ public class WorkingCapitalLoanApprovalRejectionTest {
         assertEqualBigDecimal(BigDecimal.ZERO, undoData.getApprovedPrincipal());
 
         applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     // ========== State transition validation tests ==========
 
     @Test
     public void testApproveAlreadyApprovedLoanFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        final LocalDate submittedOnDate = getSubmittedOnDate(loanId);
-        applicationHelper.approveById(loanId, WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedOnDate));
-
-        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(loanId,
-                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedOnDate));
+        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(approvedLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(approvedLoanSubmittedOnDate));
         assertNotNull(ex);
     }
 
     @Test
     public void testRejectApprovedLoanFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        final LocalDate submittedOnDate = getSubmittedOnDate(loanId);
-        applicationHelper.approveById(loanId, WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedOnDate));
-
-        CallFailedRuntimeException ex = applicationHelper.runRejectExpectingFailure(loanId,
-                WorkingCapitalLoanApplicationTestBuilder.buildRejectRequest(submittedOnDate));
+        CallFailedRuntimeException ex = applicationHelper.runRejectExpectingFailure(approvedLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildRejectRequest(approvedLoanSubmittedOnDate));
         assertNotNull(ex);
     }
 
     @Test
     public void testUndoNonApprovedLoanFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        CallFailedRuntimeException ex = applicationHelper.runUndoApprovalExpectingFailure(loanId,
+        CallFailedRuntimeException ex = applicationHelper.runUndoApprovalExpectingFailure(submittedLoanId,
                 WorkingCapitalLoanApplicationTestBuilder.buildUndoApproveRequest());
         assertNotNull(ex);
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     // ========== Input validation tests ==========
 
     @Test
     public void testApproveWithoutApprovedOnDateFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(loanId,
+        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(submittedLoanId,
                 WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(null));
         assertNotNull(ex);
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
     public void testApproveWithFutureDateFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(loanId,
-                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(getSubmittedOnDate(loanId).plusDays(10)));
+        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(submittedLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedLoanSubmittedOnDate.plusDays(10)));
         assertNotNull(ex);
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
     public void testApproveWithDateBeforeSubmittedOnDateFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final LocalDate submittedOnDate = Utils.getLocalDateOfTenant();
-
-        final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
-                .withClientId(clientId) //
-                .withProductId(productId) //
-                .withPrincipal(BigDecimal.valueOf(5000)) //
-                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
-                .withTotalPaymentVolume(BigDecimal.valueOf(100000)) //
-                .withSubmittedOnDate(submittedOnDate) //
-                .buildSubmitRequest());
-
-        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(loanId,
-                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedOnDate.minusDays(1)));
+        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(submittedLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedLoanSubmittedOnDate.minusDays(1)));
         assertNotNull(ex);
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
     public void testRejectWithoutRejectedOnDateFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        CallFailedRuntimeException ex = applicationHelper.runRejectExpectingFailure(loanId,
+        CallFailedRuntimeException ex = applicationHelper.runRejectExpectingFailure(submittedLoanId,
                 WorkingCapitalLoanApplicationTestBuilder.buildRejectRequest(null));
         assertNotNull(ex);
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
     public void testApproveWithNegativeAmountFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(loanId,
-                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(getSubmittedOnDate(loanId), BigDecimal.valueOf(-100), null));
+        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(submittedLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedLoanSubmittedOnDate, BigDecimal.valueOf(-100), null));
         assertNotNull(ex);
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
     public void testApproveWithAmountExceedingProposedPrincipalFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId); // proposed principal = 5000
-
-        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(loanId,
-                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(getSubmittedOnDate(loanId), BigDecimal.valueOf(6000), null));
+        // The proposed principal of the shared loan is 5000.
+        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(submittedLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedLoanSubmittedOnDate, BigDecimal.valueOf(6000), null));
         assertNotNull(ex);
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
     public void testApproveWithoutExpectedDisbursementDateFails() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
         final var request = new PostWorkingCapitalLoansLoanIdRequest().locale("en").dateFormat("yyyy-MM-dd")
-                .approvedOnDate(getSubmittedOnDate(loanId).toString());
-        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(loanId, request);
+                .approvedOnDate(submittedLoanSubmittedOnDate.toString());
+        CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(submittedLoanId, request);
         assertNotNull(ex);
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
     public void testApproveWithDiscountExceedingCreatedValueFails() {
-        final Long productId = createProductWithDiscountOverride();
-        final Long clientId = createClient();
-
         // Submit with discount = 100
         final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
                 .withClientId(clientId) //
-                .withProductId(productId) //
+                .withProductId(discountProductId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT) //
                 .withTotalPaymentVolume(BigDecimal.valueOf(100000)) //
@@ -346,33 +269,23 @@ public class WorkingCapitalLoanApprovalRejectionTest {
         assertNotNull(ex);
 
         applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     @Test
     public void testApproveWithDiscountFailsWhenProductDisallowsDiscountOverride() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-
-        final Long loanId = submitLoan(clientId, productId);
-
-        final CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(loanId, WorkingCapitalLoanApplicationTestBuilder
-                .buildApproveRequest(getSubmittedOnDate(loanId), BigDecimal.valueOf(5000), BigDecimal.valueOf(10)));
+        final CallFailedRuntimeException ex = applicationHelper.runApproveExpectingFailure(submittedLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(submittedLoanSubmittedOnDate, BigDecimal.valueOf(5000),
+                        BigDecimal.valueOf(10)));
         assertNotNull(ex);
         assertEquals(400, ex.getStatus());
         assertNotNull(ex.getDeveloperMessage());
         assertTrue(ex.getDeveloperMessage().contains("override.not.allowed.by.product"));
-
-        applicationHelper.deleteById(loanId);
-        productHelper.deleteWorkingCapitalLoanProductById(productId);
     }
 
     // ========== External-ID endpoint tests ==========
 
     @Test
     public void testApproveAndUndoByExternalId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final String externalId = UUID.randomUUID().toString();
 
         final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
@@ -400,8 +313,6 @@ public class WorkingCapitalLoanApprovalRejectionTest {
 
     @Test
     public void testRejectByExternalId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
         final String externalId = UUID.randomUUID().toString();
 
         final Long loanId = applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.dataqueries.service;
 
+import com.querydsl.sql.SQLQueryFactory;
 import jakarta.ws.rs.core.StreamingOutput;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -63,6 +64,7 @@ import org.apache.fineract.infrastructure.security.exception.InputValidationExce
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlInjectionPreventerService;
 import org.apache.fineract.infrastructure.security.utils.LogParameterEscapeUtil;
+import org.apache.fineract.query.QStretchyReport;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.openpdf.text.Document;
 import org.openpdf.text.PageSize;
@@ -72,6 +74,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.rowset.SqlRowSet;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Slf4j
@@ -98,6 +101,7 @@ public class ReadReportingServiceImpl implements ReadReportingService {
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final FineractProperties fineractProperties;
     private final ReportParameterTypeResolver reportParameterTypeResolver;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public StreamingOutput retrieveReportCSV(final String name, final String type, final Map<String, String> queryParams) {
@@ -338,21 +342,19 @@ public class ReadReportingServiceImpl implements ReadReportingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public String getReportType(final String reportName, final boolean isParameterType) {
         if (isParameterType) {
             return "Table";
         }
 
-        final String sql = "SELECT coalesce(report_type,'') AS report_type FROM stretchy_report WHERE report_name = ?";
-
-        final String sqlWrapped = this.genericDataService.wrapSQL(sql);
-
-        final SqlRowSet rs = this.jdbcTemplate.queryForRowSet(sqlWrapped, reportName);
-
-        if (rs.next()) {
-            return rs.getString("report_type");
+        final QStretchyReport report = new QStretchyReport("report");
+        final String reportType = this.queryFactory.select(report.reportType.coalesce("")).from(report)
+                .where(report.reportName.eq(reportName)).fetchFirst();
+        if (reportType == null) {
+            throw new ReportNotFoundException(reportName);
         }
-        throw new ReportNotFoundException(reportName);
+        return reportType;
     }
 
     @Override

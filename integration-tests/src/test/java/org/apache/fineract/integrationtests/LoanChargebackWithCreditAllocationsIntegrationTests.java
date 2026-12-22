@@ -25,6 +25,7 @@ import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.models.AdvancedPaymentData;
 import org.apache.fineract.client.models.CreditAllocationData;
@@ -42,25 +43,71 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanSchedul
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanproduct.domain.PaymentAllocationType;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Slf4j
 @Order(2)
 public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLoanTestBase {
 
-    @Test
-    public void simpleChargebackWithCreditAllocationPenaltyFeeInterestAndPrincipal() {
+    private Long clientId;
+    private Long penaltyFeeInterestPrincipalProductId;
+    private Long principalInterestFeePenaltyProductId;
+    private Long feePenaltyPrincipalInterestProductId;
+    private Long feePenaltyPrincipalInterestPrincipalFirstProductId;
+    private Long principalOnlyProductId;
+    private Long noCreditAllocationProductId;
+
+    @BeforeAll
+    public void createClientAndLoanProducts() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            clientId = createClient("01 January 2023");
+            penaltyFeeInterestPrincipalProductId = createLoanProduct(createDefaultPaymentAllocation(),
+                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL"));
+            principalInterestFeePenaltyProductId = createLoanProduct(createDefaultPaymentAllocation(),
+                    chargebackAllocation("PRINCIPAL", "INTEREST", "FEE", "PENALTY"));
+            feePenaltyPrincipalInterestProductId = createLoanProduct(createDefaultPaymentAllocation(),
+                    chargebackAllocation("FEE", "PENALTY", "PRINCIPAL", "INTEREST"));
+            feePenaltyPrincipalInterestPrincipalFirstProductId = createLoanProduct(createDefaultPaymentAllocationPrincipalFirst(),
+                    chargebackAllocation("FEE", "PENALTY", "PRINCIPAL", "INTEREST"));
+            principalOnlyProductId = createLoanProduct(createDefaultPaymentAllocation(), principalOnlyChargebackAllocation());
+            noCreditAllocationProductId = createLoanProductWithoutCreditAllocation(createDefaultPaymentAllocation());
+        });
+    }
+
+    private Stream<Arguments> simpleChargebackCases() {
+        return Stream.of(Arguments.of("20 January 2023", new LoanTestData.Installment[] { //
+                installment(1250.0, null, "01 January 2023"), //
+                installment(342.0, 0, 100, 40, 100.0, false, "01 February 2023"), //
+                installment(312.0, 0, 0, 0, 312.0, false, "01 March 2023"), //
+                installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
+                installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
+        }), Arguments.of("01 February 2023", new LoanTestData.Installment[] { //
+                installment(1250.0, null, "01 January 2023"), //
+                installment(312.0, 0, 50, 20, 0, true, "01 February 2023"), //
+                installment(342.0, 0, 50, 20, 412.0, false, "01 March 2023"), //
+                installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
+                installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
+        }), Arguments.of("01 May 2023", new LoanTestData.Installment[] { //
+                installment(1250.0, null, "01 January 2023"), //
+                installment(312.0, 0, 50, 20, 0.0, true, "01 February 2023"), //
+                installment(312.0, 0, 0, 0, 312.0, false, "01 March 2023"), //
+                installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
+                installment(344.0, 0, 50, 20, 414.0, false, "01 May 2023") //
+        }));
+    }
+
+    @ParameterizedTest(name = "chargeback on {0}")
+    @MethodSource("simpleChargebackCases")
+    public void simpleChargebackWithCreditAllocationPenaltyFeeInterestAndPrincipal(String chargebackDate,
+            LoanTestData.Installment[] expectedInstallments) {
+        runAt("01 January 2023", () -> {
             // Apply and Approve Loan
-            Long loanId = applyAndApproveLoan(clientId, loanProductId);
+            Long loanId = applyAndApproveLoan(clientId, penaltyFeeInterestPrincipalProductId);
 
             // Disburse Loan
             disburseLoan(loanId, BigDecimal.valueOf(1250.0), "01 January 2023");
@@ -91,6 +138,8 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
                     installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
             );
 
+            updateBusinessDate(chargebackDate);
+
             // Add Chargeback
             addChargebackForLoan(loanId, repaymentTransaction, 100.0); // 20 penalty + 50 fee + 0 interest + 30
                                                                        // principal
@@ -98,25 +147,18 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
             verifyTransactions(loanId, //
                     transaction(1250.0, "Disbursement", "01 January 2023", 1250.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
                     transaction(382.0, "Repayment", "20 January 2023", 938.0, 312.0, 0.0, 50.0, 20.0, 0.0, 0.0), //
-                    transaction(100.0, "Chargeback", "20 January 2023", 968.0, 30.0, 0.0, 50.0, 20.0, 0.0, 0.0) //
+                    transaction(100.0, "Chargeback", chargebackDate, 968.0, 30.0, 0.0, 50.0, 20.0, 0.0, 0.0) //
             );
 
             // Verify Repayment Schedule
-            verifyRepaymentSchedule(loanId, //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(342.0, 0, 100, 40, 100.0, false, "01 February 2023"),
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 March 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
-                    installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
-            );
+            verifyRepaymentSchedule(loanId, expectedInstallments);
         });
     }
 
     @Test
     public void simpleChargebackWithPrincipalOnlyCreditAllocation() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient("01 January 2023");
-            Long loanProductId = createLoanProduct(createDefaultPaymentAllocation(), principalOnlyChargebackAllocation());
+            Long loanProductId = principalOnlyProductId;
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
             disburseLoan(loanId, BigDecimal.valueOf(1250.0), "01 January 2023");
             addCharge(loanId, false, 50, "15 January 2023");
@@ -147,10 +189,6 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void chargebackWithPrincipalOnlyCreditAllocationWhenOverpaidMatchesLoanWithoutCreditAllocation() {
         runAt("01 January 2023", () -> {
-            Long clientId = createClient("01 January 2023");
-            Long noCreditAllocationProductId = createLoanProductWithoutCreditAllocation(createDefaultPaymentAllocation());
-            Long principalOnlyProductId = createLoanProduct(createDefaultPaymentAllocation(), principalOnlyChargebackAllocation());
-
             Long noCreditAllocationLoanId = applyOverpaidLoanWithChargeback(clientId, noCreditAllocationProductId);
             Long principalOnlyLoanId = applyOverpaidLoanWithChargeback(clientId, principalOnlyProductId);
 
@@ -224,145 +262,9 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     }
 
     @Test
-    public void simpleChargebackWithCreditAllocationPenaltyFeeInterestAndPrincipalOnTheLastDayOfTheInstallment() {
-        runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
-            // Apply and Approve Loan
-            Long loanId = applyAndApproveLoan(clientId, loanProductId);
-
-            // Disburse Loan
-            disburseLoan(loanId, BigDecimal.valueOf(1250.0), "01 January 2023");
-
-            // Add Charges
-            addCharge(loanId, false, 50, "15 January 2023");
-            addCharge(loanId, true, 20, "20 January 2023");
-
-            verifyRepaymentSchedule(loanId, //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(312.0, 0, 50, 20, 382.0, false, "01 February 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 March 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
-                    installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
-            );
-
-            // Update Business Date
-            updateBusinessDate("20 January 2023");
-
-            // Add Repayment
-            Long repaymentTransaction = addRepaymentForLoan(loanId, 382.0, "20 January 2023");
-
-            verifyRepaymentSchedule(loanId, //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(312.0, 0, 50, 20, 0.0, true, "01 February 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 March 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
-                    installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
-            );
-
-            updateBusinessDate("01 February 2023");
-
-            // Add Chargeback
-            addChargebackForLoan(loanId, repaymentTransaction, 100.0); // 20 penalty + 50 fee + 0 interest + 30
-            // principal
-
-            verifyTransactions(loanId, //
-                    transaction(1250.0, "Disbursement", "01 January 2023", 1250.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
-                    transaction(382.0, "Repayment", "20 January 2023", 938.0, 312.0, 0.0, 50.0, 20.0, 0.0, 0.0), //
-                    transaction(100.0, "Chargeback", "01 February 2023", 968.0, 30.0, 0.0, 50.0, 20.0, 0.0, 0.0) //
-            );
-
-            // Verify Repayment Schedule
-            verifyRepaymentSchedule(loanId, //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(312.0, 0, 50, 20, 0, true, "01 February 2023"), //
-                    installment(342.0, 0, 50, 20, 412.0, false, "01 March 2023"),
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
-                    installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
-            );
-        });
-    }
-
-    @Test
-    public void simpleChargebackWithCreditAllocationPenaltyFeeInterestAndPrincipalOnTheLastDayOfTheLoan() {
-        runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
-            // Apply and Approve Loan
-            Long loanId = applyAndApproveLoan(clientId, loanProductId);
-
-            // Disburse Loan
-            disburseLoan(loanId, BigDecimal.valueOf(1250.0), "01 January 2023");
-
-            // Add Charges
-            addCharge(loanId, false, 50, "15 January 2023");
-            addCharge(loanId, true, 20, "20 January 2023");
-
-            verifyRepaymentSchedule(loanId, //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(312.0, 0, 50, 20, 382.0, false, "01 February 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 March 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
-                    installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
-            );
-
-            // Update Business Date
-            updateBusinessDate("20 January 2023");
-
-            // Add Repayment
-            Long repaymentTransaction = addRepaymentForLoan(loanId, 382.0, "20 January 2023");
-
-            verifyRepaymentSchedule(loanId, //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(312.0, 0, 50, 20, 0.0, true, "01 February 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 March 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
-                    installment(314.0, 0, 0, 0, 314.0, false, "01 May 2023") //
-            );
-
-            updateBusinessDate("01 May 2023");
-
-            // Add Chargeback
-            addChargebackForLoan(loanId, repaymentTransaction, 100.0); // 20 penalty + 50 fee + 0 interest + 30
-            // principal
-
-            verifyTransactions(loanId, //
-                    transaction(1250.0, "Disbursement", "01 January 2023", 1250.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
-                    transaction(382.0, "Repayment", "20 January 2023", 938.0, 312.0, 0.0, 50.0, 20.0, 0.0, 0.0), //
-                    transaction(100.0, "Chargeback", "01 May 2023", 968.0, 30.0, 0.0, 50.0, 20.0, 0.0, 0.0) //
-            );
-
-            // Verify Repayment Schedule
-            verifyRepaymentSchedule(loanId, //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(312.0, 0, 50, 20, 0.0, true, "01 February 2023"),
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 March 2023"), //
-                    installment(312.0, 0, 0, 0, 312.0, false, "01 April 2023"), //
-                    installment(344.0, 0, 50, 20, 414.0, false, "01 May 2023") //
-            );
-        });
-    }
-
-    @Test
     public void chargebackWithCreditAllocationPenaltyFeeInterestAndPrincipalOnNPlusOneInstallment() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -433,13 +335,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void chargebackWithCreditAllocationAndReverseReplayWithBackdatedPayment() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -508,13 +404,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void chargebackWithCreditAllocationReverseReplayedWithBackdatedPayment() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -586,14 +476,8 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void chargebackWithCreditAllocationPrincipalInterestFeePenalty() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
 
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PRINCIPAL", "INTEREST", "FEE", "PENALTY")//
-            );
+            Long loanProductId = principalInterestFeePenaltyProductId;
 
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
@@ -652,13 +536,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void chargebackWithCreditAllocationPrincipalInterestFeePenaltyWhenOverpaid() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PRINCIPAL", "INTEREST", "FEE", "PENALTY")//
-            );
+            Long loanProductId = principalInterestFeePenaltyProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -720,13 +598,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void chargebackWithCreditAllocationFeePenaltyPrincipalInterestWhenOverpaid() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("FEE", "PENALTY", "PRINCIPAL", "INTEREST")//
-            );
+            Long loanProductId = feePenaltyPrincipalInterestProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -787,13 +659,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void chargebackWithCreditAllocationFeePenaltyPrincipalInterestWhenOverpaidDefaultPaymentPrincipalFirst() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocationPrincipalFirst(), //
-                    chargebackAllocation("FEE", "PENALTY", "PRINCIPAL", "INTEREST")//
-            );
+            Long loanProductId = feePenaltyPrincipalInterestPrincipalFirstProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -854,13 +720,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void doubleChargebackWithCreditAllocationPenaltyFeeInterestAndPrincipal() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -938,13 +798,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void doubleChargebackReverseReplayedBothFeeAndPenaltyPayedWithCreditAllocationPenaltyFeeInterestAndPrincipal() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -1032,13 +886,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void doubleChargebackReverseReplayedOnlyPenaltyPayedWithCreditAllocationPenaltyFeeInterestAndPrincipal() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId);
 
@@ -1126,13 +974,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingChargebackOnPrincipal() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1196,13 +1038,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingChargebackOnPrincipalAndFees() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1274,13 +1110,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingChargebackOnPrincipalAndPenalties() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1352,13 +1182,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingOverpaymentAmountIsSmallerThanChargeback() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1424,13 +1248,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingOverpaymentAmountIsBiggerThanChargeback() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1495,13 +1313,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingOverpaidLoansWithFeesWhenOverpaymentAmountIsBiggerThanChargeback() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1575,13 +1387,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingChargebackOnChargeOffWithPrincipal() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1645,13 +1451,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingChargebackOnChargeOffFraudWithPrincipal() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1716,13 +1516,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingChargebackOnChargeOffWithFees() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 
@@ -1803,13 +1597,7 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     @Test
     public void testAccountingChargebackOnChargeOffWithPenalties() {
         runAt("01 January 2023", () -> {
-            // Create Client
-            Long clientId = createClient("01 January 2023");
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(//
-                    createDefaultPaymentAllocation(), //
-                    chargebackAllocation("PENALTY", "FEE", "INTEREST", "PRINCIPAL")//
-            );
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
             // Apply and Approve Loan
             Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
 

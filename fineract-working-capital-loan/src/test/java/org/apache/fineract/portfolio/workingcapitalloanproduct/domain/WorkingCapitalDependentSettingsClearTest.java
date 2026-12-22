@@ -103,13 +103,13 @@ class WorkingCapitalDependentSettingsClearTest {
             final WorkingCapitalLoanDelinquencyStartType startType) {
         return new WorkingCapitalLoanProductRelatedDetail(WorkingCapitalAmortizationType.EIR,
                 WorkingCapitalPaymentAmountCalculationStrategy.TPV, null, null, 360, null, null, 1,
-                WorkingCapitalLoanPeriodFrequencyType.DAYS, null, graceDays, startType, null, null);
+                WorkingCapitalLoanPeriodFrequencyType.DAYS, null, graceDays, startType, null, null, true, true);
     }
 
     private static WorkingCapitalLoanProductRelatedDetail productDetailWithBreach(final Integer graceDays,
             final WorkingCapitalLoanBreachStartType startType) {
         return new WorkingCapitalLoanProductRelatedDetail(WorkingCapitalAmortizationType.EIR,
                 WorkingCapitalPaymentAmountCalculationStrategy.TPV, null, null, 360, null, null, 1,
-                WorkingCapitalLoanPeriodFrequencyType.DAYS, null, null, null, graceDays, startType);
+                WorkingCapitalLoanPeriodFrequencyType.DAYS, null, null, null, graceDays, startType, true, true);
     }
 }

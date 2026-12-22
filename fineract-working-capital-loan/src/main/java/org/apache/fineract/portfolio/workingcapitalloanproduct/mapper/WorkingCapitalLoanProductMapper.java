@@ -28,6 +28,7 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.portfolio.delinquency.mapper.DelinquencyBucketMapper;
+import org.apache.fineract.portfolio.loanproduct.data.CreditAllocationData;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodFrequencyType;
 import org.apache.fineract.portfolio.workingcapitalloanbreach.mapper.WorkingCapitalBreachMapper;
 import org.apache.fineract.portfolio.workingcapitalloannearbreach.mapper.WorkingCapitalNearBreachMapper;
@@ -36,11 +37,14 @@ import org.apache.fineract.portfolio.workingcapitalloanproduct.data.WorkingCapit
 import org.apache.fineract.portfolio.workingcapitalloanproduct.data.WorkingCapitalPaymentAllocationData;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAccountingRuleType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAmortizationType;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalCreditAllocations;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanBreachStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanDelinquencyStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProduct;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductConfigurableAttributes;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductPaymentAllocationRule;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetail;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalPaymentAllocationType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalPaymentAmountCalculationStrategy;
 import org.mapstruct.Mapper;
@@ -59,6 +63,7 @@ public interface WorkingCapitalLoanProductMapper {
     @Mapping(target = "amortizationType", source = "relatedDetail.amortizationType", qualifiedByName = "amortizationToStringEnumOptionData")
     @Mapping(target = "npvDayCount", source = "relatedDetail.npvDayCount")
     @Mapping(target = "paymentAllocation", source = "paymentAllocationRules", qualifiedByName = "paymentAllocationRulesToData")
+    @Mapping(target = "creditAllocation", source = "creditAllocationRules", qualifiedByName = "creditAllocationRulesToData")
     @Mapping(target = "minPrincipal", source = "minMaxConstraints.minPrincipal")
     @Mapping(target = "principal", source = "relatedDetail.principal")
     @Mapping(target = "maxPrincipal", source = "minMaxConstraints.maxPrincipal")
@@ -82,6 +87,8 @@ public interface WorkingCapitalLoanProductMapper {
     @Mapping(target = "delinquencyStartType", source = "relatedDetail.delinquencyStartType", qualifiedByName = "delinquencyStartTypeToStringEnumOptionData")
     @Mapping(target = "breachGraceDays", source = "relatedDetail.breachGraceDays")
     @Mapping(target = "breachStartType", source = "relatedDetail.breachStartType", qualifiedByName = "breachStartTypeToStringEnumOptionData")
+    @Mapping(target = "chargebackRaisesDelinquencyMinimumPayment", source = "relatedDetail", qualifiedByName = "chargebackRaisesDelinquencyMinimumPaymentData")
+    @Mapping(target = "chargebackRaisesBreachMinimumPayment", source = "relatedDetail", qualifiedByName = "chargebackRaisesBreachMinimumPaymentData")
     @Mapping(target = "accountingRule", source = "accountingRule", qualifiedByName = "accountingRuleToStringEnumOptionData")
     @Mapping(target = "accountingMappings", ignore = true)
     @Mapping(target = "paymentChannelToFundSourceMappings", ignore = true)
@@ -102,6 +109,9 @@ public interface WorkingCapitalLoanProductMapper {
     @Mapping(target = "breachOptions", ignore = true)
     @Mapping(target = "advancedPaymentAllocationTypes", ignore = true)
     @Mapping(target = "advancedPaymentAllocationTransactionTypes", ignore = true)
+    @Mapping(target = "creditAllocationTransactionTypes", ignore = true)
+    @Mapping(target = "creditAllocationAllocationTypes", ignore = true)
+    @Mapping(target = "creditAllocationStrategyOptions", ignore = true)
     @Mapping(target = "applyTemplate", ignore = true)
     @Mapping(target = "delinquencyBucketOptions", ignore = true)
     @Mapping(target = "delinquencyStartTypeOptions", ignore = true)
@@ -160,6 +170,15 @@ public interface WorkingCapitalLoanProductMapper {
         return breachStartType != null ? breachStartType.getValueAsStringEnumOptionData() : null;
     }
 
+    @Named("creditAllocationRulesToData")
+    default List<CreditAllocationData> creditAllocationRulesToData(final List<WorkingCapitalLoanProductCreditAllocationRule> rules) {
+        if (rules == null || rules.isEmpty()) {
+            return null;
+        }
+        return rules.stream().map(rule -> WorkingCapitalCreditAllocations.toData(rule.getTransactionType(), rule.getAllocationStrategy(),
+                rule.getAllocationTypes())).toList();
+    }
+
     @Named("paymentAllocationRulesToData")
     default List<WorkingCapitalPaymentAllocationData> paymentAllocationRulesToData(
             final List<WorkingCapitalLoanProductPaymentAllocationRule> rules) {
@@ -176,6 +195,16 @@ public interface WorkingCapitalLoanProductMapper {
             return new WorkingCapitalPaymentAllocationData(rule.getTransactionType() != null ? rule.getTransactionType() : null,
                     paymentAllocationOrder);
         }).toList();
+    }
+
+    @Named("chargebackRaisesDelinquencyMinimumPaymentData")
+    default boolean chargebackRaisesDelinquencyMinimumPaymentData(final WorkingCapitalLoanProductRelatedDetail detail) {
+        return detail != null && detail.isChargebackRaisesDelinquencyMinimumPayment();
+    }
+
+    @Named("chargebackRaisesBreachMinimumPaymentData")
+    default boolean chargebackRaisesBreachMinimumPaymentData(final WorkingCapitalLoanProductRelatedDetail detail) {
+        return detail != null && detail.isChargebackRaisesBreachMinimumPayment();
     }
 
     @Named("accountingRuleToStringEnumOptionData")

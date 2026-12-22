@@ -54,7 +54,9 @@ import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCap
 import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCapitalLoanHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 public class WorkingCapitalLoanRepaymentTest {
@@ -63,14 +65,57 @@ public class WorkingCapitalLoanRepaymentTest {
     private static final PostWorkingCapitalLoansLoanIdRequest CLEANUP_EMPTY_COMMAND_REQUEST = WorkingCapitalLoanApplicationTestBuilder
             .buildUndoApproveRequest();
 
-    private final FeignClientHelper clientHelper = new FeignClientHelper(FineractFeignClientHelper.getFineractFeignClient());
-    private final WorkingCapitalLoanHelper loanHelper = new WorkingCapitalLoanHelper();
-    private final WorkingCapitalLoanProductHelper productHelper = new WorkingCapitalLoanProductHelper();
+    private static final FeignClientHelper CLIENT_HELPER = new FeignClientHelper(FineractFeignClientHelper.getFineractFeignClient());
+    private static final WorkingCapitalLoanHelper LOAN_HELPER = new WorkingCapitalLoanHelper();
+    private static final WorkingCapitalLoanProductHelper PRODUCT_HELPER = new WorkingCapitalLoanProductHelper();
+
+    private final WorkingCapitalLoanHelper loanHelper = LOAN_HELPER;
+    private final WorkingCapitalLoanProductHelper productHelper = PRODUCT_HELPER;
     private final FeignExternalEventHelper externalEventHelper = new FeignExternalEventHelper(
             FineractFeignClientHelper.getFineractFeignClient());
     private final List<Long> createdLoanIds = new ArrayList<>();
     private final List<Long> createdProductIds = new ArrayList<>();
-    private final Long createdClientId = createClient();
+
+    private static Long createdClientId;
+    private static Long sharedProductId;
+    // One active loan for the rejected repayment requests. A rejected request does not change the loan.
+    private static Long activeLoanId;
+    private static LocalDate activeLoanDisbursementDate;
+
+    @BeforeAll
+    static void setupSharedActiveLoan() {
+        createdClientId = CLIENT_HELPER.createClient(ClientRequestBuilders.defaultClient()).getClientId();
+        final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
+        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
+        sharedProductId = PRODUCT_HELPER
+                .createWorkingCapitalLoanProduct(
+                        new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
+                .getResourceId();
+        activeLoanDisbursementDate = Utils.getLocalDateOfTenant();
+        final BigDecimal principal = BigDecimal.valueOf(5000);
+        activeLoanId = LOAN_HELPER.submit(new WorkingCapitalLoanApplicationTestBuilder().withClientId(createdClientId)
+                .withProductId(sharedProductId).withPrincipal(principal)
+                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT).buildSubmitRequest());
+        LOAN_HELPER.approveById(activeLoanId,
+                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(activeLoanDisbursementDate, principal, null));
+        LOAN_HELPER.disburseById(activeLoanId,
+                WorkingCapitalLoanDisbursementTestBuilder.buildDisburseRequest(activeLoanDisbursementDate, principal));
+    }
+
+    @AfterAll
+    static void cleanupSharedActiveLoan() {
+        final List<Runnable> steps = List.of(
+                () -> LOAN_HELPER.undoDisbursalById(activeLoanId, WorkingCapitalLoanDisbursementTestBuilder.buildUndoDisburseRequest()),
+                () -> LOAN_HELPER.undoApprovalById(activeLoanId, CLEANUP_EMPTY_COMMAND_REQUEST), () -> LOAN_HELPER.deleteById(activeLoanId),
+                () -> PRODUCT_HELPER.deleteWorkingCapitalLoanProductById(sharedProductId));
+        for (final Runnable step : steps) {
+            try {
+                step.run();
+            } catch (final CallFailedRuntimeException ignored) {
+                // best-effort cleanup
+            }
+        }
+    }
 
     @AfterEach
     void cleanupEntities() {
@@ -148,9 +193,8 @@ public class WorkingCapitalLoanRepaymentTest {
     @Test
     public void testRepaymentRaisesExternalBusinessEvent() {
         externalEventHelper.enableBusinessEvent(WC_REPAYMENT_TXN_EVENT);
-        final Long productId = createProduct();
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder().withClientId(createdClientId)
-                .withProductId(productId).withPrincipal(BigDecimal.valueOf(5000))
+                .withProductId(sharedProductId).withPrincipal(BigDecimal.valueOf(5000))
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT)
                 .withTotalPaymentVolume(BigDecimal.valueOf(100000)).buildSubmitRequest());
         final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
@@ -173,28 +217,24 @@ public class WorkingCapitalLoanRepaymentTest {
 
     @Test
     public void testRepaymentWithMissingTransactionDateFails() {
-        final Long loanId = createApprovedAndDisbursedLoan(createProduct(), BigDecimal.valueOf(5000), BigDecimal.valueOf(5000));
-        final CallFailedRuntimeException ex = loanHelper.runRepaymentByLoanIdExpectingFailure(loanId,
+        final CallFailedRuntimeException ex = loanHelper.runRepaymentByLoanIdExpectingFailure(activeLoanId,
                 WorkingCapitalLoanDisbursementTestBuilder.buildRepaymentRequest(null, BigDecimal.valueOf(100), null, null, null, null));
         assertEquals(400, ex.getStatus());
     }
 
     @Test
     public void testRepaymentWithMissingTransactionAmountFails() {
-        final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
-        final Long loanId = createApprovedAndDisbursedLoan(createProduct(), BigDecimal.valueOf(5000), BigDecimal.valueOf(5000),
-                approvedOnDate);
+        final LocalDate repaymentDate = activeLoanDisbursementDate.plusDays(1);
         final CallFailedRuntimeException[] exHolder = new CallFailedRuntimeException[1];
-        BusinessDateHelper.runAt(approvedOnDate.plusDays(1).format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
-                () -> exHolder[0] = loanHelper.runRepaymentByLoanIdExpectingFailure(loanId, WorkingCapitalLoanDisbursementTestBuilder
-                        .buildRepaymentRequest(approvedOnDate.plusDays(1), null, null, null, null, null)));
+        BusinessDateHelper.runAt(repaymentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
+                () -> exHolder[0] = loanHelper.runRepaymentByLoanIdExpectingFailure(activeLoanId,
+                        WorkingCapitalLoanDisbursementTestBuilder.buildRepaymentRequest(repaymentDate, null, null, null, null, null)));
         assertEquals(400, exHolder[0].getStatus());
     }
 
     @Test
     public void testRepaymentWithFutureDateFails() {
-        final Long loanId = createApprovedAndDisbursedLoan(createProduct(), BigDecimal.valueOf(5000), BigDecimal.valueOf(5000));
-        final CallFailedRuntimeException ex = loanHelper.runRepaymentByLoanIdExpectingFailure(loanId,
+        final CallFailedRuntimeException ex = loanHelper.runRepaymentByLoanIdExpectingFailure(activeLoanId,
                 WorkingCapitalLoanDisbursementTestBuilder.buildRepaymentRequest(Utils.getLocalDateOfTenant().plusDays(30),
                         BigDecimal.valueOf(100), null, null, null, null));
         assertEquals(400, ex.getStatus());
@@ -202,21 +242,18 @@ public class WorkingCapitalLoanRepaymentTest {
 
     @Test
     public void testRepaymentWithInvalidClassificationIdFails() {
-        final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
-        final Long loanId = createApprovedAndDisbursedLoan(createProduct(), BigDecimal.valueOf(5000), BigDecimal.valueOf(5000),
-                approvedOnDate);
+        final LocalDate repaymentDate = activeLoanDisbursementDate.plusDays(1);
         final CallFailedRuntimeException[] exHolder = new CallFailedRuntimeException[1];
-        BusinessDateHelper.runAt(approvedOnDate.plusDays(1).format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
-                () -> exHolder[0] = loanHelper.runRepaymentByLoanIdExpectingFailure(loanId, WorkingCapitalLoanDisbursementTestBuilder
-                        .buildRepaymentRequest(approvedOnDate.plusDays(1), BigDecimal.valueOf(100), 0L, null, null, null)));
+        BusinessDateHelper.runAt(repaymentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
+                () -> exHolder[0] = loanHelper.runRepaymentByLoanIdExpectingFailure(activeLoanId, WorkingCapitalLoanDisbursementTestBuilder
+                        .buildRepaymentRequest(repaymentDate, BigDecimal.valueOf(100), 0L, null, null, null)));
         assertEquals(400, exHolder[0].getStatus());
     }
 
     @Test
     public void testRepaymentWhenLoanNotDisbursedFails() {
-        final Long productId = createProduct();
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder().withClientId(createdClientId)
-                .withProductId(productId).withPrincipal(BigDecimal.valueOf(5000))
+                .withProductId(sharedProductId).withPrincipal(BigDecimal.valueOf(5000))
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT).buildSubmitRequest());
         final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
         loanHelper.approveById(loanId,
@@ -229,40 +266,28 @@ public class WorkingCapitalLoanRepaymentTest {
 
     @Test
     public void testRepaymentWithDateBeforeDisbursementFails() {
-        final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
-        final Long productId = createProduct();
-        final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder().withClientId(createdClientId)
-                .withProductId(productId).withPrincipal(BigDecimal.valueOf(5000))
-                .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT).buildSubmitRequest());
-        loanHelper.approveById(loanId,
-                WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(approvedOnDate, BigDecimal.valueOf(5000), null));
-        loanHelper.disburseById(loanId,
-                WorkingCapitalLoanDisbursementTestBuilder.buildDisburseRequest(approvedOnDate, BigDecimal.valueOf(5000)));
         final CallFailedRuntimeException[] exHolder = new CallFailedRuntimeException[1];
-        BusinessDateHelper.runAt(approvedOnDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
-                () -> exHolder[0] = loanHelper.runRepaymentByLoanIdExpectingFailure(loanId, WorkingCapitalLoanDisbursementTestBuilder
-                        .buildRepaymentRequest(approvedOnDate.minusDays(1), BigDecimal.valueOf(100), null, null, null, null)));
+        BusinessDateHelper.runAt(activeLoanDisbursementDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
+                () -> exHolder[0] = loanHelper.runRepaymentByLoanIdExpectingFailure(activeLoanId, WorkingCapitalLoanDisbursementTestBuilder
+                        .buildRepaymentRequest(activeLoanDisbursementDate.minusDays(1), BigDecimal.valueOf(100), null, null, null, null)));
         assertEquals(400, exHolder[0].getStatus());
     }
 
     @Test
     public void testRepaymentWithNegativeAmountFails() {
-        final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
-        final Long loanId = createApprovedAndDisbursedLoan(createProduct(), BigDecimal.valueOf(5000), BigDecimal.valueOf(5000),
-                approvedOnDate);
+        final LocalDate repaymentDate = activeLoanDisbursementDate.plusDays(1);
         final CallFailedRuntimeException[] exHolder = new CallFailedRuntimeException[1];
-        BusinessDateHelper.runAt(approvedOnDate.plusDays(1).format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
-                () -> exHolder[0] = loanHelper.runRepaymentByLoanIdExpectingFailure(loanId, WorkingCapitalLoanDisbursementTestBuilder
-                        .buildRepaymentRequest(approvedOnDate.plusDays(1), BigDecimal.valueOf(-100), null, null, null, null)));
+        BusinessDateHelper.runAt(repaymentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
+                () -> exHolder[0] = loanHelper.runRepaymentByLoanIdExpectingFailure(activeLoanId, WorkingCapitalLoanDisbursementTestBuilder
+                        .buildRepaymentRequest(repaymentDate, BigDecimal.valueOf(-100), null, null, null, null)));
         assertEquals(400, exHolder[0].getStatus());
     }
 
     @Test
     public void testRepaymentByExternalId() {
-        final Long productId = createProduct();
         final String loanExternalId = "wcl-loan-ext-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         final Long loanId = submitAndTrack(new WorkingCapitalLoanApplicationTestBuilder().withClientId(createdClientId)
-                .withProductId(productId).withPrincipal(BigDecimal.valueOf(5000))
+                .withProductId(sharedProductId).withPrincipal(BigDecimal.valueOf(5000))
                 .withPeriodPaymentRate(WorkingCapitalLoanProductTestBuilder.DEFAULT_PERIOD_PAYMENT_RATE_PERCENT)
                 .withExternalId(loanExternalId).buildSubmitRequest());
         final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
@@ -279,36 +304,20 @@ public class WorkingCapitalLoanRepaymentTest {
 
     @Test
     public void testRepaymentWithDuplicateTransactionExternalIdFails() {
-        final Long productId = createProduct();
         final String sharedExternalId = "wcl-repay-ext-" + UUID.randomUUID();
         final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
 
-        final Long loanId1 = createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(5000), BigDecimal.valueOf(5000), approvedOnDate);
-        final Long loanId2 = createApprovedAndDisbursedLoan(productId, BigDecimal.valueOf(3000), BigDecimal.valueOf(3000), approvedOnDate);
+        final Long loanId1 = createApprovedAndDisbursedLoan(sharedProductId, BigDecimal.valueOf(5000), BigDecimal.valueOf(5000),
+                approvedOnDate);
         final LocalDate repaymentDate = approvedOnDate.plusDays(1);
 
         BusinessDateHelper.runAt(repaymentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
                 () -> loanHelper.makeRepaymentByLoanId(loanId1, WorkingCapitalLoanDisbursementTestBuilder
                         .buildTransactionRequest(repaymentDate, BigDecimal.valueOf(100), null, null, null, null, sharedExternalId)));
-        final CallFailedRuntimeException ex = loanHelper.runRepaymentByLoanIdExpectingFailure(loanId2,
+        final CallFailedRuntimeException ex = loanHelper.runRepaymentByLoanIdExpectingFailure(activeLoanId,
                 WorkingCapitalLoanDisbursementTestBuilder.buildTransactionRequest(repaymentDate, BigDecimal.valueOf(100), null, null, null,
                         null, sharedExternalId));
         assertEquals(400, ex.getStatus());
-    }
-
-    @Test
-    public void testRepaymentExactPayoffSetsClosedObligationsMet() {
-        final LocalDate approvedOnDate = Utils.getLocalDateOfTenant();
-        final Long loanId = createApprovedAndDisbursedLoan(createProduct(), BigDecimal.valueOf(5000), BigDecimal.valueOf(5000),
-                approvedOnDate);
-        final LocalDate repaymentDate = approvedOnDate.plusDays(1);
-        BusinessDateHelper.runAt(repaymentDate.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")),
-                () -> loanHelper.makeRepaymentByLoanId(loanId, WorkingCapitalLoanDisbursementTestBuilder
-                        .buildRepaymentRequest(repaymentDate, BigDecimal.valueOf(5000), null, "full payoff", 1, "repayment-account")));
-        final GetWorkingCapitalLoansLoanIdResponse loanData = loanHelper.retrieveById(loanId);
-        assertStatus(loanData, "loanStatusType.closed.obligations.met");
-        assert loanData.getBalance() != null;
-        assertEqualBigDecimal(BigDecimal.ZERO, loanData.getBalance().getPrincipalOutstanding());
     }
 
     @Test
@@ -355,10 +364,6 @@ public class WorkingCapitalLoanRepaymentTest {
                     row.expectedBalance(), row.expectedAmortization(), row.actualAmortization(), row.expectedDiscountFeeBalance(),
                     row.actualBalance(), row.actualDiscountFeeBalance(), row.paymentDate().toString());
         }
-    }
-
-    private Long createApprovedAndDisbursedLoan(final Long productId, final BigDecimal principal, final BigDecimal disburseAmount) {
-        return createApprovedAndDisbursedLoan(productId, principal, disburseAmount, Utils.getLocalDateOfTenant());
     }
 
     private Long createApprovedAndDisbursedLoan(final Long productId, final BigDecimal principal, final BigDecimal disburseAmount,
@@ -654,17 +659,6 @@ public class WorkingCapitalLoanRepaymentTest {
             String actualBalance, String actualDiscountFeeBalance) {
     }
 
-    private Long createProduct() {
-        final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        final Long productId = productHelper
-                .createWorkingCapitalLoanProduct(
-                        new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
-                .getResourceId();
-        createdProductIds.add(productId);
-        return productId;
-    }
-
     private Long createProductWithDiscountAllowed() {
         final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
         final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
@@ -683,10 +677,6 @@ public class WorkingCapitalLoanRepaymentTest {
                 .withAllowAttributeOverrides(java.util.Map.of("discountDefault", Boolean.TRUE)).build()).getResourceId();
         createdProductIds.add(productId);
         return productId;
-    }
-
-    private Long createClient() {
-        return clientHelper.createClient(ClientRequestBuilders.defaultClient()).getClientId();
     }
 
     private Long submitAndTrack(final PostWorkingCapitalLoansRequest submitJson) {

@@ -44,12 +44,17 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
     private final LoanDeferredChargeBalanceRepository deferredChargeBalanceRepository;
     private final BusinessEventNotifierService businessEventNotifierService;
     private final ExternalIdFactory externalIdFactory;
+    private final LoanJournalEntryPoster journalEntryPoster;
 
     @Override
     @Transactional
     public void createForEffectiveCharge(final Loan loan, final LoanCharge loanCharge, final LocalDate transactionDate) {
         // A charge waived before it became effective never defers any income.
         if (loanCharge == null || !loanCharge.isAmortized() || loanCharge.isWaived()) {
+            return;
+        }
+        // Remaining deferred income was released on charge-off; do not open a new deferral while charged off.
+        if (loan != null && loan.isChargedOff()) {
             return;
         }
         // Future-dated specified-due-date charges wait until due (e.g. a later COB run); never post a future
@@ -83,8 +88,24 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         balance.setWindowEndDate(resolveWindowEndDate(loanCharge, transactionDate));
         deferredChargeBalanceRepository.saveAndFlush(balance);
 
+        journalEntryPoster.postJournalEntriesForLoanTransaction(deferredChargeTransaction, false, false);
+
         businessEventNotifierService
                 .notifyPostBusinessEvent(new LoanDeferredChargeTransactionCreatedBusinessEvent(deferredChargeTransaction));
+    }
+
+    @Override
+    @Transactional
+    public void createDueSpecifiedDueDateDeferrals(final Loan loan, final LocalDate asOfDate) {
+        if (loan == null || asOfDate == null) {
+            return;
+        }
+        for (final LoanCharge charge : loan.getCharges()) {
+            if (charge.isActive() && charge.isAmortized() && charge.isSpecifiedDueDate() && !charge.isWaived()
+                    && !DateUtils.isAfter(charge.getDueLocalDate(), asOfDate)) {
+                createForEffectiveCharge(loan, charge, charge.getDueLocalDate());
+            }
+        }
     }
 
     @Override

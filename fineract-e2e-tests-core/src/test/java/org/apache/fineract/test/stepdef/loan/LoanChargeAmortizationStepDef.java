@@ -157,6 +157,17 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
                 new PostLoansLoanIdChargesChargeIdRequest(), Map.<String, Object>of("command", "waive")));
     }
 
+    @When("Admin makes a charge adjustment for the added amortized charge with {double} EUR transaction amount")
+    public void adjustAddedAmortizedCharge(final Double amount) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final Long loanChargeId = testContext().get(LOAN_CHARGE_ID);
+        assertThat(loanChargeId).as("a charge must be added to the loan first in this scenario").isNotNull();
+        final PostLoansLoanIdChargesChargeIdRequest request = loanRequestFactory.defaultChargeAdjustmentRequest().amount(amount)
+                .externalId("");
+        ok(() -> fineractClient.loanCharges().executeLoanChargeOnExistingCharge(loanResponse.getLoanId(), loanChargeId, request,
+                Map.<String, Object>of("command", "adjustment")));
+    }
+
     @Then("Adding the amortized charge to a new Loan with the charge amortization product results an error:")
     public void addAmortizedChargeFails(final DataTable table) {
         createLoan(LoanRequestFactory.DATE_SUBMIT_STRING, LoanRequestFactory.DEFAULT_PRINCIPAL, false, null, null, null);

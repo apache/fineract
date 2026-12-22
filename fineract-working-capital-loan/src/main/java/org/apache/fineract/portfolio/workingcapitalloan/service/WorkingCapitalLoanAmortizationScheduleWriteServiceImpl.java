@@ -322,14 +322,15 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
      */
     @NonNull
     private ProjectedAmortizationScheduleModel reconstructScheduleModel(final WorkingCapitalLoan loan,
-            final List<PrincipalPayment> payments, final List<PrincipalAdjustment> adjustments, final ScheduleFrequency frequency) {
+            final List<PrincipalPayment> payments, final List<PrincipalAdjustment> adjustments, final List<PrincipalChargeback> chargebacks,
+            final ScheduleFrequency frequency) {
         final BigDecimal disbursedAmount = loan.getFirstActualDisbursementAmount();
         final LocalDate disbursementDate = loan.getFirstActualDisbursementDate();
         final List<WorkingCapitalLoanPeriodPaymentRateChange> rateChanges = rateChangeRepository
                 .findByWorkingCapitalLoanIdAndReversedFalse(loan.getId());
         final ProjectedAmortizationScheduleModel model = generateBaseModel(loan, disbursedAmount, disbursementDate,
                 resolveOriginalPeriodPaymentRate(loan), frequency);
-        replayRateChangesAndPayments(model, rateChanges, payments);
+        replayRateChangesAndPayments(model, rateChanges, payments, chargebacks);
         // Principal re-injected by an over-refunding credit balance refund is overlaid after the payment/rate-change
         // replay: it is not a payment competing for replay order, but a correction restoring principal the refund
         // handed back, so it lands on the schedule the replayed payments already produced.
@@ -355,9 +356,13 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
     }
 
     private void replayRateChangesAndPayments(final ProjectedAmortizationScheduleModel model,
-            final List<WorkingCapitalLoanPeriodPaymentRateChange> rateChanges, final List<PrincipalPayment> payments) {
-        final Stream<ScheduleEvent> paymentEvents = payments.stream().filter(p -> p.amount() != null && p.amount().signum() > 0)
-                .map(p -> new PaymentEvent(p.date(), p.amount(), p.createdDate(), p.transactionId()));
+            final List<WorkingCapitalLoanPeriodPaymentRateChange> rateChanges, final List<PrincipalPayment> payments,
+            final List<PrincipalChargeback> chargebacks) {
+        final Stream<ScheduleEvent> paymentEvents = Stream.concat(
+                payments.stream().filter(p -> p.amount() != null && p.amount().signum() > 0)
+                        .map(p -> new PaymentEvent(p.date(), p.amount(), p.createdDate(), p.transactionId())),
+                chargebacks.stream().filter(c -> c.amount() != null && c.amount().signum() > 0)
+                        .map(c -> new ChargebackEvent(c.date(), c.amount(), c.createdDate(), c.transactionId())));
         final Stream<ScheduleEvent> rateChangeEvents = rateChanges.stream().map(change -> new RateChangeEvent(change.getEffectiveDate(),
                 change.getNewRate(), change.getCreatedDate().orElse(null), change.getId()));
 
@@ -366,6 +371,7 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
         Stream.concat(paymentEvents, rateChangeEvents).sorted(REPLAY_ORDER).forEach(event -> {
             switch (event) {
                 case PaymentEvent p -> model.applyPayment(p.date(), p.amount());
+                case ChargebackEvent c -> model.applyChargeback(c.date(), c.amount());
                 case RateChangeEvent r -> model.applyRateChange(r.newRate(), r.date(), DateUtils.getBusinessLocalDate());
             }
         });
@@ -375,7 +381,7 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
      * A dated schedule modifier replayed during reconstruction. Sealed so the dispatch in
      * {@link #replayRateChangesAndPayments} stays exhaustive: adding a new modifier type forces it to be handled there.
      */
-    private sealed interface ScheduleEvent permits PaymentEvent, RateChangeEvent {
+    private sealed interface ScheduleEvent permits PaymentEvent, ChargebackEvent, RateChangeEvent {
 
         LocalDate date();
 
@@ -387,6 +393,9 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
     }
 
     private record PaymentEvent(LocalDate date, BigDecimal amount, OffsetDateTime createdDate, Long sourceId) implements ScheduleEvent {
+    }
+
+    private record ChargebackEvent(LocalDate date, BigDecimal amount, OffsetDateTime createdDate, Long sourceId) implements ScheduleEvent {
     }
 
     private record RateChangeEvent(LocalDate date, BigDecimal newRate, OffsetDateTime createdDate, Long sourceId) implements ScheduleEvent {
@@ -489,13 +498,13 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
     }
 
     @Override
-    public void applyPrincipalAdjustment(final WorkingCapitalLoan loan, final LocalDate date, final BigDecimal amount) {
-        updateStoredModel(loan, date, amount, model -> model.applyPrincipalAdjustment(date, amount));
+    public void applyChargeback(final WorkingCapitalLoan loan, final LocalDate date, final BigDecimal amount) {
+        updateStoredModel(loan, date, amount, model -> model.applyChargeback(date, amount));
     }
 
     @Override
-    public void undoPrincipalAdjustment(final WorkingCapitalLoan loan, final LocalDate date, final BigDecimal amount) {
-        updateStoredModel(loan, date, amount, model -> model.undoPrincipalAdjustment(date, amount));
+    public void undoChargeback(final WorkingCapitalLoan loan, final LocalDate date, final BigDecimal amount) {
+        updateStoredModel(loan, date, amount, model -> model.undoChargeback(date, amount));
     }
 
     private void updateStoredModel(final WorkingCapitalLoan loan, final LocalDate date, final BigDecimal amount,
@@ -547,7 +556,8 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
         final List<PrincipalAdjustment> preservedAdjustments = currentModel.snapshotPrincipalAdjustments().stream()
                 .map(adjustment -> new PrincipalAdjustment(adjustment.date(), adjustment.amount().getAmount())).toList();
 
-        return writeReconstructed(loan, preservedPayments, preservedAdjustments, ScheduleFrequency.of(currentModel));
+        return writeReconstructed(loan, preservedPayments, preservedAdjustments, preservedChargebacks(currentModel),
+                ScheduleFrequency.of(currentModel));
     }
 
     @Override
@@ -556,9 +566,17 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
 
         final List<PrincipalPayment> payments = new ArrayList<>();
         final List<PrincipalAdjustment> adjustments = new ArrayList<>();
-        collectPrincipalHistory(loan, payments, adjustments);
+        final List<PrincipalChargeback> chargebacks = new ArrayList<>();
+        collectPrincipalHistory(loan, payments, adjustments, chargebacks);
 
-        writeReconstructed(loan, payments, adjustments, scheduledFrequency(loan));
+        writeReconstructed(loan, payments, adjustments, chargebacks, scheduledFrequency(loan));
+    }
+
+    /** The chargebacks recorded on {@code model}, each on the day it was posted. */
+    private static List<PrincipalChargeback> preservedChargebacks(final ProjectedAmortizationScheduleModel model) {
+        return model.snapshotChargebacks().stream()
+                .map(chargeback -> new PrincipalChargeback(chargeback.effectiveDate(), chargeback.amount().getAmount(), null, null))
+                .toList();
     }
 
     /**
@@ -575,13 +593,14 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
      * <p>
      * Which transactions contribute, and as what, follows the transaction replay in
      * {@code WorkingCapitalLoanTransactionReprocessingServiceImpl}: a charge-off moves no principal and contributes
-     * nothing; a credit balance refund contributes the part of itself no overpayment was backing, and a chargeback the
-     * principal it charged back, each as a principal adjustment on its own date; every other repayment-like transaction
-     * contributes the principal its allocation records. A transaction never allocated has nothing to say about
-     * principal and is skipped.
+     * nothing; a credit balance refund contributes the part of itself no overpayment was backing, as a principal
+     * adjustment on its own date; a chargeback contributes the principal it charged back, as a negative payment on its
+     * own date; every other repayment-like transaction contributes the principal its allocation records. The repayment
+     * a chargeback took back keeps its own payment. A transaction never allocated has nothing to say about principal
+     * and is skipped.
      */
     private void collectPrincipalHistory(final WorkingCapitalLoan loan, final List<PrincipalPayment> payments,
-            final List<PrincipalAdjustment> adjustments) {
+            final List<PrincipalAdjustment> adjustments, final List<PrincipalChargeback> chargebacks) {
         for (final WorkingCapitalLoanTransaction transaction : transactionRepository
                 .findByWcLoan_IdOrderByTransactionDateAscIdAsc(loan.getId())) {
             if (transaction.isReversed() || transaction.getTypeOf() == LoanTransactionType.CHARGE_OFF) {
@@ -592,9 +611,11 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
                 continue;
             }
             final BigDecimal principalPortion = MathUtil.nullToZero(allocation.getPrincipalPortion());
-            if (transaction.getTypeOf() == LoanTransactionType.CREDIT_BALANCE_REFUND
-                    || transaction.getTypeOf() == LoanTransactionType.CHARGEBACK) {
+            if (transaction.getTypeOf() == LoanTransactionType.CREDIT_BALANCE_REFUND) {
                 adjustments.add(new PrincipalAdjustment(transaction.getTransactionDate(), principalPortion));
+            } else if (transaction.getTypeOf() == LoanTransactionType.CHARGEBACK) {
+                chargebacks.add(new PrincipalChargeback(transaction.getTransactionDate(), principalPortion,
+                        transaction.getCreatedDate().orElse(null), transaction.getId()));
             } else if (transaction.getTransactionType().isRepaymentType()) {
                 payments.add(new PrincipalPayment(transaction.getTransactionDate(), principalPortion,
                         transaction.getCreatedDate().orElse(null), transaction.getId()));
@@ -603,12 +624,12 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
     }
 
     private ProjectedAmortizationScheduleModel writeReconstructed(final WorkingCapitalLoan loan, final List<PrincipalPayment> payments,
-            final List<PrincipalAdjustment> adjustments, final ScheduleFrequency frequency) {
+            final List<PrincipalAdjustment> adjustments, final List<PrincipalChargeback> chargebacks, final ScheduleFrequency frequency) {
         // A pathological rate can make a re-solved segment non-computable (zero daily payment, over-cap term,
         // non-convergent EIR); surface those as a domain-rule error.
         final ProjectedAmortizationScheduleModel model;
         try {
-            model = reconstructScheduleModel(loan, payments, adjustments, frequency);
+            model = reconstructScheduleModel(loan, payments, adjustments, chargebacks, frequency);
         } catch (final IllegalStateException | IllegalArgumentException | ArithmeticException e) {
             throw notCalculable(loan, e);
         }
@@ -641,17 +662,19 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
         final List<PrincipalAdjustment> preservedAdjustments = currentModel.snapshotPrincipalAdjustments().stream()
                 .map(adjustment -> new PrincipalAdjustment(adjustment.date(), adjustment.amount().getAmount())).toList();
 
-        writeReconstructed(loan, preservedPayments, preservedAdjustments, ScheduleFrequency.of(currentModel));
+        writeReconstructed(loan, preservedPayments, preservedAdjustments, preservedChargebacks(currentModel),
+                ScheduleFrequency.of(currentModel));
     }
 
     @Override
     public void rebuildScheduleFromPrincipalPayments(final WorkingCapitalLoan loan, final List<PrincipalPayment> principalPayments,
-            final List<PrincipalAdjustment> principalAdjustments) {
+            final List<PrincipalAdjustment> principalAdjustments, final List<PrincipalChargeback> principalChargebacks) {
         Validate.notNull(loan, "loan must not be null");
         Validate.notNull(principalPayments, "principalPayments must not be null");
         Validate.notNull(principalAdjustments, "principalAdjustments must not be null");
+        Validate.notNull(principalChargebacks, "principalChargebacks must not be null");
 
-        writeReconstructed(loan, principalPayments, principalAdjustments, scheduledFrequency(loan));
+        writeReconstructed(loan, principalPayments, principalAdjustments, principalChargebacks, scheduledFrequency(loan));
     }
 
     @Override

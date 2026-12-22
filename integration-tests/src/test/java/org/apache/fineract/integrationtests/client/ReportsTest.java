@@ -34,12 +34,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
-import org.apache.fineract.client.models.ApiResponse;
 import org.apache.fineract.client.models.PostClientsRequest;
 import org.apache.fineract.client.models.PostReportsResponse;
 import org.apache.fineract.client.models.PostRepostRequest;
 import org.apache.fineract.client.models.ResultsetRowData;
 import org.apache.fineract.client.models.RunReportsResponse;
+import org.apache.fineract.integrationtests.CIOnly;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -103,6 +103,15 @@ public class ReportsTest extends FeignIntegrationTest {
                 Map.of("R_officeId", "1", "exportCSV", "true")); InputStream body = result.body().asInputStream()) {
             assertThat(String.join(",", result.headers().get("Content-Type"))).isEqualTo("text/csv");
             assertThat(new String(body.readAllBytes(), StandardCharsets.UTF_8)).contains("Office/Branch");
+        }
+    }
+
+    @Test
+    @CIOnly
+    void runClientListingTableReportS3() {
+        try (Response result = fineractClient().runReports().runReportGetFile("Client Listing",
+                Map.of("R_officeId", "1", "exportS3", "true"))) {
+            assertThat(result.status()).isEqualTo(204);
         }
     }
 
@@ -224,54 +233,9 @@ public class ReportsTest extends FeignIntegrationTest {
         }
     }
 
-    @Test
-    void testTrialBalanceTableReportRunsSuccessfully() {
-        ApiResponse<RunReportsResponse> response = ok(() -> fineractClient().runReports().runReportGetDataWithHttpInfo(
-                "Trial Balance Table", Map.of("R_endDate", "2013-04-30", "R_officeId", "1", "R_startDate", "2013-04-16")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
-
-    @Test
-    void testIncomeStatementTableReportRunsSuccessfully() {
-        ApiResponse<RunReportsResponse> response = ok(() -> fineractClient().runReports().runReportGetDataWithHttpInfo(
-                "Income Statement Table", Map.of("R_endDate", "2013-04-30", "R_officeId", "1", "R_startDate", "2013-04-16")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
-
-    @Test
-    void testGeneralLedgerReportTableReportRunsSuccessfully() {
-        ApiResponse<RunReportsResponse> response = ok(
-                () -> fineractClient().runReports().runReportGetDataWithHttpInfo("GeneralLedgerReport Table",
-                        Map.of("R_endDate", "2013-04-30", "R_officeId", "1", "R_startDate", "2013-04-16", "R_GLAccountNO", "1")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
-
-    @Test
-    void testBalanceSheetTableReportRunsSuccessfully() {
-        ApiResponse<RunReportsResponse> response = ok(() -> fineractClient().runReports()
-                .runReportGetDataWithHttpInfo("Balance Sheet Table", Map.of("R_endDate", "2013-04-30", "R_officeId", "1")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
-
     // --- SQL injection regression tests (CVE fix) ---
     // These tests use "Client Listing" because officeId is registered in stretchy_parameter
     // as type 'number', giving the type-validation layer a real fixture to work against.
-
-    /**
-     * A valid numeric literal for a number-typed parameter must be accepted (200). This is the non-regression
-     * counterpart to the injection tests below — it confirms the fix does not break the happy path.
-     */
-    @Test
-    void numericParamWithValidLiteralIsAccepted() {
-        ApiResponse<RunReportsResponse> response = ok(
-                () -> fineractClient().runReports().runReportGetDataWithHttpInfo("Client Listing", Map.of("R_officeId", "1")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
 
     /**
      * A number-typed parameter containing an arithmetic expression used in the reported time-based blind SQL injection

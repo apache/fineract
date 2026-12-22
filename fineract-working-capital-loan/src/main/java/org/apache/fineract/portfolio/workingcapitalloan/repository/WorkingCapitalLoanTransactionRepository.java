@@ -145,6 +145,24 @@ public interface WorkingCapitalLoanTransactionRepository extends JpaRepository<W
     List<TransactionDateAndAmountHolder> fetchTransactionDateAndAmount(@Param("wcLoanId") Long wcLoanId,
             @Param("transactionTypes") List<LoanTransactionType> transactionTypes);
 
+    /** The total principal portion of the non-reversed transactions of the given types for each transaction date. */
+    @Query("""
+            SELECT t.transactionDate, SUM(a.principalPortion)
+            FROM WorkingCapitalLoanTransaction t
+            JOIN t.allocation a
+            WHERE t.reversed = FALSE
+            AND t.wcLoan.id = :wcLoanId
+            AND t.transactionType in :transactionTypes
+            GROUP BY t.transactionDate
+            """)
+    List<TransactionDateAndAmountHolder> fetchTransactionDateAndPrincipalPortion(@Param("wcLoanId") Long wcLoanId,
+            @Param("transactionTypes") List<LoanTransactionType> transactionTypes);
+
+    /** The total amount of the non-reversed chargebacks of the loan for each transaction date. */
+    default List<TransactionDateAndAmountHolder> findActiveChargebackAmounts(final Long wcLoanId) {
+        return fetchTransactionDateAndAmount(wcLoanId, List.of(LoanTransactionType.CHARGEBACK));
+    }
+
     /**
      * Whether a non-reversed transaction sorts strictly after the given one, in the same (transaction date, id) order
      * the replay uses. The given transaction is excluded by the strict comparison itself, and reversed transactions no
@@ -213,6 +231,22 @@ public interface WorkingCapitalLoanTransactionRepository extends JpaRepository<W
             AND t.transactionDate = :date
             """)
     boolean existsActiveTransactionOn(@Param("wcLoanId") Long wcLoanId, @Param("transactionType") LoanTransactionType transactionType,
+            @Param("date") LocalDate date);
+
+    /**
+     * Whether the loan has a non-reversed transaction of the given types that was saved after the transaction
+     * {@code transactionId} and is dated on or after {@code date}.
+     */
+    @Query("""
+            SELECT CASE WHEN COUNT(t) > 0 THEN TRUE ELSE FALSE END FROM WorkingCapitalLoanTransaction t
+            WHERE t.wcLoan.id = :wcLoanId
+            AND t.reversed = FALSE
+            AND t.transactionType in :transactionTypes
+            AND t.id > :transactionId
+            AND t.transactionDate >= :date
+            """)
+    boolean existsActiveTransactionPostedAfter(@Param("wcLoanId") Long wcLoanId,
+            @Param("transactionTypes") List<LoanTransactionType> transactionTypes, @Param("transactionId") Long transactionId,
             @Param("date") LocalDate date);
 
     /**

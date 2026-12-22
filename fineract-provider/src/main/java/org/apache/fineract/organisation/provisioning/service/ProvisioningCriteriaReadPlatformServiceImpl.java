@@ -18,7 +18,13 @@
  */
 package org.apache.fineract.organisation.provisioning.service;
 
-import java.math.BigDecimal;
+import static org.apache.fineract.query.QMAppuser.mAppuser;
+import static org.apache.fineract.query.QMProvisionCategory.mProvisionCategory;
+import static org.apache.fineract.query.QMProvisioningCriteria.mProvisioningCriteria;
+import static org.apache.fineract.query.QMProvisioningCriteriaDefinition.mProvisioningCriteriaDefinition;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -33,9 +39,11 @@ import org.apache.fineract.organisation.provisioning.data.ProvisioningCriteriaDe
 import org.apache.fineract.organisation.provisioning.exception.ProvisioningCriteriaNotFoundException;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
 import org.apache.fineract.portfolio.loanproduct.service.LoanProductReadPlatformService;
+import org.apache.fineract.query.QAccGlAccount;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 public class ProvisioningCriteriaReadPlatformServiceImpl implements ProvisioningCriteriaReadPlatformService {
@@ -45,6 +53,11 @@ public class ProvisioningCriteriaReadPlatformServiceImpl implements Provisioning
     private final LoanProductReadPlatformService loanProductReadPlatformService;
     private final GLAccountReadPlatformService glAccountReadPlatformService;
     private final LoanProductReadPlatformService loanProductReaPlatformService;
+    private final SQLQueryFactory queryFactory;
+
+    // acc_gl_account is joined twice, so each join needs its own alias.
+    private static final QAccGlAccount LIABILITY_ACCOUNT = new QAccGlAccount("lia");
+    private static final QAccGlAccount EXPENSE_ACCOUNT = new QAccGlAccount("expe");
 
     @Override
     public ProvisioningCriteriaData retrievePrivisiongCriteriaTemplate() {
@@ -77,28 +90,17 @@ public class ProvisioningCriteriaReadPlatformServiceImpl implements Provisioning
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<ProvisioningCriteriaData> retrieveAllProvisioningCriterias() {
-        ProvisioningCriteriaRowMapper mapper = new ProvisioningCriteriaRowMapper();
-        final String sql = "select " + mapper.schema();
-        return this.jdbcTemplate.query(sql, mapper); // NOSONAR
-    }
-
-    private static final class ProvisioningCriteriaRowMapper implements RowMapper<ProvisioningCriteriaData> {
-
-        @Override
-        public ProvisioningCriteriaData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            Long criteriaId = rs.getLong("id");
-            String criteriaName = rs.getString("criteriaName");
-            String createdBy = rs.getString("username");
-            return ProvisioningCriteriaData.toLookup(criteriaId, criteriaName, createdBy);
-        }
-
-        private String schema() {
-            return "mpc.id as id, mpc.criteria_name as criteriaName, appu.username as username from m_provisioning_criteria as mpc LEFT JOIN m_appuser appu on mpc.createdby_id=appu.id";
-        }
+        return queryFactory.select(mProvisioningCriteria.id, mProvisioningCriteria.criteriaName, mAppuser.username)
+                .from(mProvisioningCriteria).leftJoin(mAppuser).on(mProvisioningCriteria.createdbyId.eq(mAppuser.id)).fetch().stream()
+                .map(row -> ProvisioningCriteriaData.toLookup(row.get(mProvisioningCriteria.id),
+                        row.get(mProvisioningCriteria.criteriaName), row.get(mAppuser.username)))
+                .toList();
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ProvisioningCriteriaData retrieveProvisioningCriteria(Long criteriaId) {
         try {
             String criteriaName = retrieveCriteriaName(criteriaId);
@@ -114,47 +116,36 @@ public class ProvisioningCriteriaReadPlatformServiceImpl implements Provisioning
     }
 
     private List<ProvisioningCriteriaDefinitionData> retrieveProvisioningDefinitions(Long criteriaId) {
-        ProvisioningCriteriaDefinitionRowMapper rowMapper = new ProvisioningCriteriaDefinitionRowMapper();
-        final String sql = "select " + rowMapper.schema() + " where pc.criteria_id = ?";
-        return this.jdbcTemplate.query(sql, rowMapper, new Object[] { criteriaId }); // NOSONAR
+        return queryFactory
+                .select(mProvisioningCriteriaDefinition.id, mProvisioningCriteriaDefinition.categoryId, mProvisionCategory.categoryName,
+                        mProvisioningCriteriaDefinition.minAge, mProvisioningCriteriaDefinition.maxAge,
+                        mProvisioningCriteriaDefinition.provisionPercentage, mProvisioningCriteriaDefinition.liabilityAccount,
+                        LIABILITY_ACCOUNT.glCode, LIABILITY_ACCOUNT.name, mProvisioningCriteriaDefinition.expenseAccount,
+                        EXPENSE_ACCOUNT.glCode, EXPENSE_ACCOUNT.name) //
+                .from(mProvisioningCriteriaDefinition) //
+                .leftJoin(LIABILITY_ACCOUNT).on(LIABILITY_ACCOUNT.id.eq(mProvisioningCriteriaDefinition.liabilityAccount)) //
+                .leftJoin(EXPENSE_ACCOUNT).on(EXPENSE_ACCOUNT.id.eq(mProvisioningCriteriaDefinition.expenseAccount)) //
+                .leftJoin(mProvisionCategory).on(mProvisionCategory.id.eq(mProvisioningCriteriaDefinition.categoryId)) //
+                .where(mProvisioningCriteriaDefinition.criteriaId.eq(criteriaId)) //
+                .fetch().stream().map(ProvisioningCriteriaReadPlatformServiceImpl::toDefinition).toList();
     }
 
-    private static final class ProvisioningCriteriaDefinitionRowMapper implements RowMapper<ProvisioningCriteriaDefinitionData> {
+    private static ProvisioningCriteriaDefinitionData toDefinition(final Tuple row) {
+        // Keep the old ResultSet defaults: getLong gave 0 for NULL.
+        return new ProvisioningCriteriaDefinitionData().setId(zeroIfNull(row.get(mProvisioningCriteriaDefinition.id)))
+                .setCategoryId(zeroIfNull(row.get(mProvisioningCriteriaDefinition.categoryId)))
+                .setCategoryName(row.get(mProvisionCategory.categoryName))
+                .setMinAge(zeroIfNull(row.get(mProvisioningCriteriaDefinition.minAge)))
+                .setMaxAge(zeroIfNull(row.get(mProvisioningCriteriaDefinition.maxAge)))
+                .setProvisioningPercentage(row.get(mProvisioningCriteriaDefinition.provisionPercentage))
+                .setLiabilityAccount(zeroIfNull(row.get(mProvisioningCriteriaDefinition.liabilityAccount)))
+                .setLiabilityCode(row.get(LIABILITY_ACCOUNT.glCode)).setLiabilityName(row.get(LIABILITY_ACCOUNT.name))
+                .setExpenseAccount(zeroIfNull(row.get(mProvisioningCriteriaDefinition.expenseAccount)))
+                .setExpenseCode(row.get(EXPENSE_ACCOUNT.glCode)).setExpenseName(row.get(EXPENSE_ACCOUNT.name));
+    }
 
-        private static final String PROVISIONING_CRITERIA_DEFINITION_SCHEMA = """
-                pc.id, pc.criteria_id, pc.category_id, mpc.category_name, pc.min_age, pc.max_age,
-                pc.provision_percentage, pc.liability_account, pc.expense_account, lia.gl_code as liabilitycode, expe.gl_code as expensecode,
-                lia.name as liabilityname, expe.name as expensename from m_provisioning_criteria_definition as pc
-                LEFT JOIN acc_gl_account lia ON lia.id = pc.liability_account
-                LEFT JOIN acc_gl_account expe ON expe.id = pc.expense_account
-                LEFT JOIN m_provision_category mpc ON mpc.id = pc.category_id\s""";
-
-        @Override
-        public ProvisioningCriteriaDefinitionData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum)
-                throws SQLException {
-            Long id = rs.getLong("id");
-            // Long criteriaId = rs.getLong("criteria_id");
-            Long categoryId = rs.getLong("category_id");
-            String categoryName = rs.getString("category_name");
-            Long minAge = rs.getLong("min_age");
-            Long maxAge = rs.getLong("max_age");
-            BigDecimal provisioningPercentage = rs.getBigDecimal("provision_percentage");
-            Long liabilityAccount = rs.getLong("liability_account");
-            String liabilityAccountCode = rs.getString("liabilitycode");
-            String liabilityAccountName = rs.getString("liabilityname");
-            Long expenseAccount = rs.getLong("expense_account");
-            String expenseAccountCode = rs.getString("expensecode");
-            String expenseAccountName = rs.getString("expensename");
-
-            return new ProvisioningCriteriaDefinitionData().setId(id).setCategoryId(categoryId).setCategoryName(categoryName)
-                    .setMinAge(minAge).setMaxAge(maxAge).setProvisioningPercentage(provisioningPercentage)
-                    .setLiabilityAccount(liabilityAccount).setLiabilityCode(liabilityAccountCode).setLiabilityName(liabilityAccountName)
-                    .setExpenseAccount(expenseAccount).setExpenseCode(expenseAccountCode).setExpenseName(expenseAccountName);
-        }
-
-        private String schema() {
-            return PROVISIONING_CRITERIA_DEFINITION_SCHEMA;
-        }
+    private static Long zeroIfNull(final Long value) {
+        return value == null ? 0L : value;
     }
 
     private String retrieveCriteriaName(Long criteriaId) {

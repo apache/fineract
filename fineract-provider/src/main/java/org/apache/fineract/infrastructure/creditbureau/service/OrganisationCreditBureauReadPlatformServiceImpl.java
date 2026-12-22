@@ -18,27 +18,30 @@
  */
 package org.apache.fineract.infrastructure.creditbureau.service;
 
+import static org.apache.fineract.query.QMCreditbureau.mCreditbureau;
+import static org.apache.fineract.query.QMOrganisationCreditbureau.mOrganisationCreditbureau;
+
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
+import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.creditbureau.data.OrganisationCreditBureauData;
+import org.apache.fineract.infrastructure.creditbureau.domain.OrganisationCreditBureauProjection;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class OrganisationCreditBureauReadPlatformServiceImpl implements OrganisationCreditBureauReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
-
-    @Autowired
-    public OrganisationCreditBureauReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate) {
-        this.context = context;
-        this.jdbcTemplate = jdbcTemplate;
-    }
+    private final SQLQueryFactory queryFactory;
 
     private static final class OrganisationCreditBureauMapper implements RowMapper<OrganisationCreditBureauData> {
 
@@ -78,13 +81,12 @@ public class OrganisationCreditBureauReadPlatformServiceImpl implements Organisa
     }
 
     @Override
-    public OrganisationCreditBureauData retrieveOrgCreditBureauById(long orgCbId) {
+    @Transactional(readOnly = true)
+    public OrganisationCreditBureauData retrieveOrgCreditBureauById(final long orgCbId) {
         this.context.authenticatedUser();
 
-        final OrganisationCreditBureauMapper rm = new OrganisationCreditBureauMapper();
-        final String sql = "select " + rm.schema() + " and ocb.id=?";
-
-        return this.jdbcTemplate.queryForObject(sql, rm, new Object[] { orgCbId }); // NOSONAR
+        return DataAccessUtils.requiredSingleResult(queryFactory.select(new OrganisationCreditBureauProjection())
+                .from(mOrganisationCreditbureau).innerJoin(mCreditbureau).on(mOrganisationCreditbureau.creditbureauId.eq(mCreditbureau.id))
+                .where(mOrganisationCreditbureau.id.eq(orgCbId)).fetch());
     }
-
 }

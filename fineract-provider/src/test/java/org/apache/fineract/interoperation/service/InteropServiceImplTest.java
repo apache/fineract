@@ -24,6 +24,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -31,7 +32,6 @@ import java.util.Set;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.interoperation.data.InteropTransactionsData;
 import org.apache.fineract.interoperation.domain.InteropIdentifierRepository;
@@ -55,7 +55,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class InteropServiceImplTest {
@@ -81,13 +80,11 @@ class InteropServiceImplTest {
     @Mock
     private SavingsAccountDomainService savingsAccountService;
     @Mock
-    private JdbcTemplate jdbcTemplate;
+    private SQLQueryFactory queryFactory;
     @Mock
     private PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
     @Mock
     private DefaultToApiJsonSerializer<LoanAccountData> toApiJsonSerializer;
-    @Mock
-    private DatabaseSpecificSQLGenerator sqlGenerator;
 
     @InjectMocks
     private InteropServiceImpl underTest;

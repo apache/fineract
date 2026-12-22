@@ -64,6 +64,9 @@ public class WorkingCapitalLoanDelinquencyRangeSchedule extends AbstractAuditabl
     @Column(name = "base_expected_amount", scale = 6, precision = 19)
     private BigDecimal baseExpectedAmount;
 
+    @Column(name = "chargeback_amount", scale = 6, precision = 19, nullable = false)
+    private BigDecimal chargebackAmount = BigDecimal.ZERO;
+
     @Column(name = "paid_amount", scale = 6, precision = 19)
     private BigDecimal paidAmount;
 

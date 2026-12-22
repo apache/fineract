@@ -179,7 +179,7 @@ public abstract class DepositAccountMapper implements RowMapper<DepositAccountDa
         selectTablesSqlBuilder.append("left join m_appuser rbu on rbu.id = sa.rejectedon_userid ");
         selectTablesSqlBuilder.append("left join m_appuser wbu on wbu.id = sa.withdrawnon_userid ");
         selectTablesSqlBuilder.append("left join m_appuser abu on abu.id = sa.approvedon_userid ");
-        selectTablesSqlBuilder.append("left join m_appuser avbu on rbu.id = sa.activatedon_userid ");
+        selectTablesSqlBuilder.append("left join m_appuser avbu on avbu.id = sa.activatedon_userid ");
         selectTablesSqlBuilder.append("left join m_appuser cbu on cbu.id = sa.closedon_userid ");
         selectTablesSqlBuilder.append("left join m_tax_group tg on tg.id = sa.tax_group_id  ");
 

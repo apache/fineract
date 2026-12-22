@@ -25,7 +25,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
@@ -71,6 +73,9 @@ public class FeignLoanReAgedChargeScheduleRebuildTest extends FeignLoanTestBase 
     private static final int RE_AGE_INSTALLMENTS = 3;
     private static final String PAYABLE_INTEREST = "EQUAL_AMORTIZATION_PAYABLE_INTEREST";
     private static final String FULL_INTEREST = "EQUAL_AMORTIZATION_FULL_INTEREST";
+
+    private final Map<Double, Long> productIdsByInterestRate = new HashMap<>();
+    private Long clientId;
 
     /**
      * PS-3557: the early repayment is reversed after the re-age took over a penalty that was due after maturity, on an
@@ -550,10 +555,9 @@ public class FeignLoanReAgedChargeScheduleRebuildTest extends FeignLoanTestBase 
     @Test
     void reverseRepaymentAfterWaivingInstallmentFeeAddedOnApplication() {
         runAt(DISBURSEMENT_DATE, () -> {
-            Long clientId = createClient(DISBURSEMENT_DATE);
-            Long productId = createLoanProduct(payMonthlyProduct(0.0));
             Long chargeId = createInstallmentFeeCharge(2.0);
-            Long loanId = applyAndApproveProgressiveLoan(clientId, productId, DISBURSEMENT_DATE, PRINCIPAL, 0.0, NUMBER_OF_REPAYMENTS,
+            Long loanId = applyAndApproveProgressiveLoan(sharedClient(), payMonthlyProductId(0.0), DISBURSEMENT_DATE, PRINCIPAL, 0.0,
+                    NUMBER_OF_REPAYMENTS,
                     request -> request.charges(List.of(new PostLoansRequestChargeData().chargeId(chargeId).amount(BigDecimal.valueOf(2)))));
             updateBusinessDate("15 April 2026");
             disburseLoan(loanId, BigDecimal.valueOf(PRINCIPAL), "15 April 2026");
@@ -695,13 +699,22 @@ public class FeignLoanReAgedChargeScheduleRebuildTest extends FeignLoanTestBase 
     }
 
     private Long createDisbursedLoan(double interestRate) {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createLoanProduct(payMonthlyProduct(interestRate));
-        Long loanId = applyAndApproveProgressiveLoan(clientId, productId, DISBURSEMENT_DATE, PRINCIPAL, interestRate, NUMBER_OF_REPAYMENTS,
-                null);
+        Long loanId = applyAndApproveProgressiveLoan(sharedClient(), payMonthlyProductId(interestRate), DISBURSEMENT_DATE, PRINCIPAL,
+                interestRate, NUMBER_OF_REPAYMENTS, null);
         disburseLoan(loanId, BigDecimal.valueOf(PRINCIPAL), DISBURSEMENT_DATE);
         verifyLoanStatus(getLoanDetails(loanId), GetLoansLoanIdStatus::getActive);
         return loanId;
+    }
+
+    private Long sharedClient() {
+        if (clientId == null) {
+            clientId = createClient(DISBURSEMENT_DATE);
+        }
+        return clientId;
+    }
+
+    private Long payMonthlyProductId(double interestRate) {
+        return productIdsByInterestRate.computeIfAbsent(interestRate, rate -> createLoanProduct(payMonthlyProduct(rate)));
     }
 
     /**

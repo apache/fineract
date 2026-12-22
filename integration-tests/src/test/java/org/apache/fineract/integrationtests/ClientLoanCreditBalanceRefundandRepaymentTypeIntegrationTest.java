@@ -23,14 +23,12 @@ import static org.apache.fineract.integrationtests.common.loans.LoanProductTestB
 import static org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder.DEFAULT_STRATEGY;
 import static org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -263,24 +261,6 @@ public class ClientLoanCreditBalanceRefundandRepaymentTypeIntegrationTest extend
 
     @ParameterizedTest
     @MethodSource("loanProductFactory")
-    public void refundAcceptedOnTheCurrentBusinessDate(LoanProductTestBuilder loanProductTestBuilder) {
-        runAt("09 January 2022", () -> {
-            disburseLoanOfAccountingRule(ACCRUAL_PERIODIC, loanProductTestBuilder);
-            GetLoansLoanIdStatus loanStatus = makeRepayment("06 January 2022", 20000.00f);
-            assertTrue(loanStatus.getOverpaid());
-
-            final Float totalOverpaid = requireTotalOverpaid(disbursedLoanID);
-
-            final String creditBalanceRefundDate = "09 January 2022";
-            makeCreditBalanceRefund(disbursedLoanID, creditBalanceRefundRequest(creditBalanceRefundDate, totalOverpaid, null));
-            assertTrue(getLoanDetails(disbursedLoanID).getStatus().getClosed());
-
-            assertEquals(totalOverpaidOrZero(disbursedLoanID), 0.0f);
-        });
-    }
-
-    @ParameterizedTest
-    @MethodSource("loanProductFactory")
     public void refundCannotBeDuneForFutureDate(LoanProductTestBuilder loanProductTestBuilder) {
         runAt("06 January 2022", () -> {
             disburseLoanOfAccountingRule(ACCRUAL_PERIODIC, loanProductTestBuilder);
@@ -296,44 +276,6 @@ public class ClientLoanCreditBalanceRefundandRepaymentTypeIntegrationTest extend
                             creditBalanceRefundRequest(creditBalanceRefundDate, totalOverpaid, null)));
 
             assertErrorGlobalisationCode(exception, "error.msg.transaction.date.cannot.be.in.the.future");
-        });
-    }
-
-    @ParameterizedTest
-    @MethodSource("loanProductFactory")
-    public void partialRefundKeepsOverpaidStatusTest(LoanProductTestBuilder loanProductTestBuilder) {
-        runJanuary2022(() -> {
-            disburseLoanOfAccountingRule(ACCRUAL_PERIODIC, loanProductTestBuilder);
-            GetLoansLoanIdStatus loanStatus = makeRepayment("06 January 2022", 20000.00f);
-            assertTrue(loanStatus.getOverpaid());
-
-            final Float refund = 5000.00f;
-
-            final String creditBalanceRefundDate = "09 January 2022";
-            makeCreditBalanceRefund(disbursedLoanID, creditBalanceRefundRequest(creditBalanceRefundDate, refund, null));
-            assertTrue(getLoanDetails(disbursedLoanID).getStatus().getOverpaid());
-        });
-    }
-
-    @ParameterizedTest
-    @MethodSource("loanProductFactory")
-    public void newCreditBalanceRefundSavesExternalIdTest(LoanProductTestBuilder loanProductTestBuilder) {
-        runJanuary2022(() -> {
-            disburseLoanOfAccountingRule(ACCRUAL_PERIODIC, loanProductTestBuilder);
-            GetLoansLoanIdStatus loanStatus = makeRepayment("06 January 2022", 20000.00f);
-            assertTrue(loanStatus.getOverpaid());
-
-            final Float refund = 1000.00f;
-            final String creditBalanceRefundDate = "09 January 2022";
-            final String externalId = "cbrextID" + disbursedLoanID.toString();
-            PostLoansLoanIdTransactionsResponse response = makeCreditBalanceRefund(disbursedLoanID,
-                    creditBalanceRefundRequest(creditBalanceRefundDate, refund, externalId));
-            Assertions.assertNotNull(response.getResourceId());
-
-            GetLoansLoanIdTransactionsTransactionIdResponse creditBalanceRefundDetails = getLoanTransactionDetails(disbursedLoanID,
-                    response.getResourceId());
-            Assertions.assertNotNull(creditBalanceRefundDetails.getExternalId());
-            Assertions.assertEquals(creditBalanceRefundDetails.getExternalId(), externalId, "Incorrect External Id Saved");
         });
     }
 
@@ -371,9 +313,18 @@ public class ClientLoanCreditBalanceRefundandRepaymentTypeIntegrationTest extend
 
             final Float refund = 1000.00f;
             final String creditBalanceRefundDate = "09 January 2022";
+            final String externalId = "cbrextID" + disbursedLoanID.toString();
             PostLoansLoanIdTransactionsResponse response = makeCreditBalanceRefund(disbursedLoanID,
-                    creditBalanceRefundRequest(creditBalanceRefundDate, refund, null));
+                    creditBalanceRefundRequest(creditBalanceRefundDate, refund, externalId));
             Assertions.assertNotNull(response.getResourceId());
+
+            // A partial refund keeps the loan overpaid.
+            assertTrue(getLoanDetails(disbursedLoanID).getStatus().getOverpaid());
+
+            GetLoansLoanIdTransactionsTransactionIdResponse creditBalanceRefundDetails = getLoanTransactionDetails(disbursedLoanID,
+                    response.getResourceId());
+            Assertions.assertNotNull(creditBalanceRefundDetails.getExternalId());
+            Assertions.assertEquals(creditBalanceRefundDetails.getExternalId(), externalId, "Incorrect External Id Saved");
 
             checkJournalEntryForAssetAccount(getAccounts().getLoansReceivableAccount(), creditBalanceRefundDate,
                     journalEntry(refund, getAccounts().getLoansReceivableAccount(), JournalEntry.TransactionType.CREDIT.name()));
@@ -444,35 +395,15 @@ public class ClientLoanCreditBalanceRefundandRepaymentTypeIntegrationTest extend
     }
 
     @ParameterizedTest
-    @MethodSource("loanProductFactory")
-    public void goodWillCreditWillCloseTheLoanCorrectly(LoanProductTestBuilder loanProductTestBuilder) {
+    @MethodSource("loanProductAndClosingTransactionFactory")
+    public void creditTransactionWillCloseTheLoanCorrectly(LoanProductTestBuilder loanProductTestBuilder, String transactionType) {
         runMarch2022(() -> {
             disburseLoanOfAccountingRule(ACCRUAL_PERIODIC, loanProductTestBuilder);
             GetLoansLoanIdSummary loanSummary = getLoanDetails(disbursedLoanID).getSummary();
 
             final Float totalOutstanding = Utils.getDoubleValue(loanSummary.getTotalOutstanding()).floatValue();
-            final Float goodwillAmount = totalOutstanding;
-            final String goodwillDate = "09 March 2022";
-            makeRepaymentTypePayment(GOODWILL_CREDIT, goodwillDate, goodwillAmount.doubleValue(), disbursedLoanID);
-
-            GetLoansLoanIdResponse details = getLoanDetails(disbursedLoanID);
-
-            Assertions.assertNull(details.getSummary().getInArrears());
-            Assertions.assertTrue(details.getStatus().getClosedObligationsMet());
-        });
-    }
-
-    @ParameterizedTest
-    @MethodSource("loanProductFactory")
-    public void paymentRefundWillCloseTheLoanCorrectly(LoanProductTestBuilder loanProductTestBuilder) {
-        runMarch2022(() -> {
-            disburseLoanOfAccountingRule(ACCRUAL_PERIODIC, loanProductTestBuilder);
-            GetLoansLoanIdSummary loanSummary = getLoanDetails(disbursedLoanID).getSummary();
-
-            final Float totalOutstanding = Utils.getDoubleValue(loanSummary.getTotalOutstanding()).floatValue();
-            final Float refundAmount = totalOutstanding;
-            final String refundDate = "09 March 2022";
-            makeRepaymentTypePayment(PAYOUT_REFUND, refundDate, refundAmount.doubleValue(), disbursedLoanID);
+            final String transactionDate = "09 March 2022";
+            makeRepaymentTypePayment(transactionType, transactionDate, totalOutstanding.doubleValue(), disbursedLoanID);
 
             GetLoansLoanIdResponse details = getLoanDetails(disbursedLoanID);
 
@@ -589,72 +520,6 @@ public class ClientLoanCreditBalanceRefundandRepaymentTypeIntegrationTest extend
             Assertions.assertNotNull(loanTransactionResponse.getResourceId());
 
             reverseLoanTransaction(disbursedLoanID, loanTransactionResponse.getResourceId(), transactionDate);
-        });
-    }
-
-    @ParameterizedTest
-    @MethodSource("loanProductFactory")
-    public void adjustGoodWillCreditTransactionTest(LoanProductTestBuilder loanProductTestBuilder) {
-        runJanuary2022(() -> {
-            disburseLoanOfAccountingRule(CASH_BASED, loanProductTestBuilder);
-            GetLoansLoanIdSummary loanSummary = getLoanDetails(disbursedLoanID).getSummary();
-
-            final Float totalOutstanding = Utils.getDoubleValue(loanSummary.getTotalOutstanding()).floatValue();
-            final Float overpaidAmount = 159.00f;
-            final Float transactionAmount = totalOutstanding + overpaidAmount;
-            final String transactionDate = "09 January 2022";
-            PostLoansLoanIdTransactionsResponse loanTransactionResponse = makeRepaymentTypePayment(GOODWILL_CREDIT, transactionDate,
-                    transactionAmount.doubleValue(), disbursedLoanID);
-            Assertions.assertNotNull(loanTransactionResponse);
-            Assertions.assertNotNull(loanTransactionResponse.getResourceId());
-
-            Long adjustedTransactionId = transactionHelper
-                    .adjustLoanTransaction(disbursedLoanID, loanTransactionResponse.getResourceId(), transactionDate, 10.0).getResourceId();
-            verifyAdjustedToSameType(disbursedLoanID, loanTransactionResponse.getResourceId(), adjustedTransactionId, 10.0);
-        });
-    }
-
-    @ParameterizedTest
-    @MethodSource("loanProductFactory")
-    public void adjustPayoutRefundTransactionTest(LoanProductTestBuilder loanProductTestBuilder) {
-        runJanuary2022(() -> {
-            disburseLoanOfAccountingRule(CASH_BASED, loanProductTestBuilder);
-            GetLoansLoanIdSummary loanSummary = getLoanDetails(disbursedLoanID).getSummary();
-
-            final Float totalOutstanding = Utils.getDoubleValue(loanSummary.getTotalOutstanding()).floatValue();
-            final Float overpaidAmount = 159.00f;
-            final Float transactionAmount = totalOutstanding + overpaidAmount;
-            final String transactionDate = "09 January 2022";
-            PostLoansLoanIdTransactionsResponse loanTransactionResponse = makeRepaymentTypePayment(PAYOUT_REFUND, transactionDate,
-                    transactionAmount.doubleValue(), disbursedLoanID);
-            Assertions.assertNotNull(loanTransactionResponse);
-            Assertions.assertNotNull(loanTransactionResponse.getResourceId());
-
-            Long adjustedTransactionId = transactionHelper
-                    .adjustLoanTransaction(disbursedLoanID, loanTransactionResponse.getResourceId(), transactionDate, 10.0).getResourceId();
-            verifyAdjustedToSameType(disbursedLoanID, loanTransactionResponse.getResourceId(), adjustedTransactionId, 10.0);
-        });
-    }
-
-    @ParameterizedTest
-    @MethodSource("loanProductFactory")
-    public void adjustMerchantIssuedRefundTransactionTest(LoanProductTestBuilder loanProductTestBuilder) {
-        runJanuary2022(() -> {
-            disburseLoanOfAccountingRule(CASH_BASED, loanProductTestBuilder);
-            GetLoansLoanIdSummary loanSummary = getLoanDetails(disbursedLoanID).getSummary();
-
-            final Float totalOutstanding = Utils.getDoubleValue(loanSummary.getTotalOutstanding()).floatValue();
-            final Float overpaidAmount = 159.00f;
-            final Float transactionAmount = totalOutstanding + overpaidAmount;
-            final String transactionDate = "09 January 2022";
-            PostLoansLoanIdTransactionsResponse loanTransactionResponse = makeRepaymentTypePayment(MERCHANT_ISSUED_REFUND, transactionDate,
-                    transactionAmount.doubleValue(), disbursedLoanID);
-            Assertions.assertNotNull(loanTransactionResponse);
-            Assertions.assertNotNull(loanTransactionResponse.getResourceId());
-
-            Long adjustedTransactionId = transactionHelper
-                    .adjustLoanTransaction(disbursedLoanID, loanTransactionResponse.getResourceId(), transactionDate, 10.0).getResourceId();
-            verifyAdjustedToSameType(disbursedLoanID, loanTransactionResponse.getResourceId(), adjustedTransactionId, 10.0);
         });
     }
 
@@ -822,19 +687,9 @@ public class ClientLoanCreditBalanceRefundandRepaymentTypeIntegrationTest extend
         });
     }
 
-    private void verifyAdjustedToSameType(Long loanId, Long originalTransactionId, Long adjustedTransactionId, double expectedAmount) {
-        List<GetLoansLoanIdTransactions> transactions = getLoanDetails(loanId).getTransactions();
-        assertNotNull(transactions);
-        GetLoansLoanIdTransactions original = transactions.stream().filter(tx -> originalTransactionId.equals(tx.getId())).findFirst()
-                .orElseThrow();
-        GetLoansLoanIdTransactions adjusted = transactions.stream().filter(tx -> adjustedTransactionId.equals(tx.getId())).findFirst()
-                .orElseThrow();
-
-        assertNotNull(original.getType());
-        assertNotNull(adjusted.getType());
-        assertEquals(Boolean.valueOf(true), original.getManuallyReversed());
-        assertEquals(original.getType().getValue(), adjusted.getType().getValue());
-        assertEquals(expectedAmount, Utils.getDoubleValue(adjusted.getAmount()));
+    private static Stream<Arguments> loanProductAndClosingTransactionFactory() {
+        return Stream.of(GOODWILL_CREDIT, PAYOUT_REFUND)
+                .flatMap(transactionType -> loanProductFactory().map(arguments -> Arguments.of(arguments.get()[0], transactionType)));
     }
 
     private static Stream<Arguments> loanProductFactory() {

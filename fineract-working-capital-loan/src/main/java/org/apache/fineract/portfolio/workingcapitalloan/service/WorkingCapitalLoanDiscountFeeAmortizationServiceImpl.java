@@ -52,6 +52,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class WorkingCapitalLoanDiscountFeeAmortizationServiceImpl implements WorkingCapitalLoanDiscountFeeAmortizationService {
 
+    private static final List<LoanTransactionType> AMORTIZATION_TYPES = List.of(LoanTransactionType.DISCOUNT_FEE_AMORTIZATION,
+            LoanTransactionType.DISCOUNT_FEE_AMORTIZATION_ADJUSTMENT);
+
     private final WorkingCapitalLoanTransactionRepository transactionRepository;
     private final WorkingCapitalLoanTransactionRelationRepository transactionRelationRepository;
     private final WorkingCapitalLoanAccountingProcessor accountingProcessor;
@@ -114,7 +117,7 @@ public class WorkingCapitalLoanDiscountFeeAmortizationServiceImpl implements Wor
             final BigDecimal adjustmentAmount = amortizationAmount.negate();
             final WorkingCapitalLoanTransaction adjustmentTxn = WorkingCapitalLoanTransaction.discountFeeAmortizationAdjustment(loan,
                     adjustmentAmount, transactionDate, externalIdFactory.create());
-            linkToTriggeringDiscountAdjustment(loan, adjustmentTxn);
+            linkToTriggeringDiscountAdjustment(loan, adjustmentTxn, fullyPaid, alreadyPosted);
             transactionRepository.saveAndFlush(adjustmentTxn);
             businessEventNotifierService.notifyPostBusinessEvent(
                     new WorkingCapitalLoanDiscountFeeAmortizationAdjustmentTransactionBusinessEvent(adjustmentTxn, loan.getId()));
@@ -344,9 +347,16 @@ public class WorkingCapitalLoanDiscountFeeAmortizationServiceImpl implements Wor
     }
 
     private BigDecimal calculateScheduleAmortization(final WorkingCapitalLoan loan, final LocalDate cobDate) {
+        return calculateScheduleAmortization(loan, cobDate, BigDecimal.ZERO);
+    }
+
+    /** The schedule amortization on {@code cobDate}, with {@code extraDiscount} added to the discount in force then. */
+    private BigDecimal calculateScheduleAmortization(final WorkingCapitalLoan loan, final LocalDate cobDate,
+            final BigDecimal extraDiscount) {
         final MathContext mc = MoneyHelper.getMathContext();
         return scheduleRepositoryWrapper.readModel(loan.getId(), mc, WorkingCapitalLoanCurrencyResolver.resolveCurrency(loan))
-                .map(model -> model.totalActualAmortizationAsOf(discountInForceOn(loan, model, cobDate), cobDate)).orElse(BigDecimal.ZERO);
+                .map(model -> model.totalActualAmortizationAsOf(discountInForceOn(loan, model, cobDate).add(extraDiscount), cobDate))
+                .orElse(BigDecimal.ZERO);
     }
 
     /**
@@ -361,11 +371,42 @@ public class WorkingCapitalLoanDiscountFeeAmortizationServiceImpl implements Wor
         return model.discountFeeAmount().getAmount().add(notYetEffective);
     }
 
+    /**
+     * Links the amortization adjustment to the latest discount fee adjustment, but only when discount fee adjustments
+     * caused it. The undo of a discount fee adjustment reverses the amortization adjustments linked to it, so a link to
+     * an unrelated one would give back income that a chargeback or a repayment undo took back.
+     *
+     * <p>
+     * A discount fee adjustment is the cause when the two conditions below are true:
+     * <ul>
+     * <li>No active amortization was posted for it yet. A later decrease has a different cause.</li>
+     * <li>Without it, the income earned is not less than the income posted. Thus, it explains the full decrease.</li>
+     * </ul>
+     */
     private void linkToTriggeringDiscountAdjustment(final WorkingCapitalLoan loan,
-            final WorkingCapitalLoanTransaction amortizationAdjustment) {
-        transactionRepository.findActiveByTypeOrderByIdDesc(loan.getId(), LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT).stream().findFirst()
-                .ifPresent(discountAdjustment -> amortizationAdjustment.getLoanTransactionRelations()
-                        .add(new WorkingCapitalLoanTransactionRelation(amortizationAdjustment, discountAdjustment,
-                                LoanTransactionRelationTypeEnum.RELATED)));
+            final WorkingCapitalLoanTransaction amortizationAdjustment, final boolean fullyPaid, final BigDecimal alreadyPosted) {
+        final LocalDate transactionDate = amortizationAdjustment.getTransactionDate();
+        final List<WorkingCapitalLoanTransaction> pendingAdjustments = transactionRepository
+                .findActiveByTypeOrderByIdDesc(loan.getId(), LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT).stream()
+                .filter(discountAdjustment -> !DateUtils.isAfter(discountAdjustment.getTransactionDate(), transactionDate))
+                .filter(discountAdjustment -> !isAlreadyAmortized(loan, discountAdjustment)).toList();
+        if (pendingAdjustments.isEmpty()) {
+            return;
+        }
+        final BigDecimal pendingAmount = pendingAdjustments.stream().map(WorkingCapitalLoanTransaction::getTransactionAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        final BigDecimal earnedWithoutThem = fullyPaid ? loan.getLoanProductRelatedDetails().getDiscount().add(pendingAmount)
+                : calculateScheduleAmortization(loan, transactionDate, pendingAmount);
+        if (earnedWithoutThem.compareTo(alreadyPosted) < 0) {
+            return;
+        }
+        amortizationAdjustment.getLoanTransactionRelations().add(new WorkingCapitalLoanTransactionRelation(amortizationAdjustment,
+                pendingAdjustments.getFirst(), LoanTransactionRelationTypeEnum.RELATED));
+    }
+
+    /** Whether an amortization transaction posted after the discount fee adjustment already includes its effect. */
+    private boolean isAlreadyAmortized(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction discountAdjustment) {
+        return transactionRepository.existsActiveTransactionPostedAfter(loan.getId(), AMORTIZATION_TYPES, discountAdjustment.getId(),
+                discountAdjustment.getTransactionDate());
     }
 }

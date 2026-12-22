@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,7 +40,6 @@ import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdSummary;
 import org.apache.fineract.client.models.GetLoansLoanIdTransactions;
 import org.apache.fineract.client.models.JournalEntryTransactionItem;
-import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdTransactionsResponse;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
@@ -120,18 +121,52 @@ public abstract class FeignLoanTransactionAdjustmentTestBase extends FeignLoanTe
                 Arguments.of(variant, "amount and date", 100.0, LATER_DATE, 70.0, EARLIER_DATE)));
     }
 
-    protected Long createProduct(LoanVariant variant) {
-        PostLoanProductsRequest product = switch (variant) {
+    // The class instance is shared by all tests (PER_CLASS), so these stay for the whole class. Loans do not.
+    private final Map<LoanVariant, Long> productIdByVariant = new EnumMap<>(LoanVariant.class);
+    private final Map<String, Long> productIdByInterestRefundType = new HashMap<>();
+    private Long zeroInterestProductId;
+    private Long sharedClientId;
+
+    /**
+     * Returns the client of the class. All loans of the class use it.
+     */
+    protected Long client() {
+        if (sharedClientId == null) {
+            sharedClientId = createClient(DISBURSEMENT_DATE);
+        }
+        return sharedClientId;
+    }
+
+    /**
+     * Returns the product of the class for the loan variant.
+     */
+    protected Long product(LoanVariant variant) {
+        return productIdByVariant.computeIfAbsent(variant, v -> createLoanProduct(switch (v) {
             case PROGRESSIVE -> fourInstallmentsProgressiveWithAdvancedAllocation();
             case PROGRESSIVE_INTEREST_RECALCULATION -> create4IProgressive();
             case CUMULATIVE -> fourInstallmentsCumulative();
             case CUMULATIVE_INTEREST_RECALCULATION -> create4ICumulative();
-        };
-        return createLoanProduct(product);
+        }));
     }
 
-    protected Long createProduct(PostLoanProductsRequest request) {
-        return createLoanProduct(request);
+    /**
+     * Returns the progressive product of the class without interest, for the journal entry checks.
+     */
+    protected Long zeroInterestProduct() {
+        if (zeroInterestProductId == null) {
+            zeroInterestProductId = createLoanProduct(
+                    customizeProduct(fourInstallmentsProgressiveWithAdvancedAllocation(), product -> product.interestRatePerPeriod(0.0)));
+        }
+        return zeroInterestProductId;
+    }
+
+    /**
+     * Returns the progressive product of the class with interest recalculation that calculates an Interest Refund for
+     * the refund type.
+     */
+    private Long interestRefundProduct(String interestRefundType) {
+        return productIdByInterestRefundType.computeIfAbsent(interestRefundType,
+                type -> createLoanProduct(create4IProgressive().addSupportedInterestRefundTypesItem(type)));
     }
 
     protected Long createDisbursedLoan(Long clientId, Long productId, LoanVariant variant) {
@@ -197,18 +232,9 @@ public abstract class FeignLoanTransactionAdjustmentTestBase extends FeignLoanTe
      * verifies that both loans end up in the same state.
      */
     protected Long verifyAdjustmentMatchesDirectPosting(LoanVariant variant, String expectedType, TransactionPoster poster,
-            LoanPreparation preparation, double originalAmount, String originalDate, double newAmount, String newDate) {
-        return verifyAdjustmentMatchesDirectPosting(variant, expectedType, poster, preparation, originalAmount, originalDate, newAmount,
-                newDate, TwinMode.DIRECT);
-    }
-
-    protected Long verifyAdjustmentMatchesDirectPosting(LoanVariant variant, String expectedType, TransactionPoster poster,
             LoanPreparation preparation, double originalAmount, String originalDate, double newAmount, String newDate, TwinMode twinMode) {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createProduct(variant);
-
-        Long loanId = createDisbursedLoan(clientId, productId, variant);
-        Long twinLoanId = createDisbursedLoan(clientId, productId, variant);
+        Long loanId = createDisbursedLoan(client(), product(variant), variant);
+        Long twinLoanId = createDisbursedLoan(client(), product(variant), variant);
         preparation.prepare(loanId);
         preparation.prepare(twinLoanId);
 
@@ -236,9 +262,8 @@ public abstract class FeignLoanTransactionAdjustmentTestBase extends FeignLoanTe
      * reversing it keeps working and also reverses the linked Interest Refund.
      */
     protected void verifyAdjustRejectedWhenInterestRefundEnabled(String interestRefundType, String expectedType, TransactionPoster poster) {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createProduct(create4IProgressive().addSupportedInterestRefundTypesItem(interestRefundType));
-        Long loanId = createDisbursedLoan(clientId, productId, LoanVariant.PROGRESSIVE_INTEREST_RECALCULATION);
+        Long loanId = createDisbursedLoan(client(), interestRefundProduct(interestRefundType),
+                LoanVariant.PROGRESSIVE_INTEREST_RECALCULATION);
 
         Long refundId = poster.post(loanId, LATER_DATE, 100.0);
         Long interestRefundId = findInterestRefund(loanId).getId();
@@ -258,9 +283,8 @@ public abstract class FeignLoanTransactionAdjustmentTestBase extends FeignLoanTe
      * the refund can be adjusted like any other.
      */
     protected void verifyAdjustAllowedWhenInterestRefundRequestedOnTransaction(String expectedType, TransactionPoster poster) {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createProduct(create4IProgressive());
-        Long loanId = createDisbursedLoan(clientId, productId, LoanVariant.PROGRESSIVE_INTEREST_RECALCULATION);
+        Long loanId = createDisbursedLoan(client(), product(LoanVariant.PROGRESSIVE_INTEREST_RECALCULATION),
+                LoanVariant.PROGRESSIVE_INTEREST_RECALCULATION);
 
         Long refundId = poster.post(loanId, LATER_DATE, 100.0);
         assertTrue(getLoanDetails(loanId).getTransactions().stream().noneMatch(tx -> INTEREST_REFUND.equals(tx.getType().getValue())),
@@ -278,9 +302,8 @@ public abstract class FeignLoanTransactionAdjustmentTestBase extends FeignLoanTe
      */
     protected void verifyAdjustAllowedWhenInterestRefundEnabledForOtherType(String otherInterestRefundType, String expectedType,
             TransactionPoster poster) {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createProduct(create4IProgressive().addSupportedInterestRefundTypesItem(otherInterestRefundType));
-        Long loanId = createDisbursedLoan(clientId, productId, LoanVariant.PROGRESSIVE_INTEREST_RECALCULATION);
+        Long loanId = createDisbursedLoan(client(), interestRefundProduct(otherInterestRefundType),
+                LoanVariant.PROGRESSIVE_INTEREST_RECALCULATION);
 
         Long refundId = poster.post(loanId, LATER_DATE, 100.0);
         Long newId = adjustTransaction(loanId, refundId, EARLIER_DATE, 150.0);

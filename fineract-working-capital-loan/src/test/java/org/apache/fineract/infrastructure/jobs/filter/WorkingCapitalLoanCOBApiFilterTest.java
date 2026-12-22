@@ -115,7 +115,7 @@ class WorkingCapitalLoanCOBApiFilterTest {
     }
 
     private static void setBusinessDates() {
-        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "USPPWC", "PPWC", "Asia/Kolkata", null));
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "USWC", "WC", "Asia/Kolkata", null));
         HashMap<BusinessDateType, LocalDate> businessDates = new HashMap<>();
         LocalDate businessDate = LocalDate.now(ZoneId.systemDefault());
         businessDates.put(BusinessDateType.BUSINESS_DATE, businessDate);

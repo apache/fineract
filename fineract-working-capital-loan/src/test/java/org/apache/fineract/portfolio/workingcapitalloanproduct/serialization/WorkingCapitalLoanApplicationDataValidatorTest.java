@@ -110,8 +110,9 @@ class WorkingCapitalLoanApplicationDataValidatorTest {
                 .setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.now(ZoneId.systemDefault()))));
 
         final FromJsonHelper fromApiJsonHelper = new FromJsonHelper();
-        validator = new WorkingCapitalLoanApplicationDataValidator(fromApiJsonHelper, paymentAllocationDataValidator, productRepository,
-                clientRepository, workingCapitalLoanRepository, expectedDisbursementDateValidator, workingCapitalNearBreachValidator);
+        validator = new WorkingCapitalLoanApplicationDataValidator(fromApiJsonHelper, paymentAllocationDataValidator,
+                new WorkingCapitalCreditAllocationDataValidator(fromApiJsonHelper), productRepository, clientRepository,
+                workingCapitalLoanRepository, expectedDisbursementDateValidator, workingCapitalNearBreachValidator);
 
         final Client client = createMockClient();
         final Office office = org.mockito.Mockito.mock(Office.class);

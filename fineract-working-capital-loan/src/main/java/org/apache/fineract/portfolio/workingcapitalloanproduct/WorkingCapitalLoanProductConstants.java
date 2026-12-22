@@ -45,6 +45,7 @@ public final class WorkingCapitalLoanProductConstants {
     public static final String delinquencyBucketIdParamName = "delinquencyBucketId";
     public static final String npvDayCountParamName = "npvDayCount";
     public static final String paymentAllocationParamName = "paymentAllocation";
+    public static final String creditAllocationParamName = "creditAllocation";
 
     // Term
     public static final String minPrincipalParamName = "minPrincipal";
@@ -84,6 +85,10 @@ public final class WorkingCapitalLoanProductConstants {
     public static final String breachStartTypeParamName = "breachStartType";
     public static final String cannotEnableBreachGraceDaysWithoutBreach = "cannot.enable.breach.grace.days.without.breach";
     public static final String cannotEnableBreachStartTypeWithoutBreach = "cannot.enable.breach.start.type.without.breach";
+
+    // Chargeback
+    public static final String chargebackRaisesDelinquencyMinimumPaymentParamName = "chargebackRaisesDelinquencyMinimumPayment";
+    public static final String chargebackRaisesBreachMinimumPaymentParamName = "chargebackRaisesBreachMinimumPayment";
 
     // Accounting
     public static final String accountingRuleParamName = "accountingRule";

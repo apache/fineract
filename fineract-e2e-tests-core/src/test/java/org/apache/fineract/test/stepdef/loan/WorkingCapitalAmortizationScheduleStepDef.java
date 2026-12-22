@@ -190,10 +190,10 @@ public class WorkingCapitalAmortizationScheduleStepDef extends AbstractStepDef {
 
     @Then("The retrieved amortization schedule actual amortization total is {string}")
     public void verifyActualAmortizationTotal(final String expectedTotal) {
-        final BigDecimal actualTotal = getRetrievedSchedule().getPayments().stream() //
-                .map(ProjectedAmortizationSchedulePaymentData::getActualAmortizationAmount) //
-                .filter(amount -> amount != null) //
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // The fee a chargeback takes back is negative, so it is netted with what the repayments earned.
+        final List<ProjectedAmortizationSchedulePaymentData> payments = getRetrievedSchedule().getPayments();
+        final BigDecimal actualTotal = sum(payments, ProjectedAmortizationSchedulePaymentData::getActualAmortizationAmount)
+                .add(sum(payments, ProjectedAmortizationSchedulePaymentData::getChargebackAmortizationAmount));
 
         assertThat(actualTotal).as("total actual discount-fee amortization").isEqualByComparingTo(expectedTotal);
     }
@@ -240,8 +240,8 @@ public class WorkingCapitalAmortizationScheduleStepDef extends AbstractStepDef {
         // columns reflect real transactions booked elsewhere on the loan and legitimately populate over time
         // regardless of which period they belong to, so they are excluded from this comparison.
         assertThat(actualSegment).as("projected payments before %s must be unchanged by reconstruction", cutoffDate)
-                .usingRecursiveComparison()
-                .ignoringFields("actualBalance", "actualPaymentAmount", "actualAmortizationAmount", "actualDiscountFeeBalance")
+                .usingRecursiveComparison().ignoringFields("actualBalance", "actualPaymentAmount", "actualAmortizationAmount",
+                        "chargebackAmount", "chargebackAmortizationAmount", "actualDiscountFeeBalance")
                 .isEqualTo(rememberedSegment);
     }
 
@@ -279,7 +279,7 @@ public class WorkingCapitalAmortizationScheduleStepDef extends AbstractStepDef {
      */
     private static final Set<String> LISTED_PAYMENT_COLUMNS = Set.of("paymentNo", "date", "expectedPaymentAmount", "expectedBalance",
             "expectedAmortizationAmount", "expectedDiscountFeeBalance", "actualPaymentAmount", "actualBalance", "actualAmortizationAmount",
-            "actualDiscountFeeBalance");
+            "chargebackAmount", "chargebackAmortizationAmount", "actualDiscountFeeBalance");
 
     @Then("The retrieved amortization schedule has payments with the following details for the listed payment numbers:")
     public void verifyRetrievedPaymentDetailsByPaymentNo(final DataTable dataTable) {
@@ -334,6 +334,13 @@ public class WorkingCapitalAmortizationScheduleStepDef extends AbstractStepDef {
             if (expected.containsKey("actualAmortizationAmount")) {
                 assertNullableDecimal(assertions, p + "actualAmortizationAmount", actual.getActualAmortizationAmount(),
                         expected.get("actualAmortizationAmount"));
+            }
+            if (expected.containsKey("chargebackAmount")) {
+                assertNullableDecimal(assertions, p + "chargebackAmount", actual.getChargebackAmount(), expected.get("chargebackAmount"));
+            }
+            if (expected.containsKey("chargebackAmortizationAmount")) {
+                assertNullableDecimal(assertions, p + "chargebackAmortizationAmount", actual.getChargebackAmortizationAmount(),
+                        expected.get("chargebackAmortizationAmount"));
             }
             if (expected.containsKey("actualDiscountFeeBalance")) {
                 assertNullableDecimal(assertions, p + "actualDiscountFeeBalance", actual.getActualDiscountFeeBalance(),
@@ -427,7 +434,8 @@ public class WorkingCapitalAmortizationScheduleStepDef extends AbstractStepDef {
         final List<ProjectedAmortizationSchedulePaymentData> paidRows = response.getPayments().stream()
                 .filter(p -> p.getPaymentNo() > 0 && p.getActualPaymentAmount() != null).toList();
         assertThat(paidRows).as("paid rows").isNotEmpty();
-        final BigDecimal actualAmortizationSum = sum(paidRows, ProjectedAmortizationSchedulePaymentData::getActualAmortizationAmount);
+        final BigDecimal actualAmortizationSum = sum(paidRows, ProjectedAmortizationSchedulePaymentData::getActualAmortizationAmount)
+                .add(sum(paidRows, ProjectedAmortizationSchedulePaymentData::getChargebackAmortizationAmount));
         final ProjectedAmortizationSchedulePaymentData lastPaid = paidRows.getLast();
 
         final GetWorkingCapitalLoansLoanIdResponse loan = fineractFeignClient.workingCapitalLoans()

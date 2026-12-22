@@ -49,6 +49,7 @@ import org.apache.fineract.portfolio.workingcapitalloannearbreach.service.Workin
 import org.apache.fineract.portfolio.workingcapitalloanproduct.data.WorkingCapitalLoanProductData;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAccountingRuleType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAmortizationType;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalCreditAllocations;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanBreachStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanDelinquencyStartType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProduct;
@@ -147,6 +148,8 @@ public class WorkingCapitalLoanProductReadPlatformServiceImpl implements Working
                 .retrieveCodeValuesByCode(WorkingCapitalLoanConstants.WRITE_OFF_REASONS);
 
         return WorkingCapitalLoanProductData.builder() //
+                .chargebackRaisesDelinquencyMinimumPayment(true) //
+                .chargebackRaisesBreachMinimumPayment(true) //
                 .fundOptions(fundOptions) //
                 .currencyOptions(currencyOptions) //
                 .amortizationTypeOptions(amortizationTypeOptions) //
@@ -155,6 +158,9 @@ public class WorkingCapitalLoanProductReadPlatformServiceImpl implements Working
                 .breachOptions(breachOptions) //
                 .advancedPaymentAllocationTypes(advancedPaymentAllocationTypes) //
                 .advancedPaymentAllocationTransactionTypes(advancedPaymentAllocationTransactionTypes) //
+                .creditAllocationTransactionTypes(WorkingCapitalCreditAllocations.transactionTypeOptions()) //
+                .creditAllocationAllocationTypes(WorkingCapitalCreditAllocations.allocationTypeOptions()) //
+                .creditAllocationStrategyOptions(WorkingCapitalCreditAllocations.strategyOptions()) //
                 .delinquencyStartTypeOptions(delinquencyStartTypeOptions) //
                 .breachStartTypeOptions(breachStartTypeOptions) //
                 .delinquencyMinimumPaymentTypeOptions(delinquencyMinimumPaymentTypeOptions) //

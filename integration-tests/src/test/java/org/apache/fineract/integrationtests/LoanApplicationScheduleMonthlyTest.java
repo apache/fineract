@@ -23,11 +23,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Stream;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class LoanApplicationScheduleMonthlyTest extends FeignLoanTestBase {
 
@@ -36,108 +39,79 @@ public class LoanApplicationScheduleMonthlyTest extends FeignLoanTestBase {
     public static final String DISBURSEMENT_DATE = "30 December 2022";
     public static final String CLIENT_ACTIVATION_DATE = "13 October 2022";
 
-    @Test
-    public void validateSeedDate31() {
+    @ParameterizedTest(name = "first repayment on {0}")
+    @MethodSource("seedDates")
+    public void validateSeedDate(final String firstRepaymentDate, final List<LocalDate> expectedDueDates) {
         final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
-
-        String firstRepaymentDate = "31 January 2023";
         Long loanProductId = createLoanProductEntity();
 
         Long loanId = applyForLoanApplicationWithFirstRepaymentDate(clientId, loanProductId, firstRepaymentDate);
 
-        verifyDueDates(loanId, List.of(//
-                LocalDate.of(2023, 1, 31), //
-                LocalDate.of(2023, 2, 28), //
-                LocalDate.of(2023, 3, 31), //
-                LocalDate.of(2023, 4, 30), //
-                LocalDate.of(2023, 5, 31), //
-                LocalDate.of(2023, 6, 30), //
-                LocalDate.of(2023, 7, 31), //
-                LocalDate.of(2023, 8, 31), //
-                LocalDate.of(2023, 9, 30), //
-                LocalDate.of(2023, 10, 31), //
-                LocalDate.of(2023, 11, 30), //
-                LocalDate.of(2023, 12, 31), //
-                LocalDate.of(2024, 1, 31), //
-                LocalDate.of(2024, 2, 29)));
+        verifyDueDates(loanId, expectedDueDates);
     }
 
-    @Test
-    public void validateSeedDate30() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
-
-        String firstRepaymentDate = "30 January 2023";
-        Long loanProductId = createLoanProductEntity();
-
-        Long loanId = applyForLoanApplicationWithFirstRepaymentDate(clientId, loanProductId, firstRepaymentDate);
-
-        verifyDueDates(loanId, List.of(//
-                LocalDate.of(2023, 1, 30), //
-                LocalDate.of(2023, 2, 28), //
-                LocalDate.of(2023, 3, 30), //
-                LocalDate.of(2023, 4, 30), //
-                LocalDate.of(2023, 5, 30), //
-                LocalDate.of(2023, 6, 30), //
-                LocalDate.of(2023, 7, 30), //
-                LocalDate.of(2023, 8, 30), //
-                LocalDate.of(2023, 9, 30), //
-                LocalDate.of(2023, 10, 30), //
-                LocalDate.of(2023, 11, 30), //
-                LocalDate.of(2023, 12, 30), //
-                LocalDate.of(2024, 1, 30), //
-                LocalDate.of(2024, 2, 29)));
-    }
-
-    @Test
-    public void validateSeedDate28() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
-
-        String firstRepaymentDate = "28 January 2023";
-        Long loanProductId = createLoanProductEntity();
-
-        Long loanId = applyForLoanApplicationWithFirstRepaymentDate(clientId, loanProductId, firstRepaymentDate);
-
-        verifyDueDates(loanId, List.of(//
-                LocalDate.of(2023, 1, 28), //
-                LocalDate.of(2023, 2, 28), //
-                LocalDate.of(2023, 3, 28), //
-                LocalDate.of(2023, 4, 28), //
-                LocalDate.of(2023, 5, 28), //
-                LocalDate.of(2023, 6, 28), //
-                LocalDate.of(2023, 7, 28), //
-                LocalDate.of(2023, 8, 28), //
-                LocalDate.of(2023, 9, 28), //
-                LocalDate.of(2023, 10, 28), //
-                LocalDate.of(2023, 11, 28), //
-                LocalDate.of(2023, 12, 28), //
-                LocalDate.of(2024, 1, 28), //
-                LocalDate.of(2024, 2, 28)));
-    }
-
-    @Test
-    public void validateSeedDate25() {
-        final Long clientId = createClient(CLIENT_ACTIVATION_DATE);
-
-        String firstRepaymentDate = "25 January 2023";
-        Long loanProductId = createLoanProductEntity();
-
-        Long loanId = applyForLoanApplicationWithFirstRepaymentDate(clientId, loanProductId, firstRepaymentDate);
-
-        verifyDueDates(loanId, List.of(//
-                LocalDate.of(2023, 1, 25), //
-                LocalDate.of(2023, 2, 25), //
-                LocalDate.of(2023, 3, 25), //
-                LocalDate.of(2023, 4, 25), //
-                LocalDate.of(2023, 5, 25), //
-                LocalDate.of(2023, 6, 25), //
-                LocalDate.of(2023, 7, 25), //
-                LocalDate.of(2023, 8, 25), //
-                LocalDate.of(2023, 9, 25), //
-                LocalDate.of(2023, 10, 25), //
-                LocalDate.of(2023, 11, 25), //
-                LocalDate.of(2023, 12, 25), //
-                LocalDate.of(2024, 1, 25), //
-                LocalDate.of(2024, 2, 25)));
+    private static Stream<Arguments> seedDates() {
+        return Stream.of(//
+                Arguments.of("31 January 2023", List.of(//
+                        LocalDate.of(2023, 1, 31), //
+                        LocalDate.of(2023, 2, 28), //
+                        LocalDate.of(2023, 3, 31), //
+                        LocalDate.of(2023, 4, 30), //
+                        LocalDate.of(2023, 5, 31), //
+                        LocalDate.of(2023, 6, 30), //
+                        LocalDate.of(2023, 7, 31), //
+                        LocalDate.of(2023, 8, 31), //
+                        LocalDate.of(2023, 9, 30), //
+                        LocalDate.of(2023, 10, 31), //
+                        LocalDate.of(2023, 11, 30), //
+                        LocalDate.of(2023, 12, 31), //
+                        LocalDate.of(2024, 1, 31), //
+                        LocalDate.of(2024, 2, 29))),
+                Arguments.of("30 January 2023", List.of(//
+                        LocalDate.of(2023, 1, 30), //
+                        LocalDate.of(2023, 2, 28), //
+                        LocalDate.of(2023, 3, 30), //
+                        LocalDate.of(2023, 4, 30), //
+                        LocalDate.of(2023, 5, 30), //
+                        LocalDate.of(2023, 6, 30), //
+                        LocalDate.of(2023, 7, 30), //
+                        LocalDate.of(2023, 8, 30), //
+                        LocalDate.of(2023, 9, 30), //
+                        LocalDate.of(2023, 10, 30), //
+                        LocalDate.of(2023, 11, 30), //
+                        LocalDate.of(2023, 12, 30), //
+                        LocalDate.of(2024, 1, 30), //
+                        LocalDate.of(2024, 2, 29))),
+                Arguments.of("28 January 2023", List.of(//
+                        LocalDate.of(2023, 1, 28), //
+                        LocalDate.of(2023, 2, 28), //
+                        LocalDate.of(2023, 3, 28), //
+                        LocalDate.of(2023, 4, 28), //
+                        LocalDate.of(2023, 5, 28), //
+                        LocalDate.of(2023, 6, 28), //
+                        LocalDate.of(2023, 7, 28), //
+                        LocalDate.of(2023, 8, 28), //
+                        LocalDate.of(2023, 9, 28), //
+                        LocalDate.of(2023, 10, 28), //
+                        LocalDate.of(2023, 11, 28), //
+                        LocalDate.of(2023, 12, 28), //
+                        LocalDate.of(2024, 1, 28), //
+                        LocalDate.of(2024, 2, 28))),
+                Arguments.of("25 January 2023", List.of(//
+                        LocalDate.of(2023, 1, 25), //
+                        LocalDate.of(2023, 2, 25), //
+                        LocalDate.of(2023, 3, 25), //
+                        LocalDate.of(2023, 4, 25), //
+                        LocalDate.of(2023, 5, 25), //
+                        LocalDate.of(2023, 6, 25), //
+                        LocalDate.of(2023, 7, 25), //
+                        LocalDate.of(2023, 8, 25), //
+                        LocalDate.of(2023, 9, 25), //
+                        LocalDate.of(2023, 10, 25), //
+                        LocalDate.of(2023, 11, 25), //
+                        LocalDate.of(2023, 12, 25), //
+                        LocalDate.of(2024, 1, 25), //
+                        LocalDate.of(2024, 2, 25))));
     }
 
     /**

@@ -38,6 +38,7 @@ import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCap
 import org.apache.fineract.integrationtests.common.workingcapitalloan.WorkingCapitalLoanHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductHelper;
 import org.apache.fineract.integrationtests.common.workingcapitalloanproduct.WorkingCapitalLoanProductTestBuilder;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -47,15 +48,32 @@ import org.junit.jupiter.api.Test;
  */
 public class WorkingCapitalLoanMarkAsFraudTest {
 
-    private final FeignClientHelper clientHelper = new FeignClientHelper(FineractFeignClientHelper.getFineractFeignClient());
-    private final WorkingCapitalLoanHelper applicationHelper = new WorkingCapitalLoanHelper();
-    private final WorkingCapitalLoanProductHelper productHelper = new WorkingCapitalLoanProductHelper();
+    private static final WorkingCapitalLoanHelper APPLICATION_HELPER = new WorkingCapitalLoanHelper();
+
+    private final WorkingCapitalLoanHelper applicationHelper = APPLICATION_HELPER;
+
+    private static Long clientId;
+    private static Long productId;
+    // A submitted loan is not active, so every mark-as-fraud request on it is rejected and the loan does not change.
+    private static Long submittedLoanId;
+
+    @BeforeAll
+    static void setupSharedFraudFixtures() {
+        clientId = new FeignClientHelper(FineractFeignClientHelper.getFineractFeignClient())
+                .createClient(ClientRequestBuilders.defaultClient()).getClientId();
+        final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
+        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
+        productId = new WorkingCapitalLoanProductHelper()
+                .createWorkingCapitalLoanProduct(
+                        new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
+                .getResourceId();
+        submittedLoanId = submitLoan(null);
+    }
 
     @Test
     public void testMarkAndUnmarkWorkingCapitalLoanAsFraud() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = activeLoan(clientId, productId);
+        final String externalId = UUID.randomUUID().toString();
+        final Long loanId = activeLoan(externalId);
 
         // A freshly disbursed loan is not fraudulent.
         assertFalse(Boolean.TRUE.equals(retrieveLoan(loanId).getFraud()));
@@ -71,42 +89,8 @@ public class WorkingCapitalLoanMarkAsFraudTest {
         // Unmark the loan.
         applicationHelper.markAsFraudById(loanId, new MarkWorkingCapitalLoanAsFraudRequest().fraud(false));
         assertFalse(Boolean.TRUE.equals(retrieveLoan(loanId).getFraud()));
-    }
 
-    @Test
-    public void testMarkAsFraudFailsWhenFraudFlagMissing() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final Long loanId = submitLoan(clientId, productId);
-
-        // fraud is a required field; omitting it must be rejected by the request validation.
-        final CallFailedRuntimeException ex = applicationHelper.markAsFraudByIdExpectingFailure(loanId,
-                new MarkWorkingCapitalLoanAsFraudRequest());
-        assertEquals(400, ex.getStatus());
-    }
-
-    @Test
-    public void testMarkAsFraudFailsWhenLoanNotActive() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        // The loan is only submitted (not approved/disbursed), so it is not active.
-        final Long loanId = submitLoan(clientId, productId);
-
-        // Marking a non-active loan as fraud must be rejected with a 400 carrying the specific validation message.
-        final CallFailedRuntimeException ex = applicationHelper.markAsFraudByIdExpectingFailure(loanId,
-                new MarkWorkingCapitalLoanAsFraudRequest().fraud(true));
-        assertEquals(400, ex.getStatus());
-        assertNotNull(ex.getDeveloperMessage());
-        assertTrue(ex.getDeveloperMessage().contains("Marking a loan as fraud is allowed only for active loans"));
-    }
-
-    @Test
-    public void testMarkAndUnmarkWorkingCapitalLoanAsFraudByExternalId() {
-        final Long productId = createProduct();
-        final Long clientId = createClient();
-        final String externalId = UUID.randomUUID().toString();
-        final Long loanId = activeLoan(clientId, productId, externalId);
-
+        // Do the same through the external id endpoint.
         assertFalse(Boolean.TRUE.equals(retrieveLoanByExternalId(externalId).getFraud()));
 
         applicationHelper.markAsFraudByExternalId(externalId, new MarkWorkingCapitalLoanAsFraudRequest().fraud(true));
@@ -119,18 +103,33 @@ public class WorkingCapitalLoanMarkAsFraudTest {
     }
 
     @Test
+    public void testMarkAsFraudFailsWhenFraudFlagMissing() {
+        // fraud is a required field; omitting it must be rejected by the request validation.
+        final CallFailedRuntimeException ex = applicationHelper.markAsFraudByIdExpectingFailure(submittedLoanId,
+                new MarkWorkingCapitalLoanAsFraudRequest());
+        assertEquals(400, ex.getStatus());
+    }
+
+    @Test
+    public void testMarkAsFraudFailsWhenLoanNotActive() {
+        // The loan is only submitted (not approved/disbursed), so it is not active.
+        // Marking a non-active loan as fraud must be rejected with a 400 carrying the specific validation message.
+        final CallFailedRuntimeException ex = applicationHelper.markAsFraudByIdExpectingFailure(submittedLoanId,
+                new MarkWorkingCapitalLoanAsFraudRequest().fraud(true));
+        assertEquals(400, ex.getStatus());
+        assertNotNull(ex.getDeveloperMessage());
+        assertTrue(ex.getDeveloperMessage().contains("Marking a loan as fraud is allowed only for active loans"));
+    }
+
+    @Test
     public void testMarkAsFraudFailsWhenExternalIdIsUnknown() {
         final CallFailedRuntimeException ex = applicationHelper.markAsFraudByExternalIdExpectingFailure(UUID.randomUUID().toString(),
                 new MarkWorkingCapitalLoanAsFraudRequest().fraud(true));
         assertEquals(404, ex.getStatus());
     }
 
-    private Long activeLoan(final Long clientId, final Long productId) {
-        return activeLoan(clientId, productId, null);
-    }
-
-    private Long activeLoan(final Long clientId, final Long productId, final String externalId) {
-        final Long loanId = submitLoan(clientId, productId, externalId);
+    private Long activeLoan(final String externalId) {
+        final Long loanId = submitLoan(externalId);
         final LocalDate currentDate = Utils.getLocalDateOfTenant();
         applicationHelper.approveById(loanId,
                 WorkingCapitalLoanApplicationTestBuilder.buildApproveRequest(currentDate, BigDecimal.valueOf(5000), null));
@@ -139,12 +138,8 @@ public class WorkingCapitalLoanMarkAsFraudTest {
         return loanId;
     }
 
-    private Long submitLoan(final Long clientId, final Long productId) {
-        return submitLoan(clientId, productId, null);
-    }
-
-    private Long submitLoan(final Long clientId, final Long productId, final String externalId) {
-        return applicationHelper.submit(new WorkingCapitalLoanApplicationTestBuilder() //
+    private static Long submitLoan(final String externalId) {
+        return APPLICATION_HELPER.submit(new WorkingCapitalLoanApplicationTestBuilder() //
                 .withClientId(clientId) //
                 .withProductId(productId) //
                 .withPrincipal(BigDecimal.valueOf(5000)) //
@@ -164,18 +159,5 @@ public class WorkingCapitalLoanMarkAsFraudTest {
         final GetWorkingCapitalLoansLoanIdResponse response = applicationHelper.retrieveByExternalId(externalId);
         assertNotNull(response);
         return response;
-    }
-
-    private Long createProduct() {
-        final String uniqueName = "WCL Product " + UUID.randomUUID().toString().substring(0, 8);
-        final String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
-        return productHelper
-                .createWorkingCapitalLoanProduct(
-                        new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())
-                .getResourceId();
-    }
-
-    private Long createClient() {
-        return clientHelper.createClient(ClientRequestBuilders.defaultClient()).getClientId();
     }
 }
