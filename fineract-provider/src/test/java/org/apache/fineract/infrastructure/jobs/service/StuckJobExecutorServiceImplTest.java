@@ -20,14 +20,21 @@ package org.apache.fineract.infrastructure.jobs.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.apache.fineract.cob.loan.LoanCOBConstant;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -37,6 +44,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.mockito.InOrder;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
@@ -67,9 +75,10 @@ public class StuckJobExecutorServiceImplTest {
     private HikariDataSource pool;
     private JdbcTemplate jdbc;
     private JobOperator jobOperator;
+    private JobRepository jobRepository;
     private JobExecutionRepository jobExecutionRepository;
     private StuckJobExecutorServiceImpl service;
-    private long nextId = 1;
+    private final AtomicLong nextId = new AtomicLong(1);
 
     @BeforeEach
     public void setUp() {
@@ -91,7 +100,7 @@ public class StuckJobExecutorServiceImplTest {
         jobExecutionRepository = new JobExecutionRepository(new NamedParameterJdbcTemplate(pool), fineractProperties,
                 mock(DatabaseTypeResolver.class));
         jobOperator = mock(JobOperator.class);
-        JobRepository jobRepository = mock(JobRepository.class);
+        jobRepository = mock(JobRepository.class);
         when(jobRepository.getJobExecution(any(Long.class))).thenReturn(mock(JobExecution.class));
         service = new StuckJobExecutorServiceImpl(jobExecutionRepository, new TransactionTemplate(new DataSourceTransactionManager(pool)),
                 jobOperator, jobRepository, fineractProperties);
@@ -144,13 +153,89 @@ public class StuckJobExecutorServiceImplTest {
         assertThat(jobExecutionRepository.getActivePartitionsCount(jobExecutionId, PARTITIONER_STEP)).isEqualTo(1L);
     }
 
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    public void noStuckInstancesReturnsCleanlyWithoutRestart() {
+        service.resumeStuckJob(JOB_NAME);
+
+        verifyNoInteractions(jobOperator);
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    public void twoStuckInstancesAreRecoveredInExecutionIdOrder() throws Exception {
+        // Give the lower execution ID a newer timestamp so ordering proves SQL ORDER BY JOB_EXECUTION_ID
+        long firstExecutionId = insertStartedJobExecution();
+        long firstManagerStep = insertStep(firstExecutionId, PARTITIONER_STEP, "STARTED", minutesAgo(10));
+        long secondExecutionId = insertStartedJobExecution();
+        long secondManagerStep = insertStep(secondExecutionId, PARTITIONER_STEP, "STARTED", minutesAgo(30));
+
+        JobExecution firstExecution = mock(JobExecution.class);
+        JobExecution secondExecution = mock(JobExecution.class);
+        when(jobRepository.getJobExecution(firstExecutionId)).thenReturn(firstExecution);
+        when(jobRepository.getJobExecution(secondExecutionId)).thenReturn(secondExecution);
+
+        service.resumeStuckJob(JOB_NAME);
+
+        assertThat(statusOf(firstManagerStep)).isEqualTo("FAILED");
+        assertThat(statusOf(secondManagerStep)).isEqualTo("FAILED");
+        InOrder inOrder = inOrder(jobOperator);
+        inOrder.verify(jobOperator).restart(firstExecution);
+        inOrder.verify(jobOperator).restart(secondExecution);
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    public void alreadyFailedExecutionIsNotSelectedForRecovery() throws Exception {
+        long jobExecutionId = insertStartedJobExecution();
+        long managerStep = insertStep(jobExecutionId, PARTITIONER_STEP, "STARTED", minutesAgo(30));
+        jdbc.update("UPDATE BATCH_JOB_EXECUTION SET STATUS = 'FAILED' WHERE JOB_EXECUTION_ID = ?", jobExecutionId);
+
+        service.resumeStuckJob(JOB_NAME);
+
+        assertThat(statusOf(managerStep)).isEqualTo("STARTED");
+        verify(jobOperator, never()).restart(any(JobExecution.class));
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    public void casLoserSkipsRestartWhenAnotherNodeRecoversAfterIdFetch() throws Exception {
+        long jobExecutionId = insertStartedJobExecution();
+        long managerStep = insertStep(jobExecutionId, PARTITIONER_STEP, "STARTED", minutesAgo(30));
+
+        JobExecutionRepository spyRepo = spy(jobExecutionRepository);
+        AtomicInteger casResult = new AtomicInteger(-1);
+        doAnswer(invocation -> {
+            // Simulate another node marking the execution FAILED after getStuckJobIdsByJobName returned it
+            jdbc.update("UPDATE BATCH_JOB_EXECUTION SET STATUS = 'FAILED' WHERE JOB_EXECUTION_ID = ?", jobExecutionId);
+            int updated = (int) invocation.callRealMethod();
+            casResult.set(updated);
+            return updated;
+        }).when(spyRepo).updateJobStatusToFailed(jobExecutionId, PARTITIONER_STEP);
+
+        FineractProperties.FineractJobProperties jp = new FineractProperties.FineractJobProperties();
+        jp.setStuckRetryThreshold(5);
+        jp.setStuckPartitionTimeout(STUCK_PARTITION_TIMEOUT);
+        FineractProperties props = mock(FineractProperties.class);
+        when(props.getJob()).thenReturn(jp);
+
+        StuckJobExecutorServiceImpl racingService = new StuckJobExecutorServiceImpl(spyRepo,
+                new TransactionTemplate(new DataSourceTransactionManager(pool)), jobOperator, jobRepository, props);
+
+        racingService.resumeStuckJob(JOB_NAME);
+
+        assertThat(casResult.get()).isZero();
+        assertThat(statusOf(managerStep)).isEqualTo("STARTED");
+        verify(jobOperator, never()).restart(any(JobExecution.class));
+    }
+
     private LocalDateTime minutesAgo(long minutes) {
         return DateUtils.getLocalDateTimeOfSystem().minusMinutes(minutes);
     }
 
     private long insertStartedJobExecution() {
-        long instanceId = nextId++;
-        long executionId = nextId++;
+        long instanceId = nextId.getAndIncrement();
+        long executionId = nextId.getAndIncrement();
         jdbc.update("INSERT INTO BATCH_JOB_INSTANCE (JOB_INSTANCE_ID, VERSION, JOB_NAME, JOB_KEY) VALUES (?, 0, ?, ?)", instanceId,
                 JOB_NAME, "key" + instanceId);
         jdbc.update("""
@@ -161,7 +246,7 @@ public class StuckJobExecutorServiceImplTest {
     }
 
     private long insertStep(long jobExecutionId, String stepName, String status, LocalDateTime lastUpdated) {
-        long stepId = nextId++;
+        long stepId = nextId.getAndIncrement();
         jdbc.update(
                 """
                         INSERT INTO BATCH_STEP_EXECUTION (STEP_EXECUTION_ID, VERSION, STEP_NAME, JOB_EXECUTION_ID, CREATE_TIME, START_TIME, STATUS, LAST_UPDATED)
