@@ -294,6 +294,20 @@ class DatatableSchemaServiceDatabaseTest extends QuerydslDatabaseTest {
     }
 
     @Test
+    void makesAnInitiallyRequiredDecimalNullableWithoutChangingItsPrecision() {
+        service.createDatatable(JsonCommand.from("""
+                {"datatableName":"%s","apptableName":"m_office","columns":[{"name":"Order","type":"decimal","mandatory":true}]}\
+                """.formatted(table)));
+        assertDecimalColumn(DatabaseMetaData.columnNoNulls);
+
+        update("""
+                {"changeColumns":[{"name":"Order","mandatory":false}]}
+                """);
+
+        assertDecimalColumn(DatabaseMetaData.columnNullable);
+    }
+
+    @Test
     void preservesDecimalScaleAndQuotedNamesWhenChangingNullability() {
         create(false);
         update("""

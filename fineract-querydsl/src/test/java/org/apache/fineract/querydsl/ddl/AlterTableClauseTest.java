@@ -43,7 +43,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import org.apache.fineract.querydsl.ddl.AlterTableClause.ColumnName;
-import org.apache.fineract.querydsl.ddl.AlterTableClause.ConstraintName;
+import org.apache.fineract.querydsl.ddl.TableClause.ConstraintName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.UncategorizedSQLException;
 
