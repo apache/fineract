@@ -143,9 +143,8 @@ public class DocumentApiResource {
 
         final var content = documentReadPlatformService.retrieveDocumentContent(entityType, entityId, documentId);
 
-        return StreamResponseUtil
-                .ok(StreamResponseUtil.StreamResponseData.builder().type(content.getContentType()).fileName(content.getFileName())
-                        .dispositionType(DISPOSITION_TYPE_ATTACHMENT).stream(content.getStream()).size(content.getSize()).build());
+        return StreamResponseUtil.ok(StreamResponseUtil.StreamResponseData.builder().type(content.getContentType())
+                .fileName(content.getFileName()).dispositionType(DISPOSITION_TYPE_ATTACHMENT).stream(content.getStream()).build());
     }
 
     @POST
