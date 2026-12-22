@@ -49,6 +49,22 @@ public interface LoanAmortizationAllocationMappingRepository
     List<AmortizationAllocationMappingDTO> findAmortizationMappingsByBaseTransactionAndLoan(
             @Param("baseLoanTransactionId") Long baseLoanTransactionId, @Param("loanId") Long loanId);
 
+    @Query("""
+                    SELECT new org.apache.fineract.portfolio.loanaccount.data.AmortizationAllocationMappingDTO(
+                        laam.amortizationLoanTransactionId,
+                        at.externalId,
+                        laam.date,
+                        laam.amortizationType,
+                        laam.amount
+                    ) FROM LoanAmortizationAllocationMapping laam
+                        JOIN LoanTransaction at ON laam.amortizationLoanTransactionId = at.id
+                    WHERE laam.baseLoanTransactionId = :baseLoanTransactionId AND laam.loanId = :loanId
+                    AND at.reversed = false
+                    ORDER BY laam.date, laam.amortizationLoanTransactionId
+            """)
+    List<AmortizationAllocationMappingDTO> findNonReversedAmortizationMappingsByBaseTransactionAndLoan(
+            @Param("baseLoanTransactionId") Long baseLoanTransactionId, @Param("loanId") Long loanId);
+
     // (0 - x) instead of -x: avoids EclipseLink concurrent unary-negation race in ArgumentListFunctionExpression
     @Query("""
                     SELECT COALESCE(SUM(

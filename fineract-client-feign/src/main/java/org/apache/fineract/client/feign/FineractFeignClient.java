@@ -94,6 +94,7 @@ import org.apache.fineract.client.feign.services.LoanChargesApi;
 import org.apache.fineract.client.feign.services.LoanCobCatchUpApi;
 import org.apache.fineract.client.feign.services.LoanCollateralApi;
 import org.apache.fineract.client.feign.services.LoanCollateralManagementApi;
+import org.apache.fineract.client.feign.services.LoanDeferredChargesApi;
 import org.apache.fineract.client.feign.services.LoanDisbursementDetailsApi;
 import org.apache.fineract.client.feign.services.LoanInterestPauseApi;
 import org.apache.fineract.client.feign.services.LoanOriginatorsApi;
@@ -498,6 +499,10 @@ public final class FineractFeignClient {
 
     public LoanCapitalizedIncomeApi loanCapitalizedIncome() {
         return create(LoanCapitalizedIncomeApi.class);
+    }
+
+    public LoanDeferredChargesApi loanDeferredCharges() {
+        return create(LoanDeferredChargesApi.class);
     }
 
     public LoanChargesApi loanCharges() {
