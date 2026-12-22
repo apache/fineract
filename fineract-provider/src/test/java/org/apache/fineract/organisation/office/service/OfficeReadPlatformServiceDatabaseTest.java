@@ -95,7 +95,9 @@ class OfficeReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
 
     @AfterEach
     void tearDown() {
-        jdbcTemplate.update("delete from m_office where id in (?, ?, ?)", NORTH_BRANCH_ID, NORTH_ID, SOUTH_ID);
+        // Delete child before parent because MySQL/MariaDB InnoDB checks self-referencing FKs row-by-row.
+        jdbcTemplate.update("delete from m_office where id = ?", NORTH_BRANCH_ID);
+        jdbcTemplate.update("delete from m_office where id in (?, ?)", NORTH_ID, SOUTH_ID);
     }
 
     @Test
