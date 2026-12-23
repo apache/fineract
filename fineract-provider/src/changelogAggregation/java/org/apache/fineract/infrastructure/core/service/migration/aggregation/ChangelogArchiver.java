@@ -318,8 +318,9 @@ public final class ChangelogArchiver {
         boolean archived = initialSwitchOnly || (!LOGICAL_FILE_PATH.matcher(content).find() && (release == null || release.contains(path)));
         List<String> includeLines = includeLines(content);
         if (includeLines.isEmpty()) {
-            if (!initialSwitchOnly && changeSetKeys(content).isEmpty()) {
-                // A master whose includes were all archived (by an earlier archive): an include point, kept.
+            // Keep empty masters and the optional extension migration, which retries on later startups.
+            if (!initialSwitchOnly
+                    && (changeSetKeys(content).isEmpty() || path.endsWith("/0301_add_client_text_search_trigram_indexes.xml"))) {
                 context.kept().add(changelog);
             } else if (archived) {
                 if (release != null && !initialSwitchOnly) {

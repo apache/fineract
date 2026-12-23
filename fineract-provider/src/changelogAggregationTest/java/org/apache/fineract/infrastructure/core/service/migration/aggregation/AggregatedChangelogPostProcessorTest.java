@@ -443,6 +443,17 @@ class AggregatedChangelogPostProcessorTest {
     }
 
     @Test
+    void leavesOptionalTrigramIndexesToTheStandaloneMigration() throws Exception {
+        Path tenant = raw.resolve("tenant");
+        Files.writeString(tenant.resolve("ddl.xml"), RAW_DDL.replace("ix_parent", "m_client_account_no_trgm_idx"), StandardCharsets.UTF_8);
+        Files.writeString(tenant.resolve(AggregatedChangelogPostProcessor.POSTGRESQL_EXTENSIONS_FILE), "pg_trgm\n", StandardCharsets.UTF_8);
+        Files.writeString(tenant.resolve(AggregatedChangelogPostProcessor.INDEXES_FILE),
+                "m_client\tm_client_external_id_trgm_idx\tfalse\tlower(external_id)\t\n", StandardCharsets.UTF_8);
+        AggregatedChangelogPostProcessor.process("postgresql", raw, out, "1.18.0");
+        assertThat(Files.readString(out.resolve("tenant/ddl.xml"), StandardCharsets.UTF_8)).doesNotContain("trgm").contains("createTable");
+    }
+
+    @Test
     void startsThePostgresqlSchemaWithTheExtensionsOfTheSource() throws Exception {
         Path tenant = raw.resolve("tenant");
         Files.writeString(tenant.resolve(AggregatedChangelogPostProcessor.POSTGRESQL_EXTENSIONS_FILE), "uuid-ossp\n",

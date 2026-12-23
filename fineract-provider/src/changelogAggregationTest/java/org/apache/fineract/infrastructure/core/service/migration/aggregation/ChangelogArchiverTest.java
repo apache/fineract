@@ -233,6 +233,19 @@ class ChangelogArchiverTest {
     }
 
     @Test
+    void keepsTheOptionalTrigramMigrationForRetries() throws Exception {
+        String master = PROVIDER + "tenant/changelog-tenant.xml";
+        String name = "0301_add_client_text_search_trigram_indexes.xml";
+        write(master, Files.readString(file(master), StandardCharsets.UTF_8).replace("0003_shipped.xml", name));
+        String migration = PROVIDER + "tenant/parts/" + name;
+        write(migration, Files.readString(file(PROVIDER + "tenant/parts/0003_shipped.xml"), StandardCharsets.UTF_8));
+
+        ChangelogArchiver.Plan plan = ChangelogArchiver.plan(root, null, "src/archive", List.of());
+        assertThat(plan.kept()).contains(file(migration));
+        assertThat(plan.moves()).doesNotContainKey(file(migration));
+    }
+
+    @Test
     void archivesEverythingReachableWithoutARelease() throws Exception {
         ChangelogArchiver.Plan plan = ChangelogArchiver.plan(root, null, "src/archive", List.of());
 

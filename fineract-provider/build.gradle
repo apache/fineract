@@ -404,8 +404,8 @@ tasks.register('migrateDatabase') {
 // Aggregated changelogs (FSIP-13): the generator is kept in its own source set so it is not part of the application jar.
 sourceSets {
     changelogAggregation {
-        compileClasspath += sourceSets.main.output + configurations.compileClasspath
-        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath + configurations.driver
+        compileClasspath += sourceSets.main.output.classesDirs + configurations.compileClasspath
+        runtimeClasspath += sourceSets.main.output.classesDirs + files(sourceSets.main.resources.srcDirs) + configurations.runtimeClasspath + configurations.driver
     }
     changelogAggregationTest {
         compileClasspath += sourceSets.changelogAggregation.output + sourceSets.changelogAggregation.compileClasspath + configurations.testCompileClasspath
@@ -473,6 +473,7 @@ tasks.register('postProcessAggregatedChangelogs', JavaExec) {
 }
 
 tasks.register('copyAggregatedChangelogs', Copy) {
+    mustRunAfter "generateAggregatedChangelogs", "postProcessAggregatedChangelogs", "processResources"
     group = 'liquibase'
     description = 'Copies the aggregated changelogs from build/aggregated-changelogs/<db>/<tenant|tenant-store> to ' +
             'src/main/resources/db/changelog/<tenant|tenant-store>/aggregated/<db>, the path their logicalFilePath names. ' +
@@ -508,6 +509,7 @@ tasks.register('copyAggregatedChangelogs', Copy) {
 }
 
 tasks.register('archiveReleaseChangelogs', JavaExec) {
+    mustRunAfter "copyAggregatedChangelogs"
     group = 'liquibase'
     description = 'Moves the standalone changelogs that shipped in a release to the archive and removes their includes from the master changelogs, ' +
             'once the aggregated changelogs replace them. Prints what it would do unless archiveApply=true. ' +
