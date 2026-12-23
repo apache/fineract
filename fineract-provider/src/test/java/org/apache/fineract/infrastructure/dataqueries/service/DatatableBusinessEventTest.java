@@ -116,6 +116,9 @@ class DatatableBusinessEventTest {
     @Mock
     private DatatableUtil datatableUtil;
 
+    @Mock
+    private DatatableColumnHeaderCache columnHeaderCache;
+
     @InjectMocks
     private DatatableSchemaServiceImpl datatableSchemaService;
 

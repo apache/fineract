@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,6 +43,7 @@ import org.apache.fineract.infrastructure.codes.serialization.CodeValueCommandFr
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableColumnHeaderCache;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,13 +68,15 @@ class CodeValueWritePlatformServiceJpaRepositoryImplTest {
     private CodeValueRepository codeValueRepository;
     @Mock
     private CodeValueCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    @Mock
+    private DatatableColumnHeaderCache datatableColumnHeaderCache;
 
     private CodeValueWritePlatformServiceJpaRepositoryImpl service;
 
     @BeforeEach
     void setUp() {
         service = new CodeValueWritePlatformServiceJpaRepositoryImpl(context, codeRepository, codeValueRepositoryWrapper,
-                codeValueRepository, fromApiJsonDeserializer);
+                codeValueRepository, fromApiJsonDeserializer, datatableColumnHeaderCache);
     }
 
     @Test
@@ -91,6 +95,7 @@ class CodeValueWritePlatformServiceJpaRepositoryImplTest {
         assertEquals(3, saved.getPosition());
         assertFalse(saved.isActive());
         assertTrue(saved.isMandatory());
+        verify(datatableColumnHeaderCache).evictAll();
     }
 
     @Test
@@ -124,6 +129,20 @@ class CodeValueWritePlatformServiceJpaRepositoryImplTest {
         assertEquals(5, codeValue.getPosition());
         assertFalse(codeValue.isActive());
         verify(codeValueRepository).saveAndFlush(codeValue);
+        verify(datatableColumnHeaderCache).evictAll();
+    }
+
+    @Test
+    void deleteCodeValueEvictsTheDatatableColumnHeaders() {
+        final CodeValue codeValue = existingCodeValue();
+        final Code code = mock(Code.class);
+        when(code.remove(codeValue)).thenReturn(true);
+        when(codeRepository.findById(CODE_ID)).thenReturn(Optional.of(code));
+
+        service.deleteCodeValue(CODE_ID, CODE_VALUE_ID);
+
+        verify(codeRepository).saveAndFlush(code);
+        verify(datatableColumnHeaderCache).evictAll();
     }
 
     @Test

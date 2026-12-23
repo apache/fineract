@@ -65,13 +65,15 @@ class DatatableReadServiceImplCountTest {
     private DatatableUtil datatableUtil;
     @Mock
     private SQLQueryFactory queryFactory;
+    @Mock
+    private DatatableColumnHeaderCache columnHeaderCache;
 
     private DatatableReadServiceImpl underTest;
 
     @BeforeEach
     void setUp() {
         underTest = new DatatableReadServiceImpl(jdbcTemplate, sqlGenerator, context, genericDataService, dataTableValidator, sqlValidator,
-                searchUtil, datatableUtil, queryFactory);
+                searchUtil, datatableUtil, queryFactory, columnHeaderCache);
     }
 
     @Test

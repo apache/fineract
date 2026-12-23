@@ -32,6 +32,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableColumnHeaderCache;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,13 +52,15 @@ public class CodeWritePlatformServiceJpaRepositoryImpl implements CodeWritePlatf
     private final PlatformSecurityContext context;
     private final CodeRepository codeRepository;
     private final CodeCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    private final DatatableColumnHeaderCache datatableColumnHeaderCache;
 
     @Autowired
     public CodeWritePlatformServiceJpaRepositoryImpl(final PlatformSecurityContext context, final CodeRepository codeRepository,
-            final CodeCommandFromApiJsonDeserializer fromApiJsonDeserializer) {
+            final CodeCommandFromApiJsonDeserializer fromApiJsonDeserializer, final DatatableColumnHeaderCache datatableColumnHeaderCache) {
         this.context = context;
         this.codeRepository = codeRepository;
         this.fromApiJsonDeserializer = fromApiJsonDeserializer;
+        this.datatableColumnHeaderCache = datatableColumnHeaderCache;
     }
 
     @Transactional
@@ -91,6 +94,8 @@ public class CodeWritePlatformServiceJpaRepositoryImpl implements CodeWritePlatf
     @Override
     @CacheEvict(value = "codes", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat('CD')")
     public CommandProcessingResult updateCode(final Long codeId, final JsonCommand command) {
+        // a _cd column's header carries the values of the code its name refers to, so a rename changes them
+        datatableColumnHeaderCache.evictAll();
 
         try {
             this.context.authenticatedUser();
@@ -132,6 +137,8 @@ public class CodeWritePlatformServiceJpaRepositoryImpl implements CodeWritePlatf
     @Override
     @CacheEvict(value = "codes", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat('CD')")
     public CommandProcessingResult deleteCode(final Long codeId) {
+        // deleting a code deletes its values, which datatable column headers carry
+        datatableColumnHeaderCache.evictAll();
 
         this.context.authenticatedUser();
 

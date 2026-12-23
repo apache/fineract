@@ -33,6 +33,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableColumnHeaderCache;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,11 +55,14 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
     private final CodeValueRepository codeValueRepository;
     private final CodeRepository codeRepository;
     private final CodeValueCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    private final DatatableColumnHeaderCache datatableColumnHeaderCache;
 
     @Autowired
     public CodeValueWritePlatformServiceJpaRepositoryImpl(final PlatformSecurityContext context, final CodeRepository codeRepository,
             final CodeValueRepositoryWrapper codeValueRepositoryWrapper, final CodeValueRepository codeValueRepository,
-            final CodeValueCommandFromApiJsonDeserializer fromApiJsonDeserializer) {
+            final CodeValueCommandFromApiJsonDeserializer fromApiJsonDeserializer,
+            final DatatableColumnHeaderCache datatableColumnHeaderCache) {
+        this.datatableColumnHeaderCache = datatableColumnHeaderCache;
         this.context = context;
         this.codeRepository = codeRepository;
         this.codeValueRepositoryWrapper = codeValueRepositoryWrapper;
@@ -70,6 +74,8 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
     @Override
     @CacheEvict(value = "code_values", allEntries = true)
     public CommandProcessingResult createCodeValue(final JsonCommand command) {
+        // datatable column headers carry the code values of their _cd columns
+        datatableColumnHeaderCache.evictAll();
 
         try {
             this.context.authenticatedUser();
@@ -159,6 +165,8 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
     @Override
     @CacheEvict(value = "code_values", allEntries = true)
     public CommandProcessingResult updateCodeValue(final Long codeValueId, final JsonCommand command) {
+        // datatable column headers carry the code values of their _cd columns
+        datatableColumnHeaderCache.evictAll();
 
         try {
             this.context.authenticatedUser();
@@ -191,6 +199,8 @@ public class CodeValueWritePlatformServiceJpaRepositoryImpl implements CodeValue
     @Override
     @CacheEvict(value = "code_values", allEntries = true)
     public CommandProcessingResult deleteCodeValue(final Long codeId, final Long codeValueId) {
+        // datatable column headers carry the code values of their _cd columns
+        datatableColumnHeaderCache.evictAll();
 
         try {
             this.context.authenticatedUser();
