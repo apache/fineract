@@ -60,6 +60,7 @@ import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.util.FileSystemUtils;
 
 /**
  * Builds a fresh tenant store and a fresh tenant database through {@code db.changelog-master.xml}, the same way
@@ -216,6 +217,9 @@ public final class AggregatedChangelogGenerator {
         String release = args[5];
         String previousRelease = args[6];
         AggregatedChangelogPostProcessor.checkReleases(release, previousRelease);
+        // Never leave a previous run available to copy if generation fails.
+        FileSystemUtils.deleteRecursively(outputDir);
+        FileSystemUtils.deleteRecursively(rawDir);
 
         System.setProperty("liquibase.analytics.enabled", "false");
         Properties connectionProperties = new Properties();

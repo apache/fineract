@@ -99,6 +99,8 @@ public final class AggregatedChangelogPostProcessor {
     static final String COLUMN_TYPES_FILE = "column-types.tsv";
     static final String DATABASE_CHARSET_FILE = "database-charset.tsv";
     static final String BUILD_WINDOW_FILE = "build-window.tsv";
+    private static final Set<String> TRIGRAM_INDEXES = Set.of("m_client_account_no_trgm_idx", "m_client_display_name_trgm_idx",
+            "m_client_external_id_trgm_idx", "m_client_mobile_no_trgm_idx", "m_client_identifier_document_key_trgm_idx");
     static final String POSTGRESQL_EXTENSIONS_FILE = "extensions.tsv";
 
     /**
@@ -182,7 +184,23 @@ public final class AggregatedChangelogPostProcessor {
             Document fk = emptyCopy(ddl);
             fixDefaultValues(ddl, dbType);
             moveForeignKeys(ddl, fk);
-            restoreIndexes(ddl, fk, readSourceFile(raw, INDEXES_FILE));
+            List<String> indexes = readSourceFile(raw, INDEXES_FILE);
+            if ("postgresql".equals(dbType) && "tenant".equals(database)) {
+                // The standalone 0301 migration owns both extension installation and concurrent index creation.
+                for (Element changeSet : changeSets(ddl)) {
+                    for (Element change : childElements(changeSet)) {
+                        if ("createIndex".equals(change.getLocalName()) && TRIGRAM_INDEXES.contains(change.getAttribute("indexName"))) {
+                            changeSet.removeChild(change);
+                        }
+                    }
+                    if (childElements(changeSet).isEmpty()) {
+                        changeSet.getParentNode().removeChild(changeSet);
+                    }
+                }
+                indexes = indexes.stream().filter(line -> line.isBlank() || !TRIGRAM_INDEXES.contains(SourceIndex.parse(line).name()))
+                        .toList();
+            }
+            restoreIndexes(ddl, fk, indexes);
             addCheckConstraints(ddl, readSourceFile(raw, CHECK_CONSTRAINTS_FILE));
             if ("postgresql".equals(dbType)) {
                 addPostgresqlExtensionChangeSets(ddl, readSourceFile(raw, POSTGRESQL_EXTENSIONS_FILE));
@@ -485,6 +503,9 @@ public final class AggregatedChangelogPostProcessor {
         List<Element> changeSets = changeSets(ddl);
         Node first = changeSets.isEmpty() ? null : changeSets.get(0);
         for (String extension : extensionLines.stream().map(String::strip).filter(line -> !line.isEmpty()).toList()) {
+            if ("pg_trgm".equals(extension)) {
+                continue;
+            }
             if (!EXTENSION_NAME.matcher(extension).matches()) {
                 throw new IllegalArgumentException("Bad extension name in " + POSTGRESQL_EXTENSIONS_FILE + ": " + extension);
             }
