@@ -22,16 +22,12 @@ import static org.apache.fineract.query.QMCreditbureau.mCreditbureau;
 import static org.apache.fineract.query.QMOrganisationCreditbureau.mOrganisationCreditbureau;
 
 import com.querydsl.sql.SQLQueryFactory;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.creditbureau.data.OrganisationCreditBureauData;
 import org.apache.fineract.infrastructure.creditbureau.domain.OrganisationCreditBureauProjection;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.springframework.dao.support.DataAccessUtils;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,45 +35,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OrganisationCreditBureauReadPlatformServiceImpl implements OrganisationCreditBureauReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
     private final SQLQueryFactory queryFactory;
 
-    private static final class OrganisationCreditBureauMapper implements RowMapper<OrganisationCreditBureauData> {
-
-        private String schema() {
-            return "ocb.id as orgCbId,ocb.alias as orgCbAlias,cb.name as creditbureauName,cb.product as creditbureauProduct,cb.country as creditbureauCountry,"
-                    + "concat(cb.product,' - ',cb.name,' - ',cb.country) as CreditBureauSummary,"
-                    + "ocb.creditbureau_id as cbid,ocb.is_active  as isActive"
-                    + " from m_organisation_creditbureau ocb,m_creditbureau cb where ocb.creditbureau_id=cb.id";
-
-        }
-
-        @Override
-        public OrganisationCreditBureauData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final long orgCbId = rs.getLong("orgCbId");
-            final String orgCbAlias = rs.getString("orgCbAlias");
-            final String creditbureauName = rs.getString("creditbureauName");
-            final String creditbureauProduct = rs.getString("creditbureauProduct");
-            final String creditbureauCountry = rs.getString("creditbureauCountry");
-            final String CreditBureauSummary = rs.getString("CreditBureauSummary");
-            final long cbid = rs.getLong("cbid");
-            final boolean isActive = rs.getBoolean("isActive");
-
-            return OrganisationCreditBureauData.instance(orgCbId, orgCbAlias, cbid, creditbureauName, creditbureauProduct,
-                    creditbureauCountry, CreditBureauSummary, isActive);
-
-        }
-    }
-
     @Override
+    @Transactional(readOnly = true)
     public Collection<OrganisationCreditBureauData> retrieveOrgCreditBureau() {
         this.context.authenticatedUser();
 
-        final OrganisationCreditBureauMapper rm = new OrganisationCreditBureauMapper();
-        final String sql = "select " + rm.schema() + " order by ocb.id";
-
-        return this.jdbcTemplate.query(sql, rm); // NOSONAR
+        return queryFactory.select(new OrganisationCreditBureauProjection()).from(mOrganisationCreditbureau).innerJoin(mCreditbureau)
+                .on(mOrganisationCreditbureau.creditbureauId.eq(mCreditbureau.id)).orderBy(mOrganisationCreditbureau.id.asc()).fetch();
     }
 
     @Override
