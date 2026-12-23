@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
@@ -40,6 +41,8 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.transaction
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMapping;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDeferredChargeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
@@ -67,6 +70,8 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     @Mock
     private LoanDeferredChargeBalanceRepository balanceRepository;
     @Mock
+    private ExternalAssetOwnerTransferLoanMappingRepository transferLoanMappingRepository;
+    @Mock
     private Loan loan;
     @Mock
     private LoanProductRelatedDetail productDetail;
@@ -90,7 +95,8 @@ class LoanDeferredChargeAmortizationEventServiceTest {
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(
                 Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE, BusinessDateType.COB_DATE, BUSINESS_DATE.minusDays(1))));
 
-        underTest = new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, processingService, balanceRepository);
+        underTest = new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, processingService, balanceRepository,
+                transferLoanMappingRepository);
         underTest.addListeners();
 
         final ArgumentCaptor<BusinessEventListener> preListenerCaptor = ArgumentCaptor.forClass(BusinessEventListener.class);
@@ -120,6 +126,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
 
         lenient().when(loan.getId()).thenReturn(1L);
         lenient().when(loan.getLoanProductRelatedDetail()).thenReturn(productDetail);
+        lenient().when(transferLoanMappingRepository.findByLoanId(1L)).thenReturn(Optional.empty());
         lenient().when(chargeOffTransaction.getLoan()).thenReturn(loan);
         lenient().when(chargeOffTransaction.isChargeOff()).thenReturn(true);
         lenient().when(chargeOffTransaction.getTypeOf()).thenReturn(LoanTransactionType.CHARGE_OFF);
@@ -266,6 +273,20 @@ class LoanDeferredChargeAmortizationEventServiceTest {
         undoChargeOffListener.onBusinessEvent(new LoanUndoChargeOffBusinessEvent(chargeOffTransaction));
 
         verify(processingService).processDeferredChargeAmortizationOnLoanUndoChargeOff(chargeOffTransaction);
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanSale(any(), any(), eq(true));
+    }
+
+    @Test
+    void undoChargeOff_rereleasesRemainderWhenLoanIsSold() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isChargedOff()).thenReturn(false);
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+        when(transferLoanMappingRepository.findByLoanId(1L)).thenReturn(Optional.of(new ExternalAssetOwnerTransferLoanMapping()));
+
+        undoChargeOffListener.onBusinessEvent(new LoanUndoChargeOffBusinessEvent(chargeOffTransaction));
+
+        verify(processingService).processDeferredChargeAmortizationOnLoanUndoChargeOff(chargeOffTransaction);
+        verify(processingService).processDeferredChargeAmortizationOnLoanSale(loan, BUSINESS_DATE, true);
     }
 
     @Test

@@ -4735,3 +4735,517 @@ Feature: Charge amortization configuration on the loan charge
       | 05 January 2026  | Deferred Charge Amortization            | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
       | 06 January 2026  | Repayment                               | 1010.0 | 1000.0    | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 06 January 2026  | Deferred Charge Amortization            | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 0.0          | false    |
+
+  Scenario: Verify Deferred Charge sale release - UC1: sale to external owner releases remaining deferred income on the settlement date
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    Then Asset externalization response has the correct Loan ID, transferExternalId
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Fetching Asset externalization details by loan id gives numberOfElements: 2 with correct ownerExternalId and the following data:
+      | settlementDate | purchasePriceRatio | status  | effectiveFrom | effectiveTo | Transaction type |
+      | 2026-01-02     | 1                  | PENDING | 2026-01-01    | 2026-01-02  | SALE             |
+      | 2026-01-02     | 1                  | ACTIVE  | 2026-01-03    | 9999-12-31  | SALE             |
+    And Loan status will be "ACTIVE"
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 8.0    | 0.0       | 0.0      | 8.0  | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has 2 a "DEFERRED_CHARGE_AMORTIZATION" transactions with date "02 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 2.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 2.0    |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 8.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 8.0    |
+    And LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent is created on "02 January 2026"
+    When Loan Pay-off is made on "03 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC2: next COB after sale does not claw back the sale release
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan status will be "ACTIVE"
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 8.0    | 0.0       | 0.0      | 8.0  | 0.0       | 0.0          | false    |
+    When Loan Pay-off is made on "04 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC3: buyback after sale does not reverse the sale release
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | buyback          | 2026-01-03     |                    |
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 8.0    | 0.0       | 0.0      | 8.0  | 0.0       | 0.0          | false    |
+    When Loan Pay-off is made on "04 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC4: pay-off after sale creates no second remainder release
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Loan Pay-off is made on "03 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 8.0    | 0.0       | 0.0      | 8.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Repayment                           | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
+
+  Scenario: Verify Deferred Charge sale release - UC5: INTEREST income type remainder is credited to Interest income
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | INTEREST               |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan status will be "ACTIVE"
+    And Loan Transactions tab has 2 a "DEFERRED_CHARGE_AMORTIZATION" transactions with date "02 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 2.0   |        |
+      | INCOME    | 404000       | Interest Income             |       | 2.0    |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 8.0   |        |
+      | INCOME    | 404000       | Interest Income             |       | 8.0    |
+    When Loan Pay-off is made on "03 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC6: two amortized charges release in one combined transaction on sale
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    And Admin adds the amortized charge to the loan with due date "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin adds the amortized charge to the loan with due date "01 January 2026"
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan status will be "ACTIVE"
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type             | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                 | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge              | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Deferred Charge              | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization | 16.0   | 0.0       | 0.0      | 16.0 | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has 2 a "DEFERRED_CHARGE_AMORTIZATION" transactions with date "02 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 4.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 4.0    |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 16.0  |        |
+      | INCOME    | 404007       | Fee Income                  |       | 16.0   |
+    When Loan Pay-off is made on "03 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC7: product without charge amortization creates no deferred amortization on sale
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      |                        |                  |                             |                        |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | false                    | false                         | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan status will be "ACTIVE"
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    When Loan Pay-off is made on "03 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC8: pending sale is declined after pay-off and creates no sale remainder
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-03     | 1                  |
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    When Loan Pay-off is made on "02 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Fetching Asset externalization details by loan id gives numberOfElements: 2 with correct ownerExternalId and the following data:
+      | settlementDate | purchasePriceRatio | status   | effectiveFrom | effectiveTo | Transaction type |
+      | 2026-01-03     | 1                  | PENDING  | 2026-01-01    | 2026-01-02  | SALE             |
+      | 2026-01-03     | 1                  | DECLINED | 2026-01-02    | 2026-01-02  | SALE             |
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge Amortization        | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Repayment                           | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 9.0    | 0.0       | 0.0      | 9.0  | 0.0       | 0.0          | false    |
+
+  Scenario: Verify Deferred Charge sale release - UC9: owner-to-owner sale does not release an already recognized remainder again
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin set external asset owner loan product attribute "SETTLEMENT_MODEL" value "DEFAULT_SETTLEMENT" for the charge amortization loan product
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-03     | 1                  |
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 8.0    | 0.0       | 0.0      | 8.0  | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has 2 a "DEFERRED_CHARGE_AMORTIZATION" transactions with date "02 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 2.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 2.0    |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 8.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 8.0    |
+    And Loan transaction of type "DEFERRED_CHARGE_AMORTIZATION" on "02 January 2026" has journal entries with external asset owner "none"
+    When Loan Pay-off is made on "04 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC10: intermediate-to-final sale releases a charge deferred under the intermediate owner
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin set external asset owner loan product attribute "SETTLEMENT_MODEL" value "DELAYED_SETTLEMENT" for the charge amortization loan product
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | intermediarySale | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Fetching Asset externalization details by loan id gives numberOfElements: 2 with correct ownerExternalId and the following data:
+      | settlementDate | purchasePriceRatio | status               | effectiveFrom | effectiveTo | Transaction type |
+      | 2026-01-02     | 1                  | PENDING_INTERMEDIATE | 2026-01-01    | 2026-01-02  | INTERMEDIARYSALE |
+      | 2026-01-02     | 1                  | ACTIVE_INTERMEDIATE  | 2026-01-03    | 9999-12-31  | INTERMEDIARYSALE |
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin adds the amortized charge to the loan with due date "03 January 2026"
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-04     | 1                  |
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Fetching Asset externalization details by loan id gives numberOfElements: 4 with correct ownerExternalId and the following data:
+      | settlementDate | purchasePriceRatio | status               | effectiveFrom | effectiveTo | Transaction type |
+      | 2026-01-02     | 1                  | PENDING_INTERMEDIATE | 2026-01-01    | 2026-01-02  | INTERMEDIARYSALE |
+      | 2026-01-02     | 1                  | ACTIVE_INTERMEDIATE  | 2026-01-03    | 2026-01-04  | INTERMEDIARYSALE |
+      | 2026-01-04     | 1                  | PENDING              | 2026-01-04    | 2026-01-04  | SALE             |
+      | 2026-01-04     | 1                  | ACTIVE               | 2026-01-05    | 9999-12-31  | SALE             |
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization        | 8.0    | 0.0       | 0.0      | 8.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Deferred Charge Amortization        | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
+      | 04 January 2026  | Deferred Charge Amortization        | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
+      | 04 January 2026  | Deferred Charge Amortization        | 8.0    | 0.0       | 0.0      | 8.0  | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has 2 a "DEFERRED_CHARGE_AMORTIZATION" transactions with date "04 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 1.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 1.0    |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 8.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 8.0    |
+    And The previous asset external owner has the following OWNER Journal entries:
+      | glAccountType | glAccountCode | glAccountName               | entryType | amount |
+      | LIABILITY     | 145024        | Deferred Capitalized Income | DEBIT     | 1.00   |
+      | INCOME        | 404007        | Fee Income                  | CREDIT    | 1.00   |
+      | LIABILITY     | 145024        | Deferred Capitalized Income | DEBIT     | 8.00   |
+      | INCOME        | 404007        | Fee Income                  | CREDIT    | 8.00   |
+    When Loan Pay-off is made on "05 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC11: waived amortized charge remainder is not released as fee income on sale
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    And Admin adds the amortized charge to the loan with due date "01 January 2026"
+    And Admin waives the added amortized charge
+    And Loan Transactions tab has a "WAIVE_CHARGES" transaction with date "01 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 10.0  |        |
+      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0   |
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan status will be "ACTIVE"
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement       | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge    | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement       | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge    | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+    When Loan Pay-off is made on "04 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC12: partial payment then waive before sale recognizes only the non-waived amount
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    And Admin adds the amortized charge to the loan with due date "01 January 2026"
+    And Customer makes "AUTOPAY" repayment on "01 January 2026" with 4 EUR transaction amount
+    And Loan Charges tab has the amortized charge with the following data:
+      | Name | isPenalty | Payment due at     | Due as of       | Calculation type | Due  | Paid | Waived | Outstanding |
+      |      | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 4.0  | 0.0    | 6.0         |
+    And Admin waives the added amortized charge
+    Then Loan Charges tab has the amortized charge with the following data:
+      | Name | isPenalty | Payment due at     | Due as of       | Calculation type | Due  | Paid | Waived | Outstanding |
+      |      | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 4.0  | 6.0    | 0.0         |
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-02     | 1                  |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan status will be "ACTIVE"
+    And Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type             | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                 | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge              | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment                    | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges           | 6.0    | 0.0       | 0.0      | 6.0  | 0.0       | 1000.0       | false    |
+      | 02 January 2026  | Deferred Charge Amortization | 0.8    | 0.0       | 0.0      | 0.8  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization | 3.2    | 0.0       | 0.0      | 3.2  | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has 2 a "DEFERRED_CHARGE_AMORTIZATION" transactions with date "02 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 0.8   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 0.8    |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 3.2   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 3.2    |
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type             | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                 | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge              | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment                    | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges           | 6.0    | 0.0       | 0.0      | 6.0  | 0.0       | 1000.0       | false    |
+      | 02 January 2026  | Deferred Charge Amortization | 0.8    | 0.0       | 0.0      | 0.8  | 0.0       | 0.0          | false    |
+      | 02 January 2026  | Deferred Charge Amortization | 3.2    | 0.0       | 0.0      | 3.2  | 0.0       | 0.0          | false    |
+    When Loan Pay-off is made on "04 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify Deferred Charge sale release - UC13: undo charge-off on a sold loan re-releases the remainder on the undo date
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin makes asset externalization request by Loan ID with unique ownerExternalId, system-generated transferExternalId and the following data:
+      | Transaction type | settlementDate | purchasePriceRatio |
+      | sale             | 2026-01-05     | 1                  |
+    When Admin sets the business date to "06 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan status will be "ACTIVE"
+    And Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 05 January 2026  | Deferred Charge Amortization        | 5.0    | 0.0       | 0.0      | 5.0  | 0.0       | 0.0          | false    |
+      | 05 January 2026  | Deferred Charge Amortization        | 5.0    | 0.0       | 0.0      | 5.0  | 0.0       | 0.0          | false    |
+    When Admin does charge-off the loan on "03 January 2026"
+    Then Loan marked as charged-off on "03 January 2026"
+    And Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 03 January 2026  | Deferred Charge Amortization        | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Charge-off                          | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Deferred Charge Amortization        | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 0.0          | false    |
+    And Admin does a charge-off undo the loan
+    Then Loan status will be "ACTIVE"
+    And Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 03 January 2026  | Deferred Charge Amortization        | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Charge-off                          | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | true     |
+      | 06 January 2026  | Deferred Charge Amortization        | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 0.0          | false    |
+    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION" transaction with date "06 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name                | Debit | Credit |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 7.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 7.0    |
+    When Admin sets the business date to "07 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Loan Transactions tab has the following data without accruals:
+      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 03 January 2026  | Deferred Charge Amortization        | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Charge-off                          | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | true     |
+      | 06 January 2026  | Deferred Charge Amortization        | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 0.0          | false    |
+    When Loan Pay-off is made on "07 January 2026" with transfer external owner
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+

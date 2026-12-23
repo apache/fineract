@@ -31,6 +31,7 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.transaction
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
@@ -50,6 +51,7 @@ public class LoanDeferredChargeAmortizationEventService {
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
+    private final ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository;
 
     @PostConstruct
     public void addListeners() {
@@ -147,6 +149,13 @@ public class LoanDeferredChargeAmortizationEventService {
                     && !(loan.isChargedOff() || status.isClosedObligationsMet() || status.isClosedWrittenOff() || status.isOverpaid())) {
                 log.debug("Loan undo charge-off on deferred charge amortization for loan {}", loan.getId());
                 loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanUndoChargeOff(loanTransaction);
+                // Sold loans stay ACTIVE, so COB would otherwise resume daily amortization after undo restored
+                // unrecognized. Re-release the remainder on the undo business date while the loan is still sold.
+                if (externalAssetOwnerTransferLoanMappingRepository.findByLoanId(loan.getId()).isPresent()) {
+                    log.debug("Re-release deferred charge income after undo charge-off on sold loan {}", loan.getId());
+                    loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanSale(loan,
+                            DateUtils.getBusinessLocalDate(), true);
+                }
             }
         }
     }

@@ -924,7 +924,21 @@ public class AssetExternalizationStepDef extends AbstractStepDef {
         List<GetLoanProductsResponse> loanProducts = loanProductsApi().retrieveAllLoanProducts(Map.of());
         long loanProductId = loanProducts.stream().filter(loanProduct -> loanProduct.getName().equals(loanProductName)).findFirst()
                 .orElseThrow(() -> new RuntimeException("No loan product is found!")).getId();
+        setExternalAssetOwnerLoanProductAttribute(loanProductId, externalAssetOwnerLoanProductAttributeKey,
+                externalAssetOwnerLoanProductAttributeValue);
+    }
 
+    @When("Admin set external asset owner loan product attribute {string} value {string} for the charge amortization loan product")
+    public void setExternalAssetOwnerLoanProductAttributeForChargeAmortizationProduct(String externalAssetOwnerLoanProductAttributeKey,
+            String externalAssetOwnerLoanProductAttributeValue) throws IOException {
+        final Long loanProductId = testContext().get("chargeAmortizationLoanProductId");
+        assertThat(loanProductId).as("a charge amortization loan product must be created first in this scenario").isNotNull();
+        setExternalAssetOwnerLoanProductAttribute(loanProductId, externalAssetOwnerLoanProductAttributeKey,
+                externalAssetOwnerLoanProductAttributeValue);
+    }
+
+    private void setExternalAssetOwnerLoanProductAttribute(final long loanProductId, final String externalAssetOwnerLoanProductAttributeKey,
+            final String externalAssetOwnerLoanProductAttributeValue) throws IOException {
         PageExternalTransferLoanProductAttributesData getExternalAssetOwnerLoanProductAttribute = externalAssetOwnerLoanProductAttributesApi()
                 .retrieveAllExternalAssetOwnerLoanProductAttributes(loanProductId, externalAssetOwnerLoanProductAttributeKey);
 

@@ -136,7 +136,29 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
             return;
         }
 
-        final LocalDate transactionDate = getFinalDeferredChargeAmortizationTransactionDate(loan);
+        releaseRemainingDeferredChargeIncome(loan, getFinalDeferredChargeAmortizationTransactionDate(loan), addJournal, balances);
+    }
+
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationOnLoanSale(@NonNull final Loan loan, @NonNull final LocalDate transactionDate,
+            final boolean addJournal) {
+        // Transfer may run before the daily deferred-charge COB step. Create due specified-due-date deferrals first so
+        // a charge that becomes effective on the settlement date is released on that date.
+        loanDeferredChargeWritePlatformService.createDueSpecifiedDueDateDeferrals(loan, transactionDate);
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId());
+        if (balances.isEmpty()) {
+            return;
+        }
+        releaseRemainingDeferredChargeIncome(loan, transactionDate, addJournal, balances);
+    }
+
+    /**
+     * Recalculates each open FLAT balance to its window end and posts AM or AM_ADJ against already recognized income.
+     * Non-deleted balances stay open with unrecognized 0 so a later reopen or post-sale COB keeps the one-shot.
+     */
+    private void releaseRemainingDeferredChargeIncome(final Loan loan, final LocalDate transactionDate, final boolean addJournal,
+            final List<LoanDeferredChargeBalance> balances) {
         final LocalDate maturityDate = loan.getMaturityDate() != null ? loan.getMaturityDate() : transactionDate;
         final AmortizationBuckets buckets = new AmortizationBuckets();
         for (final LoanDeferredChargeBalance balance : balances) {
@@ -147,7 +169,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                     continue;
                 }
                 // Charge-off already released remaining unrecognized (and may have linked ADJUSTMENT after that). Do
-                // not recalculate AM/AM_ADJ on closure — that would claw back fee income a second time.
+                // not recalculate AM/AM_ADJ — that would claw back fee income a second time.
                 if (loan.isChargedOff()) {
                     continue;
                 }
