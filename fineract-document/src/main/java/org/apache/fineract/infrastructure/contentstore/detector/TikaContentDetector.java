@@ -22,6 +22,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.fineract.infrastructure.contentstore.exception.ContentDetectorException;
 import org.apache.tika.Tika;
 import org.apache.tika.io.TikaInputStream;
@@ -57,12 +58,12 @@ public final class TikaContentDetector implements ContentDetector {
                 stream.reset();
 
                 // note: original stream should be still usable if "mark" is supported
-                return ctx.clone(mimeType, extension, extension.substring(1));
+                return ctx.clone(mimeType, extension, Strings.CS.removeStart(extension, "."));
             } else if (StringUtils.isNotEmpty(ctx.getFileName())) {
                 final var mimeType = tika.detect(ctx.getFileName());
                 final var extension = getExtension(mimeType);
 
-                return ctx.clone(mimeType, extension, extension.substring(1));
+                return ctx.clone(mimeType, extension, Strings.CS.removeStart(extension, "."));
             }
         } catch (Exception e) {
             throw new ContentDetectorException(e);
