@@ -27,13 +27,20 @@ import static org.mockito.Mockito.mock;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.hooks.data.HookData;
 import org.apache.fineract.infrastructure.hooks.data.HookDetailsData;
+import org.apache.fineract.infrastructure.hooks.data.HookEntityData;
 import org.apache.fineract.infrastructure.hooks.data.HookEventData;
 import org.apache.fineract.infrastructure.hooks.data.HookFieldData;
+import org.apache.fineract.infrastructure.hooks.data.HookGroupingData;
 import org.apache.fineract.infrastructure.hooks.data.HookTemplateData;
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
 import org.apache.fineract.infrastructure.hooks.exception.HookNotFoundException;
@@ -71,6 +78,9 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
             + " h.lastmodified_date, h.ugd_template_id, tp.name as ugd_template_name, "
             + "h.ugd_template_id from m_hook h left join m_hook_templates s on h.template_id = s.id"
             + " left join m_template tp on h.ugd_template_id = tp.id order by h.name";
+    // the event template query before it moved to QueryDSL, run here as the reference
+    private static final String NATIVE_EVENTS_SQL = "select p.grouping, p.entity_name, p.action_name from m_permission p "
+            + " where p.action_name NOT LIKE '%CHECKER%' AND p.action_name NOT LIKE '%READ%' " + " order by p.grouping, p.entity_name ";
 
     private final JdbcTemplate jdbcTemplate;
     private final HookReadPlatformService hookReadPlatformService;
@@ -211,6 +221,34 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
 
         assertEquals(1, details.getTemplates().size());
         assertEquals(List.of(), details.getTemplates().get(0).getSchema());
+    }
+
+    @Test
+    void listsTheSameEventGroupingsAsTheNativeQuery() {
+        final Map<String, Map<String, List<String>>> expectedMap = new HashMap<>();
+        jdbcTemplate.query(NATIVE_EVENTS_SQL, rs -> {
+            expectedMap.computeIfAbsent(rs.getString("grouping"), k -> new HashMap<>())
+                    .computeIfAbsent(rs.getString("entity_name"), k -> new ArrayList<>()).add(rs.getString("action_name"));
+        });
+        final List<HookGroupingData> expected = new ArrayList<>();
+        for (final Map.Entry<String, Map<String, List<String>>> groupEntry : expectedMap.entrySet()) {
+            final List<HookEntityData> entities = new ArrayList<>();
+            for (final Map.Entry<String, List<String>> entityEntry : groupEntry.getValue().entrySet()) {
+                final List<String> actions = new ArrayList<>(entityEntry.getValue());
+                Collections.sort(actions);
+                entities.add(HookEntityData.builder().name(entityEntry.getKey()).actions(actions).build());
+            }
+            entities.sort(Comparator.comparing(HookEntityData::getName));
+            expected.add(HookGroupingData.builder().name(groupEntry.getKey()).entities(entities).build());
+        }
+        expected.sort(Comparator.comparing(HookGroupingData::getName));
+
+        final List<HookGroupingData> actual = hookReadPlatformService.retrieveNewHookDetails(null).getGroupings();
+
+        assertThat(actual).isNotEmpty();
+        assertThat(actual).usingRecursiveFieldByFieldElementComparator().containsExactlyElementsOf(expected);
+        assertThat(actual).flatExtracting(HookGroupingData::getEntities).flatExtracting(HookEntityData::getActions)
+                .noneMatch(action -> action.contains("CHECKER") || action.contains("READ"));
     }
 
     private void insertHooks() {
