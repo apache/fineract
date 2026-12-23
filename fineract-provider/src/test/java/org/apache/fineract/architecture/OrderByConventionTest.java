@@ -44,9 +44,8 @@ class OrderByConventionTest {
             .compile("^(\"|'|(this\\.)?(\\w+\\.)?getOrderBy\\(\\)|(this\\.)?(\\w+\\.)?orderBySql\\(\\))");
 
     // These append a local variable that is taken from SearchParameters.getOrderBy() or validated right before use.
-    private static final Set<String> ORDER_BY_VARIABLE_EXCEPTIONS = Set.of("organisation/office/service/OfficeReadPlatformServiceImpl.java",
-            "portfolio/client/service/ClientReadPlatformServiceImpl.java", "portfolio/group/service/CenterReadPlatformServiceImpl.java",
-            "infrastructure/dataqueries/service/DatatableUtil.java");
+    private static final Set<String> ORDER_BY_VARIABLE_EXCEPTIONS = Set.of("portfolio/client/service/ClientReadPlatformServiceImpl.java",
+            "portfolio/group/service/CenterReadPlatformServiceImpl.java", "infrastructure/dataqueries/service/DatatableUtil.java");
 
     /**
      * Values appended after "order by" must come from getOrderBy()/orderBySql() or be literals.
