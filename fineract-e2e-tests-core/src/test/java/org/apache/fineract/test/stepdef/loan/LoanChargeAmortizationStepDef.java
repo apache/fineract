@@ -166,6 +166,13 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
                 new PostLoansLoanIdChargesChargeIdRequest(), Map.<String, Object>of("command", "waive")));
     }
 
+    @When("Admin deletes the added amortized charge")
+    public void deleteAddedAmortizedCharge() {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final Long loanChargeId = resolvedLoanChargeId(loanResponse.getLoanId());
+        ok(() -> fineractClient.loanCharges().deleteLoanCharge(loanResponse.getLoanId(), loanChargeId));
+    }
+
     @When("Admin undoes the charge waive dated {string}")
     public void undoChargeWaiveDated(final String transactionDate) {
         final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);

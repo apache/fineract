@@ -122,6 +122,7 @@ Feature: LoanChargesCumulativeLoan
     #TDOD - need fix, as loan account has current balance amount equal to NSF fee charge amount and status is Overpaid after pay-off
     #Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
+  @TestRailId:C132284
   Scenario: Specified due date charge due on the disbursement date can be waived, then the waive undone on a loan without charge amortization
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data
