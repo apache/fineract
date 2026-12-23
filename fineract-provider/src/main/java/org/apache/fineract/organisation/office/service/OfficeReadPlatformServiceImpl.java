@@ -18,12 +18,17 @@
  */
 package org.apache.fineract.organisation.office.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.StringExpression;
+import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
@@ -41,6 +46,7 @@ import org.apache.fineract.organisation.office.data.OfficeTransactionData;
 import org.apache.fineract.organisation.office.domain.OfficeRepository;
 import org.apache.fineract.organisation.office.exception.OfficeNotFoundException;
 import org.apache.fineract.organisation.office.mapper.OfficeDataMapper;
+import org.apache.fineract.query.QMOffice;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -58,6 +64,7 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
 
     private final OfficeRepository officeRepository;
     private final OfficeDataMapper officeDataMapper;
+    private final SQLQueryFactory queryFactory;
     private static final String nameDecoratedBaseOnHierarchy = "concat(substring('........................................', 1, ((LENGTH(o.hierarchy) - LENGTH(REPLACE(o.hierarchy, '.', '')) - 1) * 4)), o.name)";
 
     private static final class OfficeMapper implements RowMapper<OfficeData> {
@@ -82,23 +89,6 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
 
             return new OfficeData(id, name, nameDecorated, ExternalIdFactory.produce(externalId), openingDate, hierarchy, parentId,
                     parentName, null);
-        }
-    }
-
-    private static final class OfficeDropdownMapper implements RowMapper<OfficeData> {
-
-        private String schema() {
-            return " o.id as id, " + nameDecoratedBaseOnHierarchy + " as nameDecorated, o.name as name from m_office o ";
-        }
-
-        @Override
-        public OfficeData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final String name = rs.getString("name");
-            final String nameDecorated = rs.getString("nameDecorated");
-
-            return OfficeData.dropdown(id, name, nameDecorated);
         }
     }
 
@@ -187,10 +177,23 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
         final String hierarchy = currentUser.getOffice().getHierarchy();
         final String hierarchySearchString = hierarchy + "%";
 
-        final OfficeDropdownMapper rm = new OfficeDropdownMapper();
-        final String sql = "select " + rm.schema() + "where o.hierarchy like ? order by o.hierarchy";
+        final QMOffice o = new QMOffice("o");
+        final List<Tuple> rows = buildDropdownQuery(this.queryFactory, o, hierarchySearchString).fetch();
 
-        return this.jdbcTemplate.query(sql, rm, new Object[] { hierarchySearchString }); // NOSONAR
+        final Collection<OfficeData> offices = new ArrayList<>(rows.size());
+        for (final Tuple row : rows) {
+            offices.add(OfficeData.dropdown(row.get(0, Long.class), row.get(2, String.class), row.get(1, String.class)));
+        }
+        return offices;
+    }
+
+    static com.querydsl.sql.SQLQuery<Tuple> buildDropdownQuery(final SQLQueryFactory queryFactory, final QMOffice office,
+            final String hierarchySearchString) {
+        final StringExpression nameDecoratedExpr = Expressions.stringTemplate(
+                "SUBSTRING('........................................', 1, ((LENGTH({0}) - LENGTH(REPLACE({1}, '.', '')) - 1) * 4))",
+                office.hierarchy, office.hierarchy).concat(office.name);
+        return queryFactory.select(office.id, nameDecoratedExpr, office.name).from(office)
+                .where(office.hierarchy.like(hierarchySearchString)).orderBy(office.hierarchy.asc());
     }
 
     @Override
