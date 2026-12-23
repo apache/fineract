@@ -20514,6 +20514,9 @@ https://localhost:8443/fineract-provider/api/v1/jobs/5
 				<div class="method-description">
 					<h4>Update a Job</h4>
 					<p>Updates the details of a job.</p>
+					<p>A supplied <code>cronExpression</code> must have a future fire time in the tenant's time zone.
+						If it does not, the API returns HTTP 400 and preserves the existing schedule.
+						This also applies to <code>PUT jobs/short-name/{shortName}</code>.</p>
 				</div>
 				<div class="method-example">
 					<code class="method-declaration">
