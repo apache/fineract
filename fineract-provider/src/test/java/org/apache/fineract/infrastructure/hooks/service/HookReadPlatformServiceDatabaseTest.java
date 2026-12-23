@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.hooks.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
@@ -35,6 +36,7 @@ import org.apache.fineract.infrastructure.hooks.data.HookEventData;
 import org.apache.fineract.infrastructure.hooks.data.HookFieldData;
 import org.apache.fineract.infrastructure.hooks.data.HookTemplateData;
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
+import org.apache.fineract.infrastructure.hooks.exception.HookNotFoundException;
 import org.apache.fineract.test.querydsl.QuerydslDatabaseTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -143,6 +145,28 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
                 .containsExactly(HookEventData.instance("CREATE", "CLIENT"));
         assertThat(withUgdTemplate.getConfig()).usingRecursiveFieldByFieldElementComparator().containsExactly(
                 HookFieldData.fromConfig("Content Type", "json"), HookFieldData.fromConfig("Payload URL", "https://example.org"));
+    }
+
+    @Test
+    void retrievesHookByIdAndThrowsWhenMissing() {
+        insertHooks();
+
+        final HookData withUgdTemplate = hookReadPlatformService.retrieveHook(HOOK_WITH_UGD_TEMPLATE_ID);
+        assertEquals(HOOK_WITH_UGD_TEMPLATE_ID, withUgdTemplate.getId());
+        assertEquals("Hook test B", withUgdTemplate.getDisplayName());
+        assertEquals(UGD_TEMPLATE_ID, withUgdTemplate.getTemplateId());
+        assertEquals("Hook test UGD", withUgdTemplate.getTemplateName());
+        assertThat(withUgdTemplate.getEvents()).usingRecursiveFieldByFieldElementComparator()
+                .containsExactly(HookEventData.instance("CREATE", "CLIENT"));
+        assertThat(withUgdTemplate.getConfig()).usingRecursiveFieldByFieldElementComparator().containsExactly(
+                HookFieldData.fromConfig("Content Type", "json"), HookFieldData.fromConfig("Payload URL", "https://example.org"));
+
+        final HookData withoutUgdTemplate = hookReadPlatformService.retrieveHook(HOOK_WITHOUT_UGD_TEMPLATE_ID);
+        assertEquals(HOOK_WITHOUT_UGD_TEMPLATE_ID, withoutUgdTemplate.getId());
+        assertEquals(0L, withoutUgdTemplate.getTemplateId());
+        assertNull(withoutUgdTemplate.getTemplateName());
+
+        assertThatThrownBy(() -> hookReadPlatformService.retrieveHook(999_999L)).isInstanceOf(HookNotFoundException.class);
     }
 
     @Test
