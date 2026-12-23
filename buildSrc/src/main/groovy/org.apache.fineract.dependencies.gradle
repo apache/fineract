@@ -110,6 +110,8 @@ dependencyManagement {
             'org.glassfish.jaxb:jaxb-runtime',
             'org.apache.commons:commons-compress',
             'xml-apis:xml-apis',
+            // flagged as Category X in the release check; only Tika's image parsing needs it, and Fineract only detects types
+            'com.github.jai-imageio:jai-imageio-core',
         ]
         [
             'tika-parser-miscoffice-module',
