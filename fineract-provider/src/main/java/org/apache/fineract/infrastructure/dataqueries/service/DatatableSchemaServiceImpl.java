@@ -47,6 +47,10 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.SQLQueryFactory;
 import jakarta.persistence.PersistenceException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -123,6 +127,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     private final DatatableUtil datatableUtil;
     private final GlobalConfigurationRepositoryWrapper globalConfigurationRepository;
     private final TableColumnReader tableColumnReader;
+    private final SQLQueryFactory queryFactory;
 
     @Transactional
     @Override
@@ -1080,9 +1085,9 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     private boolean hasNonNullValues(final String datatableName, final String columnName) {
-        final String sql = "select count(*) from " + sqlGenerator.escape(datatableName) + " where " + sqlGenerator.escape(columnName)
-                + " IS NOT NULL";
-        Integer count = this.jdbcTemplate.queryForObject(sql, Integer.class); // NOSONAR
+        final Expression<Object> dynTable = Expressions.template(Object.class, sqlGenerator.escape(datatableName));
+        final Long count = queryFactory.select(Wildcard.count).from(dynTable)
+                .where(Expressions.template(Object.class, sqlGenerator.escape(columnName)).isNotNull()).fetchOne();
         return count != null && count > 0;
     }
 
