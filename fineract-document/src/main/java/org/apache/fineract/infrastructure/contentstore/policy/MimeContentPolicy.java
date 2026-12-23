@@ -53,8 +53,8 @@ public class MimeContentPolicy implements ContentPolicy {
             }
 
             if (!Strings.CI.equals(detected, ctx.getMimeType())) {
-                throw new ContentPolicyException(String.format("Detected file type (%s), but mime type (%s) was provided. Mismatch!",
-                        detected, ctx.getMimeType()));
+                throw new ContentPolicyException(
+                        String.format("Detected file type (%s), but mime type (%s) was provided. Mismatch!", detected, ctx.getMimeType()));
             }
         }
     }
