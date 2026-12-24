@@ -140,7 +140,7 @@ public class DelinquencyActionParseAndValidator extends ParseAndValidator {
 
     private void validatePauseStartAndEndDate(final LoanDelinquencyAction parsedDelinquencyAction,
             final DataValidatorBuilder dataValidator) {
-        if (parsedDelinquencyAction.getStartDate().equals(parsedDelinquencyAction.getEndDate())) {
+        if (!parsedDelinquencyAction.getStartDate().isBefore(parsedDelinquencyAction.getEndDate())) {
             failGeneralValidation(dataValidator, "pause.period.must.be.at.least.one.day",
                     "Delinquency pause period must be at least one day");
         }

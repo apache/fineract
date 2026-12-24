@@ -280,6 +280,18 @@ class DelinquencyActionParseAndValidatorTest {
     }
 
     @Test
+    public void testValidationErrorPauseStartDateAfterEndDate() throws JsonProcessingException {
+        Loan loan = Mockito.mock(Loan.class);
+        Mockito.when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+
+        JsonCommand command = delinquencyAction("pause", "15 September 2022", "10 September 2022");
+
+        assertPlatformValidationException("Delinquency pause period must be at least one day",
+                "validation.msg.loanDelinquencyAction.pause.period.must.be.at.least.one.day",
+                () -> underTest.validateAndParseUpdate(command, loan, List.of(), localDate("09 September 2022")));
+    }
+
+    @Test
     public void testValidationErrorPausePeriodMustNotBeBeforeDisbursement() throws JsonProcessingException {
         Loan loan = Mockito.mock(Loan.class);
         Mockito.when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
