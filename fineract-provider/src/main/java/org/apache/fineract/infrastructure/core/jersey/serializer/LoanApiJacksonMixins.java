@@ -60,6 +60,7 @@ public final class LoanApiJacksonMixins {
         Collection<ChargeData> penaltyOptions;
     }
 
+    @SuppressWarnings("UnusedMethod")
     private interface ShareProductDataMixin {
 
         @JsonIgnoreProperties("overdueInstallmentCharge")
@@ -69,6 +70,7 @@ public final class LoanApiJacksonMixins {
         Collection<ChargeData> getChargeOptions();
     }
 
+    @SuppressWarnings("UnusedMethod")
     private interface ChargeToGLAccountMapperMixin {
 
         @JsonIgnoreProperties("overdueInstallmentCharge")
