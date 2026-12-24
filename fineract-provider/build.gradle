@@ -487,7 +487,11 @@ tasks.register('copyAggregatedChangelogs', Copy) {
     if (previous != 'none') {
         shared += ['tenant/guard.xml': 'tenant', 'tenant-store/guard.xml': 'tenant-store']
     }
+    inputs.property('aggregationRelease', release)
+    inputs.property('aggregationPreviousRelease', previous)
+    inputs.files(generated.map { it.file('postgresql/release.txt') }, generated.map { it.file('mysql/release.txt') })
     shared.each { path, destination ->
+        inputs.files(generated.map { it.file("mysql/${path}") })
         from(generated.map { it.file("postgresql/${path}") }) {
             into destination
         }
