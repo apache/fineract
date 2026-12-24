@@ -233,24 +233,57 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testGetCodeIdForColumnUsesParameterizedQuery() {
-        String dataTableAlias = "dt_test";
-        String columnName = "status";
+    void testGetCodeIdForColumnGeneratesExpectedSqlWithQueryDsl() throws SQLException {
+        for (SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            List<String> executedSql = new ArrayList<>();
+            Connection connection = mock(Connection.class);
+            PreparedStatement statement = mock(PreparedStatement.class);
+            ResultSet resultSet = mock(ResultSet.class);
+            when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+                executedSql.add(invocation.getArgument(0));
+                return statement;
+            });
+            when(statement.executeQuery()).thenReturn(resultSet);
+            when(resultSet.next()).thenReturn(true, false);
+            when(resultSet.getInt(1)).thenReturn(42);
+            when(resultSet.wasNull()).thenReturn(false);
 
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(42);
+            SQLQueryFactory realFactory = new SQLQueryFactory(new Configuration(templates), () -> connection);
+            DatatableSchemaServiceImpl schemaServiceWithRealFactory = new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver,
+                    sqlGenerator, context, fromJsonHelper, genericDataService, fromApiJsonDeserializer, configurationDomainService,
+                    codeReadPlatformService, dataTableValidator, namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil,
+                    datatableReadService, datatableUtil, globalConfigurationRepository, tableColumnReader, realFactory);
 
-        ReflectionTestUtils.invokeMethod(datatableSchemaService, "getCodeIdForColumn", dataTableAlias, columnName);
+            Integer codeId = ReflectionTestUtils.invokeMethod(schemaServiceWithRealFactory, "getCodeIdForColumn", "dt_test", "status");
 
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> paramCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).queryForObject(sqlCaptor.capture(), eq(Integer.class), paramCaptor.capture());
+            assertEquals(42, codeId);
+            assertEquals(1, executedSql.size());
+            assertEquals("select ccm.code_id\nfrom x_table_column_code_mappings ccm\nwhere ccm.column_alias_name = ?", executedSql.get(0),
+                    "Generated SQL for " + templates.getClass().getSimpleName());
+            verify(statement).setString(1, "dt_test_status");
+            verify(jdbcTemplate, never()).queryForObject(anyString(), eq(Integer.class), anyString());
+        }
+    }
 
-        String sql = sqlCaptor.getValue();
-        String param = paramCaptor.getValue();
+    @Test
+    void testGetCodeIdForColumnReturnsZeroWhenNoMappingExists() throws SQLException {
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        ResultSet resultSet = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(resultSet);
+        when(resultSet.next()).thenReturn(false);
 
-        assertTrue(sql.contains("column_alias_name = ?"), "SQL should use ? placeholder");
-        assertFalse(sql.contains(dataTableAlias + "_" + columnName), "SQL should not contain concatenated alias");
-        assertEquals(dataTableAlias + "_" + columnName, param, "Parameter should be the combined alias_name");
+        SQLQueryFactory realFactory = new SQLQueryFactory(new Configuration(PostgreSQLTemplates.builder().build()), () -> connection);
+        DatatableSchemaServiceImpl schemaServiceWithRealFactory = new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver,
+                sqlGenerator, context, fromJsonHelper, genericDataService, fromApiJsonDeserializer, configurationDomainService,
+                codeReadPlatformService, dataTableValidator, namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil,
+                datatableReadService, datatableUtil, globalConfigurationRepository, tableColumnReader, realFactory);
+
+        Integer codeId = ReflectionTestUtils.invokeMethod(schemaServiceWithRealFactory, "getCodeIdForColumn", "dt_test", "missing");
+
+        assertEquals(0, codeId);
+        verify(statement).setString(1, "dt_test_missing");
     }
 
     @Test

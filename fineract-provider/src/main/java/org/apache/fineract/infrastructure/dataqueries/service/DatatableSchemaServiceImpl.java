@@ -87,10 +87,10 @@ import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeader
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.TableColumnReader;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.query.QXTableColumnCodeMappings;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.orm.jpa.JpaSystemException;
@@ -865,14 +865,9 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     private int getCodeIdForColumn(final String dataTableNameAlias, final String name) {
-        final String sql = "SELECT ccm.code_id FROM x_table_column_code_mappings ccm WHERE ccm.column_alias_name = ?";
+        final QXTableColumnCodeMappings ccm = new QXTableColumnCodeMappings("ccm");
         final String columnAliasName = dataTableNameAlias + "_" + name;
-        Integer codeId = 0;
-        try {
-            codeId = this.jdbcTemplate.queryForObject(sql, Integer.class, columnAliasName);
-        } catch (final EmptyResultDataAccessException e) {
-            log.warn("Error occurred.", e);
-        }
+        final Integer codeId = queryFactory.select(ccm.codeId).from(ccm).where(ccm.columnAliasName.eq(columnAliasName)).fetchOne();
         return Objects.requireNonNullElse(codeId, 0);
     }
 
