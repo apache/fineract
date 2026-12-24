@@ -18,14 +18,20 @@
  */
 package org.apache.fineract.portfolio.shareproducts.data;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.Gson;
+import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.util.List;
+import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
+import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.junit.jupiter.api.Test;
 
 class ProductDataJsonFormatTest {
@@ -37,6 +43,22 @@ class ProductDataJsonFormatTest {
     void matchesGson() throws Exception {
         final ShareProductData data = ShareProductData.generic(1L, "Share Product", "SP", 1000L);
 
+        assertSameAsGson(data);
+    }
+
+    @Test
+    void chargesOmitOverdueInstallmentChargeAndMatchGson() throws Exception {
+        final ChargeData charge = ChargeData.builder().id(1L).name("Fee")
+                .chargeTimeType(new EnumOptionData(1L, "chargeTimeType.disbursement", "Disbursement")).amount(BigDecimal.TEN).build();
+        final ShareProductData base = ShareProductData.generic(1L, "Share Product", "SP", 1000L);
+        final Field chargesField = ShareProductData.class.getDeclaredField("charges");
+        chargesField.setAccessible(true);
+        chargesField.set(base, List.of(charge));
+        final ShareProductData data = ShareProductData.template(base, null, List.of(charge), null, null, null);
+
+        final JsonNode node = json(data);
+        assertThat(node.get("charges").get(0).has("overdueInstallmentCharge")).isFalse();
+        assertThat(node.get("chargeOptions").get(0).has("overdueInstallmentCharge")).isFalse();
         assertSameAsGson(data);
     }
 
