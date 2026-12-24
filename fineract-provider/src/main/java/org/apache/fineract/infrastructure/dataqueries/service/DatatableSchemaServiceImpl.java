@@ -1079,9 +1079,9 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     private int getDatatableRowCount(final String datatableName) {
-        final String sql = "select count(*) from " + sqlGenerator.escape(datatableName);
-        Integer count = this.jdbcTemplate.queryForObject(sql, Integer.class); // NOSONAR
-        return count == null ? 0 : count;
+        final Expression<Object> table = Expressions.template(Object.class, sqlGenerator.escape(datatableName));
+        final Long count = queryFactory.select(Wildcard.count).from(table).fetchOne();
+        return count == null ? 0 : Math.toIntExact(count);
     }
 
     private boolean hasNonNullValues(final String datatableName, final String columnName) {

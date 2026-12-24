@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -435,7 +436,7 @@ class DatatableWriteServiceImplTest {
                 () -> underTest.updateDatatable(DATATABLE_NAME, command));
 
         assertEquals("error.msg.non.empty.datatable.column.cannot.be.deleted", exception.getGlobalisationMessageCode());
-        verify(queryFactory).select(Wildcard.count);
+        verify(queryFactory, times(2)).select(Wildcard.count);
         verify(sqlQuery).from(any(Expression.class));
         verify(sqlQuery).where(any(Predicate.class));
         verify(sqlQuery).fetchOne();
@@ -449,11 +450,41 @@ class DatatableWriteServiceImplTest {
 
         underTest.updateDatatable(DATATABLE_NAME, command);
 
-        verify(queryFactory).select(Wildcard.count);
+        verify(queryFactory, times(2)).select(Wildcard.count);
         verify(sqlQuery).from(any(Expression.class));
         verify(sqlQuery).where(any(Predicate.class));
         verify(sqlQuery).fetchOne();
         verify(jdbcTemplate).execute(argThat((String sql) -> sql.startsWith("ALTER TABLE ")));
+    }
+
+    @Test
+    void testDatatableRowCountUsesEscapedTableWithQueryDsl() throws SQLException {
+        for (SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            String quote = templates instanceof MySQLTemplates ? "`" : "\"";
+            List<String> executedSql = new ArrayList<>();
+            Connection connection = mock(Connection.class);
+            PreparedStatement statement = mock(PreparedStatement.class);
+            ResultSet resultSet = mock(ResultSet.class);
+            when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+                executedSql.add(invocation.getArgument(0));
+                return statement;
+            });
+            when(statement.executeQuery()).thenReturn(resultSet);
+            when(resultSet.next()).thenReturn(true, false);
+            when(resultSet.getLong(1)).thenReturn(7L);
+            when(resultSet.wasNull()).thenReturn(false);
+            when(sqlGenerator.escape(DATATABLE_NAME)).thenReturn(quote + DATATABLE_NAME + quote);
+
+            SQLQueryFactory factory = new SQLQueryFactory(new Configuration(templates), () -> connection);
+            DatatableSchemaServiceImpl service = new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver, sqlGenerator, context,
+                    fromJsonHelper, genericDataService, fromApiJsonDeserializer, configurationDomainService, codeReadPlatformService,
+                    dataTableValidator, namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil, datatableReadService,
+                    datatableUtil, globalConfigurationRepository, tableColumnReader, factory);
+
+            Integer count = ReflectionTestUtils.invokeMethod(service, "getDatatableRowCount", DATATABLE_NAME);
+            assertEquals(7, count);
+            assertEquals(List.of("select count(*)\nfrom " + quote + DATATABLE_NAME + quote), executedSql);
+        }
     }
 
     @Test
@@ -469,8 +500,8 @@ class DatatableWriteServiceImplTest {
                 return statement;
             });
             when(statement.executeQuery()).thenReturn(resultSet);
-            when(resultSet.next()).thenReturn(true, false);
-            when(resultSet.getLong(1)).thenReturn(0L);
+            when(resultSet.next()).thenReturn(true, false, true, false);
+            when(resultSet.getLong(1)).thenReturn(1L, 0L);
             when(resultSet.wasNull()).thenReturn(false);
 
             SQLQueryFactory realFactory = new SQLQueryFactory(new Configuration(templates), () -> connection);
@@ -493,8 +524,8 @@ class DatatableWriteServiceImplTest {
 
             schemaServiceWithRealFactory.updateDatatable(DATATABLE_NAME, mock(JsonCommand.class));
 
-            assertEquals(1, executedSql.size());
-            String sql = executedSql.get(0);
+            assertEquals(2, executedSql.size());
+            String sql = executedSql.get(1);
             assertTrue(sql.toLowerCase(Locale.ROOT).contains("select count(*)"), "Unexpected SQL: " + sql);
             assertTrue(sql.contains(DATATABLE_NAME), "Missing table name in SQL: " + sql);
             assertTrue(sql.contains("columnWithNull"), "Missing column name in SQL: " + sql);
@@ -521,7 +552,10 @@ class DatatableWriteServiceImplTest {
         when(searchUtil.mapHeadersToName(any())).thenReturn(Map.of());
 
         SQLQuery<Long> sqlQuery = mock(SQLQuery.class);
-        when(queryFactory.select(Wildcard.count)).thenReturn(sqlQuery);
+        SQLQuery<Long> rowCountQuery = mock(SQLQuery.class);
+        when(queryFactory.select(Wildcard.count)).thenReturn(rowCountQuery, sqlQuery);
+        when(rowCountQuery.from(any(Expression.class))).thenReturn(rowCountQuery);
+        when(rowCountQuery.fetchOne()).thenReturn(1L);
         when(sqlQuery.from(any(Expression.class))).thenReturn(sqlQuery);
         when(sqlQuery.where(any(Predicate.class))).thenReturn(sqlQuery);
         when(sqlQuery.fetchOne()).thenReturn(nonNullCount);
