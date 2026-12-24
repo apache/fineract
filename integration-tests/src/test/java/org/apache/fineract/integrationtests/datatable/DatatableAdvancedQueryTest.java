@@ -178,6 +178,26 @@ public class DatatableAdvancedQueryTest extends FeignIntegrationTest {
             assertNotNull(content);
             assertEquals(3, content.size());
             first = content.get(0);
+
+            pagedQuery.size(1);
+
+            query.columnFilters(List.of(
+                    new ColumnFilterData().column(COLUMN_INTEGER).addFiltersItem(new FilterData().operator(IN).values(List.of("1", "3")))));
+
+            response = datatableHelper.queryDatatable(datatable, pagedQuery);
+
+            assertEquals(2, response.required("total").asInt());
+            assertEquals(1, response.required("content").size());
+            assertEquals(transactionIdW1, response.required("content").get(0).required(COLUMN_TRANSACTION_ID).asLong());
+
+            query.columnFilters(List
+                    .of(new ColumnFilterData().column(COLUMN_INTEGER).addFiltersItem(new FilterData().operator(GT).values(List.of("3")))));
+
+            response = datatableHelper.queryDatatable(datatable, pagedQuery);
+
+            assertEquals(0, response.required("total").asInt());
+            assertEquals(0, response.required("content").size());
+
             assertEquals(transactionIdW1, first.path(COLUMN_TRANSACTION_ID).asLong());
             assertFalse(first.hasNonNull(COLUMN_TEXT));
             assertFalse(first.hasNonNull(COLUMN_DATE));
