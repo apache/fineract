@@ -123,10 +123,11 @@ public class ExternalEventConfigurationValidationServiceTest {
                 "LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent",
                 "LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent", "LoanApprovedAmountChangedBusinessEvent",
                 "SavingsAccountsStayedLockedBusinessEvent", "SavingsAccountForceWithdrawalBusinessEvent",
-                "WorkingCapitalLoanDisbursalTransactionBusinessEvent", "WorkingCapitalLoanUndoDisbursalTransactionBusinessEvent",
-                "WorkingCapitalLoanRepaymentTransactionBusinessEvent", "WorkingCapitalLoanDiscountFeeTransactionBusinessEvent",
-                "WorkingCapitalLoanDiscountFeeAdjustmentTransactionBusinessEvent", "WorkingCapitalLoanChargeAdjustmentPreBusinessEvent",
-                "WorkingCapitalLoanChargeAdjustmentPostBusinessEvent", "WorkingCapitalLoanChargeAdjustmentTransactionBusinessEvent",
+                "SavingsAdjustTransactionBusinessEvent", "WorkingCapitalLoanDisbursalTransactionBusinessEvent",
+                "WorkingCapitalLoanUndoDisbursalTransactionBusinessEvent", "WorkingCapitalLoanRepaymentTransactionBusinessEvent",
+                "WorkingCapitalLoanDiscountFeeTransactionBusinessEvent", "WorkingCapitalLoanDiscountFeeAdjustmentTransactionBusinessEvent",
+                "WorkingCapitalLoanChargeAdjustmentPreBusinessEvent", "WorkingCapitalLoanChargeAdjustmentPostBusinessEvent",
+                "WorkingCapitalLoanChargeAdjustmentTransactionBusinessEvent",
                 "WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent", "WorkingCapitalLoanChargebackTransactionBusinessEvent",
                 "WorkingCapitalLoanCreatedBusinessEvent", "WorkingCapitalLoanApplicationModifiedBusinessEvent",
                 "WorkingCapitalLoanApprovedBusinessEvent", "WorkingCapitalLoanUndoApprovalBusinessEvent",
@@ -251,9 +252,10 @@ public class ExternalEventConfigurationValidationServiceTest {
                 "LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent",
                 "LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent", "LoanApprovedAmountChangedBusinessEvent",
                 "SavingsAccountsStayedLockedBusinessEvent", "SavingsAccountForceWithdrawalBusinessEvent",
-                "WorkingCapitalLoanDisbursalTransactionBusinessEvent", "WorkingCapitalLoanUndoDisbursalTransactionBusinessEvent",
-                "WorkingCapitalLoanRepaymentTransactionBusinessEvent", "WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent",
-                "WorkingCapitalLoanChargebackTransactionBusinessEvent", "WorkingCapitalLoanAccountsStayedLockedBusinessEvent");
+                "SavingsAdjustTransactionBusinessEvent", "WorkingCapitalLoanDisbursalTransactionBusinessEvent",
+                "WorkingCapitalLoanUndoDisbursalTransactionBusinessEvent", "WorkingCapitalLoanRepaymentTransactionBusinessEvent",
+                "WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent", "WorkingCapitalLoanChargebackTransactionBusinessEvent",
+                "WorkingCapitalLoanAccountsStayedLockedBusinessEvent");
 
         List<FineractPlatformTenant> tenants = Arrays
                 .asList(new FineractPlatformTenant(1L, "default", "Default Tenant", "Europe/Budapest", null));
