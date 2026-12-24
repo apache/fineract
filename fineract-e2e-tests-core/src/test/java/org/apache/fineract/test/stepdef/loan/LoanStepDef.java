@@ -216,7 +216,6 @@ public class LoanStepDef extends AbstractStepDef {
     public static final String LOAN_STATE_ACTIVE = "Active";
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern(DATE_FORMAT);
     private static final DateTimeFormatter FORMATTER_EVENTS = DateTimeFormatter.ofPattern(DATE_FORMAT_EVENTS);
-    private static final String TRANSACTION_DATE_FORMAT = "dd MMMM yyyy";
     private static final String CONTRACT_TERMINATION_COMMAND = "contractTermination";
     private static final String LOAN_WITHDRAWAL_COMMAND = "loanWithdrawal";
     private static final String UNDO_CONTRACT_TERMINATION_COMMAND = "undoContractTermination";

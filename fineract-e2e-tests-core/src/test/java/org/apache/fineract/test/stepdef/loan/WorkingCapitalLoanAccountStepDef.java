@@ -5699,21 +5699,20 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
 
     @When("Admin brings the working capital loan to {string}")
     public void bringWorkingCapitalLoanToStatus(final String status) {
-        final Long loanId = getCreatedLoanId();
         final LoanStatus target = LoanStatus.valueOf(status);
         final PostWorkingCapitalLoansRequest createReq = testContext().get(TestContextKey.LOAN_CREATE_REQUEST);
         final String submissionDate = createReq.getSubmittedOnDate();
         switch (target) {
             case SUBMITTED_AND_PENDING_APPROVAL -> {
             }
-            case APPROVED -> approveWCLoanOnDate(loanId, submissionDate, "9000");
+            case APPROVED -> approveWCLoanOnDate(submissionDate, "9000");
             case ACTIVE -> {
-                approveWCLoanOnDate(loanId, submissionDate, "9000");
-                disburseWCLoanOnDate(loanId, submissionDate, "9000");
+                approveWCLoanOnDate(submissionDate, "9000");
+                disburseWCLoanOnDate(submissionDate, "9000");
             }
             case CLOSED_OBLIGATIONS_MET -> {
-                approveWCLoanOnDate(loanId, submissionDate, "9000");
-                disburseWCLoanOnDate(loanId, submissionDate, "9000");
+                approveWCLoanOnDate(submissionDate, "9000");
+                disburseWCLoanOnDate(submissionDate, "9000");
                 final String nextDay = nextDay(submissionDate);
                 businessDateHelper.setBusinessDate(nextDay);
                 makeWorkingCapitalLoanRepayment(nextDay, 9000.0);
@@ -5726,7 +5725,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         return FORMATTER.format(java.time.LocalDate.parse(date, FORMATTER).plusDays(1));
     }
 
-    private void approveWCLoanOnDate(final Long loanId, final String approvalDate, final String amount) {
+    private void approveWCLoanOnDate(final String approvalDate, final String amount) {
         final PostWorkingCapitalLoansLoanIdRequest approveRequest = workingCapitalLoanRequestFactory
                 .defaultWorkingCapitalLoanApproveRequest().approvedOnDate(approvalDate).expectedDisbursementDate(approvalDate)
                 .approvedLoanAmount(new BigDecimal(amount));
@@ -5734,7 +5733,7 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         executeStateTransition("approve", approveRequest, TestContextKey.LOAN_APPROVAL_RESPONSE, false);
     }
 
-    private void disburseWCLoanOnDate(final Long loanId, final String actualDisbursementDate, final String amount) {
+    private void disburseWCLoanOnDate(final String actualDisbursementDate, final String amount) {
         final PostWorkingCapitalLoansLoanIdRequest disburseRequest = workingCapitalLoanRequestFactory
                 .defaultWorkingCapitalLoanDisburseRequest().actualDisbursementDate(actualDisbursementDate)
                 .transactionAmount(new BigDecimal(amount));
