@@ -33,6 +33,7 @@ import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlat
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.event.business.domain.savings.transaction.SavingsAccountForceWithdrawalBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.savings.transaction.SavingsAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.savings.transaction.SavingsDepositBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.savings.transaction.SavingsWithdrawalBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
@@ -334,6 +335,7 @@ public class SavingsAccountDomainServiceJpa implements SavingsAccountDomainServi
             updateExistingTransactionsDetails(account, existingTransactionIds, existingReversedTransactionIds);
         }
         List<SavingsAccountTransaction> newTransactions = new ArrayList<>();
+        final List<SavingsAdjustTransactionBusinessEvent.Data> adjustments = new ArrayList<>();
         SavingsAccountTransaction reversal = null;
 
         Set<SavingsAccountChargePaidBy> chargePaidBySet = null;
@@ -342,6 +344,7 @@ public class SavingsAccountDomainServiceJpa implements SavingsAccountDomainServi
             chargePaidBySet = savingsAccountTransaction.getSavingsAccountChargesPaid();
             reversal.getSavingsAccountChargesPaid().addAll(chargePaidBySet);
             account.undoTransaction(savingsAccountTransaction, backdatedTxnsAllowedTill);
+            adjustments.add(new SavingsAdjustTransactionBusinessEvent.Data(savingsAccountTransaction, reversal));
             if (postReversals) {
                 newTransactions.add(reversal);
             }
@@ -373,6 +376,8 @@ public class SavingsAccountDomainServiceJpa implements SavingsAccountDomainServi
         // flush, so that the interest postings recalculated above have ids when their journal entries are booked
         this.savingsAccountTransactionRepository.saveAllAndFlush(newTransactions);
         postJournalEntries(account, existingTransactionIds, existingReversedTransactionIds, false, backdatedTxnsAllowedTill);
+        adjustments.forEach(
+                adjustment -> businessEventNotifierService.notifyPostBusinessEvent(new SavingsAdjustTransactionBusinessEvent(adjustment)));
 
         return reversal;
     }

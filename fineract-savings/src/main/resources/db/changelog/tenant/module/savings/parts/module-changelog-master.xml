@@ -32,4 +32,5 @@
   <include file="parts/2007_add_savings_account_locks.xml" relativeToChangelogFile="true" />
   <include file="parts/2008_add_savings_cob_job_data.xml" relativeToChangelogFile="true" />
   <include file="parts/2009_add_savings_cob_business_steps.xml" relativeToChangelogFile="true" />
+  <include file="parts/2010_add_savings_adjust_transaction_event.xml" relativeToChangelogFile="true" />
 </databaseChangeLog>
