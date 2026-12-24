@@ -89,7 +89,7 @@ public interface SavingsAccountRepository extends JpaRepository<SavingsAccount, 
     @Query("SELECT sa.id FROM SavingsAccount sa WHERE sa.externalId = :externalId")
     Long findIdByExternalId(@Param("externalId") ExternalId externalId);
 
-    @Query("""
+    String ACCRUAL_DATA_QUERY = """
             SELECT new org.apache.fineract.portfolio.savings.data.SavingsAccrualData(
                 savings.id,
                 savings.accountNumber,
@@ -106,9 +106,14 @@ public interface SavingsAccountRepository extends JpaRepository<SavingsAccount, 
               AND msp.accountingRule = :accountingRule
               AND ( savings.closedOnDate <= :tillDate OR savings.closedOnDate IS NULL)
               AND ( savings.accruedTillDate <= :tillDate OR savings.accruedTillDate IS NULL )
-            ORDER BY savings.id
-            """)
-    List<SavingsAccrualData> findAccrualData(@Param("tillDate") LocalDate tillDate, @Param("savingsId") Long savingsId,
+            """;
+
+    @Query(ACCRUAL_DATA_QUERY + " ORDER BY savings.id")
+    List<SavingsAccrualData> findAccrualData(@Param("tillDate") LocalDate tillDate, @Param("status") Integer status,
+            @Param("accountingRule") Integer accountingRule);
+
+    @Query(ACCRUAL_DATA_QUERY + " AND savings.id = :savingsId")
+    List<SavingsAccrualData> findAccrualDataOfAccount(@Param("tillDate") LocalDate tillDate, @Param("savingsId") Long savingsId,
             @Param("status") Integer status, @Param("accountingRule") Integer accountingRule);
 
     @Query("SELECT sa.id FROM SavingsAccount sa WHERE sa.status = :status")

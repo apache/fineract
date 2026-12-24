@@ -242,6 +242,22 @@ public class SavingsInlineCOBIntegrationTest extends FeignSavingsTestBase {
     }
 
     @Test
+    public void inlineSavingsCOBAccruesOnlyTheRequestedAccounts() {
+        enableBusinessDateOnActivation();
+        final Long savingsProductId = createAccrualBasedInterestBearingSavingsProduct(accountHelper.createLiabilityAccount());
+        final Long requestedSavingsId = createFundedSavingsAccount(savingsProductId);
+        final Long otherSavingsId = createFundedSavingsAccount(savingsProductId);
+
+        moveCOBDateTo(COB_DATE_AFTER_FIRST_PERIOD);
+        executeInlineSavingsCOB(List.of(requestedSavingsId));
+
+        assertThat(activeAccrualsUpTo(requestedSavingsId, FIRST_PERIOD_END_DATE)).as("One accrual per day for the requested account")
+                .hasSize(DAYS_IN_FIRST_PERIOD);
+        assertThat(savingsTransactionHelper.getAccrualTransactions(otherSavingsId))
+                .as("An account on the same product that was not in the request must not be accrued").isEmpty();
+    }
+
+    @Test
     public void inlineSavingsCOBPaysChargeDueOnInterestPostingDate() {
         enableBusinessDateOnActivation();
         final Long savingsId = createFundedInterestBearingSavingsAccount();
