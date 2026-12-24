@@ -1633,7 +1633,7 @@ public class LoanProductsRequestFactory {
     }
 
     public PostLoanProductsRequest defaultLoanProductsRequestLP2EmiCapitalizedIncome() {
-        return defaultLoanProductsRequestLP2Emi()//
+        return defaultLoanProductsRequestLP2EmiAdvancedPaymentAllocation()//
                 .enableIncomeCapitalization(true)
                 .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)//
                 .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)//

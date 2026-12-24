@@ -27,6 +27,7 @@ public enum DefaultAccountType implements AccountType {
     FUND_RECEIVABLES("Fund Receivables"), //
     TRANSFER_IN_SUSPENSE_ACCOUNT("Transfer in suspense account"), //
     ASSET_TRANSFER("Asset transfer"), //
+    DEFERRED_INCOME_ASSET("Deferred Income Asset"), //
     // Income
     DEFERRED_INTEREST_REVENUE("Deferred Interest Revenue"), //
     RETAINED_EARNINGS_PRIOR_YEAR("Retained Earnings Prior Year"), //

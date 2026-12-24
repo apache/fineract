@@ -51,7 +51,7 @@ Options:
 
 Required GL Account mappings when Capitalized Income is enabled:
 
-* *Deferred Income (Liability)*: `deferredIncomeLiabilityAccountId` - mandatory when enabled
+* *Deferred Income (Asset or Liability)*: `deferredIncomeLiabilityAccountId` - mandatory when enabled
 * *Income from Capitalization (Income)*: `incomeFromCapitalizationAccountId` - mandatory when enabled
 
 [IMPORTANT]
@@ -66,7 +66,7 @@ When `enableIncomeCapitalization` is set to `true`, all following parameters bec
 * `capitalizedIncomeCalculationType` - must be "FLAT"
 * `capitalizedIncomeStrategy` - must be "EQUAL_AMORTIZATION"  
 * `capitalizedIncomeType` - must be "FEE" or "INTEREST"
-* `deferredIncomeLiabilityAccountId` - must reference a valid GL account
+* `deferredIncomeLiabilityAccountId` - must reference a valid ASSET or LIABILITY GL account
 * `incomeFromCapitalizationAccountId` - must reference a valid GL account
 
 == Behavior and Calculations
@@ -108,7 +108,7 @@ The Capitalized Income transaction in Apache Fineract performs the following act
 ** Recalculates amortization and interest schedule to include the added amount in the outstanding principal
 * Triggers accounting entries
 ** Debits "Loan Portfolio" (Asset)
-** Credits "Deferred Income" (Liability)
+** Credits "Deferred Income" (Asset or Liability, as mapped on the product)
 ** Does not recognize income upfront
 * Initiates daily amortization
 ** Source for daily income recognition through "Capitalized Income Amortization" transactions
@@ -122,14 +122,14 @@ The Capitalized Income transaction in Apache Fineract performs the following act
 
 |Capitalized Income
 |Loan Portfolio (Asset)
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 |===
 
 === Capitalized Income Amortization
 
 A Capitalized Income Amortization transaction in Apache Fineract does the following:
 
-* *Recognizes Deferred Income Over Time*: Transfers a portion of the capitalized income (originally posted as a liability) into recognized income (posted as interest or fee income), based on a configured daily amortization strategy.
+* *Recognizes Deferred Income Over Time*: Transfers a portion of the capitalized income (originally posted to the mapped deferred income account) into recognized income (posted as interest or fee income), based on a configured daily amortization strategy.
 
 * *Daily Posting*: The system automatically creates this transaction each day from the date of capitalized income until the loan maturity or until the full amount is amortized. This is handled by a background job during the COB (Close of Business) process.
 
@@ -142,7 +142,7 @@ A Capitalized Income Amortization transaction in Apache Fineract does the follow
 |Scenario |Debit |Credit
 
 |Daily amortization
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 |Income from Capitalization (Income)
 |===
 
@@ -186,11 +186,11 @@ A Capitalized Income Adjustment transaction in Apache Fineract serves to reduce 
 |Scenario |Debit |Credit
 
 |Adjustment ≤ unrecognized balance
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 |Loan Portfolio (Asset)
 
 |Adjustment > unrecognized balance
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 |Loan Portfolio (Asset)
 |===
 
@@ -228,7 +228,7 @@ A Capitalized Income Amortization Adjustment in Apache Fineract is a special tra
 
 |Capitalized Income Amortization Adjustment
 |Income from Capitalization (Income)
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 |===
 
 ==== Key Characteristics
@@ -372,19 +372,19 @@ A Capitalized Income Amortization Adjustment in Apache Fineract is a special tra
 
 |Capitalized Income
 |Loan Portfolio (Asset)
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 
 |Capitalized Income Amortization
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 |Income from Capitalization (Income)
 
 |Capitalized Income Adjustment
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 |Loan Portfolio (Asset)
 
 |Capitalized Income Amortization Adjustment
 |Income from Capitalization (Income)
-|Deferred Income (Liability)
+|Deferred Income (Asset or Liability)
 |===
 
 == Business Events

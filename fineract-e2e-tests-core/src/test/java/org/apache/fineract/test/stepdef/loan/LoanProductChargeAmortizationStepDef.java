@@ -58,6 +58,7 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
     private static final String ENABLE_CHARGE_AMORTIZATION = "enableChargeAmortization";
     private static final String ENABLE_ACCRUAL_ACTIVITY_POSTING = "enableAccrualActivityPosting";
     private static final String DEFERRED_INCOME_LIABILITY_MAPPED = "deferredIncomeLiabilityMapped";
+    private static final String DEFERRED_INCOME_ACCOUNT_TYPE = "deferredIncomeAccountType";
     private static final String ATTACH_CHARGE = "attachCharge";
     private static final String MULTI_DISBURSE = "multiDisburse";
     private static final String IN_ARREARS_TOLERANCE = "inArrearsTolerance";
@@ -191,9 +192,17 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
     }
 
     private Long deferredIncomeLiabilityAccountId(final Map<String, String> data) {
-        return Boolean.parseBoolean(cell(data, DEFERRED_INCOME_LIABILITY_MAPPED))
-                ? accountTypeResolver.resolve(DefaultAccountType.DEFERRED_CAPITALIZED_INCOME)
-                : null;
+        if (!Boolean.parseBoolean(cell(data, DEFERRED_INCOME_LIABILITY_MAPPED))) {
+            return null;
+        }
+        final String accountType = cell(data, DEFERRED_INCOME_ACCOUNT_TYPE);
+        if ("ASSET".equals(accountType)) {
+            return accountTypeResolver.resolve(DefaultAccountType.DEFERRED_INCOME_ASSET);
+        }
+        if ("INCOME".equals(accountType)) {
+            return accountTypeResolver.resolve(DefaultAccountType.FEE_INCOME);
+        }
+        return accountTypeResolver.resolve(DefaultAccountType.DEFERRED_CAPITALIZED_INCOME);
     }
 
     private Long createdProductId() {

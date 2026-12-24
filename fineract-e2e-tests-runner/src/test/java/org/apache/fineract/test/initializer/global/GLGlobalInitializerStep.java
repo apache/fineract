@@ -71,6 +71,7 @@ public class GLGlobalInitializerStep implements FineractGlobalInitializerStep {
     public static final String GLA_NAME_22 = "Deferred Capitalized Income";
     public static final String GLA_NAME_23 = "Buy Down Expense";
     public static final String GLA_NAME_24 = "Income From Buy Down";
+    public static final String GLA_NAME_25 = "Deferred Income Asset";
     public static final String GLA_GL_CODE_1 = "112601";
     public static final String GLA_GL_CODE_2 = "112603";
     public static final String GLA_GL_CODE_3 = "145800";
@@ -95,6 +96,7 @@ public class GLGlobalInitializerStep implements FineractGlobalInitializerStep {
     public static final String GLA_GL_CODE_22 = "145024";
     public static final String GLA_GL_CODE_23 = "450280";
     public static final String GLA_GL_CODE_24 = "450281";
+    public static final String GLA_GL_CODE_25 = "112610";
 
     private final FineractFeignClient fineractClient;
 
@@ -132,7 +134,8 @@ public class GLGlobalInitializerStep implements FineractGlobalInitializerStep {
                 new GLAccountDefinition(GLA_NAME_21, GLA_GL_CODE_21, GLA_TYPE_ASSET),
                 new GLAccountDefinition(GLA_NAME_22, GLA_GL_CODE_22, GLA_TYPE_LIABILITY),
                 new GLAccountDefinition(GLA_NAME_23, GLA_GL_CODE_23, GLA_TYPE_EXPENSE),
-                new GLAccountDefinition(GLA_NAME_24, GLA_GL_CODE_24, GLA_TYPE_INCOME));
+                new GLAccountDefinition(GLA_NAME_24, GLA_GL_CODE_24, GLA_TYPE_INCOME),
+                new GLAccountDefinition(GLA_NAME_25, GLA_GL_CODE_25, GLA_TYPE_ASSET));
 
         ParallelExecutionHelper.runInParallel(items,
                 (definition) -> createGLAccountIfNotExists(accounts, definition.name(), definition.glCode(), definition.type()));
