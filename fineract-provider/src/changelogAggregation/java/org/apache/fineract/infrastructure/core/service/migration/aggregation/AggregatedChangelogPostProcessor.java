@@ -114,7 +114,7 @@ public final class AggregatedChangelogPostProcessor {
 
     /**
      * Tenant store tables whose rows depend on runtime properties and the encryption key (the default tenant and its
-     * connection). They are left out of the generated data; the hand-kept
+     * connection). They are left out of the generated data; the generated
      * {@code db/changelog/tenant-store/aggregated/default-tenant.xml} inserts them from the changelog parameters.
      */
     static final Set<String> RUNTIME_TENANT_STORE_TABLES = Set.of("tenant_server_connections", "tenants");
@@ -173,6 +173,7 @@ public final class AggregatedChangelogPostProcessor {
      */
     static void process(String dbType, Path rawDir, Path outputDir, String release, String previousRelease) throws Exception {
         checkReleases(release, previousRelease);
+        Files.deleteIfExists(outputDir.resolve("release.txt"));
         String dbms = dbms(dbType);
         for (String database : DATABASES) {
             Path raw = rawDir.resolve(database);
@@ -234,7 +235,63 @@ public final class AggregatedChangelogPostProcessor {
             write(ddl, out.resolve("ddl.xml"));
             write(dml, out.resolve("dml.xml"));
             write(fk, out.resolve("fk.xml"));
+            writeShared(out, database, release, previousRelease);
         }
+        Files.writeString(outputDir.resolve("release.txt"), release + "\n" + previousRelease + "\n");
+    }
+
+    static void writeShared(Path out, String database, String release, String previousRelease) throws Exception {
+        Document tenant;
+        try (var input = AggregatedChangelogPostProcessor.class.getResourceAsStream("/default-tenant.xml")) {
+            tenant = documentBuilder().parse(input);
+        }
+        removeWhitespace(tenant.getDocumentElement());
+        if ("tenant-store".equals(database)) {
+            for (Element change : changeSets(tenant)) {
+                change.setAttribute("id", release + "-" + change.getAttribute("id"));
+            }
+            if (!NO_PREVIOUS_RELEASE.equals(previousRelease)) {
+                addPreconditions(tenant, database, previousRelease);
+            }
+            write(tenant, out.resolve("default-tenant.xml"));
+        }
+        Path file = out.resolve("guard.xml");
+        if (NO_PREVIOUS_RELEASE.equals(previousRelease)) {
+            Files.deleteIfExists(file);
+            return;
+        }
+        Document guard = emptyCopy(tenant);
+        Element root = guard.getDocumentElement();
+        root.setAttribute("logicalFilePath", "db/changelog/" + database + "/guard.xml");
+        Element change = append(root, "changeSet");
+        change.setAttribute("id", release + "-guard");
+        change.setAttribute("author", AUTHOR);
+        Element conditions = append(change, "preConditions");
+        conditions.setAttribute("onFail", "HALT");
+        conditions.setAttribute("onFailMessage", "Upgrade to " + previousRelease + " first: this database has neither release-"
+                + previousRelease + " nor an empty DATABASECHANGELOG.");
+        Element or = append(conditions, "or");
+        Element check = append(or, "sqlCheck");
+        check.setAttribute("expectedResult", "0");
+        check.setTextContent("SELECT COUNT(*) FROM DATABASECHANGELOG");
+        marker(or, database, previousRelease);
+        Element output = append(change, "output");
+        output.setAttribute("target", "STDOUT");
+        output.setTextContent("Release guard " + release + " passed");
+        write(guard, file);
+    }
+
+    private static Element append(Element parent, String name) {
+        Element child = parent.getOwnerDocument().createElementNS(NAMESPACE, name);
+        parent.appendChild(child);
+        return child;
+    }
+
+    private static void marker(Element parent, String database, String previousRelease) {
+        Element marker = append(parent, "changeSetExecuted");
+        marker.setAttribute("id", "release-" + previousRelease);
+        marker.setAttribute("author", AUTHOR);
+        marker.setAttribute("changeLogFile", releaseMarkerFile(database));
     }
 
     static void checkReleases(String release, String previousRelease) {
@@ -790,21 +847,15 @@ public final class AggregatedChangelogPostProcessor {
      * &lt;/preConditions&gt;
      * </pre>
      *
-     * This is the precondition proposed in FINERACT-3383. The rules are to be agreed on dev@; if they change, this is
-     * the one place to change (the hand-kept {@code tenant-store/aggregated/default-tenant.xml} has the same
-     * precondition).
+     * Shared by the generated data and the runtime tenant configuration.
      */
     static void addPreconditions(Document changelog, String database, String previousRelease) {
         for (Element changeSet : changeSets(changelog)) {
             if (firstChild(changeSet, "preConditions") != null) {
                 throw new IllegalStateException("Changeset " + changeSet.getAttribute("id") + " already has preconditions");
             }
-            Element changeSetExecuted = changelog.createElementNS(NAMESPACE, "changeSetExecuted");
-            changeSetExecuted.setAttribute("id", "release-" + previousRelease);
-            changeSetExecuted.setAttribute("author", AUTHOR);
-            changeSetExecuted.setAttribute("changeLogFile", releaseMarkerFile(database));
             Element not = changelog.createElementNS(NAMESPACE, "not");
-            not.appendChild(changeSetExecuted);
+            marker(not, database, previousRelease);
             Element preConditions = changelog.createElementNS(NAMESPACE, "preConditions");
             preConditions.setAttribute("onFail", "MARK_RAN");
             preConditions.appendChild(not);
