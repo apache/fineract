@@ -77,7 +77,7 @@ public class CacheConfig {
 
     @Bean
     public JCacheCacheManager ehCacheManager() {
-        JCacheCacheManager jCacheCacheManager = new JCacheCacheManager();
+        JCacheCacheManager jCacheCacheManager = new PostCommitEvictingJCacheCacheManager();
         jCacheCacheManager.setCacheManager(getInternalEhCacheManager());
         return jCacheCacheManager;
     }
