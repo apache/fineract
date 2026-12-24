@@ -24,8 +24,13 @@ import static org.apache.fineract.infrastructure.core.service.database.SqlOperat
 import com.google.common.base.Splitter;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Ops;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.SimpleExpression;
+import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.sql.SQLExpressions;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
@@ -37,6 +42,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.service.PagedLocalRequest;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.core.service.database.SqlOperator;
 import org.apache.fineract.infrastructure.dataqueries.data.DataTableValidator;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -197,34 +203,42 @@ public class DatatableReadServiceImpl implements DatatableReadService {
         String dateTimeFormat = pagedRequest.getDateTimeFormat();
         Locale locale = pagedRequest.getLocaleObject();
 
-        String select = sqlGenerator.buildSelect(selectColumns, null, false);
-        String from = " " + sqlGenerator.buildFrom(datatable, null, false);
-        StringBuilder where = new StringBuilder();
-        ArrayList<Object> params = new ArrayList<>();
-        searchUtil.buildQueryCondition(columnFilters, where, params, null, headersByName, dateFormat, dateTimeFormat, locale, false,
-                sqlGenerator);
+        var table = Expressions.stringTemplate("{0s}", sqlGenerator.escape(datatable));
+
+        BooleanBuilder conditions = buildFilterPredicate(columnFilters, headersByName, dateFormat, dateTimeFormat, locale);
 
         List<Map<String, Object>> results = new ArrayList<>();
-        Object[] args = params.toArray();
 
-        // Execute the count Query
-        String countQuery = "SELECT COUNT(*)" + from + where;
-        Integer totalElements = jdbcTemplate.queryForObject(countQuery, Integer.class, args); // NOSONAR
-        if (totalElements == null || totalElements == 0) {
+        // Use the same predicate for both count and page queries.
+        Long totalElements = queryFactory.select(Wildcard.count).from(table).where(conditions).fetchOne();
+
+        if (totalElements == null || totalElements == 0L) {
             return PageableExecutionUtils.getPage(results, pageable, () -> 0);
         }
 
-        StringBuilder query = new StringBuilder().append(select).append(from).append(where);
-        query.append(" ").append(sqlGenerator.buildOrderBy(sortPageable.getSort().toList(), null, false));
-        if (pageable.isPaged()) {
-            query.append(" ").append(sqlGenerator.limit(pageable.getPageSize(), (int) pageable.getOffset()));
+        Expression<?>[] columns = selectColumns.stream()
+                .map(column -> Expressions.simpleTemplate(Object.class, "{0s}", sqlGenerator.escape(column))).toArray(Expression<?>[]::new);
+
+        SQLQuery<Tuple> query = queryFactory.select(columns).from(table).where(conditions);
+
+        for (Sort.Order order : sortPageable.getSort()) {
+            var sortColumn = Expressions.stringTemplate("{0s}", sqlGenerator.escape(order.getProperty()));
+
+            query.orderBy(order.isAscending() ? sortColumn.asc() : sortColumn.desc());
         }
 
-        SqlRowSet rowSet = jdbcTemplate.queryForRowSet(query.toString(), args);
+        if (pageable.isPaged()) {
+            query.limit(pageable.getPageSize()).offset(pageable.getOffset());
+        }
+
+        var bindings = query.getSQL();
+
+        SqlRowSet rowSet = jdbcTemplate.queryForRowSet(bindings.getSQL(), bindings.getNullFriendlyBindings().toArray());
 
         while (rowSet.next()) {
             searchUtil.extractMapResult(rowSet, selectColumns, resultColumns, results);
         }
+
         return PageableExecutionUtils.getPage(results, pageable, () -> totalElements);
     }
 
@@ -301,6 +315,70 @@ public class DatatableReadServiceImpl implements DatatableReadService {
                 .where(ur.appuserId.eq(appuserId), p.code.in("ALL_FUNCTIONS", "ALL_FUNCTIONS_READ")
                         .or(p.code.eq(Expressions.asString("READ_").concat(xRegisteredTable.registeredTableName))))
                 .exists();
+    }
+
+    private BooleanBuilder buildFilterPredicate(List<ColumnFilterData> columnFilters, Map<String, ResultsetColumnHeaderData> headersByName,
+            String dateFormat, String dateTimeFormat, Locale locale) {
+
+        BooleanBuilder conditions = new BooleanBuilder();
+
+        for (var columnFilter : columnFilters) {
+
+            var columnHeader = searchUtil.validateToJdbcColumn(columnFilter.getColumn(), headersByName, false);
+
+            var column = Expressions.simpleTemplate(Object.class, "{0s}", sqlGenerator.escape(columnHeader.getColumnName()));
+
+            for (var filter : columnFilter.getFilters()) {
+
+                List<Object> values = filter.getValues() == null ? List.of()
+                        : filter.getValues().stream().map(value -> searchUtil.parseJdbcColumnValue(columnHeader, value, dateFormat,
+                                dateTimeFormat, locale, false, sqlGenerator)).toList();
+                filter.getOperator().validateValues(values);
+                conditions.and(buildPredicate(column, filter.getOperator(), values));
+            }
+        }
+
+        return conditions;
+    }
+
+    private Expression<?> filterValue(Object value) {
+        return value == null ? Expressions.nullExpression() : Expressions.constant(value);
+    }
+
+    private Predicate buildPredicate(SimpleExpression<Object> column, SqlOperator operator, List<Object> values) {
+
+        return switch (operator) {
+            case NULL -> column.isNull();
+            case NNULL -> column.isNotNull();
+
+            case IN -> Expressions.predicate(Ops.IN, column, Expressions.constant(values));
+
+            case NIN -> Expressions.predicate(Ops.IN, column, Expressions.constant(values)).not();
+
+            case EQ -> Expressions.predicate(Ops.EQ, column, filterValue(values.get(0)));
+
+            case NEQ -> Expressions.predicate(Ops.NE, column, filterValue(values.get(0)));
+
+            case GT -> Expressions.predicate(Ops.GT, column, filterValue(values.get(0)));
+
+            case GTE -> Expressions.predicate(Ops.GOE, column, filterValue(values.get(0)));
+
+            case LT -> Expressions.predicate(Ops.LT, column, filterValue(values.get(0)));
+
+            case LTE -> Expressions.predicate(Ops.LOE, column, filterValue(values.get(0)));
+
+            case BTW, NBTW -> {
+                var between = Expressions.predicate(Ops.BETWEEN, column, filterValue(values.get(0)), filterValue(values.get(1)));
+
+                yield operator == SqlOperator.BTW ? between : between.not();
+            }
+
+            case LIKE, NLIKE -> {
+                var like = Expressions.booleanTemplate("{0} LIKE CONCAT('%', {1}, '%')", column, filterValue(values.get(0)));
+
+                yield operator == SqlOperator.LIKE ? like : like.not();
+            }
+        };
     }
 
 }
