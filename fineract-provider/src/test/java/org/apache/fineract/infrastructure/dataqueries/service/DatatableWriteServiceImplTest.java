@@ -96,6 +96,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 class DatatableWriteServiceImplTest {
 
     private static final String DATATABLE_NAME = "dt_test_loan";
+    private static final String EXPECTED_POSTGRESQL_DATATABLE_EXISTS_SQL = """
+            select "tables".table_name
+            from information_schema.tables "tables"
+            where "tables".table_schema = CURRENT_SCHEMA() and "tables".table_name = ?""";
+    private static final String EXPECTED_MYSQL_DATATABLE_EXISTS_SQL = """
+            select tables.table_name
+            from information_schema.tables tables
+            where tables.table_schema = SCHEMA() and tables.table_name = ?""";
 
     @Mock
     private JdbcTemplate jdbcTemplate;
@@ -191,7 +199,8 @@ class DatatableWriteServiceImplTest {
 
     @Test
     void testRegisterPpiDatatableEvictsTheGlobalConfigurationCache() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
+        when(sqlGenerator.currentSchema()).thenReturn("CURRENT_SCHEMA()");
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), anyString())).thenReturn(List.of(DATATABLE_NAME));
 
         ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
                 DataTableApiConstant.CATEGORY_PPI);
@@ -202,7 +211,8 @@ class DatatableWriteServiceImplTest {
 
     @Test
     void testRegisterDefaultDatatableDoesNotTouchTheGlobalConfigurationCache() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
+        when(sqlGenerator.currentSchema()).thenReturn("CURRENT_SCHEMA()");
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), anyString())).thenReturn(List.of(DATATABLE_NAME));
 
         ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
                 DataTableApiConstant.CATEGORY_DEFAULT);
@@ -370,7 +380,7 @@ class DatatableWriteServiceImplTest {
         when(fromJsonHelper.extractStringNamed(eq("entitySubType"), eq(payload))).thenReturn("PERSON");
         when(fromJsonHelper.extractStringNamed(eq("apptableName"), eq(payload))).thenReturn("m_client");
         when(fromJsonHelper.extractBooleanNamed(eq("multiRow"), eq(payload))).thenReturn(false);
-        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), eq("dt_charset_test"))).thenReturn("true");
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq("dt_charset_test"))).thenReturn(List.of("dt_charset_test"));
 
         underTest.createDatatable(command);
 
@@ -563,5 +573,40 @@ class DatatableWriteServiceImplTest {
         when(fromJsonHelper.extractDataMap(any(), any())).thenReturn(new HashMap<>(Map.of("note", "new")));
         when(sqlGenerator.getDialect()).thenReturn(DatabaseType.POSTGRESQL);
         when(sqlGenerator.buildUpdate(eq(DATATABLE_NAME), any(), any())).thenReturn("UPDATE \"" + DATATABLE_NAME + "\" SET x = ?");
+    }
+
+    @Test
+    void testRegisterDatatableChecksTheTableExistsOnPostgreSQL() {
+        assertRegisterDatatableChecksTheTableExists(true, "CURRENT_SCHEMA()", EXPECTED_POSTGRESQL_DATATABLE_EXISTS_SQL);
+    }
+
+    @Test
+    void testRegisterDatatableChecksTheTableExistsOnMySQL() {
+        assertRegisterDatatableChecksTheTableExists(false, "SCHEMA()", EXPECTED_MYSQL_DATATABLE_EXISTS_SQL);
+    }
+
+    @Test
+    void testRegisterDatatableRejectsATableThatDoesNotExist() {
+        when(databaseTypeResolver.isPostgreSQL()).thenReturn(true);
+        when(sqlGenerator.currentSchema()).thenReturn("CURRENT_SCHEMA()");
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(DATATABLE_NAME))).thenReturn(List.of());
+
+        final PlatformDataIntegrityException exception = assertThrows(PlatformDataIntegrityException.class,
+                () -> datatableSchemaService.registerDatatable(DATATABLE_NAME, "m_loan", null));
+
+        assertEquals("error.msg.invalid.datatable", exception.getGlobalisationMessageCode());
+        verify(namedParameterJdbcTemplate, never()).update(anyString(), anyMap());
+    }
+
+    private void assertRegisterDatatableChecksTheTableExists(final boolean postgreSQL, final String currentSchema,
+            final String expectedSql) {
+        when(databaseTypeResolver.isPostgreSQL()).thenReturn(postgreSQL);
+        when(sqlGenerator.currentSchema()).thenReturn(currentSchema);
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(DATATABLE_NAME))).thenReturn(List.of(DATATABLE_NAME));
+
+        datatableSchemaService.registerDatatable(DATATABLE_NAME, "m_loan", null);
+
+        verify(jdbcTemplate).queryForList(expectedSql, String.class, DATATABLE_NAME);
+        verify(namedParameterJdbcTemplate).update(argThat(sql -> sql.startsWith("insert into x_registered_table")), anyMap());
     }
 }
