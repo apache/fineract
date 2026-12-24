@@ -481,9 +481,34 @@ tasks.register('copyAggregatedChangelogs', Copy) {
 
     def generated = layout.buildDirectory.dir('aggregated-changelogs')
     into layout.projectDirectory.dir('src/main/resources/db/changelog')
+    def release = (project.findProperty('aggregationRelease') ?: '1.18.0').toString()
+    def previous = (project.findProperty('aggregationPreviousRelease') ?: '1.17.0').toString()
+    def shared = ['tenant-store/default-tenant.xml': 'tenant-store/aggregated']
+    if (previous != 'none') {
+        shared += ['tenant/guard.xml': 'tenant', 'tenant-store/guard.xml': 'tenant-store']
+    }
+    shared.each { path, destination ->
+        from(generated.map { it.file("postgresql/${path}") }) {
+            into destination
+        }
+    }
     // A partial copy would leave the files of the other database type from an older release next to the new ones
     doFirst {
         def missing = []
+        def root = generated.get().asFile
+        ['postgresql', 'mysql'].each { dbType ->
+            def stamp = new File(root, "${dbType}/release.txt")
+            if (!stamp.isFile() || stamp.readLines('UTF-8') != [release, previous]) {
+                throw new GradleException("Regenerate ${dbType} for ${release} with previous release ${previous} before copying.")
+            }
+        }
+        shared.keySet().each { path ->
+            def pg = new File(root, "postgresql/${path}")
+            def mysql = new File(root, "mysql/${path}")
+            if (!pg.isFile() || !mysql.isFile() || pg.bytes != mysql.bytes) {
+                throw new GradleException("Missing or inconsistent shared changelog: ${path}")
+            }
+        }
         ['postgresql', 'mysql'].each { dbType ->
             ['tenant', 'tenant-store'].each { database ->
                 ['ddl.xml', 'dml.xml', 'fk.xml'].each { file ->

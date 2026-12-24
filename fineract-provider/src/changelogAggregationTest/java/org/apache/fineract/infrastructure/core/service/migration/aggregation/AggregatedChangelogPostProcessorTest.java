@@ -621,16 +621,30 @@ class AggregatedChangelogPostProcessorTest {
     }
 
     @Test
-    void handKeptDefaultTenantChangelogHasTheSamePreconditions() throws Exception {
-        Path file = out.resolve("default-tenant.xml");
-        try (var in = getClass().getResourceAsStream("/db/changelog/tenant-store/aggregated/default-tenant.xml")) {
-            assertThat(in).isNotNull();
-            Files.copy(in, file);
+    void guardUsesTheMarkerOfEachDatabaseAndIsRemovedWithoutAPreviousRelease() throws Exception {
+        for (String database : AggregatedChangelogPostProcessor.DATABASES) {
+            AggregatedChangelogPostProcessor.writeShared(out, database, "1.18.0", "1.17.0");
+            Path guard = out.resolve("guard.xml");
+            assertThat(Files.readString(guard)).contains("db/changelog/" + database + "/guard.xml",
+                    "db/changelog/" + database + "/release-markers.xml", "release-1.17.0");
+            AggregatedChangelogPostProcessor.writeShared(out, database, "1.18.0", "none");
+            assertThat(guard).doesNotExist();
         }
+        assertThat(Files.readString(out.resolve("default-tenant.xml"))).doesNotContain("preConditions");
+    }
+
+    @Test
+    void generatedDefaultTenantChangelogHasTheSamePreconditions() throws Exception {
+        Path file = out.resolve("default-tenant.xml");
+        AggregatedChangelogPostProcessor.writeShared(out, "tenant-store", "1.19.0", "1.18.0");
+        String guard = Files.readString(out.resolve("guard.xml"));
+        assertThat(guard).contains("1.19.0-guard", "release-1.18.0", "db/changelog/tenant-store/release-markers.xml",
+                "SELECT COUNT(*) FROM DATABASECHANGELOG", "onFail=\"HALT\"");
         List<Element> changeSets = AggregatedChangelogPostProcessor.changeSets(AggregatedChangelogPostProcessor.parse(file));
         assertThat(changeSets).isNotEmpty();
         for (Element changeSet : changeSets) {
-            assertMarkRanUnlessReleaseRan(changeSet, "release-1.17.0", AggregatedChangelogPostProcessor.releaseMarkerFile("tenant-store"));
+            assertThat(changeSet.getAttribute("id")).startsWith("1.19.0-default-tenant-");
+            assertMarkRanUnlessReleaseRan(changeSet, "release-1.18.0", AggregatedChangelogPostProcessor.releaseMarkerFile("tenant-store"));
             // a changeset with a changelog parameter must accept any checksum, or a changed property stops the next
             // start
             boolean usesParameter = changeSet.getTextContent().contains("${") || hasParameterAttribute(changeSet);
