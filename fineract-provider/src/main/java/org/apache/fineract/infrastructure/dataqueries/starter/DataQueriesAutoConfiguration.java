@@ -84,9 +84,10 @@ public class DataQueriesAutoConfiguration {
     public DatatableEntryWriteService datatableEntryWriteService(final JdbcTemplate jdbcTemplate,
             final DatabaseSpecificSQLGenerator sqlGenerator, final FromJsonHelper fromJsonHelper,
             final GenericDataService genericDataService, final SearchUtil searchUtil,
-            final BusinessEventNotifierService businessEventNotifierService, final DatatableUtil datatableUtil) {
+            final BusinessEventNotifierService businessEventNotifierService, final DatatableUtil datatableUtil,
+            final SQLQueryFactory queryFactory) {
         return new DatatableEntryWriteServiceImpl(jdbcTemplate, sqlGenerator, fromJsonHelper, genericDataService, searchUtil,
-                businessEventNotifierService, datatableUtil);
+                businessEventNotifierService, datatableUtil, queryFactory);
     }
 
     @Bean
