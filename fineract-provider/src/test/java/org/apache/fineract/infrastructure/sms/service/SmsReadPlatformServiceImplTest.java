@@ -20,6 +20,7 @@ package org.apache.fineract.infrastructure.sms.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -43,6 +44,7 @@ import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
 import org.apache.fineract.infrastructure.sms.data.SmsData;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageStatusType;
+import org.apache.fineract.infrastructure.sms.exception.SmsNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -172,6 +174,31 @@ class SmsReadPlatformServiceImplTest {
         assertTrue(externalIds.isEmpty());
         assertEquals(1, executedSql.size());
         assertEquals(normalize(EXPECTED_PENDING_EXTERNAL_IDS_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveOneReturnsMatchingMessage() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(),
+                messageRow(42L, 10L, 20L, 30L, SmsMessageStatusType.SENT, "5551234", "Payment due", 7L, "Reminder"));
+
+        final SmsData result = service.retrieveOne(42L);
+
+        assertEquals(42L, result.getId());
+        assertEquals(10L, result.getGroupId());
+        assertEquals(20L, result.getClientId());
+        assertEquals(30L, result.getStaffId());
+        assertEquals(SmsMessageStatusType.SENT.getValue().longValue(), result.getStatus().getId());
+        assertEquals("5551234", result.getMobileNo());
+        assertEquals("Payment due", result.getMessage());
+        assertEquals(7L, result.getProviderId());
+        assertEquals("Reminder", result.getCampaignName());
+    }
+
+    @Test
+    void retrieveOneThrowsWhenNotFound() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        assertThrows(SmsNotFoundException.class, () -> service.retrieveOne(999L));
     }
 
     private static Object[] messageRow(final Long id, final Long groupId, final Long clientId, final Long staffId,
