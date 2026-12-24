@@ -86,7 +86,7 @@ class PovertyLineServiceImplTest {
         assertEquals(1L, actual.get(0).getEnabled());
         assertEquals(12L, actual.get(1).getResourceId());
         assertEquals(0L, actual.get(1).getEnabled());
-        final String query = sql.get(0).replaceAll("\s+", " ");
+        final String query = sql.get(0).replaceAll("\\s+", " ");
         assertTrue(query.contains("from ppi_likelihoods lkh"));
         assertTrue(query.contains("inner join ppi_likelihoods_ppi lkp"));
         assertTrue(query.contains("lkp.likelihood_id = lkh.id"));
