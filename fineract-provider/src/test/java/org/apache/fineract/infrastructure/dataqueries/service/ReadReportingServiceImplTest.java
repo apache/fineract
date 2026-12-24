@@ -24,13 +24,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.querydsl.core.types.Constant;
-import com.querydsl.core.types.Operation;
-import com.querydsl.core.types.Predicate;
-import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.util.HashMap;
 import java.util.Map;
@@ -42,8 +37,6 @@ import org.apache.fineract.infrastructure.dataqueries.exception.ReportNotFoundEx
 import org.apache.fineract.infrastructure.report.service.ReportParameterTypeResolver;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.domain.Office;
-import org.apache.fineract.query.QStretchyParameter;
-import org.apache.fineract.query.QStretchyReport;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,16 +67,16 @@ public class ReadReportingServiceImplTest {
     @Mock
     private ReportParameterTypeResolver reportParameterTypeResolver;
     @Mock
-    private SQLQueryFactory sqlQueryFactory;
+    private ReportSqlLookupService reportSqlLookupService;
     @Mock
-    private SQLQuery<String> sqlQuery;
+    private SQLQueryFactory sqlQueryFactory;
 
     private ReadReportingServiceImpl readReportingService;
 
     @BeforeEach
     public void setUp() {
         readReportingService = new ReadReportingServiceImpl(jdbcTemplate, context, genericDataService, sqlGenerator, fineractProperties,
-                reportParameterTypeResolver, sqlQueryFactory);
+                reportParameterTypeResolver, reportSqlLookupService, sqlQueryFactory);
     }
 
     @Test
@@ -165,37 +158,26 @@ public class ReadReportingServiceImplTest {
 
         readReportingService.retrieveGenericResultSetForSmsEmailCampaign(reportName, "report", Map.of("officeId", "1"));
 
-        verify(sqlQueryFactory).select(QStretchyReport.stretchyReport.reportSql);
-        verify(sqlQuery).from(QStretchyReport.stretchyReport);
-        verify(sqlQuery).where(any(Predicate.class));
-        verify(sqlQuery).fetchFirst();
+        verify(reportSqlLookupService).getSql(reportName, "report");
     }
 
     @Test
     public void getSqlUsesStretchyParameterForParameterType() {
         final String parameterName = "testParameter";
-        final QStretchyParameter parameter = QStretchyParameter.stretchyParameter;
-
         when(reportParameterTypeResolver.loadParamFormatTypes(parameterName)).thenReturn(Map.of());
-        when(sqlQueryFactory.select(parameter.parameterSql)).thenReturn(sqlQuery);
-        when(sqlQuery.from(parameter)).thenReturn(sqlQuery);
-        when(sqlQuery.where(any(Predicate.class))).thenReturn(sqlQuery);
-        when(sqlQuery.fetchFirst()).thenReturn("SELECT 1");
+        when(reportSqlLookupService.getSql(parameterName, "parameter")).thenReturn("SELECT 1");
         when(genericDataService.fillGenericResultSet(anyString(), any(Object[].class))).thenReturn(mock(GenericResultsetData.class));
 
         readReportingService.retrieveGenericResultSetForSmsEmailCampaign(parameterName, "parameter", Map.of());
 
-        verify(sqlQueryFactory).select(parameter.parameterSql);
-        verify(sqlQuery).from(parameter);
-        verify(sqlQuery).where(any(Predicate.class));
-        verify(sqlQuery).fetchFirst();
+        verify(reportSqlLookupService).getSql(parameterName, "parameter");
     }
 
     @Test
     public void getSqlThrowsReportNotFoundExceptionWhenReportDoesNotExist() {
         final String reportName = "missingReport";
         when(reportParameterTypeResolver.loadParamFormatTypes(reportName)).thenReturn(Map.of());
-        stubReportLookup(null);
+        when(reportSqlLookupService.getSql(reportName, "report")).thenThrow(new ReportNotFoundException(reportName));
 
         assertThrows(ReportNotFoundException.class,
                 () -> readReportingService.retrieveGenericResultSetForSmsEmailCampaign(reportName, "report", Map.of()));
@@ -205,11 +187,13 @@ public class ReadReportingServiceImplTest {
     public void getSqlRejectsInvalidReportType() {
         final String reportName = "testReport";
         when(reportParameterTypeResolver.loadParamFormatTypes(reportName)).thenReturn(Map.of());
+        when(reportSqlLookupService.getSql(reportName, "report'; DROP TABLE stretchy_report; --"))
+                .thenThrow(new IllegalArgumentException("Invalid report type provided"));
 
         assertThrows(IllegalArgumentException.class, () -> readReportingService.retrieveGenericResultSetForSmsEmailCampaign(reportName,
                 "report'; DROP TABLE stretchy_report; --", Map.of()));
 
-        verifyNoInteractions(sqlQueryFactory);
+        verify(reportSqlLookupService).getSql(reportName, "report'; DROP TABLE stretchy_report; --");
     }
 
     @Test
@@ -221,20 +205,11 @@ public class ReadReportingServiceImplTest {
 
         readReportingService.retrieveGenericResultSetForSmsEmailCampaign(maliciousName, "report", Map.of("officeId", "1"));
 
-        final ArgumentCaptor<Predicate> predicateCaptor = ArgumentCaptor.forClass(Predicate.class);
-        verify(sqlQuery).where(predicateCaptor.capture());
-
-        final Operation<?> operation = (Operation<?>) predicateCaptor.getValue();
-        final Constant<?> constant = (Constant<?>) operation.getArg(1);
-        assertEquals(maliciousName, constant.getConstant());
+        verify(reportSqlLookupService).getSql(maliciousName, "report");
     }
 
     private void stubReportLookup(final String reportSql) {
-        final QStretchyReport report = QStretchyReport.stretchyReport;
-        when(sqlQueryFactory.select(report.reportSql)).thenReturn(sqlQuery);
-        when(sqlQuery.from(report)).thenReturn(sqlQuery);
-        when(sqlQuery.where(any(Predicate.class))).thenReturn(sqlQuery);
-        when(sqlQuery.fetchFirst()).thenReturn(reportSql);
+        when(reportSqlLookupService.getSql(anyString(), anyString())).thenReturn(reportSql);
     }
 
     /** Serves {@link #CASCADED_REPORT_SQL} for {@link #CASCADED_REPORT_NAME} with the given declared format types. */

@@ -57,13 +57,11 @@ import org.apache.fineract.infrastructure.dataqueries.data.ReportParameterData;
 import org.apache.fineract.infrastructure.dataqueries.data.ReportParameterJoinData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetRowData;
-import org.apache.fineract.infrastructure.dataqueries.domain.ReportType;
 import org.apache.fineract.infrastructure.dataqueries.exception.ReportNotFoundException;
 import org.apache.fineract.infrastructure.report.service.ReportParameterTypeResolver;
 import org.apache.fineract.infrastructure.security.exception.InputValidationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.LogParameterEscapeUtil;
-import org.apache.fineract.query.QStretchyParameter;
 import org.apache.fineract.query.QStretchyReport;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.openpdf.text.Document;
@@ -99,6 +97,7 @@ public class ReadReportingServiceImpl implements ReadReportingService {
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final FineractProperties fineractProperties;
     private final ReportParameterTypeResolver reportParameterTypeResolver;
+    private final ReportSqlLookupService reportSqlLookupService;
     private final SQLQueryFactory sqlQueryFactory;
 
     @Override
@@ -233,7 +232,7 @@ public class ReadReportingServiceImpl implements ReadReportingService {
     private PreparedQuery getSQLtoRun(final String name, final String type, final Map<String, String> queryParams) {
 
         final Map<String, String> paramFormatTypes = this.reportParameterTypeResolver.loadParamFormatTypes(name);
-        String sql = getSql(name, type);
+        String sql = reportSqlLookupService.getSql(name, type);
 
         // Step 1 — resolve server-controlled placeholders as plain strings (not user input)
         final AppUser currentUser = this.context.authenticatedUser();
@@ -282,43 +281,6 @@ public class ReadReportingServiceImpl implements ReadReportingService {
         }
 
         return buildPreparedQuery(name, normalisedParams, sql, paramFormatTypes);
-    }
-
-    private String getSql(final String name, final String type) {
-        if (name == null || type == null) {
-            throw new IllegalArgumentException("Report name and type cannot be null");
-        }
-
-        // Validate report type against the whitelist before selecting a generated table path.
-        if (!ReportType.isValidType(type)) {
-            throw new IllegalArgumentException("Invalid report type provided");
-        }
-
-        final ReportType reportType = ReportType.fromValue(type);
-        final String reportSql;
-
-        switch (reportType) {
-            case REPORT: {
-                final QStretchyReport stretchyReport = QStretchyReport.stretchyReport;
-                reportSql = sqlQueryFactory.select(stretchyReport.reportSql).from(stretchyReport).where(stretchyReport.reportName.eq(name))
-                        .fetchFirst();
-                break;
-            }
-            case PARAMETER: {
-                final QStretchyParameter stretchyParameter = QStretchyParameter.stretchyParameter;
-                reportSql = sqlQueryFactory.select(stretchyParameter.parameterSql).from(stretchyParameter)
-                        .where(stretchyParameter.parameterName.eq(name)).fetchFirst();
-                break;
-            }
-            default:
-                throw new IllegalArgumentException("Invalid report type provided");
-        }
-
-        if (reportSql == null) {
-            throw new ReportNotFoundException(name);
-        }
-
-        return reportSql;
     }
 
     @Override
@@ -607,7 +569,7 @@ public class ReadReportingServiceImpl implements ReadReportingService {
      */
     private PreparedQuery sqlToRunForSmsEmailCampaign(final String name, final String type, final Map<String, String> queryParams) {
         final Map<String, String> paramFormatTypes = this.reportParameterTypeResolver.loadParamFormatTypes(name);
-        String sql = getSql(name, type);
+        String sql = reportSqlLookupService.getSql(name, type);
 
         sql = sql.replaceAll("'(\\$\\{[^}]+\\})'", "$1");
         sql = sql.replaceAll("\"(\\$\\{[^}]+\\})\"", "$1");
