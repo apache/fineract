@@ -107,6 +107,7 @@ import org.apache.fineract.querydsl.ddl.AlterTableClause.ColumnName;
 import org.apache.fineract.querydsl.ddl.AlterTableClause.ConstraintName;
 import org.apache.fineract.querydsl.ddl.AlterTableClause.IndexName;
 import org.apache.fineract.querydsl.ddl.Column;
+import org.apache.fineract.querydsl.ddl.DropTableClause;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -470,29 +471,18 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     @Transactional
     @Override
     public void deleteDatatable(final String datatableName) {
-        try {
-            this.context.authenticatedUser();
-            datatableUtil.validateDatatableName(datatableName);
-            assertDataTableEmpty(datatableName);
-            deregisterDatatable(datatableName);
-            final String sql = "DROP TABLE " + sqlGenerator.escape(datatableName);
-            this.jdbcTemplate.execute(sql);
-            if (this.configurationDomainService.isConstraintApproachEnabledForDatatables()) {
-                final QXTableColumnCodeMappings xTableColumnCodeMappings = new QXTableColumnCodeMappings("xTableColumnCodeMappings");
-                final String columnAliasPattern = datatableName.toLowerCase(Locale.ROOT).replaceAll("\\s", "_") + "_%";
-                queryFactory.delete(xTableColumnCodeMappings).where(xTableColumnCodeMappings.columnAliasName.like(columnAliasPattern))
-                        .execute();
-            }
-            tableColumnReader.evict(datatableName);
-        } catch (final JpaSystemException | DataIntegrityViolationException e) {
-            final Throwable realCause = e.getCause();
-            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-            final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(RESOURCE_DATATABLE);
-            if (realCause.getMessage().contains("Unknown table")) {
-                baseDataValidator.reset().parameter(API_PARAM_DATATABLE_NAME).failWithCode(DOES_NOT_EXIST);
-            }
-            baseDataValidator.throwValidationErrors();
+        this.context.authenticatedUser();
+        datatableUtil.validateDatatableName(datatableName);
+        assertDataTableEmpty(datatableName);
+        deregisterDatatable(datatableName);
+        new DropTableClause(queryFactory, datatableName).execute();
+        if (this.configurationDomainService.isConstraintApproachEnabledForDatatables()) {
+            final QXTableColumnCodeMappings xTableColumnCodeMappings = new QXTableColumnCodeMappings("xTableColumnCodeMappings");
+            final String columnAliasPattern = datatableName.toLowerCase(Locale.ROOT).replaceAll("\\s", "_") + "_%";
+            queryFactory.delete(xTableColumnCodeMappings).where(xTableColumnCodeMappings.columnAliasName.like(columnAliasPattern))
+                    .execute();
         }
+        tableColumnReader.evict(datatableName);
     }
 
     private void registerDataTable(final String entityName, final String dataTableName, final String entitySubType,
