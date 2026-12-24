@@ -164,6 +164,7 @@ class DatatableBusinessEventTest {
     @Test
     void shouldNotifyBusinessEventAfterDeletingDatatableEntry() {
         setupUpdateDeleteDatatableMocks();
+        when(datatableUtil.getFKField(any(EntityTables.class))).thenReturn("loan_id");
         JsonCommand command = createJsonCommand("{}", APP_TABLE_ID);
 
         underTest.deleteDatatableEntry(DATATABLE_NAME, APP_TABLE_ID, DATATABLE_ID, command);
