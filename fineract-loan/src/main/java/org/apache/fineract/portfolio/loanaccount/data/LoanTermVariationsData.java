@@ -29,7 +29,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTermVariationType;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 
 @Getter
-@Schema(hidden = true)
+@Schema(name = "LoanTermVariationsInternalData")
 public class LoanTermVariationsData implements Comparable<LoanTermVariationsData> {
 
     private final Long id;

@@ -24,7 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.Gson;
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.util.List;
+import org.apache.fineract.accounting.producttoaccountmapping.data.ChargeToGLAccountMapper;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
@@ -83,8 +86,29 @@ class LoanProductDataJsonFormatTest {
         final ChargeData charge = ChargeData.builder().id(1L).name("Fee")
                 .chargeTimeType(new EnumOptionData(1L, "chargeTimeType.disbursement", "Disbursement")).amount(BigDecimal.TEN).build();
         final JsonNode chargeNode = json(charge);
-        assertThat(chargeNode.has("overdueInstallmentCharge")).isFalse();
-        assertSameAsGson(charge);
+        assertThat(chargeNode.has("overdueInstallmentCharge")).isTrue();
+
+        final ChargeToGLAccountMapper chargeMapping = new ChargeToGLAccountMapper().setCharge(charge);
+        final LoanProductData productWithCharges = LoanProductData.sensibleDefaultsForNewLoanProductCreation();
+        setField(productWithCharges, "charges", List.of(charge));
+        setField(productWithCharges, "chargeOptions", List.of(charge));
+        setField(productWithCharges, "penaltyOptions", List.of(charge));
+        setField(productWithCharges, "feeToIncomeAccountMappings", List.of(chargeMapping));
+        setField(productWithCharges, "penaltyToIncomeAccountMappings", List.of(chargeMapping));
+
+        final JsonNode productNode = json(productWithCharges);
+        assertThat(productNode.get("charges").get(0).has("overdueInstallmentCharge")).isFalse();
+        assertThat(productNode.get("chargeOptions").get(0).has("overdueInstallmentCharge")).isFalse();
+        assertThat(productNode.get("penaltyOptions").get(0).has("overdueInstallmentCharge")).isFalse();
+        assertThat(productNode.get("feeToIncomeAccountMappings").get(0).get("charge").has("overdueInstallmentCharge")).isFalse();
+        assertThat(productNode.get("penaltyToIncomeAccountMappings").get(0).get("charge").has("overdueInstallmentCharge")).isFalse();
+        assertSameAsGson(productWithCharges);
+    }
+
+    private static void setField(final Object target, final String name, final Object value) throws Exception {
+        final Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     private String write(final Object value) throws Exception {

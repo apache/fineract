@@ -21,7 +21,9 @@ package org.apache.fineract.infrastructure.core.jersey.serializer;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import java.util.Collection;
 import java.util.Map;
+import org.apache.fineract.accounting.producttoaccountmapping.data.ChargeToGLAccountMapper;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTermVariationsData;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.data.LoanRescheduleRequestData;
@@ -29,20 +31,47 @@ import org.apache.fineract.portfolio.loanproduct.data.LoanProductBorrowerCycleVa
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductInterestRecalculationData;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductConfigurableAttributes;
+import org.apache.fineract.portfolio.shareproducts.data.ShareProductData;
 
 /** Runtime-only field visibility: keep the Gson response fields without adding them to the OpenAPI models. */
 public final class LoanApiJacksonMixins {
 
-    public static final Map<Class<?>, Class<?>> MIXINS = Map.of(LoanProductData.class, Fields.class,
+    public static final Map<Class<?>, Class<?>> MIXINS = Map.of(LoanProductData.class, LoanProductDataMixin.class,
             LoanProductInterestRecalculationData.class, Fields.class, LoanProductConfigurableAttributes.class, Fields.class,
             LoanProductBorrowerCycleVariationData.class, Fields.class, LoanRescheduleRequestData.class, Fields.class,
-            LoanTermVariationsData.class, Fields.class, ChargeData.class, IgnoreOverdueInstallmentCharge.class);
+            LoanTermVariationsData.class, Fields.class, ShareProductData.class, ShareProductDataMixin.class, ChargeToGLAccountMapper.class,
+            ChargeToGLAccountMapperMixin.class);
 
     private LoanApiJacksonMixins() {}
 
     @JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE, setterVisibility = Visibility.NONE, creatorVisibility = Visibility.NONE)
     private interface Fields {}
 
-    @JsonIgnoreProperties("overdueInstallmentCharge")
-    private interface IgnoreOverdueInstallmentCharge {}
+    @JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE, setterVisibility = Visibility.NONE, creatorVisibility = Visibility.NONE)
+    private abstract static class LoanProductDataMixin {
+
+        @JsonIgnoreProperties("overdueInstallmentCharge")
+        Collection<ChargeData> charges;
+
+        @JsonIgnoreProperties("overdueInstallmentCharge")
+        Collection<ChargeData> chargeOptions;
+
+        @JsonIgnoreProperties("overdueInstallmentCharge")
+        Collection<ChargeData> penaltyOptions;
+    }
+
+    private interface ShareProductDataMixin {
+
+        @JsonIgnoreProperties("overdueInstallmentCharge")
+        Collection<ChargeData> getCharges();
+
+        @JsonIgnoreProperties("overdueInstallmentCharge")
+        Collection<ChargeData> getChargeOptions();
+    }
+
+    private interface ChargeToGLAccountMapperMixin {
+
+        @JsonIgnoreProperties("overdueInstallmentCharge")
+        ChargeData getCharge();
+    }
 }
