@@ -108,7 +108,7 @@ public class ShareProductDataSerializer {
                 .notExceedingLengthOf(8);
 
         final String description = this.fromApiJsonHelper.extractStringNamed(ShareProductApiConstants.description_paramname, element);
-        baseDataValidator.reset().parameter(ShareProductApiConstants.description_paramname).value(description).notBlank()
+        baseDataValidator.reset().parameter(ShareProductApiConstants.description_paramname).value(description).ignoreIfNull()
                 .notExceedingLengthOf(500);
 
         String externalId = this.fromApiJsonHelper.extractStringNamed(ShareProductApiConstants.externalid_paramname, element);
@@ -288,6 +288,8 @@ public class ShareProductDataSerializer {
         }
         if (this.fromApiJsonHelper.parameterExists(ShareProductApiConstants.description_paramname, element)) {
             String description = this.fromApiJsonHelper.extractStringNamed(ShareProductApiConstants.description_paramname, element);
+            baseDataValidator.reset().parameter(ShareProductApiConstants.description_paramname).value(description).ignoreIfNull()
+                    .notExceedingLengthOf(500);
             if (product.setDescription(description)) {
                 actualChanges.put(ShareProductApiConstants.description_paramname, description);
             }

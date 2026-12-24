@@ -34,6 +34,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import org.apache.fineract.accounting.common.AccountingRuleType;
 import org.apache.fineract.infrastructure.core.domain.AbstractAuditableCustom;
@@ -183,7 +184,7 @@ public class ShareProduct extends AbstractAuditableCustom {
 
     public boolean setDescription(String description) {
         boolean returnValue = false;
-        if (this.description == null || !this.description.equals(description)) {
+        if (!Objects.equals(this.description, description)) {
             this.description = description;
             returnValue = true;
         }
