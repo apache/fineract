@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.dataqueries.service;
 
+import static org.apache.fineract.query.QXRegisteredTable.xRegisteredTable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -52,6 +54,7 @@ import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
 import com.querydsl.sql.dml.SQLDeleteClause;
+import com.querydsl.sql.dml.SQLInsertClause;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -201,23 +204,33 @@ class DatatableWriteServiceImplTest {
     @Test
     void testRegisterPpiDatatableEvictsTheGlobalConfigurationCache() {
         when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
+        SQLInsertClause insert = setupRegisterInsertMock();
 
         ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
                 DataTableApiConstant.CATEGORY_PPI);
 
-        verify(namedParameterJdbcTemplate).update(sqlContaining("c_configuration"), anyMap());
+        verify(insert).execute();
+        verify(namedParameterJdbcTemplate).update(sqlContaining("c_configuration"), eq(Map.of("dataTableName", DATATABLE_NAME)));
         verify(globalConfigurationRepository).removeFromCache();
     }
 
     @Test
     void testRegisterDefaultDatatableDoesNotTouchTheGlobalConfigurationCache() {
         when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
+        SQLInsertClause insert = setupRegisterInsertMock();
 
         ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
                 DataTableApiConstant.CATEGORY_DEFAULT);
 
+        verify(insert).execute();
         verify(namedParameterJdbcTemplate, never()).update(sqlContaining("c_configuration"), anyMap());
         verify(globalConfigurationRepository, never()).removeFromCache();
+    }
+
+    private SQLInsertClause setupRegisterInsertMock() {
+        SQLInsertClause insert = mock(SQLInsertClause.class, RETURNS_SELF);
+        when(queryFactory.insert(xRegisteredTable)).thenReturn(insert);
+        return insert;
     }
 
     private static String sqlContaining(final String fragment) {
@@ -375,6 +388,7 @@ class DatatableWriteServiceImplTest {
 
     @Test
     void testCreateDatatableUsesUtf8mb4UnicodeCiForMySql() {
+        setupRegisterInsertMock();
         final JsonElement payload = JsonParser.parseString("""
                 {
                   "datatableName": "dt_charset_test",
