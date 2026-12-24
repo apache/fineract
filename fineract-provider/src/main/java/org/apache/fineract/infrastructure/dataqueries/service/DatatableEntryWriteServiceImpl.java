@@ -18,8 +18,6 @@
  */
 package org.apache.fineract.infrastructure.dataqueries.service;
 
-import static org.apache.fineract.infrastructure.core.service.database.JdbcJavaType.BIGINT;
-import static org.apache.fineract.infrastructure.core.service.database.SqlOperator.IN;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.CREATEDAT_FIELD_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.UPDATEDAT_FIELD_NAME;
@@ -35,6 +33,7 @@ import com.querydsl.sql.MySQLTemplates;
 import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.RelationalPathBase;
 import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.dml.SQLDeleteClause;
 import jakarta.persistence.PersistenceException;
 import java.lang.reflect.Type;
@@ -73,6 +72,7 @@ import org.apache.fineract.infrastructure.event.business.domain.datatable.Datata
 import org.apache.fineract.infrastructure.event.business.domain.datatable.DatatableEntryUpdatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.query.QMCodeValue;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -95,6 +95,7 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
     private final SearchUtil searchUtil;
     private final BusinessEventNotifierService businessEventNotifierService;
     private final DatatableUtil datatableUtil;
+    private final SQLQueryFactory queryFactory;
 
     @Transactional
     @Override
@@ -180,6 +181,7 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
         final LocalDateTime auditDateTime = DateUtils.getAuditLocalDateTime();
         ArrayList<Object> params = new ArrayList<>(List.of(appTableId, auditDateTime, auditDateTime));
         Map<String, Object> dataObjectParams = new HashMap<String, Object>();
+        final List<Integer> answerIds = new ArrayList<>();
         for (Map.Entry<String, String> entry : dataParams.entrySet()) {
             if (isTechnicalParam(entry.getKey())) {
                 continue;
@@ -193,22 +195,14 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
                     sqlGenerator);
             params.add(valueParam);
             dataObjectParams.put(entry.getKey(), valueParam);
-
+            // Answers are code value ids, and whole numbers are always parsed to Integer
+            if (valueParam instanceof Integer answerId) {
+                answerIds.add(answerId);
+            }
         }
         if (addScore) {
-            List<Object> scoreIds = params.stream().filter(e -> e != null && !String.valueOf(e).isBlank()).toList();
-            int scoreValue;
-            if (scoreIds.isEmpty()) {
-                scoreValue = 0;
-            } else {
-                StringBuilder scoreSql = new StringBuilder("SELECT SUM(code_score) FROM m_code_value WHERE m_code_value.");
-                ArrayList<Object> scoreParams = new ArrayList<>();
-                searchUtil.buildCondition("id", BIGINT, IN, scoreIds, scoreSql, scoreParams, null, sqlGenerator);
-                Integer score = jdbcTemplate.queryForObject(scoreSql.toString(), Integer.class, scoreParams.toArray(Object[]::new));
-                scoreValue = score == null ? 0 : score;
-            }
             insertColumns.add("score");
-            params.add(scoreValue);
+            params.add(sumCodeScores(answerIds));
         }
 
         GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
@@ -240,6 +234,16 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
             datatableUtil.handleDataIntegrityIssues(dataTableName, appTableId, ExceptionUtils.getRootCause(e.getCause()), e);
             return CommandProcessingResult.empty();
         }
+    }
+
+    private int sumCodeScores(final List<Integer> codeValueIds) {
+        if (codeValueIds.isEmpty()) {
+            return 0;
+        }
+        final QMCodeValue codeValue = new QMCodeValue("cv");
+        final Integer score = queryFactory.select(codeValue.codeScore.sumAggregate()).from(codeValue).where(codeValue.id.in(codeValueIds))
+                .fetchOne();
+        return score == null ? 0 : score;
     }
 
     private static void setParameters(List<Object> params, PreparedStatement ps) {
