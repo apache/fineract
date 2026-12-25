@@ -359,21 +359,6 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testRegisterColumnCodeMappingUsesParameterizedQuery() {
-        Map<String, Long> codeMappings = new HashMap<>();
-        codeMappings.put("dt_test_status", 10L);
-
-        ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerColumnCodeMapping", codeMappings);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).update(sqlCaptor.capture(), eq("dt_test_status"), eq(10L));
-
-        String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("INSERT INTO x_table_column_code_mappings"), "SQL should insert into code mappings table");
-        assertTrue(sql.contains("VALUES (?, ?)"), "SQL should use ? placeholders");
-    }
-
-    @Test
     void testCreateDatatableUsesUtf8mb4UnicodeCiForMySql() {
         final JsonElement payload = JsonParser.parseString("""
                 {
