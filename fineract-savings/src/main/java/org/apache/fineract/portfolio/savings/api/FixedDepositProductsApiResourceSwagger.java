@@ -534,6 +534,10 @@ final class FixedDepositProductsApiResourceSwagger {
                 public Integer fromPeriod;
                 @Schema(example = "90")
                 public Integer toPeriod;
+                @Schema(example = "1000")
+                public BigDecimal amountRangeFrom;
+                @Schema(example = "5000")
+                public BigDecimal amountRangeTo;
                 @Schema(example = "4.5")
                 public Double annualInterestRate;
                 public GetFixedDepositProductsProductIdCurrency currency;
