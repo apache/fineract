@@ -113,6 +113,7 @@ import org.apache.fineract.portfolio.loanaccount.service.BuyDownFeeReadPlatformS
 import org.apache.fineract.portfolio.loanaccount.service.BuyDownFeeReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.BuyDownFeeWritePlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeAmortizationStrategyService;
+import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.GLIMAccountInfoReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.GLIMAccountInfoReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.GLIMAccountInfoWritePlatformService;
@@ -483,16 +484,15 @@ public class LoanAccountConfiguration {
             DatabaseSpecificSQLGenerator sqlGenerator, DelinquencyReadPlatformService delinquencyReadPlatformService,
             LoanTransactionRepository loanTransactionRepository, LoanChargePaidByReadService loanChargePaidByReadService,
             LoanTransactionRelationReadService loanTransactionRelationReadService, LoanTransactionMapper loanTransactionMapper,
-            LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository,
-            LoanRepaymentScheduleService loanRepaymentScheduleService, LoanAccountDataReadService loanAccountDataReadService,
-            LoanTemplateReadPlatformService loanTemplateReadPlatformService, LoanIdentifierResolverService loanIdentifierResolverService,
-            LoanDisbursementDataReadService loanDisbursementDataReadService,
+            CapitalizedIncomeBalanceService capitalizedIncomeBalanceService, LoanRepaymentScheduleService loanRepaymentScheduleService,
+            LoanAccountDataReadService loanAccountDataReadService, LoanTemplateReadPlatformService loanTemplateReadPlatformService,
+            LoanIdentifierResolverService loanIdentifierResolverService, LoanDisbursementDataReadService loanDisbursementDataReadService,
             LoanTransactionDataReadService loanTransactionDataReadService) {
         return new LoanReadPlatformServiceImpl(jdbcTemplate, context, loanRepositoryWrapper, loanProductReadPlatformService,
                 clientReadPlatformService, groupReadPlatformService, calendarReadPlatformService, staffReadPlatformService,
                 paginationHelper, floatingRatesReadPlatformService, configurationDomainService, columnValidator, sqlGenerator,
                 delinquencyReadPlatformService, loanTransactionRepository, loanChargePaidByReadService, loanTransactionRelationReadService,
-                loanTransactionMapper, loanCapitalizedIncomeBalanceRepository, loanRepaymentScheduleService, loanAccountDataReadService,
+                loanTransactionMapper, capitalizedIncomeBalanceService, loanRepaymentScheduleService, loanAccountDataReadService,
                 loanTemplateReadPlatformService, loanIdentifierResolverService, loanDisbursementDataReadService,
                 loanTransactionDataReadService);
     }
