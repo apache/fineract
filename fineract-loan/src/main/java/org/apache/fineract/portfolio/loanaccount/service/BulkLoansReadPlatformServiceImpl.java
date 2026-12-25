@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.accountdetails.data.LoanAccountSummaryData;
-import org.apache.fineract.portfolio.accountdetails.service.AccountDetailsReadPlatformService;
+import org.apache.fineract.portfolio.accountdetails.service.LoanAccountDetailsReadService;
 import org.apache.fineract.portfolio.client.domain.ClientStatus;
 import org.apache.fineract.portfolio.group.domain.GroupingTypeStatus;
 import org.apache.fineract.portfolio.loanaccount.data.StaffAccountSummaryCollectionData;
@@ -38,7 +38,7 @@ public class BulkLoansReadPlatformServiceImpl implements BulkLoansReadPlatformSe
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
-    private final AccountDetailsReadPlatformService accountDetailsReadPlatformService;
+    private final LoanAccountDetailsReadService accountDetailsReadPlatformService;
 
     @Override
     public StaffAccountSummaryCollectionData retrieveLoanOfficerAccountSummary(final Long loanOfficerId) {
