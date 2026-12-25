@@ -75,11 +75,10 @@ import org.apache.fineract.portfolio.group.domain.GroupRepository;
 import org.apache.fineract.portfolio.group.exception.CenterNotActiveException;
 import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
 import org.apache.fineract.portfolio.group.exception.GroupNotFoundException;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.savings.DepositAccountType;
 import org.apache.fineract.portfolio.savings.DepositsApiConstants;
 import org.apache.fineract.portfolio.savings.SavingsApiConstants;
+import org.apache.fineract.portfolio.savings.contract.SavingsNoteWriteService;
 import org.apache.fineract.portfolio.savings.data.DepositAccountDataValidator;
 import org.apache.fineract.portfolio.savings.domain.DepositAccountAssembler;
 import org.apache.fineract.portfolio.savings.domain.FixedDepositAccount;
@@ -112,7 +111,7 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
     private final ClientRepositoryWrapper clientRepository;
     private final GroupRepository groupRepository;
     private final SavingsProductRepository savingsProductRepository;
-    private final NoteRepository noteRepository;
+    private final SavingsNoteWriteService savingsNoteWriteService;
     private final StaffRepositoryWrapper staffRepository;
     private final SavingsAccountApplicationTransitionApiJsonValidator savingsAccountApplicationTransitionApiJsonValidator;
     private final SavingsAccountApplicationTransitionValidator savingsAccountApplicationTransitionValidator;
@@ -593,8 +592,7 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
             }
         }
 
-        final List<Note> relatedNotes = this.noteRepository.findBySavingsAccount(account);
-        this.noteRepository.deleteAllInBatch(relatedNotes);
+        this.savingsNoteWriteService.deleteNotesBySavingsAccount(account);
 
         this.savingAccountRepository.delete(account);
 
@@ -626,9 +624,8 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(savingsAccount, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.createSavingsNote(savingsAccount, noteText);
             }
         }
 
@@ -661,9 +658,8 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(savingsAccount, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.createSavingsNote(savingsAccount, noteText);
             }
         }
 
@@ -697,9 +693,8 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(savingsAccount, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.createSavingsNote(savingsAccount, noteText);
             }
         }
 
@@ -732,9 +727,8 @@ public class DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl impl
 
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(savingsAccount, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.createSavingsNote(savingsAccount, noteText);
             }
         }
 

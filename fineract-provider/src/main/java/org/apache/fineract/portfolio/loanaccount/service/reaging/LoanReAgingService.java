@@ -54,6 +54,7 @@ import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
 import org.apache.fineract.portfolio.loanaccount.api.LoanReAgingApiConstants;
 import org.apache.fineract.portfolio.loanaccount.api.request.ReAgePreviewRequest;
+import org.apache.fineract.portfolio.loanaccount.contract.LoanNoteWriteService;
 import org.apache.fineract.portfolio.loanaccount.data.DisbursementData;
 import org.apache.fineract.portfolio.loanaccount.data.RepaymentScheduleRelatedLoanData;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
@@ -75,8 +76,6 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanRepaymentScheduleSe
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanUtilService;
 import org.apache.fineract.portfolio.loanaccount.service.ReprocessLoanTransactionsService;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,7 +90,7 @@ public class LoanReAgingService {
     private final ExternalIdFactory externalIdFactory;
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanTransactionRepository loanTransactionRepository;
-    private final NoteRepository noteRepository;
+    private final LoanNoteWriteService loanNoteWriteService;
     private final LoanChargeValidator loanChargeValidator;
     private final LoanUtilService loanUtilService;
     private final LoanScheduleService loanScheduleService;
@@ -289,10 +288,10 @@ public class LoanReAgingService {
     private void persistNote(Loan loan, JsonCommand command, Map<String, Object> changes) {
         if (command.hasParameter(LoanReAgingApiConstants.noteParamName)) {
             final String note = command.stringValueOfParameterNamed(LoanReAgingApiConstants.noteParamName);
-            final Note newNote = Note.loanNote(loan, note);
             changes.put(LoanReAgingApiConstants.noteParamName, note);
 
-            this.noteRepository.saveAndFlush(newNote);
+            this.loanNoteWriteService.createLoanNote(loan, note);
+            this.loanTransactionRepository.flush();
         }
     }
 
