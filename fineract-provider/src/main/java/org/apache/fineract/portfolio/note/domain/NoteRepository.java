@@ -48,8 +48,6 @@ public interface NoteRepository extends JpaRepository<Note, Long>, JpaSpecificat
 
     Note findByLoanTransactionAndId(LoanTransaction loanTransaction, Long id);
 
-    List<Note> findBySavingsAccount(SavingsAccount savingAccount);
-
     Note findBySavingsAccountAndId(SavingsAccount savingAccount, Long id);
 
     @Query("select note from Note note where note.savingsTransaction.id = :savingsTransactionId")

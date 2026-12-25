@@ -29,6 +29,7 @@ import org.apache.fineract.integrationtests.client.feign.helpers.FeignFixedDepos
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignGlobalConfigurationHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignInterestRateChartHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignJournalEntryHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignNoteHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignRecurringDepositHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignRecurringDepositProductHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsHelper;
@@ -61,6 +62,7 @@ public abstract class FeignDepositTestBase extends FeignIntegrationTest {
     protected static FeignClientHelper clientHelper;
     protected static FeignAccountHelper accountHelper;
     protected static FeignJournalEntryHelper journalEntryHelper;
+    protected static FeignNoteHelper noteHelper;
     protected static FeignSchedulerHelper schedulerHelper;
     protected static FeignBusinessDateHelper businessDateHelper;
     protected static FeignGlobalConfigurationHelper globalConfigurationHelper;
@@ -81,6 +83,7 @@ public abstract class FeignDepositTestBase extends FeignIntegrationTest {
         clientHelper = new FeignClientHelper(client);
         accountHelper = new FeignAccountHelper(client);
         journalEntryHelper = new FeignJournalEntryHelper(client);
+        noteHelper = new FeignNoteHelper(client);
         schedulerHelper = new FeignSchedulerHelper(client);
         businessDateHelper = new FeignBusinessDateHelper(client);
         globalConfigurationHelper = new FeignGlobalConfigurationHelper(client);
