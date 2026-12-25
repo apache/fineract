@@ -81,8 +81,8 @@ class ShareProductDataSerializerTest {
         ShareProduct product = serializer.validateAndCreate(command(createRequestWithDescription("Original")));
         JsonCommand update = command(updateDescription("\"" + "x".repeat(501) + "\""));
 
-        assertDescriptionTooLong(assertThrows(PlatformApiDataValidationException.class,
-                () -> serializer.validateAndUpdate(update, product)));
+        assertDescriptionTooLong(
+                assertThrows(PlatformApiDataValidationException.class, () -> serializer.validateAndUpdate(update, product)));
     }
 
     @Test
@@ -97,8 +97,8 @@ class ShareProductDataSerializerTest {
     }
 
     private JsonCommand command(String json) {
-        return JsonCommand.from(json, jsonHelper.parse(json), jsonHelper, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null);
+        return JsonCommand.from(json, jsonHelper.parse(json), jsonHelper, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null);
     }
 
     private String createRequestWithDescription(String description) {
