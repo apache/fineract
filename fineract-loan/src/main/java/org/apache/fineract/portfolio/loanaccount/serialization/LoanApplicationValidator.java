@@ -96,7 +96,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleTra
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
-import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.AdvancedPaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.exception.ExceedingTrancheCountException;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidAmountOfCollateralQuantity;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidAmountOfCollaterals;
@@ -746,8 +745,7 @@ public final class LoanApplicationValidator {
                         .isOneOfEnumValues(LoanScheduleProcessingType.class);
             }
             if (LoanScheduleProcessingType.VERTICAL.equals(LoanScheduleProcessingType.valueOf(loanScheduleProcessingType))
-                    && !AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
-                            .equals(transactionProcessingStrategy)) {
+                    && !LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(transactionProcessingStrategy)) {
                 baseDataValidator.reset().parameter(LoanProductConstants.LOAN_SCHEDULE_PROCESSING_TYPE).failWithCode(
                         "supported.only.with.advanced.payment.allocation.strategy",
                         "Vertical repayment schedule processing is only available with `Advanced payment allocation` strategy");
@@ -756,8 +754,7 @@ public final class LoanApplicationValidator {
             List<LoanProductPaymentAllocationRule> allocationRules = loanProduct.getPaymentAllocationRules();
 
             if (LoanScheduleProcessingType.HORIZONTAL.name().equals(loanScheduleProcessingType)
-                    && AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
-                            .equals(transactionProcessingStrategy)) {
+                    && LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(transactionProcessingStrategy)) {
                 advancedPaymentAllocationsValidator.checkGroupingOfAllocationRules(allocationRules);
             }
 
@@ -1038,10 +1035,8 @@ public final class LoanApplicationValidator {
                 validateTransactionProcessingStrategy(transactionProcessingStrategy, loanProduct);
             }
 
-            if (!AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
-                    .equals(loanProduct.getTransactionProcessingStrategyCode())
-                    && AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
-                            .equals(transactionProcessingStrategy)) {
+            if (!LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(loanProduct.getTransactionProcessingStrategyCode())
+                    && LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(transactionProcessingStrategy)) {
                 baseDataValidator.reset().parameter(LoanApiConstants.transactionProcessingStrategyCodeParameterName).failWithCode(
                         "strategy.cannot.be.advanced.payment.allocation.if.not.configured",
                         "Loan transaction processing strategy cannot be Advanced Payment Allocation Strategy if it's not configured on loan product");
@@ -1498,8 +1493,7 @@ public final class LoanApplicationValidator {
                         .ignoreIfNull().isOneOfEnumValues(LoanScheduleProcessingType.class);
             }
             if (LoanScheduleProcessingType.VERTICAL.equals(LoanScheduleProcessingType.valueOf(loanScheduleProcessingType))
-                    && !AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
-                            .equals(transactionProcessingStrategy)) {
+                    && !LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(transactionProcessingStrategy)) {
                 baseDataValidator.reset().parameter(LoanProductConstants.LOAN_SCHEDULE_PROCESSING_TYPE).failWithCode(
                         "supported.only.with.advanced.payment.allocation.strategy",
                         "Vertical repayment schedule processing is only available with `Advanced payment allocation` strategy");
@@ -1508,8 +1502,7 @@ public final class LoanApplicationValidator {
             List<LoanProductPaymentAllocationRule> allocationRules = loanProduct.getPaymentAllocationRules();
 
             if (LoanScheduleProcessingType.HORIZONTAL.name().equals(loanScheduleProcessingType)
-                    && AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
-                            .equals(transactionProcessingStrategy)) {
+                    && LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(transactionProcessingStrategy)) {
                 advancedPaymentAllocationsValidator.checkGroupingOfAllocationRules(allocationRules);
             }
 
@@ -1913,9 +1906,8 @@ public final class LoanApplicationValidator {
     private void validateTransactionProcessingStrategy(final String transactionProcessingStrategy, final LoanProduct loanProduct) {
 
         // TODO: Review exceptions
-        if (!AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
-                .equals(loanProduct.getTransactionProcessingStrategyCode())
-                && AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(transactionProcessingStrategy)) {
+        if (!LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(loanProduct.getTransactionProcessingStrategyCode())
+                && LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY.equals(transactionProcessingStrategy)) {
             throw new GeneralPlatformDomainRuleException("strategy.cannot.be.advanced.payment.allocation.if.not.configured",
                     "Loan transaction processing strategy cannot be Advanced Payment Allocation Strategy if it's not configured on loan product");
         } else {

@@ -53,8 +53,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.domain.reaging.LoanReAgeInterestHandlingType;
-import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.AdvancedPaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
+import org.apache.fineract.portfolio.loanproduct.LoanProductConstants;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -162,7 +162,7 @@ public class LoanReAgingValidator {
         boolean isProgressiveSchedule = LoanScheduleType.PROGRESSIVE.equals(loanScheduleType);
 
         String transactionProcessingStrategyCode = loan.getTransactionProcessingStrategyCode();
-        boolean isAdvancedPaymentSchedule = AdvancedPaymentScheduleTransactionProcessor.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
+        boolean isAdvancedPaymentSchedule = LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
                 .equals(transactionProcessingStrategyCode);
 
         if (!(isProgressiveSchedule && isAdvancedPaymentSchedule)) {

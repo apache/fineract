@@ -44,8 +44,6 @@ import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanBuyDownFeeBalance;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanCapitalizedIncomeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanEvent;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
@@ -59,10 +57,10 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepositor
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanTransactionTypeException;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
-import org.apache.fineract.portfolio.loanaccount.repository.LoanBuyDownFeeBalanceRepository;
-import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
+import org.apache.fineract.portfolio.loanaccount.service.BuyDownFeeBalanceService;
+import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAccrualsProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDownPaymentHandlerService;
@@ -96,8 +94,8 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
     private final LoanJournalEntryPoster journalEntryPoster;
     private final LoanBalanceService loanBalanceService;
     private final ReprocessLoanTransactionsService reprocessLoanTransactionsService;
-    private final LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository;
-    private final LoanBuyDownFeeBalanceRepository loanBuyDownFeeBalanceRepository;
+    private final CapitalizedIncomeBalanceService capitalizedIncomeBalanceService;
+    private final BuyDownFeeBalanceService buyDownFeeBalanceService;
     private final LoanScheduleService loanScheduleService;
     private final LoanTransactionRelationRepository loanTransactionRelationRepository;
 
@@ -132,14 +130,7 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
                         "Capitalized income transaction cannot be adjusted");
             }
 
-            LoanCapitalizedIncomeBalance capitalizedIncomeBalance = loanCapitalizedIncomeBalanceRepository
-                    .findByLoanIdAndLoanTransactionIdAndDeletedFalseAndClosedFalse(loan.getId(), transactionToAdjust.getId());
-            if (MathUtil.isGreaterThanZero(capitalizedIncomeBalance.getAmountAdjustment())) {
-                throw new InvalidLoanTransactionTypeException("transaction", "capitalizedIncome.cannot.be.reversed.when.adjusted",
-                        "Capitalized income transaction cannot be reversed when non-reversed adjustment exists for it.");
-            }
-            capitalizedIncomeBalance.setDeleted(true);
-            loanCapitalizedIncomeBalanceRepository.saveAndFlush(capitalizedIncomeBalance);
+            capitalizedIncomeBalanceService.reverseCapitalizedIncome(loan, transactionToAdjust);
         }
         if (transactionToAdjust.isCapitalizedIncomeAdjustment()) {
             if (newTransactionDetail.isNotZero()) {
@@ -147,13 +138,7 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
                         "Capitalized income adjustment transaction cannot be adjusted");
             }
 
-            LoanCapitalizedIncomeBalance capitalizedIncomeBalance = loanCapitalizedIncomeBalanceRepository
-                    .findBalanceForAdjustment(transactionToAdjust.getId());
-
-            capitalizedIncomeBalance
-                    .setAmountAdjustment(capitalizedIncomeBalance.getAmountAdjustment().subtract(transactionToAdjust.getAmount()));
-            capitalizedIncomeBalance
-                    .setUnrecognizedAmount(capitalizedIncomeBalance.getUnrecognizedAmount().add(transactionToAdjust.getAmount()));
+            capitalizedIncomeBalanceService.reverseCapitalizedIncomeAdjustment(transactionToAdjust);
         }
         if (transactionToAdjust.isBuyDownFee()) {
             if (newTransactionDetail.isNotZero()) {
@@ -161,25 +146,15 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
                         "Buy down fee transaction cannot be adjusted");
             }
 
-            LoanBuyDownFeeBalance buyDownFeeBalance = loanBuyDownFeeBalanceRepository
-                    .findByLoanIdAndLoanTransactionIdAndDeletedFalseAndClosedFalse(loan.getId(), transactionToAdjust.getId());
-
-            if (MathUtil.isGreaterThanZero(buyDownFeeBalance.getAmountAdjustment())) {
-                throw new InvalidLoanTransactionTypeException("transaction", "buy.down.fee.cannot.be.reversed.when.adjusted",
-                        "Buy down fee transaction cannot be reversed when non-reversed adjustment exists for it.");
-            }
-            buyDownFeeBalance.setDeleted(true);
-            loanBuyDownFeeBalanceRepository.saveAndFlush(buyDownFeeBalance);
+            buyDownFeeBalanceService.reverseBuyDownFee(loan, transactionToAdjust);
         }
         if (transactionToAdjust.isBuyDownFeeAdjustment()) {
             if (newTransactionDetail.isNotZero()) {
                 throw new InvalidLoanTransactionTypeException("transaction", "buy.down.fee.adjustment.cannot.be.adjusted",
                         "Buy down fee adjustment transaction cannot be adjusted");
             }
-            LoanBuyDownFeeBalance buyDownFeeBalance = loanBuyDownFeeBalanceRepository.findBalanceForAdjustment(transactionToAdjust.getId());
 
-            buyDownFeeBalance.setAmountAdjustment(buyDownFeeBalance.getAmountAdjustment().subtract(transactionToAdjust.getAmount()));
-            buyDownFeeBalance.setUnrecognizedAmount(buyDownFeeBalance.getUnrecognizedAmount().add(transactionToAdjust.getAmount()));
+            buyDownFeeBalanceService.reverseBuyDownFeeAdjustment(transactionToAdjust);
         }
 
         LocalDate recalculateFrom = null;

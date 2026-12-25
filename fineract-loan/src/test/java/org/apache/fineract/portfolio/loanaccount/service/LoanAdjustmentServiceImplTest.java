@@ -49,11 +49,8 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustT
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepositoryWrapper;
-import org.apache.fineract.organisation.teller.data.CashierTransactionDataValidator;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDaysRepositoryWrapper;
 import org.apache.fineract.portfolio.account.domain.AccountAssociationsRepository;
-import org.apache.fineract.portfolio.account.domain.AccountTransferDetailRepository;
-import org.apache.fineract.portfolio.account.domain.AccountTransferRepository;
 import org.apache.fineract.portfolio.account.service.AccountAssociationsReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersWritePlatformService;
@@ -86,7 +83,6 @@ import org.apache.fineract.portfolio.loanaccount.serialization.LoanUpdateCommand
 import org.apache.fineract.portfolio.loanaccount.service.adjustment.LoanAdjustmentServiceImpl;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.repaymentwithpostdatedchecks.domain.PostDatedChecksRepository;
-import org.apache.fineract.portfolio.repaymentwithpostdatedchecks.service.RepaymentWithPostDatedChecksAssembler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -151,8 +147,6 @@ class LoanAdjustmentServiceImplTest {
     @Mock
     private AccountAssociationsRepository accountAssociationRepository;
     @Mock
-    private AccountTransferDetailRepository accountTransferDetailRepository;
-    @Mock
     private BusinessEventNotifierService businessEventNotifierService;
     @Mock
     private GuarantorDomainService guarantorDomainService;
@@ -165,13 +159,9 @@ class LoanAdjustmentServiceImplTest {
     @Mock
     private CodeValueRepositoryWrapper codeValueRepository;
     @Mock
-    private CashierTransactionDataValidator cashierTransactionDataValidator;
-    @Mock
     private GLIMAccountInfoRepository glimRepository;
     @Mock
     private LoanRepository loanRepository;
-    @Mock
-    private RepaymentWithPostDatedChecksAssembler repaymentWithPostDatedChecksAssembler;
     @Mock
     private PostDatedChecksRepository postDatedChecksRepository;
     @Mock
@@ -190,8 +180,6 @@ class LoanAdjustmentServiceImplTest {
     private ErrorHandler errorHandler;
     @Mock
     private LoanDownPaymentHandlerService loanDownPaymentHandlerService;
-    @Mock
-    private AccountTransferRepository accountTransferRepository;
     @Mock
     private LoanTransactionAssembler loanTransactionAssembler;
     @Mock

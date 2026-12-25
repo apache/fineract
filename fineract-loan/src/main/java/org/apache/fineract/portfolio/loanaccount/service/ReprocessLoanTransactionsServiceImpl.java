@@ -20,10 +20,8 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import jakarta.persistence.FlushModeType;
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.annotation.WithFlushMode;
-import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanAccrualAdjustmentTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanAccrualTransactionCreatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanTransactionBusinessEvent;
@@ -37,11 +35,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.LoanRepaymentScheduleTransactionProcessor;
-import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.MoneyHolder;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.TransactionCtx;
-import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.AdvancedPaymentScheduleTransactionProcessor;
-import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.ProgressiveTransactionCtx;
-import org.apache.fineract.portfolio.loanproduct.calc.data.ProgressiveLoanInterestScheduleModel;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -53,7 +47,7 @@ public class ReprocessLoanTransactionsServiceImpl implements ReprocessLoanTransa
     private final LoanAccountTransfersService loanAccountTransfersService;
     private final ReplayedTransactionBusinessEventService replayedTransactionBusinessEventService;
     private final LoanTransactionProcessingService loanTransactionProcessingService;
-    private final InterestScheduleModelRepositoryWrapper interestScheduleModelRepositoryWrapper;
+    private final LoanTransactionCtxService loanTransactionCtxService;
     private final LoanBalanceService loanBalanceService;
     private final LoanTransactionRepository loanTransactionRepository;
     private final LoanTransactionService loanTransactionService;
@@ -94,26 +88,8 @@ public class ReprocessLoanTransactionsServiceImpl implements ReprocessLoanTransa
         LoanRepaymentScheduleTransactionProcessor transactionProcessor = loanTransactionProcessingService
                 .getTransactionProcessor(loan.getTransactionProcessingStrategyCode());
 
-        TransactionCtx transactionCtx;
-        if (transactionProcessor instanceof AdvancedPaymentScheduleTransactionProcessor) {
-            Optional<ProgressiveLoanInterestScheduleModel> savedModel = interestScheduleModelRepositoryWrapper.getSavedModel(loan,
-                    loanTransaction.getTransactionDate());
-            if (savedModel.isEmpty()) {
-                throw new IllegalArgumentException("No saved model found for loan transaction " + loanTransaction);
-            } else {
-
-                final ProgressiveTransactionCtx progressiveTransactionCtx = new ProgressiveTransactionCtx(loan.getCurrency(),
-                        loan.getRepaymentScheduleInstallments(), loan.getActiveCharges(), new MoneyHolder(loan.getTotalOverpaidAsMoney()),
-                        new ChangedTransactionDetail(), savedModel.get(), loan.getActiveLoanTermVariations());
-                progressiveTransactionCtx.setChargedOff(loan.isChargedOff());
-                progressiveTransactionCtx.setWrittenOff(loan.isClosedWrittenOff());
-                progressiveTransactionCtx.setContractTerminated(loan.isTerminatedEarly());
-                transactionCtx = progressiveTransactionCtx;
-            }
-        } else {
-            transactionCtx = new TransactionCtx(loan.getCurrency(), loan.getRepaymentScheduleInstallments(), loan.getActiveCharges(),
-                    new MoneyHolder(loan.getTotalOverpaidAsMoney()), new ChangedTransactionDetail(), loan.getActiveLoanTermVariations());
-        }
+        final TransactionCtx transactionCtx = loanTransactionCtxService.createForLatestTransaction(loan, loanTransaction,
+                transactionProcessor);
 
         final ChangedTransactionDetail changedTransactionDetail = loanTransactionProcessingService
                 .processLatestTransaction(loan.getTransactionProcessingStrategyCode(), loanTransaction, transactionCtx);
@@ -128,7 +104,7 @@ public class ReprocessLoanTransactionsServiceImpl implements ReprocessLoanTransa
 
     @Override
     public void updateModel(Loan loan) {
-        interestScheduleModelRepositoryWrapper.getSavedModel(loan, ThreadLocalContextUtil.getBusinessDate());
+        loanTransactionCtxService.updateModel(loan);
     }
 
     private void handleChangedDetail(final ChangedTransactionDetail changedTransactionDetail) {

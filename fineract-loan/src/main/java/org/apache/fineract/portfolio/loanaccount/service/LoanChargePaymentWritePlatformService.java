@@ -44,13 +44,11 @@ import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.portfolio.account.PortfolioAccountType;
 import org.apache.fineract.portfolio.account.data.AccountTransferDTO;
 import org.apache.fineract.portfolio.account.data.PortfolioAccountData;
-import org.apache.fineract.portfolio.account.domain.AccountTransferDetailRepository;
-import org.apache.fineract.portfolio.account.domain.AccountTransferDetails;
 import org.apache.fineract.portfolio.account.domain.AccountTransferType;
-import org.apache.fineract.portfolio.account.exception.AccountTransferNotFoundException;
 import org.apache.fineract.portfolio.account.service.AccountAssociationsReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersWritePlatformService;
 import org.apache.fineract.portfolio.charge.exception.LoanChargeCannotBePayedException;
+import org.apache.fineract.portfolio.interestpauses.service.LoanAccountTransfersService;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
 import org.apache.fineract.portfolio.loanaccount.contract.LoanNoteWriteService;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
@@ -93,7 +91,7 @@ public class LoanChargePaymentWritePlatformService {
     private final AccountAssociationsReadPlatformService accountAssociationsReadPlatformService;
     private final FromJsonHelper fromApiJsonHelper;
     private final ExternalIdFactory externalIdFactory;
-    private final AccountTransferDetailRepository accountTransferDetailRepository;
+    private final LoanAccountTransfersService loanAccountTransfersService;
     private final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
     private final LoanNoteWriteService loanNoteWriteService;
     private final LoanDownPaymentTransactionValidator loanDownPaymentTransactionValidator;
@@ -181,9 +179,7 @@ public class LoanChargePaymentWritePlatformService {
                 AccountTransferType.CHARGE_PAYMENT.getValue(), null, externalId, null, null, fromSavingsAccount, isRegularTransaction,
                 isExceptionForBalanceCheck);
         Long transferTransactionId = this.accountTransfersWritePlatformService.transferFunds(accountTransferDTO);
-        AccountTransferDetails transferDetails = this.accountTransferDetailRepository.findById(transferTransactionId)
-                .orElseThrow(() -> new AccountTransferNotFoundException(transferTransactionId));
-        LoanTransaction loanTransaction = transferDetails.getAccountTransferTransactions().get(0).getToLoanTransaction();
+        LoanTransaction loanTransaction = this.loanAccountTransfersService.getLoanTransactionOfTransfer(transferTransactionId);
         businessEventNotifierService.notifyPostBusinessEvent(new LoanBalanceChangedBusinessEvent(loan));
         return new CommandProcessingResultBuilder() //
                 .withCommandId(command.commandId()) //

@@ -67,7 +67,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.OverdueLoanScheduleData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
-import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeApiJsonValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
@@ -206,7 +205,7 @@ class LoanChargeWritePlatformServiceImplTest {
                         loanTransactionRepository, null, loanAccountDomainService, loanUtilService, loanChargeReadPlatformService,
                         loanLifecycleStateMachine, externalIdFactory, loanAccrualsProcessingService, loanChargeValidator,
                         loanScheduleService, reprocessLoanTransactionsService, journalEntryPoster, loanChargeWriteHelper,
-                        mock(LoanDeferredChargeBalanceRepository.class)),
+                        mock(LoanDeferredChargeWritePlatformService.class)),
                 new LoanChargePaymentWritePlatformService(loanChargeApiJsonValidator, loanAssembler, businessEventNotifierService, null,
                         loanAccountDomainService, null, loanUtilService, loanLifecycleStateMachine, null, fromApiJsonHelper,
                         externalIdFactory, null, null, null, null, loanChargeValidator, loanScheduleService,

@@ -69,6 +69,7 @@ import org.apache.fineract.portfolio.interestpauses.service.InterestPauseReadPla
 import org.apache.fineract.portfolio.interestpauses.service.InterestPauseReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.interestpauses.service.InterestPauseWritePlatformService;
 import org.apache.fineract.portfolio.interestpauses.service.InterestPauseWritePlatformServiceImpl;
+import org.apache.fineract.portfolio.interestpauses.service.LoanAccountTransfersService;
 import org.apache.fineract.portfolio.loanaccount.contract.LoanNoteWriteService;
 import org.apache.fineract.portfolio.loanaccount.domain.GLIMAccountInfoRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
@@ -390,11 +391,11 @@ public class LoanAccountConfiguration {
             ExternalIdFactory externalIdFactory, LoanAccrualsProcessingService loanAccrualsProcessingService,
             LoanChargeValidator loanChargeValidator, LoanScheduleService loanScheduleService,
             ReprocessLoanTransactionsService reprocessLoanTransactionsService, LoanJournalEntryPoster loanJournalEntryPoster,
-            LoanChargeWriteHelper loanChargeWriteHelper, LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository) {
+            LoanChargeWriteHelper loanChargeWriteHelper, LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService) {
         return new LoanChargeWaiverWritePlatformService(loanChargeApiJsonValidator, loanAssembler, businessEventNotifierService,
                 loanTransactionRepository, loanRepositoryWrapper, loanAccountDomainService, loanUtilService, loanChargeReadPlatformService,
                 loanLifecycleStateMachine, externalIdFactory, loanAccrualsProcessingService, loanChargeValidator, loanScheduleService,
-                reprocessLoanTransactionsService, loanJournalEntryPoster, loanChargeWriteHelper, loanDeferredChargeBalanceRepository);
+                reprocessLoanTransactionsService, loanJournalEntryPoster, loanChargeWriteHelper, loanDeferredChargeWritePlatformService);
     }
 
     @Bean
@@ -406,7 +407,7 @@ public class LoanAccountConfiguration {
             LoanTransactionWritePlatformService loanTransactionWritePlatformService, LoanUtilService loanUtilService,
             LoanLifecycleStateMachine loanLifecycleStateMachine,
             AccountAssociationsReadPlatformService accountAssociationsReadPlatformService, FromJsonHelper fromApiJsonHelper,
-            ExternalIdFactory externalIdFactory, AccountTransferDetailRepository accountTransferDetailRepository,
+            ExternalIdFactory externalIdFactory, LoanAccountTransfersService loanAccountTransfersService,
             PaymentDetailWritePlatformService paymentDetailWritePlatformService, LoanNoteWriteService loanNoteWriteService,
             LoanDownPaymentTransactionValidator loanDownPaymentTransactionValidator, LoanChargeValidator loanChargeValidator,
             LoanScheduleService loanScheduleService, ReprocessLoanTransactionsService reprocessLoanTransactionsService,
@@ -415,9 +416,9 @@ public class LoanAccountConfiguration {
         return new LoanChargePaymentWritePlatformService(loanChargeApiJsonValidator, loanAssembler, businessEventNotifierService,
                 accountTransfersWritePlatformService, loanAccountDomainService, loanTransactionWritePlatformService, loanUtilService,
                 loanLifecycleStateMachine, accountAssociationsReadPlatformService, fromApiJsonHelper, externalIdFactory,
-                accountTransferDetailRepository, paymentDetailWritePlatformService, loanNoteWriteService,
-                loanDownPaymentTransactionValidator, loanChargeValidator, loanScheduleService, reprocessLoanTransactionsService,
-                loanAccountService, loanJournalEntryPoster, loanChargeWriteHelper);
+                loanAccountTransfersService, paymentDetailWritePlatformService, loanNoteWriteService, loanDownPaymentTransactionValidator,
+                loanChargeValidator, loanScheduleService, reprocessLoanTransactionsService, loanAccountService, loanJournalEntryPoster,
+                loanChargeWriteHelper);
     }
 
     @Bean
