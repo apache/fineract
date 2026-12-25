@@ -101,13 +101,12 @@ import org.apache.fineract.portfolio.client.domain.ClientTransactionRepository;
 import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.paymentdetail.domain.PaymentDetail;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.savings.SavingsAccountTransactionType;
 import org.apache.fineract.portfolio.savings.SavingsApiConstants;
 import org.apache.fineract.portfolio.savings.SavingsTransactionBooleanValues;
+import org.apache.fineract.portfolio.savings.contract.SavingsNoteWriteService;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountChargeDataValidator;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountData;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountDataValidator;
@@ -160,7 +159,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
     private final SavingsAccountChargeDataValidator savingsAccountChargeDataValidator;
     private final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
     private final SavingsAccountDomainService savingsAccountDomainService;
-    private final NoteRepository noteRepository;
+    private final SavingsNoteWriteService savingsNoteWriteService;
     private final AccountTransfersReadPlatformService accountTransfersReadPlatformService;
     private final ClientTransactionRepository clientTransactionRepository;
     private final AccountAssociationsReadPlatformService accountAssociationsReadPlatformService;
@@ -417,8 +416,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(account, deposit, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsTransactionNote(account, deposit, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -488,8 +486,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(account, withdrawal, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsTransactionNote(account, withdrawal, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -555,8 +552,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(account, withdrawal, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsTransactionNote(account, withdrawal, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -1222,9 +1218,8 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
             this.savingAccountRepositoryWrapper.save(account);
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
-                final Note note = Note.savingNote(account, noteText);
                 changes.put("note", noteText);
-                this.noteRepository.save(note);
+                this.savingsNoteWriteService.createSavingsNote(account, noteText);
             }
 
         }
@@ -1649,8 +1644,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(savingsAccountCharge.savingsAccount(), chargeTransaction, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsTransactionNote(savingsAccountCharge.savingsAccount(), chargeTransaction, noteText);
         }
 
         return new CommandProcessingResultBuilder() //

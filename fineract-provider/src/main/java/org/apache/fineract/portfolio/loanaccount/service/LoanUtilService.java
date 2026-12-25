@@ -52,6 +52,7 @@ import org.apache.fineract.portfolio.floatingrates.exception.FloatingRateNotFoun
 import org.apache.fineract.portfolio.floatingrates.service.FloatingRatesReadService;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
+import org.apache.fineract.portfolio.loanaccount.contract.LoanNoteWriteService;
 import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -59,8 +60,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleGeneratorFactory;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 
 @RequiredArgsConstructor
 public class LoanUtilService implements ILoanUtilService {
@@ -73,7 +72,7 @@ public class LoanUtilService implements ILoanUtilService {
     private final LoanScheduleGeneratorFactory loanScheduleFactory;
     private final FloatingRatesReadService floatingRatesReadPlatformService;
     private final CalendarReadPlatformService calendarReadPlatformService;
-    private final NoteRepository noteRepository;
+    private final LoanNoteWriteService loanNoteWriteService;
 
     @Override
     public ScheduleGeneratorDTO buildScheduleGeneratorDTO(final Loan loan, final LocalDate recalculateFrom) {
@@ -335,8 +334,7 @@ public class LoanUtilService implements ILoanUtilService {
     @Override
     public void saveNote(final Loan loan, final String noteText) {
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.loanNote(loan, noteText);
-            this.noteRepository.save(note);
+            this.loanNoteWriteService.createLoanNote(loan, noteText);
         }
     }
 
@@ -347,8 +345,7 @@ public class LoanUtilService implements ILoanUtilService {
             if (changes != null) {
                 changes.put("note", noteText);
             }
-            final Note note = Note.loanTransactionNote(loan, transaction, noteText);
-            this.noteRepository.save(note);
+            this.loanNoteWriteService.createLoanTransactionNote(loan, transaction, noteText);
         }
     }
 

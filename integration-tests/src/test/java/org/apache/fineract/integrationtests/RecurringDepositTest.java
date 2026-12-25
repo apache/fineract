@@ -640,6 +640,7 @@ public class RecurringDepositTest extends FeignDepositTestBase {
 
         DepositTestValidators.verifyRecurringDepositIsPending(statusOf(recurringDepositAccountId));
 
+        noteHelper.addNote("savings", recurringDepositAccountId, "note deleted with the application");
         Assertions.assertNotNull(recurringDepositHelper.deleteApplication(recurringDepositAccountId).getResourceId());
     }
 
