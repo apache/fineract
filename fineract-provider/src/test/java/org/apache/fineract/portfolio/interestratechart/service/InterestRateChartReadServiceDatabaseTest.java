@@ -24,8 +24,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.sql.Date;
+import java.sql.SQLException;
 import java.time.LocalDate;
+import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
@@ -62,10 +65,16 @@ class InterestRateChartReadServiceDatabaseTest extends QuerydslDatabaseTest {
     static class TestConfig {
 
         @Bean
-        InterestRateChartExtractor interestRateChartExtractor() {
+        InterestRateChartExtractor interestRateChartExtractor(DataSource dataSource) throws SQLException {
+            String url;
+            try (Connection connection = dataSource.getConnection()) {
+                url = connection.getMetaData().getURL();
+            }
+            boolean isPostgres = url != null && url.startsWith("jdbc:postgresql:");
             DatabaseTypeResolver resolver = mock(DatabaseTypeResolver.class);
-            when(resolver.databaseType()).thenReturn(DatabaseType.POSTGRESQL);
-            when(resolver.isPostgreSQL()).thenReturn(true);
+            when(resolver.databaseType()).thenReturn(isPostgres ? DatabaseType.POSTGRESQL : DatabaseType.MYSQL);
+            when(resolver.isPostgreSQL()).thenReturn(isPostgres);
+            when(resolver.isMySQL()).thenReturn(!isPostgres);
             return new InterestRateChartExtractor(new DatabaseSpecificSQLGenerator(resolver, mock(RoutingDataSource.class)));
         }
 
