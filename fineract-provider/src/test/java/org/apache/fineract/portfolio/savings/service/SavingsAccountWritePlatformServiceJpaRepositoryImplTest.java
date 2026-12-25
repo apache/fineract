@@ -107,7 +107,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -188,7 +187,11 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
     @Mock
     private ClientTransactionRepository clientTransactionRepository;
 
-    @InjectMocks
+    private SavingsAccountTransactionWritePlatformService transactionService;
+    private SavingsAccountInterestWritePlatformService interestService;
+    private SavingsAccountChargeWritePlatformService chargeService;
+    private SavingsAccountHoldBlockWritePlatformService holdBlockService;
+    private SavingsAccountLifecycleWritePlatformService lifecycleService;
     private SavingsAccountWritePlatformServiceJpaRepositoryImpl service;
 
     private Method validateTransactionsForTransfer;
@@ -197,14 +200,41 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        validateTransactionsForTransfer = SavingsAccountWritePlatformServiceJpaRepositoryImpl.class
+        final SavingsAccountWriteHelper helper = new SavingsAccountWriteHelper(context, savingsAccountTransactionRepository,
+                savingsAccountDomainService);
+        transactionService = new SavingsAccountTransactionWritePlatformService(context, savingAccountRepositoryWrapper,
+                savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountInterestCalculationService,
+                savingsAccountTransactionDataValidator, paymentDetailWritePlatformService, savingsAccountDomainService, noteRepository,
+                accountTransfersReadPlatformService, clientTransactionRepository, configurationDomainService,
+                depositAccountOnHoldTransactionRepository, gsimRepository, savingsAccountPostInterestService, externalIdFactory, helper);
+        interestService = new SavingsAccountInterestWritePlatformService(savingAccountRepositoryWrapper,
+                savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountInterestCalculationService,
+                savingsAccountTransactionDataValidator, configurationDomainService, businessEventNotifierService,
+                savingsAccountInterestPostingService, savingsAccountPostInterestService, externalIdFactory, helper);
+        chargeService = new SavingsAccountChargeWritePlatformService(context, savingAccountRepositoryWrapper,
+                savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountInterestCalculationService,
+                savingsAccountChargeDataValidator, noteRepository, chargeRepository, savingsAccountChargeRepository, holidayRepository,
+                workingDaysRepository, configurationDomainService, depositAccountOnHoldTransactionRepository,
+                savingsAccountPostInterestService, transactionService, helper);
+        holdBlockService = new SavingsAccountHoldBlockWritePlatformService(context, savingAccountRepositoryWrapper,
+                savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountTransactionDataValidator,
+                savingsAccountDomainService, externalIdFactory, helper);
+        lifecycleService = new SavingsAccountLifecycleWritePlatformService(context, fromApiJsonDeserializer, savingAccountRepositoryWrapper,
+                staffRepository, savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountInterestCalculationService,
+                savingsAccountTransactionDataValidator, paymentDetailWritePlatformService, savingsAccountDomainService, noteRepository,
+                accountAssociationsReadPlatformService, configurationDomainService, depositAccountOnHoldTransactionRepository,
+                entityDatatableChecksWritePlatformService, appuserRepository, standingInstructionRepository, businessEventNotifierService,
+                gsimRepository, savingsAccountActivationService, helper);
+        service = new SavingsAccountWritePlatformServiceJpaRepositoryImpl(transactionService, interestService, chargeService,
+                holdBlockService, lifecycleService);
+
+        validateTransactionsForTransfer = SavingsAccountLifecycleWritePlatformService.class
                 .getDeclaredMethod("validateTransactionsForTransfer", SavingsAccount.class, LocalDate.class);
         validateTransactionsForTransfer.setAccessible(true);
-        undoWithdrawalFee = SavingsAccountWritePlatformServiceJpaRepositoryImpl.class.getDeclaredMethod("undoWithdrawalFee",
-                SavingsAccount.class, SavingsAccountTransaction.class);
+        undoWithdrawalFee = SavingsAccountTransactionWritePlatformService.class.getDeclaredMethod("undoWithdrawalFee", SavingsAccount.class,
+                SavingsAccountTransaction.class);
         undoWithdrawalFee.setAccessible(true);
-        getLastChargePayment = SavingsAccountWritePlatformServiceJpaRepositoryImpl.class.getDeclaredMethod("getLastChargePayment",
-                List.class);
+        getLastChargePayment = SavingsAccountChargeWritePlatformService.class.getDeclaredMethod("getLastChargePayment", List.class);
         getLastChargePayment.setAccessible(true);
     }
 
@@ -293,7 +323,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         SavingsAccount savingsAccount = mock(SavingsAccount.class);
         when(savingsAccount.getTransactions()).thenReturn(List.of(transaction));
 
-        assertThatThrownBy(() -> validateTransactionsForTransfer.invoke(service, savingsAccount, null))
+        assertThatThrownBy(() -> validateTransactionsForTransfer.invoke(lifecycleService, savingsAccount, null))
                 .isInstanceOf(InvocationTargetException.class).hasCauseInstanceOf(GeneralPlatformDomainRuleException.class)
                 .satisfies(e -> assertThat(e.getCause()).isNotInstanceOf(NullPointerException.class));
     }
@@ -309,7 +339,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         SavingsAccount savingsAccount = mock(SavingsAccount.class);
         when(savingsAccount.getTransactions()).thenReturn(List.of(transaction));
 
-        assertThatNoException().isThrownBy(() -> validateTransactionsForTransfer.invoke(service, savingsAccount, transferDate));
+        assertThatNoException().isThrownBy(() -> validateTransactionsForTransfer.invoke(lifecycleService, savingsAccount, transferDate));
     }
 
     @Test
@@ -323,7 +353,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         SavingsAccount savingsAccount = mock(SavingsAccount.class);
         when(savingsAccount.getTransactions()).thenReturn(List.of(transaction));
 
-        assertThatThrownBy(() -> validateTransactionsForTransfer.invoke(service, savingsAccount, transferDate))
+        assertThatThrownBy(() -> validateTransactionsForTransfer.invoke(lifecycleService, savingsAccount, transferDate))
                 .isInstanceOf(InvocationTargetException.class).hasCauseInstanceOf(GeneralPlatformDomainRuleException.class);
     }
 
@@ -338,7 +368,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         SavingsAccount savingsAccount = mock(SavingsAccount.class);
         when(savingsAccount.getTransactions()).thenReturn(List.of(transaction));
 
-        assertThatThrownBy(() -> validateTransactionsForTransfer.invoke(service, savingsAccount, transferDate))
+        assertThatThrownBy(() -> validateTransactionsForTransfer.invoke(lifecycleService, savingsAccount, transferDate))
                 .isInstanceOf(InvocationTargetException.class).hasCauseInstanceOf(GeneralPlatformDomainRuleException.class);
     }
 
@@ -354,7 +384,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         SavingsAccount savingsAccount = mock(SavingsAccount.class);
         when(savingsAccount.getTransactions()).thenReturn(List.of(transaction));
 
-        assertThatNoException().isThrownBy(() -> validateTransactionsForTransfer.invoke(service, savingsAccount, transferDate));
+        assertThatNoException().isThrownBy(() -> validateTransactionsForTransfer.invoke(lifecycleService, savingsAccount, transferDate));
     }
 
     @Test
@@ -366,8 +396,8 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         when(earlier.getId()).thenReturn(1L);
         when(earlier.getTransactionDate()).thenReturn(LocalDate.of(2026, 10, 20));
 
-        assertThat(getLastChargePayment.invoke(service, List.of(laterBackdated, earlier))).isSameAs(laterBackdated);
-        assertThat(getLastChargePayment.invoke(service, List.of())).isNull();
+        assertThat(getLastChargePayment.invoke(chargeService, List.of(laterBackdated, earlier))).isSameAs(laterBackdated);
+        assertThat(getLastChargePayment.invoke(chargeService, List.of())).isNull();
     }
 
     @Test
@@ -723,7 +753,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         SavingsAccountTransaction fee = transaction(13L, "ref-1", savingsAccount, true);
         when(savingsAccountTransactionRepository.findByRefNo("ref-1")).thenReturn(List.of(fee, withdrawal));
 
-        undoWithdrawalFee.invoke(service, savingsAccount, withdrawal);
+        undoWithdrawalFee.invoke(transactionService, savingsAccount, withdrawal);
 
         verify(savingsAccount).undoTransaction(13L);
         verify(savingsAccount, never()).undoTransaction(14L);
@@ -741,7 +771,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         SavingsAccountTransaction reversedFee = transaction(19L, "ref-2", savingsAccount, false);
         when(savingsAccountTransactionRepository.findByRefNo("ref-2")).thenReturn(List.of(withdrawal, otherAccountFee, reversedFee));
 
-        undoWithdrawalFee.invoke(service, savingsAccount, withdrawal);
+        undoWithdrawalFee.invoke(transactionService, savingsAccount, withdrawal);
 
         verify(savingsAccount, never()).undoTransaction(anyLong());
     }
@@ -754,7 +784,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         SavingsAccountTransaction fee = transaction(31L, null, savingsAccount, true);
         when(savingsAccountTransactionRepository.findOneByIdAndSavingsAccountId(31L, 1L)).thenReturn(fee);
 
-        undoWithdrawalFee.invoke(service, savingsAccount, withdrawal);
+        undoWithdrawalFee.invoke(transactionService, savingsAccount, withdrawal);
 
         verify(savingsAccount).undoTransaction(31L);
         verify(savingsAccountTransactionRepository, never()).findByRefNo(any());
@@ -901,7 +931,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
     void updateSavingsAccountCharge_changedFields_areAppliedAndReportedWithTheirFormatAndLocale() {
         final SavingsAccountCharge charge = annualFeeCharge();
 
-        final Map<String, Object> changes = service.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
+        final Map<String, Object> changes = chargeService.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
                 {"dueDate": "15 April 2025", "dateFormat": "dd MMMM yyyy", "feeOnMonthDay": "15 April", "monthDayFormat": "dd MMMM",
                  "amount": 20, "locale": "en"}
                 """));
@@ -916,7 +946,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
     void updateSavingsAccountCharge_amountOnly_reportsAmountAndLocale() {
         final SavingsAccountCharge charge = annualFeeCharge();
 
-        final Map<String, Object> changes = service.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
+        final Map<String, Object> changes = chargeService.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
                 {"amount": 20, "locale": "en"}
                 """));
 
@@ -927,7 +957,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
     void updateSavingsAccountCharge_unchangedValues_reportNoChanges() {
         final SavingsAccountCharge charge = annualFeeCharge();
 
-        final Map<String, Object> changes = service.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
+        final Map<String, Object> changes = chargeService.updateSavingsAccountCharge(charge, chargeUpdateCommand("""
                 {"feeOnMonthDay": "01 January", "monthDayFormat": "dd MMMM", "amount": 10, "locale": "en"}
                 """));
 

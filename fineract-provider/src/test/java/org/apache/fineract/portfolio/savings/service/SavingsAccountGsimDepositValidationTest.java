@@ -45,7 +45,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class SavingsAccountGsimDepositValidationTest {
 
     @InjectMocks
-    private SavingsAccountWritePlatformServiceJpaRepositoryImpl service;
+    private SavingsAccountTransactionWritePlatformService service;
 
     @Test
     void aMissingSavingsArrayIsRejectedThroughTheCommand() {
