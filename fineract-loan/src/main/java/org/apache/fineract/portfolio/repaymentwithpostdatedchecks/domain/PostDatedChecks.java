@@ -25,11 +25,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
@@ -81,33 +78,19 @@ public class PostDatedChecks extends AbstractPersistableCustom<Long> {
                 loanRepaymentScheduleInstallment.getDueDate(), loan, checkNo);
     }
 
-    public Map<String, Object> updatePostDatedChecks(JsonCommand command) {
-        final Map<String, Object> changes = new HashMap<>();
+    public void updateAmount(final BigDecimal amount) {
+        this.amount = amount;
+    }
 
-        if (command.isChangeInBigDecimalParameterNamed("amount", this.amount)) {
-            final BigDecimal newAmount = command.bigDecimalValueOfParameterNamed("amount");
-            this.amount = newAmount;
-            changes.put("amount", newAmount);
-        }
+    public void updateBankName(final String bankName) {
+        this.bankName = bankName;
+    }
 
-        if (command.isChangeInStringParameterNamed("name", this.bankName)) {
-            final String newName = command.stringValueOfParameterNamed("name");
-            this.bankName = newName;
-            changes.put("bankName", newName);
-        }
+    public void updateAccountNo(final Long accountNo) {
+        this.accountNo = accountNo;
+    }
 
-        if (command.isChangeInLongParameterNamed("accountNo", this.accountNo)) {
-            final Long newAccountNo = command.longValueOfParameterNamed("accountNo");
-            this.accountNo = newAccountNo;
-            changes.put("accountNo", newAccountNo);
-        }
-
-        if (command.isChangeInLongParameterNamed("checkNo", this.checkNo)) {
-            final Long newCheckNo = command.longValueOfParameterNamed("checkNo");
-            this.checkNo = newCheckNo;
-            changes.put("checkNo", newCheckNo);
-        }
-
-        return changes;
+    public void updateCheckNo(final Long checkNo) {
+        this.checkNo = checkNo;
     }
 }
