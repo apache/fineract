@@ -244,7 +244,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.months")
             public String code;
             @Schema(example = "Months")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsMaxDepositTermType {
@@ -256,7 +256,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.years")
             public String code;
             @Schema(example = "Years")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsInterestCompoundingPeriodType {
@@ -268,7 +268,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.period.savingsCompoundingInterestPeriodType.monthly")
             public String code;
             @Schema(example = "Monthly")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsInterestPostingPeriodType {
@@ -280,7 +280,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly")
             public String code;
             @Schema(example = "Monthly")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsInterestCalculationType {
@@ -292,7 +292,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "savingsInterestCalculationType.dailybalance")
             public String code;
             @Schema(example = "Daily Balance")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsInterestCalculationDaysInYearType {
@@ -304,7 +304,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "savingsInterestCalculationDaysInYearType.days365")
             public String code;
             @Schema(example = "365 Days")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsAccountingRule {
@@ -316,7 +316,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "accountingRuleType.none")
             public String code;
             @Schema(example = "NONE")
-            public String description;
+            public String value;
         }
 
         @Schema(example = "3")
@@ -383,7 +383,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.period.savingsCompoundingInterestPeriodType.daily")
             public String code;
             @Schema(example = "Daily")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsGlAccount {
@@ -478,7 +478,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "preClosurePenalInterestOnType.wholeTerm")
             public String code;
             @Schema(example = "Whole term")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsProductIdMinDepositTermType {
@@ -490,7 +490,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.weeks")
             public String code;
             @Schema(example = "Weeks")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsProductIdMaxDepositTermType {
@@ -502,7 +502,7 @@ final class FixedDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.years")
             public String code;
             @Schema(example = "Years")
-            public String description;
+            public String value;
         }
 
         static final class GetFixedDepositProductsProductIdActiveChart {
@@ -522,7 +522,7 @@ final class FixedDepositProductsApiResourceSwagger {
                     @Schema(example = "interestChartPeriodType.weeks")
                     public String code;
                     @Schema(example = "Weeks")
-                    public String description;
+                    public String value;
                 }
 
                 @Schema(example = "18")
