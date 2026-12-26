@@ -45,7 +45,6 @@ import org.apache.fineract.infrastructure.security.service.PlatformSecurityConte
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Runs the QueryDSL query of {@link CreditBureauLoanProductMappingReadPlatformServiceImpl} through a real
@@ -68,7 +67,6 @@ class CreditBureauLoanProductMappingReadPlatformServiceImplTest {
             order by cblp.id asc""";
 
     private final PlatformSecurityContext context = mock(PlatformSecurityContext.class);
-    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);
     private final List<String> executedSql = new ArrayList<>();
@@ -158,7 +156,7 @@ class CreditBureauLoanProductMappingReadPlatformServiceImplTest {
         });
         when(statement.executeQuery()).thenReturn(resultSet(rows));
 
-        return new CreditBureauLoanProductMappingReadPlatformServiceImpl(context, jdbcTemplate,
+        return new CreditBureauLoanProductMappingReadPlatformServiceImpl(context,
                 new SQLQueryFactory(new Configuration(templates), () -> connection));
     }
 

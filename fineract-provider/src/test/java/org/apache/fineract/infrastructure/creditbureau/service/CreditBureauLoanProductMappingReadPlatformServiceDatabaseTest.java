@@ -80,10 +80,9 @@ class CreditBureauLoanProductMappingReadPlatformServiceDatabaseTest extends Quer
     static class TestConfig {
 
         @Bean
-        CreditBureauLoanProductMappingReadPlatformService creditBureauLoanProductMappingReadPlatformService(final JdbcTemplate jdbcTemplate,
+        CreditBureauLoanProductMappingReadPlatformService creditBureauLoanProductMappingReadPlatformService(
                 final SQLQueryFactory queryFactory) {
-            return new CreditBureauLoanProductMappingReadPlatformServiceImpl(mock(PlatformSecurityContext.class), jdbcTemplate,
-                    queryFactory);
+            return new CreditBureauLoanProductMappingReadPlatformServiceImpl(mock(PlatformSecurityContext.class), queryFactory);
         }
     }
 
