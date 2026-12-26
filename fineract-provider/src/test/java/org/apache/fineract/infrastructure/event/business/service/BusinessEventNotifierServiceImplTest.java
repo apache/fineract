@@ -95,6 +95,29 @@ class BusinessEventNotifierServiceImplTest {
         verifyNoInteractions(mockTransaction);
     }
 
+    @Test
+    public void testATransactionThatFailedToBeginLeavesNoFrameBehind() {
+        TransactionExecution mockTransaction = mock(TransactionExecution.class);
+
+        underTest.afterBegin(mockTransaction, new IllegalStateException("could not acquire a connection"));
+
+        assertThat(underTest.pendingTransactionFrames())
+                .as("a transaction that never began gets no completion callback, so a frame pushed for it is never taken back").isZero();
+    }
+
+    @Test
+    public void testFailedTransactionBeginsDoNotPileUpOnTheThread() {
+        TransactionExecution mockTransaction = mock(TransactionExecution.class);
+        for (int i = 0; i < 5; i++) {
+            underTest.afterBegin(mockTransaction, new IllegalStateException("could not acquire a connection"));
+        }
+
+        underTest.afterBegin(mockTransaction, null);
+        underTest.afterCommit(mockTransaction, null);
+
+        assertThat(underTest.pendingTransactionFrames()).as("the thread is still holding frames of transactions that never began").isZero();
+    }
+
     private void setBusinessDate() {
         HashMap<BusinessDateType, LocalDate> map = new HashMap<>(2);
         map.put(BusinessDateType.BUSINESS_DATE, LocalDate.of(2023, 2, 1));
