@@ -24295,7 +24295,7 @@ Request Body:
             <table class=matrixHeading>
                 <tr class="matrixHeadingBG"><td><div class="fineractHeading2">Mandatory Fields</div></td></tr>
                 <tr class=alt>
-                	<td>name, shortName, description, currencyCode, digitsAfterDecimal,inMultiplesOf, locale,
+                	<td>name, shortName, currencyCode, digitsAfterDecimal,inMultiplesOf, locale,
                 		totalShares, unitPrice, nominalShares,allowDividendCalculationForInactiveClients,accountingRule</td>
                 </tr>
             </table>
@@ -24309,7 +24309,7 @@ Request Body:
             <br/>
             <table class=matrixHeading>
                 <tr class="matrixHeadingBG"><td><div class="fineractHeading2">Optional Fields</div></td></tr>
-                <tr class=alt><td>sharesIssued, minimumShares, maximumShares, minimumActivePeriodForDividends, minimumactiveperiodFrequencyType,
+                <tr class=alt><td>description (up to 500 characters), sharesIssued, minimumShares, maximumShares, minimumActivePeriodForDividends, minimumactiveperiodFrequencyType,
 				lockinPeriodFrequency, lockinPeriodFrequencyType, marketPricePeriods, chargesSelected, paymentChannelToFundSourceMappings</tr>
             </table>
         </div>
@@ -24725,6 +24725,7 @@ Request Body:
     <div class="method-section">
         <div class="method-description">
             <h4>Update a Share Product</h4>
+            <p>Omit <code>description</code> to keep it, or pass <code>null</code> to clear it. A description can contain up to 500 characters.</p>
         </div>
         <div class="method-example">
             <code class="method-declaration">PUT https://Domain Name/api/v1/products/share/{productId}</code>
