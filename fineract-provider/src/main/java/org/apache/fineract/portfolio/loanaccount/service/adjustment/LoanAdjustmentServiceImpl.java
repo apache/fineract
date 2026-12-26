@@ -224,6 +224,7 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
         }
 
         loan = saveAndFlushLoanWithDataIntegrityViolationChecks(loan);
+        loanAccountDomainService.updateAndSavePostDatedChecksAfterAdjustment(loan, newTransactionDetail);
 
         if (StringUtils.isNotBlank(noteText)) {
             changes.put("note", noteText);

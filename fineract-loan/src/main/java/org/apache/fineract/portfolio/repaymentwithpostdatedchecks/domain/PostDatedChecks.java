@@ -33,6 +33,7 @@ import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
+import org.apache.fineract.portfolio.repaymentwithpostdatedchecks.data.PostDatedChecksStatus;
 
 @Entity
 @Table(name = "m_repayment_with_post_dated_checks")
@@ -73,12 +74,21 @@ public class PostDatedChecks extends AbstractPersistableCustom<Long> {
         this.repaymentDate = date;
         this.loan = loan;
         this.checkNo = checkNo;
+        this.status = PostDatedChecksStatus.POST_DATED_CHECKS_PENDING;
     }
 
     public static PostDatedChecks instanceOf(final Long accountNo, final String bankName, final BigDecimal amount,
             final LoanRepaymentScheduleInstallment loanRepaymentScheduleInstallment, final Loan loan, final Long checkNo) {
         return new PostDatedChecks(accountNo, bankName, amount, loanRepaymentScheduleInstallment,
                 loanRepaymentScheduleInstallment.getDueDate(), loan, checkNo);
+    }
+
+    /**
+     * Returns the status of the check. Older versions saved new checks without a status, so a check without a status is
+     * a pending check.
+     */
+    public Integer getStatus() {
+        return status == null ? PostDatedChecksStatus.POST_DATED_CHECKS_PENDING : status;
     }
 
     public Map<String, Object> updatePostDatedChecks(JsonCommand command) {
