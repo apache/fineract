@@ -129,8 +129,9 @@ public class JournalEntryAggregationJobReaderTest {
         String query = invokeBuildAggregationQuery();
 
         assertWorkingCapitalLoanJoins(query);
-        assertTrue(query.contains("STRING_AGG(DISTINCT mlo.external_id, ', ' ORDER BY mlo.external_id)"),
+        assertTrue(query.contains("STRING_AGG(mlo.external_id, ', ' ORDER BY mlo.external_id)"),
                 "PostgreSQL query should aggregate originator external IDs with STRING_AGG");
+        assertFalse(query.contains("STRING_AGG(DISTINCT"), "DISTINCT with ORDER BY in an aggregate does not run on CockroachDB");
     }
 
     @Test
