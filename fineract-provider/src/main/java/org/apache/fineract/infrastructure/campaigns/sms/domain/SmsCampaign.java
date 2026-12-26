@@ -44,7 +44,6 @@ import org.apache.fineract.infrastructure.campaigns.sms.serialization.SmsCampaig
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
-import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.dataqueries.domain.Report;
 import org.apache.fineract.portfolio.calendar.domain.CalendarFrequencyType;
 import org.apache.fineract.portfolio.calendar.domain.CalendarWeekDaysType;
@@ -176,8 +175,14 @@ public class SmsCampaign extends AbstractPersistableCustom<Long> {
     }
 
     public void activate(final AppUser currentUser, final DateTimeFormatter formatter, final LocalDate activationLocalDate) {
+        requireNotActive(activationLocalDate, formatter);
+        this.approvedOnDate = activationLocalDate;
+        this.approvedBy = currentUser;
+        this.status = ACTIVE.getValue();
+    }
+
+    public void requireNotActive(final LocalDate activationLocalDate, final DateTimeFormatter formatter) {
         if (isActive()) {
-            // handle errors if already activated
             final String defaultUserMessage = "Cannot activate campaign. Campaign is already active.";
             final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.already.active", defaultUserMessage,
                     SmsCampaignValidator.activationDateParamName, activationLocalDate.format(formatter));
@@ -187,16 +192,21 @@ public class SmsCampaign extends AbstractPersistableCustom<Long> {
 
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
-        this.approvedOnDate = activationLocalDate;
-        this.approvedBy = currentUser;
-        this.status = ACTIVE.getValue();
-
-        validate();
     }
 
     public void close(final AppUser currentUser, final DateTimeFormatter dateTimeFormatter, final LocalDate closureLocalDate) {
+        requireNotClosed();
+        if (this.triggerType.intValue() == SmsCampaignTriggerType.SCHEDULE.getValue()) {
+            this.nextTriggerDate = null;
+            this.lastTriggerDate = null;
+        }
+        this.closedBy = currentUser;
+        this.closureDate = closureLocalDate;
+        this.status = SmsCampaignStatus.CLOSED.getValue();
+    }
+
+    public void requireNotClosed() {
         if (isClosed()) {
-            // handle errors if already activated
             final String defaultUserMessage = "Cannot close campaign. Campaign already in closed state.";
             final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.already.closed", defaultUserMessage,
                     SmsCampaignValidator.statusParamName, SmsCampaignStatus.fromInt(this.status).getCode());
@@ -206,19 +216,20 @@ public class SmsCampaign extends AbstractPersistableCustom<Long> {
 
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
-        if (this.triggerType.intValue() == SmsCampaignTriggerType.SCHEDULE.getValue()) {
-            this.nextTriggerDate = null;
-            this.lastTriggerDate = null;
-        }
-        this.closedBy = currentUser;
-        this.closureDate = closureLocalDate;
-        this.status = SmsCampaignStatus.CLOSED.getValue();
-        validateClosureDate();
     }
 
     public void reactivate(final AppUser currentUser, final DateTimeFormatter dateTimeFormat, final LocalDate reactivateLocalDate) {
+        requireClosedForReactivation();
+        this.approvedOnDate = reactivateLocalDate;
+        this.status = ACTIVE.getValue();
+        this.approvedBy = currentUser;
+        this.closureDate = null;
+        this.isVisible = true;
+        this.closedBy = null;
+    }
+
+    public void requireClosedForReactivation() {
         if (!isClosed()) {
-            // handle errors if already activated
             final String defaultUserMessage = "Cannot reactivate campaign. Campaign must be in closed state.";
             final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.must.be.closed", defaultUserMessage,
                     SmsCampaignValidator.statusParamName, SmsCampaignStatus.fromInt(this.status).getCode());
@@ -228,20 +239,15 @@ public class SmsCampaign extends AbstractPersistableCustom<Long> {
 
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
-
-        this.approvedOnDate = reactivateLocalDate;
-        this.status = ACTIVE.getValue();
-        this.approvedBy = currentUser;
-        this.closureDate = null;
-        this.isVisible = true;
-        this.closedBy = null;
-
-        validateReactivate();
     }
 
     public void delete() {
+        requireClosedForDeletion();
+        this.isVisible = false;
+    }
+
+    private void requireClosedForDeletion() {
         if (!isClosed()) {
-            // handle errors if already activated
             final String defaultUserMessage = "Cannot delete campaign. Campaign must be in closed state.";
             final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.must.be.closed", defaultUserMessage,
                     SmsCampaignValidator.statusParamName, SmsCampaignStatus.fromInt(this.status).getCode());
@@ -251,7 +257,6 @@ public class SmsCampaign extends AbstractPersistableCustom<Long> {
 
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
-        this.isVisible = false;
     }
 
     public boolean isActive() {
@@ -276,88 +281,6 @@ public class SmsCampaign extends AbstractPersistableCustom<Long> {
 
     public boolean isTriggered() {
         return SmsCampaignTriggerType.fromInt(this.triggerType).equals(TRIGGERED);
-    }
-
-    private void validate() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        validateActivationDate(dataValidationErrors);
-        if (!dataValidationErrors.isEmpty()) {
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
-    }
-
-    private void validateReactivate() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        validateReactivationDate(dataValidationErrors);
-        if (!dataValidationErrors.isEmpty()) {
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
-    }
-
-    private void validateClosureDate() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        validateClosureDate(dataValidationErrors);
-        if (!dataValidationErrors.isEmpty()) {
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
-    }
-
-    private void validateActivationDate(final List<ApiParameterError> dataValidationErrors) {
-        if (DateUtils.isDateInTheFuture(getSubmittedOnDate())) {
-            final String defaultUserMessage = "submitted date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.in.the.future",
-                    defaultUserMessage, SmsCampaignValidator.submittedOnDateParamName, this.submittedOnDate);
-
-            dataValidationErrors.add(error);
-        }
-        if (getActivationDate() != null && DateUtils.isAfter(getSubmittedOnDate(), getActivationDate())) {
-            final String defaultUserMessage = "submitted date cannot be after the activation date";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.after.activation.date",
-                    defaultUserMessage, SmsCampaignValidator.submittedOnDateParamName, this.submittedOnDate);
-
-            dataValidationErrors.add(error);
-        }
-        if (DateUtils.isDateInTheFuture(getActivationDate())) {
-            final String defaultUserMessage = "Activation date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.activationDate.in.the.future",
-                    defaultUserMessage, SmsCampaignValidator.activationDateParamName, getActivationDate());
-
-            dataValidationErrors.add(error);
-        }
-    }
-
-    private void validateReactivationDate(final List<ApiParameterError> dataValidationErrors) {
-        if (DateUtils.isDateInTheFuture(getActivationDate())) {
-            final String defaultUserMessage = "Activation date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.activationDate.in.the.future",
-                    defaultUserMessage, SmsCampaignValidator.activationDateParamName, getActivationDate());
-
-            dataValidationErrors.add(error);
-        }
-        if (getActivationDate() != null && DateUtils.isAfter(getSubmittedOnDate(), getActivationDate())) {
-            final String defaultUserMessage = "submitted date cannot be after the activation date";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.after.activation.date",
-                    defaultUserMessage, SmsCampaignValidator.submittedOnDateParamName, this.submittedOnDate);
-
-            dataValidationErrors.add(error);
-        }
-        if (DateUtils.isDateInTheFuture(getSubmittedOnDate())) {
-            final String defaultUserMessage = "submitted date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.submittedOnDate.in.the.future",
-                    defaultUserMessage, SmsCampaignValidator.submittedOnDateParamName, this.submittedOnDate);
-
-            dataValidationErrors.add(error);
-        }
-    }
-
-    private void validateClosureDate(final List<ApiParameterError> dataValidationErrors) {
-        if (DateUtils.isDateInTheFuture(getClosureDate())) {
-            final String defaultUserMessage = "closure date cannot be in the future.";
-            final ApiParameterError error = ApiParameterError.parameterError("error.msg.campaign.closureDate.in.the.future",
-                    defaultUserMessage, SmsCampaignValidator.closureDateParamName, this.closureDate);
-
-            dataValidationErrors.add(error);
-        }
     }
 
     public LocalDate getSubmittedOnDate() {

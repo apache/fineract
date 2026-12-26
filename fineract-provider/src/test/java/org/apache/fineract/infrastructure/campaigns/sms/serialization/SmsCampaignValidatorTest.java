@@ -18,27 +18,74 @@
  */
 package org.apache.fineract.infrastructure.campaigns.sms.serialization;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.campaigns.sms.constants.SmsCampaignTriggerType;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Regression tests for the NullPointerException thrown when the mandatory {@code triggerType} parameter is omitted from
- * SMS campaign create/update requests. The validator queued a {@code notNull} validation error but dereferenced the
- * value before throwing, turning a client error into an HTTP 500.
+ * Regression tests for SMS campaign request and transition date validation.
  */
 class SmsCampaignValidatorTest {
+
+    private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 1, 15);
+    private static final LocalDate FUTURE_ACTIVATION_DATE = BUSINESS_DATE.plusDays(1);
+    private static final LocalDate FUTURE_SUBMITTED_ON_DATE = BUSINESS_DATE.plusDays(2);
 
     private SmsCampaignValidator validator;
 
     @BeforeEach
     void setUp() {
         validator = new SmsCampaignValidator(new FromJsonHelper());
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE)));
+    }
+
+    @AfterEach
+    void tearDown() {
+        ThreadLocalContextUtil.reset();
+    }
+
+    @Test
+    void activationReportsDateErrorCodesInOriginalOrder() {
+        final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateActivationDates(FUTURE_SUBMITTED_ON_DATE, FUTURE_ACTIVATION_DATE));
+
+        assertEquals(List.of("error.msg.campaign.submittedOnDate.in.the.future", "error.msg.campaign.submittedOnDate.after.activation.date",
+                "error.msg.campaign.activationDate.in.the.future"), errorCodes(exception));
+    }
+
+    @Test
+    void reactivationReportsDateErrorCodesInOriginalOrder() {
+        final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateReactivationDates(FUTURE_SUBMITTED_ON_DATE, FUTURE_ACTIVATION_DATE));
+
+        assertEquals(List.of("error.msg.campaign.activationDate.in.the.future", "error.msg.campaign.submittedOnDate.after.activation.date",
+                "error.msg.campaign.submittedOnDate.in.the.future"), errorCodes(exception));
+    }
+
+    @Test
+    void closureReportsFutureDateErrorCode() {
+        final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateClosureDate(BUSINESS_DATE.plusDays(1)));
+
+        assertEquals(List.of("error.msg.campaign.closureDate.in.the.future"), errorCodes(exception));
+    }
+
+    private static List<String> errorCodes(final PlatformApiDataValidationException exception) {
+        return exception.getErrors().stream().map(ApiParameterError::getUserMessageGlobalisationCode).toList();
     }
 
     @Test
