@@ -49,7 +49,7 @@ Options:
 Required GL Account mappings when Buy Down Fee is enabled:
 
 * *Buy Down Expense Account*: `buyDownExpenseAccountId` - mandatory when enabled
-* *Deferred Income Liability Account*: `deferredIncomeLiabilityAccountId` - mandatory when enabled  
+* *Deferred Income Account*: `deferredIncomeLiabilityAccountId` - mandatory when enabled; ASSET or LIABILITY  
 * *Income from Buy Down Account*: `incomeFromBuyDownAccountId` - mandatory when enabled
 
 [IMPORTANT]
@@ -65,7 +65,7 @@ When `enableBuyDownFee` is set to `true`, all following parameters become mandat
 * `buyDownFeeStrategy` - must be "EQUAL_AMORTIZATION"
 * `buyDownFeeIncomeType` - must be "FEE" or "INTEREST"
 * `buyDownExpenseAccountId` - must reference a valid GL account
-* `deferredIncomeLiabilityAccountId` - must reference a valid GL account
+* `deferredIncomeLiabilityAccountId` - must reference a valid ASSET or LIABILITY GL account
 * `incomeFromBuyDownAccountId` - must reference a valid GL account
 
 == Validation Rules
@@ -80,7 +80,7 @@ When `enableBuyDownFee` is set to `true`, all following parameters become mandat
 * Both expense and income GL accounts must be provided and valid
 * GL accounts must have correct account types (EXPENSE and INCOME respectively)
 * `deferredIncomeLiabilityAccountId` mapping requirements:
-  - Must be a valid LIABILITY type GL account
+  - Must be a valid ASSET or LIABILITY type GL account
   - Represents temporary holding of not-yet-recognized income
   - Used to track unamortized Buy Down Fee portion
   - Cannot be zero or null when Buy Down Fee is enabled
@@ -177,7 +177,7 @@ The Buy Down Fee transaction in Apache Fineract performs the following actions:
 ** Not merged with disbursements or repayments
 * Triggers accounting entries
 ** Debits "Buy Down Expense Account" (Expense)
-** Credits "Deferred Income Liability Account" (Liability)
+** Credits "Deferred Income Account" (Asset or Liability, as mapped on the product)
 ** Does not recognize income upfront
 * Initiates daily amortization
 ** Source for daily income recognition through "Buy Down Fee Amortization" transactions
@@ -191,14 +191,14 @@ The Buy Down Fee transaction in Apache Fineract performs the following actions:
 
 |Buy Down Fee
 |Buy Down Expense Account
-|Deferred Income Liability Account
+|Deferred Income Account
 |===
 
 === Buy Down Fee Amortization
 
 A Buy Down Fee Amortization transaction in Apache Fineract does the following:
 
-* *Recognizes Deferred Income Over Time*: Transfers a portion of the buy down fee (originally posted as a liability) into recognized income, based on a configured daily amortization strategy.
+* *Recognizes Deferred Income Over Time*: Transfers a portion of the buy down fee (originally posted to the mapped deferred income account) into recognized income, based on a configured daily amortization strategy.
 
 * *Daily Posting*: The system automatically creates this transaction each day from the date of buy down fee until the loan maturity or until the full amount is amortized. This is handled by a background job during the COB (Close of Business) process.
 
@@ -211,7 +211,7 @@ A Buy Down Fee Amortization transaction in Apache Fineract does the following:
 |Scenario |Debit |Credit
 
 |Daily amortization
-|Deferred Income Liability Account
+|Deferred Income Account
 |Income from Buy Down Account
 |===
 
@@ -253,7 +253,7 @@ A Buy Down Fee Adjustment transaction in Apache Fineract serves to reduce the ba
 |Scenario |Debit |Credit
 
 |Buy Down Fee Adjustment
-|Deferred Income Liability Account
+|Deferred Income Account
 |Buy Down Expense Account
 |===
 
@@ -280,7 +280,7 @@ A Buy Down Fee Amortization Adjustment in Apache Fineract is a special transacti
 
 |Buy Down Fee Amortization Adjustment
 |Income from Buy Down Account
-|Deferred Income Liability Account
+|Deferred Income Account
 |===
 
 ==== Key Characteristics
@@ -490,19 +490,19 @@ Buy Down Fee operations are stored in `m_loan_transaction` table with these tran
 
 |Buy Down Fee
 |Buy Down Expense Account
-|Deferred Income Liability Account
+|Deferred Income Account
 
 |Buy Down Fee Amortization
-|Deferred Income Liability Account
+|Deferred Income Account
 |Income from Buy Down Account
 
 |Buy Down Fee Adjustment
-|Deferred Income Liability Account
+|Deferred Income Account
 |Buy Down Expense Account
 
 |Buy Down Fee Amortization Adjustment
 |Income from Buy Down Account
-|Deferred Income Liability Account
+|Deferred Income Account
 |===
 
 == Business Events
@@ -545,5 +545,5 @@ Buy Down Fee transactions are separate from the loan disbursement logic and do n
 * Buy down fee transactions support backdating
 * Adjustment transactions must not predate the original buy down fee
 * No automatic reversal is supported; must be handled manually via dedicated transactions
-* Proper GL accounts must be set for Buy Down Expense, Deferred Income Liability, and Income from Buy Down to enable this functionality
+* Proper GL accounts must be set for Buy Down Expense, Deferred Income (Asset or Liability), and Income from Buy Down to enable this functionality
 ====
