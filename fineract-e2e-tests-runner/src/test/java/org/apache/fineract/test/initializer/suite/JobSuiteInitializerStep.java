@@ -57,20 +57,14 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
         Long jobId = updateExternalEventJobFrequency(EVERY_1_SECONDS);
         log.debug("=== Updated cron expression to EVERY_1_SECONDS ===");
 
-        // CRITICAL: SchedulerGlobalInitializerStep stops the scheduler globally
-        // Solution: START the scheduler so the job runs every 1 second automatically
-        log.debug("Starting scheduler to enable automatic job execution every 1 second...");
-        executeVoid(() -> fineractClient.scheduler().handleCommandsScheduler("start", Map.of()));
-        log.debug("Scheduler started successfully");
+        // Count the runs before the manual run, so the loop below can see it finish
+        log.debug("Reading the job run count before the manual run...");
+        Long initialRunCount = getJobRunCount(jobId);
+        log.debug("Initial job run count: {}", initialRunCount);
 
         // Manually execute once immediately to publish any queued events from initialization
         log.debug("Manually executing '{}' job once to publish queued events...", SEND_ASYNCHRONOUS_EVENTS_JOB_NAME);
         executeVoid(() -> fineractClient.schedulerJob().executeJob(jobId, new JobExecuteRequest(), Map.of("command", "executeJob")));
-
-        // Poll job history to confirm it ran
-        log.debug("Polling job history to confirm initial execution...");
-        Long initialRunCount = getJobRunCount(jobId);
-        log.debug("Initial job run count: {}", initialRunCount);
 
         boolean jobRan = false;
         for (int i = 0; i < 30; i++) {
@@ -86,6 +80,13 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
         if (!jobRan) {
             log.warn("WARNING: Job execution could not be confirmed via history polling");
         }
+
+        // SchedulerGlobalInitializerStep stops the scheduler globally, so start it here to run the job every 1 second.
+        // Start it only after the manual run has finished: startScheduler() saves the job row it read earlier, and if
+        // the run ends in between, that save sets currentlyRunning back to true and every cron run is vetoed.
+        log.debug("Starting scheduler to enable automatic job execution every 1 second...");
+        executeVoid(() -> fineractClient.scheduler().handleCommandsScheduler("start", Map.of()));
+        log.debug("Scheduler started successfully");
 
         // Wait for events to propagate to ActiveMQ
         log.debug("Waiting 1 second for event propagation to ActiveMQ...");
