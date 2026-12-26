@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.infrastructure.security.filter;
 
-import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,30 +29,33 @@ import org.apache.fineract.infrastructure.security.service.AuthTenantDetailsServ
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/**
+ * Sets the tenant of the request: from the {@code tenantId} parameter on the sign-in and OAuth2 endpoints, otherwise
+ * from the decoded bearer token, or from the parameter when there is no token.
+ */
 @RequiredArgsConstructor
 public class TenantAwareAuthenticationFilter extends OncePerRequestFilter {
 
+    static final String TENANT_CLAIM = "tenant";
+
     private final BearerTokenResolver resolver;
     private final AuthTenantDetailsService tenantDetailsService;
+    private final JwtDecoder jwtDecoder;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
         try {
-            String token = resolver.resolve(request);
-            String tenantId;
-            if (token != null) {
-                var jwt = JWTParser.parse(token); // not validated here!
-                var claims = jwt.getJWTClaimsSet();
-                tenantId = (String) claims.getClaim("tenant");
-            } else {
-                tenantId = request.getParameter("tenantId");
+            final String tenantId = resolveTenantId(request);
+            if (tenantId != null) {
+                ThreadLocalContextUtil.setTenant(tenantDetailsService.loadTenantById(tenantId, false));
             }
-            ThreadLocalContextUtil.setTenant(tenantDetailsService.loadTenantById(tenantId, false));
         } catch (DataAccessResourceFailureException | CannotCreateTransactionException | TransientDataAccessResourceException e) {
             ThreadLocalContextUtil.reset();
             throw e; // the database is down: let DatabaseUnavailableFilter answer 503
@@ -68,5 +70,26 @@ public class TenantAwareAuthenticationFilter extends OncePerRequestFilter {
         } finally {
             ThreadLocalContextUtil.reset();
         }
+    }
+
+    private String resolveTenantId(final HttpServletRequest request) {
+        if (isSignInEndpoint(request)) {
+            return request.getParameter("tenantId");
+        }
+        final String token = resolver.resolve(request);
+        if (token == null) {
+            return request.getParameter("tenantId");
+        }
+        try {
+            return jwtDecoder.decode(token).getClaimAsString(TENANT_CLAIM);
+        } catch (JwtException e) {
+            logger.debug("The bearer token was refused, the request continues without a tenant", e);
+            return null;
+        }
+    }
+
+    static boolean isSignInEndpoint(final HttpServletRequest request) {
+        final String path = request.getRequestURI().substring(request.getContextPath().length());
+        return path.equals("/login") || path.startsWith("/oauth2/");
     }
 }

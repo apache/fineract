@@ -38,6 +38,7 @@ import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.transaction.CannotCreateTransactionException;
 
@@ -49,7 +50,7 @@ class TenantAwareAuthenticationFilterDatabaseDownTest {
 
     private final AuthTenantDetailsService tenantService = mock(AuthTenantDetailsService.class);
     private final TenantAwareAuthenticationFilter underTest = new TenantAwareAuthenticationFilter(new DefaultBearerTokenResolver(),
-            tenantService);
+            tenantService, mock(JwtDecoder.class));
     private final DatabaseUnavailableFilter frontFilter = new DatabaseUnavailableFilter();
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/fineract-provider/api/v1/clients");
     private final MockHttpServletResponse response = new MockHttpServletResponse();

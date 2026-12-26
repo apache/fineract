@@ -32,7 +32,7 @@ public class HookEvent extends FineractEvent {
 
     public HookEvent(final HookEventSource source, final String payload, final AppUser appUser, FineractContext fineractContext) {
         super(source, fineractContext);
-        this.payload = payload;
+        this.payload = HookPayloadRedactor.redact(payload);
         this.appUser = appUser;
     }
 }
