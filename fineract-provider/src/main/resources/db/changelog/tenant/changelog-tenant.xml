@@ -321,4 +321,5 @@
     <include file="parts/0299_add_version_to_command_source.xml" relativeToChangelogFile="true" />
     <include file="parts/0300_add_deferred_charge_amortization_business_step.xml" relativeToChangelogFile="true" />
     <include file="parts/0301_add_client_text_search_trigram_indexes.xml" relativeToChangelogFile="true" />
+    <include file="parts/0302_fix_report_sql_differences_between_databases.xml" relativeToChangelogFile="true" />
 </databaseChangeLog>
