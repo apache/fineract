@@ -51,6 +51,15 @@ public interface LoanDeferredChargeAmortizationProcessingService {
     void processDeferredChargeAmortizationOnLoanClosure(@NonNull Loan loan, boolean addJournal);
 
     /**
+     * One-shot release of remaining deferred charge income when an external asset owner sale or transfer settles.
+     * Creates specified-due-date deferrals due on or before {@code transactionDate}, then recalculates each open FLAT
+     * balance to its window end (same remainder rule as closure). Transaction date is the settlement date. Does not
+     * mark non-deleted balances closed so a later COB run can keep the sale release via the
+     * fully-amortized-on-sale-or-closure window.
+     */
+    void processDeferredChargeAmortizationOnLoanSale(@NonNull Loan loan, @NonNull LocalDate transactionDate, boolean addJournal);
+
+    /**
      * Releases remaining unrecognized deferred charge income on charge-off. Sets {@code chargedOffAmount} from
      * unrecognized per open non-deleted balance, zeros unrecognized, and links the amortization transaction(s) to the
      * charge-off with RELATED. Transaction date is the charged-off date (else business date).
@@ -63,6 +72,22 @@ public interface LoanDeferredChargeAmortizationProcessingService {
      * charge-off).
      */
     void processDeferredChargeAmortizationOnLoanUndoChargeOff(@NonNull LoanTransaction chargeOffTransaction);
+
+    /**
+     * When a charge-off is reverse-replayed, reverse RELATED deferred-charge AM / AM_ADJ on the old charge-off, restore
+     * {@code charged_off} onto unrecognized, then release again against the replayed charge-off for balances whose
+     * charge is not waived. For charges waived earlier, posts the AM_ADJ again against the replayed charge-off; the
+     * charge whose waive caused the replay is left for its own lifecycle adjustment.
+     */
+    void processDeferredChargeAmortizationOnChargeOffReplay(@NonNull LoanTransaction oldChargeOff, @NonNull LoanTransaction newChargeOff);
+
+    /**
+     * Waive dated on or before the charge-off date while the loan is charged off (COB does not run on charged-off
+     * loans): recalculates the balance linked by {@code ADJUSTMENT} from {@code lifecycleTransaction} to the charge-off
+     * date and posts an AM_ADJ for income recognized above that target, dated on the charge-off date and RELATED to the
+     * charge-off so undo charge-off reverses it. No-op otherwise.
+     */
+    void processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(@NonNull LoanTransaction lifecycleTransaction);
 
     /**
      * Closes deleted-but-not-closed balances with an AM_ADJ for already recognized amounts only. Does not recognize

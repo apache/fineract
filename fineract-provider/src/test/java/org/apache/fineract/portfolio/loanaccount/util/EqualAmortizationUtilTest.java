@@ -215,6 +215,20 @@ class EqualAmortizationUtilTest {
         assertEquals(withWaiverOnEnd.getAmount(), withLateWaiver.getAmount());
     }
 
+    @Test
+    void adjustmentBeforeBalanceDate_clampedToBalanceDate() {
+        final LocalDate windowEnd = START.plusDays(30);
+        final BigDecimal amount = new BigDecimal("30.00");
+
+        final Money withEarlyWaiver = EqualAmortizationUtil.calculateTotalAmortizationTillDate(amount, START,
+                List.of(adj(START.minusDays(5), "5.00")), windowEnd, windowEnd, USD);
+        final Money withWaiverOnStart = EqualAmortizationUtil.calculateTotalAmortizationTillDate(amount, START, List.of(adj(START, "5.00")),
+                windowEnd, windowEnd, USD);
+
+        assertEquals(new BigDecimal("25.00"), withEarlyWaiver.getAmount());
+        assertEquals(withWaiverOnStart.getAmount(), withEarlyWaiver.getAmount());
+    }
+
     private static AmortizationAdjustment adj(final LocalDate date, final String amount) {
         return new AmortizationAdjustment(date, new BigDecimal(amount));
     }

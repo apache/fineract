@@ -24,12 +24,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.event.business.BusinessEventListener;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
@@ -49,6 +51,7 @@ public class LoanDeferredChargeAmortizationEventService {
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
+    private final ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository;
 
     @PostConstruct
     public void addListeners() {
@@ -58,10 +61,17 @@ public class LoanDeferredChargeAmortizationEventService {
         businessEventNotifierService.addPostBusinessEventListener(LoanUndoChargeOffBusinessEvent.class,
                 new LoanUndoChargeOffEventListener());
         businessEventNotifierService.addPreBusinessEventListener(LoanChargeOffPreBusinessEvent.class, new LoanChargeOffPreEventListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanAdjustTransactionBusinessEvent.class,
+                new LoanAdjustTransactionListener());
     }
 
     private boolean shouldReleaseOnClosure(final Loan loan) {
         if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+            return false;
+        }
+        // Charge-off already released remaining unrecognized; closure must not recalculate AM/AM_ADJ against that
+        // release.
+        if (loan.isChargedOff()) {
             return false;
         }
         final LoanStatus status = loan.getStatus();
@@ -139,7 +149,41 @@ public class LoanDeferredChargeAmortizationEventService {
                     && !(loan.isChargedOff() || status.isClosedObligationsMet() || status.isClosedWrittenOff() || status.isOverpaid())) {
                 log.debug("Loan undo charge-off on deferred charge amortization for loan {}", loan.getId());
                 loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanUndoChargeOff(loanTransaction);
+                // Sold loans stay ACTIVE, so COB would otherwise resume daily amortization after undo restored
+                // unrecognized. Re-release the remainder on the undo business date while the loan is still sold.
+                if (externalAssetOwnerTransferLoanMappingRepository.findByLoanId(loan.getId()).isPresent()) {
+                    log.debug("Re-release deferred charge income after undo charge-off on sold loan {}", loan.getId());
+                    loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanSale(loan,
+                            DateUtils.getBusinessLocalDate(), true);
+                }
             }
+        }
+    }
+
+    /**
+     * Charge-off reverse-replay replaces the charge-off transaction. Reverse RELATED deferred-charge release on the old
+     * charge-off and re-release against the new one when still applicable.
+     */
+    private final class LoanAdjustTransactionListener implements BusinessEventListener<LoanAdjustTransactionBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanAdjustTransactionBusinessEvent event) {
+            final LoanTransaction oldTransaction = event.get().getTransactionToAdjust();
+            final LoanTransaction newTransaction = event.get().getNewTransactionDetail();
+            if (oldTransaction == null || newTransaction == null || newTransaction.isReversed()) {
+                return;
+            }
+            // Old charge-off is already reversed here, so use typeOf (isChargeOff excludes reversed).
+            if (!oldTransaction.getTypeOf().isChargeOff() || !newTransaction.getTypeOf().isChargeOff()) {
+                return;
+            }
+            final Loan loan = oldTransaction.getLoan();
+            if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+                return;
+            }
+            log.debug("Replay deferred charge amortization after charge-off reverse-replay for loan {}", loan.getId());
+            loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargeOffReplay(oldTransaction,
+                    newTransaction);
         }
     }
 }

@@ -122,6 +122,27 @@ Feature: LoanChargesCumulativeLoan
     #TDOD - need fix, as loan account has current balance amount equal to NSF fee charge amount and status is Overpaid after pay-off
     #Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
+  Scenario: Specified due date charge due on the disbursement date can be waived, then the waive undone on a loan without charge amortization
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data
+    And Admin successfully creates a new customised Loan submitted on date: "01 January 2026", with Principal: "750", a loanTermFrequency: 3 months, and numberOfRepayments: 3
+    And Admin successfully approves the loan on "01 January 2026" with "750" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "750" EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 January 2026" due date and 10 EUR transaction amount
+    Then Loan has 760 outstanding amount
+    When Admin waives due date charge
+    Then Loan has 750 outstanding amount
+    When Admin makes waive undone for charge
+    Then Loan has 760 outstanding amount
+    And Loan Repayment schedule has 3 periods, with the following data for periods:
+      | Nr | Days | Date             | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid | In advance | Late | Outstanding |
+      |    |      | 01 January 2026  |           | 750.0           |               |          | 0.0  |           | 0.0   | 0.0  |            |      |             |
+      | 1  | 31   | 01 February 2026 |           | 500.0           | 250.0         | 0.0      | 10.0 | 0.0       | 260.0 | 0.0  | 0.0        | 0.0  | 260.0       |
+      | 2  | 28   | 01 March 2026    |           | 250.0           | 250.0         | 0.0      | 0.0  | 0.0       | 250.0 | 0.0  | 0.0        | 0.0  | 250.0       |
+      | 3  | 31   | 01 April 2026    |           | 0.0             | 250.0         | 0.0      | 0.0  | 0.0       | 250.0 | 0.0  | 0.0        | 0.0  | 250.0       |
+    When Loan Pay-off is made on "01 January 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
   @TestRailId:C2472
   Scenario: Charge adjustment works properly
     When Admin sets the business date to "22 October 2022"
