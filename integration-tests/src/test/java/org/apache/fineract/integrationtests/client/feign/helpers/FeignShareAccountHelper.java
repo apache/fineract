@@ -111,6 +111,13 @@ public class FeignShareAccountHelper {
                 "approve");
     }
 
+    public CallFailedRuntimeException approveExpectingError(Long shareAccountId, String approvedDate, String note, String dateFormat,
+            String locale) {
+        return fail(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId,
+                new PostAccountsTypeAccountIdRequest().approvedDate(approvedDate).note(note).dateFormat(dateFormat).locale(locale),
+                "approve"));
+    }
+
     public void activate(Long shareAccountId, String activatedDate, String dateFormat, String locale) {
         command(shareAccountId, new PostAccountsTypeAccountIdRequest().activatedDate(activatedDate).dateFormat(dateFormat).locale(locale),
                 "activate");

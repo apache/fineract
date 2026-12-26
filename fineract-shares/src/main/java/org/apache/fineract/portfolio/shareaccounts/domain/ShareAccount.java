@@ -422,7 +422,10 @@ public class ShareAccount extends AbstractPersistableCustom<Long> {
         for (ShareAccountTransaction transaction : this.shareAccountTransactions) {
             if (transaction.isPurchasTransaction()) {
                 transaction.undoApprove();
-                tempTotalShares += transaction.getTotalShares();
+                // an edited application keeps its replaced purchase as an inactive transaction
+                if (transaction.isActive()) {
+                    tempTotalShares += transaction.getTotalShares();
+                }
             }
         }
         this.totalSharesPending = tempTotalShares;

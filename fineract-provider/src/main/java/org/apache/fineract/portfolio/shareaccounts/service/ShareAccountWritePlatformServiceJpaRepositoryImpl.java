@@ -335,10 +335,14 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     journalEntryTransactions.add(transaction.getId());
                 }
             }
+            final Set<ShareAccountTransaction> pendingPurchases = account.getPendingForApprovalSharePurchaseTransactions();
+            // the approval added these shares to the total subscribed shares
+            releaseSubscribedShares(account.getShareProduct(),
+                    pendingPurchases.stream().mapToLong(ShareAccountTransaction::getTotalShares).sum());
+
             LocalDate transactionDate = DateUtils.getBusinessLocalDate();
             this.journalEntryWritePlatformService.revertShareAccountJournalEntries(journalEntryTransactions, transactionDate);
-            journalEntryWritePlatformService.createJournalEntriesForShares(
-                    populateJournalEntries(account, account.getPendingForApprovalSharePurchaseTransactions()));
+            journalEntryWritePlatformService.createJournalEntriesForShares(populateJournalEntries(account, pendingPurchases));
             return new CommandProcessingResultBuilder() //
                     .withCommandId(jsonCommand.commandId()) //
                     .withEntityId(accountId) //
@@ -452,11 +456,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                 // after saving, entity will have different object. So need to
                 // retrieve the entity object
                 transaction = account.getShareAccountTransaction(transaction);
-                Long redeemShares = transaction.getTotalShares();
-                ShareProduct shareProduct = account.getShareProduct();
-                // remove the redeem shares from total subscribed shares
-                shareProduct.removeSubscribedShares(redeemShares);
-                this.shareProductRepository.saveAndFlush(shareProduct);
+                releaseSubscribedShares(account.getShareProduct(), transaction.getTotalShares());
 
                 Set<ShareAccountTransaction> transactions = new HashSet<>();
                 transactions.add(transaction);
@@ -495,6 +495,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                 ShareAccountTransaction transaction = (ShareAccountTransaction) changes
                         .get(ShareAccountApiConstants.requestedshares_paramname);
                 transaction = account.getShareAccountTransaction(transaction);
+                releaseSubscribedShares(account.getShareProduct(), transaction.getTotalShares());
                 Set<ShareAccountTransaction> transactions = new HashSet<>();
                 transactions.add(transaction);
                 this.journalEntryWritePlatformService.createJournalEntriesForShares(populateJournalEntries(account, transactions));
@@ -512,6 +513,11 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
             handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
             return CommandProcessingResult.empty();
         }
+    }
+
+    private void releaseSubscribedShares(final ShareProduct shareProduct, final Long shares) {
+        shareProduct.removeSubscribedShares(shares);
+        this.shareProductRepository.saveAndFlush(shareProduct);
     }
 
     private Map<String, Object> attachPaymentDetail(final JsonCommand jsonCommand, final ShareAccountTransaction transaction) {
