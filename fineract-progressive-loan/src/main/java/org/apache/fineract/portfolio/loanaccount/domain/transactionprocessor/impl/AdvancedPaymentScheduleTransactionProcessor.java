@@ -1780,9 +1780,14 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         final List<LoanCharge> loanInstallmentFeeCharges = loan.getActiveCharges().stream()
                 .filter(c -> c.isInstalmentFee() && c.getSubmittedOnDate().isBefore(loanTransaction.getTransactionDate())).toList();
         final Map<Integer, BigDecimal> otherFees = new HashMap<>();
+        final Map<Integer, BigDecimal> otherPenalties = new HashMap<>();
         if (keepOtherFees) {
-            loan.getRepaymentScheduleInstallments().forEach(installment -> otherFees.put(installment.getInstallmentNumber(),
-                    MathUtil.nullToZero(installment.getFeeChargesCharged()).subtract(installmentChargesOf(installment))));
+            loan.getRepaymentScheduleInstallments().forEach(installment -> {
+                otherFees.put(installment.getInstallmentNumber(),
+                        MathUtil.nullToZero(installment.getFeeChargesCharged()).subtract(installmentChargesOf(installment, false)));
+                otherPenalties.put(installment.getInstallmentNumber(),
+                        MathUtil.nullToZero(installment.getPenaltyCharges()).subtract(installmentChargesOf(installment, true)));
+            });
         }
         loanChargeService.recalculateParticularChargesAfterTransactionOccurs(loan, loanInstallmentFeeCharges,
                 loanTransaction.getTransactionDate());
@@ -1793,10 +1798,15 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 if (installment.isDownPayment()) {
                     continue;
                 }
-                final BigDecimal newFee = installmentChargesOf(installment)
+                final BigDecimal newFee = installmentChargesOf(installment, false)
                         .add(otherFees.getOrDefault(installment.getInstallmentNumber(), ZERO));
                 if (newFee.compareTo(ZERO) != 0) {
                     installment.setFeeChargesCharged(newFee);
+                }
+                final BigDecimal newPenalty = installmentChargesOf(installment, true)
+                        .add(otherPenalties.getOrDefault(installment.getInstallmentNumber(), ZERO));
+                if (newPenalty.compareTo(ZERO) != 0) {
+                    installment.setPenaltyCharges(newPenalty);
                 }
             }
         }
@@ -2357,9 +2367,10 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         return Arrays.stream(components).allMatch(Money::isZero);
     }
 
-    private static BigDecimal installmentChargesOf(final LoanRepaymentScheduleInstallment installment) {
-        return installment.getInstallmentCharges().stream().map(LoanInstallmentCharge::getAmount).filter(Objects::nonNull).reduce(ZERO,
-                BigDecimal::add);
+    private static BigDecimal installmentChargesOf(final LoanRepaymentScheduleInstallment installment, final boolean penalty) {
+        return installment.getInstallmentCharges().stream()
+                .filter(charge -> charge.getLoanCharge() != null && charge.getLoanCharge().isPenaltyCharge() == penalty)
+                .map(LoanInstallmentCharge::getAmount).filter(Objects::nonNull).reduce(ZERO, BigDecimal::add);
     }
 
     /**

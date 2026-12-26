@@ -251,6 +251,45 @@ public class FeignLoanForeclosureProgressiveTest extends FeignLoanTestBase {
     }
 
     @Test
+    void testContractTerminationWithAnInstallmentPenaltyLeavesWhatTheTemplateShows() {
+        final Long loanId = createDisbursedLoanWithAFlatInstallmentPenalty();
+
+        runAt(MID_PERIOD_DATE, () -> {
+            verifyEachInstallmentCarriesAPenaltyOfFive(loanId);
+            final GetLoansLoanIdTransactionsTemplateResponse template = transactionHelper.retrieveTransactionTemplate(loanId,
+                    "contractTermination", LoanTestData.DATETIME_PATTERN, MID_PERIOD_DATE, LoanTestData.LOCALE);
+
+            applyContractTermination(loanId, MID_PERIOD_DATE);
+
+            // The termination pays nothing: what it leaves outstanding must be what the template showed.
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+            assertAmount(amount(template.getPenaltyChargesPortion()), loan.getSummary().getPenaltyChargesOutstanding());
+            // The penalties of installments 1-3 stay, the penalty of installment 4 ends with it: 15
+            assertAmount(BigDecimal.valueOf(15.0), loan.getSummary().getPenaltyChargesOutstanding());
+            assertEquals(3, repaymentPeriods(loan).size(), "the schedule ends on the termination date");
+        });
+    }
+
+    @Test
+    void testForeclosureWithAnInstallmentPenaltyClosesTheLoan() {
+        final Long loanId = createDisbursedLoanWithAFlatInstallmentPenalty();
+
+        runAt(MID_PERIOD_DATE, () -> {
+            verifyEachInstallmentCarriesAPenaltyOfFive(loanId);
+            final GetLoansLoanIdTransactionsTemplateResponse template = foreclosureTemplate(loanId, MID_PERIOD_DATE);
+
+            forecloseLoan(loanId, foreclosure(MID_PERIOD_DATE));
+
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+            verifyClosedWithoutOverpayment(loan);
+            final GetLoansLoanIdTransactions foreclosure = foreclosureRepayment(loan, LocalDate.of(2026, 3, 15));
+            assertAmount(amount(template.getAmount()), foreclosure.getAmount());
+            assertAmount(BigDecimal.valueOf(15.0), foreclosure.getPenaltyChargesPortion());
+            assertEquals(3, repaymentPeriods(loan).size(), "the schedule ends on the foreclosure date");
+        });
+    }
+
+    @Test
     void testGoodwillCreditAfterForeclosureKeepsTheForeclosure() {
         final Long loanId = createDisbursedLoan();
         final GetLoansLoanIdTransactions[] foreclosureHolder = new GetLoansLoanIdTransactions[1];
@@ -344,6 +383,27 @@ public class FeignLoanForeclosureProgressiveTest extends FeignLoanTestBase {
         return createDisbursedLoan(
                 fourInstallmentsProgressiveWithAdvancedAllocation().accountingRule(ACCOUNTING_NONE).enableAccrualActivityPosting(null),
                 List.of(new PostLoansRequestChargeData().chargeId(chargeIdHolder[0]).amount(BigDecimal.valueOf(5.0))));
+    }
+
+    private Long createDisbursedLoanWithAFlatInstallmentPenalty() {
+        final Long[] chargeIdHolder = new Long[1];
+        runAt(DISBURSEMENT_DATE,
+                () -> chargeIdHolder[0] = chargesHelper
+                        .createCharge(
+                                ChargeRequestBuilders.loanInstallmentCharge(ChargeCalculationType.FLAT, 5.0, true).currencyCode("EUR"))
+                        .getResourceId());
+        // No accounting until FINERACT-3314 is fixed, as in createDisbursedLoanWithAFlatInstallmentFee
+        return createDisbursedLoan(
+                fourInstallmentsProgressiveWithAdvancedAllocation().accountingRule(ACCOUNTING_NONE).enableAccrualActivityPosting(null),
+                List.of(new PostLoansRequestChargeData().chargeId(chargeIdHolder[0]).amount(BigDecimal.valueOf(5.0))));
+    }
+
+    private void verifyEachInstallmentCarriesAPenaltyOfFive(final Long loanId) {
+        final List<GetLoansLoanIdRepaymentPeriod> periods = repaymentPeriods(getLoanDetails(loanId));
+        assertEquals(4, periods.size(), "PRECONDITION NOT MET: expected 4 installments");
+        for (final GetLoansLoanIdRepaymentPeriod period : periods) {
+            assertAmount(BigDecimal.valueOf(5.0), Objects.requireNonNullElse(period.getPenaltyChargesDue(), BigDecimal.ZERO));
+        }
     }
 
     /** A fee or penalty of 10 due in the second installment and left unpaid. */

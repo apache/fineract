@@ -2222,4 +2222,76 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
             assertTrue(installment.getInstallmentCharges().contains(charge));
         });
     }
+
+    @Test
+    void recalculateInstallmentFeeChargesUpdatesPenaltyChargesWithoutTouchingFeeChargesWhenKeepingOtherFees() {
+        final Loan loan = mock(Loan.class);
+        final LocalDate submittedOnDate = LocalDate.of(2026, 1, 1);
+        final LocalDate txDate = LocalDate.of(2026, 3, 15);
+        final LoanTransaction transaction = mock(LoanTransaction.class);
+        when(transaction.getLoan()).thenReturn(loan);
+        when(transaction.getTransactionDate()).thenReturn(txDate);
+
+        final LoanCharge installmentPenalty = mock(LoanCharge.class);
+        when(installmentPenalty.isInstalmentFee()).thenReturn(true);
+        when(installmentPenalty.isPenaltyCharge()).thenReturn(true);
+        when(installmentPenalty.getSubmittedOnDate()).thenReturn(submittedOnDate);
+        when(loan.getActiveCharges()).thenReturn(Set.of(installmentPenalty));
+
+        final LoanRepaymentScheduleInstallment installment = new LoanRepaymentScheduleInstallment(loan, 1, LocalDate.of(2026, 2, 1), txDate,
+                BigDecimal.valueOf(500), BigDecimal.ZERO, BigDecimal.valueOf(20), BigDecimal.valueOf(15), null, null, null, null, false,
+                false, false);
+        final LoanInstallmentCharge oldInstallmentPenalty = new LoanInstallmentCharge(BigDecimal.valueOf(5), installmentPenalty,
+                installment);
+        installment.getInstallmentCharges().add(oldInstallmentPenalty);
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+
+        final LoanChargeService loanChargeService = (LoanChargeService) ReflectionTestUtils.getField(underTest, "loanChargeService");
+        Mockito.doAnswer(invocation -> {
+            installment.getInstallmentCharges().clear();
+            installment.getInstallmentCharges().add(new LoanInstallmentCharge(BigDecimal.valueOf(8), installmentPenalty, installment));
+            return null;
+        }).when(loanChargeService).recalculateParticularChargesAfterTransactionOccurs(loan, List.of(installmentPenalty), txDate);
+
+        ReflectionTestUtils.invokeMethod(underTest, "recalculateInstallmentFeeCharges", transaction, true);
+
+        // Non-installment fee (20) stays untouched; non-installment penalty (10) + recalculated installment penalty (8)
+        // = 18
+        assertEquals(0, BigDecimal.valueOf(20).compareTo(installment.getFeeChargesCharged()));
+        assertEquals(0, BigDecimal.valueOf(18).compareTo(installment.getPenaltyCharges()));
+    }
+
+    @Test
+    void recalculateInstallmentFeeChargesWithKeepOtherFeesFalseDoesNotCopyPenaltyIntoFeeChargesOrWipeNonInstallmentFees() {
+        final Loan loan = mock(Loan.class);
+        final LocalDate submittedOnDate = LocalDate.of(2026, 1, 1);
+        final LocalDate txDate = LocalDate.of(2026, 1, 15);
+        final LoanTransaction transaction = mock(LoanTransaction.class);
+        when(transaction.getLoan()).thenReturn(loan);
+        when(transaction.getTransactionDate()).thenReturn(txDate);
+
+        final LoanCharge installmentPenalty = mock(LoanCharge.class);
+        when(installmentPenalty.isInstalmentFee()).thenReturn(true);
+        when(installmentPenalty.isPenaltyCharge()).thenReturn(true);
+        when(installmentPenalty.getSubmittedOnDate()).thenReturn(submittedOnDate);
+        when(loan.getActiveCharges()).thenReturn(Set.of(installmentPenalty));
+
+        final LoanRepaymentScheduleInstallment installment = new LoanRepaymentScheduleInstallment(loan, 1, LocalDate.of(2026, 1, 1),
+                LocalDate.of(2026, 2, 1), BigDecimal.valueOf(250), BigDecimal.ZERO, BigDecimal.valueOf(20), BigDecimal.valueOf(5), null,
+                null, null, null, false, false, false);
+        installment.getInstallmentCharges().add(new LoanInstallmentCharge(BigDecimal.valueOf(5), installmentPenalty, installment));
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+
+        final LoanChargeService loanChargeService = (LoanChargeService) ReflectionTestUtils.getField(underTest, "loanChargeService");
+        Mockito.doAnswer(invocation -> {
+            installment.getInstallmentCharges().clear();
+            installment.getInstallmentCharges().add(new LoanInstallmentCharge(BigDecimal.valueOf(7), installmentPenalty, installment));
+            return null;
+        }).when(loanChargeService).recalculateParticularChargesAfterTransactionOccurs(loan, List.of(installmentPenalty), txDate);
+
+        ReflectionTestUtils.invokeMethod(underTest, "recalculateInstallmentFeeCharges", transaction, false);
+
+        assertEquals(0, BigDecimal.valueOf(20).compareTo(installment.getFeeChargesCharged()));
+        assertEquals(0, BigDecimal.valueOf(7).compareTo(installment.getPenaltyCharges()));
+    }
 }
