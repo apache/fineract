@@ -21,15 +21,22 @@ package org.apache.fineract.batch.command.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 
 import jakarta.ws.rs.HttpMethod;
+import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.loanaccount.api.LoanTransactionsApiResource;
+import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionData;
 import org.apache.http.HttpStatus;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -69,8 +76,14 @@ public class GetLoanTransactionByIdCommandStrategyTest {
                 + "\"unrecognizedIncomePortion\":0,\"outstandingLoanBalance\":0,\"submittedOnDate\":[2022,3,29],\"manuallyReversed\":false,"
                 + "\"loanChargePaidByList\":[],\"numberOfRepayments\":0}";
 
+        final LoanTransactionData transactionData = LoanTransactionData.builder().id(12L).build();
+        final MultivaluedHashMap<String, String> batchQueryParameters = new MultivaluedHashMap<>();
+        given(testContext.uriInfo.getQueryParameters()).willReturn(batchQueryParameters);
+        given(testContext.apiRequestParameterHelper.process(batchQueryParameters)).willReturn(testContext.settings);
         given(testContext.loanTransactionsApiResource.retrieveTransaction(eq(loanId), eq(transactionId), eq(fields), any(UriInfo.class)))
-                .willReturn(responseBody);
+                .willReturn(transactionData);
+        given(testContext.toApiJsonSerializer.serialize(testContext.settings, transactionData,
+                LoanTransactionsApiResource.RESPONSE_DATA_PARAMETERS)).willReturn(responseBody);
 
         // when
         final BatchResponse response = testContext.subjectToTest.execute(request, testContext.uriInfo);
@@ -80,6 +93,10 @@ public class GetLoanTransactionByIdCommandStrategyTest {
         assertThat(response.getRequestId()).isEqualTo(request.getRequestId());
         assertThat(response.getHeaders()).isEqualTo(request.getHeaders());
         assertThat(response.getBody()).isEqualTo(responseBody);
+        // as before, the settings and the UriInfo are the batch request's, not the relative URL's
+        verify(testContext.apiRequestParameterHelper).process(same(batchQueryParameters));
+        verify(testContext.loanTransactionsApiResource).retrieveTransaction(eq(loanId), eq(transactionId), eq(fields),
+                same(testContext.uriInfo));
     }
 
     /**
@@ -125,6 +142,15 @@ public class GetLoanTransactionByIdCommandStrategyTest {
         @Mock
         private LoanTransactionsApiResource loanTransactionsApiResource;
 
+        @Mock
+        private DefaultToApiJsonSerializer<LoanTransactionData> toApiJsonSerializer;
+
+        @Mock
+        private ApiRequestParameterHelper apiRequestParameterHelper;
+
+        @Mock
+        private ApiRequestJsonSerializationSettings settings;
+
         /**
          * The class under test.
          */
@@ -136,7 +162,8 @@ public class GetLoanTransactionByIdCommandStrategyTest {
 
         TestContext() {
             MockitoAnnotations.openMocks(this);
-            subjectToTest = new GetLoanTransactionByIdCommandStrategy(loanTransactionsApiResource);
+            subjectToTest = new GetLoanTransactionByIdCommandStrategy(loanTransactionsApiResource, toApiJsonSerializer,
+                    apiRequestParameterHelper);
         }
     }
 }

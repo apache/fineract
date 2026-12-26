@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.loanaccount.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -51,10 +53,12 @@ public class LoanTransactionData implements Serializable {
 
     private final Long id;
     private final Long loanId;
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private final ExternalId externalLoanId;
     private final Long officeId;
     private final String officeName;
 
+    @JsonIgnoreProperties("repaymentType")
     private final LoanTransactionEnumData type;
 
     private final LocalDate date;
@@ -70,6 +74,7 @@ public class LoanTransactionData implements Serializable {
     private final BigDecimal penaltyChargesPortion;
     private final BigDecimal overpaymentPortion;
     private final BigDecimal unrecognizedIncomePortion;
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private final ExternalId externalId;
     private final AccountTransferData transfer;
     private final BigDecimal fixedEmiAmount;
@@ -108,6 +113,7 @@ public class LoanTransactionData implements Serializable {
     private List<LoanRepaymentScheduleInstallmentData> loanRepaymentScheduleInstallments;
 
     // Reverse Data
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private final ExternalId reversalExternalId;
     private LocalDate reversedOnDate;
 
