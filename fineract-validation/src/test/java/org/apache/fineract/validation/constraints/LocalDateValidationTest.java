@@ -29,6 +29,8 @@ import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.validator.HibernateValidator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -91,6 +93,17 @@ class LocalDateValidationTest {
     @Test
     void valid() {
         var request = LocalDateModel.builder().format("dd-MM-yyyy").date("12-05-2025").locale("en").build();
+
+        var errors = validator.validate(request);
+
+        assertThat(errors).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "fr_FR, 15 mars 2026", "fr-FR, 15 mars 2026", "de_DE, 15 März 2026", "de-DE, 15 März 2026", "es_ES, 15 marzo 2026",
+            "es-ES, 15 marzo 2026" })
+    void validWithRegionalLocaleTags(String locale, String date) {
+        var request = LocalDateModel.builder().format("dd MMMM yyyy").date(date).locale(locale).build();
 
         var errors = validator.validate(request);
 
