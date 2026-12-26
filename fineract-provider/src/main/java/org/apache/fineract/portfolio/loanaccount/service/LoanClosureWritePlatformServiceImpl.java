@@ -26,6 +26,7 @@ import static org.apache.fineract.portfolio.loanaccount.domain.Loan.WRITTEN_OFF_
 
 import com.google.gson.JsonElement;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,10 +37,13 @@ import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.configuration.service.TemporaryConfigurationServiceContainer;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
+import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.exception.PlatformServiceUnavailableException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -364,6 +368,12 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         if (writeOffTransaction == null) {
             throw new PlatformServiceUnavailableException("error.msg.loan.write.off.transaction.not.found",
                     "Loan :" + loanId + " write off transaction not found", loanId);
+        }
+        if (loan.getLoanTransactions().stream().anyMatch(LoanTransaction::isRecoveryRepayment)) {
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+            new DataValidatorBuilder(dataValidationErrors).resource("loan").parameter("loanStatus")
+                    .failWithCode("cannot.undo.write.off.with.recovery.payments");
+            throw new PlatformApiDataValidationException(dataValidationErrors);
         }
         businessEventNotifierService.notifyPreBusinessEvent(new LoanUndoWrittenOffBusinessEvent(writeOffTransaction));
 
