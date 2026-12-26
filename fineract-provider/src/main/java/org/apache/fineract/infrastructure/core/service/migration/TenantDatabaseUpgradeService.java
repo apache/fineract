@@ -27,15 +27,18 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
-import java.util.function.Function;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import liquibase.Scope;
 import liquibase.ThreadLocalScopeManager;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.exception.LiquibaseException;
+import liquibase.exception.MigrationFailedException;
 import liquibase.integration.spring.SpringLiquibase;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.fineract.infrastructure.core.boot.FineractProfiles;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
@@ -68,6 +71,7 @@ public class TenantDatabaseUpgradeService implements InitializingBean {
     private final ExtendedSpringLiquibaseFactory liquibaseFactory;
     private final TenantDataSourceFactory tenantDataSourceFactory;
     private final Environment environment;
+    private final ReleaseUpgradeVerifier releaseUpgradeVerifier;
 
     // DO NOT REMOVE! Required for liquibase custom task initialization
     private final List<CustomTaskChange> customTaskChangesForDependencyInjection;
@@ -89,10 +93,11 @@ public class TenantDatabaseUpgradeService implements InitializingBean {
         }
         try {
             Scope.setScopeManager(new ThreadLocalScopeManager());
+            releaseUpgradeVerifier.verify();
             upgradeTenantStore();
             upgradeIndividualTenants();
         } catch (LiquibaseException e) {
-            throw new RuntimeException("Error while migrating the schema", e);
+            throw new RuntimeException("Error while migrating the schema: " + failureMessage(e), e);
         }
     }
 
@@ -104,10 +109,12 @@ public class TenantDatabaseUpgradeService implements InitializingBean {
     private void upgradeTenantStore() throws LiquibaseException {
         log.info("Upgrading tenant store DB at {}:{}", fineractProperties.getTenant().getHost(), fineractProperties.getTenant().getPort());
         logTenantStoreDetails();
+        if (databaseStateVerifier.isFlywayOnly(tenantDataSource)) {
+            throw SchemaUpgradeNeededException.flywayOnly("the tenant store");
+        }
         if (databaseStateVerifier.isFirstLiquibaseMigration(tenantDataSource)) {
             ExtendedSpringLiquibase liquibase = liquibaseFactory.create(tenantDataSource, TENANT_STORE_DB_CONTEXT, INITIAL_SWITCH_CONTEXT);
-            applyInitialLiquibase(tenantDataSource, liquibase, "tenant store",
-                    (ds) -> !databaseStateVerifier.isTenantStoreOnLatestUpgradableVersion(ds));
+            liquibase.afterPropertiesSet();
         }
         SpringLiquibase liquibase = liquibaseFactory.create(tenantDataSource, TENANT_STORE_DB_CONTEXT);
         liquibase.afterPropertiesSet();
@@ -149,23 +156,30 @@ public class TenantDatabaseUpgradeService implements InitializingBean {
             }
         }
 
-        List<Exception> exceptions = new ArrayList<>();
+        List<Throwable> failures = new ArrayList<>();
         try {
             for (Future<String> future : futures) {
-                future.get();
+                try {
+                    future.get();
+                } catch (ExecutionException e) {
+                    log.error("Tenant upgrade failed", e.getCause());
+                    failures.add(e.getCause());
+                }
             }
-        } catch (InterruptedException | ExecutionException exception) {
-            exceptions.add(exception);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            failures.add(e);
         } finally {
             tenantUpgradeThreadPoolTaskExecutor.shutdown();
         }
 
-        if (exceptions.isEmpty()) {
-            log.info("Tenant upgrades have successfully finished");
-        } else {
-            exceptions.forEach(e -> log.error("Exception: ", e));
-            throw new RuntimeException("Tenant upgrades had exceptions");
+        if (!failures.isEmpty()) {
+            String messages = failures.stream().map(Throwable::getMessage).collect(Collectors.joining("; "));
+            RuntimeException exception = new RuntimeException("Tenant upgrades had exceptions: " + messages, failures.get(0));
+            failures.stream().skip(1).forEach(exception::addSuppressed);
+            throw exception;
         }
+        log.info("Tenant upgrades have successfully finished");
     }
 
     private ThreadPoolTaskExecutor createTenantUpgradeThreadPoolTaskExecutor() {
@@ -188,40 +202,39 @@ public class TenantDatabaseUpgradeService implements InitializingBean {
             ThreadLocalContextUtil.setTenant(tenant);
             log.info("Upgrade for tenant {} has started", tenant.getTenantIdentifier());
             try (HikariDataSource tenantDataSource = tenantDataSourceFactory.create(tenant)) {
+                if (databaseStateVerifier.isFlywayOnly(tenantDataSource)) {
+                    throw SchemaUpgradeNeededException.flywayOnly("tenant " + tenant.getTenantIdentifier());
+                }
                 // 'initial_switch' and 'custom_changelog' contexts should be controlled by the application
                 // configuration
                 // settings, and we should not use them to control the script order
                 if (databaseStateVerifier.isFirstLiquibaseMigration(tenantDataSource)) {
                     ExtendedSpringLiquibase liquibase = liquibaseFactory.create(tenantDataSource, TENANT_DB_CONTEXT,
                             CUSTOM_CHANGELOG_CONTEXT, INITIAL_SWITCH_CONTEXT, tenant.getTenantIdentifier());
-                    applyInitialLiquibase(tenantDataSource, liquibase, tenant.getTenantIdentifier(),
-                            (ds) -> !databaseStateVerifier.isTenantOnLatestUpgradableVersion(ds));
+                    liquibase.afterPropertiesSet();
                 }
                 SpringLiquibase tenantLiquibase = liquibaseFactory.create(tenantDataSource, TENANT_DB_CONTEXT, CUSTOM_CHANGELOG_CONTEXT,
                         tenant.getTenantIdentifier());
                 tenantLiquibase.afterPropertiesSet();
                 log.info("Upgrade for tenant {} has finished", tenant.getTenantIdentifier());
             } catch (Exception e) {
-                throw new RuntimeException("Exception while upgrading tenant " + tenant.getTenantIdentifier(), e);
+                throw new RuntimeException("Exception while upgrading tenant " + tenant.getTenantIdentifier() + ": " + failureMessage(e),
+                        e);
             }
         } finally {
             ThreadLocalContextUtil.reset();
         }
     }
 
-    private void applyInitialLiquibase(DataSource dataSource, ExtendedSpringLiquibase liquibase, String id,
-            Function<DataSource, Boolean> isUpgradableFn) throws LiquibaseException {
-        if (databaseStateVerifier.isFlywayPresent(dataSource)) {
-            if (isUpgradableFn.apply(dataSource)) {
-                log.error("Cannot proceed with upgrading database {}", id);
-                log.error("It seems the database doesn't have the latest schema changes applied until the 1.6 release");
-                throw new SchemaUpgradeNeededException("Make sure to upgrade to Fineract 1.6 first and then to a newer version");
-            }
-            log.info("This is the first Liquibase migration for {}. We'll sync the changelog for you and then apply everything else", id);
-            liquibase.changeLogSync();
-            log.info("Liquibase changelog sync is complete");
-        } else {
-            liquibase.afterPropertiesSet();
+    /**
+     * The root cause of a failed precondition only says "Preconditions Failed", its onFailMessage is in the
+     * MigrationFailedException.
+     */
+    private static String failureMessage(Exception e) {
+        Throwable failure = ExceptionUtils.throwableOfType(e, MigrationFailedException.class);
+        if (failure == null) {
+            failure = ExceptionUtils.getRootCause(e);
         }
+        return StringUtils.normalizeSpace(failure.getMessage());
     }
 }

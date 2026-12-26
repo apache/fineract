@@ -23,4 +23,9 @@ public class SchemaUpgradeNeededException extends RuntimeException {
     public SchemaUpgradeNeededException(String message) {
         super(message);
     }
+
+    static SchemaUpgradeNeededException flywayOnly(String databases) {
+        return new SchemaUpgradeNeededException(
+                "Upgrade to Fineract 1.6, then to 1.17.0, first: Flyway was the last to migrate " + databases);
+    }
 }
