@@ -34,6 +34,7 @@ public class DatatableRejectionCleanupService implements CleanupService {
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final FromJsonHelper fromJsonHelper;
+    private final DatatableUtil datatableUtil;
 
     @Override
     public void cleanup(CommandSource commandSource) {
@@ -46,6 +47,8 @@ public class DatatableRejectionCleanupService implements CleanupService {
 
         final String datatableName = fromJsonHelper.parse(commandSource.getCommandAsJson()).getAsJsonObject().get("datatableName")
                 .getAsString();
+
+        datatableUtil.validateDatatableName(datatableName);
 
         final String sql = "DROP TABLE IF EXISTS " + sqlGenerator.escape(datatableName);
         log.info("Cleaning up orphaned datatable after rejection: {}", datatableName);
