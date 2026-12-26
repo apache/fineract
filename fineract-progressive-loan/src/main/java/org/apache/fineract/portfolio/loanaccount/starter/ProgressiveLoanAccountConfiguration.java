@@ -23,6 +23,7 @@ import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.TransactionBoundApplicationEventPublisher;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
@@ -36,6 +37,7 @@ import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanc
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanceServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeWritePlatformServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanAmortizationAllocationService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
@@ -101,9 +103,11 @@ public class ProgressiveLoanAccountConfiguration {
     public LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService(
             LoanTransactionRepository loanTransactionRepository, LoanDeferredChargeBalanceRepository deferredChargeBalanceRepository,
             BusinessEventNotifierService businessEventNotifierService, ExternalIdFactory externalIdFactory,
-            LoanJournalEntryPoster journalEntryPoster) {
+            LoanJournalEntryPoster journalEntryPoster, LoanAmortizationAllocationService loanAmortizationAllocationService,
+            LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository) {
         return new LoanDeferredChargeWritePlatformServiceImpl(loanTransactionRepository, deferredChargeBalanceRepository,
-                businessEventNotifierService, externalIdFactory, journalEntryPoster);
+                businessEventNotifierService, externalIdFactory, journalEntryPoster, loanAmortizationAllocationService,
+                loanAmortizationAllocationMappingRepository);
     }
 
 }

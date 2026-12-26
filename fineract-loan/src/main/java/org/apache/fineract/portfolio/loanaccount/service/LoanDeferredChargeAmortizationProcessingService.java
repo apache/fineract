@@ -65,6 +65,22 @@ public interface LoanDeferredChargeAmortizationProcessingService {
     void processDeferredChargeAmortizationOnLoanUndoChargeOff(@NonNull LoanTransaction chargeOffTransaction);
 
     /**
+     * When a charge-off is reverse-replayed, reverse RELATED deferred-charge AM / AM_ADJ on the old charge-off, restore
+     * {@code charged_off} onto unrecognized, then release again against the replayed charge-off for balances whose
+     * charge is not waived. For charges waived earlier, posts the AM_ADJ again against the replayed charge-off; the
+     * charge whose waive caused the replay is left for its own lifecycle adjustment.
+     */
+    void processDeferredChargeAmortizationOnChargeOffReplay(@NonNull LoanTransaction oldChargeOff, @NonNull LoanTransaction newChargeOff);
+
+    /**
+     * Waive dated on or before the charge-off date while the loan is charged off (COB does not run on charged-off
+     * loans): recalculates the balance linked by {@code ADJUSTMENT} from {@code lifecycleTransaction} to the charge-off
+     * date and posts an AM_ADJ for income recognized above that target, dated on the charge-off date and RELATED to the
+     * charge-off so undo charge-off reverses it. No-op otherwise.
+     */
+    void processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(@NonNull LoanTransaction lifecycleTransaction);
+
+    /**
      * Closes deleted-but-not-closed balances with an AM_ADJ for already recognized amounts only. Does not recognize
      * further income on remaining open balances (used after undo-last tranche so other charges keep their unrecognized
      * amounts until the next COB).
