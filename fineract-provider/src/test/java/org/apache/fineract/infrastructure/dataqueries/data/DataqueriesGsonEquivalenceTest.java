@@ -20,10 +20,18 @@ package org.apache.fineract.infrastructure.dataqueries.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.JsonObject;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.data.StringEnumOptionData;
@@ -31,7 +39,15 @@ import org.apache.fineract.infrastructure.core.jersey.JerseyJacksonConverterConf
 import org.apache.fineract.infrastructure.core.serialization.ExcludeNothingWithPrettyPrintingOffJsonSerializerGoogleGson;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableQueryPageMapper;
+import org.apache.fineract.infrastructure.dataqueries.service.GenericDataServiceImpl;
+import org.apache.fineract.infrastructure.dataqueries.service.GenericResultsetMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 /**
  * Pins that the typed datatable and entity datatable check responses serialize to the same JSON tree as the legacy Gson
@@ -150,5 +166,128 @@ class DataqueriesGsonEquivalenceTest {
     void emptyChangesAreOmittedByJacksonAndWrittenAsEmptyObjectByGson() throws Exception {
         CommandProcessingResult r = CommandProcessingResult.withChanges(7L, new LinkedHashMap<>());
         assertThat(viaJackson(r).has("changes")).isFalse();
+        assertThat(viaGson(r).get("changes").isEmpty()).isTrue();
+    }
+
+    private static final ObjectMapper EXACT = new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+
+    private static ResultsetColumnHeaderData column(String name, String type) {
+        return ResultsetColumnHeaderData.detailed(name, type, 10L, false, false, List.of(), null, false, false, DatabaseType.POSTGRESQL);
+    }
+
+    private static GenericResultsetData sampleResultset() {
+        List<ResultsetColumnHeaderData> headers = List.of(column("id", "bigint"), column("name", "text"), column("amount", "decimal"),
+                column("ratio", "double precision"), column("flag", "boolean"), column("born", "date"), column("seen", "timestamp"),
+                column("at", "time"));
+        List<ResultsetRowData> rows = List.of(
+                ResultsetRowData.create(Arrays.<Object>asList(1L, "say \"hi\"", new BigDecimal("12.50"), 1.5d, Boolean.TRUE,
+                        LocalDate.of(2024, 3, 5), LocalDateTime.of(2024, 3, 5, 10, 15, 30, 123), LocalTime.of(10, 15, 30, 5))),
+                ResultsetRowData.create(Arrays.<Object>asList(2L, null, null, null, null, null, null, null)));
+        return new GenericResultsetData(headers, rows);
+    }
+
+    @Test
+    void jerseyMapperDropsNullMapValues() throws Exception {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("a", 1);
+        row.put("b", null);
+        assertThat(viaJackson(List.of(row)).toString()).doesNotContain("\"b\":null");
+    }
+
+    @Test
+    void entryReadMapsMatchTheHandWrittenJson() throws Exception {
+        GenericResultsetData grs = sampleResultset();
+        GenericDataServiceImpl legacy = Mockito.mock(GenericDataServiceImpl.class, Mockito.CALLS_REAL_METHODS);
+        JsonNode expected = EXACT.readTree(legacy.generateJsonFromGenericResultsetData(grs));
+        JsonNode actual = EXACT.readTree(viaJackson(GenericResultsetMapper.toRows(grs)).toString());
+        assertThat(actual).isEqualTo(expected);
+    }
+
+    @Test
+    void backslashAndNewlineSurviveInTheEntryReadMaps() throws Exception {
+        String text = "a\\b\nc\"d";
+        GenericResultsetData grs = new GenericResultsetData(List.of(column("name", "text")),
+                List.of(ResultsetRowData.create(Arrays.<Object>asList(text))));
+        assertThat(viaJackson(GenericResultsetMapper.toRows(grs)).get(0).get("name").asText()).isEqualTo(text);
+    }
+
+    @Test
+    void genericResultSetMapMatchesGson() throws Exception {
+        GenericResultsetData grs = sampleResultset();
+        assertThat(viaJackson(GenericResultsetMapper.toGenericResultSet(grs))).isEqualTo(viaGson(grs));
+    }
+
+    @Test
+    void entryReadRowKeepsNullValues() throws Exception {
+        GenericResultsetMapper.Row row = new GenericResultsetMapper.Row();
+        row.put("a", 1);
+        row.put("b", null);
+        assertThat(viaJackson(List.of(row)).toString()).isEqualTo("[{\"a\":1,\"b\":null}]");
+    }
+
+    @Test
+    void pageOfMapsMatchesPageOfJsonObjects() throws Exception {
+        JsonObject json = new JsonObject();
+        json.addProperty("id", new BigDecimal("1"));
+        json.addProperty("name", "a");
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", new BigDecimal("1"));
+        map.put("name", "a");
+        Pageable pageable = PageRequest.of(0, 2, Sort.by(Sort.Direction.DESC, "id"));
+        org.springframework.data.domain.Page<JsonObject> before = new PageImpl<>(List.of(json), pageable, 1);
+        org.springframework.data.domain.Page<Map<String, Object>> after = new PageImpl<>(List.of(map), pageable, 1);
+        assertThat(viaJackson(DatatableQueryPageMapper.toResponse(after))).isEqualTo(viaGson(before));
+    }
+
+    @Test
+    void decimalsKeepTheirScaleInTheEntryReadRows() throws Exception {
+        GenericResultsetData grs = sampleResultset();
+        GenericDataServiceImpl legacy = Mockito.mock(GenericDataServiceImpl.class, Mockito.CALLS_REAL_METHODS);
+        String before = legacy.generateJsonFromGenericResultsetData(grs);
+        String after = new JerseyJacksonConverterConfig().objectMapper(List.of(), List.of(), List.of())
+                .writeValueAsString(GenericResultsetMapper.toRows(grs));
+        assertThat(before).contains("12.50");
+        assertThat(after).contains("\"amount\":12.50");
+    }
+
+    @Test
+    void integerAndJsonColumnsMatchTheHandWrittenJson() throws Exception {
+        GenericResultsetData grs = new GenericResultsetData(List.of(column("n", "integer"), column("doc", "json")),
+                List.of(ResultsetRowData.create(Arrays.<Object>asList(5, "{\"a\":1}")),
+                        ResultsetRowData.create(Arrays.<Object>asList(null, null))));
+        GenericDataServiceImpl legacy = Mockito.mock(GenericDataServiceImpl.class, Mockito.CALLS_REAL_METHODS);
+        JsonNode expected = EXACT.readTree(legacy.generateJsonFromGenericResultsetData(grs));
+        JsonNode actual = EXACT.readTree(viaJackson(GenericResultsetMapper.toRows(grs)).toString());
+        assertThat(actual).isEqualTo(expected);
+    }
+
+    @Test
+    void pageResponseMatchesGsonForUnsortedAndMultipleOrders() throws Exception {
+        JsonObject json = new JsonObject();
+        json.addProperty("id", new BigDecimal("1"));
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", new BigDecimal("1"));
+        for (Pageable pageable : List.of(PageRequest.of(0, 5),
+                PageRequest.of(0, 3, Sort.by(Sort.Order.asc("id").ignoreCase(), Sort.Order.desc("name").nullsLast())))) {
+            org.springframework.data.domain.Page<JsonObject> before = new PageImpl<>(List.of(json), pageable, 1);
+            org.springframework.data.domain.Page<Map<String, Object>> after = new PageImpl<>(List.of(map), pageable, 1);
+            assertThat(viaJackson(DatatableQueryPageMapper.toResponse(after))).isEqualTo(viaGson(before));
+        }
+    }
+
+    @Test
+    void codeColumnsMatchTheHandWrittenJson() throws Exception {
+        ResultsetColumnHeaderData lookup = ResultsetColumnHeaderData.detailed("lookup", "integer", 10L, false, false, List.of(),
+                "some_code", false, false, DatabaseType.POSTGRESQL);
+        ResultsetColumnHeaderData value = ResultsetColumnHeaderData.detailed("value", "varchar", 10L, false, false, List.of(), "some_code",
+                false, false, DatabaseType.POSTGRESQL);
+        assertThat(lookup.getColumnDisplayType()).isEqualTo(ResultsetColumnHeaderData.DisplayType.CODELOOKUP);
+        assertThat(value.getColumnDisplayType()).isEqualTo(ResultsetColumnHeaderData.DisplayType.CODEVALUE);
+        GenericResultsetData grs = new GenericResultsetData(List.of(lookup, value), List
+                .of(ResultsetRowData.create(Arrays.<Object>asList(7, "abc")), ResultsetRowData.create(Arrays.<Object>asList(null, null))));
+        GenericDataServiceImpl legacy = Mockito.mock(GenericDataServiceImpl.class, Mockito.CALLS_REAL_METHODS);
+        JsonNode expected = EXACT.readTree(legacy.generateJsonFromGenericResultsetData(grs));
+        JsonNode actual = EXACT.readTree(viaJackson(GenericResultsetMapper.toRows(grs)).toString());
+        assertThat(actual).isEqualTo(expected);
     }
 }
