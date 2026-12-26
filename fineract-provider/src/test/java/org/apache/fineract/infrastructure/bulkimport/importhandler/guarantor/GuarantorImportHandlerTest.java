@@ -20,6 +20,7 @@ package org.apache.fineract.infrastructure.bulkimport.importhandler.guarantor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,6 +36,7 @@ import org.apache.fineract.infrastructure.bulkimport.constants.GuarantorConstant
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
 import org.apache.fineract.infrastructure.bulkimport.data.Count;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -55,9 +57,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class GuarantorImportHandlerTest {
 
     private static final String INVALID_NUMBER = "A number in this row is empty or not a number";
+    private static final String LOAN_NOT_FOUND = "Loan with account ID oops does not exist";
 
     @Mock
     private PortfolioCommandSourceWritePlatformService commandService;
+    @Mock
+    private LoanReadPlatformService loanReadPlatformService;
     @Captor
     private ArgumentCaptor<CommandWrapper> command;
 
@@ -68,7 +73,10 @@ class GuarantorImportHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new GuarantorImportHandler(commandService);
+        handler = new GuarantorImportHandler(commandService, loanReadPlatformService);
+        lenient().when(loanReadPlatformService.retrieveLoanIdByAccountNumber("41")).thenReturn(41L);
+        lenient().when(loanReadPlatformService.retrieveLoanIdByAccountNumber("42")).thenReturn(42L);
+        lenient().when(loanReadPlatformService.retrieveLoanIdByAccountNumber("oops")).thenReturn(null);
         workbook = new HSSFWorkbook();
         sheet = workbook.createSheet(TemplatePopulateImportConstants.GUARANTOR_SHEET_NAME);
         clients = workbook.createSheet(TemplatePopulateImportConstants.CLIENT_SHEET_NAME);
@@ -164,7 +172,7 @@ class GuarantorImportHandlerTest {
     }
 
     @Test
-    void invalidLoanIdDoesNotStopNextRow() {
+    void unknownLoanAccountDoesNotStopNextRow() {
         Row invalidRow = addExternalGuarantor(1, "oops-Loan");
         Row validRow = addExternalGuarantor(2, "42-Loan");
 
@@ -172,7 +180,7 @@ class GuarantorImportHandlerTest {
 
         assertThat(result.getSuccessCount()).isOne();
         assertThat(result.getErrorCount()).isOne();
-        assertThat(status(invalidRow)).isEqualTo(INVALID_NUMBER);
+        assertThat(status(invalidRow)).isEqualTo(LOAN_NOT_FOUND);
         assertThat(status(validRow)).isEqualTo(TemplatePopulateImportConstants.STATUS_CELL_IMPORTED);
         verify(commandService).logCommandSource(command.capture());
         assertThat(command.getValue().getLoanId()).isEqualTo(42L);
@@ -218,7 +226,7 @@ class GuarantorImportHandlerTest {
 
         assertThat(result.getSuccessCount()).isOne();
         assertThat(result.getErrorCount()).isEqualTo(2);
-        assertThat(status(invalidRow)).isEqualTo(INVALID_NUMBER);
+        assertThat(status(invalidRow)).isEqualTo(LOAN_NOT_FOUND);
         assertThat(status(rejectedRow)).isEqualTo("Loan is closed");
         assertThat(status(validRow)).isEqualTo(TemplatePopulateImportConstants.STATUS_CELL_IMPORTED);
         verify(commandService, times(2)).logCommandSource(command.capture());

@@ -39,7 +39,9 @@ import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandler
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandlerUtils;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.helper.DateSerializer;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
+import org.apache.fineract.portfolio.loanaccount.exception.LoanNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.guarantor.data.GuarantorData;
+import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
@@ -56,10 +58,13 @@ public class GuarantorImportHandler implements ImportHandler {
     public static final String SEPARATOR = "-";
     private static final Logger LOG = LoggerFactory.getLogger(GuarantorImportHandler.class);
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
+    private final LoanReadPlatformService loanReadPlatformService;
 
     @Autowired
-    public GuarantorImportHandler(final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService) {
+    public GuarantorImportHandler(final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService,
+            final LoanReadPlatformService loanReadPlatformService) {
         this.commandsSourceWritePlatformService = commandsSourceWritePlatformService;
+        this.loanReadPlatformService = loanReadPlatformService;
     }
 
     @Override
@@ -94,7 +99,11 @@ public class GuarantorImportHandler implements ImportHandler {
         String loanaccountInfo = ImportHandlerUtils.readAsString(GuarantorConstants.LOAN_ACCOUNT_NO_COL, row);
         if (loanaccountInfo != null) {
             List<String> loanAccountAr = Splitter.on(SEPARATOR).splitToList(loanaccountInfo);
-            loanAccountId = Long.parseLong(loanAccountAr.get(0));
+            String accountNumber = loanAccountAr.get(0);
+            loanAccountId = loanReadPlatformService.retrieveLoanIdByAccountNumber(accountNumber);
+            if (loanAccountId == null) {
+                throw new LoanNotFoundException(accountNumber);
+            }
         }
         String guarantorType = ImportHandlerUtils.readAsString(GuarantorConstants.GUARANTO_TYPE_COL, row);
 
