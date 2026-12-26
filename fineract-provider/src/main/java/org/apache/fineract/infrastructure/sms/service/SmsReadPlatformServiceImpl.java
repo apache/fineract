@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.sms.service;
 
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import jakarta.annotation.PostConstruct;
@@ -174,11 +175,23 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<Long> retrieveAllWaitingForDeliveryReport(final Integer limit) {
-        final String sqlPlusLimit = limit > 0 ? " " + sqlGenerator.limit(limit) : "";
-        final String sql = "select id from " + this.smsRowMapper.tableName() + " where status_enum = "
-                + SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue() + sqlPlusLimit;
-        return paginationHelper.fetchPage(jdbcTemplate, sql, Long.class);
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final BooleanExpression waitingForDeliveryReport = smo.statusEnum.eq(SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
+        final SQLQuery<Long> query = this.sqlQueryFactory.select(smo.id).from(smo).where(waitingForDeliveryReport);
+        final boolean hasLimit = limit != null && limit > 0;
+        if (hasLimit) {
+            query.limit(limit);
+        }
+
+        final List<Long> ids = query.fetch();
+        // A page that is not full already holds every matching row, so counting them again is not needed.
+        if (!hasLimit || ids.size() < limit) {
+            return new Page<>(ids, ids.size());
+        }
+        final Long totalFilteredRecords = this.sqlQueryFactory.select(smo.id.count()).from(smo).where(waitingForDeliveryReport).fetchOne();
+        return new Page<>(ids, totalFilteredRecords == null ? 0 : totalFilteredRecords.intValue());
     }
 
     @Override
