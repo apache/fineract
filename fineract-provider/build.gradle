@@ -157,6 +157,8 @@ dependencies {
     // Spins up a real PostgreSQL for self-contained persistence tests (e.g. JpaJdbcSameTransactionVisibilityTest) that
     // need a real EclipseLink EntityManagerFactory against a real database. Skipped automatically when Docker is absent.
     testImplementation 'org.testcontainers:postgresql:1.21.4'
+    testImplementation 'org.testcontainers:mysql:1.21.4'
+    testImplementation 'org.testcontainers:mariadb:1.21.4'
     testImplementation 'org.testcontainers:junit-jupiter:1.21.4'
     testImplementation 'org.mockito:mockito-core'
     testImplementation 'org.mockito:mockito-junit-jupiter'

@@ -18,27 +18,16 @@
  */
 package org.apache.fineract.infrastructure.core.service.migration;
 
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.Collection;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
-import liquibase.exception.DatabaseException;
 import liquibase.exception.LiquibaseException;
 import liquibase.integration.spring.SpringLiquibase;
 
 public class ExtendedSpringLiquibase extends SpringLiquibase {
 
     private LiquibaseChangeSetSkipper changeSetSkipper = new LiquibaseChangeSetSkipper(null);
-
-    public void changeLogSync() throws LiquibaseException {
-        try (Connection connection = getDataSource().getConnection(); Liquibase liquibase = createLiquibase(connection)) {
-            liquibase.changeLogSync(getContexts());
-        } catch (SQLException e) {
-            throw new DatabaseException(e);
-        }
-    }
 
     public void setSkippedChangeSets(Collection<String> skippedChangeSets) {
         this.changeSetSkipper = new LiquibaseChangeSetSkipper(skippedChangeSets);
