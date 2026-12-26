@@ -322,4 +322,5 @@
     <include file="parts/0300_add_deferred_charge_amortization_business_step.xml" relativeToChangelogFile="true" />
     <include file="parts/0301_add_client_text_search_trigram_indexes.xml" relativeToChangelogFile="true" />
     <include file="parts/0302_add_update_loan_available_disbursement_amount_permission.xml" relativeToChangelogFile="true" />
+    <include file="parts/0303_add_missing_loan_cob_business_steps.xml" relativeToChangelogFile="true" />
 </databaseChangeLog>

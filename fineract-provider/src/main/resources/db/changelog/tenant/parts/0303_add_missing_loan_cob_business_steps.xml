@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+    <!--
+        One changeset adds one LOAN_CLOSE_OF_BUSINESS business step that the earlier changelogs do not add.
+        If the job already has the step, the changeset does not change the job. The order of that step is not important.
+
+        The changeset puts the step after the steps that must run before it, as in the E2E tests (WorkFlowJobHelper).
+        The new order is the highest order of these steps plus 1. If the job has none of these steps, the new order is 1.
+        Before the INSERT statement, the changeset adds 1 to the order of each step after that position.
+        COB uses the order as a map key. Thus two steps of one job must not have the same order.
+
+        The derived table ("s") prevents MySQL error 1093. This error occurs when a statement reads the table that it changes.
+
+        The changesets add the steps only if Loan COB did not run before. Thus new tenants get the steps.
+        If Loan COB ran before, the upgrade does not change the steps of the job.
+        The changesets use two checks to find a COB run:
+        1. BATCH_JOB_INSTANCE has a row for each scheduled, manual, catch-up and inline run.
+        2. The job table has the start time of the last scheduled or manual run.
+           This check is necessary if an operator deletes old data from the BATCH_JOB_INSTANCE table.
+    -->
+    <changeSet id="1" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME IN ('LOAN_COB', 'INLINE_LOAN_COB')</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE name = 'Loan COB' AND previous_run_start_time IS NOT NULL</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name = 'CHECK_DUE_INSTALLMENTS'</sqlCheck>
+        </preConditions>
+        <update tableName="m_batch_business_steps">
+            <column name="step_order" valueComputed="step_order + 1"/>
+            <where>job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_order &gt; (SELECT COALESCE(MAX(s.step_order), 0) FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE')) s)</where>
+        </update>
+        <insert tableName="m_batch_business_steps">
+            <column name="job_name" value="LOAN_CLOSE_OF_BUSINESS"/>
+            <column name="step_name" value="CHECK_DUE_INSTALLMENTS"/>
+            <column name="step_order" valueComputed="(SELECT COALESCE(MAX(s.step_order), 0) + 1 FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE')) s)"/>
+        </insert>
+    </changeSet>
+    <changeSet id="2" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME IN ('LOAN_COB', 'INLINE_LOAN_COB')</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE name = 'Loan COB' AND previous_run_start_time IS NOT NULL</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name = 'ACCRUAL_ACTIVITY_POSTING'</sqlCheck>
+        </preConditions>
+        <update tableName="m_batch_business_steps">
+            <column name="step_order" valueComputed="step_order + 1"/>
+            <where>job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_order &gt; (SELECT COALESCE(MAX(s.step_order), 0) FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES')) s)</where>
+        </update>
+        <insert tableName="m_batch_business_steps">
+            <column name="job_name" value="LOAN_CLOSE_OF_BUSINESS"/>
+            <column name="step_name" value="ACCRUAL_ACTIVITY_POSTING"/>
+            <column name="step_order" valueComputed="(SELECT COALESCE(MAX(s.step_order), 0) + 1 FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES')) s)"/>
+        </insert>
+    </changeSet>
+    <changeSet id="3" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME IN ('LOAN_COB', 'INLINE_LOAN_COB')</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE name = 'Loan COB' AND previous_run_start_time IS NOT NULL</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name = 'CAPITALIZED_INCOME_AMORTIZATION'</sqlCheck>
+        </preConditions>
+        <update tableName="m_batch_business_steps">
+            <column name="step_order" valueComputed="step_order + 1"/>
+            <where>job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_order &gt; (SELECT COALESCE(MAX(s.step_order), 0) FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING')) s)</where>
+        </update>
+        <insert tableName="m_batch_business_steps">
+            <column name="job_name" value="LOAN_CLOSE_OF_BUSINESS"/>
+            <column name="step_name" value="CAPITALIZED_INCOME_AMORTIZATION"/>
+            <column name="step_order" valueComputed="(SELECT COALESCE(MAX(s.step_order), 0) + 1 FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING')) s)"/>
+        </insert>
+    </changeSet>
+    <changeSet id="4" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME IN ('LOAN_COB', 'INLINE_LOAN_COB')</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE name = 'Loan COB' AND previous_run_start_time IS NOT NULL</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name = 'BUY_DOWN_FEE_AMORTIZATION'</sqlCheck>
+        </preConditions>
+        <update tableName="m_batch_business_steps">
+            <column name="step_order" valueComputed="step_order + 1"/>
+            <where>job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_order &gt; (SELECT COALESCE(MAX(s.step_order), 0) FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING', 'CAPITALIZED_INCOME_AMORTIZATION')) s)</where>
+        </update>
+        <insert tableName="m_batch_business_steps">
+            <column name="job_name" value="LOAN_CLOSE_OF_BUSINESS"/>
+            <column name="step_name" value="BUY_DOWN_FEE_AMORTIZATION"/>
+            <column name="step_order" valueComputed="(SELECT COALESCE(MAX(s.step_order), 0) + 1 FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING', 'CAPITALIZED_INCOME_AMORTIZATION')) s)"/>
+        </insert>
+    </changeSet>
+    <changeSet id="5" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME IN ('LOAN_COB', 'INLINE_LOAN_COB')</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE name = 'Loan COB' AND previous_run_start_time IS NOT NULL</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name = 'LOAN_INTEREST_RECALCULATION'</sqlCheck>
+        </preConditions>
+        <update tableName="m_batch_business_steps">
+            <column name="step_order" valueComputed="step_order + 1"/>
+            <where>job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_order &gt; (SELECT COALESCE(MAX(s.step_order), 0) FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING', 'CAPITALIZED_INCOME_AMORTIZATION', 'BUY_DOWN_FEE_AMORTIZATION', 'DEFERRED_CHARGE_AMORTIZATION')) s)</where>
+        </update>
+        <insert tableName="m_batch_business_steps">
+            <column name="job_name" value="LOAN_CLOSE_OF_BUSINESS"/>
+            <column name="step_name" value="LOAN_INTEREST_RECALCULATION"/>
+            <column name="step_order" valueComputed="(SELECT COALESCE(MAX(s.step_order), 0) + 1 FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING', 'CAPITALIZED_INCOME_AMORTIZATION', 'BUY_DOWN_FEE_AMORTIZATION', 'DEFERRED_CHARGE_AMORTIZATION')) s)"/>
+        </insert>
+    </changeSet>
+    <changeSet id="6" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME IN ('LOAN_COB', 'INLINE_LOAN_COB')</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE name = 'Loan COB' AND previous_run_start_time IS NOT NULL</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name = 'EXTERNAL_ASSET_OWNER_TRANSFER'</sqlCheck>
+        </preConditions>
+        <update tableName="m_batch_business_steps">
+            <column name="step_order" valueComputed="step_order + 1"/>
+            <where>job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_order &gt; (SELECT COALESCE(MAX(s.step_order), 0) FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING', 'CAPITALIZED_INCOME_AMORTIZATION', 'BUY_DOWN_FEE_AMORTIZATION', 'DEFERRED_CHARGE_AMORTIZATION', 'LOAN_INTEREST_RECALCULATION')) s)</where>
+        </update>
+        <insert tableName="m_batch_business_steps">
+            <column name="job_name" value="LOAN_CLOSE_OF_BUSINESS"/>
+            <column name="step_name" value="EXTERNAL_ASSET_OWNER_TRANSFER"/>
+            <column name="step_order" valueComputed="(SELECT COALESCE(MAX(s.step_order), 0) + 1 FROM (SELECT step_order FROM m_batch_business_steps WHERE job_name = 'LOAN_CLOSE_OF_BUSINESS' AND step_name IN ('APPLY_CHARGE_TO_OVERDUE_LOANS', 'LOAN_DELINQUENCY_CLASSIFICATION', 'CHECK_LOAN_REPAYMENT_DUE', 'CHECK_LOAN_REPAYMENT_OVERDUE', 'CHECK_DUE_INSTALLMENTS', 'UPDATE_LOAN_ARREARS_AGING', 'ADD_PERIODIC_ACCRUAL_ENTRIES', 'ACCRUAL_ACTIVITY_POSTING', 'CAPITALIZED_INCOME_AMORTIZATION', 'BUY_DOWN_FEE_AMORTIZATION', 'DEFERRED_CHARGE_AMORTIZATION', 'LOAN_INTEREST_RECALCULATION')) s)"/>
+        </insert>
+    </changeSet>
+    <!--
+        The LOAN_INTEREST_RECALCULATION step replaces the "Recalculate Interest For Loans" job.
+        The changeset makes the job inactive only if the job did not run before. This is the condition of each new tenant.
+        The next changeset makes the Loan COB job active on a new tenant.
+    -->
+    <changeSet id="7" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE name = 'Recalculate Interest For Loans' AND previous_run_start_time IS NOT NULL</sqlCheck>
+        </preConditions>
+        <update tableName="job">
+            <column name="is_active" valueBoolean="false"/>
+            <where>name = 'Recalculate Interest For Loans'</where>
+        </update>
+    </changeSet>
+    <!--
+        The changeset makes the Loan COB job active only on a new tenant. On a new tenant, no scheduled job and no COB ran.
+        It is not sufficient to examine the Loan COB job. That job was not active by default, thus it also did not run for
+        the existing tenants that do not use COB. The upgrade must not start COB for these tenants.
+        Some jobs that are active by default run each minute. Thus each tenant that is in use has a job with a run.
+
+        The changeset also makes the jobs inactive that do the same work as a Loan COB business step:
+        - Apply penalty to overdue loans: APPLY_CHARGE_TO_OVERDUE_LOANS
+        - Loan Delinquency Classification: LOAN_DELINQUENCY_CLASSIFICATION
+        - Update Loan Arrears Ageing: UPDATE_LOAN_ARREARS_AGING
+        - Add Periodic Accrual Transactions, Add Accrual Transactions: ADD_PERIODIC_ACCRUAL_ENTRIES
+        "Add Accrual Transactions For Loans With Income Posted As Transactions" stays active, because the
+        ADD_PERIODIC_ACCRUAL_ENTRIES step ignores these loans.
+
+        "Update Non Performing Assets" reads the arrears that UPDATE_LOAN_ARREARS_AGING writes. Thus it must run after
+        Loan COB. The changeset puts it in the scheduler group of Loan COB, which has one thread (see
+        0259_put_cob_jobs_in_one_scheduler_group.xml). If the two jobs are due at the same time, the job with the higher
+        task_priority goes first. Thus the changeset gives it a priority that is lower than the priority of Loan COB (5).
+    -->
+    <changeSet id="8" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM job WHERE previous_run_start_time IS NOT NULL</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM BATCH_JOB_INSTANCE WHERE JOB_NAME IN ('LOAN_COB', 'INLINE_LOAN_COB')</sqlCheck>
+        </preConditions>
+        <update tableName="job">
+            <column name="is_active" valueBoolean="true"/>
+            <where>name = 'Loan COB'</where>
+        </update>
+        <update tableName="job">
+            <column name="is_active" valueBoolean="false"/>
+            <where>name IN ('Apply penalty to overdue loans', 'Loan Delinquency Classification', 'Update Loan Arrears Ageing', 'Add Periodic Accrual Transactions', 'Add Accrual Transactions')</where>
+        </update>
+        <update tableName="job">
+            <column name="scheduler_group" valueNumeric="1"/>
+            <column name="task_priority" valueNumeric="1"/>
+            <where>name = 'Update Non Performing Assets'</where>
+        </update>
+    </changeSet>
+    <!--
+        Loan COB and the savings jobs are in scheduler group 1, which has one thread. Thus a long savings job delays Loan COB,
+        and Loan COB delays the savings jobs. The changeset puts the savings jobs in group 2, which was not in use.
+        This group also has one thread. Thus the savings jobs do not run at the same time as each other, as before.
+        The changeset has no precondition, because each tenant has this problem. For a new tenant,
+        0304_set_job_scheduler_groups.xml sets the groups of all jobs.
+
+        In group 1, the savings jobs also ran after the business date jobs, which start at 00:00. In group 2, they do not wait
+        for the business date jobs. Thus the changeset moves the savings jobs that start at 00:00 to 00:01. If a tenant
+        changed the cron expression of a job, the changeset does not change it.
+    -->
+    <changeSet id="9" author="fineract">
+        <update tableName="job">
+            <column name="scheduler_group" valueNumeric="2"/>
+            <where>scheduler_group = 1 AND name IN ('Post Interest For Savings', 'Transfer Interest To Savings', 'Update Savings Dormant Accounts')</where>
+        </update>
+        <update tableName="job">
+            <column name="cron_expression" value="0 1 0 1/1 * ? *"/>
+            <where>name IN ('Post Interest For Savings', 'Update Savings Dormant Accounts') AND cron_expression = '0 0 0 1/1 * ? *'</where>
+        </update>
+    </changeSet>
+</databaseChangeLog>

@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.cob.data.BusinessStepNameAndOrder;
@@ -103,17 +105,43 @@ public class COBBusinessStepServiceImpl implements COBBusinessStepService {
     @NonNull
     @Override
     public <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> Set<BusinessStepNameAndOrder> getCOBBusinessSteps(
-            Class<T> businessStepClass, String cobJobName) {
+            Class<T> businessStepClass, String cobJobName, boolean logStepConfiguration) {
         List<BatchBusinessStep> cobStepConfigs = batchBusinessStepRepository.findAllByJobName(cobJobName);
         List<String> businessSteps = Arrays.stream(beanFactory.getBeanNamesForType(businessStepClass)).toList();
         Set<BusinessStepNameAndOrder> executionMap = new HashSet<>();
+        Set<String> availableStepNames = new TreeSet<>();
         for (String businessStep : businessSteps) {
             T businessStepBean = applicationContext.getBean(businessStep, businessStepClass);
+            availableStepNames.add(businessStepBean.getEnumStyledName());
             Optional<BatchBusinessStep> businessStepConfig = cobStepConfigs.stream()
                     .filter(stepConfig -> businessStepBean.getEnumStyledName().equals(stepConfig.getStepName())).findFirst();
             businessStepConfig.ifPresent(
                     batchBusinessStep -> executionMap.add(new BusinessStepNameAndOrder(businessStep, batchBusinessStep.getStepOrder())));
         }
+        Set<String> configuredStepNames = cobStepConfigs.stream().map(BatchBusinessStep::getStepName)
+                .collect(Collectors.toCollection(TreeSet::new));
+        // A configured step has no bean when its module is disabled (for example EXTERNAL_ASSET_OWNER_TRANSFER without
+        // the investor module). The job runs without it.
+        List<String> stepsWithoutBean = configuredStepNames.stream().filter(stepName -> !availableStepNames.contains(stepName)).toList();
+        // A step that has a bean but is not configured does not run. After an upgrade, the business steps that a tenant
+        // must add through the business step configuration API show here.
+        List<String> stepsNotConfigured = availableStepNames.stream().filter(stepName -> !configuredStepNames.contains(stepName)).toList();
+        if (!stepsWithoutBean.isEmpty()) {
+            logStepConfiguration(logStepConfiguration, "Business steps {} of job {} are configured, but no business step is registered "
+                    + "for them, for example because their module is disabled. The job skips them.", stepsWithoutBean, cobJobName);
+        }
+        if (!stepsNotConfigured.isEmpty()) {
+            logStepConfiguration(logStepConfiguration, "Business steps {} are available, but job {} does not have them. "
+                    + "Use the business step configuration API to add them.", stepsNotConfigured, cobJobName);
+        }
         return executionMap;
+    }
+
+    private static void logStepConfiguration(boolean infoLevel, String message, List<String> stepNames, String cobJobName) {
+        if (infoLevel) {
+            log.info(message, stepNames, cobJobName);
+        } else {
+            log.debug(message, stepNames, cobJobName);
+        }
     }
 }
