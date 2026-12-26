@@ -92,7 +92,7 @@ public class GetLoanTransactionByIdCommandStrategy implements CommandStrategy {
         }
 
         // Calls 'retrieveTransaction' function from 'loanTransactionsApiResource'
-        responseBody = loanTransactionsApiResource.retrieveTransaction(loanId, transactionId, fields, uriInfo);
+        responseBody = loanTransactionsApiResource.retrieveTransaction(loanId, transactionId, fields, parameterizedUriInfo);
 
         response.setStatusCode(HttpStatus.SC_OK);
 
