@@ -93,6 +93,20 @@ public final class SchedulerJobHelper {
         executeVoid(() -> FineractFeignClientHelper.getFineractFeignClient().scheduler().handleCommandsScheduler(command));
     }
 
+    /**
+     * Stops the scheduler and waits until no job runs.
+     * <p>
+     * A stop does not end a job that runs already. A start also runs each job that was due while the scheduler was
+     * stopped, and those jobs continue after the next stop.
+     */
+    public static void stopSchedulerAndAwaitRunningJobs() {
+        updateSchedulerStatus(false);
+        await().atMost(Duration.ofMinutes(2)) //
+                .pollInterval(Duration.ofSeconds(1)) //
+                .pollDelay(Duration.ZERO) //
+                .until(() -> getAllSchedulerJobs().stream().noneMatch(job -> Boolean.TRUE.equals(job.getCurrentlyRunning())));
+    }
+
     public static JobUpdateResponse updateSchedulerJob(int jobId, final boolean active) {
         LOG.info("------------------------ UPDATING SCHEDULER JOB -------------------------");
         return ok(() -> FineractFeignClientHelper.getFineractFeignClient().schedulerJob().updateJobDetail((long) jobId,
