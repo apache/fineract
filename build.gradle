@@ -1103,7 +1103,21 @@ cyclonedxBom {
     projectType = org.cyclonedx.model.Component.Type.APPLICATION
     includeBomSerialNumber = true
     includeLicenseText = true
+    // Fills metadata.manufacturer and Fineract's own license, which the NTIA minimum elements ask for
+    organizationalEntity = new org.cyclonedx.model.OrganizationalEntity().tap {
+        name = 'The Apache Software Foundation'
+        urls = ['https://www.apache.org/']
+    }
+    licenseChoice = new org.cyclonedx.model.LicenseChoice().tap {
+        addLicense(new org.cyclonedx.model.License().tap { id = 'Apache-2.0' })
+    }
 }
+
+// The aggregate BOM merges the per-project BOMs of every project whose cyclonedxDirectBom task is
+// enabled. Only enable it for the projects whose artifacts go into the binary distribution (see
+// fineract-war's distribution): each of their BOMs already lists the other Fineract modules they
+// pull in, transitively. Test, end-to-end, documentation and example projects stay out.
+def sbomProjects = [':', ':fineract-war', ':fineract-provider', ':fineract-client', ':fineract-avro-schemas']
 
 // A per-project BOM defaults to every resolvable configuration, which pulls build-only tooling in
 // as production components: 'annotationProcessor' brings Error Prone (and its google-java-format),
@@ -1114,8 +1128,63 @@ cyclonedxBom {
 // block has to be in allprojects -- the plugin registers a cyclonedxDirectBom task per project.
 allprojects {
     tasks.withType(org.cyclonedx.gradle.CyclonedxDirectTask).configureEach {
-        includeMetadataResolution = false
+        enabled = sbomProjects.contains(project.path)
+        // Reads each dependency's POM, which is where component licenses and publishers come from
+        includeMetadataResolution = true
         includeConfigs = ['runtimeClasspath']
+    }
+}
+
+// The plugin copies each <license> of a POM into its own entry, which reads as "all of these apply".
+// The POM reference says the opposite: "If multiple licenses are listed, it is assumed that the user
+// can select any of them, not that they must accept all." So a dual-licensed library (EPL-2.0 or
+// GPL-2.0 with the Classpath exception, EPL-2.0 or LGPL-2.1, ...) looked as if it carried the
+// copyleft licence too. Rewrite such entries as one SPDX OR expression, and turn the licence names
+// the plugin could not map into SPDX identifiers, so that release tooling can classify them.
+def sbomLicenseIds = [
+    'Apache License, 2.0'                                                      : 'Apache-2.0',
+    'GPL-2.0-with-classpath-exception'                                         : 'GPL-2.0-only WITH Classpath-exception-2.0',
+    'The GNU General Public License (GPL), Version 2, With Classpath Exception': 'GPL-2.0-only WITH Classpath-exception-2.0',
+    'Modified BSD'                                                             : 'BSD-3-Clause',
+    'Mozilla Public License Version 2.0'                                       : 'MPL-2.0',
+    'jQuery license'                                                           : 'MIT',
+    'W3C license'                                                              : 'W3C',
+    'Public Domain'                                                            : 'LicenseRef-Public-Domain',
+]
+tasks.named('cyclonedxBom') {
+    def bomFile = jsonOutput
+    doLast {
+        def file = bomFile.get().asFile
+        def bom = new groovy.json.JsonSlurper().parse(file)
+        bom.metadata.supplier = [name: 'The Apache Software Foundation', url: ['https://www.apache.org/']]
+        bom.components?.each { component ->
+            // The plugin puts the POM's <organization> into 'publisher'; the NTIA minimum elements
+            // ask for it as the supplier. Components whose POM names no organization stay without one.
+            if (component.publisher && !component.supplier) {
+                component.supplier = [name: component.publisher]
+            }
+            def licenses = component.licenses?.findAll { it.license }
+            if (!licenses || licenses.size() != component.licenses.size()) {
+                return
+            }
+            def ids = licenses.collect { entry ->
+                def license = entry.license
+                sbomLicenseIds[license.id] ?: license.id ?: sbomLicenseIds[license.name] ?:
+                        'LicenseRef-' + license.name.replaceAll('[^A-Za-z0-9.-]+', '-')
+            }.unique()
+            if (ids.size() > 1) {
+                // No parentheses needed: WITH binds tighter than OR, and some readers only take a flat OR list
+                component.licenses = [[expression: ids.join(' OR ')]]
+            } else if (ids[0] != licenses[0].license.id && !ids[0].startsWith('LicenseRef-')) {
+                if (ids[0].contains(' WITH ')) {
+                    component.licenses = [[expression: ids[0]]]
+                } else {
+                    licenses[0].license.remove('name')
+                    licenses[0].license.id = ids[0]
+                }
+            }
+        }
+        file.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(bom))
     }
 }
 
