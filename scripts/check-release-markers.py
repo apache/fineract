@@ -18,21 +18,31 @@
 """Check Liquibase release invariants against a PR's base revision."""
 
 import argparse
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path("fineract-provider/src/main/resources/db/changelog")
-MARKERS = ["tenant-store/release-markers.xml", "tenant/release-markers.xml"]
+MARKERS = [ROOT / directory / "release-markers.xml" for directory in ("tenant-store", "tenant")]
 
 
 def git(*args):
     return subprocess.check_output(["git", *args])
 
 
+def parse(path, base=None):
+    try:
+        if base:
+            return ET.fromstring(git("show", f"{base}:{path}"))
+        return ET.parse(path).getroot()
+    except (ET.ParseError, OSError) as error:
+        raise SystemExit(f"{path}: {error}") from None
+
+
 def previous(base, path):
     if git("ls-tree", base, "--", path):
-        return ET.fromstring(git("show", f"{base}:{path}"))
+        return parse(path, base)
     return ET.Element("databaseChangeLog")
 
 
@@ -43,25 +53,39 @@ def marker_content(root):
         yield ET.tostring(node)
 
 
-def check_markers(base):
-    master = ET.parse(ROOT / "db.changelog-master.xml").getroot()
-    includes = [node.get("file") for node in master.findall("{*}include")]
-    # Allow this check to land before the first release markers, but never allow their removal.
-    if not any(name in includes or (ROOT / name).exists() or git("ls-tree", base, "--", ROOT / name)
-               for name in MARKERS):
-        return
-    last = [node.get("file") for node in master[-2:] if node.tag.endswith("}include")]
-    if last != MARKERS or any(includes.count(p) != 1 for p in MARKERS):
-        raise SystemExit("Include tenant-store and tenant release markers exactly once, last in the master changelog")
+def marker_version(path, root):
+    if not len(root):
+        raise SystemExit(f"{path}: expected a release marker")
+    # Keep ordinary migrations out of the two files exempt from the release label.
+    for node in root:
+        if not node.tag.endswith("}changeSet") or len(node) != 1 or not node[0].tag.endswith("}tagDatabase"):
+            raise SystemExit(f"{path}: expected a changeset containing only tagDatabase")
+        version = node[0].get("tag", "")
+        if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version) or node.get("id") != f"release-{version}":
+            raise SystemExit(f"{path}: expected a numeric tag and matching release-<version> id")
+    return version
 
-    for name in MARKERS:
-        path = ROOT / name
-        old = previous(base, path)
-        new = ET.parse(path).getroot()
-        if new.get("logicalFilePath") != f"db/changelog/{name}":
-            raise SystemExit(f"{path}: keep the original logicalFilePath")
-        if list(marker_content(new))[:len(old)] != list(marker_content(old)):
-            raise SystemExit(f"{path}: only append new release markers")
+
+def check_markers(base=None):
+    # ReleaseMarkerChangelogTest owns the include order, contexts and logical paths.
+    if not any(path.exists() for path in MARKERS):
+        if base and any(git("ls-tree", base, "--", path) for path in MARKERS):
+            raise SystemExit("Release marker files cannot be removed")
+        return ""
+
+    versions = []
+    for path in MARKERS:
+        if not path.is_file():
+            raise SystemExit(f"{path}: missing release marker file")
+        new = parse(path)
+        versions.append(marker_version(path, new))
+        if base:
+            old = previous(base, path)
+            if list(marker_content(new))[:len(old)] != list(marker_content(old)):
+                raise SystemExit(f"{path}: only append new release markers")
+    if versions[0] != versions[1]:
+        raise SystemExit(f"Release tags differ: tenant-store ends at {versions[0]}, tenant at {versions[1]}")
+    return versions[0]
 
 
 def changesets(root):
@@ -74,13 +98,14 @@ def enabled(node, flag):
 
 
 def check_changesets(base, ddl):
+    # Treat renames as additions because a new path can change Liquibase identity.
     paths = git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", base, "HEAD",
                 "--", "**/db/changelog/**.xml", "**/db/custom-changelog/**.xml")
     for path in paths.decode().split("\0"):
-        if not path:
+        if not path or (not ddl and Path(path) in MARKERS):
             continue
         old = dict(changesets(previous(base, path)))
-        for key, node in changesets(ET.parse(path).getroot()):
+        for key, node in changesets(parse(path)):
             if not ddl and key not in old:
                 raise SystemExit(f"{path}: new changeset {key} on a release branch requires the db-change-after-marker label")
             if ddl:
@@ -91,10 +116,16 @@ def check_changesets(base, ddl):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("base")
+    parser.add_argument("base", nargs="?")
+    parser.add_argument("--print-version", action="store_true")
     parser.add_argument("--ddl", action="store_true")
     parser.add_argument("--release", action="store_true")
     args = parser.parse_args()
+    if args.print_version:
+        print(check_markers())
+        raise SystemExit
+    if not args.base:
+        parser.error("base revision required")
     if not args.ddl:
         check_markers(args.base)
     if args.ddl or args.release:
