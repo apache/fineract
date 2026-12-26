@@ -845,9 +845,10 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
 
     private void registerColumnCodeMapping(final Map<String, Long> codeMappings) {
         if (codeMappings != null && !codeMappings.isEmpty()) {
-            final String sql = "INSERT INTO x_table_column_code_mappings (column_alias_name, code_id) VALUES (?, ?)";
+            final QXTableColumnCodeMappings mapping = new QXTableColumnCodeMappings("mapping");
             for (final Map.Entry<String, Long> mapEntry : codeMappings.entrySet()) {
-                this.jdbcTemplate.update(sql, mapEntry.getKey(), mapEntry.getValue());
+                final Integer codeId = mapEntry.getValue() == null ? null : Math.toIntExact(mapEntry.getValue());
+                this.queryFactory.insert(mapping).set(mapping.columnAliasName, mapEntry.getKey()).set(mapping.codeId, codeId).execute();
             }
         }
     }
