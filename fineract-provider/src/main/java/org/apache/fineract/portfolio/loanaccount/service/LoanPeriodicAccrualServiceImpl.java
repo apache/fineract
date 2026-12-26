@@ -438,7 +438,14 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
         period.setInterestAmount(interest);
         Money accruable = null;
         Money transactionWaived = null;
-        if (!MathUtil.isEmpty(interest)) {
+        if (!MathUtil.isEmpty(interest) && loanAccrualTransactionService.isProgressiveAccrual(loan)) {
+            // A progressive installment holds waived interest as paid, not as waived. Waived interest that was already
+            // accrued stays accrued, as the waiver itself reversed it. The rest of the waived interest is not accrued.
+            final Money waived = MathUtil.toMoney(interestTotals.waivedInterest(installment), currency);
+            final Money accruedWaived = MathUtil.toMoney(interestTotals.accruedWaivedInterest(installment), currency);
+            accruable = MathUtil.plus(MathUtil.minusToZero(interest, waived),
+                    MathUtil.min(MathUtil.negativeToZero(interest), accruedWaived, false));
+        } else if (!MathUtil.isEmpty(interest)) {
             transactionWaived = MathUtil.toMoney(calcInterestTransactionWaivedAmount(installment, tillDate), currency);
             Money unrecognizedWaived = MathUtil
                     .toMoney(calcInterestUnrecognizedWaivedAmount(installment, accrualPeriods, tillDate, interestTotals), currency);
@@ -724,11 +731,39 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
         }
 
         private BigDecimal unrecognizedIncomeFromWaiversTill(LocalDate toDate) {
+            return interestWaivers().stream().filter(waiver -> !DateUtils.isAfter(waiver.getTransactionDate(), toDate))
+                    .map(LoanTransaction::getUnrecognizedIncomePortion).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        private BigDecimal waivedInterest(LoanRepaymentScheduleInstallment installment) {
+            return interestWaivers().stream().map(waiver -> waivedInterest(waiver, installment.getInstallmentNumber()::equals))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        /**
+         * The interest waived on the installment that was already accrued when it was waived, which is the interest
+         * portion of the waiver. Interest accrues in the order of the installments, so it belongs to the first ones.
+         */
+        private BigDecimal accruedWaivedInterest(LoanRepaymentScheduleInstallment installment) {
+            final Integer number = installment.getInstallmentNumber();
+            return interestWaivers().stream().map(waiver -> {
+                final BigDecimal accruedLeft = MathUtil.subtractToZero(MathUtil.nullToZero(waiver.getInterestPortion()),
+                        waivedInterest(waiver, n -> n < number));
+                return MathUtil.min(waivedInterest(waiver, number::equals), accruedLeft, false);
+            }).reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        private BigDecimal waivedInterest(LoanTransaction waiver, Predicate<Integer> installmentNumber) {
+            return waiver.getLoanTransactionToRepaymentScheduleMappings().stream()
+                    .filter(mapping -> installmentNumber.test(mapping.getInstallment().getInstallmentNumber()))
+                    .map(LoanTransactionToRepaymentScheduleMapping::getInterestPortion).reduce(BigDecimal.ZERO, MathUtil::add);
+        }
+
+        private List<LoanTransaction> interestWaivers() {
             if (interestWaivers == null) {
                 interestWaivers = loanTransactionRepository.findNonReversedInterestWaiversByLoan(loan);
             }
-            return interestWaivers.stream().filter(waiver -> !DateUtils.isAfter(waiver.getTransactionDate(), toDate))
-                    .map(LoanTransaction::getUnrecognizedIncomePortion).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+            return interestWaivers;
         }
     }
 }
