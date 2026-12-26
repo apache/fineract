@@ -289,8 +289,8 @@ public final class ApiAuthorizationRules {
             // datatables
             rule(HttpMethod.POST, "/api/*/datatables/deregister/*", ALL_FUNCTIONS, ALL_FUNCTIONS_WRITE, "DEREGISTER_DATATABLE"),
             // email and sms messages
-            rule(HttpMethod.GET, "/api/*/email/{id:[0-9]+}", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_EMAIL"),
-            rule(HttpMethod.GET, "/api/*/sms/{id:[0-9]+}", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_SMS"),
+            rule(HttpMethod.GET, "/api/*/email/{id}", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_EMAIL"),
+            rule(HttpMethod.GET, "/api/*/sms/{id}", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_SMS"),
             // entity datatable checks
             rule(HttpMethod.GET, "/api/*/entityDatatableChecks/**", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_ENTITY_DATATABLE_CHECK"),
             // external asset owners
