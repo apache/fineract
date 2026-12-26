@@ -19,25 +19,24 @@
 package org.apache.fineract.portfolio.fund.handler;
 
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.commands.annotation.CommandType;
-import org.apache.fineract.commands.handler.NewCommandSourceHandler;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
-import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.command.core.Command;
+import org.apache.fineract.command.core.CommandHandler;
+import org.apache.fineract.portfolio.fund.command.FundUpdateCommand;
+import org.apache.fineract.portfolio.fund.data.FundRequest;
+import org.apache.fineract.portfolio.fund.data.FundResponse;
 import org.apache.fineract.portfolio.fund.service.FundWritePlatformService;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.stereotype.Component;
 
-@Service
-@CommandType(entity = "FUND", action = "CREATE")
+@Component
 @RequiredArgsConstructor
-public class CreateFundCommandHandler implements NewCommandSourceHandler {
+public class FundUpdateCommandHandler implements CommandHandler<FundRequest, FundResponse> {
 
-    private final FundWritePlatformService writePlatformService;
+    private final FundWritePlatformService fundWriteService;
 
-    @Transactional
     @Override
-    public CommandProcessingResult processCommand(final JsonCommand command) {
-
-        return this.writePlatformService.createFund(command);
+    public FundResponse handle(Command<FundRequest> command) {
+        FundUpdateCommand updateCommand = (FundUpdateCommand) command;
+        return fundWriteService.updateFund(updateCommand.getFundId(), command.getPayload());
     }
+
 }

@@ -18,18 +18,26 @@
  */
 package org.apache.fineract.portfolio.fund.data;
 
+import jakarta.validation.constraints.NotEmpty;
 import java.io.Serial;
 import java.io.Serializable;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldNameConstants;
 
+@Builder
 @Data
 @NoArgsConstructor
+@AllArgsConstructor
+@FieldNameConstants
 public class FundRequest implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
+    @NotEmpty
     private String name;
     private String externalId;
 }
