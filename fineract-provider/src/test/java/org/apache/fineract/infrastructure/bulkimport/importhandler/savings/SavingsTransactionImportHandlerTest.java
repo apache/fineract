@@ -22,6 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,6 +67,8 @@ class SavingsTransactionImportHandlerTest {
     @MethodSource("transactionImportHandlers")
     void rowWhoseAccountBelongsToAnotherClientFailsOnlyThatRow(final String entity, final String sheetName,
             final HandlerFactory handlerFactory) throws IOException {
+        when(savingsAccountRepositoryWrapper.findIdByAccountNumber("000000010")).thenReturn(10L);
+        when(savingsAccountRepositoryWrapper.findIdByAccountNumber("000000020")).thenReturn(20L);
         when(savingsAccountRepositoryWrapper.findClientIdById(10L)).thenReturn(1L);
         when(savingsAccountRepositoryWrapper.findClientIdById(20L)).thenReturn(2L);
         try (Workbook workbook = new HSSFWorkbook()) {
@@ -86,6 +91,29 @@ class SavingsTransactionImportHandlerTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("transactionImportHandlers")
+    void accountNumberIsResolvedToTheAccountItBelongsTo(final String entity, final String sheetName, final HandlerFactory handlerFactory)
+            throws IOException {
+        lenient().when(savingsAccountRepositoryWrapper.findIdByAccountNumber("CS0000010")).thenReturn(10L);
+        lenient().when(savingsAccountRepositoryWrapper.findIdByAccountNumber("000000020")).thenReturn(11L);
+        // account 20 is another account of the same client
+        lenient().when(savingsAccountRepositoryWrapper.findClientIdById(anyLong())).thenReturn(1L);
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = transactionSheet(workbook, sheetName);
+            row(sheet, 1, "Client A(1)", "CS0000010");
+            row(sheet, 2, "Client A(1)", "000000020");
+
+            handlerFactory.create(commandsSourceWritePlatformService, savingsAccountRepositoryWrapper).process(workbook, "en",
+                    "dd MMMM yyyy");
+
+            ArgumentCaptor<CommandWrapper> command = ArgumentCaptor.forClass(CommandWrapper.class);
+            verify(commandsSourceWritePlatformService, atLeastOnce()).logCommandSource(command.capture());
+            assertThat(command.getAllValues()).extracting(CommandWrapper::getSavingsId).containsExactly(10L, 11L);
+            assertThat(command.getAllValues()).extracting(CommandWrapper::getJson).noneMatch(json -> json.contains("isOverdraft"));
+        }
+    }
+
     static Stream<Arguments> transactionImportHandlers() {
         return Stream.of(
                 Arguments.of("Savings", TemplatePopulateImportConstants.SAVINGS_TRANSACTION_SHEET_NAME,
@@ -105,8 +133,7 @@ class SavingsTransactionImportHandlerTest {
 
     @Test
     void rowWhoseAccountDoesNotExistReportsTheMissingAccount() throws IOException {
-        when(savingsAccountRepositoryWrapper.findClientIdById(99999L)).thenReturn(null);
-        when(savingsAccountRepositoryWrapper.existsById(99999L)).thenReturn(false);
+        when(savingsAccountRepositoryWrapper.findIdByAccountNumber("000099999")).thenReturn(null);
         try (Workbook workbook = new HSSFWorkbook()) {
             Sheet sheet = transactionSheet(workbook);
             row(sheet, 1, "Client A(1)", "000099999");
@@ -117,12 +144,13 @@ class SavingsTransactionImportHandlerTest {
             assertThat(count.getErrorCount()).isEqualTo(1);
             verify(commandsSourceWritePlatformService, never()).logCommandSource(any());
             assertThat(sheet.getRow(1).getCell(TransactionConstants.STATUS_COL).getStringCellValue())
-                    .isEqualTo("Savings account with identifier 99999 does not exist");
+                    .isEqualTo("Account No. '000099999' not found");
         }
     }
 
     @Test
     void rowWithoutClientNameIsRejected() throws IOException {
+        when(savingsAccountRepositoryWrapper.findIdByAccountNumber("000000010")).thenReturn(10L);
         try (Workbook workbook = new HSSFWorkbook()) {
             Sheet sheet = transactionSheet(workbook);
             row(sheet, 1, null, "000000010");
@@ -150,7 +178,6 @@ class SavingsTransactionImportHandlerTest {
     @Test
     void accountWithoutClientIsRejected() throws IOException {
         when(savingsAccountRepositoryWrapper.findClientIdById(30L)).thenReturn(null);
-        when(savingsAccountRepositoryWrapper.existsById(30L)).thenReturn(true);
         try (Workbook workbook = new HSSFWorkbook()) {
             Row row = row(transactionSheet(workbook), 1, "Client A(1)", "000000030");
 

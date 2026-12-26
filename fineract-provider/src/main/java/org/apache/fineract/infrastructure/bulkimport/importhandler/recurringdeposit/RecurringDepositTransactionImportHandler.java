@@ -99,10 +99,10 @@ public class RecurringDepositTransactionImportHandler implements ImportHandler {
 
     private SavingsAccountTransactionData readSavingsTransaction(final Workbook workbook, final Row row, Long savingsAccountId,
             final String locale, final String dateFormat) {
-        Long internalSavingsAccountId = ImportHandlerUtils.readAsLong(TransactionConstants.SAVINGS_ACCOUNT_NO_COL, row);
+        String savingsAccountNo = ImportHandlerUtils.readAsString(TransactionConstants.SAVINGS_ACCOUNT_NO_COL, row);
 
-        if (internalSavingsAccountId != null) {
-            savingsAccountId = internalSavingsAccountId;
+        if (savingsAccountNo != null) {
+            savingsAccountId = savingsAccountRepositoryWrapper.findIdByAccountNumber(savingsAccountNo);
         }
         String transactionType = ImportHandlerUtils.readAsString(TransactionConstants.TRANSACTION_TYPE_COL, row);
         SavingsAccountTransactionEnumData savingsAccountTransactionEnumData = new SavingsAccountTransactionEnumData(null, null,

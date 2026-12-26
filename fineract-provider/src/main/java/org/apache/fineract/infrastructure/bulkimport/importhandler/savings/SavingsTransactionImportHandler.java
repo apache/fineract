@@ -113,10 +113,10 @@ public class SavingsTransactionImportHandler implements ImportHandler {
         if (missingColumns != null) {
             rowErrors.putIfAbsent(row.getRowNum(), missingColumns);
         }
-        Long savingsAccountIdCheck = ImportHandlerUtils.readAsLong(TransactionConstants.SAVINGS_ACCOUNT_NO_COL, row);
+        String savingsAccountNo = ImportHandlerUtils.readAsString(TransactionConstants.SAVINGS_ACCOUNT_NO_COL, row);
 
-        if (savingsAccountIdCheck != null) {
-            savingsAccountId = savingsAccountIdCheck;
+        if (savingsAccountNo != null) {
+            savingsAccountId = savingsAccountRepositoryWrapper.findIdByAccountNumber(savingsAccountNo);
         }
         String transactionType = ImportHandlerUtils.readAsString(TransactionConstants.TRANSACTION_TYPE_COL, row);
         SavingsAccountTransactionEnumData savingsAccountTransactionEnumData = new SavingsAccountTransactionEnumData(null, null,

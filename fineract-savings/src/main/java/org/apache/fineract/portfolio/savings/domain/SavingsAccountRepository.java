@@ -82,6 +82,9 @@ public interface SavingsAccountRepository extends JpaRepository<SavingsAccount, 
     @Query("select sa from SavingsAccount sa where sa.accountNumber = :accountNumber ")
     SavingsAccount findSavingsAccountByAccountNumber(@Param("accountNumber") String accountNumber);
 
+    @Query("select sa.id from SavingsAccount sa where sa.accountNumber = :accountNumber")
+    Long findIdByAccountNumber(@Param("accountNumber") String accountNumber);
+
     Page<SavingsAccount> findByStatus(Integer status, Pageable pageable);
 
     SavingsAccount findByExternalId(ExternalId externalId);
