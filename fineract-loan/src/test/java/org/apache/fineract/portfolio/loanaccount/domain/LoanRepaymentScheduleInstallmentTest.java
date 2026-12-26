@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleModelPeriod;
@@ -67,6 +68,44 @@ class LoanRepaymentScheduleInstallmentTest {
                 LocalDate.now(ZoneId.systemDefault()).plusMonths(1), BigDecimal.valueOf(1000), BigDecimal.valueOf(100),
                 BigDecimal.valueOf(50), BigDecimal.valueOf(25), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, false,
                 false, false);
+    }
+
+    @Test
+    void shouldReverseAdvanceTotalWhenPenaltyPaymentIsUnpaid() {
+        final MonetaryCurrency currency = new MonetaryCurrency("USD", 2, null);
+        final LocalDate earlyPaymentDate = installment.getDueDate().minusDays(1);
+        final Money amount = Money.of(currency, BigDecimal.TEN);
+
+        // Pay penalty before the due date.
+        final Money paid = installment.payPenaltyChargesComponent(earlyPaymentDate, amount);
+
+        assertThat(paid.getAmount()).isEqualByComparingTo(amount.getAmount());
+        assertThat(installment.getTotalPaidInAdvance(currency).getAmount()).isEqualByComparingTo(BigDecimal.TEN);
+
+        // Reverse the penalty payment.
+        final Money unpaid = installment.unpayPenaltyChargesComponent(earlyPaymentDate, amount);
+
+        assertThat(unpaid.getAmount()).isEqualByComparingTo(amount.getAmount());
+
+        // Advance total should return to zero.
+        assertThat(installment.getTotalPaidInAdvance(currency).getAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void shouldReverseLateTotalWhenPenaltyPaymentIsUnpaid() {
+        final MonetaryCurrency currency = new MonetaryCurrency("USD", 2, null);
+        final LocalDate latePaymentDate = installment.getDueDate().plusDays(1);
+        final Money amount = Money.of(currency, BigDecimal.TEN);
+
+        final Money paid = installment.payPenaltyChargesComponent(latePaymentDate, amount);
+
+        assertThat(paid.getAmount()).isEqualByComparingTo(amount.getAmount());
+        assertThat(installment.getTotalPaidLate()).isEqualByComparingTo(BigDecimal.TEN);
+
+        final Money unpaid = installment.unpayPenaltyChargesComponent(latePaymentDate, amount);
+
+        assertThat(unpaid.getAmount()).isEqualByComparingTo(amount.getAmount());
+        assertThat(installment.getTotalPaidLate()).isNull();
     }
 
     @AfterAll
