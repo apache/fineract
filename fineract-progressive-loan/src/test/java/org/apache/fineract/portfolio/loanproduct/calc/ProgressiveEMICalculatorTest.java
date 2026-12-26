@@ -4996,6 +4996,69 @@ class ProgressiveEMICalculatorTest {
         }
 
         @Test
+        // FINERACT-3310: see getSumOfDueInterestsOnDate javadoc for why fixed interest of re-aged periods must be
+        // bounded by the subject date. This covers the EQUAL_AMORTIZATION_FULL_INTEREST handling type.
+        public void test_getSumOfDueInterestsOnDate_boundsReAgedFixedInterestToSubjectDate_EQUAL_AMORTIZATION_FULL_INTEREST() {
+            final List<LoanScheduleModelRepaymentPeriod> expectedRepaymentPeriods = new ArrayList<>();
+
+            expectedRepaymentPeriods.add(periodData(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 2, 1)));
+            expectedRepaymentPeriods.add(periodData(LocalDate.of(2024, 2, 1), LocalDate.of(2024, 3, 1)));
+            expectedRepaymentPeriods.add(periodData(LocalDate.of(2024, 3, 1), LocalDate.of(2024, 4, 1)));
+            expectedRepaymentPeriods.add(periodData(LocalDate.of(2024, 4, 1), LocalDate.of(2024, 5, 1)));
+            expectedRepaymentPeriods.add(periodData(LocalDate.of(2024, 5, 1), LocalDate.of(2024, 6, 1)));
+            expectedRepaymentPeriods.add(periodData(LocalDate.of(2024, 6, 1), LocalDate.of(2024, 7, 1)));
+
+            final BigDecimal interestRate = BigDecimal.valueOf(15.678);
+            final Integer installmentAmountInMultiplesOf = null;
+
+            Mockito.when(loanProductRelatedDetail.getAnnualNominalInterestRate()).thenReturn(interestRate);
+            Mockito.when(loanProductRelatedDetail.getDaysInYearType()).thenReturn(DaysInYearType.DAYS_365.getValue());
+            Mockito.when(loanProductRelatedDetail.getDaysInMonthType()).thenReturn(DaysInMonthType.ACTUAL.getValue());
+            Mockito.when(loanProductRelatedDetail.getRepaymentPeriodFrequencyType()).thenReturn(PeriodFrequencyType.MONTHS);
+            Mockito.when(loanProductRelatedDetail.getRepayEvery()).thenReturn(1);
+            Mockito.when(loanProductRelatedDetail.getCurrencyData()).thenReturn(currency);
+
+            final ProgressiveLoanInterestScheduleModel interestSchedule = emiCalculator.generatePeriodInterestScheduleModel(
+                    expectedRepaymentPeriods, loanProductRelatedDetail, installmentAmountInMultiplesOf, mc);
+
+            final Money disbursedAmount = toMoney(100.0);
+            emiCalculator.addDisbursement(interestSchedule, LocalDate.of(2024, 1, 1), disbursedAmount);
+
+            // No repayment, no interest recalculation
+            LocalDate reAgingStartDate = LocalDate.of(2024, 4, 20);
+            LocalDate transactionDate = LocalDate.of(2024, 4, 15);
+
+            LoanReAgeParameterData reageParameter = LoanReAgeParameterData.of(PeriodFrequencyType.MONTHS, 1, reAgingStartDate, 6,
+                    LoanReAgeInterestHandlingType.EQUAL_AMORTIZATION_FULL_INTEREST);
+
+            emiCalculator.reAgeEqualAmortization(interestSchedule, transactionDate, reageParameter, Money.zero(currency),
+                    new EqualAmortizationValues(Money.zero(currency), 6, Money.zero(currency), Money.zero(currency)), notInModel(0.0, 0.0));
+
+            // The holder period for amounts paid in advance of the re-age is also flagged reAged, but carries no
+            // fixed interest of its own here (nothing was paid in advance) - skip it to get the first genuine
+            // re-aged installment.
+            final RepaymentPeriod firstReAgedPeriod = interestSchedule.repaymentPeriods().stream()
+                    .filter(rp -> rp.isReAged() && !rp.isReAgedEarlyRepaymentHolder()).findFirst().orElseThrow();
+            Assertions.assertTrue(firstReAgedPeriod.getFixedInterest().isGreaterThanZero());
+            final double fixedInterestOfFirstReAgedPeriod = toDouble(firstReAgedPeriod.getFixedInterest());
+            final double totalFixedInterest = interestSchedule.repaymentPeriods().stream().filter(RepaymentPeriod::isReAged)
+                    .mapToDouble(rp -> toDouble(rp.getFixedInterest())).sum();
+
+            // On the re-age date itself (the first re-aged period has not started yet), nothing has been recognized.
+            Assertions.assertEquals(0.0, toDouble(emiCalculator.getSumOfDueInterestsOnDate(interestSchedule, transactionDate)));
+
+            // On the due date of the first re-aged period, exactly that period's share of fixed interest is due -
+            // not the full amount pinned to the (old) maturity date.
+            Assertions.assertEquals(fixedInterestOfFirstReAgedPeriod,
+                    toDouble(emiCalculator.getSumOfDueInterestsOnDate(interestSchedule, firstReAgedPeriod.getDueDate())));
+
+            // On the new maturity date (and beyond), the full re-aged interest is due - nothing was lost by bounding
+            // it to earlier subject dates.
+            Assertions.assertEquals(totalFixedInterest,
+                    toDouble(emiCalculator.getSumOfDueInterestsOnDate(interestSchedule, interestSchedule.getMaturityDate())));
+        }
+
+        @Test
         public void test_transactionInMiddleOfPeriod_EQUAL_AMORTIZATION_FULL_INTEREST_noTransactionTilDate_noInterestRecalc() {
             final List<LoanScheduleModelRepaymentPeriod> expectedRepaymentPeriods = new ArrayList<>();
 
