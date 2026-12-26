@@ -31,7 +31,7 @@ Fineract is is not designed to be embedded as a library inside another JVM appli
 | Role | Trust level | Description |
 |------|-------------|-------------|
 | Operator / deployer | root access | Sysadmin who configures and deploys the application. |
-| Back-office user | Authenticated, authorized | Loan officers, branch managers, system admins. Hold tenant-scoped credentials. |
+| Back-office user | Authenticated, authorized | Loan officers, branch managers, system admins. Hold tenant-scoped credentials. Permissions apply to the whole tenant, not to one office or branch (see §9). |
 | Self-service | N/A | Direct access from bank customers to Fineract is out of model per §3. |
 
 ### Build/dev/test
@@ -137,7 +137,7 @@ See [Deployment](https://fineract.apache.org/docs/current/#_deployment) and [Sec
 | Adversary | Capability | What they are trying to do |
 |-----------|------------|---------------------------|
 | Network-based attacker (unauthenticated) | Can send HTTP requests to the API; can observe TLS-encrypted traffic but not decrypt it without cert compromise. | Gain authentication, extract data via injection, cause DoS via resource exhaustion. |
-| Authenticated back-office user (low-privilege) | Has valid tenant credentials with limited permissions (e.g., loan officer). | Escalate privileges, access other tenants' data, modify loans/disbursements they do not own. |
+| Authenticated back-office user (low-privilege) | Has valid tenant credentials with limited permissions (e.g., loan officer). | Escalate privileges, access other tenants' data, perform actions their permissions do not grant. |
 | Authenticated back-office user (high-privilege) | Has admin / super-user role. | Arbitrary data modification, user management, configuration changes. |
 
 ### Who is explicitly out of scope
@@ -146,11 +146,12 @@ See [Deployment](https://fineract.apache.org/docs/current/#_deployment) and [Sec
 - **JVM / OS / database / dependency supply-chain attacker:** The model assumes all infrastructure and dependencies are not compromised.
 - **Side-channel observer:** Timing attacks and cache attacks are not modeled.
 - **Reverse proxy / WAF bypass attacker:** If the reverse proxy is compromised, the attacker is out of scope for Fineract's model; that is infrastructure-layer.
+- **Authenticated user reaching data of another office, branch or staff member in the same tenant:** Using a permission the user holds on data outside their own office, branch or portfolio is not an attack under this model (see §9).
 
 ## §8 Security properties the project provides
 
 - Tenant isolation — users and data of tenant A are inaccessible from tenant B
-- Role-based access control (RBAC) enforcement — low-privilege users cannot perform admin actions
+- Role-based access control (RBAC) enforcement — users cannot perform actions their roles do not grant. Permissions are checked per action and per resource type for the whole tenant; they do not restrict which records of that type the user can reach (see §9).
 - Password strength enforcement
 - Support for external identity provider (e.g. Keycloak)
 - HTTPS encryption (with operator-provided valid certificate)
@@ -160,10 +161,13 @@ See [Deployment](https://fineract.apache.org/docs/current/#_deployment) and [Sec
 - Rate limiting / brute-force protection
 - Audit log tamper-resistance - Audit logs are written to the database and filesystem; no append-only or cryptographic integrity guarantee
 - Encryption at rest
+- Data scoping within a tenant — the office hierarchy, branches, staff assignments and record ownership are not security boundaries. Some read paths filter results by the caller's office hierarchy for convenience, but this is not applied consistently and is not guaranteed. A user who holds a permission for a resource type can be expected to reach records of that type in any office of the tenant. Deployments that need data segregation between offices or branches must use separate tenants.
+- Scoping of reports — a permission to run a report (`READ_<report name>`, `REPORTING_SUPER_USER`, `ALL_FUNCTIONS_READ` or `ALL_FUNCTIONS`) is global within the tenant. It is not restricted by office, branch or any other data scope: report parameters such as an office, branch, staff or client id are not checked against the caller's own office or assignments. A permission to create or update reports is equivalent to reading any data in the tenant, in the same way as a permission to read audit records. Grant these permissions only to users who may see the whole tenant's data.
 
 ### Known attack classes this project cannot defend against
 
 - **SQL injection in custom reports / ad-hoc queries:** Fineract allows administrators to define custom reports with SQL. If an attacker gains admin access, they can execute arbitrary SQL through the reporting module. This is by design (admin capability) and not a vulnerability.
+- **Cross-office / cross-branch data access:** An authenticated user reading or changing records that belong to an office, branch or staff member other than their own, using a permission they hold, including by passing another office's id as a report parameter. This is not a vulnerability under this model (see Data scoping above).
 
 ## §10 Downstream responsibilities
 
@@ -193,6 +197,7 @@ The following changes should trigger a revision of this threat model:
 1. New authentication scheme (e.g., mTLS for clients, SAML, LDAP integration).
 1. Promotion of a 3rd party component into core (e.g., if the self-service plugin moves from openMF/ into apache/fineract proper).
 1. Change in default for a §5a build knob that changes the security envelope (e.g., OAuth2 becoming the default instead of Basic Auth).
+1. Introduction of data-scoped or attribute-based access control (e.g., enforcing the office hierarchy as a security boundary), which would move data scoping from §9 to §8.
 1. New CVE that cannot be cleanly routed to one of the §13 dispositions — this indicates a `MODEL-GAP` and requires model revision, not an ad-hoc call.
 
 ## §13 Triage dispositions
