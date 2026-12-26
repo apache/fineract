@@ -1030,10 +1030,11 @@ public final class LoanProductDataValidator {
             if (this.fromApiJsonHelper.parameterExists(LoanProductConstants.maximumGapBetweenInstallments, element)) {
                 final Long maximumGapBetweenInstallments = this.fromApiJsonHelper
                         .extractLongNamed(LoanProductConstants.maximumGapBetweenInstallments, element);
-                baseDataValidator.reset().parameter(LoanProductConstants.minimumGapBetweenInstallments).value(maximumGapBetweenInstallments)
-                        .notNull();
-                baseDataValidator.reset().parameter(LoanProductConstants.maximumGapBetweenInstallments).value(maximumGapBetweenInstallments)
-                        .notNull().longGreaterThanNumber(minimumGapBetweenInstallments);
+                final DataValidatorBuilder maximumGapValidator = baseDataValidator.reset()
+                        .parameter(LoanProductConstants.maximumGapBetweenInstallments).value(maximumGapBetweenInstallments).notNull();
+                if (minimumGapBetweenInstallments != null) {
+                    maximumGapValidator.longGreaterThanNumber(minimumGapBetweenInstallments);
+                }
             }
 
         } else {
