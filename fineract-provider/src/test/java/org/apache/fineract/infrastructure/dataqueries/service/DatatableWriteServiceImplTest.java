@@ -50,6 +50,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -78,6 +79,7 @@ import org.apache.fineract.infrastructure.event.business.service.BusinessEventNo
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.TableColumnReader;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.querydsl.ddl.AlterTableClause;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -272,30 +274,26 @@ class DatatableWriteServiceImplTest {
     @Test
     void testParseDatatableColumnForDropUsesParameterizedFKLookup() {
         when(databaseTypeResolver.isMySQL()).thenReturn(true);
-        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString(), anyString())).thenReturn(0);
 
-        JsonObject column = new JsonObject();
+        final JsonObject column = new JsonObject();
         column.addProperty("name", "test_col");
+        when(queryFactory.getConfiguration()).thenReturn(new Configuration(MySQLTemplates.DEFAULT));
+        final AlterTableClause alter = new AlterTableClause(queryFactory, DATATABLE_NAME);
 
-        StringBuilder sqlBuilder = new StringBuilder();
-        StringBuilder constrainBuilder = new StringBuilder();
-        List<String> codeMappings = new ArrayList<>();
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "parseDatatableColumnForDrop", column, alter, new ArrayList<String>());
 
-        ReflectionTestUtils.invokeMethod(datatableSchemaService, "parseDatatableColumnForDrop", column, sqlBuilder, DATATABLE_NAME, constrainBuilder,
-                codeMappings);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> param1Captor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> param2Captor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<String> param1Captor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<String> param2Captor = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate).queryForObject(sqlCaptor.capture(), eq(Integer.class), param1Captor.capture(), param2Captor.capture());
 
-        String sql = sqlCaptor.getValue();
+        final String sql = sqlCaptor.getValue();
         assertTrue(sql.contains("i.TABLE_NAME = ?"), "SQL should use ? placeholder for TABLE_NAME");
         assertTrue(sql.contains("i.CONSTRAINT_NAME = ?"), "SQL should use ? placeholder for CONSTRAINT_NAME");
         assertFalse(sql.contains("'" + DATATABLE_NAME + "'"), "SQL should not contain concatenated table name");
         assertEquals(DATATABLE_NAME, param1Captor.getValue(), "First param should be the table name");
-        assertTrue(param2Captor.getValue().startsWith("fk_"), "Second param should be the FK constraint name");
+        assertEquals("fk_dt_test_loan_test_col", param2Captor.getValue(), "Second param should be the FK constraint name");
     }
 
     @Test
@@ -334,7 +332,7 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testCreateDatatableUsesUtf8mb4UnicodeCiForMySql() {
+    void testCreateDatatableUsesUtf8mb4UnicodeCiForMySql() throws SQLException {
         final JsonElement payload = JsonParser.parseString("""
                 {
                   "datatableName": "dt_charset_test",
@@ -372,11 +370,17 @@ class DatatableWriteServiceImplTest {
         when(fromJsonHelper.extractBooleanNamed(eq("multiRow"), eq(payload))).thenReturn(false);
         when(jdbcTemplate.queryForObject(anyString(), eq(String.class), eq("dt_charset_test"))).thenReturn("true");
 
+        final Connection connection = mock(Connection.class);
+        final Statement statement = mock(Statement.class);
+        when(queryFactory.getConfiguration()).thenReturn(new Configuration(MySQLTemplates.DEFAULT));
+        when(queryFactory.getConnection()).thenReturn(connection);
+        when(connection.createStatement()).thenReturn(statement);
         underTest.createDatatable(command);
 
         final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).execute(sqlCaptor.capture());
-        assertTrue(sqlCaptor.getValue().contains("ENGINE=InnoDB DEFAULT CHARSET=UTF8MB4 COLLATE=UTF8MB4_UNICODE_CI;"),
+        verify(statement).execute(sqlCaptor.capture());
+        verify(statement).close();
+        assertTrue(sqlCaptor.getValue().contains("ENGINE=InnoDB DEFAULT CHARSET=UTF8MB4 COLLATE=UTF8MB4_UNICODE_CI"),
                 "MySQL table creation must include utf8mb4 charset and utf8mb4_unicode_ci collation");
     }
 
@@ -439,12 +443,17 @@ class DatatableWriteServiceImplTest {
         verify(sqlQuery).from(any(Expression.class));
         verify(sqlQuery).where(any(Predicate.class));
         verify(sqlQuery).fetchOne();
+        verify(queryFactory, never()).getConnection();
         verify(jdbcTemplate, never()).execute(anyString());
     }
 
     @Test
-    void testUpdateDatatableDropColumnSucceedsWhenColumnHasOnlyNullValues() {
-        SQLQuery<Long> sqlQuery = setupDropColumnMocks(0L);
+    void testUpdateDatatableDropColumnSucceedsWhenColumnHasOnlyNullValues() throws SQLException {
+        final SQLQuery<Long> sqlQuery = setupDropColumnMocks(0L);
+        final Connection connection = mock(Connection.class);
+        final Statement statement = mock(Statement.class);
+        when(queryFactory.getConnection()).thenReturn(connection);
+        when(connection.createStatement()).thenReturn(statement);
         JsonCommand command = mock(JsonCommand.class);
 
         underTest.updateDatatable(DATATABLE_NAME, command);
@@ -453,7 +462,7 @@ class DatatableWriteServiceImplTest {
         verify(sqlQuery).from(any(Expression.class));
         verify(sqlQuery).where(any(Predicate.class));
         verify(sqlQuery).fetchOne();
-        verify(jdbcTemplate).execute(argThat((String sql) -> sql.startsWith("ALTER TABLE ")));
+        verify(statement).execute("ALTER TABLE \"dt_test_loan\" DROP COLUMN \"note\"");
     }
 
     @Test
@@ -462,6 +471,8 @@ class DatatableWriteServiceImplTest {
             String quote = templates instanceof MySQLTemplates ? "`" : "\"";
             List<String> executedSql = new ArrayList<>();
             Connection connection = mock(Connection.class);
+            final Statement ddl = mock(Statement.class);
+            when(connection.createStatement()).thenReturn(ddl);
             PreparedStatement statement = mock(PreparedStatement.class);
             ResultSet resultSet = mock(ResultSet.class);
             when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
@@ -493,6 +504,7 @@ class DatatableWriteServiceImplTest {
 
             schemaServiceWithRealFactory.updateDatatable(DATATABLE_NAME, mock(JsonCommand.class));
 
+            verify(ddl).execute("ALTER TABLE " + quote + DATATABLE_NAME + quote + " DROP COLUMN " + quote + "columnWithNull" + quote);
             assertEquals(1, executedSql.size());
             String sql = executedSql.get(0);
             assertTrue(sql.toLowerCase(Locale.ROOT).contains("select count(*)"), "Unexpected SQL: " + sql);
@@ -521,6 +533,7 @@ class DatatableWriteServiceImplTest {
         when(searchUtil.mapHeadersToName(any())).thenReturn(Map.of());
 
         SQLQuery<Long> sqlQuery = mock(SQLQuery.class);
+        when(queryFactory.getConfiguration()).thenReturn(new Configuration(PostgreSQLTemplates.DEFAULT));
         when(queryFactory.select(Wildcard.count)).thenReturn(sqlQuery);
         when(sqlQuery.from(any(Expression.class))).thenReturn(sqlQuery);
         when(sqlQuery.where(any(Predicate.class))).thenReturn(sqlQuery);
