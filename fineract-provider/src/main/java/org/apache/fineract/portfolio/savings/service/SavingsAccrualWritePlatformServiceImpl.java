@@ -30,6 +30,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.fineract.accounting.closure.domain.GLClosure;
+import org.apache.fineract.accounting.closure.domain.GLClosureRepository;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.domain.LocalDateInterval;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -71,6 +73,7 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
     private final ConfigurationDomainService configurationDomainService;
     private final SavingsAccountDomainService savingsAccountDomainService;
     private final PlatformTransactionManager transactionManager;
+    private final GLClosureRepository glClosureRepository;
 
     @Override
     public void addAccrualEntries(LocalDate tillDate) throws JobExecutionException {
@@ -122,12 +125,20 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
             fromDate = savingsAccount.getActivationDate();
         }
         log.debug("Processing savings account {} from date {} till date {}", savingsAccrual.getAccountNo(), fromDate, tillDate);
-        addAccrualTransactions(savingsAccount, fromDate, tillDate, financialYearBeginningMonth, isSavingsInterestPostingAtCurrentPeriodEnd,
-                mc, null);
+        final GLClosure latestGLClosure = glClosureRepository.getLatestGLClosureByBranch(savingsAccount.officeId());
+        final LocalDate closedThroughDate = latestGLClosure == null ? null : latestGLClosure.getClosingDate();
+        if (closedThroughDate != null && !closedThroughDate.isBefore(tillDate)) {
+            log.warn("Skipping accruals for savings account {} from {} to {}: GL closed through {}", savingsAccrual.getAccountNo(),
+                    fromDate, tillDate, closedThroughDate);
+            return;
+        }
+        addAccrualTransactions(savingsAccount, fromDate, tillDate, closedThroughDate, financialYearBeginningMonth,
+                isSavingsInterestPostingAtCurrentPeriodEnd, mc, null);
     }
 
     private void addAccrualTransactions(SavingsAccount savingsAccount, final LocalDate fromDate, final LocalDate tillDate,
-            final Integer financialYearBeginningMonth, final boolean isSavingsInterestPostingAtCurrentPeriodEnd, final MathContext mc,
+            final LocalDate closedThroughDate, final Integer financialYearBeginningMonth,
+            final boolean isSavingsInterestPostingAtCurrentPeriodEnd, final MathContext mc,
             final Function<LocalDate, String> refNoProvider) {
         final Set<Long> existingTransactionIds = new HashSet<>();
         final Set<Long> existingReversedTransactionIds = new HashSet<>();
@@ -136,11 +147,10 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
         existingReversedTransactionIds.addAll(savingsAccount.findExistingReversedTransactionIds());
 
         List<LocalDate> postedAsOnTransactionDates = savingsAccount.getManualPostingDates();
-        final SavingsPostingInterestPeriodType postingPeriodType = SavingsPostingInterestPeriodType
-                .fromInt(savingsAccount.getInterestCalculationType());
+        final SavingsPostingInterestPeriodType postingPeriodType = SavingsPostingInterestPeriodType.DAILY;
 
         final SavingsCompoundingInterestPeriodType compoundingPeriodType = SavingsCompoundingInterestPeriodType
-                .fromInt(savingsAccount.getInterestPostingPeriodType());
+                .fromInt(savingsAccount.getInterestCompoundingPeriodType());
 
         final SavingsInterestCalculationDaysInYearType daysInYearType = SavingsInterestCalculationDaysInYearType
                 .fromInt(savingsAccount.getInterestCalculationDaysInYearType());
@@ -188,6 +198,8 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
                 .filter(transaction -> transaction.isReversed()).map(transaction -> transaction.getTransactionDate()).toList();
 
         LocalDate accruedTillDate = fromDate;
+        LocalDate skippedFromDate = null;
+        LocalDate skippedTillDate = null;
 
         for (PostingPeriod period : allPostingPeriods) {
             LocalDate valueDate = period.getPeriodInterval().endDate();
@@ -196,6 +208,13 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
             List<LocalDate> matchingAccrualReverseDates = reversedAccrualTransactionDates.stream()
                     .filter(accrualDate -> accrualDate.equals(valueDate)).toList();
             period.calculateInterest(compoundInterestValues);
+            if (closedThroughDate != null && !valueDate.isAfter(closedThroughDate)) {
+                if (skippedFromDate == null) {
+                    skippedFromDate = valueDate;
+                }
+                skippedTillDate = valueDate;
+                continue;
+            }
             final LocalDate endDate = period.getPeriodInterval().endDate();
             if (!accrualTransactionDates.contains(period.getPeriodInterval().endDate())
                     || (!matchingAccrualReverseDates.isEmpty() && matchingAccrualDates.size() == matchingAccrualReverseDates.size())) {
@@ -210,6 +229,10 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
             }
         }
 
+        if (skippedFromDate != null) {
+            log.warn("Skipping accruals for savings account {} from {} to {}: GL closed through {}", savingsAccount.getAccountNumber(),
+                    skippedFromDate, skippedTillDate, closedThroughDate);
+        }
         savingsAccount.setAccruedTillDate(accruedTillDate);
         savingsAccountRepository.saveAndFlush(savingsAccount);
         savingsAccountDomainService.postJournalEntries(savingsAccount, existingTransactionIds, existingReversedTransactionIds, false);
