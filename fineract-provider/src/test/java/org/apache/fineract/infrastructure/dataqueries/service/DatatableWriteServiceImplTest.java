@@ -432,6 +432,45 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
+    void testDeleteAllEntriesOfAnEntityOnPostgreSQL() {
+        setupDeleteEntryMocks(false);
+        when(sqlGenerator.getDialect()).thenReturn(DatabaseType.POSTGRESQL);
+
+        underTest.deleteDatatableEntries(DATATABLE_NAME, 3L, mock(JsonCommand.class));
+
+        verify(jdbcTemplate).update("""
+                delete from "dt_test_loan"
+                where "dt_test_loan"."client_id" = ?""", 3L);
+        verify(businessEventNotifierService).notifyPostBusinessEvent(any());
+    }
+
+    @Test
+    void testDeleteOneEntryOnPostgreSQL() {
+        setupDeleteEntryMocks(true);
+        when(sqlGenerator.getDialect()).thenReturn(DatabaseType.POSTGRESQL);
+        when(jdbcTemplate.update(anyString(), eq(3L), eq(7L))).thenReturn(1);
+
+        underTest.deleteDatatableEntry(DATATABLE_NAME, 3L, 7L, mock(JsonCommand.class));
+
+        verify(jdbcTemplate).update("""
+                delete from "dt_test_loan"
+                where "dt_test_loan"."client_id" = ? and "dt_test_loan"."id" = ?""", 3L, 7L);
+    }
+
+    @Test
+    void testDeleteOneEntryOnMySQL() {
+        setupDeleteEntryMocks(true);
+        when(sqlGenerator.getDialect()).thenReturn(DatabaseType.MYSQL);
+        when(jdbcTemplate.update(anyString(), eq(3L), eq(7L))).thenReturn(1);
+
+        underTest.deleteDatatableEntry(DATATABLE_NAME, 3L, 7L, mock(JsonCommand.class));
+
+        verify(jdbcTemplate).update("""
+                delete from `dt_test_loan`
+                where `dt_test_loan`.`client_id` = ? and `dt_test_loan`.`id` = ?""", 3L, 7L);
+    }
+
+    @Test
     void testDeleteOneToOneEntryWithIdIsRejected() {
         setupDeleteEntryMocks(false);
 

@@ -28,9 +28,18 @@ import static org.apache.fineract.portfolio.search.SearchConstants.API_PARAM_DAT
 import static org.apache.fineract.portfolio.search.SearchConstants.API_PARAM_LOCALE;
 
 import com.google.gson.reflect.TypeToken;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberPath;
+import com.querydsl.sql.Configuration;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.RelationalPathBase;
+import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.dml.SQLDeleteClause;
 import jakarta.persistence.PersistenceException;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -73,6 +82,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @RequiredArgsConstructor
 public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteService {
+
+    // Datatable and column names are only known at runtime. These templates quote every identifier, as
+    // DatabaseSpecificSQLGenerator.escape does, so names are matched exactly as the datatable was created.
+    private static final Configuration POSTGRESQL_QUOTED_CONFIGURATION = new Configuration(PostgreSQLTemplates.builder().quote().build());
+    private static final Configuration MYSQL_QUOTED_CONFIGURATION = new Configuration(MySQLTemplates.builder().quote().build());
 
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
@@ -351,6 +365,20 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
                 .build();
     }
 
+    private SQLBindings buildDeleteEntriesSql(final String dataTableName, final String fkColumnName, final Long appTableId,
+            final Long datatableId) {
+        final RelationalPathBase<Object> datatable = new RelationalPathBase<>(Object.class, dataTableName, null, dataTableName);
+        final NumberPath<Long> fkColumn = Expressions.numberPath(Long.class, datatable, fkColumnName);
+        final Configuration configuration = sqlGenerator.getDialect() == DatabaseType.POSTGRESQL ? POSTGRESQL_QUOTED_CONFIGURATION
+                : MYSQL_QUOTED_CONFIGURATION;
+        // No connection: the clause only renders the SQL, JdbcTemplate executes it.
+        final SQLDeleteClause delete = new SQLDeleteClause((Connection) null, configuration, datatable).where(fkColumn.eq(appTableId));
+        if (datatableId != null) {
+            delete.where(Expressions.numberPath(Long.class, datatable, TABLE_FIELD_ID).eq(datatableId));
+        }
+        return delete.getSQL().get(0);
+    }
+
     private static PlatformDataIntegrityException entryIdNotAllowedOnOneToOne(final String dataTableName) {
         return new PlatformDataIntegrityException("error.msg.datatable.entry.id.not.allowed.for.one.to.one",
                 "Datatable " + dataTableName + " is one-to-one with its application table, so an entry id cannot be given");
@@ -372,14 +400,8 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
         if (datatableId != null && !datatableUtil.isMultirowDatatable(genericDataService.fillResultsetColumnHeaders(dataTableName))) {
             throw entryIdNotAllowedOnOneToOne(dataTableName);
         }
-        String sql = "DELETE FROM " + sqlGenerator.escape(dataTableName) + " WHERE "
-                + sqlGenerator.escape(datatableUtil.getFKField(entityTable)) + " = ?";
-        final List<Object> params = new ArrayList<>(List.of(appTableId));
-        if (datatableId != null) {
-            sql += " AND " + sqlGenerator.escape(TABLE_FIELD_ID) + " = ?";
-            params.add(datatableId);
-        }
-        final int deleted = this.jdbcTemplate.update(sql, params.toArray()); // NOSONAR
+        final SQLBindings deleteSql = buildDeleteEntriesSql(dataTableName, datatableUtil.getFKField(entityTable), appTableId, datatableId);
+        final int deleted = this.jdbcTemplate.update(deleteSql.getSQL(), deleteSql.getNullFriendlyBindings().toArray());
         if (datatableId != null && deleted == 0) {
             throw new DatatableNotFoundException(dataTableName, appTableId, datatableId);
         }
