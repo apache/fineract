@@ -44,6 +44,7 @@ class SavingsTransactionImportHandlerRowErrorTest {
     void blankOrUnknownPaymentTypeFailsOnlyItsOwnRow() throws IOException {
         PortfolioCommandSourceWritePlatformService commands = mock(PortfolioCommandSourceWritePlatformService.class);
         SavingsAccountRepositoryWrapper savingsAccounts = mock(SavingsAccountRepositoryWrapper.class);
+        when(savingsAccounts.findIdByAccountNumber("1")).thenReturn(1L);
         when(savingsAccounts.findClientIdById(1L)).thenReturn(7L);
         SavingsTransactionImportHandler handler = new SavingsTransactionImportHandler(commands, savingsAccounts);
 

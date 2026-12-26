@@ -102,9 +102,9 @@ public class FixedDepositTransactionImportHandler implements ImportHandler {
     private SavingsAccountTransactionData readSavingsTransaction(final Workbook workbook, final Row row, Long savingsAccountId,
             final String locale, final String dateFormat) {
 
-        Long newSavingsAccountId = ImportHandlerUtils.readAsLong(TransactionConstants.SAVINGS_ACCOUNT_NO_COL, row);
-        if (newSavingsAccountId != null) {
-            savingsAccountId = newSavingsAccountId;
+        String savingsAccountNo = ImportHandlerUtils.readAsString(TransactionConstants.SAVINGS_ACCOUNT_NO_COL, row);
+        if (savingsAccountNo != null) {
+            savingsAccountId = savingsAccountRepositoryWrapper.findIdByAccountNumber(savingsAccountNo);
         }
 
         String transactionType = ImportHandlerUtils.readAsString(TransactionConstants.TRANSACTION_TYPE_COL, row);
