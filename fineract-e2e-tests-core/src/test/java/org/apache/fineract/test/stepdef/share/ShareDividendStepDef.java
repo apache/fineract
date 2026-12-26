@@ -61,6 +61,15 @@ public class ShareDividendStepDef extends AbstractStepDef {
 
     @And("Admin creates a EUR share product")
     public void createEurShareProduct() {
+        createEurShareProduct(10000, 3000);
+    }
+
+    @And("Admin creates a EUR share product with {int} issued shares")
+    public void createEurShareProductWithIssuedShares(int issuedShares) {
+        createEurShareProduct(issuedShares, issuedShares);
+    }
+
+    private void createEurShareProduct(int issuedShares, int maximumSharesPerClient) {
         String uniqueId = UUID.randomUUID().toString().replace("-", "").substring(0, 4).toUpperCase(Locale.ROOT);
         PostProductsTypeRequest request = new PostProductsTypeRequest()//
                 .name("Share-" + uniqueId)//
@@ -69,12 +78,12 @@ public class ShareDividendStepDef extends AbstractStepDef {
                 .currencyCode(EUR)//
                 .digitsAfterDecimal(2)//
                 .inMultiplesOf(0)//
-                .totalShares(10000)//
-                .sharesIssued(10000)//
+                .totalShares(issuedShares)//
+                .sharesIssued(issuedShares)//
                 .unitPrice(2)//
                 .minimumShares(10)//
                 .nominalShares(20)//
-                .maximumShares(3000)//
+                .maximumShares(maximumSharesPerClient)//
                 .allowDividendCalculationForInactiveClients(true)//
                 .accountingRule(ACCOUNTING_RULE_NONE)//
                 .minimumActivePeriodForDividends(1)//
