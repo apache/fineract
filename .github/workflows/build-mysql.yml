@@ -131,6 +131,10 @@ jobs:
           ./scripts/add-e2e-tenants.sh "$(docker compose -f "$COMPOSE_FILE" ps -q db)" "$(docker compose -f "$COMPOSE_FILE" ps -q fineract)" "${tenants[@]:1}"
           curl -f -k -s -o /dev/null --retry 360 --retry-all-errors --connect-timeout 30 --retry-delay 5 https://localhost:8443/fineract-provider/actuator/health
 
+      - name: Verify release markers in both databases
+        if: matrix.shard_index == 1
+        run: bash scripts/verify-release-marker.sh
+
       - name: Generate test class list
         run: |
           chmod +x scripts/split-tests.sh

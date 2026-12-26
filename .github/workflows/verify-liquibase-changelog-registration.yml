@@ -19,7 +19,10 @@ name: Verify Liquibase Changelog Registration
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
+      - '**/db/custom-changelog/**'
+      - 'scripts/check-release-markers.py'
       - '**/db/changelog/**'
       - 'scripts/check-liquibase-changelog-registration.sh'
       - '.github/workflows/verify-liquibase-changelog-registration.yml'
@@ -47,3 +50,14 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: bash scripts/check-liquibase-changelog-registration.sh --base-ref "origin/$BASE_REF"
+
+      - name: Check release markers and changes after the release cut
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          ALLOW_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'db-change-after-marker') }}
+        run: |
+          args=()
+          if [[ "$BASE_REF" == release/* && "$ALLOW_CHANGE" != true ]]; then
+            args+=(--release)
+          fi
+          python3 scripts/check-release-markers.py "origin/$BASE_REF" "${args[@]}"
