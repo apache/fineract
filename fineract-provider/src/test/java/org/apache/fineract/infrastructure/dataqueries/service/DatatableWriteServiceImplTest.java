@@ -135,6 +135,8 @@ class DatatableWriteServiceImplTest {
     private TableColumnReader tableColumnReader;
     @Mock
     private SQLQueryFactory queryFactory;
+    @Mock
+    private DatatableConstraintSqlGenerator constraintSqlGenerator;
 
     @InjectMocks
     private DatatableSchemaServiceImpl datatableSchemaService;
@@ -477,7 +479,8 @@ class DatatableWriteServiceImplTest {
             DatatableSchemaServiceImpl schemaServiceWithRealFactory = new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver,
                     sqlGenerator, context, fromJsonHelper, genericDataService, fromApiJsonDeserializer, configurationDomainService,
                     codeReadPlatformService, dataTableValidator, namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil,
-                    datatableReadService, datatableUtil, globalConfigurationRepository, tableColumnReader, realFactory);
+                    datatableReadService, datatableUtil, globalConfigurationRepository, tableColumnReader, realFactory,
+                    constraintSqlGenerator);
 
             JsonObject dropCol = new JsonObject();
             dropCol.addProperty(DataTableApiConstant.API_FIELD_NAME, "columnWithNull");

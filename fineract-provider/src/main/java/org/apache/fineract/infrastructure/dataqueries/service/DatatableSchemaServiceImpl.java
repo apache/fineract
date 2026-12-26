@@ -128,6 +128,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     private final GlobalConfigurationRepositoryWrapper globalConfigurationRepository;
     private final TableColumnReader tableColumnReader;
     private final SQLQueryFactory queryFactory;
+    private final DatatableConstraintSqlGenerator constraintSqlGenerator;
 
     @Transactional
     @Override
@@ -958,9 +959,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     private void createUniqueConstraint(String datatableName, String columnName, String uniqueKeyName) {
-        String sql = "ALTER TABLE " + sqlGenerator.escape(datatableName) + " ADD CONSTRAINT " + sqlGenerator.escape(uniqueKeyName)
-                + " UNIQUE (" + sqlGenerator.escape(columnName) + ");";
-        this.jdbcTemplate.execute(sql); // NOSONAR
+        constraintSqlGenerator.addUniqueConstraint(datatableName, columnName, uniqueKeyName).forEach(jdbcTemplate::execute);
     }
 
     private void dropUniqueConstraint(String datatableName, String uniqueKeyName) {

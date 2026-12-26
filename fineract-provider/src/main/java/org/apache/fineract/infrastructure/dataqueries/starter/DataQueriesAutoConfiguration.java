@@ -27,6 +27,7 @@ import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
 import org.apache.fineract.infrastructure.dataqueries.data.DataTableValidator;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableConstraintSqlGenerator;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableEntryWriteService;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableEntryWriteServiceImpl;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableKeywordGenerator;
@@ -72,11 +73,11 @@ public class DataQueriesAutoConfiguration {
             final DatatableKeywordGenerator datatableKeywordGenerator, final SearchUtil searchUtil,
             final DatatableReadService datatableReadService, final DatatableUtil datatableUtil,
             final GlobalConfigurationRepositoryWrapper globalConfigurationRepository, final TableColumnReader tableColumnReader,
-            final SQLQueryFactory queryFactory) {
+            final SQLQueryFactory queryFactory, final DatatableConstraintSqlGenerator constraintSqlGenerator) {
         return new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver, sqlGenerator, context, fromJsonHelper, genericDataService,
                 fromApiJsonDeserializer, configurationDomainService, codeReadPlatformService, dataTableValidator,
                 namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil, datatableReadService, datatableUtil,
-                globalConfigurationRepository, tableColumnReader, queryFactory);
+                globalConfigurationRepository, tableColumnReader, queryFactory, constraintSqlGenerator);
     }
 
     @Bean
