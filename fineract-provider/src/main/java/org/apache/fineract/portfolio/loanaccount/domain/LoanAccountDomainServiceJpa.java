@@ -303,34 +303,7 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
         // changes to closed
         disableStandingInstructionsLinkedToClosedLoan(loan);
 
-        if (loan.getLoanType().isIndividualAccount()) {
-            // Mark Post Dated Check as paid.
-            final Set<LoanTransactionToRepaymentScheduleMapping> loanTransactionToRepaymentScheduleMappings = newRepaymentTransaction
-                    .getLoanTransactionToRepaymentScheduleMappings();
-
-            if (loanTransactionToRepaymentScheduleMappings != null) {
-                for (LoanTransactionToRepaymentScheduleMapping loanTransactionToRepaymentScheduleMapping : loanTransactionToRepaymentScheduleMappings) {
-                    LoanRepaymentScheduleInstallment loanRepaymentScheduleInstallment = loanTransactionToRepaymentScheduleMapping
-                            .getLoanRepaymentScheduleInstallment();
-                    if (loanRepaymentScheduleInstallment != null) {
-                        final boolean isPaid = loanRepaymentScheduleInstallment.isNotFullyPaidOff();
-                        PostDatedChecks postDatedChecks = this.postDatedChecksRepository
-                                .getPendingPostDatedCheck(loanRepaymentScheduleInstallment);
-
-                        if (postDatedChecks != null) {
-                            if (!isPaid) {
-                                postDatedChecks.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PAID);
-                            } else {
-                                postDatedChecks.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PENDING);
-                            }
-                            this.postDatedChecksRepository.saveAndFlush(postDatedChecks);
-                        } else {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
+        updateAndSavePostDatedChecksForIndividualAccount(loan, newRepaymentTransaction);
 
         return newRepaymentTransaction;
     }
@@ -934,25 +907,26 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
                 for (LoanTransactionToRepaymentScheduleMapping loanTransactionToRepaymentScheduleMapping : loanTransactionToRepaymentScheduleMappings) {
                     LoanRepaymentScheduleInstallment loanRepaymentScheduleInstallment = loanTransactionToRepaymentScheduleMapping
                             .getLoanRepaymentScheduleInstallment();
-                    if (loanRepaymentScheduleInstallment != null) {
-                        final boolean isPaid = loanRepaymentScheduleInstallment.isNotFullyPaidOff();
-                        PostDatedChecks postDatedChecks = this.postDatedChecksRepository
-                                .getPendingPostDatedCheck(loanRepaymentScheduleInstallment);
-
-                        if (postDatedChecks != null) {
-                            if (!isPaid) {
-                                postDatedChecks.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PAID);
-                            } else {
-                                postDatedChecks.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PENDING);
-                            }
-                            this.postDatedChecksRepository.saveAndFlush(postDatedChecks);
-                        } else {
-                            break;
-                        }
+                    if (loanRepaymentScheduleInstallment != null && !loanRepaymentScheduleInstallment.isNotFullyPaidOff()) {
+                        final List<PostDatedChecks> pendingPostDatedChecks = this.postDatedChecksRepository
+                                .getPendingPostDatedChecks(loanRepaymentScheduleInstallment);
+                        pendingPostDatedChecks
+                                .forEach(postDatedCheck -> postDatedCheck.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PAID));
+                        this.postDatedChecksRepository.saveAllAndFlush(pendingPostDatedChecks);
                     }
                 }
             }
         }
+    }
+
+    @Override
+    public void updateAndSavePostDatedChecksAfterAdjustment(final Loan loan, final LoanTransaction newTransaction) {
+        final List<PostDatedChecks> unpaidPostDatedChecks = this.postDatedChecksRepository.getPaidPostDatedChecks(loan).stream()
+                .filter(postDatedCheck -> postDatedCheck.getLoanRepaymentScheduleInstallment().isNotFullyPaidOff()).toList();
+        unpaidPostDatedChecks.forEach(postDatedCheck -> postDatedCheck.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PENDING));
+        this.postDatedChecksRepository.saveAllAndFlush(unpaidPostDatedChecks);
+
+        updateAndSavePostDatedChecksForIndividualAccount(loan, newTransaction);
     }
 
     @Override
