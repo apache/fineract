@@ -116,6 +116,7 @@ public class LoanTemplateReadPlatformServiceImpl implements LoanTemplateReadPlat
     private final InterestRefundServiceDelegate interestRefundServiceDelegate;
     private final LoanMaximumAmountCalculator loanMaximumAmountCalculator;
     private final LoanAccountDataReadService loanAccountDataReadService;
+    private final LoanBalanceService loanBalanceService;
 
     private CurrencyData retriveLoanCurrencyData(final Long loanId) {
         final LoanCurrencyDataMapper loanCurrencyMapper = new LoanCurrencyDataMapper(sqlGenerator);
@@ -678,7 +679,7 @@ public class LoanTemplateReadPlatformServiceImpl implements LoanTemplateReadPlat
     }
 
     private LoanTransaction deriveDefaultInterestWaiverTransaction(final Loan loan) {
-        final Money totalInterestOutstanding = loan.getTotalInterestOutstandingOnLoan();
+        final Money totalInterestOutstanding = loanBalanceService.getTotalInterestOutstandingOnLoan(loan);
         Money possibleInterestToWaive = totalInterestOutstanding.copy();
         LocalDate transactionDate = DateUtils.getBusinessLocalDate();
 

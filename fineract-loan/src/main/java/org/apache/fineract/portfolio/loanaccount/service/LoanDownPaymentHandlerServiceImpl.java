@@ -115,7 +115,7 @@ public class LoanDownPaymentHandlerServiceImpl implements LoanDownPaymentHandler
         }
 
         if (loanTransaction.isInterestWaiver()) {
-            Money totalInterestOutstandingOnLoan = loan.getTotalInterestOutstandingOnLoan();
+            Money totalInterestOutstandingOnLoan = loanBalanceService.getTotalInterestOutstandingOnLoan(loan);
             if (adjustedTransaction != null) {
                 totalInterestOutstandingOnLoan = totalInterestOutstandingOnLoan.plus(adjustedTransaction.getAmount(loan.loanCurrency()));
             }

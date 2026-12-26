@@ -181,23 +181,200 @@ class LoanBalanceServiceTest {
         assertThat(income[0].getAmount()).isEqualByComparingTo("0.30");
     }
 
-    private static Loan loanWithInstallment(LoanRepaymentScheduleInstallment installment) {
+    @Test
+    void totalPaidInRepaymentsIsZeroWhenNoTransactions() {
+
+        Loan loan = loanWith();
+
+        Money money = service.getTotalPaidInRepayments(loan);
+
+        assertThat(money.getCurrency().getCode()).isEqualTo(USD.getCode());
+    }
+
+    @Test
+    void totalPaidInRepaymentsSumsActiveRepaymentLikeTransactions() {
+
+        LoanTransaction repayment1 = transaction(false, "100.50", true);
+        LoanTransaction repayment2 = transaction(false, "49.50", true);
+        Loan loan = loanWith(repayment1, repayment2);
+
+        Money money = service.getTotalPaidInRepayments(loan);
+
+        assertThat(money.getAmount()).isEqualTo("150.00");
+    }
+
+    @Test
+    void totalPaidInRepaymentsIgnoresReversedRepaymentLikeTransactions() {
+
+        LoanTransaction repayment = transaction(false, "120.00", true);
+        LoanTransaction reversedRepayment = transaction(true, "20.00", true);
+        Loan loan = loanWith(repayment, reversedRepayment);
+
+        Money money = service.getTotalPaidInRepayments(loan);
+
+        assertThat(money.getAmount()).isEqualTo("120.00");
+    }
+
+    @Test
+    void totalPaidInRepaymentsIgnoresNonRepaymentLikeTransactions() {
+        LoanTransaction transaction1 = transaction(false, "120.00", false);
+        LoanTransaction transaction2 = transaction(false, "20.00", false);
+        LoanTransaction repayment = transaction(false, "75.00", true);
+        Loan loan = loanWith(transaction1, transaction2, repayment);
+
+        Money money = service.getTotalPaidInRepayments(loan);
+        assertThat(money.getAmount()).isEqualTo("75.00");
+    }
+
+    @Test
+    void totalPaidInRepaymentsHandlesMixedTransactions() {
+        LoanTransaction repayment1 = transaction(false, "100.00", true);
+        LoanTransaction repayment2 = transaction(false, "50.25", true);
+        LoanTransaction reversed = transaction(true, "75.00", true);
+        LoanTransaction nonRepayment = transaction(false, "75.00", false);
+        Loan loan = loanWith(repayment1, repayment2, reversed, nonRepayment);
+
+        Money money = service.getTotalPaidInRepayments(loan);
+
+        assertThat(money.getAmount()).isEqualTo("150.25");
+    }
+
+    @Test
+    void getTotalPrincipalOutstandingUntil() {
+
+        Loan loan = loanWith();
+
+        Money money = service.getTotalPrincipalOutstandingUntil(loan, TODAY);
+        assertThat(money.getCurrency().getCode()).isEqualTo(USD.getCode());
+        assertThat(money.getAmount()).isZero();
+    }
+
+    @Test
+    void totalPrincipalOutstandingUntilIncludesPastAndExactDueDateInstallments() {
+
+        LoanRepaymentScheduleInstallment installment1 = installmentWithPrincipal(TODAY.minusDays(10), BigDecimal.valueOf(100));
+        LoanRepaymentScheduleInstallment installment2 = installmentWithPrincipal(TODAY, BigDecimal.valueOf(150.50));
+        Loan loan = loanWithInstallment(installment1, installment2);
+
+        Money money = service.getTotalPrincipalOutstandingUntil(loan, TODAY);
+
+        assertThat(money.getAmount()).isEqualTo("250.50");
+    }
+
+    @Test
+    void totalPrincipalOutstandingUntilExcludesFutureInstallments() {
+        LoanRepaymentScheduleInstallment installment1 = installmentWithPrincipal(TODAY.minusDays(10), BigDecimal.valueOf(100));
+        LoanRepaymentScheduleInstallment installment2 = installmentWithPrincipal(TODAY, BigDecimal.valueOf(200.50));
+        LoanRepaymentScheduleInstallment installment3 = installmentWithPrincipal(TODAY.plusDays(1), BigDecimal.valueOf(150.50));
+        Loan loan = loanWithInstallment(installment1, installment2, installment3);
+
+        Money money = service.getTotalPrincipalOutstandingUntil(loan, TODAY);
+
+        assertThat(money.getAmount()).isEqualTo("300.50");
+    }
+
+    @Test
+    void totalPrincipalOutstandingUntilIsZeroWhenAllInstallmentsAreInFuture() {
+        LoanRepaymentScheduleInstallment installment1 = installmentWithPrincipal(TODAY.plusDays(10), BigDecimal.valueOf(100));
+        LoanRepaymentScheduleInstallment installment2 = installmentWithPrincipal(TODAY.plusDays(1), BigDecimal.valueOf(150.50));
+        Loan loan = loanWithInstallment(installment1, installment2);
+
+        Money money = service.getTotalPrincipalOutstandingUntil(loan, TODAY);
+
+        assertThat(money.getAmount()).isZero();
+    }
+
+    @Test
+    void totalPrincipalOutstandingUntilHandlesZeroOutstandingOnPaidInstallments() {
+        LoanRepaymentScheduleInstallment installment1 = installmentWithPrincipal(TODAY.minusDays(10), BigDecimal.valueOf(0));
+        LoanRepaymentScheduleInstallment installment2 = installmentWithPrincipal(TODAY.minusDays(1), BigDecimal.valueOf(150.50));
+        Loan loan = loanWithInstallment(installment1, installment2);
+
+        Money money = service.getTotalPrincipalOutstandingUntil(loan, TODAY);
+
+        assertThat(money.getAmount()).isEqualTo("150.50");
+    }
+
+    @Test
+    void totalInterestOutstandingIsZeroWhenNoInstallments() {
+        Loan loan = loanWith();
+
+        Money money = service.getTotalInterestOutstandingOnLoan(loan);
+
+        assertThat(money.getAmount()).isZero();
+    }
+
+    @Test
+    void totalInterestOutstandingSumsAcrossAllInstallments() {
+        LoanRepaymentScheduleInstallment installment1 = installmentWithInterestOutStanding("12.50");
+        LoanRepaymentScheduleInstallment installment2 = installmentWithInterestOutStanding("10.25");
+        LoanRepaymentScheduleInstallment installment3 = installmentWithInterestOutStanding("7.25");
+        Loan loan = loanWithInstallment(installment1, installment2, installment3);
+
+        Money money = service.getTotalInterestOutstandingOnLoan(loan);
+
+        assertThat(money.getAmount()).isEqualTo("30.00");
+    }
+
+    @Test
+    void totalInterestOutstandingHandlesPaidAndUnpaidInstallments() {
+        LoanRepaymentScheduleInstallment installment1 = installmentWithInterestOutStanding("0");
+        LoanRepaymentScheduleInstallment installment2 = installmentWithInterestOutStanding("10.25");
+        LoanRepaymentScheduleInstallment installment3 = installmentWithInterestOutStanding("0");
+        Loan loan = loanWithInstallment(installment1, installment2, installment3);
+
+        Money money = service.getTotalInterestOutstandingOnLoan(loan);
+
+        assertThat(money.getAmount()).isEqualTo("10.25");
+    }
+
+    @Test
+    void totalInterestOutstandingIsZeroWhenAllInstallmentsPaid() {
+        LoanRepaymentScheduleInstallment installment1 = installmentWithInterestOutStanding("0");
+        LoanRepaymentScheduleInstallment installment2 = installmentWithInterestOutStanding("0");
+        Loan loan = loanWithInstallment(installment1, installment2);
+
+        Money money = service.getTotalInterestOutstandingOnLoan(loan);
+
+        assertThat(money.getAmount()).isZero();
+    }
+
+    private static Loan loanWithInstallment(LoanRepaymentScheduleInstallment... installments) {
         Loan loan = mock(Loan.class);
         when(loan.getCurrency()).thenReturn(USD);
-        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installments));
         return loan;
     }
 
     private static LoanRepaymentScheduleInstallment installment(LocalDate fromDate, LocalDate dueDate, String interestCharged) {
         Money interest = Money.of(USD, new BigDecimal(interestCharged));
+        LoanRepaymentScheduleInstallment installment = getInstallment(fromDate, dueDate);
+        when(installment.getInterestCharged(USD)).thenReturn(interest);
+        return installment;
+    }
+
+    private static LoanRepaymentScheduleInstallment installmentWithInterestOutStanding(String interestCharged) {
+        Money interest = Money.of(USD, new BigDecimal(interestCharged));
+        LoanRepaymentScheduleInstallment installment = getInstallment(TODAY, TODAY);
+        when(installment.getInterestOutstanding(USD)).thenReturn(interest);
+        return installment;
+    }
+
+    private static LoanRepaymentScheduleInstallment getInstallment(LocalDate fromDate, LocalDate dueDate) {
         Money zero = Money.zero(USD);
         LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
         when(installment.getInstallmentNumber()).thenReturn(1);
         when(installment.getFromDate()).thenReturn(fromDate);
         when(installment.getDueDate()).thenReturn(dueDate);
-        when(installment.getInterestCharged(USD)).thenReturn(interest);
         when(installment.getInterestWaived(USD)).thenReturn(zero);
         when(installment.getInterestPaid(USD)).thenReturn(zero);
+        return installment;
+    }
+
+    private static LoanRepaymentScheduleInstallment installmentWithPrincipal(LocalDate dueDate, BigDecimal principal) {
+        Money existingPrincipal = Money.of(USD, principal);
+        LoanRepaymentScheduleInstallment installment = getInstallment(TODAY, dueDate);
+        when(installment.getPrincipalOutstanding(USD)).thenReturn(existingPrincipal);
         return installment;
     }
 
@@ -213,6 +390,15 @@ class LoanBalanceServiceTest {
         LoanTransaction transaction = mock(LoanTransaction.class);
         when(transaction.isRecoveryRepayment()).thenReturn(recoveryRepayment);
         when(transaction.getAmount(USD)).thenReturn(money);
+        return transaction;
+    }
+
+    private static LoanTransaction transaction(boolean reversed, String amount, boolean isRepaymentLikeType) {
+        Money money = Money.of(USD, new BigDecimal(amount));
+        LoanTransaction transaction = mock(LoanTransaction.class);
+        when(transaction.isReversed()).thenReturn(reversed);
+        when(transaction.getAmount(USD)).thenReturn(money);
+        when(transaction.isRepaymentLikeType()).thenReturn(isRepaymentLikeType);
         return transaction;
     }
 }
