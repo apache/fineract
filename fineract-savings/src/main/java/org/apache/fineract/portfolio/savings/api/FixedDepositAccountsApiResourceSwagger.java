@@ -434,11 +434,17 @@ final class FixedDepositAccountsApiResourceSwagger {
 
                 @Schema(example = "13")
                 public Long id;
+                @Schema(example = "1 to 12 months")
+                public String description;
                 public GetFixedDepositAccountsPeriodType periodType;
                 @Schema(example = "181")
                 public Integer fromPeriod;
                 @Schema(example = "365")
                 public Integer toPeriod;
+                @Schema(example = "1000")
+                public BigDecimal amountRangeFrom;
+                @Schema(example = "5000")
+                public BigDecimal amountRangeTo;
                 @Schema(example = "5.5")
                 public Double annualInterestRate;
                 public GetFixedDepositAccountsAccountChartCurrency currency;
@@ -460,6 +466,8 @@ final class FixedDepositAccountsApiResourceSwagger {
             public Long id;
             @Schema(example = "[2013, 10, 2]")
             public LocalDate fromDate;
+            @Schema(example = "false")
+            public Boolean isPrimaryGroupingByAmount;
             @Schema(example = "5")
             public Long accountId;
             @Schema(example = "FD000023")
@@ -503,6 +511,18 @@ final class FixedDepositAccountsApiResourceSwagger {
             public BigDecimal totalWithholdTax;
         }
 
+        static final class GetFixedDepositAccountsDepositType {
+
+            private GetFixedDepositAccountsDepositType() {}
+
+            @Schema(example = "200")
+            public Long id;
+            @Schema(example = "depositAccountType.fixedDeposit")
+            public String code;
+            @Schema(example = "Fixed Deposit")
+            public String value;
+        }
+
         @Schema(example = "1")
         public Long id;
         @Schema(example = "FD000023")
@@ -514,9 +534,9 @@ final class FixedDepositAccountsApiResourceSwagger {
         @Schema(example = "Sangamesh N")
         public String clientName;
         @Schema(example = "3")
-        public Long savingsProductId;
+        public Long depositProductId;
         @Schema(example = "FD01")
-        public String savingsProductName;
+        public String depositProductName;
         @Schema(example = "0")
         public Long fieldOfficerId;
         public GetFixedDepositAccountsResponse.GetFixedDepositAccountsStatus status;
@@ -553,6 +573,15 @@ final class FixedDepositAccountsApiResourceSwagger {
         public GetFixedDepositAccountsResponse.GetFixedDepositAccountsDepositPeriodFrequency depositPeriodFrequency;
         public GetFixedDepositAccountsAccountIdSummary summary;
         public GetFixedDepositAccountsAccountChart accountChart;
+        @Schema(example = "0")
+        public BigDecimal activationCharge;
+        @Schema(example = "false")
+        public Boolean transferInterestToSavings;
+        @Schema(example = "false")
+        public Boolean withdrawalFeeForTransfers;
+        @Schema(example = "false")
+        public Boolean withHoldTax;
+        public GetFixedDepositAccountsDepositType depositType;
     }
 
     @Schema(description = "PutFixedDepositAccountsAccountIdRequest")
