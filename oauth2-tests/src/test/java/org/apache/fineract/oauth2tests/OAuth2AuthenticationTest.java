@@ -102,6 +102,24 @@ public class OAuth2AuthenticationTest {
         assertTrue(response.getData().getAuthenticated());
     }
 
+    @Test
+    public void testSessionKeepsTheTenantOfItsLogin() {
+        WebDriver driver = getWebDriver();
+        try {
+            driver.get(SERVER_URL + "/login");
+            submitLogin(driver);
+
+            driver.get(SERVER_URL + "/api/v1/offices/1");
+            assertTrue(driver.getPageSource().contains("Head Office"));
+            driver.get(SERVER_URL + "/api/v1/offices/1?tenantId=default");
+            assertTrue(driver.getPageSource().contains("Head Office"));
+            driver.get(SERVER_URL + "/api/v1/offices/1?tenantId=other");
+            assertTrue(driver.getPageSource().contains("error.msg.session.tenant.mismatch"));
+        } finally {
+            driver.quit();
+        }
+    }
+
     private void awaitSpringBootActuatorHealthyUp() throws InterruptedException {
         final int maxAttempts = 10;
         Integer lastStatus = null;
@@ -139,10 +157,7 @@ public class OAuth2AuthenticationTest {
         WebDriver driver = getWebDriver();
         try {
             driver.get(url);
-            driver.findElement(By.name("username")).sendKeys("mifos");
-            driver.findElement(By.name("password")).sendKeys("password");
-            driver.findElement(By.name("tenantId")).sendKeys("default");
-            driver.findElement(By.cssSelector("button[type='submit'], input[type='submit']")).click();
+            submitLogin(driver);
             return futureToken.get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -150,6 +165,13 @@ public class OAuth2AuthenticationTest {
             driver.quit();
             server.stop(0);
         }
+    }
+
+    private static void submitLogin(WebDriver driver) {
+        driver.findElement(By.name("username")).sendKeys("mifos");
+        driver.findElement(By.name("password")).sendKeys("password");
+        driver.findElement(By.name("tenantId")).sendKeys("default");
+        driver.findElement(By.cssSelector("button[type='submit'], input[type='submit']")).click();
     }
 
     @NonNull
