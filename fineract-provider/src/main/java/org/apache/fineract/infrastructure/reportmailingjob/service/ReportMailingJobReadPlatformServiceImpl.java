@@ -18,80 +18,189 @@
  */
 package org.apache.fineract.infrastructure.reportmailingjob.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Order;
+import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.ComparableExpressionBase;
+import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.dataqueries.data.ReportData;
 import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJobData;
 import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJobEmailAttachmentFileFormat;
 import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJobStretchyReportParamDateOption;
 import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJobTimelineData;
 import org.apache.fineract.infrastructure.reportmailingjob.exception.ReportMailingJobNotFoundException;
-import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.infrastructure.security.exception.InputValidationException;
+import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QMReportMailingJob;
+import org.apache.fineract.query.QStretchyReport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ReportMailingJobReadPlatformServiceImpl implements ReportMailingJobReadPlatformService {
 
+    private static final QMReportMailingJob RMJ = new QMReportMailingJob("rmj");
+    private static final QMAppuser CBU = new QMAppuser("cbu");
+    private static final QMAppuser MBU = new QMAppuser("mbu");
+    private static final QStretchyReport SR = new QStretchyReport("sr");
+
+    private static final Map<String, ComparableExpressionBase<?>> ORDER_BY_COLUMNS = Map.ofEntries(Map.entry("id", RMJ.id),
+            Map.entry("rmj.id", RMJ.id), Map.entry("name", RMJ.name), Map.entry("rmj.name", RMJ.name),
+            Map.entry("description", RMJ.description), Map.entry("startDateTime", RMJ.startDatetime),
+            Map.entry("start_datetime", RMJ.startDatetime), Map.entry("recurrence", RMJ.recurrence),
+            Map.entry("createdOnDate", RMJ.createdDate), Map.entry("created_date", RMJ.createdDate),
+            Map.entry("updatedOnDate", RMJ.lastmodifiedDate), Map.entry("lastmodified_date", RMJ.lastmodifiedDate),
+            Map.entry("emailRecipients", RMJ.emailRecipients), Map.entry("emailSubject", RMJ.emailSubject),
+            Map.entry("emailAttachmentFileFormat", RMJ.emailAttachmentFileFormat),
+            Map.entry("previousRunDateTime", RMJ.previousRunDatetime), Map.entry("nextRunDateTime", RMJ.nextRunDatetime),
+            Map.entry("previousRunStatus", RMJ.previousRunStatus), Map.entry("numberOfRuns", RMJ.numberOfRuns),
+            Map.entry("isActive", RMJ.isActive), Map.entry("is_active", RMJ.isActive), Map.entry("runAsUserId", RMJ.runAsUserid),
+            Map.entry("createdByUsername", CBU.username), Map.entry("updatedByUsername", MBU.username), Map.entry("reportId", SR.id),
+            Map.entry("reportName", SR.reportName));
+
     private final JdbcTemplate jdbcTemplate;
-    private final ColumnValidator columnValidator;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final PaginationHelper paginationHelper;
+    private final SQLQueryFactory sqlQueryFactory;
 
     @Autowired
-    public ReportMailingJobReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, final ColumnValidator columnValidator,
-            DatabaseSpecificSQLGenerator sqlGenerator, PaginationHelper paginationHelper) {
+    public ReportMailingJobReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, final SQLQueryFactory sqlQueryFactory) {
         this.jdbcTemplate = jdbcTemplate;
-        this.columnValidator = columnValidator;
-        this.sqlGenerator = sqlGenerator;
-        this.paginationHelper = paginationHelper;
+        this.sqlQueryFactory = sqlQueryFactory;
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<ReportMailingJobData> retrieveAllReportMailingJobs(final SearchParameters searchParameters) {
-        final StringBuilder sqlStringBuilder = new StringBuilder(200);
-        final List<Object> queryParameters = new ArrayList<>();
-        final ReportMailingJobMapper mapper = new ReportMailingJobMapper();
+        final OrderSpecifier<?> orderBy = resolveOrderBy(searchParameters);
+        final BooleanExpression notDeleted = RMJ.isDeleted.isFalse();
 
-        sqlStringBuilder.append("select " + sqlGenerator.calcFoundRows() + " ");
-        sqlStringBuilder.append(mapper.reportMailingJobSchema());
-        sqlStringBuilder.append(" where rmj.is_deleted = false");
+        final SQLQuery<Tuple> query = this.sqlQueryFactory
+                .select(RMJ.id, RMJ.name, RMJ.description, RMJ.startDatetime, RMJ.recurrence, RMJ.createdDate, CBU.username, CBU.firstname,
+                        CBU.lastname, RMJ.lastmodifiedDate, MBU.username, MBU.firstname, MBU.lastname, RMJ.emailRecipients,
+                        RMJ.emailSubject, RMJ.emailMessage, RMJ.emailAttachmentFileFormat, RMJ.stretchyReportParamMap,
+                        RMJ.previousRunDatetime, RMJ.nextRunDatetime, RMJ.previousRunStatus, RMJ.previousRunErrorLog,
+                        RMJ.previousRunErrorMessage, RMJ.numberOfRuns, RMJ.isActive, RMJ.runAsUserid, SR.id, SR.reportName, SR.reportType,
+                        SR.reportSubtype, SR.reportCategory, SR.reportSql, SR.description, SR.coreReport, SR.useReport)
+                .from(RMJ).innerJoin(CBU).on(CBU.id.eq(RMJ.createdbyId)).leftJoin(MBU).on(MBU.id.eq(RMJ.lastmodifiedbyId)).leftJoin(SR)
+                .on(RMJ.stretchyReportId.eq(SR.id)).where(notDeleted).orderBy(orderBy);
 
-        if (searchParameters.hasOrderBy()) {
-            sqlStringBuilder.append(" order by ").append(searchParameters.getOrderBy());
-            this.columnValidator.validateSqlInjection(sqlStringBuilder.toString(), searchParameters.getOrderBy());
-            if (searchParameters.hasSortOrder()) {
-                sqlStringBuilder.append(" ").append(searchParameters.getSortOrder());
-                this.columnValidator.validateSqlInjection(sqlStringBuilder.toString(), searchParameters.getSortOrder());
+        // As before, an offset is only applied together with a limit.
+        if (searchParameters.hasLimit()) {
+            query.limit(searchParameters.getLimit());
+            if (searchParameters.hasOffset()) {
+                query.offset(searchParameters.getOffset());
+            }
+        }
+
+        final List<ReportMailingJobData> jobs = query.fetch().stream().map(ReportMailingJobReadPlatformServiceImpl::mapRow).toList();
+        final Long total = this.sqlQueryFactory.select(Wildcard.count).from(RMJ).innerJoin(CBU).on(CBU.id.eq(RMJ.createdbyId))
+                .where(notDeleted).fetchOne();
+
+        return new Page<>(jobs, total == null ? 0 : Math.toIntExact(total));
+    }
+
+    private static OrderSpecifier<?> resolveOrderBy(final SearchParameters searchParameters) {
+        if (!searchParameters.hasOrderBy()) {
+            return RMJ.name.asc();
+        }
+
+        final String orderByKey = searchParameters.getOrderBy();
+        final ComparableExpressionBase<?> orderByColumn = ORDER_BY_COLUMNS.get(orderByKey);
+        if (orderByColumn == null) {
+            throw new InputValidationException("orderBy column is not supported: " + orderByKey);
+        }
+
+        final Order order;
+        if (searchParameters.hasSortOrder()) {
+            final String sortOrder = searchParameters.getSortOrder();
+            if ("DESC".equalsIgnoreCase(sortOrder)) {
+                order = Order.DESC;
+            } else if ("ASC".equalsIgnoreCase(sortOrder)) {
+                order = Order.ASC;
+            } else {
+                throw new InputValidationException("sortOrder must be ASC or DESC");
             }
         } else {
-            sqlStringBuilder.append(" order by rmj.name ");
+            order = Order.ASC;
         }
 
-        if (searchParameters.hasLimit()) {
-            sqlStringBuilder.append(" ");
-            if (searchParameters.hasOffset()) {
-                sqlStringBuilder.append(sqlGenerator.limit(searchParameters.getLimit(), searchParameters.getOffset()));
-            } else {
-                sqlStringBuilder.append(sqlGenerator.limit(searchParameters.getLimit()));
-            }
+        return order == Order.DESC ? orderByColumn.desc() : orderByColumn.asc();
+    }
+
+    private static ReportMailingJobData mapRow(final Tuple row) {
+        final Long id = row.get(RMJ.id);
+        final String name = row.get(RMJ.name);
+        final String description = row.get(RMJ.description);
+        final ZonedDateTime startDateTime = toZonedDateTime(row.get(RMJ.startDatetime));
+        final String recurrence = row.get(RMJ.recurrence);
+        final LocalDate createdOnDate = toLocalDate(row.get(RMJ.createdDate));
+        final LocalDate updatedOnDate = toLocalDate(row.get(RMJ.lastmodifiedDate));
+        final String emailRecipients = row.get(RMJ.emailRecipients);
+        final String emailSubject = row.get(RMJ.emailSubject);
+        final String emailMessage = row.get(RMJ.emailMessage);
+        final String emailAttachmentFileFormatString = row.get(RMJ.emailAttachmentFileFormat);
+        EnumOptionData emailAttachmentFileFormat = null;
+        if (emailAttachmentFileFormatString != null) {
+            final ReportMailingJobEmailAttachmentFileFormat format = ReportMailingJobEmailAttachmentFileFormat
+                    .newInstance(emailAttachmentFileFormatString);
+            emailAttachmentFileFormat = format.toEnumOptionData();
         }
 
-        return paginationHelper.fetchPage(this.jdbcTemplate, sqlStringBuilder.toString(), queryParameters.toArray(), mapper);
+        final String stretchyReportParamMap = row.get(RMJ.stretchyReportParamMap);
+        final ZonedDateTime previousRunDateTime = toZonedDateTime(row.get(RMJ.previousRunDatetime));
+        final ZonedDateTime nextRunDateTime = toZonedDateTime(row.get(RMJ.nextRunDatetime));
+        final String previousRunStatus = row.get(RMJ.previousRunStatus);
+        final String previousRunErrorLog = row.get(RMJ.previousRunErrorLog);
+        final String previousRunErrorMessage = row.get(RMJ.previousRunErrorMessage);
+        final Integer numberOfRuns = row.get(RMJ.numberOfRuns);
+        final boolean isActive = Boolean.TRUE.equals(row.get(RMJ.isActive));
+        final Long runAsUserId = row.get(RMJ.runAsUserid);
+
+        final ReportMailingJobTimelineData timeline = new ReportMailingJobTimelineData().setCreatedOnDate(createdOnDate)
+                .setCreatedByUsername(row.get(CBU.username)).setCreatedByFirstname(row.get(CBU.firstname))
+                .setCreatedByLastname(row.get(CBU.lastname)).setUpdatedOnDate(updatedOnDate).setUpdatedByUsername(row.get(MBU.username))
+                .setUpdatedByFirstname(row.get(MBU.firstname)).setUpdatedByLastname(row.get(MBU.lastname));
+
+        final Integer reportIdValue = row.get(SR.id);
+        final Long reportId = reportIdValue == null ? null : reportIdValue.longValue();
+        final boolean coreReport = Boolean.TRUE.equals(row.get(SR.coreReport));
+        final boolean useReport = Boolean.TRUE.equals(row.get(SR.useReport));
+
+        final ReportData stretchyReport = new ReportData(reportId, row.get(SR.reportName), row.get(SR.reportType),
+                row.get(SR.reportSubtype), row.get(SR.reportCategory), row.get(SR.description), row.get(SR.reportSql), coreReport,
+                useReport, null);
+
+        return ReportMailingJobData.newInstance(id, name, description, startDateTime, recurrence, timeline, emailRecipients, emailSubject,
+                emailMessage, emailAttachmentFileFormat, stretchyReport, stretchyReportParamMap, previousRunDateTime, nextRunDateTime,
+                previousRunStatus, previousRunErrorLog, previousRunErrorMessage, numberOfRuns, isActive, runAsUserId);
+    }
+
+    private static LocalDate toLocalDate(final Date date) {
+        return date == null ? null : date.toLocalDate();
+    }
+
+    private static ZonedDateTime toZonedDateTime(final Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toLocalDateTime().atZone(DateUtils.getDateTimeZoneOfTenant());
     }
 
     @Override
