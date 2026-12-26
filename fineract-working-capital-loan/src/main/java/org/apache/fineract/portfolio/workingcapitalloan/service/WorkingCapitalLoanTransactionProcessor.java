@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
@@ -243,44 +244,98 @@ public class WorkingCapitalLoanTransactionProcessor {
     /**
      * Finds the first day of the current overpaid period from the stored allocations.
      * <p>
-     * The method reads the active transactions in replay order and keeps a running overpayment. The overpayment portion
-     * of a repayment-like transaction adds to it. The overpayment portion of a credit balance refund or a chargeback is
-     * the overpayment that the transaction used, so it subtracts from it. Each time the running overpayment goes from
-     * zero to more than zero, a new overpaid period starts on the date of that transaction. Each time it goes back to
-     * zero, the period stops.
-     * <p>
      * The first repayment with an overpayment portion is not always the start of the current period. A refund or a
-     * chargeback can use all of its overpayment, and a later repayment can then make the loan overpaid again.
+     * chargeback can use all of its overpayment, and a later repayment can then make the loan overpaid again. A
+     * discount fee adjustment can also make the loan overpaid, on a day after the last repayment.
      *
-     * @return the start date of the overpaid period that is open at the end of the history, or empty when the running
-     *         overpayment is zero at the end
+     * @return the start date of the overpaid period that is open at the end of the history, or empty when the loan has
+     *         no excess at the end
      */
     static Optional<LocalDate> findStartOfCurrentOverpayment(final List<WorkingCapitalLoanTransaction> transactions) {
-        BigDecimal runningOverpayment = BigDecimal.ZERO;
-        LocalDate overpaidSince = null;
-        final List<WorkingCapitalLoanTransaction> activeTransactions = transactions.stream()
-                .filter(txn -> !txn.isReversed() && txn.getAllocation() != null)
+        final List<WorkingCapitalLoanTransaction> history = activeInReplayOrder(transactions);
+        return findStartOfOpenPeriod(history, 0, excess -> excess.signum() > 0);
+    }
+
+    /**
+     * Finds the day on which the loan was settled: the date of the last repayment that paid a due amount, or a later
+     * date when the loan needed a discount fee adjustment too.
+     */
+    static Optional<LocalDate> findSettlementDate(final List<WorkingCapitalLoanTransaction> transactions) {
+        final List<WorkingCapitalLoanTransaction> history = activeInReplayOrder(transactions);
+        return findStartOfOpenPeriod(history, Math.max(indexOfLastDuePayment(history), 0), excess -> excess.signum() >= 0);
+    }
+
+    private static List<WorkingCapitalLoanTransaction> activeInReplayOrder(final List<WorkingCapitalLoanTransaction> transactions) {
+        return transactions.stream().filter(txn -> !txn.isReversed() && txn.getAllocation() != null)
                 .sorted(WorkingCapitalLoanTransactionComparator.TRANSACTION_ORDER).toList();
-        for (final WorkingCapitalLoanTransaction txn : activeTransactions) {
+    }
+
+    /**
+     * Finds the first day of the last period in which the excess agrees with the condition.
+     * <p>
+     * The overpayment portion of a repayment-like transaction adds to a running overpayment. The overpayment portion of
+     * a credit balance refund or a chargeback is the overpayment that the transaction used, so it subtracts from it.
+     * <p>
+     * A replay allocates each repayment against the final discount fee. Thus, the overpayment portion of a repayment
+     * includes the discount fee adjustments that came after it, although the customer still owed that amount until the
+     * adjustment. The excess on a day is the running overpayment less these later adjustments.
+     *
+     * @param firstIndex
+     *            the index of the first transaction that can start a period
+     */
+    private static Optional<LocalDate> findStartOfOpenPeriod(final List<WorkingCapitalLoanTransaction> history, final int firstIndex,
+            final Predicate<BigDecimal> condition) {
+        final List<WorkingCapitalLoanTransaction> laterAdjustments = findAdjustmentsAfterLastDuePayment(history);
+        BigDecimal pendingAdjustments = laterAdjustments.stream().map(WorkingCapitalLoanTransaction::getTransactionAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal runningOverpayment = BigDecimal.ZERO;
+        LocalDate periodStart = null;
+        for (int i = 0; i < history.size(); i++) {
+            final WorkingCapitalLoanTransaction txn = history.get(i);
             final BigDecimal overpaymentPortion = MathUtil.nullToZero(txn.getAllocation().getOverpaymentPortion());
-            if (!MathUtil.isGreaterThanZero(overpaymentPortion)) {
-                continue;
-            }
             final LoanTransactionType type = txn.getTypeOf();
-            if (type.isRepaymentType()) {
-                if (!MathUtil.isGreaterThanZero(runningOverpayment)) {
-                    overpaidSince = txn.getTransactionDate();
-                }
+            if (laterAdjustments.contains(txn)) {
+                pendingAdjustments = pendingAdjustments.subtract(txn.getTransactionAmount());
+            } else if (type.isRepaymentType()) {
                 runningOverpayment = runningOverpayment.add(overpaymentPortion);
             } else if (type == LoanTransactionType.CREDIT_BALANCE_REFUND || type == LoanTransactionType.CHARGEBACK) {
-                runningOverpayment = runningOverpayment.subtract(overpaymentPortion);
-                if (!MathUtil.isGreaterThanZero(runningOverpayment)) {
-                    runningOverpayment = BigDecimal.ZERO;
-                    overpaidSince = null;
-                }
+                runningOverpayment = runningOverpayment.subtract(overpaymentPortion).max(BigDecimal.ZERO);
+            } else {
+                continue;
+            }
+            if (i < firstIndex || !condition.test(runningOverpayment.subtract(pendingAdjustments))) {
+                periodStart = null;
+            } else if (periodStart == null) {
+                periodStart = txn.getTransactionDate();
             }
         }
-        return Optional.ofNullable(overpaidSince);
+        return Optional.ofNullable(periodStart);
+    }
+
+    /**
+     * The discount fee adjustments that changed the amount owed after the last repayment that paid a due amount.
+     * <p>
+     * The adjustment must have a later position in the replay order, and the user must have booked it after the
+     * repayment. When the user books a backdated repayment after the adjustment, the loan already owes the smaller
+     * amount. Then the repayment settles the loan on its own date.
+     */
+    private static List<WorkingCapitalLoanTransaction> findAdjustmentsAfterLastDuePayment(
+            final List<WorkingCapitalLoanTransaction> history) {
+        final int lastDuePayment = indexOfLastDuePayment(history);
+        return history.stream().skip(lastDuePayment + 1L).filter(txn -> txn.getTypeOf() == LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT)
+                .filter(txn -> lastDuePayment < 0 || txn.getId() > history.get(lastDuePayment).getId()).toList();
+    }
+
+    /** The index of the last repayment-like transaction that is not fully an overpayment, or -1 when there is none. */
+    private static int indexOfLastDuePayment(final List<WorkingCapitalLoanTransaction> history) {
+        for (int i = history.size() - 1; i >= 0; i--) {
+            final WorkingCapitalLoanTransaction txn = history.get(i);
+            if (txn.getTypeOf().isRepaymentType()
+                    && MathUtil.nullToZero(txn.getAllocation().getOverpaymentPortion()).compareTo(txn.getTransactionAmount()) < 0) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -354,20 +409,19 @@ public class WorkingCapitalLoanTransactionProcessor {
      * about when the loan was settled. Being a function of history alone it lands on the same day whichever event
      * recalculates it, including when that moves the answer earlier.
      * <p>
-     * A discount fee adjustment can settle a loan too, by reducing what is owed to what has already been paid. It is
-     * not a repayment-like transaction, so the query cannot see it, and the stamp is the only record of that day - kept
-     * for exactly as long as an adjustment on that day backs it up, so a payment-derived stamp cannot outlive the
-     * payment it came from.
+     * A discount fee adjustment can settle a loan too, because it decreases the amount owed to the amount already paid.
+     * It is not a repayment-like transaction, so the query does not find it. When an adjustment comes after the last
+     * repayment that the loan needed, the transactions show which of the two settled the loan.
      */
     private LocalDate settlementDateFromHistory(final WorkingCapitalLoan loan) {
-        final LocalDate obligationsMetOn = transactionRepository.findLatestActiveTransactionDateWithDuePortion(loan.getId(),
+        final LocalDate lastDuePaymentDate = transactionRepository.findLatestActiveTransactionDateWithDuePortion(loan.getId(),
                 LoanTransactionType.getRepaymentLikeTransactionTypes());
-        final LocalDate stamped = loan.getMaturedOnDate();
-        if (DateUtils.isAfter(stamped, obligationsMetOn)
-                && transactionRepository.existsActiveTransactionOn(loan.getId(), LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT, stamped)) {
-            return stamped;
+        if (lastDuePaymentDate == null || !transactionRepository.existsActiveTransactionAfter(loan.getId(),
+                LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT, lastDuePaymentDate)) {
+            return lastDuePaymentDate;
         }
-        return obligationsMetOn;
+        return findSettlementDate(transactionRepository.findByWcLoan_IdOrderByTransactionDateAscIdAsc(loan.getId()))
+                .orElse(lastDuePaymentDate);
     }
 
     /**
