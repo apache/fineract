@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.cob.service;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.cob.domain.AccountLock;
@@ -35,6 +36,8 @@ public abstract class AbstractAccountLockService<T extends AccountLock> implemen
 
     protected static final List<LockOwner> COB_LOCK_OWNERS = List.of(LockOwner.LOAN_COB_CHUNK_PROCESSING,
             LockOwner.LOAN_INLINE_COB_PROCESSING);
+
+    static final String ABANDONED_LOCK_ERROR = "Lock left behind by a COB run that ended without processing the account";
 
     private final AccountLockRepository<T> loanAccountLockRepository;
     private final CustomLoanAccountLockRepository<T> customLoanAccountLockRepository;
@@ -64,6 +67,20 @@ public abstract class AbstractAccountLockService<T extends AccountLock> implemen
     public void updateCobAndRemoveLocks() {
         customLoanAccountLockRepository.updateLoanFromAccountLocks();
         loanAccountLockRepository.removeByLockOwnerInAndErrorIsNotNullAndLockPlacedOnCobBusinessDateIsNotNull(getCobLockOwners());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int markAbandonedChunkLocks(OffsetDateTime placedBefore) {
+        return loanAccountLockRepository.markLocksWithoutError(getChunkLockOwner(), placedBefore, ABANDONED_LOCK_ERROR);
+    }
+
+    /**
+     * Lock owner of the accounts locked by a COB job run. Defaults to the loan owner, which the loan and working
+     * capital loan lock tables share; account types with their own owners override it.
+     */
+    protected LockOwner getChunkLockOwner() {
+        return LockOwner.LOAN_COB_CHUNK_PROCESSING;
     }
 
     /**

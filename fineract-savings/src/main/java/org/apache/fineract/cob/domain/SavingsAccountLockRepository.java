@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.cob.domain;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.apache.fineract.cob.savings.SavingsAccountLock;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -45,4 +46,16 @@ public interface SavingsAccountLockRepository extends AccountLockRepository<Savi
               )
             """)
     int deleteOrphanedLocksForProcessedAccounts(@Param("lockOwners") List<LockOwner> lockOwners);
+
+    @Override
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE SavingsAccountLock lck SET lck.error = :error
+            WHERE lck.error IS NULL
+              AND lck.lockPlacedOnCobBusinessDate IS NOT NULL
+              AND lck.lockOwner = :lockOwner
+              AND lck.lockPlacedOn < :placedBefore
+            """)
+    int markLocksWithoutError(@Param("lockOwner") LockOwner lockOwner, @Param("placedBefore") OffsetDateTime placedBefore,
+            @Param("error") String error);
 }
