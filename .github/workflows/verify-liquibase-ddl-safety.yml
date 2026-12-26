@@ -68,6 +68,11 @@ jobs:
             echo "No Liquibase changes detected."
           fi
 
+      - name: Reject new runAlways and runOnChange changesets
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check-release-markers.py --ddl "$(git merge-base "origin/$BASE_REF" HEAD)"
+
       - name: Check for override label
         if: steps.changes.outputs.has_changes == 'true'
         id: override
