@@ -24,12 +24,27 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_REGISTERED_TABLE;
 
+import com.querydsl.core.types.Ops;
+import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberPath;
+import com.querydsl.core.types.dsl.StringPath;
+import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.Configuration;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.RelationalPathBase;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.SQLTemplates;
+import com.querydsl.sql.spring.SpringExceptionTranslator;
+import com.querydsl.sql.types.Null;
+import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -41,7 +56,6 @@ import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecific
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
 import org.apache.fineract.infrastructure.dataqueries.data.GenericResultsetData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
-import org.apache.fineract.infrastructure.dataqueries.data.ResultsetRowData;
 import org.apache.fineract.infrastructure.dataqueries.exception.DatatableNotFoundException;
 import org.apache.fineract.infrastructure.dataqueries.exception.DatatableSystemErrorException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -50,7 +64,9 @@ import org.apache.fineract.portfolio.search.service.SearchUtil;
 import org.apache.fineract.query.QXRegisteredTable;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.jspecify.annotations.NonNull;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.SqlRowSetResultSetExtractor;
 import org.springframework.jdbc.support.rowset.SqlRowSet;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,6 +75,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class DatatableUtil {
+
+    private static final Configuration MYSQL = quotedConfiguration(MySQLTemplates.builder().quote().build());
+    private static final Configuration POSTGRESQL = quotedConfiguration(PostgreSQLTemplates.builder().quote().build());
 
     private final SearchUtil searchUtil;
     private final JdbcTemplate jdbcTemplate;
@@ -270,27 +289,25 @@ public class DatatableUtil {
         return -1;
     }
 
-    /**
-     * Validates the {@code order} query parameter against the datatable's actual columns and returns a dialect-escaped,
-     * safe-to-concatenate ORDER BY clause fragment (without the "order by" keywords), or {@code null} if {@code order}
-     * is blank.
-     *
-     * Supported grammar: a single column name, optionally double-quoted (Postgres/ANSI) or backtick-quoted
-     * (MySQL/MariaDB) — quoting is required only when the column name contains a space or other character that would
-     * otherwise be ambiguous — followed by an optional ASC/DESC direction token.
-     *
-     * Examples: {@code client_id}, {@code client_id DESC}, {@code "Birth Date"}, {@code `Birth Date` ASC}.
-     */
-    String validateAndBuildOrderClause(final String order, final List<ResultsetColumnHeaderData> columnHeaders) {
+    private static Configuration quotedConfiguration(final SQLTemplates templates) {
+        final Configuration configuration = new Configuration(templates);
+        configuration.setExceptionTranslator(new SpringExceptionTranslator());
+        return configuration;
+    }
+
+    private static String escapeDelimiter(final String name, final String delimiter) {
+        return name.replace(delimiter, delimiter + delimiter);
+    }
+
+    private Optional<OrderSpecifier<String>> orderBy(final String order, final List<ResultsetColumnHeaderData> columnHeaders,
+            final String delimiter) {
         if (StringUtils.isBlank(order)) {
-            return null;
+            return Optional.empty();
         }
         final String trimmedOrder = order.trim();
         if (trimmedOrder.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
-
-        final Set<String> allowedColumns = columnHeaders.stream().map(ResultsetColumnHeaderData::getColumnName).collect(Collectors.toSet());
 
         final String columnName;
         final String remainder;
@@ -314,46 +331,41 @@ public class DatatableUtil {
             }
         }
 
-        if (!allowedColumns.contains(columnName)) {
+        if (columnHeaders.stream().noneMatch(header -> columnName.equals(header.getColumnName()))) {
             throw invalidOrderException(order);
         }
 
-        String direction = null;
-        if (StringUtils.isNotBlank(remainder)) {
-            final String upperRemainder = remainder.toUpperCase(Locale.ROOT);
-            if (!ALLOWED_SORT_DIRECTIONS.contains(upperRemainder)) {
-                throw invalidOrderException(order);
-            }
-            direction = upperRemainder;
+        final String direction = remainder.toUpperCase(Locale.ROOT);
+        if (StringUtils.isNotBlank(direction) && !ALLOWED_SORT_DIRECTIONS.contains(direction)) {
+            throw invalidOrderException(order);
         }
-
-        final String escapedColumn = sqlGenerator.escape(columnName);
-        return direction != null ? escapedColumn + " " + direction : escapedColumn;
+        final StringPath column = Expressions.stringPath(escapeDelimiter(columnName, delimiter));
+        return Optional.of("DESC".equals(direction) ? column.desc() : column.asc());
     }
 
     public GenericResultsetData retrieveDataTableGenericResultSet(final EntityTables entityTable, final String dataTableName,
             final Long appTableId, final String order, final Long id) {
         final List<ResultsetColumnHeaderData> columnHeaders = genericDataService.fillResultsetColumnHeaders(dataTableName);
         final boolean multiRow = isMultirowDatatable(columnHeaders);
+        final boolean postgres = sqlGenerator.getDialect().isPostgres();
+        final String delimiter = postgres ? "\"" : "`";
+        final RelationalPathBase<Object> table = new RelationalPathBase<>(Object.class, "dt", null,
+                escapeDelimiter(dataTableName, delimiter));
+        final NumberPath<Long> parent = Expressions.numberPath(Long.class, table, getFKField(entityTable));
+        final Optional<OrderSpecifier<String>> sorting = orderBy(order, columnHeaders, delimiter);
 
-        final List<Object> params = new ArrayList<>();
-        params.add(appTableId);
-        String sql = "select * from " + sqlGenerator.escape(dataTableName) + " where " + getFKField(entityTable) + " = ?";
-
-        // id only used for reading a specific entry that belongs to appTableId (in a one to many datatable)
-        if (multiRow && id != null) {
-            sql = sql + " and " + TABLE_FIELD_ID + " = ?";
-            params.add(id);
-        }
-        if (StringUtils.isNotBlank(order)) {
-            String validatedOrder = validateAndBuildOrderClause(order, columnHeaders);
-            if (validatedOrder != null) {
-                sql = sql + " order by " + validatedOrder;
+        final SqlRowSet rows = jdbcTemplate.execute((ConnectionCallback<SqlRowSet>) connection -> {
+            final SQLQuery<?> query = new SQLQuery<Void>(connection, postgres ? POSTGRESQL : MYSQL).select(Wildcard.all).from(table)
+                    .where(appTableId == null ? Expressions.predicate(Ops.EQ, parent, Null.CONSTANT) : parent.eq(appTableId));
+            if (multiRow && id != null) {
+                query.where(Expressions.numberPath(Long.class, table, TABLE_FIELD_ID).eq(id));
             }
-        }
-
-        final List<ResultsetRowData> result = genericDataService.fillResultsetRowData(sql, columnHeaders, params.toArray());
-        return new GenericResultsetData(columnHeaders, result);
+            sorting.ifPresent(query::orderBy);
+            try (ResultSet result = query.getResults()) {
+                return new SqlRowSetResultSetExtractor().extractData(result);
+            }
+        });
+        return new GenericResultsetData(columnHeaders, GenericDataServiceImpl.fillResultsetRowData(rows, columnHeaders));
     }
 
     private boolean isRegisteredDataTable(final String datatable) {
