@@ -29,6 +29,8 @@ import static org.apache.fineract.test.data.accounttype.DefaultAccountType.CREDI
 import static org.apache.fineract.test.data.accounttype.DefaultAccountType.FEE_INCOME;
 import static org.apache.fineract.test.data.accounttype.DefaultAccountType.RECOVERIES;
 import static org.apache.fineract.test.data.accounttype.DefaultAccountType.WRITTEN_OFF;
+import static org.apache.fineract.test.factory.LoanProductsRequestFactory.DAYS_IN_MONTH_TYPE_30;
+import static org.apache.fineract.test.factory.LoanProductsRequestFactory.DAYS_IN_YEAR_TYPE_360;
 import static org.apache.fineract.test.factory.LoanProductsRequestFactory.INTEREST_CALCULATION_PERIOD_TYPE_SAME_AS_REPAYMENT;
 import static org.apache.fineract.test.factory.LoanProductsRequestFactory.INTEREST_RATE_FREQUENCY_TYPE_MONTH;
 import static org.apache.fineract.test.factory.LoanProductsRequestFactory.INTEREST_RATE_FREQUENCY_TYPE_WHOLE_TERM;
@@ -5665,6 +5667,31 @@ public class LoanProductGlobalInitializerStep implements FineractGlobalInitializ
                     loanProductsRequestLP2Monthly36030EndDueDateRoll);
             TestContext.INSTANCE.set(TestContextKey.DEFAULT_LOAN_PRODUCT_CREATE_RESPONSE_LP2_MONTHLY_36030_END_DUE_DATE_ROLL,
                     responseLP2Monthly36030EndDueDateRoll);
+        });
+
+        tasks.add(() -> {
+            // LP1 cumulative, declining balance, daily interest, 360/30, multi-disbursement without expected tranches
+            // (LP1_INTEREST_DECLINING_BALANCE_DAILY_360_30_MULTIDISB)
+            String name = DefaultLoanProduct.LP1_INTEREST_DECLINING_BALANCE_DAILY_360_30_MULTIDISB.getName();
+            PostLoanProductsRequest loanProductsRequestLP1DecliningDaily36030MultiDisb = loanProductsRequestFactory
+                    .defaultLoanProductsRequestLP1InterestDeclining()//
+                    .name(name)//
+                    .repaymentEvery(1)//
+                    .repaymentFrequencyType(REPAYMENT_FREQUENCY_TYPE_MONTHS)//
+                    .numberOfRepayments(4)//
+                    .interestCalculationPeriodType(InterestCalculationPeriodTime.DAILY.value)//
+                    .allowPartialPeriodInterestCalculation(false)//
+                    .daysInYearType(DAYS_IN_YEAR_TYPE_360)//
+                    .daysInMonthType(DAYS_IN_MONTH_TYPE_30)//
+                    .multiDisburseLoan(true)//
+                    .disallowExpectedDisbursements(true)//
+                    .maxTrancheCount(10)//
+                    .outstandingLoanBalance(10000.0);
+            PostLoanProductsResponse responseLP1DecliningDaily36030MultiDisb = createLoanProductIdempotent(
+                    loanProductsRequestLP1DecliningDaily36030MultiDisb);
+            TestContext.INSTANCE.set(
+                    TestContextKey.DEFAULT_LOAN_PRODUCT_CREATE_RESPONSE_LP1_INTEREST_DECLINING_BALANCE_DAILY_360_30_MULTIDISB,
+                    responseLP1DecliningDaily36030MultiDisb);
         });
 
         tasks.add(() -> {
