@@ -191,7 +191,6 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_INLINE_JOB;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_INTEREST_PAUSE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_JOURNALENTRY;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_LIKELIHOOD;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_LOAN;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_LOANCHARGE;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_LOANPRODUCT;
@@ -220,7 +219,6 @@ import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_SHAREPRODUCT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_SMS;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_SMSCAMPAIGN;
-import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_SURVEY;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_TAXCOMPONENT;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_TAXGROUP;
 import static org.apache.fineract.commands.domain.CommandWrapperConstants.ENTITY_TELLER;
@@ -2717,30 +2715,6 @@ public class CommandWrapperBuilder {
         this.entityName = ENTITY_DATATABLE;
         this.entityId = null;
         this.href = "/datatables/register/" + datatable + "/" + apptable;
-        return this;
-    }
-
-    public CommandWrapperBuilder registerSurvey(final String datatable, final String apptable) {
-        this.actionName = ACTION_REGISTER;
-        this.entityName = ENTITY_SURVEY;
-        this.entityId = null;
-        this.href = "/survey/register/" + datatable + "/" + apptable;
-        return this;
-    }
-
-    public CommandWrapperBuilder fullFilSurvey(final String datatable, final Long apptableId) {
-        this.entityName = datatable;
-        this.entityId = apptableId;
-        this.actionName = ACTION_CREATE;
-        this.href = "/survey/" + datatable + "/" + apptableId;
-        return this;
-    }
-
-    public CommandWrapperBuilder updateLikelihood(final Long entityId) {
-        this.actionName = ACTION_UPDATE;
-        this.entityName = ENTITY_LIKELIHOOD;
-        this.href = "/likelihood/" + entityId;
-        this.entityId = entityId;
         return this;
     }
 

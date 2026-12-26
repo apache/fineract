@@ -255,18 +255,6 @@ public class CommandWrapper {
         return ACTION_DELETE.equalsIgnoreCase(this.actionName);
     }
 
-    public boolean isSurveyResource() {
-        return this.href.startsWith("/survey/");
-    }
-
-    public boolean isRegisterSurvey() {
-        return ACTION_REGISTER.equalsIgnoreCase(this.actionName);
-    }
-
-    public boolean isFullFilSurvey() {
-        return ACTION_CREATE.equalsIgnoreCase(this.actionName);
-    }
-
     public boolean isWorkingDaysResource() {
         return ENTITY_WORKINGDAYS.equalsIgnoreCase(this.entityName);
     }
