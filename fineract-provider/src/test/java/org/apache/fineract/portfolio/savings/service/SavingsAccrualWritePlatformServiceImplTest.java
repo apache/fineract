@@ -118,14 +118,25 @@ class SavingsAccrualWritePlatformServiceImplTest {
     }
 
     @Test
-    void anOverdraftAccountThatIsNotInterestReceivableOpensNoTransaction() throws Exception {
+    void anOverdraftAccountWithoutInterestReceivableIsStillAccrued() throws Exception {
         SavingsAccrualData overdraft = new SavingsAccrualData(1L, "000000001", null, false, true, SAVINGS_DEPOSIT);
         when(readService.retrievePeriodicAccrualData(TILL_DATE, null)).thenReturn(List.of(overdraft));
+        doAnswer(invocation -> transactionLog.add("accrue " + invocation.<SavingsAccrualData>getArgument(0).getId())).when(service)
+                .addAccrualEntriesFor(any(), eq(TILL_DATE), eq(1), anyBoolean(), any());
 
         service.addAccrualEntries(TILL_DATE);
 
-        verify(transactionManager, never()).getTransaction(any());
-        verify(service, never()).addAccrualEntriesFor(any(), any(), any(), anyBoolean(), any());
+        assertThat(transactionLog).containsExactly("begin", "accrue 1", "commit");
+    }
+
+    @Test
+    void onlyAnOverdraftProductWithoutInterestReceivableSkipsOverdraftInterest() {
+        assertThat(SavingsAccrualWritePlatformServiceImpl
+                .accruesOverdraftInterest(new SavingsAccrualData(1L, "000000001", null, false, true, SAVINGS_DEPOSIT))).isFalse();
+        assertThat(SavingsAccrualWritePlatformServiceImpl
+                .accruesOverdraftInterest(new SavingsAccrualData(2L, "000000002", null, true, true, SAVINGS_DEPOSIT))).isTrue();
+        assertThat(SavingsAccrualWritePlatformServiceImpl
+                .accruesOverdraftInterest(new SavingsAccrualData(3L, "000000003", null, false, false, SAVINGS_DEPOSIT))).isTrue();
     }
 
     @Test
