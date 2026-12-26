@@ -757,7 +757,10 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
         loanDownPaymentTransactionValidator.validateAccountStatus(loan, LoanEvent.LOAN_FORECLOSURE);
         handleForeClosureTransactions(loan, payment, scheduleGeneratorDTO);
 
-        loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
+        // The foreclosure Accrual is saved only below, so pass it in: otherwise the closure accrues the same income
+        // again
+        loanAccrualsProcessingService.reprocessExistingAccruals(loan, true,
+                newTransactions.stream().filter(LoanTransaction::isAccrual).toList());
         if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
             loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
         }
