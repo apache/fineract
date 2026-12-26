@@ -43,6 +43,8 @@ final class PostDatedChecksApiResourceSwagger {
         public BigDecimal amount;
         @Schema(example = "2021-07-18")
         public LocalDate date;
+        @Schema(example = "0", description = "0 = pending, 1 = bounced, 2 = paid")
+        public Integer status;
 
     }
 

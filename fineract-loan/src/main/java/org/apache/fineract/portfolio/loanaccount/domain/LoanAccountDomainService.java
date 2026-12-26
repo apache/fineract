@@ -90,6 +90,12 @@ public interface LoanAccountDomainService {
 
     void updateAndSavePostDatedChecksForIndividualAccount(Loan loan, LoanTransaction transaction);
 
+    /**
+     * Updates the post-dated checks after the reversal or the replacement of a transaction. A paid check becomes
+     * pending again if its installment is not fully paid.
+     */
+    void updateAndSavePostDatedChecksAfterAdjustment(Loan loan, LoanTransaction newTransaction);
+
     LoanTransaction applyInterestRefund(Loan loan, LoanRefundRequestData loanRefundRequest);
 
     void updateAndSaveLoanCollateralTransactionsForIndividualAccounts(Loan loan, LoanTransaction transaction);
