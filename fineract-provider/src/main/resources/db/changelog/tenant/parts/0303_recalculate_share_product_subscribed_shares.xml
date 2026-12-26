@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.3.xsd">
+    <!--
+        Closing a share account and undoing its approval did not take its shares off the total subscribed shares of the
+        product. This recalculates the total of each product from the active, approved (300) purchases (500) and
+        redemptions (600) of its accounts.
+
+        The accounts are read in batches, by id, into a temporary table with the shares per product and batch. The last
+        statement then updates only the products with a wrong total. Nothing is changed before that statement, so it is
+        safe to run the changeSet again after a failure.
+    -->
+    <changeSet author="fineract" id="0303-recalculate-subscribed-shares-postgresql" context="postgresql" runInTransaction="false">
+        <sql>DROP TABLE IF EXISTS tmp_0303_product_shares</sql>
+        <sql>CREATE TEMPORARY TABLE tmp_0303_product_shares (product_id BIGINT NOT NULL, shares BIGINT NOT NULL)</sql>
+        <sql splitStatements="false">
+            DO $$
+            DECLARE
+                v_last_id BIGINT := 0;
+                v_batch_end BIGINT;
+            BEGIN
+                LOOP
+                    SELECT MAX(batch.id) INTO v_batch_end
+                    FROM (SELECT id FROM m_share_account WHERE id > v_last_id ORDER BY id LIMIT 10000) batch;
+                    EXIT WHEN v_batch_end IS NULL;
+
+                    INSERT INTO tmp_0303_product_shares (product_id, shares)
+                    SELECT sa.product_id, SUM(CASE WHEN sat.type_enum = 500 THEN sat.total_shares ELSE -sat.total_shares END)
+                    FROM m_share_account sa
+                    JOIN m_share_account_transactions sat ON sat.account_id = sa.id
+                    WHERE sa.id > v_last_id AND sa.id &lt;= v_batch_end
+                      AND sat.is_active = true AND sat.status_enum = 300 AND sat.type_enum IN (500, 600)
+                    GROUP BY sa.product_id;
+
+                    v_last_id := v_batch_end;
+                    COMMIT;
+                END LOOP;
+            END $$;
+        </sql>
+        <sql>
+            UPDATE m_share_product
+            SET totalsubscribed_shares = held.shares
+            FROM (SELECT sp.id, COALESCE(SUM(ps.shares), 0) AS shares
+                  FROM m_share_product sp
+                  LEFT JOIN tmp_0303_product_shares ps ON ps.product_id = sp.id
+                  GROUP BY sp.id) held
+            WHERE held.id = m_share_product.id AND COALESCE(m_share_product.totalsubscribed_shares, 0) &lt;&gt; held.shares
+        </sql>
+        <sql>DROP TABLE tmp_0303_product_shares</sql>
+    </changeSet>
+
+    <changeSet author="fineract" id="0303-recalculate-subscribed-shares-mysql" context="mysql" runInTransaction="false">
+        <sql>DROP TEMPORARY TABLE IF EXISTS tmp_0303_product_shares</sql>
+        <sql>CREATE TEMPORARY TABLE tmp_0303_product_shares (product_id BIGINT NOT NULL, shares BIGINT NOT NULL)</sql>
+        <sql>DROP PROCEDURE IF EXISTS sum_subscribed_shares</sql>
+        <sql splitStatements="false">
+            CREATE PROCEDURE sum_subscribed_shares()
+            BEGIN
+                DECLARE v_last_id BIGINT DEFAULT 0;
+                DECLARE v_batch_end BIGINT;
+
+                batches: LOOP
+                    SELECT MAX(batch.id) INTO v_batch_end
+                    FROM (SELECT id FROM m_share_account WHERE id > v_last_id ORDER BY id LIMIT 10000) batch;
+                    IF v_batch_end IS NULL THEN
+                        LEAVE batches;
+                    END IF;
+
+                    INSERT INTO tmp_0303_product_shares (product_id, shares)
+                    SELECT sa.product_id, SUM(CASE WHEN sat.type_enum = 500 THEN sat.total_shares ELSE -sat.total_shares END)
+                    FROM m_share_account sa
+                    JOIN m_share_account_transactions sat ON sat.account_id = sa.id
+                    WHERE sa.id > v_last_id AND sa.id &lt;= v_batch_end
+                      AND sat.is_active = true AND sat.status_enum = 300 AND sat.type_enum IN (500, 600)
+                    GROUP BY sa.product_id;
+
+                    SET v_last_id = v_batch_end;
+                    COMMIT;
+                END LOOP batches;
+            END;
+        </sql>
+        <sql>CALL sum_subscribed_shares()</sql>
+        <sql>DROP PROCEDURE sum_subscribed_shares</sql>
+        <sql>
+            UPDATE m_share_product sp
+            LEFT JOIN (SELECT product_id, SUM(shares) AS shares FROM tmp_0303_product_shares GROUP BY product_id) held
+                ON held.product_id = sp.id
+            SET sp.totalsubscribed_shares = COALESCE(held.shares, 0)
+            WHERE COALESCE(sp.totalsubscribed_shares, 0) &lt;&gt; COALESCE(held.shares, 0)
+        </sql>
+        <sql>DROP TEMPORARY TABLE tmp_0303_product_shares</sql>
+    </changeSet>
+</databaseChangeLog>
