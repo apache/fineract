@@ -19,19 +19,27 @@
 package org.apache.fineract.infrastructure.contentstore.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.TestConfiguration;
+import org.apache.fineract.infrastructure.contentstore.policy.ContentPolicyContext;
+import org.apache.fineract.infrastructure.contentstore.policy.DefaultPostUploadContentPolicy;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @Slf4j
 @SpringBootTest
@@ -43,6 +51,9 @@ class FileContentStoreServiceTest {
 
     @Autowired
     private FineractProperties properties;
+
+    @MockitoSpyBean
+    private DefaultPostUploadContentPolicy postUploadContentPolicy;
 
     @Test
     void upload() {
@@ -60,6 +71,23 @@ class FileContentStoreServiceTest {
         log.info("Complete path: {}", p);
 
         assertTrue(Files.exists(p));
+    }
+
+    @Test
+    void uploadClosesTheStreamItOpensForThePostUploadCheck() {
+        setTenant();
+
+        fileContentStoreService.upload("some/path/post-upload-check.jpg",
+                FileContentStoreServiceTest.class.getClassLoader().getResourceAsStream("test.jpg"), "image/jpeg");
+
+        var captor = ArgumentCaptor.forClass(ContentPolicyContext.class);
+
+        verify(postUploadContentPolicy).check(captor.capture());
+
+        InputStream checked = captor.getValue().getInputStream();
+
+        // The detector leaves the stream open on purpose, so upload() has to close the one it opened itself.
+        assertThrows(IOException.class, checked::read, "the stream opened for the post-upload check was left open");
     }
 
     @Test
