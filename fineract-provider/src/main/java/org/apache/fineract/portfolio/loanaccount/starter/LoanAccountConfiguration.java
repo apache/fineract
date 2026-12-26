@@ -144,6 +144,7 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanCapitalizedIncomeAm
 import org.apache.fineract.portfolio.loanaccount.service.LoanCapitalizedIncomeAmortizationProcessingServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeAddUpdateWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeAssembler;
+import org.apache.fineract.portfolio.loanaccount.service.LoanChargeCalculationService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargePaidByReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargePaymentWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeReadPlatformService;
@@ -174,6 +175,7 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanFeeRefundService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanForeclosureDetailService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanIdentifierResolverService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanIdentifierResolverServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanInstallmentChargeService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanJournalEntryPoster;
 import org.apache.fineract.portfolio.loanaccount.service.LoanMaximumAmountCalculator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanOfficerService;
@@ -774,10 +776,25 @@ public class LoanAccountConfiguration {
     public LoanChargeService loanChargeService(final LoanChargeValidator loanChargeValidator,
             final LoanTransactionProcessingService loanTransactionProcessingService,
             final LoanLifecycleStateMachine loanLifecycleStateMachine, final LoanBalanceService loanBalanceService,
-            final LoanScheduleGeneratorService loanScheduleGeneratorService,
-            final ChargeTaxApplicationService chargeTaxApplicationService) {
+            final LoanChargeCalculationService loanChargeCalculationService,
+            final LoanInstallmentChargeService loanInstallmentChargeService) {
         return new LoanChargeService(loanChargeValidator, loanTransactionProcessingService, loanLifecycleStateMachine, loanBalanceService,
-                loanScheduleGeneratorService, chargeTaxApplicationService);
+                loanChargeCalculationService, loanInstallmentChargeService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanChargeCalculationService.class)
+    public LoanChargeCalculationService loanChargeCalculationService(final LoanChargeValidator loanChargeValidator,
+            final LoanScheduleGeneratorService loanScheduleGeneratorService, final ChargeTaxApplicationService chargeTaxApplicationService,
+            final LoanInstallmentChargeService loanInstallmentChargeService) {
+        return new LoanChargeCalculationService(loanChargeValidator, loanScheduleGeneratorService, chargeTaxApplicationService,
+                loanInstallmentChargeService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanInstallmentChargeService.class)
+    public LoanInstallmentChargeService loanInstallmentChargeService() {
+        return new LoanInstallmentChargeService();
     }
 
     @Bean
