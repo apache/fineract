@@ -89,6 +89,28 @@ public final class SavingsAccountSummary {
         //
     }
 
+    /** A calculation-only snapshot; all values are immutable and subsequent summary updates stay on the copy. */
+    SavingsAccountSummary copyForChargeValidation() {
+        final SavingsAccountSummary copy = new SavingsAccountSummary();
+        copy.totalDeposits = this.totalDeposits;
+        copy.totalWithdrawals = this.totalWithdrawals;
+        copy.totalInterestEarned = this.totalInterestEarned;
+        copy.totalInterestPosted = this.totalInterestPosted;
+        copy.totalWithdrawalFees = this.totalWithdrawalFees;
+        copy.totalFeeCharge = this.totalFeeCharge;
+        copy.totalPenaltyCharge = this.totalPenaltyCharge;
+        copy.totalAnnualFees = this.totalAnnualFees;
+        copy.accountBalance = this.accountBalance;
+        copy.totalFeeChargesWaived = this.totalFeeChargesWaived;
+        copy.totalPenaltyChargesWaived = this.totalPenaltyChargesWaived;
+        copy.totalOverdraftInterestDerived = this.totalOverdraftInterestDerived;
+        copy.totalWithholdTax = this.totalWithholdTax;
+        copy.lastInterestCalculationDate = this.lastInterestCalculationDate;
+        copy.interestPostedTillDate = this.interestPostedTillDate;
+        copy.runningBalanceOnInterestPostingTillDate = this.runningBalanceOnInterestPostingTillDate;
+        return copy;
+    }
+
     /**
      * Stores the totals of a full summary recalculation computed by
      * {@link SavingsAccountTransactionSummaryWrapper#calculateSummaryTotals}.

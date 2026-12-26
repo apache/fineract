@@ -402,6 +402,36 @@ public final class SavingsAccountTransaction extends AbstractAuditableWithUTCDat
         return copy;
     }
 
+    /**
+     * Copies transaction state needed by charge affordability calculations, including ordering and reversal state which
+     * {@link #copyTransaction} intentionally does not preserve for replacement transactions. The copy must never be
+     * saved.
+     */
+    SavingsAccountTransaction copyForChargeValidation(final SavingsAccount account) {
+        final SavingsAccountTransaction copy = copyTransaction(this);
+        copy.savingsAccount = account;
+        copy.setId(getId());
+        getCreatedDate().ifPresent(copy::setCreatedDate);
+        copy.createdDateToRemove = this.createdDateToRemove;
+        copy.runningBalance = this.runningBalance;
+        copy.cumulativeBalance = this.cumulativeBalance;
+        copy.balanceEndDate = this.balanceEndDate;
+        copy.balanceNumberOfDays = this.balanceNumberOfDays;
+        copy.overdraftAmount = this.overdraftAmount;
+        copy.submittedOnDate = this.submittedOnDate;
+        copy.isLoanDisbursement = this.isLoanDisbursement;
+        copy.reversalTransaction = this.reversalTransaction;
+        copy.originalTxnId = this.originalTxnId;
+        copy.releaseIdOfHoldAmountTransaction = this.releaseIdOfHoldAmountTransaction;
+        for (final SavingsAccountChargePaidBy paidBy : this.savingsAccountChargesPaid) {
+            // The charge is only read for classification/rules; no payment is applied to it by the calculation
+            // services.
+            copy.savingsAccountChargesPaid
+                    .add(SavingsAccountChargePaidBy.instance(copy, paidBy.getSavingsAccountCharge(), paidBy.getAmount()));
+        }
+        return copy;
+    }
+
     public static SavingsAccountTransaction holdAmount(final SavingsAccount savingsAccount, final Office office,
             final PaymentDetail paymentDetail, final LocalDate date, final Money amount, final Boolean lienTransaction) {
         final boolean isReversed = false;
