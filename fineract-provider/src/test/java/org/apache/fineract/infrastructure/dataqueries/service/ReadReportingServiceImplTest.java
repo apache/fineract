@@ -28,12 +28,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.querydsl.sql.SQLQueryFactory;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
 import org.apache.fineract.infrastructure.dataqueries.data.GenericResultsetData;
+import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
+import org.apache.fineract.infrastructure.dataqueries.data.ResultsetRowData;
 import org.apache.fineract.infrastructure.report.service.ReportParameterTypeResolver;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlInjectionPreventerService;
@@ -188,5 +195,48 @@ public class ReadReportingServiceImplTest {
         ArgumentCaptor<Object[]> captor = ArgumentCaptor.forClass(Object[].class);
         verify(genericDataService).fillGenericResultSet(anyString(), captor.capture());
         return captor.getValue();
+    }
+
+    /**
+     * Rows come straight from {@code ResultSet#getObject}, so a cell holds the column's native JDBC type and only a
+     * text column is ever actually a {@code String}. The PDF export used to cast every value to {@code String}, which
+     * threw {@link ClassCastException} for any report carrying a number, a flag or a date - which is nearly all of
+     * them. Each value must be rendered instead.
+     */
+    @Test
+    public void testPdfCellRowsRenderNonTextColumnsInsteadOfCastingThem() {
+        final List<ResultsetColumnHeaderData> columnHeaders = List.of(column("client_id", "bigint"), column("principal", "numeric"),
+                column("disbursed_on", "date"), column("is_active", "boolean"), column("display_name", "varchar"));
+        final List<ResultsetRowData> data = List.of(ResultsetRowData
+                .create(Arrays.asList(42L, new BigDecimal("1500.75"), LocalDate.of(2026, 3, 14), Boolean.TRUE, "Alice Example")));
+
+        final List<List<String>> cellRows = readReportingService.buildReportCellRows(columnHeaders, data);
+
+        assertEquals(List.of("client_id", "principal", "disbursed_on", "is_active", "display_name"), cellRows.get(0));
+        assertEquals(List.of("42", "1500.75", "2026-03-14", "true", "Alice Example"), cellRows.get(1));
+    }
+
+    /**
+     * A NULL has to leave an empty cell behind rather than no cell at all. Contributing nothing pulls every later value
+     * in the row one column to the left, so the export still produces a well formed document while reporting each
+     * figure under the wrong heading. That silent wrongness is the more dangerous of the two defects, since nothing in
+     * the output signals it.
+     */
+    @Test
+    public void testPdfCellRowsKeepColumnAlignmentWhenValuesAreNull() {
+        final List<ResultsetColumnHeaderData> columnHeaders = List.of(column("client_id", "bigint"), column("closed_on", "date"),
+                column("principal", "numeric"));
+        final List<ResultsetRowData> data = List.of(ResultsetRowData.create(Arrays.asList(7L, null, new BigDecimal("250.00"))));
+
+        final List<List<String>> cellRows = readReportingService.buildReportCellRows(columnHeaders, data);
+
+        final List<String> dataRow = cellRows.get(1);
+        assertEquals(columnHeaders.size(), dataRow.size(), "a NULL must still occupy a cell, or every later value shifts a column left");
+        assertEquals("", dataRow.get(1));
+        assertEquals("250.00", dataRow.get(2), "the principal must stay under its own heading rather than move under closed_on");
+    }
+
+    private static ResultsetColumnHeaderData column(final String name, final String type) {
+        return ResultsetColumnHeaderData.basic(name, type, DatabaseType.POSTGRESQL);
     }
 }

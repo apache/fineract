@@ -86,6 +86,10 @@ public final class WorkingCapitalLoanProductConstants {
     public static final String cannotEnableBreachGraceDaysWithoutBreach = "cannot.enable.breach.grace.days.without.breach";
     public static final String cannotEnableBreachStartTypeWithoutBreach = "cannot.enable.breach.start.type.without.breach";
 
+    // Chargeback
+    public static final String chargebackRaisesDelinquencyMinimumPaymentParamName = "chargebackRaisesDelinquencyMinimumPayment";
+    public static final String chargebackRaisesBreachMinimumPaymentParamName = "chargebackRaisesBreachMinimumPayment";
+
     // Accounting
     public static final String accountingRuleParamName = "accountingRule";
     public static final String fundSourceAccountIdParamName = "fundSourceAccountId";

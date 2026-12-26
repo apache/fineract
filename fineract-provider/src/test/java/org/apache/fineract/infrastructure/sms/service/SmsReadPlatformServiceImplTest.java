@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.querydsl.sql.Configuration;
@@ -37,6 +39,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
@@ -55,6 +58,38 @@ class SmsReadPlatformServiceImplTest {
             from sms_messages_outbound smo
             inner join sms_campaign smc
             on smc.id = smo.campaign_id
+            """;
+
+    private static final String EXPECTED_PENDING_EXTERNAL_IDS_SQL = """
+            select smo.external_id
+            from sms_messages_outbound smo
+            where smo.status_enum = ?
+            """;
+
+    private static final String EXPECTED_PENDING_EXTERNAL_IDS_WITH_LIMIT_SQL = """
+            select smo.external_id
+            from sms_messages_outbound smo
+            where smo.status_enum = ?
+            limit ?
+            """;
+
+    private static final String EXPECTED_WAITING_FOR_DELIVERY_REPORT_IDS_SQL = """
+            select smo.id
+            from sms_messages_outbound smo
+            where smo.status_enum = ?
+            """;
+
+    private static final String EXPECTED_WAITING_FOR_DELIVERY_REPORT_IDS_WITH_LIMIT_SQL = """
+            select smo.id
+            from sms_messages_outbound smo
+            where smo.status_enum = ?
+            limit ?
+            """;
+
+    private static final String EXPECTED_WAITING_FOR_DELIVERY_REPORT_COUNT_SQL = """
+            select count(smo.id)
+            from sms_messages_outbound smo
+            where smo.status_enum = ?
             """;
 
     private final Connection connection = mock(Connection.class);
@@ -113,6 +148,143 @@ class SmsReadPlatformServiceImplTest {
 
         assertTrue(messages.isEmpty());
         assertEquals(1, executedSql.size());
+    }
+
+    @Test
+    void retrieveAllPendingMapsExternalIdsWithLimitOnPostgreSQL() throws SQLException {
+        assertPendingExternalIdsWithLimit(PostgreSQLTemplates.builder().build());
+    }
+
+    @Test
+    void retrieveAllPendingMapsExternalIdsWithLimitOnMySQL() throws SQLException {
+        assertPendingExternalIdsWithLimit(MySQLTemplates.builder().build());
+    }
+
+    private void assertPendingExternalIdsWithLimit(final SQLTemplates templates) throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(templates, new Object[] { "101" }, new Object[] { null },
+                new Object[] { "202" });
+
+        final List<Long> externalIds = service.retrieveAllPending(5);
+
+        assertEquals(3, externalIds.size());
+        assertEquals(101L, externalIds.get(0));
+        assertNull(externalIds.get(1));
+        assertEquals(202L, externalIds.get(2));
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_PENDING_EXTERNAL_IDS_WITH_LIMIT_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveAllPendingOmitsLimitWhenLimitIsNotPositive() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), new Object[] { "303" });
+
+        final List<Long> externalIds = service.retrieveAllPending(0);
+
+        assertEquals(List.of(303L), externalIds);
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_PENDING_EXTERNAL_IDS_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveAllPendingOmitsLimitWhenLimitIsNull() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        final List<Long> externalIds = service.retrieveAllPending(null);
+
+        assertTrue(externalIds.isEmpty());
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_PENDING_EXTERNAL_IDS_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveAllSentFiltersStatusesAndAppliesPositiveLimit() throws SQLException {
+        assertSentMessages(PostgreSQLTemplates.builder().build(), 2);
+    }
+
+    @Test
+    void retrieveAllSentAllowsUnlimitedResultsOnMySQL() throws SQLException {
+        assertSentMessages(MySQLTemplates.builder().build(), 0);
+    }
+
+    private void assertSentMessages(final SQLTemplates templates, final int limit) throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(templates,
+                messageRow(1L, null, 20L, null, SmsMessageStatusType.SENT, "5551234", "Reminder", 7L, "Campaign"));
+
+        final List<SmsData> messages = service.retrieveAllSent(limit);
+
+        assertEquals(1, messages.size());
+        assertEquals(SmsMessageStatusType.SENT.getCode(), messages.get(0).getStatus().getCode());
+        assertEquals("Reminder", messages.get(0).getMessage());
+        assertEquals(1, executedSql.size());
+        final String sql = normalize(executedSql.get(0)).toLowerCase(java.util.Locale.ROOT);
+        assertTrue(sql.contains("join sms_campaign"));
+        assertTrue(sql.contains("smo.status_enum in ("));
+        assertEquals(limit > 0, sql.contains("limit "));
+        Mockito.verify(statement).setInt(1, SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
+        Mockito.verify(statement).setInt(2, SmsMessageStatusType.SENT.getValue());
+    }
+
+    @Test
+    void retrieveAllWaitingForDeliveryReportCountsAllMatchingRowsWhenPageIsFullOnPostgreSQL() throws SQLException {
+        assertWaitingForDeliveryReportFullPage(PostgreSQLTemplates.builder().build());
+    }
+
+    @Test
+    void retrieveAllWaitingForDeliveryReportCountsAllMatchingRowsWhenPageIsFullOnMySQL() throws SQLException {
+        assertWaitingForDeliveryReportFullPage(MySQLTemplates.builder().build());
+    }
+
+    private void assertWaitingForDeliveryReportFullPage(final SQLTemplates templates) throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(templates);
+        when(statement.executeQuery()).thenReturn(resultSet(new Object[] { 11L }, new Object[] { 12L }), resultSet(new Object[] { 5L }));
+
+        final Page<Long> page = service.retrieveAllWaitingForDeliveryReport(2);
+
+        assertEquals(List.of(11L, 12L), page.getPageItems());
+        assertEquals(5, page.getTotalFilteredRecords());
+        assertEquals(2, executedSql.size());
+        assertEquals(normalize(EXPECTED_WAITING_FOR_DELIVERY_REPORT_IDS_WITH_LIMIT_SQL), normalize(executedSql.get(0)));
+        assertEquals(normalize(EXPECTED_WAITING_FOR_DELIVERY_REPORT_COUNT_SQL), normalize(executedSql.get(1)));
+        // Both the page query and the count query filter on the same status.
+        verify(statement, times(2)).setInt(1, SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
+        verify(statement).setLong(2, 2L);
+    }
+
+    @Test
+    void retrieveAllWaitingForDeliveryReportSkipsCountWhenPageIsNotFull() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), new Object[] { 11L },
+                new Object[] { 12L });
+
+        final Page<Long> page = service.retrieveAllWaitingForDeliveryReport(5);
+
+        assertEquals(List.of(11L, 12L), page.getPageItems());
+        assertEquals(2, page.getTotalFilteredRecords());
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_WAITING_FOR_DELIVERY_REPORT_IDS_WITH_LIMIT_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveAllWaitingForDeliveryReportOmitsLimitWhenLimitIsNotPositive() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build(), new Object[] { 11L });
+
+        final Page<Long> page = service.retrieveAllWaitingForDeliveryReport(0);
+
+        assertEquals(List.of(11L), page.getPageItems());
+        assertEquals(1, page.getTotalFilteredRecords());
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_WAITING_FOR_DELIVERY_REPORT_IDS_SQL), normalize(executedSql.get(0)));
+    }
+
+    @Test
+    void retrieveAllWaitingForDeliveryReportOmitsLimitWhenLimitIsNull() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        final Page<Long> page = service.retrieveAllWaitingForDeliveryReport(null);
+
+        assertTrue(page.getPageItems().isEmpty());
+        assertEquals(0, page.getTotalFilteredRecords());
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(EXPECTED_WAITING_FOR_DELIVERY_REPORT_IDS_SQL), normalize(executedSql.get(0)));
     }
 
     private static Object[] messageRow(final Long id, final Long groupId, final Long clientId, final Long staffId,

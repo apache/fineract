@@ -303,7 +303,7 @@ Some business steps do work only for loans that use a related feature. For examp
 [[loan-cob-steps-added-on-upgrade]]
 === Loan COB steps that an upgrade adds
 
-The changelog `0302_add_missing_loan_cob_business_steps.xml` adds six business steps to `LOAN_CLOSE_OF_BUSINESS`. It adds a step only if the job does not have it. The result for a tenant is different if Loan COB ran before the upgrade:
+The changelog `0303_add_missing_loan_cob_business_steps.xml` adds six business steps to `LOAN_CLOSE_OF_BUSINESS`. It adds a step only if the job does not have it. The result for a tenant is different if Loan COB ran before the upgrade:
 
 * If Loan COB did not run, the upgrade adds the steps. This is the condition of each new tenant.
 * If Loan COB ran, the upgrade does not change the steps. A scheduled, manual, catch-up or inline run has the same result, and also a run that failed. To add the steps, use the business step configuration API.

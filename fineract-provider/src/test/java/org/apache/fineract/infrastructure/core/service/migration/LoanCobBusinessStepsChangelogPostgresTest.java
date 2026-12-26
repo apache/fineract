@@ -44,8 +44,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class LoanCobBusinessStepsChangelogPostgresTest {
 
     private static final String CHANGELOG = "classpath:/db/changelog/db.changelog-master.xml";
-    private static final String SCHEDULER_GROUPS_CHANGELOG = "%/0303_set_job_scheduler_groups.xml";
-    private static final String ADD_STEPS_CHANGELOG = "%/0302_add_missing_loan_cob_business_steps.xml";
+    private static final String SCHEDULER_GROUPS_CHANGELOG = "%/0304_set_job_scheduler_groups.xml";
+    private static final String ADD_STEPS_CHANGELOG = "%/0303_add_missing_loan_cob_business_steps.xml";
 
     // The order that the E2E tests configure (WorkFlowJobHelper)
     private static final List<String> LOAN_COB_STEPS = List.of("APPLY_CHARGE_TO_OVERDUE_LOANS", "LOAN_DELINQUENCY_CLASSIFICATION",
@@ -53,7 +53,7 @@ class LoanCobBusinessStepsChangelogPostgresTest {
             "ADD_PERIODIC_ACCRUAL_ENTRIES", "ACCRUAL_ACTIVITY_POSTING", "CAPITALIZED_INCOME_AMORTIZATION", "BUY_DOWN_FEE_AMORTIZATION",
             "DEFERRED_CHARGE_AMORTIZATION", "LOAN_INTEREST_RECALCULATION", "EXTERNAL_ASSET_OWNER_TRANSFER");
 
-    // The steps that 0302_add_missing_loan_cob_business_steps.xml adds
+    // The steps that 0303_add_missing_loan_cob_business_steps.xml adds
     private static final List<String> ADDED_STEPS = List.of("CHECK_DUE_INSTALLMENTS", "ACCRUAL_ACTIVITY_POSTING",
             "CAPITALIZED_INCOME_AMORTIZATION", "BUY_DOWN_FEE_AMORTIZATION", "LOAN_INTEREST_RECALCULATION", "EXTERNAL_ASSET_OWNER_TRANSFER");
 
@@ -235,8 +235,8 @@ class LoanCobBusinessStepsChangelogPostgresTest {
     }
 
     /**
-     * Removes the added steps and the changelog rows of 0302_add_missing_loan_cob_business_steps.xml and
-     * 0303_set_job_scheduler_groups.xml. The Loan COB job is inactive, the jobs that it covers are active, the jobs are
+     * Removes the added steps and the changelog rows of 0303_add_missing_loan_cob_business_steps.xml and
+     * 0304_set_job_scheduler_groups.xml. The Loan COB job is inactive, the jobs that it covers are active, the jobs are
      * in their initial scheduler groups and at their initial times, and the other steps get the orders 1 to n, as
      * before the upgrade.
      */

@@ -193,7 +193,7 @@
         and Loan COB delays the savings jobs. The changeset puts the savings jobs in group 2, which was not in use.
         This group also has one thread. Thus the savings jobs do not run at the same time as each other, as before.
         The changeset has no precondition, because each tenant has this problem. For a new tenant,
-        0303_set_job_scheduler_groups.xml sets the groups of all jobs.
+        0304_set_job_scheduler_groups.xml sets the groups of all jobs.
 
         In group 1, the savings jobs also ran after the business date jobs, which start at 00:00. In group 2, they do not wait
         for the business date jobs. Thus the changeset moves the savings jobs that start at 00:00 to 00:01. If a tenant

@@ -104,13 +104,13 @@ class MoneyHelperTenantIsolationTest {
         ThreadLocalContextUtil.setTenant(tenantA);
         MathContext tenantAMathContext = MoneyHelper.getMathContext();
         Money tenantAMoney = Money.of(currency, testAmount, tenantAMathContext);
-        Money tenantAResult = tenantAMoney.dividedBy(BigDecimal.valueOf(3), tenantAMathContext); // 1.00 / 3 = 0.333...
+        tenantAMoney.dividedBy(BigDecimal.valueOf(3), tenantAMathContext); // 1.00 / 3 = 0.333...
 
         // Tenant B gets MathContext (should be different now) and creates Money with it
         ThreadLocalContextUtil.setTenant(tenantB);
         MathContext tenantBMathContext = MoneyHelper.getMathContext();
         Money tenantBMoney = Money.of(currency, testAmount, tenantBMathContext);
-        Money tenantBResult = tenantBMoney.dividedBy(BigDecimal.valueOf(3), tenantBMathContext); // 1.00 / 3 = 0.333...
+        tenantBMoney.dividedBy(BigDecimal.valueOf(3), tenantBMathContext); // 1.00 / 3 = 0.333...
 
         // VERIFY: Different MathContext objects with different rounding modes
         assertNotEquals(tenantAMathContext, tenantBMathContext, "FIXED: Tenants now get different MathContext instances");
@@ -133,7 +133,7 @@ class MoneyHelperTenantIsolationTest {
         // Simulate loan calculation with tenant-specific MathContext
         MonetaryCurrency currency = new MonetaryCurrency("USD", 2, null);
         Money principalAmount = Money.of(currency, new BigDecimal("1000.00"), tenantAContext);
-        Money tenantAEMI = principalAmount.dividedBy(BigDecimal.valueOf(3), tenantAContext); // 1000 / 3 = 333.333...
+        principalAmount.dividedBy(BigDecimal.valueOf(3), tenantAContext); // 1000 / 3 = 333.333...
 
         // Scenario: Tenant B processes their loan EMI calculation immediately after
         ThreadLocalContextUtil.setTenant(tenantB);
@@ -142,7 +142,7 @@ class MoneyHelperTenantIsolationTest {
 
         // Tenant B's calculation uses their own rounding mode
         Money tenantBPrincipal = Money.of(currency, new BigDecimal("1000.00"), tenantBContext);
-        Money tenantBEMI = tenantBPrincipal.dividedBy(BigDecimal.valueOf(3), tenantBContext); // 1000 / 3 = 333.333...
+        tenantBPrincipal.dividedBy(BigDecimal.valueOf(3), tenantBContext); // 1000 / 3 = 333.333...
 
         // VERIFY: Tenants now use different configurations (BUG FIXED)
         assertNotEquals(tenantAMode, tenantBMode, "FIXED: Tenant B now uses their own rounding mode");
@@ -204,14 +204,10 @@ class MoneyHelperTenantIsolationTest {
         ThreadLocalContextUtil.setTenant(tenantA);
 
         // First call should cache the value
-        long startTime = System.nanoTime();
         RoundingMode mode1 = MoneyHelper.getRoundingMode();
-        long firstCallTime = System.nanoTime() - startTime;
 
         // Subsequent calls should be faster (cached)
-        startTime = System.nanoTime();
         RoundingMode mode2 = MoneyHelper.getRoundingMode();
-        long secondCallTime = System.nanoTime() - startTime;
 
         // Verify same result and expect second call to be faster
         assertEquals(mode1, mode2, "Cached result should be consistent");
@@ -231,12 +227,12 @@ class MoneyHelperTenantIsolationTest {
         // Tenant A: HALF_UP
         ThreadLocalContextUtil.setTenant(tenantA);
         MathContext tenantAContext = MoneyHelper.getMathContext();
-        Money tenantAMoney = Money.of(currency, testAmount, tenantAContext);
+        Money.of(currency, testAmount, tenantAContext);
 
         // Tenant B: DOWN
         ThreadLocalContextUtil.setTenant(tenantB);
         MathContext tenantBContext = MoneyHelper.getMathContext();
-        Money tenantBMoney = Money.of(currency, testAmount, tenantBContext);
+        Money.of(currency, testAmount, tenantBContext);
 
         // The money creation itself applies rounding based on currency decimal places
         // For USD with 2 decimal places: 2.556 -> HALF_UP gives 2.56, DOWN gives 2.55

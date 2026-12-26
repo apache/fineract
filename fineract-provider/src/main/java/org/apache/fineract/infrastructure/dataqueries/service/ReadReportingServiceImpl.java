@@ -50,7 +50,6 @@ import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
-import org.apache.fineract.infrastructure.core.service.database.JdbcJavaType;
 import org.apache.fineract.infrastructure.dataqueries.data.GenericResultsetData;
 import org.apache.fineract.infrastructure.dataqueries.data.ReportData;
 import org.apache.fineract.infrastructure.dataqueries.data.ReportParameterData;
@@ -376,7 +375,6 @@ public class ReadReportingServiceImpl implements ReadReportingService {
 
             final List<ResultsetColumnHeaderData> columnHeaders = result.getColumnHeaders();
             final List<ResultsetRowData> data = result.getData();
-            List<Object> row;
 
             log.debug("NO. of Columns: {}", columnHeaders.size());
             final Integer chSize = columnHeaders.size();
@@ -391,41 +389,70 @@ public class ReadReportingServiceImpl implements ReadReportingService {
             if (!validatedPath.startsWith(fileLocation)) {
                 throw new IllegalArgumentException("Path traversal attempt detected");
             }
-            PdfWriter.getInstance(document, Files.newOutputStream(validatedPath));
-            document.open();
-
-            final PdfPTable table = new PdfPTable(chSize);
-            table.setWidthPercentage(100);
-
-            for (int i = 0; i < chSize; i++) {
-
-                table.addCell(columnHeaders.get(i).getColumnName());
-
-            }
-            table.completeRow();
-
-            Integer rSize;
-            JdbcJavaType currColType;
-            String currVal;
             log.debug("NO. of Rows: {}", data.size());
-            for (ResultsetRowData element : data) {
-                row = element.getRow();
-                rSize = row.size();
-                for (int j = 0; j < rSize; j++) {
-                    currVal = (String) row.get(j);
-                    if (currVal != null) {
-                        table.addCell(currVal);
+
+            try (OutputStream pdfOutputStream = Files.newOutputStream(validatedPath)) {
+                PdfWriter.getInstance(document, pdfOutputStream);
+                document.open();
+
+                final PdfPTable table = new PdfPTable(chSize);
+                table.setWidthPercentage(100);
+
+                for (List<String> cells : buildReportCellRows(columnHeaders, data)) {
+                    for (String cell : cells) {
+                        table.addCell(cell);
                     }
+                    // Completing every row, rather than once at the end, keeps a row of the wrong width from
+                    // borrowing cells from the row after it and dragging the rest of the table out of alignment.
+                    table.completeRow();
                 }
+
+                document.add(table);
+                document.close();
             }
-            table.completeRow();
-            document.add(table);
-            document.close();
             return generatePdf.toString();
         } catch (final Exception e) {
             log.error("error.msg.reporting.error:", e);
             throw ErrorHandler.getMappable(e);
         }
+    }
+
+    /**
+     * Flattens a result set into the rows of cell text a PDF table is built from: the column headings first, then one
+     * list per data row.
+     *
+     * <p>
+     * Two things here are deliberate. Values arrive straight from {@code ResultSet#getObject}, so a cell holds whatever
+     * JDBC type the column has - {@code Integer}, {@code BigDecimal}, {@code Boolean}, {@code LocalDate} and so on -
+     * and only a text column is ever actually a {@code String}. Each value is therefore rendered rather than cast,
+     * which would fail for nearly every report.
+     *
+     * <p>
+     * A NULL becomes an empty cell rather than no cell at all. Contributing nothing would pull every later value in the
+     * row one column to the left, which is worse than an exception: the document still looks well formed while
+     * reporting figures under the wrong headings.
+     *
+     * <p>
+     * Every returned row therefore has exactly as many entries as the row it came from.
+     */
+    List<List<String>> buildReportCellRows(final List<ResultsetColumnHeaderData> columnHeaders, final List<ResultsetRowData> data) {
+        final List<List<String>> cellRows = new ArrayList<>();
+
+        final List<String> headerRow = new ArrayList<>();
+        for (final ResultsetColumnHeaderData columnHeader : columnHeaders) {
+            headerRow.add(columnHeader.getColumnName());
+        }
+        cellRows.add(headerRow);
+
+        for (final ResultsetRowData element : data) {
+            final List<String> cells = new ArrayList<>();
+            for (final Object value : element.getRow()) {
+                cells.add(value == null ? "" : String.valueOf(value));
+            }
+            cellRows.add(cells);
+        }
+
+        return cellRows;
     }
 
     @Override

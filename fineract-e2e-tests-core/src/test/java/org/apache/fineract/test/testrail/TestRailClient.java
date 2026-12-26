@@ -58,7 +58,7 @@ public class TestRailClient implements InitializingBean {
         if (scenario.isFailed()) {
             request = createFailedRequest(scenario);
         } else {
-            request = createSuccessRequest(scenario);
+            request = createSuccessRequest();
         }
 
         if (caseId != null) {
@@ -88,12 +88,12 @@ public class TestRailClient implements InitializingBean {
                 .comment(createFailedComment(scenario)).build();
     }
 
-    private AddResultForCaseRequest createSuccessRequest(Scenario scenario) {
-        return new AddResultForCaseRequest.AddResultForCaseRequestBuilder().statusId(TestRailStatus.PASSED)
-                .comment(createSuccessComment(scenario)).build();
+    private AddResultForCaseRequest createSuccessRequest() {
+        return new AddResultForCaseRequest.AddResultForCaseRequestBuilder().statusId(TestRailStatus.PASSED).comment(createSuccessComment())
+                .build();
     }
 
-    private String createSuccessComment(Scenario scenario) {
+    private String createSuccessComment() {
         return SUCCESS_COMMENT;
     }
 

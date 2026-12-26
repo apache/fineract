@@ -35,7 +35,7 @@
         Group 0 has several threads.
 
         The business date jobs start at 00:00. The jobs in groups 1 to 3 do not wait for them. Thus the changeset moves the jobs
-        in groups 1 to 3 that start at 00:00 to 00:01. 0302_add_missing_loan_cob_business_steps.xml already moved
+        in groups 1 to 3 that start at 00:00 to 00:01. 0303_add_missing_loan_cob_business_steps.xml already moved
         "Post Interest For Savings" and "Update Savings Dormant Accounts". The changeset also moves "Savings COB" from 01:00
         to 00:01. Thus all COB jobs start at the same time.
 

@@ -27,6 +27,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.Configuration;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -70,6 +76,8 @@ class FineractEntityAccessReadServiceImplTest {
     @Mock
     private JdbcTemplate jdbcTemplate;
     @Mock
+    private SQLQueryFactory sqlQueryFactory;
+    @Mock
     private FineractEntityRelationRepositoryWrapper relationRepositoryWrapper;
     @Mock
     private FineractEntityRelationRepository relationRepository;
@@ -91,13 +99,29 @@ class FineractEntityAccessReadServiceImplTest {
     @BeforeEach
     void setUp() {
         underTest = new FineractEntityAccessReadServiceImpl(context, jdbcTemplate, relationRepositoryWrapper, relationRepository,
-                fineractEntityToEntityMappingRepository, officeRepository, officeRepositoryWrapper);
+                fineractEntityToEntityMappingRepository, officeRepository, officeRepositoryWrapper, sqlQueryFactory);
         when(context.authenticatedUser()).thenReturn(user);
         when(user.getOffice()).thenReturn(office);
         when(office.getHierarchy()).thenReturn(".2.");
         when(officeRepository.findIdsByHierarchyLike(".2.%")).thenReturn(List.of(2L, 5L));
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
                 .thenReturn(List.of(mapping(2L), mapping(3L), mapping(5L)));
+    }
+
+    @Test
+    void retrieveOneMappingFiltersById() throws Exception {
+        final Connection connection = mock(Connection.class);
+        final PreparedStatement statement = mock(PreparedStatement.class);
+        final ResultSet resultSet = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(resultSet);
+        final SQLQueryFactory factory = new SQLQueryFactory(new Configuration(PostgreSQLTemplates.builder().build()), () -> connection);
+        final FineractEntityAccessReadServiceImpl service = new FineractEntityAccessReadServiceImpl(context, jdbcTemplate,
+                relationRepositoryWrapper, relationRepository, fineractEntityToEntityMappingRepository, officeRepository,
+                officeRepositoryWrapper, factory);
+
+        assertThat(service.retrieveOneMapping(42L)).isEmpty();
+        verify(statement).setLong(1, 42L);
     }
 
     @Test

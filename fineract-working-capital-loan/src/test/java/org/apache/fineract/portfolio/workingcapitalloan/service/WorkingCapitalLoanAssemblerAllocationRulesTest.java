@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.workingcapitalloan.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,6 +46,8 @@ import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCap
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProduct;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductPaymentAllocationRule;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetail;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetails;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalPaymentAllocationType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.repository.WorkingCapitalLoanProductRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +62,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
  * The {@code creditAllocation} and {@code paymentAllocation} parameters on a loan modify. An array replaces the loan
  * rules. Null or no value keeps them, and the product rules are not copied again. An empty {@code creditAllocation}
  * array removes the credit allocation rules. When the product changes, the loan takes a copy of the rules of the new
- * product, unless the request gives rules of its own.
+ * product, unless the request gives rules of its own. The loan also takes the chargeback settings of the new product.
  */
 @ExtendWith(MockitoExtension.class)
 class WorkingCapitalLoanAssemblerAllocationRulesTest {
@@ -199,6 +202,23 @@ class WorkingCapitalLoanAssemblerAllocationRulesTest {
             assertThat(rule.getAllocationStrategy()).isEqualTo(CreditAllocationStrategy.RULE_BASED);
             assertThat(rule.getAllocationTypes()).containsExactly(AllocationType.FEE, AllocationType.PENALTY, AllocationType.PRINCIPAL);
         });
+    }
+
+    @Test
+    void updateFrom_productChange_copiesTheChargebackSettingsOfTheNewProduct() {
+        final WorkingCapitalLoanProductRelatedDetails details = new WorkingCapitalLoanProductRelatedDetails();
+        details.setChargebackRaisesBreachMinimumPayment(false);
+        loan.setLoanProductRelatedDetails(details);
+        final WorkingCapitalLoanProductRelatedDetail otherDetail = mock(WorkingCapitalLoanProductRelatedDetail.class);
+        when(otherDetail.isChargebackRaisesDelinquencyMinimumPayment()).thenReturn(false);
+        when(otherDetail.isChargebackRaisesBreachMinimumPayment()).thenReturn(true);
+        when(otherProduct.getRelatedDetail()).thenReturn(otherDetail);
+        when(loanProductRepository.findById(2L)).thenReturn(Optional.of(otherProduct));
+
+        assembler.updateFrom(command("{\"productId\": 2}"), loan);
+
+        assertThat(details.isChargebackRaisesDelinquencyMinimumPayment()).isFalse();
+        assertThat(details.isChargebackRaisesBreachMinimumPayment()).isTrue();
     }
 
     private void givenOtherProductWithPrincipalOnlyRuleAndFeeFirstPaymentOrder() {

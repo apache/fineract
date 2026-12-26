@@ -53,6 +53,7 @@ import org.apache.fineract.portfolio.savings.DepositAccountOnClosureType;
 import org.apache.fineract.portfolio.savings.DepositAccountType;
 import org.apache.fineract.portfolio.savings.DepositsApiConstants;
 import org.apache.fineract.portfolio.savings.SavingsApiConstants;
+import org.apache.fineract.portfolio.savings.domain.RecurringDepositAccount;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -150,6 +151,18 @@ public class DepositAccountTransactionDataValidator {
                 .value(mandatoryRecommendedDepositAmount).notNull().positiveAmount();
 
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    /**
+     * The recommended deposit amount of a recurring deposit account can only be changed while the account is active.
+     */
+    public void validateAccountActiveForDepositAmountUpdate(final RecurringDepositAccount account) {
+        if (account.isNotActive()) {
+            final String defaultUserMessage = "Updates to the recommended deposit amount are allowed only when the underlying account is active.";
+            final ApiParameterError error = ApiParameterError.generalError(
+                    "error.msg." + DepositsApiConstants.RECURRING_DEPOSIT_ACCOUNT_RESOURCE_NAME + ".is.not.active", defaultUserMessage);
+            throw new PlatformApiDataValidationException(List.of(error));
+        }
     }
 
     public void validateActivation(final JsonCommand command) {

@@ -18,8 +18,13 @@
  */
 package org.apache.fineract.infrastructure.contentstore.policy;
 
+import static org.springframework.http.MediaType.APPLICATION_OCTET_STREAM_VALUE;
+
+import java.io.BufferedInputStream;
+import java.io.InputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.fineract.infrastructure.contentstore.detector.ContentDetectorContext;
 import org.apache.fineract.infrastructure.contentstore.detector.ContentDetectorManager;
@@ -36,13 +41,26 @@ public class MimeContentPolicy implements ContentPolicy {
     @Override
     public void check(ContentPolicyContext ctx) {
         if (ctx.getInputStream() != null) {
-            var result = contentDetectorManager
-                    .detect(ContentDetectorContext.builder().inputStream(ctx.getInputStream()).inputStreamEnabled(true).build());
+            // buffered, because the content might be inspected twice
+            final var is = new BufferedInputStream(ctx.getInputStream());
+            var detected = detect(is, null);
 
-            if (!Strings.CI.equals(result.getMimeType(), ctx.getMimeType())) {
-                throw new ContentPolicyException(String.format("Detected file type (%s), but mime type (%s) was provided. Mismatch!",
-                        result.getMimeType(), ctx.getMimeType()));
+            // Some formats share their signature with a more general one (WebM is Matroska) or have none (JSON is plain
+            // text), so the file name is needed to tell them apart. Content that is not recognized at all is never
+            // accepted because of its name.
+            if (!Strings.CI.equals(detected, ctx.getMimeType()) && !APPLICATION_OCTET_STREAM_VALUE.equals(detected)) {
+                detected = detect(is, FilenameUtils.getName(ctx.getPath()));
+            }
+
+            if (!Strings.CI.equals(detected, ctx.getMimeType())) {
+                throw new ContentPolicyException(
+                        String.format("Detected file type (%s), but mime type (%s) was provided. Mismatch!", detected, ctx.getMimeType()));
             }
         }
+    }
+
+    private String detect(InputStream is, String fileName) {
+        return contentDetectorManager
+                .detect(ContentDetectorContext.builder().inputStream(is).inputStreamEnabled(true).fileName(fileName).build()).getMimeType();
     }
 }

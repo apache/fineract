@@ -18,7 +18,14 @@
  */
 package org.apache.fineract.organisation.office.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.StringExpression;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -41,11 +48,13 @@ import org.apache.fineract.organisation.office.data.OfficeTransactionData;
 import org.apache.fineract.organisation.office.domain.OfficeRepository;
 import org.apache.fineract.organisation.office.exception.OfficeNotFoundException;
 import org.apache.fineract.organisation.office.mapper.OfficeDataMapper;
+import org.apache.fineract.query.QMOffice;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService {
@@ -58,7 +67,13 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
 
     private final OfficeRepository officeRepository;
     private final OfficeDataMapper officeDataMapper;
+    private final SQLQueryFactory queryFactory;
     private static final String nameDecoratedBaseOnHierarchy = "concat(substring('........................................', 1, ((LENGTH(o.hierarchy) - LENGTH(REPLACE(o.hierarchy, '.', '')) - 1) * 4)), o.name)";
+    private static final QMOffice OFFICE = new QMOffice("o");
+    private static final QMOffice PARENT = new QMOffice("parent");
+    private static final StringExpression NAME_DECORATED = Expressions.stringTemplate(
+            "SUBSTRING('........................................', 1, ((LENGTH({0}) - LENGTH(REPLACE({0}, '.', '')) - 1) * 4))",
+            OFFICE.hierarchy).concat(OFFICE.name);
 
     private static final class OfficeMapper implements RowMapper<OfficeData> {
 
@@ -149,34 +164,51 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "offices", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#root.target.context.authenticatedUser().getOffice().getHierarchy()+'of')")
     public Collection<OfficeData> retrieveAllOffices(final boolean includeAllOffices, final SearchParameters searchParameters) {
         final AppUser currentUser = this.context.authenticatedUser();
         final String hierarchy = currentUser.getOffice().getHierarchy();
         final String hierarchySearchString = includeAllOffices ? "." + "%" : hierarchy + "%";
-        final OfficeMapper rm = new OfficeMapper();
-        final StringBuilder sqlBuilder = new StringBuilder(200);
-        sqlBuilder.append("select ");
-        sqlBuilder.append(rm.officeSchema());
-        sqlBuilder.append(" where o.hierarchy like ? ");
+        final SQLQuery<Tuple> query = this.queryFactory
+                .select(OFFICE.id, OFFICE.name, NAME_DECORATED, OFFICE.externalId, OFFICE.openingDate, OFFICE.hierarchy, PARENT.id,
+                        PARENT.name)
+                .from(OFFICE).leftJoin(PARENT).on(PARENT.id.eq(OFFICE.parentId)).where(OFFICE.hierarchy.like(hierarchySearchString));
         if (searchParameters != null) {
             if (searchParameters.hasOrderBy()) {
-                String orderBy = searchParameters.getOrderBy();
+                final String orderBy = searchParameters.getOrderBy();
                 this.inputValidator.validate("office-order-by", orderBy);
-                sqlBuilder.append("order by ").append(orderBy);
-                if (searchParameters.hasSortOrder()) {
-                    String sortOrder = searchParameters.getSortOrder();
-                    if (!"ASC".equalsIgnoreCase(sortOrder) && !"DESC".equalsIgnoreCase(sortOrder)) {
-                        throw new InputValidationException(String.format("invalid sortOrder value '%s'", sortOrder));
-                    }
-                    sqlBuilder.append(' ').append(sortOrder);
-                }
+                final boolean ascending = isAscending(searchParameters);
+                query.orderBy(resolveOrderBy(orderBy, ascending));
             } else {
-                sqlBuilder.append("order by o.hierarchy");
+                query.orderBy(OFFICE.hierarchy.asc());
             }
         }
 
-        return this.jdbcTemplate.query(sqlBuilder.toString(), rm, new Object[] { hierarchySearchString }); // NOSONAR
+        return query.fetch().stream().map(OfficeReadPlatformServiceImpl::toOfficeData).toList();
+    }
+
+    private static boolean isAscending(final SearchParameters searchParameters) {
+        return !searchParameters.hasSortOrder() || "ASC".equalsIgnoreCase(searchParameters.getSortOrder());
+    }
+
+    private static OrderSpecifier<?> resolveOrderBy(final String orderBy, final boolean ascending) {
+        return switch (orderBy) {
+            case "id" -> ascending ? OFFICE.id.asc() : OFFICE.id.desc();
+            case "name" -> ascending ? OFFICE.name.asc() : OFFICE.name.desc();
+            case "nameDecorated" -> ascending ? NAME_DECORATED.asc() : NAME_DECORATED.desc();
+            case "externalId" -> ascending ? OFFICE.externalId.asc() : OFFICE.externalId.desc();
+            case "hierarchy" -> ascending ? OFFICE.hierarchy.asc() : OFFICE.hierarchy.desc();
+            case "openingDate" -> ascending ? OFFICE.openingDate.asc() : OFFICE.openingDate.desc();
+            default -> throw new InputValidationException(String.format("invalid orderBy value '%s'", orderBy));
+        };
+    }
+
+    private static OfficeData toOfficeData(final Tuple row) {
+        final Date openingDate = row.get(OFFICE.openingDate);
+        return new OfficeData(row.get(OFFICE.id), row.get(OFFICE.name), row.get(NAME_DECORATED),
+                ExternalIdFactory.produce(row.get(OFFICE.externalId)), openingDate == null ? null : openingDate.toLocalDate(),
+                row.get(OFFICE.hierarchy), row.get(PARENT.id), row.get(PARENT.name), null);
     }
 
     @Override

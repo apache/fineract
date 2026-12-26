@@ -28,7 +28,6 @@ import org.apache.fineract.infrastructure.configuration.domain.ExternalServicesP
 import org.apache.fineract.infrastructure.configuration.domain.ExternalServicesPropertiesRepository;
 import org.apache.fineract.infrastructure.configuration.domain.ExternalServicesPropertiesRepositoryWrapper;
 import org.apache.fineract.infrastructure.configuration.serialization.ExternalServicesPropertiesCommandFromApiJsonDeserializer;
-import org.apache.fineract.infrastructure.configuration.service.ExternalServicesConstants.ExternalservicePropertiesJSONinputParams;
 import org.apache.fineract.infrastructure.configuration.service.ExternalServicesConstants.SMTPJSONinputParams;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
@@ -88,14 +87,13 @@ public class ExternalServiceWritePlatformServiceJpaRepositoryImpl implements Ext
             final String paramName) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>(2);
 
-        final String valueParamName = ExternalservicePropertiesJSONinputParams.VALUE.getValue();
         if (command.isChangeInStringParameterNamed(paramName, property.getValue())) {
             final String newValue = command.stringValueOfParameterNamed(paramName);
             if (isUnchangedPasswordPlaceholder(paramName, newValue) || isMaskedSecretValue(paramName, property.getValue(), newValue)) {
                 // The placeholder or the masked form of the stored secret was sent back, so the stored value is kept.
                 return actualChanges;
             }
-            actualChanges.put(valueParamName, newValue);
+            actualChanges.put(paramName, newValue);
             property.updateValue(newValue);
         }
 

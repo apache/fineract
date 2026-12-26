@@ -37,6 +37,8 @@ import org.apache.fineract.client.models.PostLoansLoanIdTransactionsTransactionI
 import org.apache.fineract.client.models.PostRolesRequest;
 import org.apache.fineract.client.models.PostUsersRequest;
 import org.apache.fineract.client.models.PutLoansApprovedAmountRequest;
+import org.apache.fineract.client.models.PutLoansAvailableDisbursementAmountRequest;
+import org.apache.fineract.client.models.PutLoansAvailableDisbursementAmountResponse;
 import org.apache.fineract.client.models.PutRolesRoleIdPermissionsRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
@@ -152,6 +154,26 @@ public class UserLoanPermissionTest extends FeignLoanTestBase {
                     new PostLoansLoanIdRequest().actualDisbursementDate("1 January 2025").dateFormat(DATETIME_PATTERN)
                             .transactionAmount(BigDecimal.valueOf(2000.0)).locale("en"),
                     "disburse"));
+        });
+    }
+
+    @Test
+    public void testUpdateAvailableDisbursementAmountPermission() {
+        final List<String> permissionCodes = ok(() -> fineractClient().permissions().retrieveAllPermissions()).stream()
+                .map(GetPermissionsResponse::getCode).toList();
+        assertTrue(permissionCodes.contains("UPDATE_LOAN_AVAILABLE_DISBURSEMENT_AMOUNT"),
+                "UPDATE_LOAN_AVAILABLE_DISBURSEMENT_AMOUNT permission is registered");
+
+        runAt("1 January 2025", () -> {
+            final PutLoansAvailableDisbursementAmountResponse response = performPermissionTestForRequest(
+                    "UPDATE_LOAN_AVAILABLE_DISBURSEMENT_AMOUNT",
+                    fineractClient -> fineractClient.loans().updateAvailableDisbursementAmountLoan(loanId,
+                            new PutLoansAvailableDisbursementAmountRequest().amount(BigDecimal.valueOf(500.0)).locale("en")));
+
+            // the loan has a disbursed amount of 1000, so an available amount of 500 gives an approved amount of 1500
+            assertNotNull(response.getChanges());
+            assertNotNull(response.getChanges().getNewApprovedAmount());
+            assertEquals(0, BigDecimal.valueOf(1500.0).compareTo(response.getChanges().getNewApprovedAmount()));
         });
     }
 
