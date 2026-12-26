@@ -46,11 +46,12 @@ import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.CommandWrapperBuilder;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
+import org.apache.fineract.infrastructure.core.api.ApiParameterHelper;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.UnrecognizedQueryParamException;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.serialization.JsonParserHelper;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
@@ -73,6 +74,11 @@ import org.springframework.stereotype.Component;
 
 @Path("/v1/savingsaccounts")
 @Component
+// the parameters the Gson serialization supported for ?fields=
+@PartialResponseParameters({ SavingsApiConstants.idParamName, "accountId", SavingsApiConstants.accountNoParamName,
+        SavingsApiConstants.externalIdParamName, "currency", "amount", SavingsApiConstants.dateParamName,
+        SavingsApiConstants.transactionTimeParamName, SavingsApiConstants.paymentDetailDataParamName,
+        SavingsApiConstants.runningBalanceParamName, SavingsApiConstants.reversedParamName, SavingsApiConstants.noteParamName })
 @Tag(name = "Savings Account Transactions", description = "")
 @RequiredArgsConstructor
 public class SavingsAccountTransactionsApiResource {
@@ -80,68 +86,67 @@ public class SavingsAccountTransactionsApiResource {
     private final PlatformSecurityContext context;
     private final DefaultToApiJsonSerializer<SavingsAccountTransactionData> toApiJsonSerializer;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final SavingsAccountReadPlatformService savingsAccountReadPlatformService;
     private final PaymentTypeReadService paymentTypeReadPlatformService;
     private final SavingsAccountTransactionSearchService transactionsSearchService;
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("{savingsId}/transactions/template")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a savings account transaction template", operationId = "retrieveTemplateSavingsAccountTransaction")
     @AlternativeOperationId("retrieveTemplate_19")
-    public String retrieveTemplate(@PathParam("savingsId") final Long savingsId,
-            // @QueryParam("command") final String commandParam,
-            @Context final UriInfo uriInfo) {
-        return retrieveTemplate(savingsId, null, uriInfo);
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public SavingsAccountTransactionData retrieveTemplate(@PathParam("savingsId") final Long savingsId) {
+        return retrieveTemplate(savingsId, null);
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("external-id/{savingsExternalId}/transactions/template")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a savings account transaction template", operationId = "retrieveTemplateSavingsAccountTransactionBySavingsExternalId")
-    public String retrieveTemplate(@PathParam("savingsExternalId") final String savingsExternalId, @Context final UriInfo uriInfo) {
-        return retrieveTemplate(null, savingsExternalId, uriInfo);
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public SavingsAccountTransactionData retrieveTemplate(@PathParam("savingsExternalId") final String savingsExternalId) {
+        return retrieveTemplate(null, savingsExternalId);
     }
 
-    private String retrieveTemplate(final Long savingsId, final String savingsExternalIdStr, final UriInfo uriInfo) {
+    private SavingsAccountTransactionData retrieveTemplate(final Long savingsId, final String savingsExternalIdStr) {
         this.context.authenticatedUser().validateHasReadPermission(SavingsApiConstants.SAVINGS_ACCOUNT_RESOURCE_NAME);
         final Long resolvedSavingsId = getResolvedSavingsId(savingsId, ExternalIdFactory.produce(savingsExternalIdStr));
 
         // FIXME - KW - for now just send back generic default information for
         // both deposit/withdrawal templates
-        SavingsAccountTransactionData savingsAccount = this.savingsAccountReadPlatformService
+        final SavingsAccountTransactionData savingsAccount = this.savingsAccountReadPlatformService
                 .retrieveDepositTransactionTemplate(resolvedSavingsId, DepositAccountType.SAVINGS_DEPOSIT);
         final Collection<PaymentTypeData> paymentTypeOptions = this.paymentTypeReadPlatformService.retrieveAllPaymentTypes();
-        savingsAccount = SavingsAccountTransactionData.templateOnTop(savingsAccount, paymentTypeOptions);
-
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, savingsAccount,
-                SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS);
+        return SavingsAccountTransactionData.templateOnTop(savingsAccount, paymentTypeOptions);
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("{savingsId}/transactions/{transactionId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a savings account transaction", operationId = "retrieveOneSavingsAccountTransaction")
     @AlternativeOperationId("retrieveOne_24")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountTransactionData.class)))
-    public String retrieveOne(@PathParam("savingsId") final Long savingsId, @PathParam("transactionId") final Long transactionId,
-            @Context final UriInfo uriInfo) {
+    public SavingsAccountTransactionData retrieveOne(@PathParam("savingsId") final Long savingsId,
+            @PathParam("transactionId") final Long transactionId, @Context final UriInfo uriInfo) {
         return retrieveOne(savingsId, null, transactionId, null, uriInfo);
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("external-id/{savingsExternalId}/transactions/{transactionId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a savings account transaction", operationId = "retrieveOneSavingsAccountTransactionBySavingsExternalId")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountTransactionData.class)))
-    public String retrieveOne(@PathParam("savingsExternalId") final String savingsExternalId,
+    public SavingsAccountTransactionData retrieveOne(@PathParam("savingsExternalId") final String savingsExternalId,
             @PathParam("transactionId") final Long transactionId, @Context final UriInfo uriInfo) {
         return retrieveOne(null, savingsExternalId, transactionId, null, uriInfo);
     }
 
-    private String retrieveOne(final Long savingsId, final String savingsExternalIdStr, final Long transactionId,
+    private SavingsAccountTransactionData retrieveOne(final Long savingsId, final String savingsExternalIdStr, final Long transactionId,
             final String transactionExternalIdStr, final UriInfo uriInfo) {
         this.context.authenticatedUser().validateHasReadPermission(SavingsApiConstants.SAVINGS_ACCOUNT_RESOURCE_NAME);
         final Long resolvedSavingsId = getResolvedSavingsId(savingsId, ExternalIdFactory.produce(savingsExternalIdStr));
@@ -150,32 +155,32 @@ public class SavingsAccountTransactionsApiResource {
 
         SavingsAccountTransactionData transactionData = this.savingsAccountReadPlatformService.retrieveSavingsTransaction(resolvedSavingsId,
                 resolvedTransactionId, DepositAccountType.SAVINGS_DEPOSIT);
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        if (settings.isTemplate()) {
+        if (ApiParameterHelper.template(uriInfo.getQueryParameters())) {
             final Collection<PaymentTypeData> paymentTypeOptions = this.paymentTypeReadPlatformService.retrieveAllPaymentTypes();
             transactionData = SavingsAccountTransactionData.templateOnTop(transactionData, paymentTypeOptions);
         }
 
-        return this.toApiJsonSerializer.serialize(settings, transactionData,
-                SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS);
+        return transactionData;
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("{savingsId}/transactions/external-id/{transactionExternalId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a savings account transaction by external ID", operationId = "retrieveOneSavingsAccountTransactionByExternalId")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountTransactionData.class)))
-    public String retrieveOne(@PathParam("savingsId") final Long savingsId,
+    public SavingsAccountTransactionData retrieveOne(@PathParam("savingsId") final Long savingsId,
             @PathParam("transactionExternalId") final String transactionExternalId, @Context final UriInfo uriInfo) {
         return retrieveOne(savingsId, null, null, transactionExternalId, uriInfo);
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("external-id/{savingsExternalId}/transactions/external-id/{transactionExternalId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a savings account transaction by external ID", operationId = "retrieveOneSavingsAccountTransactionBySavingsAndTransactionExternalId")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountTransactionData.class)))
-    public String retrieveOne(@PathParam("savingsExternalId") final String savingsExternalId,
+    public SavingsAccountTransactionData retrieveOne(@PathParam("savingsExternalId") final String savingsExternalId,
             @PathParam("transactionExternalId") final String transactionExternalId, @Context final UriInfo uriInfo) {
         return retrieveOne(null, savingsExternalId, null, transactionExternalId, uriInfo);
     }
@@ -288,8 +293,8 @@ public class SavingsAccountTransactionsApiResource {
     @AlternativeOperationId("transaction_2")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountTransactionsApiResourceSwagger.PostSavingsAccountTransactionsRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountTransactionsApiResourceSwagger.PostSavingsAccountTransactionsResponse.class)))
-    public String transaction(@PathParam("savingsId") final Long savingsId, @QueryParam("command") final String commandParam,
-            final String apiRequestBodyAsJson) {
+    public CommandProcessingResult transaction(@PathParam("savingsId") final Long savingsId,
+            @QueryParam("command") final String commandParam, final String apiRequestBodyAsJson) {
         return transaction(savingsId, null, commandParam, apiRequestBodyAsJson);
     }
 
@@ -300,12 +305,12 @@ public class SavingsAccountTransactionsApiResource {
     @Operation(summary = "Create a savings account transaction", operationId = "createSavingsAccountTransactionBySavingsExternalId")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountTransactionsApiResourceSwagger.PostSavingsAccountTransactionsRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountTransactionsApiResourceSwagger.PostSavingsAccountTransactionsResponse.class)))
-    public String transaction(@PathParam("savingsExternalId") final String savingsExternalId,
+    public CommandProcessingResult transaction(@PathParam("savingsExternalId") final String savingsExternalId,
             @QueryParam("command") final String commandParam, final String apiRequestBodyAsJson) {
         return transaction(null, savingsExternalId, commandParam, apiRequestBodyAsJson);
     }
 
-    private String transaction(final Long savingsId, final String savingsExternalIdStr, final String commandParam,
+    private CommandProcessingResult transaction(final Long savingsId, final String savingsExternalIdStr, final String commandParam,
             final String apiRequestBodyAsJson) {
         final Long resolvedSavingsId = getResolvedSavingsId(savingsId, ExternalIdFactory.produce(savingsExternalIdStr));
         final CommandWrapperBuilder builder = new CommandWrapperBuilder().withJson(apiRequestBodyAsJson);
@@ -321,8 +326,7 @@ public class SavingsAccountTransactionsApiResource {
                     SavingsApiConstants.COMMAND_HOLD_AMOUNT);
         };
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @POST
@@ -335,8 +339,9 @@ public class SavingsAccountTransactionsApiResource {
     @AlternativeOperationId("adjustTransaction_1")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountTransactionsApiResourceSwagger.PostSavingsAccountBulkReversalTransactionsRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CommandProcessingResult.class)))
-    public String adjustTransaction(@PathParam("savingsId") final Long savingsId, @PathParam("transactionId") final Long transactionId,
-            @QueryParam("command") final String commandParam, final String apiRequestBodyAsJson) {
+    public CommandProcessingResult adjustTransaction(@PathParam("savingsId") final Long savingsId,
+            @PathParam("transactionId") final Long transactionId, @QueryParam("command") final String commandParam,
+            final String apiRequestBodyAsJson) {
         return adjustTransaction(savingsId, null, transactionId, null, commandParam, apiRequestBodyAsJson);
     }
 
@@ -350,13 +355,13 @@ public class SavingsAccountTransactionsApiResource {
             + "Accepted command = undo, reverse, modify, releaseAmount")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountTransactionsApiResourceSwagger.PostSavingsAccountBulkReversalTransactionsRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CommandProcessingResult.class)))
-    public String adjustTransaction(@PathParam("savingsExternalId") final String savingsExternalId,
+    public CommandProcessingResult adjustTransaction(@PathParam("savingsExternalId") final String savingsExternalId,
             @PathParam("transactionId") final Long transactionId, @QueryParam("command") final String commandParam,
             final String apiRequestBodyAsJson) {
         return adjustTransaction(null, savingsExternalId, transactionId, null, commandParam, apiRequestBodyAsJson);
     }
 
-    private String adjustTransaction(final Long savingsId, final String savingsExternalIdStr, final Long transactionId,
+    private CommandProcessingResult adjustTransaction(final Long savingsId, final String savingsExternalIdStr, final Long transactionId,
             final String transactionExternalIdStr, final String commandParam, final String apiRequestBodyAsJson) {
         final Long resolvedSavingsId = getResolvedSavingsId(savingsId, ExternalIdFactory.produce(savingsExternalIdStr));
         final Long resolvedTransactionId = getResolvedSavingsTransactionId(resolvedSavingsId, transactionId,
@@ -381,8 +386,7 @@ public class SavingsAccountTransactionsApiResource {
                     SavingsApiConstants.COMMAND_REVERSE_TRANSACTION);
         };
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @POST
@@ -395,7 +399,7 @@ public class SavingsAccountTransactionsApiResource {
             + "Accepted command = undo, reverse, modify, releaseAmount")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountTransactionsApiResourceSwagger.PostSavingsAccountBulkReversalTransactionsRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CommandProcessingResult.class)))
-    public String adjustTransaction(@PathParam("savingsId") final Long savingsId,
+    public CommandProcessingResult adjustTransaction(@PathParam("savingsId") final Long savingsId,
             @PathParam("transactionExternalId") final String transactionExternalId, @QueryParam("command") final String commandParam,
             final String apiRequestBodyAsJson) {
         return adjustTransaction(savingsId, null, null, transactionExternalId, commandParam, apiRequestBodyAsJson);
@@ -411,7 +415,7 @@ public class SavingsAccountTransactionsApiResource {
             + "Accepted command = undo, reverse, modify, releaseAmount")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountTransactionsApiResourceSwagger.PostSavingsAccountBulkReversalTransactionsRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CommandProcessingResult.class)))
-    public String adjustTransaction(@PathParam("savingsExternalId") final String savingsExternalId,
+    public CommandProcessingResult adjustTransaction(@PathParam("savingsExternalId") final String savingsExternalId,
             @PathParam("transactionExternalId") final String transactionExternalId, @QueryParam("command") final String commandParam,
             final String apiRequestBodyAsJson) {
         return adjustTransaction(null, savingsExternalId, null, transactionExternalId, commandParam, apiRequestBodyAsJson);

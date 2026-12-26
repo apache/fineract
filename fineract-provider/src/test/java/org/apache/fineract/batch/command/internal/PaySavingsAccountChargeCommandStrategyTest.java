@@ -29,6 +29,8 @@ import jakarta.ws.rs.core.UriInfo;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.savings.api.SavingsAccountChargesApiResource;
 import org.apache.http.HttpStatus;
 import org.junit.jupiter.api.Test;
@@ -52,10 +54,12 @@ public class PaySavingsAccountChargeCommandStrategyTest {
         final Long savingsAccountChargeId = Long.valueOf(RandomStringUtils.secure().nextNumeric(4));
         final String command = "paycharge";
         final BatchRequest request = getBatchRequest(savingsAccountId, savingsAccountChargeId, command);
+        final CommandProcessingResult result = CommandProcessingResult.resourceResult(47L, null);
         final String responseBody = "{\"savingsId\":51,\"resourceId\":47,\"changes\":{}}";
 
         given(testContext.savingsAccountChargesApiResource.payOrWaiveSavingsAccountCharge(eq(savingsAccountId), eq(savingsAccountChargeId),
-                eq(command), eq(request.getBody()))).willReturn(responseBody);
+                eq(command), eq(request.getBody()))).willReturn(result);
+        given(testContext.toApiJsonSerializer.serialize(result)).willReturn(responseBody);
 
         // when
         final BatchResponse response = testContext.subjectToTest.execute(request, testContext.uriInfo);
@@ -81,10 +85,12 @@ public class PaySavingsAccountChargeCommandStrategyTest {
         final Long savingsAccountChargeId = Long.valueOf(RandomStringUtils.secure().nextNumeric(4));
         final String command = "waive";
         final BatchRequest request = getBatchRequest(savingsAccountId, savingsAccountChargeId, command);
+        final CommandProcessingResult result = CommandProcessingResult.resourceResult(47L, null);
         final String responseBody = "{\"savingsId\":51,\"resourceId\":47,\"changes\":{}}";
 
         given(testContext.savingsAccountChargesApiResource.payOrWaiveSavingsAccountCharge(eq(savingsAccountId), eq(savingsAccountChargeId),
-                eq(command), eq(request.getBody()))).willReturn(responseBody);
+                eq(command), eq(request.getBody()))).willReturn(result);
+        given(testContext.toApiJsonSerializer.serialize(result)).willReturn(responseBody);
 
         // when
         final BatchResponse response = testContext.subjectToTest.execute(request, testContext.uriInfo);
@@ -146,11 +152,14 @@ public class PaySavingsAccountChargeCommandStrategyTest {
         @Mock
         private SavingsAccountChargesApiResource savingsAccountChargesApiResource;
 
+        @Mock
+        private DefaultToApiJsonSerializer<CommandProcessingResult> toApiJsonSerializer;
+
         private final PaySavingsAccountChargeCommandStrategy subjectToTest;
 
         TestContext() {
             MockitoAnnotations.openMocks(this);
-            subjectToTest = new PaySavingsAccountChargeCommandStrategy(savingsAccountChargesApiResource);
+            subjectToTest = new PaySavingsAccountChargeCommandStrategy(savingsAccountChargesApiResource, toApiJsonSerializer);
         }
     }
 }

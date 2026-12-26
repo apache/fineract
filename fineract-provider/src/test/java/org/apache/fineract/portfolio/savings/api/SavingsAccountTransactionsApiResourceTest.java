@@ -34,9 +34,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
 import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.service.PagedLocalRequest;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -68,8 +67,6 @@ class SavingsAccountTransactionsApiResourceTest {
     @Mock
     private PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
     @Mock
-    private ApiRequestParameterHelper apiRequestParameterHelper;
-    @Mock
     private SavingsAccountReadPlatformService savingsAccountReadPlatformService;
     @Mock
     private PaymentTypeReadService paymentTypeReadPlatformService;
@@ -86,57 +83,55 @@ class SavingsAccountTransactionsApiResourceTest {
     }
 
     @Test
+    void partialResponseParametersMatchTheGsonResponseParameters() throws NoSuchMethodException {
+        assertThat(SavingsAccountTransactionsApiResource.class.getAnnotation(PartialResponseParameters.class).value())
+                .containsExactlyInAnyOrderElementsOf(SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS);
+        assertThat(SavingsAccountsApiResource.class.getMethod("template", Long.class, Long.class, Long.class, boolean.class)
+                .getAnnotation(PartialResponseParameters.class).value())
+                .containsExactlyInAnyOrderElementsOf(SavingsApiSetConstants.SAVINGS_ACCOUNT_RESPONSE_DATA_PARAMETERS);
+    }
+
+    @Test
     void retrieveOneWithTemplateShouldPreserveTransactionTime() {
         Long savingsId = 1L;
         Long transactionId = 42L;
         OffsetTime transactionTime = OffsetTime.of(2, 0, 0, 0, ZoneOffset.ofHoursMinutes(5, 30));
         UriInfo uriInfo = org.mockito.Mockito.mock(UriInfo.class);
         AppUser user = org.mockito.Mockito.mock(AppUser.class);
-        ApiRequestJsonSerializationSettings settings = org.mockito.Mockito.mock(ApiRequestJsonSerializationSettings.class);
         SavingsAccountTransactionData transactionData = org.mockito.Mockito.mock(SavingsAccountTransactionData.class);
-        ArgumentCaptor<SavingsAccountTransactionData> serializedData = ArgumentCaptor.forClass(SavingsAccountTransactionData.class);
+        MultivaluedHashMap<String, String> queryParameters = new MultivaluedHashMap<>();
+        queryParameters.add("template", "true");
 
         when(context.authenticatedUser()).thenReturn(user);
-        when(uriInfo.getQueryParameters()).thenReturn(new MultivaluedHashMap<>());
+        when(uriInfo.getQueryParameters()).thenReturn(queryParameters);
         when(savingsAccountReadPlatformService.retrieveSavingsTransaction(savingsId, transactionId, DepositAccountType.SAVINGS_DEPOSIT))
                 .thenReturn(transactionData);
         when(transactionData.getTransactionTime()).thenReturn(transactionTime);
         when(paymentTypeReadPlatformService.retrieveAllPaymentTypes()).thenReturn(List.of());
-        when(apiRequestParameterHelper.process(any())).thenReturn(settings);
-        when(settings.isTemplate()).thenReturn(true);
-        when(toApiJsonSerializer.serialize(eq(settings), any(SavingsAccountTransactionData.class),
-                eq(SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS))).thenReturn("serialized");
 
-        assertThat(underTest.retrieveOne(savingsId, transactionId, uriInfo)).isEqualTo("serialized");
+        SavingsAccountTransactionData result = underTest.retrieveOne(savingsId, transactionId, uriInfo);
 
-        verify(toApiJsonSerializer).serialize(eq(settings), serializedData.capture(),
-                eq(SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS));
-        assertThat(serializedData.getValue().getTransactionTime()).isEqualTo(transactionTime);
+        verify(paymentTypeReadPlatformService).retrieveAllPaymentTypes();
+        assertThat(result.getTransactionTime()).isEqualTo(transactionTime);
     }
 
     @Test
     void retrieveTemplateBySavingsExternalId_shouldResolveSavingsIdAndDelegateToReadService() {
         String savingsExternalId = "savings-external-id";
         Long resolvedSavingsId = 11L;
-        UriInfo uriInfo = org.mockito.Mockito.mock(UriInfo.class);
         AppUser user = org.mockito.Mockito.mock(AppUser.class);
-        ApiRequestJsonSerializationSettings settings = org.mockito.Mockito.mock(ApiRequestJsonSerializationSettings.class);
         SavingsAccountTransactionData templateData = org.mockito.Mockito.mock(SavingsAccountTransactionData.class);
 
         when(context.authenticatedUser()).thenReturn(user);
-        when(uriInfo.getQueryParameters()).thenReturn(new MultivaluedHashMap<>());
         when(savingsAccountReadPlatformService.retrieveAccountIdByExternalId(argThat(id -> savingsExternalId.equals(id.getValue()))))
                 .thenReturn(resolvedSavingsId);
         when(savingsAccountReadPlatformService.retrieveDepositTransactionTemplate(resolvedSavingsId, DepositAccountType.SAVINGS_DEPOSIT))
                 .thenReturn(templateData);
         when(paymentTypeReadPlatformService.retrieveAllPaymentTypes()).thenReturn(List.of(org.mockito.Mockito.mock(PaymentTypeData.class)));
-        when(apiRequestParameterHelper.process(any())).thenReturn(settings);
-        when(toApiJsonSerializer.serialize(eq(settings), any(SavingsAccountTransactionData.class),
-                eq(SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS))).thenReturn("serialized");
 
-        String result = underTest.retrieveTemplate(savingsExternalId, uriInfo);
+        SavingsAccountTransactionData result = underTest.retrieveTemplate(savingsExternalId);
 
-        assertThat(result).isEqualTo("serialized");
+        assertThat(result).isNotNull();
         verify(savingsAccountReadPlatformService).retrieveDepositTransactionTemplate(resolvedSavingsId, DepositAccountType.SAVINGS_DEPOSIT);
         verify(paymentTypeReadPlatformService).retrieveAllPaymentTypes();
     }
@@ -148,7 +143,6 @@ class SavingsAccountTransactionsApiResourceTest {
         Long resolvedTransactionId = 42L;
         UriInfo uriInfo = org.mockito.Mockito.mock(UriInfo.class);
         AppUser user = org.mockito.Mockito.mock(AppUser.class);
-        ApiRequestJsonSerializationSettings settings = org.mockito.Mockito.mock(ApiRequestJsonSerializationSettings.class);
         SavingsAccountTransactionData transactionData = org.mockito.Mockito.mock(SavingsAccountTransactionData.class);
 
         when(context.authenticatedUser()).thenReturn(user);
@@ -158,14 +152,10 @@ class SavingsAccountTransactionsApiResourceTest {
                 .thenReturn(resolvedTransactionId);
         when(savingsAccountReadPlatformService.retrieveSavingsTransaction(savingsId, resolvedTransactionId,
                 DepositAccountType.SAVINGS_DEPOSIT)).thenReturn(transactionData);
-        when(apiRequestParameterHelper.process(any())).thenReturn(settings);
-        when(settings.isTemplate()).thenReturn(false);
-        when(toApiJsonSerializer.serialize(settings, transactionData, SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS))
-                .thenReturn("serialized");
 
-        String result = underTest.retrieveOne(savingsId, transactionExternalId, uriInfo);
+        SavingsAccountTransactionData result = underTest.retrieveOne(savingsId, transactionExternalId, uriInfo);
 
-        assertThat(result).isEqualTo("serialized");
+        assertThat(result).isSameAs(transactionData);
         verify(savingsAccountReadPlatformService).retrieveSavingsTransaction(savingsId, resolvedTransactionId,
                 DepositAccountType.SAVINGS_DEPOSIT);
     }
@@ -177,7 +167,6 @@ class SavingsAccountTransactionsApiResourceTest {
         Long transactionId = 42L;
         UriInfo uriInfo = org.mockito.Mockito.mock(UriInfo.class);
         AppUser user = org.mockito.Mockito.mock(AppUser.class);
-        ApiRequestJsonSerializationSettings settings = org.mockito.Mockito.mock(ApiRequestJsonSerializationSettings.class);
         SavingsAccountTransactionData transactionData = org.mockito.Mockito.mock(SavingsAccountTransactionData.class);
 
         when(context.authenticatedUser()).thenReturn(user);
@@ -186,14 +175,10 @@ class SavingsAccountTransactionsApiResourceTest {
                 .thenReturn(resolvedSavingsId);
         when(savingsAccountReadPlatformService.retrieveSavingsTransaction(resolvedSavingsId, transactionId,
                 DepositAccountType.SAVINGS_DEPOSIT)).thenReturn(transactionData);
-        when(apiRequestParameterHelper.process(any())).thenReturn(settings);
-        when(settings.isTemplate()).thenReturn(false);
-        when(toApiJsonSerializer.serialize(settings, transactionData, SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS))
-                .thenReturn("serialized");
 
-        String result = underTest.retrieveOne(savingsExternalId, transactionId, uriInfo);
+        SavingsAccountTransactionData result = underTest.retrieveOne(savingsExternalId, transactionId, uriInfo);
 
-        assertThat(result).isEqualTo("serialized");
+        assertThat(result).isSameAs(transactionData);
         verify(savingsAccountReadPlatformService).retrieveSavingsTransaction(resolvedSavingsId, transactionId,
                 DepositAccountType.SAVINGS_DEPOSIT);
     }
@@ -206,7 +191,6 @@ class SavingsAccountTransactionsApiResourceTest {
         Long resolvedTransactionId = 42L;
         UriInfo uriInfo = org.mockito.Mockito.mock(UriInfo.class);
         AppUser user = org.mockito.Mockito.mock(AppUser.class);
-        ApiRequestJsonSerializationSettings settings = org.mockito.Mockito.mock(ApiRequestJsonSerializationSettings.class);
         SavingsAccountTransactionData transactionData = org.mockito.Mockito.mock(SavingsAccountTransactionData.class);
 
         when(context.authenticatedUser()).thenReturn(user);
@@ -218,14 +202,10 @@ class SavingsAccountTransactionsApiResourceTest {
                 .thenReturn(resolvedTransactionId);
         when(savingsAccountReadPlatformService.retrieveSavingsTransaction(resolvedSavingsId, resolvedTransactionId,
                 DepositAccountType.SAVINGS_DEPOSIT)).thenReturn(transactionData);
-        when(apiRequestParameterHelper.process(any())).thenReturn(settings);
-        when(settings.isTemplate()).thenReturn(false);
-        when(toApiJsonSerializer.serialize(settings, transactionData, SavingsApiSetConstants.SAVINGS_TRANSACTION_RESPONSE_DATA_PARAMETERS))
-                .thenReturn("serialized");
 
-        String result = underTest.retrieveOne(savingsExternalId, transactionExternalId, uriInfo);
+        SavingsAccountTransactionData result = underTest.retrieveOne(savingsExternalId, transactionExternalId, uriInfo);
 
-        assertThat(result).isEqualTo("serialized");
+        assertThat(result).isSameAs(transactionData);
         verify(savingsAccountReadPlatformService).retrieveSavingsTransaction(resolvedSavingsId, resolvedTransactionId,
                 DepositAccountType.SAVINGS_DEPOSIT);
     }
