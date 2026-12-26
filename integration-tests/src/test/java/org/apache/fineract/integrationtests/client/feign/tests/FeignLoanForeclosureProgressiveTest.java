@@ -55,6 +55,8 @@ public class FeignLoanForeclosureProgressiveTest extends FeignLoanTestBase {
     private static final String FEE_DUE_DATE = "15 April 2026";
     private static final String EARLIER_CHARGE_DUE_DATE = "10 February 2026";
     private static final String GOODWILL_CREDIT_DATE = "10 March 2026";
+    private static final String ACCRUAL_DATE = "31 March 2026";
+    private static final String DATE_AFTER_ACCRUAL = "01 April 2026";
     private static final double PRINCIPAL = 1000.0;
     private static final double YEARLY_INTEREST_RATE = 24.0;
     private static final int ACCOUNTING_NONE = 1;
@@ -300,6 +302,66 @@ public class FeignLoanForeclosureProgressiveTest extends FeignLoanTestBase {
             assertAmount(foreclosureHolder[0].getInterestPortion(), replacement.getInterestPortion());
             assertEquals(2, repaymentPeriods(loan).size(), "the replacement keeps the schedule ending on the foreclosure date");
         });
+    }
+
+    @Test
+    void testBackdatedForeclosureReversesTheJournalEntriesOfTheLaterAccrual() {
+        final Long loanId = createDisbursedLoan();
+
+        runAt(DATE_AFTER_ACCRUAL, () -> {
+            final GetLoansLoanIdTransactions accrual = accrueAndFindTheLaterAccrual(loanId);
+
+            forecloseLoan(loanId, foreclosure(MID_PERIOD_DATE));
+
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+            verifyClosedWithoutOverpayment(loan);
+            verifyReversedInTheJournal(accrual);
+            // Balances as of the day after the accrual date, so that the accrual and its reversal are both counted
+            verifyInterestBookedMatchesInterestCharged(loanId, loan, LocalDate.of(2026, 4, 1));
+        });
+    }
+
+    @Test
+    void testBackdatedForeclosureOfACumulativeLoanReversesTheJournalEntriesOfTheLaterAccrual() {
+        final Long loanId = createDisbursedCumulativeLoan();
+
+        runAt(DATE_AFTER_ACCRUAL, () -> {
+            final GetLoansLoanIdTransactions accrual = accrueAndFindTheLaterAccrual(loanId);
+
+            forecloseLoan(loanId, foreclosure(MID_PERIOD_DATE));
+
+            // The balances are not asserted: a cumulative foreclosure still books the interest twice (FINERACT-3439)
+            verifyReversedInTheJournal(accrual);
+        });
+    }
+
+    /** Runs the accruals till 31 March and returns the one of that day, which a foreclosure on 15 March reverses. */
+    private GetLoansLoanIdTransactions accrueAndFindTheLaterAccrual(final Long loanId) {
+        runPeriodicAccrualAccounting(ACCRUAL_DATE);
+        return getLoanDetails(loanId).getTransactions().stream().filter(
+                tx -> "loanTransactionType.accrual".equals(tx.getType().getCode()) && LocalDate.of(2026, 3, 31).equals(tx.getDate()))
+                .findFirst().orElseThrow();
+    }
+
+    private void verifyReversedInTheJournal(final GetLoansLoanIdTransactions accrual) {
+        final Long receivable = getAssetAccountId("interestReceivable");
+        final Long income = getIncomeAccountId("interestIncome");
+        final double accrued = accrual.getAmount().doubleValue();
+        verifyTRJournalEntries(accrual.getId(), debit(receivable, accrued), credit(income, accrued), credit(receivable, accrued),
+                debit(income, accrued));
+    }
+
+    private Long createDisbursedCumulativeLoan() {
+        final Long[] loanIdHolder = new Long[1];
+        runAt(DISBURSEMENT_DATE, () -> {
+            final Long clientId = createClient(DISBURSEMENT_DATE);
+            final Long productId = createLoanProduct(fourInstallmentsCumulative());
+            final Long loanId = applyAndApproveCumulativeLoan(clientId, productId, DISBURSEMENT_DATE, PRINCIPAL, YEARLY_INTEREST_RATE, 4,
+                    null);
+            disburseLoan(loanId, LoanRequestBuilders.disburseLoan(PRINCIPAL, DISBURSEMENT_DATE));
+            loanIdHolder[0] = loanId;
+        });
+        return loanIdHolder[0];
     }
 
     private Long createDisbursedLoan() {

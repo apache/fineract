@@ -96,7 +96,7 @@ public class LoanAccrualsProcessingServiceImpl implements LoanAccrualsProcessing
             final LoanRepaymentScheduleInstallment foreCloseDetail = loanForeclosureDetailService.fetchForeclosureDetail(loan,
                     foreClosureDate);
             MonetaryCurrency currency = loan.getCurrency();
-            loanAccrualTransactionService.reverseTransactionsAfter(loan, ACCRUAL_TYPES, foreClosureDate, false);
+            loanAccrualTransactionService.reverseTransactionsAfter(loan, ACCRUAL_TYPES, foreClosureDate, true);
 
             final Map<String, Money> incomeDetails = determineReceivableIncomeForeClosure(loan, foreClosureDate);
 
