@@ -43,14 +43,22 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.CREATEDAT_FIELD_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.UPDATEDAT_FIELD_NAME;
+import static org.apache.fineract.query.informationschema.QTableConstraints.tableConstraints;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.Param;
 import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.SQLTemplates;
 import jakarta.persistence.PersistenceException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -109,8 +117,13 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     private static final String RESOURCE_DATATABLE = "datatable";
     private static final String DEFAULT_NULL = " DEFAULT NULL";
     private static final String FOREIGN_KEY_CLAUSE = " FOREIGN KEY (";
+    private static final String FOREIGN_KEY_CONSTRAINT_TYPE = "FOREIGN KEY";
     private static final String REFERENCES_CLAUSE = "REFERENCES ";
     private static final String NOT_NULL_CLAUSE = " NOT NULL";
+    private static final SQLTemplates MYSQL_CATALOG_TEMPLATES = MySQLTemplates.builder().printSchema().build();
+    private static final SQLTemplates POSTGRESQL_CATALOG_TEMPLATES = PostgreSQLTemplates.builder().printSchema().build();
+    private static final Param<String> TABLE_NAME = new Param<>(String.class, "tableName");
+    private static final Param<String> CONSTRAINT_NAME = new Param<>(String.class, "constraintName");
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseTypeResolver databaseTypeResolver;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
@@ -830,17 +843,25 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         }
         sqlBuilder.append(", DROP COLUMN ").append(sqlGenerator.escape(name)).append(" ");
 
-        String fkName = "fk_" + datatableAlias + "_" + name;
-        String schemaSql = databaseTypeResolver.isMySQL() ? "i.TABLE_SCHEMA = SCHEMA()"
-                : "i.table_catalog = current_catalog AND i.table_schema = current_schema";
-        String findFKSql = "SELECT count(*) FROM information_schema.TABLE_CONSTRAINTS i" + " WHERE i.CONSTRAINT_TYPE = 'FOREIGN KEY' AND "
-                + schemaSql + " AND i.TABLE_NAME = ? AND i.CONSTRAINT_NAME = ?";
-
-        final Integer count = this.jdbcTemplate.queryForObject(findFKSql, Integer.class, datatableName, fkName); // NOSONAR
+        final String fkName = "fk_" + datatableAlias + "_" + name;
+        final SQLBindings bindings = foreignKeyConstraintCountQuery(datatableName, fkName);
+        final Long count = this.jdbcTemplate.queryForObject(bindings.getSQL(), Long.class, bindings.getNullFriendlyBindings().toArray());
         if (count != null && count > 0) {
             codeMappings.add(datatableAlias + "_" + name);
             constrainBuilder.append(", DROP FOREIGN KEY ").append(sqlGenerator.escape(fkName)).append(" ");
         }
+    }
+
+    SQLBindings foreignKeyConstraintCountQuery(final String datatableName, final String fkName) {
+        final boolean isMySql = databaseTypeResolver.isMySQL();
+        final SQLTemplates templates = isMySql ? MYSQL_CATALOG_TEMPLATES : POSTGRESQL_CATALOG_TEMPLATES;
+        final BooleanExpression schemaPredicate = isMySql ? tableConstraints.tableSchema.eq(Expressions.stringTemplate("SCHEMA()"))
+                : tableConstraints.tableCatalog.eq(Expressions.stringTemplate("current_catalog"))
+                        .and(tableConstraints.tableSchema.eq(Expressions.stringTemplate("current_schema")));
+        return new SQLQuery<Void>(templates).select(Wildcard.count).from(tableConstraints)
+                .where(tableConstraints.constraintType.eq(FOREIGN_KEY_CONSTRAINT_TYPE), schemaPredicate,
+                        tableConstraints.tableName.eq(TABLE_NAME), tableConstraints.constraintName.eq(CONSTRAINT_NAME))
+                .set(TABLE_NAME, datatableName).set(CONSTRAINT_NAME, fkName).getSQL();
     }
 
     private void registerColumnCodeMapping(final Map<String, Long> codeMappings) {

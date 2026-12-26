@@ -310,10 +310,10 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testParseDatatableColumnForDropUsesParameterizedFKLookup() {
+    void testParseDatatableColumnForDropUsesParameterizedFKLookupForMySql() {
         when(databaseTypeResolver.isMySQL()).thenReturn(true);
-        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString(), anyString())).thenReturn(0);
+        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "`" + invocation.getArgument(0) + "`");
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(0L);
 
         JsonObject column = new JsonObject();
         column.addProperty("name", "test_col");
@@ -322,20 +322,60 @@ class DatatableWriteServiceImplTest {
         StringBuilder constrainBuilder = new StringBuilder();
         List<String> codeMappings = new ArrayList<>();
 
-        ReflectionTestUtils.invokeMethod(datatableSchemaService, "parseDatatableColumnForDrop", column, sqlBuilder, DATATABLE_NAME, constrainBuilder,
-                codeMappings);
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "parseDatatableColumnForDrop", column, sqlBuilder, DATATABLE_NAME,
+                constrainBuilder, codeMappings);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> param1Captor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> param2Captor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).queryForObject(sqlCaptor.capture(), eq(Integer.class), param1Captor.capture(), param2Captor.capture());
+        ArgumentCaptor<Object[]> paramsCaptor = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbcTemplate).queryForObject(sqlCaptor.capture(), eq(Long.class), paramsCaptor.capture());
 
         String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("i.TABLE_NAME = ?"), "SQL should use ? placeholder for TABLE_NAME");
-        assertTrue(sql.contains("i.CONSTRAINT_NAME = ?"), "SQL should use ? placeholder for CONSTRAINT_NAME");
+        Object[] params = paramsCaptor.getValue();
+        assertTrue(sql.contains("information_schema.table_constraints"), "SQL should query information_schema.table_constraints");
+        assertTrue(sql.contains("table_constraints.constraint_type = ?"), "SQL should filter by constraint_type");
+        assertTrue(sql.contains("table_constraints.table_schema = SCHEMA()"), "MySQL SQL should scope to SCHEMA()");
+        assertTrue(sql.contains("table_constraints.table_name = ?"), "SQL should use ? placeholder for table_name");
+        assertTrue(sql.contains("table_constraints.constraint_name = ?"), "SQL should use ? placeholder for constraint_name");
         assertFalse(sql.contains("'" + DATATABLE_NAME + "'"), "SQL should not contain concatenated table name");
-        assertEquals(DATATABLE_NAME, param1Captor.getValue(), "First param should be the table name");
-        assertTrue(param2Captor.getValue().startsWith("fk_"), "Second param should be the FK constraint name");
+        assertEquals(3, params.length, "Expected constraint_type, table_name, and constraint_name bindings");
+        assertEquals("FOREIGN KEY", params[0], "First param should be FOREIGN KEY");
+        assertEquals(DATATABLE_NAME, params[1], "Second param should be the table name");
+        assertEquals("fk_" + DATATABLE_NAME + "_test_col", params[2], "Third param should be the FK constraint name");
+        assertTrue(codeMappings.isEmpty(), "No code mappings should be queued when FK count is 0");
+        assertEquals("", constrainBuilder.toString(), "No DROP FOREIGN KEY clause should be added when FK count is 0");
+    }
+
+    @Test
+    void testParseDatatableColumnForDropUsesParameterizedFKLookupForPostgreSqlAndDropsConstraintWhenPresent() {
+        when(databaseTypeResolver.isMySQL()).thenReturn(false);
+        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(1L);
+
+        JsonObject column = new JsonObject();
+        column.addProperty("name", "code_col");
+
+        StringBuilder sqlBuilder = new StringBuilder();
+        StringBuilder constrainBuilder = new StringBuilder();
+        List<String> codeMappings = new ArrayList<>();
+
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "parseDatatableColumnForDrop", column, sqlBuilder, DATATABLE_NAME,
+                constrainBuilder, codeMappings);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object[]> paramsCaptor = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbcTemplate).queryForObject(sqlCaptor.capture(), eq(Long.class), paramsCaptor.capture());
+
+        String sql = sqlCaptor.getValue();
+        Object[] params = paramsCaptor.getValue();
+        assertTrue(sql.contains("information_schema.table_constraints"), "SQL should query information_schema.table_constraints");
+        assertTrue(sql.contains("table_constraints.table_catalog = current_catalog"), "PostgreSQL SQL should scope to current_catalog");
+        assertTrue(sql.contains("table_constraints.table_schema = current_schema"), "PostgreSQL SQL should scope to current_schema");
+        assertEquals(3, params.length);
+        assertEquals("FOREIGN KEY", params[0]);
+        assertEquals(DATATABLE_NAME, params[1]);
+        assertEquals("fk_" + DATATABLE_NAME + "_code_col", params[2]);
+        assertEquals(List.of(DATATABLE_NAME + "_code_col"), codeMappings);
+        assertEquals(", DROP FOREIGN KEY \"fk_" + DATATABLE_NAME + "_code_col\" ", constrainBuilder.toString());
     }
 
     @Test
