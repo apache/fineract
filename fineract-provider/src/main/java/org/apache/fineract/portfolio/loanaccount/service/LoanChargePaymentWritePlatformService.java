@@ -104,6 +104,7 @@ public class LoanChargePaymentWritePlatformService {
     private final LoanAccountService loanAccountService;
     private final LoanJournalEntryPoster loanJournalEntryPoster;
     private final LoanChargeWriteHelper loanChargeWriteHelper;
+    private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
 
     @Transactional
     public CommandProcessingResult payLoanCharge(final Long loanId, Long loanChargeId, final JsonCommand command,
@@ -324,6 +325,8 @@ public class LoanChargePaymentWritePlatformService {
         }
         loan.addLoanTransaction(loanChargeAdjustmentTransaction);
         loanAccountService.saveLoanTransactionWithDataIntegrityViolationChecks(loanChargeAdjustmentTransaction);
+        loanDeferredChargeWritePlatformService.applyChargeLifecycleAdjustment(loanCharge, loanChargeAdjustmentTransaction,
+                transactionAmount);
         loanLifecycleStateMachine.determineAndTransition(loan, loan.getLastUserTransactionDate());
 
         loanAccountService.saveAndFlushLoanWithDataIntegrityViolationChecks(loan);

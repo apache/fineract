@@ -100,4 +100,8 @@ public class LoanSummaryData {
     private BigDecimal totalUnpaidPayableDueInterest;
     private BigDecimal totalUnpaidPayableNotDueInterest;
 
+    private BigDecimal totalDeferredChargeIncome;
+    private BigDecimal totalDeferredChargeIncomeRecognized;
+    private BigDecimal totalDeferredChargeIncomeUnrecognized;
+
 }

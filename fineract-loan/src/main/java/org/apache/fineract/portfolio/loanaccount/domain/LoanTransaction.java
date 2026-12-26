@@ -1057,8 +1057,18 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
         return isNotReversed() && (isDisbursement() || isAccrualActivity() || isRepaymentAtDisbursement() || isDownPayment());
     }
 
-    /** A waiver or charge payment of a tranche disbursement charge or down payment fee of the tranche. */
-    public boolean isWaiverOrPaymentOfChargeOfTranche(final LoanDisbursementDetails tranche) {
+    /**
+     * A waiver, charge payment or charge adjustment of a tranche disbursement charge or down payment fee of the
+     * tranche. Charge adjustments are linked to their charge by the {@code CHARGE_ADJUSTMENT} relation, not by charges
+     * paid.
+     */
+    public boolean isWaiverPaymentOrAdjustmentOfChargeOfTranche(final LoanDisbursementDetails tranche) {
+        if (isChargeAdjustment()) {
+            return getLoanTransactionRelations().stream()
+                    .filter(relation -> LoanTransactionRelationTypeEnum.CHARGE_ADJUSTMENT.equals(relation.getRelationType()))
+                    .map(LoanTransactionRelation::getToCharge).anyMatch(charge -> charge != null
+                            && (charge.isTrancheDisbursementChargeOf(tranche) || charge.isDownPaymentFeeOf(tranche)));
+        }
         return (isChargesWaiver() || isChargePayment()) && getLoanChargesPaid().stream().map(LoanChargePaidBy::getLoanCharge)
                 .anyMatch(charge -> charge.isTrancheDisbursementChargeOf(tranche) || charge.isDownPaymentFeeOf(tranche));
     }

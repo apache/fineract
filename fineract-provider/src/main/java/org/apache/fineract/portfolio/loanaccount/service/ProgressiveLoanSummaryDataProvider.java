@@ -26,6 +26,7 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
+import org.apache.fineract.portfolio.loanaccount.data.LoanDeferredChargeSummaryTotals;
 import org.apache.fineract.portfolio.loanaccount.data.LoanSummaryData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -47,6 +48,7 @@ public class ProgressiveLoanSummaryDataProvider extends CommonLoanSummaryDataPro
     private final EMICalculator emiCalculator;
     private final LoanRepositoryWrapper loanRepository;
     private final InterestScheduleModelRepositoryWrapper modelRepository;
+    private final LoanDeferredChargeReadPlatformService loanDeferredChargeReadPlatformService;
 
     @Override
     public boolean accept(String loanProcessingStrategyCode) {
@@ -58,13 +60,23 @@ public class ProgressiveLoanSummaryDataProvider extends CommonLoanSummaryDataPro
     public LoanSummaryData withTransactionAmountsSummary(Long loanId, LoanSummaryData defaultSummaryData,
             LoanScheduleData repaymentSchedule, Collection<? extends LoanTransactionBalance> loanTransactionBalances) {
         final Loan loan = loanRepository.findOneWithNotFoundDetection(loanId, true);
-        return super.withTransactionAmountsSummary(loan, defaultSummaryData, repaymentSchedule, loanTransactionBalances);
+        return withDeferredChargeTotals(loan,
+                super.withTransactionAmountsSummary(loan, defaultSummaryData, repaymentSchedule, loanTransactionBalances));
     }
 
     @Override
     public LoanSummaryData withTransactionAmountsSummary(Loan loan, LoanSummaryData defaultSummaryData, LoanScheduleData repaymentSchedule,
             Collection<? extends LoanTransactionBalance> loanTransactionBalances) {
-        return super.withTransactionAmountsSummary(loan, defaultSummaryData, repaymentSchedule, loanTransactionBalances);
+        return withDeferredChargeTotals(loan,
+                super.withTransactionAmountsSummary(loan, defaultSummaryData, repaymentSchedule, loanTransactionBalances));
+    }
+
+    private LoanSummaryData withDeferredChargeTotals(final Loan loan, final LoanSummaryData summary) {
+        final LoanDeferredChargeSummaryTotals totals = loanDeferredChargeReadPlatformService.retrieveSummaryTotals(loan);
+        summary.setTotalDeferredChargeIncome(totals.totalDeferredChargeIncome());
+        summary.setTotalDeferredChargeIncomeRecognized(totals.totalDeferredChargeIncomeRecognized());
+        summary.setTotalDeferredChargeIncomeUnrecognized(totals.totalDeferredChargeIncomeUnrecognized());
+        return summary;
     }
 
     private Optional<LoanRepaymentScheduleInstallment> getRelatedRepaymentScheduleInstallment(Loan loan, LocalDate businessDate) {

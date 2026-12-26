@@ -120,8 +120,10 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
 
         boolean wasChargedOffAtTransactionTime = loan.isChargedOff();
         if (loan.isChargedOff() && loan.getChargedOffOnDate() != null) {
-            // If transaction date is before charge-off date, treat as non-charged-off
-            if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate())) {
+            // If transaction date is before charge-off date, treat as non-charged-off. Same for an amortized waive
+            // dated on that date: the replayed charge-off no longer includes the fee, so the waive clears it.
+            if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate()) || (isAmortizedChargeWaive(loanTransaction)
+                    && loanTransaction.getTransactionDate().isEqual(loan.getChargedOffOnDate()))) {
                 wasChargedOffAtTransactionTime = false;
             }
         }
@@ -144,6 +146,11 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
                 isAccountTransfer, wasChargedOffAtTransactionTime, loan.isFraud(), loan.fetchChargeOffReasonId(), loan.isClosedWrittenOff(),
                 transactions, loan.getLoanProductRelatedDetail().isMerchantBuyDownFee(), buydownFeeAdvancedMappingData,
                 capitalizedIncomeAdvancedMappingData, writeOffReasonAdvancedMappingData);
+    }
+
+    private static boolean isAmortizedChargeWaive(final LoanTransaction loanTransaction) {
+        return loanTransaction.isWaiveCharge()
+                && loanTransaction.getLoanChargesPaid().stream().anyMatch(chargePaidBy -> chargePaidBy.getLoanCharge().isAmortized());
     }
 
     private List<AdvancedMappingtDTO> getLoanTransactionClassificationId(final LoanTransaction loanTransaction) {
