@@ -21,10 +21,15 @@ package org.apache.fineract.infrastructure.core.service.database;
 import java.sql.Array;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
+import org.apache.fineract.infrastructure.core.domain.ActionContext;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
@@ -142,6 +147,47 @@ public class DatabaseSpecificSQLGeneratorTest {
     public void testCurrentTenantDateTimeOnPostgresUsesTheTenantsClock() {
         Mockito.when(databaseTypeResolver.isPostgreSQL()).thenReturn(true);
         assertTenantDateTime("TIMESTAMP '", "'");
+    }
+
+    /**
+     * The date part is the business date, so SQL that asks for today as a date and as a timestamp is answered from one
+     * day. See FINERACT-3426.
+     */
+    @Test
+    public void testCurrentBusinessDateTimeTakesItsDateFromTheBusinessDate() {
+        Mockito.when(databaseTypeResolver.isPostgreSQL()).thenReturn(true);
+        setBusinessDate(LocalDate.of(2020, 2, 29));
+
+        final String sql = databaseSpecificSQLGenerator.currentBusinessDateTime();
+
+        Assertions.assertTrue(sql.startsWith("TIMESTAMP '2020-02-29 ") && sql.endsWith("'"), sql);
+    }
+
+    /**
+     * The time part is still the tenant's own, so a timestamp comparison within the day keeps working.
+     */
+    @Test
+    public void testCurrentBusinessDateTimeKeepsTheTenantsTimeOfDay() {
+        Mockito.when(databaseTypeResolver.isMySQL()).thenReturn(true);
+        setBusinessDate(LocalDate.of(2020, 2, 29));
+        final LocalDateTime before = LocalDateTime.now(ZoneId.of(TENANT_ZONE)).truncatedTo(ChronoUnit.SECONDS);
+
+        final String sql = databaseSpecificSQLGenerator.currentBusinessDateTime();
+        final LocalDateTime after = LocalDateTime.now(ZoneId.of(TENANT_ZONE));
+
+        Assertions.assertTrue(sql.startsWith("TIMESTAMP('") && sql.endsWith("')"), sql);
+        final LocalDateTime value = LocalDateTime.parse(sql.substring("TIMESTAMP('".length(), sql.length() - "')".length()),
+                DateUtils.DEFAULT_DATETIME_FORMATTER);
+        Assertions.assertEquals(LocalDate.of(2020, 2, 29), value.toLocalDate(), sql);
+        Assertions.assertFalse(value.toLocalTime().isBefore(before.toLocalTime()) || value.toLocalTime().isAfter(after.toLocalTime()),
+                "expected the tenant's time of day (" + TENANT_ZONE + ") between " + before.toLocalTime() + " and " + after.toLocalTime()
+                        + ", got " + value.toLocalTime());
+    }
+
+    private void setBusinessDate(final LocalDate businessDate) {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "default", TENANT_ZONE, null));
+        ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, businessDate)));
     }
 
     private void assertTenantDateTime(String prefix, String suffix) {
