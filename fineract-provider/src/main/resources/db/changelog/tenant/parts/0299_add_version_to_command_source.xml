@@ -37,6 +37,21 @@
         place in the queue. The changeset waits 5 seconds and tries again, for a maximum of
         40 attempts. If all attempts fail, the changeset fails and runs again at the next start.
     -->
+    <!--
+        CockroachDB uses the postgresql context, but it has no DDL in PL/pgSQL blocks and no PERFORM,
+        so the block of the next changeset does not run there. Its schema changes are online and do
+        not make other statements wait, so it adds the column directly. The next changeset then
+        finds the column and is marked as run.
+    -->
+    <changeSet author="fineract" id="add-version-cockroachdb" context="postgresql" dbms="cockroachdb">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="m_portfolio_command_source" columnName="version"/>
+            </not>
+        </preConditions>
+        <sql>ALTER TABLE m_portfolio_command_source ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 1</sql>
+    </changeSet>
+
     <changeSet author="fineract" id="add-version-postgresql" context="postgresql">
         <preConditions onFail="MARK_RAN">
             <not>
