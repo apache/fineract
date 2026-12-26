@@ -19,13 +19,19 @@
 package org.apache.fineract.infrastructure.jobs.service;
 
 import io.github.resilience4j.retry.annotation.Retry;
+import java.text.ParseException;
 import java.time.Instant;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.TimeZone;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.jobs.api.SchedulerJobApiConstants;
 import org.apache.fineract.infrastructure.jobs.data.JobDetailDataValidator;
 import org.apache.fineract.infrastructure.jobs.data.JobUpdateRequest;
@@ -37,6 +43,7 @@ import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistoryRepo
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetail;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetailRepository;
 import org.apache.fineract.infrastructure.jobs.exception.JobNotFoundException;
+import org.quartz.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,6 +88,7 @@ public class SchedulerWritePlatformServiceJpaRepositoryImpl implements Scheduler
         if (job == null) {
             throw new JobNotFoundException(String.valueOf(request.getJobId()));
         }
+        validateFutureCronExecution(request.getCronExpression());
 
         Map<String, Object> changes = new LinkedHashMap<>();
 
@@ -112,7 +120,9 @@ public class SchedulerWritePlatformServiceJpaRepositoryImpl implements Scheduler
         if (scheduledJobDetail == null) {
             throw new JobNotFoundException(String.valueOf(jobId));
         }
-        final Map<String, Object> changes = applyChanges(scheduledJobDetail, toJobUpdateRequest(jobId, command));
+        final JobUpdateRequest request = toJobUpdateRequest(jobId, command);
+        validateFutureCronExecution(request.getCronExpression());
+        final Map<String, Object> changes = applyChanges(scheduledJobDetail, request);
         if (!changes.isEmpty()) {
             this.scheduledJobDetailsRepository.saveAndFlush(scheduledJobDetail);
         }
@@ -121,6 +131,24 @@ public class SchedulerWritePlatformServiceJpaRepositoryImpl implements Scheduler
                 .withEntityId(jobId) //
                 .with(changes) //
                 .build();
+    }
+
+    private static void validateFutureCronExecution(final String expression) {
+        if (expression == null) {
+            return;
+        }
+        final CronExpression cron;
+        try {
+            cron = new CronExpression(expression.trim());
+        } catch (ParseException e) {
+            throw new PlatformApiDataValidationException("validation.msg.schedulerjob.cronExpression.invalid",
+                    "The cron expression is invalid.", SchedulerJobApiConstants.cronExpressionParamName, e, expression);
+        }
+        cron.setTimeZone(TimeZone.getTimeZone(ThreadLocalContextUtil.getTenant().getTimezoneId()));
+        if (cron.getNextValidTimeAfter(Date.from(DateUtils.getAuditOffsetDateTime().toInstant())) == null) {
+            throw new PlatformApiDataValidationException("validation.msg.schedulerjob.cronExpression.no.future.fire.time",
+                    "The cron expression must have a future fire time.", SchedulerJobApiConstants.cronExpressionParamName, expression);
+        }
     }
 
     private static JobUpdateRequest toJobUpdateRequest(final Long jobId, final JsonCommand command) {
