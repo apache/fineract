@@ -2330,20 +2330,31 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         return nextDueDate;
     }
 
-    public void validateAccountBalanceConstraintsMinimal(final BigDecimal transactionAmount, final boolean isException) {
-        // final List<SavingsAccountTransaction> transactionsSortedByDate =
-        // retrieveListOfTransactions();
-        Money runningBalance = this.summary.getAccountBalance(getCurrency());
-        Money minRequiredBalance = minRequiredBalanceDerived(getCurrency());
+    /**
+     * Validates the balance after a reversal. Reversing a debit credits the account and cannot worsen the balance, so
+     * it is never rejected for the minimum required balance. Reversing a credit may leave the balance below the minimum
+     * required balance only when the balance was already below it before the reversal, so a force withdrawal is what
+     * keeps the account below the minimum, and the balance stays within the force withdrawal limit. An old force
+     * withdrawal on an account that has since recovered does not allow a credit reversal to take it below the minimum.
+     */
+    public void validateReversalBalanceConstraints(final SavingsAccountTransaction reversedTransaction,
+            final BigDecimal balanceBeforeReversal, final boolean forceWithdrawalEnabled, final Long forceWithdrawalLimit) {
+        // the transaction is already marked as reversed here, so look at its type only
+        if (reversedTransaction.isDebitType()) {
+            return;
+        }
+        final Money runningBalance = this.summary.getAccountBalance(getCurrency());
+        final Money minRequiredBalance = minRequiredBalanceDerived(getCurrency());
         final BigDecimal withdrawalFee = null;
+        final BigDecimal transactionAmount = reversedTransaction.getAmount();
 
-        // check last txn date
-
-        // In overdraft cases, minRequiredBalance can be in violation after interest
-        // posting
+        // In overdraft cases, minRequiredBalance can be in violation after interest posting
         // and should be checked after processing all transactions
-        if (!isOverdraft()) {
-            if (violatesMinRequiredBalance(runningBalance, minRequiredBalance)) {
+        if (!isOverdraft() && violatesMinRequiredBalance(runningBalance, minRequiredBalance)) {
+            final boolean belowMinimumBeforeReversal = violatesMinRequiredBalance(Money.of(getCurrency(), balanceBeforeReversal),
+                    minRequiredBalance);
+            if (!belowMinimumBeforeReversal || !isForceWithdrawalAllowed(findActiveForceTransaction(), false, runningBalance,
+                    forceWithdrawalEnabled, forceWithdrawalLimit)) {
                 throw new InsufficientAccountBalanceException("transactionAmount", getAccountBalance(), withdrawalFee, transactionAmount);
             }
         }
@@ -2351,7 +2362,11 @@ public class SavingsAccount extends AbstractAuditableWithUTCDateTimeCustom<Long>
         if (violatesMinBalanceWithHold(runningBalance, minRequiredBalance, this.getSavingsHoldAmount(), this.enforceMinRequiredBalance)) {
             throw new InsufficientAccountBalanceException("transactionAmount", getAccountBalance(), withdrawalFee, transactionAmount);
         }
+    }
 
+    private SavingsAccountTransaction findActiveForceTransaction() {
+        return this.transactions.stream().filter(transaction -> transaction.isForceTransaction() && !transaction.isReversed()).findFirst()
+                .orElse(null);
     }
 
     public Map<String, Object> rejectApplication(final AppUser currentUser, final JsonCommand command) {
