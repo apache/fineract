@@ -24,8 +24,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -54,6 +56,8 @@ class DatatableWriteServiceImplDeleteEntityEntriesTest {
     private DatatableUtil datatableUtil;
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
+    @Mock
+    private SQLQueryFactory queryFactory;
 
     @InjectMocks
     private DatatableEntryWriteServiceImpl underTest;
@@ -74,6 +78,7 @@ class DatatableWriteServiceImplDeleteEntityEntriesTest {
         verify(jdbcTemplate).update(DELETE_B_SQL, 7L);
         // the entity datatable check of a single entry delete is not asked
         verify(jdbcTemplate, never()).queryForObject(anyString(), eq(Long.class), anyString());
+        verifyNoInteractions(queryFactory);
         // one event, for the datatable that had entries
         ArgumentCaptor<DatatableEntryDeletedBusinessEvent> event = ArgumentCaptor.forClass(DatatableEntryDeletedBusinessEvent.class);
         verify(businessEventNotifierService).notifyPostBusinessEvent(event.capture());

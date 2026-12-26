@@ -29,6 +29,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.core.types.EntityPath;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Predicate;
+import com.querydsl.sql.RelationalPath;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -212,6 +217,7 @@ class DatatableBusinessEventTest {
         when(fromJsonHelper.extractDataMap(any(), anyString())).thenReturn(new HashMap<>());
     }
 
+    @SuppressWarnings("unchecked")
     private void setupUpdateDeleteDatatableMocks() {
         List<ResultsetColumnHeaderData> columnHeaders = new ArrayList<>();
         List<Object> rowValues = new ArrayList<>();
@@ -228,6 +234,14 @@ class DatatableBusinessEventTest {
         when(genericDataService.fillResultsetRowData(anyString(), any())).thenReturn(rows);
         when(datatableUtil.isMultirowDatatable(any())).thenReturn(true);
         when(jdbcTemplate.update(anyString(), any(Object[].class))).thenReturn(1);
+
+        SQLQuery<Long> sqlQuery = Mockito.mock(SQLQuery.class);
+        when(queryFactory.select(any(Expression.class))).thenReturn(sqlQuery);
+        when(sqlQuery.from(any(RelationalPath.class))).thenReturn(sqlQuery);
+        when(sqlQuery.innerJoin(any(EntityPath.class))).thenReturn(sqlQuery);
+        when(sqlQuery.on(any(Predicate.class))).thenReturn(sqlQuery);
+        when(sqlQuery.where(any(Predicate.class))).thenReturn(sqlQuery);
+        when(sqlQuery.fetchOne()).thenReturn(0L);
     }
 
     private void verifyBusinessEvent(Long expectedEntityId) {

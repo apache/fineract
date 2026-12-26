@@ -37,12 +37,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.querydsl.core.types.EntityPath;
 import com.querydsl.core.types.Expression;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.sql.Configuration;
 import com.querydsl.sql.MySQLTemplates;
 import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.RelationalPath;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
@@ -73,6 +75,7 @@ import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
 import org.apache.fineract.infrastructure.dataqueries.data.GenericResultsetData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetRowData;
+import org.apache.fineract.infrastructure.dataqueries.exception.DatatableEntryRequiredException;
 import org.apache.fineract.infrastructure.dataqueries.exception.DatatableNotFoundException;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -254,19 +257,54 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testIsDatatableAttachedUsesParameterizedQuery() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), anyString())).thenReturn(0L);
+    void testIsDatatableAttachedGeneratesExpectedSqlWithQueryDsl() throws SQLException {
+        for (SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            List<String> executedSql = new ArrayList<>();
+            Connection connection = mock(Connection.class);
+            PreparedStatement statement = mock(PreparedStatement.class);
+            ResultSet resultSet = mock(ResultSet.class);
+            when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+                executedSql.add(invocation.getArgument(0));
+                return statement;
+            });
+            when(statement.executeQuery()).thenReturn(resultSet);
+            when(resultSet.next()).thenReturn(true, false, true, false);
+            when(resultSet.getLong(1)).thenReturn(0L, 1L);
+            when(resultSet.wasNull()).thenReturn(false);
 
-        ReflectionTestUtils.invokeMethod(datatableEntryWriteService, "isDatatableAttachedToEntityDatatableCheck", DATATABLE_NAME);
+            SQLQueryFactory realFactory = new SQLQueryFactory(new Configuration(templates), () -> connection);
+            DatatableEntryWriteServiceImpl entryServiceWithRealFactory = new DatatableEntryWriteServiceImpl(jdbcTemplate, sqlGenerator,
+                    fromJsonHelper, genericDataService, searchUtil, businessEventNotifierService, datatableUtil, realFactory);
 
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> paramCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).queryForObject(sqlCaptor.capture(), eq(Long.class), paramCaptor.capture());
+            assertFalse(Boolean.TRUE.equals(ReflectionTestUtils.invokeMethod(entryServiceWithRealFactory,
+                    "isDatatableAttachedToEntityDatatableCheck", (Object) null)));
+            assertTrue(executedSql.isEmpty(), "Null datatableName should return false without querying");
 
-        String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("x_registered_table_name = ?"), "SQL should use ? placeholder for datatable name");
-        assertFalse(sql.contains("'" + DATATABLE_NAME + "'"), "SQL should not contain concatenated datatable name");
-        assertEquals(DATATABLE_NAME, paramCaptor.getValue(), "Parameter should be the datatable name");
+            assertFalse(Boolean.TRUE.equals(ReflectionTestUtils.invokeMethod(entryServiceWithRealFactory,
+                    "isDatatableAttachedToEntityDatatableCheck", DATATABLE_NAME)));
+            assertTrue(Boolean.TRUE.equals(ReflectionTestUtils.invokeMethod(entryServiceWithRealFactory,
+                    "isDatatableAttachedToEntityDatatableCheck", DATATABLE_NAME)));
+
+            assertEquals(2, executedSql.size());
+            String normalizedSql = executedSql.get(0).toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+            assertTrue(normalizedSql.contains("select count(edc.x_registered_table_name)"), "Unexpected SQL: " + executedSql.get(0));
+            assertTrue(normalizedSql.contains("from x_registered_table xrt"), "Unexpected SQL: " + executedSql.get(0));
+            assertTrue(
+                    normalizedSql
+                            .contains("inner join m_entity_datatable_check edc on edc.x_registered_table_name = xrt.registered_table_name"),
+                    "Unexpected SQL: " + executedSql.get(0));
+            assertTrue(normalizedSql.contains("where edc.x_registered_table_name = ?"), "Unexpected SQL: " + executedSql.get(0));
+            verify(statement, atLeastOnce()).setString(1, DATATABLE_NAME);
+        }
+    }
+
+    @Test
+    void testDeleteDatatableEntryThrowsWhenAttachedToEntityDatatableCheck() {
+        setupIsDatatableAttachedMock(1L);
+
+        assertThrows(DatatableEntryRequiredException.class,
+                () -> underTest.deleteDatatableEntry(DATATABLE_NAME, 3L, 7L, mock(JsonCommand.class)));
+        verify(jdbcTemplate, never()).update(anyString(), any(Object[].class));
     }
 
     @Test
@@ -528,9 +566,20 @@ class DatatableWriteServiceImplTest {
         return sqlQuery;
     }
 
+    @SuppressWarnings("unchecked")
+    private void setupIsDatatableAttachedMock(Long count) {
+        SQLQuery<Long> sqlQuery = mock(SQLQuery.class);
+        when(queryFactory.select(any(Expression.class))).thenReturn(sqlQuery);
+        when(sqlQuery.from(any(RelationalPath.class))).thenReturn(sqlQuery);
+        when(sqlQuery.innerJoin(any(EntityPath.class))).thenReturn(sqlQuery);
+        when(sqlQuery.on(any(Predicate.class))).thenReturn(sqlQuery);
+        when(sqlQuery.where(any(Predicate.class))).thenReturn(sqlQuery);
+        when(sqlQuery.fetchOne()).thenReturn(count);
+    }
+
     private void setupDeleteEntryMocks(boolean multiRow) {
         when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
-        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), anyString())).thenReturn(0L);
+        setupIsDatatableAttachedMock(0L);
         when(datatableUtil.queryForApplicationEntity(DATATABLE_NAME)).thenReturn(EntityTables.CLIENT);
         when(datatableUtil.getFKField(EntityTables.CLIENT)).thenReturn("client_id");
         when(datatableUtil.checkMainResourceExistsWithinScope(eq(EntityTables.CLIENT), any()))
