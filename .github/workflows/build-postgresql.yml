@@ -111,6 +111,10 @@ jobs:
       - name: Wait for Fineract to be ready
         run: curl -f -k --retry 60 --retry-all-errors --connect-timeout 30 --retry-delay 30 https://localhost:8443/fineract-provider/actuator/health
 
+      - name: Verify release markers in both databases
+        if: matrix.shard_index == 1
+        run: bash scripts/verify-release-marker.sh
+
       - name: Generate test class list
         run: |
           chmod +x scripts/split-tests.sh
