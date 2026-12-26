@@ -24,6 +24,22 @@ apply plugin: 'java-test-fixtures'
 apply plugin: 'eclipse'
 apply plugin: 'org.apache.fineract.querydsl.codegen'
 
+def tenantStoreStubs = sourceSets.create('tenantStoreStubs')
+def tenantStoreStubsJar = tasks.register('tenantStoreStubsJar', Jar) {
+    archiveClassifier = 'tenant-store-stubs'
+    from tenantStoreStubs.output
+}
+configurations.consumable('tenantStoreStubsElements') {
+    outgoing.capability("${project.group}:${project.name}-tenant-store-stubs:${project.version}")
+    outgoing.artifact(tenantStoreStubsJar)
+}
+tasks.named('compileTenantStoreStubsJava', JavaCompile) {
+    options.generatedSourceOutputDirectory = layout.buildDirectory.dir('generated/sources/annotationProcessor/java/tenantStoreStubs')
+}
+tasks.named('querydslCodegen') {
+    codegenClasspath.from(tenantStoreStubsJar)
+}
+
 apply from: 'dependencies.gradle'
 
 components.java.withVariantsFromConfiguration(configurations.testFixturesApiElements) { skip() }
@@ -31,6 +47,8 @@ components.java.withVariantsFromConfiguration(configurations.testFixturesRuntime
 
 querydslCodegen {
     packageName = 'org.apache.fineract.query'
+    tenantStoreChangelog = 'db/changelog/querydsl-tenant-store.xml'
+    tenantStoreTables = ['tenants', 'tenant_server_connections']
     informationSchemaViews = ['columns']
     pgCatalogViews = ['pg_indexes']
 
@@ -47,7 +65,7 @@ querydslCodegen {
     ].collect { file("$rootDir/$it/src/main/resources") })
 
     changelogFile = 'db/changelog/querydsl-changelog-master.xml'
-    changelogIncludes = ['db/changelog/querydsl-changelog-master.xml', 'db/changelog/tenant/**']
+    changelogIncludes = ['db/changelog/querydsl-*.xml', 'db/changelog/tenant/**', 'db/changelog/tenant-store/**']
     contextRuns = ['postgresql']
     changelogParameters = ['fineract.tenant.rounding-mode': '6']
 }
