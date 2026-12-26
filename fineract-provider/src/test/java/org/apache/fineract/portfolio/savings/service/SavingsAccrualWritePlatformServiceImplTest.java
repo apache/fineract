@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.savings.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,9 +33,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.apache.fineract.accounting.closure.domain.GLClosureRepository;
+import org.apache.fineract.accounting.journalentry.exception.JournalEntryInvalidException;
+import org.apache.fineract.accounting.journalentry.exception.JournalEntryInvalidException.GlJournalEntryInvalidReason;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
@@ -45,6 +53,9 @@ import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountAssembler;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepositoryWrapper;
 import org.apache.fineract.portfolio.savings.domain.SavingsHelper;
+import org.apache.fineract.portfolio.savings.service.SavingsAccrualWritePlatformServiceImpl.ActiveAccrual;
+import org.apache.fineract.portfolio.savings.service.SavingsAccrualWritePlatformServiceImpl.PeriodAccrual;
+import org.apache.fineract.portfolio.savings.service.SavingsAccrualWritePlatformServiceImpl.PlannedAccrual;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +78,7 @@ class SavingsAccrualWritePlatformServiceImplTest {
     @BeforeEach
     void setUp() {
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "UTC", null));
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, TILL_DATE)));
         MoneyHelper.initializeTenantRoundingMode("default", 6); // HALF_EVEN
         when(configurationDomainService.retrieveFinancialYearBeginningMonth()).thenReturn(1);
         when(transactionManager.getTransaction(any())).thenAnswer(invocation -> {
@@ -78,7 +90,7 @@ class SavingsAccrualWritePlatformServiceImplTest {
 
         service = spy(new SavingsAccrualWritePlatformServiceImpl(readService, mock(SavingsAccountAssembler.class),
                 mock(SavingsAccountRepositoryWrapper.class), mock(SavingsHelper.class), configurationDomainService,
-                mock(SavingsAccountDomainService.class), transactionManager));
+                mock(SavingsAccountDomainService.class), transactionManager, mock(GLClosureRepository.class)));
     }
 
     @AfterEach
@@ -139,6 +151,88 @@ class SavingsAccrualWritePlatformServiceImplTest {
 
         assertThat(transactionLog).containsExactly("accrue 1");
         verify(transactionManager, never()).getTransaction(any());
+    }
+
+    @Test
+    void anAccountInAClosedPeriodDoesNotFailTheJob() throws Exception {
+        List<SavingsAccrualData> accounts = List.of(account(1L), account(2L));
+        when(readService.retrievePeriodicAccrualData(TILL_DATE, null)).thenReturn(accounts);
+        doAnswer(invocation -> transactionLog.add("accrue " + invocation.<SavingsAccrualData>getArgument(0).getId())).when(service)
+                .addAccrualEntriesFor(any(), eq(TILL_DATE), eq(1), anyBoolean(), any());
+        doThrow(new JournalEntryInvalidException(GlJournalEntryInvalidReason.ACCOUNTING_CLOSED, LocalDate.of(2026, 10, 31), null, null))
+                .when(service).addAccrualEntriesFor(eq(accounts.get(0)), eq(TILL_DATE), eq(1), anyBoolean(), any());
+
+        service.addAccrualEntries(TILL_DATE);
+
+        assertThat(transactionLog).containsExactly("begin", "rollback", "begin", "accrue 2", "commit");
+    }
+
+    @Test
+    void anAccountingClosedFailureInTheCallersTransactionIsNotSwallowed() {
+        SavingsAccount savingsAccount = mock(SavingsAccount.class);
+        when(readService.retrievePeriodicAccrualData(TILL_DATE, savingsAccount)).thenReturn(List.of(account(1L)));
+        doThrow(new JournalEntryInvalidException(GlJournalEntryInvalidReason.ACCOUNTING_CLOSED, LocalDate.of(2026, 10, 31), null, null))
+                .when(service).addAccrualEntriesFor(any(), eq(TILL_DATE), eq(1), anyBoolean(), any());
+
+        assertThatThrownBy(() -> service.addAccrualEntries(savingsAccount, TILL_DATE)).isInstanceOf(JobExecutionException.class);
+    }
+
+    @Test
+    void withoutAClosureEveryMissingPeriodIsAccruedOnItsEndDate() {
+        List<PlannedAccrual> planned = SavingsAccrualWritePlatformServiceImpl.planAccruals(
+                List.of(period(9, 30, "10.00", true), period(10, 31, "11.00", true), period(11, 30, "0", true)), List.of(),
+                LocalDate.of(2026, 9, 1), null, TILL_DATE);
+
+        assertThat(planned).extracting(PlannedAccrual::date, PlannedAccrual::amount, PlannedAccrual::catchUp).containsExactly(
+                tuple(LocalDate.of(2026, 9, 30), new BigDecimal("10.00"), false),
+                tuple(LocalDate.of(2026, 10, 31), new BigDecimal("11.00"), false));
+    }
+
+    @Test
+    void theClosedPeriodsAreAccruedOnceOnTheFirstOpenDay() {
+        LocalDate fromDate = LocalDate.of(2026, 8, 1);
+        List<PeriodAccrual> periods = List.of(period(8, 31, "9.00", false), period(9, 30, "10.00", true), period(10, 31, "11.00", true));
+        List<ActiveAccrual> active = new ArrayList<>(List.of(new ActiveAccrual(LocalDate.of(2026, 8, 31), new BigDecimal("9.00"))));
+
+        List<PlannedAccrual> firstRun = SavingsAccrualWritePlatformServiceImpl.planAccruals(periods, active, fromDate,
+                LocalDate.of(2026, 10, 15), TILL_DATE);
+
+        assertThat(firstRun).extracting(PlannedAccrual::date, PlannedAccrual::amount, PlannedAccrual::catchUp).containsExactly(
+                tuple(LocalDate.of(2026, 10, 16), new BigDecimal("10.00"), true),
+                tuple(LocalDate.of(2026, 10, 31), new BigDecimal("11.00"), false));
+
+        firstRun.forEach(plannedAccrual -> active.add(new ActiveAccrual(plannedAccrual.date(), plannedAccrual.amount())));
+        List<PeriodAccrual> afterFirstRun = List.of(period(8, 31, "9.00", false), period(9, 30, "10.00", true),
+                period(10, 31, "11.00", false));
+        assertThat(
+                SavingsAccrualWritePlatformServiceImpl.planAccruals(afterFirstRun, active, fromDate, LocalDate.of(2026, 10, 15), TILL_DATE))
+                .isEmpty();
+
+        assertThat(
+                SavingsAccrualWritePlatformServiceImpl.planAccruals(afterFirstRun, active, fromDate, LocalDate.of(2026, 11, 5), TILL_DATE))
+                .isEmpty();
+    }
+
+    @Test
+    void aPeriodEndingOnTheFirstOpenDayIsAccruedTogetherWithTheClosedPeriods() {
+        List<PlannedAccrual> planned = SavingsAccrualWritePlatformServiceImpl.planAccruals(
+                List.of(period(9, 30, "10.00", true), period(10, 31, "11.00", true)), List.of(), LocalDate.of(2026, 9, 1),
+                LocalDate.of(2026, 10, 30), TILL_DATE);
+
+        assertThat(planned).extracting(PlannedAccrual::date, PlannedAccrual::amount, PlannedAccrual::catchUp)
+                .containsExactly(tuple(LocalDate.of(2026, 10, 31), new BigDecimal("21.00"), true));
+    }
+
+    @Test
+    void noCatchUpIsDatedAfterTheRunDate() {
+        List<PlannedAccrual> planned = SavingsAccrualWritePlatformServiceImpl.planAccruals(List.of(period(9, 30, "10.00", true)), List.of(),
+                LocalDate.of(2026, 9, 1), TILL_DATE, TILL_DATE);
+
+        assertThat(planned).isEmpty();
+    }
+
+    private static PeriodAccrual period(int month, int day, String interest, boolean missing) {
+        return new PeriodAccrual(LocalDate.of(2026, month, day), new BigDecimal(interest), null, null, missing);
     }
 
     private static SavingsAccrualData account(long id) {
