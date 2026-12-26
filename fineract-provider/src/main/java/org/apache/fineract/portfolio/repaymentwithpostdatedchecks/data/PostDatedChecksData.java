@@ -20,7 +20,9 @@ package org.apache.fineract.portfolio.repaymentwithpostdatedchecks.data;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import lombok.Getter;
 
+@Getter
 public final class PostDatedChecksData {
 
     private final Long id;

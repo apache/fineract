@@ -68,12 +68,6 @@ public class PartialResponseFilter implements ContainerResponseFilter {
 
     private static final String FIELDS_PARAMETER = "fields";
 
-    /**
-     * Request property through which a resource method can declare the supported parameters of the response it is
-     * returning, when they depend on the request. It takes precedence over {@link PartialResponseParameters}.
-     */
-    private static final String SUPPORTED_PARAMETERS_PROPERTY = PartialResponseFilter.class.getName() + ".supportedParameters";
-
     private final ObjectMapper objectMapper;
     private final UnsupportedParameterExceptionMapper unsupportedParameterExceptionMapper;
 
@@ -158,11 +152,12 @@ public class PartialResponseFilter implements ContainerResponseFilter {
      * depends on the request and so cannot be described by one {@link PartialResponseParameters} annotation.
      */
     public static void setSupportedParameters(final ContainerRequestContext requestContext, final Set<String> supportedParameters) {
-        requestContext.setProperty(SUPPORTED_PARAMETERS_PROPERTY, Set.copyOf(supportedParameters));
+        requestContext.setProperty(PartialResponseParameters.SUPPORTED_PARAMETERS_PROPERTY,
+                supportedParameters == null ? Set.of() : Set.copyOf(supportedParameters));
     }
 
     private Set<String> supportedParameters(final ContainerRequestContext requestContext, final Annotation[] annotations) {
-        if (requestContext.getProperty(SUPPORTED_PARAMETERS_PROPERTY) instanceof Set<?> declared) {
+        if (requestContext.getProperty(PartialResponseParameters.SUPPORTED_PARAMETERS_PROPERTY) instanceof Set<?> declared) {
             final Set<String> parameters = new LinkedHashSet<>();
             declared.forEach(parameter -> parameters.add((String) parameter));
             return parameters;

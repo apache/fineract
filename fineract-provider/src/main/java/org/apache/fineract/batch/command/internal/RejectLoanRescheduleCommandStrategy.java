@@ -27,6 +27,8 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.batch.command.CommandStrategy;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.api.RescheduleLoansApiResource;
 import org.apache.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -36,11 +38,12 @@ import org.springframework.stereotype.Component;
 public class RejectLoanRescheduleCommandStrategy implements CommandStrategy {
 
     private final RescheduleLoansApiResource rescheduleLoansApiResource;
+    private final DefaultToApiJsonSerializer<CommandProcessingResult> toApiJsonSerializer;
 
     @Override
     public BatchResponse execute(BatchRequest request, final UriInfo uriInfo) {
         final BatchResponse response = new BatchResponse();
-        final String responseBody;
+        final CommandProcessingResult result;
 
         response.setRequestId(request.getRequestId());
         response.setHeaders(request.getHeaders());
@@ -48,10 +51,10 @@ public class RejectLoanRescheduleCommandStrategy implements CommandStrategy {
         final List<String> pathParameters = Splitter.on('/').splitToList(relativeUrlWithoutVersion(request));
         final Long scheduleId = Long.parseLong(pathParameters.get(1).substring(0, pathParameters.get(1).indexOf("?")));
 
-        responseBody = rescheduleLoansApiResource.updateLoanRescheduleRequest(scheduleId, "reject", request.getBody());
+        result = rescheduleLoansApiResource.updateLoanRescheduleRequest(scheduleId, "reject", request.getBody());
 
         response.setStatusCode(HttpStatus.SC_OK);
-        response.setBody(responseBody);
+        response.setBody(toApiJsonSerializer.serialize(result));
 
         return response;
     }

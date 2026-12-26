@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.loanaccount.data;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -28,6 +29,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTermVariationType;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 
 @Getter
+@Schema(name = "LoanTermVariationsInternalData")
 public class LoanTermVariationsData implements Comparable<LoanTermVariationsData> {
 
     private final Long id;

@@ -31,15 +31,11 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.loanaccount.data.CapitalizedIncomeDetails;
@@ -56,15 +52,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LoanCapitalizedIncomeApiResource {
 
-    private static final Set<String> RESPONSE_DATA_PARAMETERS = new HashSet<>(
-            Arrays.asList("loanId", "loanExternalId", "baseLoanTransactionId", "baseLoanTransactionDate", "baseLoanTransactionAmount",
-                    "unrecognizedAmount", "chargedOffAmount", "adjustmentAmount", "amortizationMappings"));
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "LOAN";
     private final PlatformSecurityContext context;
     private final CapitalizedIncomeBalanceReadService capitalizedIncomeBalanceReadService;
     private final LoanAmortizationAllocationService loanAmortizationAllocationService;
-    private final DefaultToApiJsonSerializer<LoanAmortizationAllocationData> toApiJsonSerializer;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final LoanReadPlatformService loanReadPlatformService;
 
     @Path("/{loanId}/deferredincome")
@@ -128,7 +119,11 @@ public class LoanCapitalizedIncomeApiResource {
             + "Example Requests:\n" + "\n" + "/loans/1/capitalized-incomes/1\n" + "\n" + "\n"
             + "/loans/1/capitalized-incomes/1?fields=baseLoanTransaction,unrecognizedAmount")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanAmortizationAllocationApiResourceSwagger.LoanAmortizationAllocationResponse.class)))
-    public String retrieveCapitalizedIncomeAllocationData(@PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ "loanId", "loanExternalId", "baseLoanTransactionId", "baseLoanTransactionDate",
+            "baseLoanTransactionAmount", "unrecognizedAmount", "chargedOffAmount", "adjustmentAmount", "amortizationMappings" })
+    public LoanAmortizationAllocationData retrieveCapitalizedIncomeAllocationData(
+            @PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanTransactionId") @Parameter(description = "loanTransactionId") final Long loanTransactionId,
             @Context final UriInfo uriInfo) {
         return retrieveCapitalizedIncomeAllocationData(loanId, null, loanTransactionId, null, uriInfo);
@@ -144,7 +139,10 @@ public class LoanCapitalizedIncomeApiResource {
             + "Example Requests:\n" + "\n" + "/loans/external-id/1/capitalized-incomes/1\n" + "\n" + "\n"
             + "/loans/external-id/1/capitalized-incomes/1?fields=baseLoanTransaction,unrecognizedAmount")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanAmortizationAllocationApiResourceSwagger.LoanAmortizationAllocationResponse.class)))
-    public String getCapitalizedIncomeAllocationDataByLoanExternalId(
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ "loanId", "loanExternalId", "baseLoanTransactionId", "baseLoanTransactionDate",
+            "baseLoanTransactionAmount", "unrecognizedAmount", "chargedOffAmount", "adjustmentAmount", "amortizationMappings" })
+    public LoanAmortizationAllocationData getCapitalizedIncomeAllocationDataByLoanExternalId(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @PathParam("loanTransactionId") @Parameter(description = "loanTransactionId") final Long loanTransactionId,
             @Context final UriInfo uriInfo) {
@@ -161,7 +159,10 @@ public class LoanCapitalizedIncomeApiResource {
             + "Example Requests:\n" + "\n" + "/loans/1/capitalized-incomes/external-id/1\n" + "\n" + "\n"
             + "/loans/1/capitalized-incomes/external-id/1?fields=baseLoanTransaction,unrecognizedAmount")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanAmortizationAllocationApiResourceSwagger.LoanAmortizationAllocationResponse.class)))
-    public String getCapitalizedIncomeAllocationDataByTransactionExternalId(
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ "loanId", "loanExternalId", "baseLoanTransactionId", "baseLoanTransactionDate",
+            "baseLoanTransactionAmount", "unrecognizedAmount", "chargedOffAmount", "adjustmentAmount", "amortizationMappings" })
+    public LoanAmortizationAllocationData getCapitalizedIncomeAllocationDataByTransactionExternalId(
             @PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanTransactionExternalId") @Parameter(description = "loanTransactionExternalId") final String loanTransactionExternalId,
             @Context final UriInfo uriInfo) {
@@ -178,15 +179,18 @@ public class LoanCapitalizedIncomeApiResource {
             + "Example Requests:\n" + "\n" + "/loans/external-id/1/capitalized-incomes/1\n" + "\n" + "\n"
             + "/loans/external-id/1/capitalized-incomes/1?fields=baseLoanTransaction,unrecognizedAmount")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = LoanAmortizationAllocationApiResourceSwagger.LoanAmortizationAllocationResponse.class)))
-    public String getCapitalizedIncomeAllocationDataByExternalIds(
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ "loanId", "loanExternalId", "baseLoanTransactionId", "baseLoanTransactionDate",
+            "baseLoanTransactionAmount", "unrecognizedAmount", "chargedOffAmount", "adjustmentAmount", "amortizationMappings" })
+    public LoanAmortizationAllocationData getCapitalizedIncomeAllocationDataByExternalIds(
             @PathParam("loanExternalId") @Parameter(description = "loanExternalId") final String loanExternalId,
             @PathParam("loanTransactionExternalId") @Parameter(description = "loanTransactionExternalId") final String loanTransactionExternalId,
             @Context final UriInfo uriInfo) {
         return retrieveCapitalizedIncomeAllocationData(null, loanExternalId, null, loanTransactionExternalId, uriInfo);
     }
 
-    private String retrieveCapitalizedIncomeAllocationData(final Long loanId, final String loanExternalIdStr, final Long loanTransactionId,
-            final String loanTransactionExternalIdStr, final UriInfo uriInfo) {
+    private LoanAmortizationAllocationData retrieveCapitalizedIncomeAllocationData(final Long loanId, final String loanExternalIdStr,
+            final Long loanTransactionId, final String loanTransactionExternalIdStr, final UriInfo uriInfo) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
         final ExternalId loanExternalId = ExternalIdFactory.produce(loanExternalIdStr);
@@ -199,7 +203,6 @@ public class LoanCapitalizedIncomeApiResource {
         final LoanAmortizationAllocationData loanAmortizationAllocationData = loanAmortizationAllocationService
                 .retrieveLoanAmortizationAllocationsForCapitalizedIncomeTransaction(resolvedLoanTransactionId, resolvedLoanId);
 
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, loanAmortizationAllocationData, RESPONSE_DATA_PARAMETERS);
+        return loanAmortizationAllocationData;
     }
 }
