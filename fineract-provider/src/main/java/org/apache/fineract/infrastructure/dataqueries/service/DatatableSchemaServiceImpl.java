@@ -43,6 +43,7 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.CREATEDAT_FIELD_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.UPDATEDAT_FIELD_NAME;
+import static org.apache.fineract.query.QXRegisteredTable.xRegisteredTable;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -551,23 +552,17 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         datatableUtil.validateDatatableName(dataTableName);
         validateDataTableExists(dataTableName);
 
-        Map<String, Object> paramMap = new HashMap<>(3);
-        final String registerDatatableSql = "insert into x_registered_table "
-                + "(registered_table_name, application_table_name, entity_subtype, category) "
-                + "values (:dataTableName, :applicationTableName, :entitySubType, :category)";
-        paramMap.put("dataTableName", dataTableName);
-        paramMap.put("applicationTableName", entityName);
-        paramMap.put("entitySubType", entitySubType);
-        paramMap.put("category", category);
-
         try {
-            this.namedParameterJdbcTemplate.update(registerDatatableSql, paramMap);
+            this.queryFactory.insert(xRegisteredTable).set(xRegisteredTable.registeredTableName, dataTableName)
+                    .set(xRegisteredTable.applicationTableName, entityName).set(xRegisteredTable.entitySubtype, entitySubType)
+                    .set(xRegisteredTable.category, category).execute();
             this.registerPermissions(dataTableName, true);
 
             // add the registered table to the config if it is a ppi
             if (category.equals(DataTableApiConstant.CATEGORY_PPI)) {
-                this.namedParameterJdbcTemplate
-                        .update("insert into c_configuration (name, value, enabled ) values( :dataTableName, '0', false)", paramMap);
+                this.namedParameterJdbcTemplate.update(
+                        "insert into c_configuration (name, value, enabled ) values( :dataTableName, '0', false)",
+                        Map.of("dataTableName", dataTableName));
                 // Same reason as in deregisterDatatable: the row is inserted with plain JDBC, so without this eviction
                 // a snapshot cached before the registration keeps reporting the new configuration as not found.
                 this.globalConfigurationRepository.removeFromCache();
