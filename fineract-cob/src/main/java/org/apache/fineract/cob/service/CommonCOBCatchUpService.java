@@ -19,9 +19,12 @@
 
 package org.apache.fineract.cob.service;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.cob.COBConstant;
 import org.apache.fineract.cob.data.COBIdAndLastClosedBusinessDate;
 import org.apache.fineract.cob.data.IsCatchUpRunningDTO;
@@ -29,11 +32,15 @@ import org.apache.fineract.cob.data.OldestCOBProcessedLoanDTO;
 import org.apache.fineract.cob.domain.AccountLock;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.FineractContext;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.jobs.service.RunningJobBusinessDateService;
 
+@Slf4j
 @RequiredArgsConstructor
 public abstract class CommonCOBCatchUpService<T extends AccountLock> implements COBCatchUpService {
+
+    static final Duration INLINE_LOCK_ABANDONED_AFTER = Duration.ofHours(1);
 
     private final AsyncCOBExecutorService asyncLoanCOBExecutorService;
     private final RunningJobBusinessDateService runningJobBusinessDateService;
@@ -42,6 +49,22 @@ public abstract class CommonCOBCatchUpService<T extends AccountLock> implements 
 
     @Override
     public void unlockHardLockedLoans() {
+        // A COB chunk lock without an error belongs to a running COB, or to a run that ended without processing the
+        // account (a killed worker, a chunk rolled back without an error); only the latter may be released. The time is
+        // taken before the check, so the locks of a run starting after it are never touched.
+        OffsetDateTime checkedAt = DateUtils.getAuditOffsetDateTime();
+        if (!runningJobBusinessDateService.hasLiveStep(getJobName())) {
+            int abandonedLocks = accountLockService.markAbandonedChunkLocks(checkedAt);
+            if (abandonedLocks > 0) {
+                log.warn("Releasing {} account lock(s) left without an error by an earlier {} run; the accounts are processed again",
+                        abandonedLocks, getJobName());
+            }
+        }
+        int abandonedInlineLocks = accountLockService.markAbandonedInlineLocks(checkedAt.minus(INLINE_LOCK_ABANDONED_AFTER));
+        if (abandonedInlineLocks > 0) {
+            log.warn("Releasing {} inline COB account lock(s) left without an error for more than {}; the accounts are processed again",
+                    abandonedInlineLocks, INLINE_LOCK_ABANDONED_AFTER);
+        }
         accountLockService.updateCobAndRemoveLocks();
     }
 

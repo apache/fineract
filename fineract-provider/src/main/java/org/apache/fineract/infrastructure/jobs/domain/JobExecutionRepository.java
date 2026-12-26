@@ -168,6 +168,31 @@ public class JobExecutionRepository implements RunningJobBusinessDateService {
                 "stepName", partitionerStepName, "activeStatuses", ACTIVE_STEP_STATUSES, "lastUpdatedBefore", lastUpdatedBefore));
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The job row itself is not considered: it is still STARTED while the after-job listeners run.
+     */
+    @Override
+    public boolean hasLiveStep(String jobName) {
+        LocalDateTime updatedSince = DateUtils.getLocalDateTimeOfSystem().minus(fineractProperties.getJob().getStuckPartitionTimeout());
+        Long liveSteps = namedParameterJdbcTemplate.queryForObject("""
+                    SELECT COUNT(BSE.STEP_EXECUTION_ID)
+                    FROM BATCH_STEP_EXECUTION BSE
+                    INNER JOIN BATCH_JOB_EXECUTION BJE
+                    ON BSE.JOB_EXECUTION_ID = BJE.JOB_EXECUTION_ID
+                    INNER JOIN BATCH_JOB_INSTANCE BJI
+                    ON BJE.JOB_INSTANCE_ID = BJI.JOB_INSTANCE_ID
+                    WHERE
+                        BJI.JOB_NAME = :jobName
+                        AND
+                        BSE.STATUS IN (:activeStatuses)
+                        AND
+                        COALESCE(BSE.LAST_UPDATED, BSE.CREATE_TIME) >= :updatedSince
+                """, Map.of("jobName", jobName, "activeStatuses", ACTIVE_STEP_STATUSES, "updatedSince", updatedSince), Long.class);
+        return liveSteps != null && liveSteps > 0;
+    }
+
     public void updateJobStatusToFailed(Long stuckJobId, String partitionerStepName) {
         namedParameterJdbcTemplate.update("""
                     UPDATE BATCH_STEP_EXECUTION
