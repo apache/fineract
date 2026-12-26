@@ -335,6 +335,8 @@ Every event type has a row in the `m_external_event_configuration` table with an
 
 Some events are derived from a transaction of another type: the transaction adjustment events (`LoanAdjustTransactionBusinessEvent`, `WorkingCapitalLoanAdjustTransactionBusinessEvent`) are one event type regardless of which transaction got adjusted. Such an event implements `DependentExternalEvent` and names the event type of the adjusted transaction type (for example `LoanReAgeTransactionBusinessEvent` for a re-age); it's only posted externally when both its own type and that governing type are enabled. Disabling a transaction type's event therefore also silences the adjustments of that transaction type, including the ones raised by a reverse-replay. Transaction types without an event of their own are governed by the adjustment event alone.
 
+Savings accounts have one adjustment event as well: `SavingsAdjustTransactionBusinessEvent` is raised when a savings transaction is undone, reversed or modified. `transactionToAdjust` is the original transaction, and `newTransactionDetail` is the replacement (modify), the reversal transaction (reverse) or empty (undo). Its own configuration alone decides whether it is posted externally. It is disabled by default.
+
 == Customizations
 The framework provides a number of customization options:
 

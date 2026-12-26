@@ -73,7 +73,7 @@ public class SavingsAccountTransactionsMapper implements RowMapper<SavingsAccoun
                 + "left join m_account_transfer_transaction totran on totran.to_savings_transaction_id = tr.id "
                 + "left join m_payment_detail pd on tr.payment_detail_id = pd.id "
                 + "left join m_payment_type pt on pd.payment_type_id = pt.id left join m_appuser au on au.id= tr." + CREATED_BY_DB_FIELD
-                + " left join m_note nt ON nt.savings_account_transaction_id=tr.id ";
+                + " left join m_note nt ON nt.id = (select min(n.id) from m_note n where n.savings_account_transaction_id = tr.id) ";
     }
 
     public String schema() {
