@@ -43,6 +43,7 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.CREATEDAT_FIELD_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.UPDATEDAT_FIELD_NAME;
+import static org.apache.fineract.query.informationschema.QTables.tables;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -50,7 +51,12 @@ import com.google.gson.JsonObject;
 import com.querydsl.core.types.Expression;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.SQLTemplates;
 import jakarta.persistence.PersistenceException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -110,6 +116,9 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     private static final String FOREIGN_KEY_CLAUSE = " FOREIGN KEY (";
     private static final String REFERENCES_CLAUSE = "REFERENCES ";
     private static final String NOT_NULL_CLAUSE = " NOT NULL";
+    // The shared SQLQueryFactory does not print schema names, but information_schema.tables must be schema-qualified.
+    private static final SQLTemplates POSTGRESQL_CATALOG_TEMPLATES = PostgreSQLTemplates.builder().printSchema().build();
+    private static final SQLTemplates MYSQL_CATALOG_TEMPLATES = MySQLTemplates.builder().printSchema().build();
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseTypeResolver databaseTypeResolver;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
@@ -1044,9 +1053,13 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     private void validateDataTableExists(final String datatableName) {
-        final String sql = "select (CASE WHEN exists (select 1 from information_schema.tables where table_schema = "
-                + sqlGenerator.currentSchema() + " and table_name = ?) THEN 'true' ELSE 'false' END)";
-        final boolean dataTableExists = Boolean.parseBoolean(this.jdbcTemplate.queryForObject(sql, String.class, datatableName)); // NOSONAR
+        final SQLTemplates templates = databaseTypeResolver.isPostgreSQL() ? POSTGRESQL_CATALOG_TEMPLATES : MYSQL_CATALOG_TEMPLATES;
+        // A table name is unique within a schema, so this returns at most one row.
+        final SQLBindings bindings = new SQLQuery<Void>(templates).select(tables.tableName).from(tables)
+                .where(tables.tableSchema.eq(Expressions.stringTemplate(sqlGenerator.currentSchema())), tables.tableName.eq(datatableName))
+                .getSQL();
+        final boolean dataTableExists = !this.jdbcTemplate
+                .queryForList(bindings.getSQL(), String.class, bindings.getNullFriendlyBindings().toArray()).isEmpty();
         if (!dataTableExists) {
             throw new PlatformDataIntegrityException("error.msg.invalid.datatable", "Invalid Data Table: " + datatableName, API_FIELD_NAME,
                     datatableName);
