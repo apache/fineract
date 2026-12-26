@@ -110,10 +110,12 @@ public class TwoFactorAuthenticationFilter extends GenericFilterBean {
         if (currentAuthentication instanceof UsernamePasswordAuthenticationToken) {
             UsernamePasswordAuthenticationToken updatedAuthentication = new UsernamePasswordAuthenticationToken(
                     currentAuthentication.getPrincipal(), currentAuthentication.getCredentials(), updatedAuthorities);
+            updatedAuthentication.setDetails(currentAuthentication.getDetails());
             return updatedAuthentication;
         } else if (currentAuthentication instanceof FineractJwtAuthenticationToken fineractJwtAuthenticationToken) {
             FineractJwtAuthenticationToken updatedAuthentication = new FineractJwtAuthenticationToken(
                     fineractJwtAuthenticationToken.getToken(), updatedAuthorities, (UserDetails) currentAuthentication.getPrincipal());
+            updatedAuthentication.setDetails(currentAuthentication.getDetails());
             return updatedAuthentication;
         } else {
             throw new ServletException("Unknown authentication type: " + currentAuthentication.getClass().getName());
