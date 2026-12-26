@@ -258,6 +258,8 @@ public class RecurringDepositAccountWritePlatformService {
         final SavingsAccountTransaction deposit = this.depositAccountDomainService.handleRDDeposit(account, fmt, transactionDate,
                 transactionAmount, paymentDetail, isRegularTransaction);
 
+        this.depositAccountWriteHelper.saveTransactionNote(account, deposit, command);
+
         return new CommandProcessingResultBuilder() //
                 .withEntityId(deposit.getId()) //
                 .withOfficeId(account.officeId()) //
