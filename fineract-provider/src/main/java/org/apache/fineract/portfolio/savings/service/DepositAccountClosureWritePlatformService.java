@@ -40,12 +40,11 @@ import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.monetary.domain.Money;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.paymentdetail.domain.PaymentDetail;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.savings.DepositAccountType;
 import org.apache.fineract.portfolio.savings.DepositsApiConstants;
+import org.apache.fineract.portfolio.savings.contract.SavingsNoteWriteService;
 import org.apache.fineract.portfolio.savings.data.DepositAccountTransactionDataValidator;
 import org.apache.fineract.portfolio.savings.domain.DepositAccountAssembler;
 import org.apache.fineract.portfolio.savings.domain.DepositAccountDomainService;
@@ -69,7 +68,7 @@ public class DepositAccountClosureWritePlatformService {
     private final DepositAccountTransactionDataValidator depositAccountTransactionDataValidator;
     private final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
     private final DepositAccountDomainService depositAccountDomainService;
-    private final NoteRepository noteRepository;
+    private final SavingsNoteWriteService savingsNoteWriteService;
     private final ConfigurationDomainService configurationDomainService;
     private final DepositAccountWriteHelper depositAccountWriteHelper;
 
@@ -89,9 +88,8 @@ public class DepositAccountClosureWritePlatformService {
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingNote(account, noteText);
             changes.put("note", noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsNote(account, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -121,9 +119,8 @@ public class DepositAccountClosureWritePlatformService {
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingNote(account, noteText);
             changes.put("note", noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsNote(account, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -153,9 +150,8 @@ public class DepositAccountClosureWritePlatformService {
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingNote(account, noteText);
             changes.put("note", noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsNote(account, noteText);
         }
 
         return new CommandProcessingResultBuilder() //
@@ -194,9 +190,8 @@ public class DepositAccountClosureWritePlatformService {
 
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingNote(account, noteText);
             changes.put("note", noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsNote(account, noteText);
         }
 
         return new CommandProcessingResultBuilder() //

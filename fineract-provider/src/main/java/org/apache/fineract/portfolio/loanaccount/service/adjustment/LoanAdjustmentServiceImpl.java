@@ -39,6 +39,7 @@ import org.apache.fineract.infrastructure.event.business.service.BusinessEventNo
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
+import org.apache.fineract.portfolio.loanaccount.contract.LoanNoteWriteService;
 import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -69,8 +70,6 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanJournalEntryPoster;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanUtilService;
 import org.apache.fineract.portfolio.loanaccount.service.ReprocessLoanTransactionsService;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.paymentdetail.domain.PaymentDetail;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -84,7 +83,7 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
     private final LoanTransactionValidator loanTransactionValidator;
     private final LoanRepositoryWrapper loanRepositoryWrapper;
     private final LoanAccountDomainService loanAccountDomainService;
-    private final NoteRepository noteRepository;
+    private final LoanNoteWriteService loanNoteWriteService;
     private final LoanTransactionRepository loanTransactionRepository;
     private final PaymentDetailWritePlatformService paymentDetailWritePlatformService;
     private final BusinessEventNotifierService businessEventNotifierService;
@@ -227,16 +226,14 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
 
         if (StringUtils.isNotBlank(noteText)) {
             changes.put("note", noteText);
-            Note note;
             /*
              * If a new transaction is not created, associate note with the transaction to be adjusted
              */
             if (thereIsNewTransaction) {
-                note = Note.loanTransactionNote(loan, newTransactionDetail, noteText);
+                this.loanNoteWriteService.createLoanTransactionNote(loan, newTransactionDetail, noteText);
             } else {
-                note = Note.loanTransactionNote(loan, transactionToAdjust, noteText);
+                this.loanNoteWriteService.createLoanTransactionNote(loan, transactionToAdjust, noteText);
             }
-            this.noteRepository.save(note);
         }
 
         loanLifecycleStateMachine.determineAndTransition(loan, loan.getLastUserTransactionDate());
