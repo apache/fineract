@@ -248,7 +248,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.months")
             public String code;
             @Schema(example = "Months")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsMaxDepositTermType {
@@ -260,7 +260,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.years")
             public String code;
             @Schema(example = "Years")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsInterestCompoundingPeriodType {
@@ -272,7 +272,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.period.savingsCompoundingInterestPeriodType.monthly")
             public String code;
             @Schema(example = "Monthly")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsInterestPostingPeriodType {
@@ -284,7 +284,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly")
             public String code;
             @Schema(example = "Monthly")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsInterestCalculationType {
@@ -296,7 +296,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savingsInterestCalculationType.dailybalance")
             public String code;
             @Schema(example = "Daily Balance")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsInterestCalculationDaysInYearType {
@@ -308,7 +308,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savingsInterestCalculationDaysInYearType.days365")
             public String code;
             @Schema(example = "365 Days")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsAccountingRule {
@@ -320,7 +320,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "accountingRuleType.none")
             public String code;
             @Schema(example = "NONE")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsRecurringDepositFrequencyType {
@@ -332,7 +332,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "recurring.deposit.savingsPeriodFrequencyType.months")
             public String code;
             @Schema(example = "Months")
-            public String description;
+            public String value;
         }
 
         @Schema(example = "3")
@@ -402,7 +402,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.period.savingsCompoundingInterestPeriodType.daily")
             public String code;
             @Schema(example = "Daily")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsGlAccount {
@@ -496,7 +496,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "preClosurePenalInterestOnType.wholeTerm")
             public String code;
             @Schema(example = "Whole term")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsProductIdMinDepositTermType {
@@ -508,7 +508,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.weeks")
             public String code;
             @Schema(example = "Weeks")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsProductIdMaxDepositTermType {
@@ -520,7 +520,7 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.years")
             public String code;
             @Schema(example = "Years")
-            public String description;
+            public String value;
         }
 
         static final class GetRecurringDepositProductsProductIdActiveChart {
@@ -540,7 +540,7 @@ final class RecurringDepositProductsApiResourceSwagger {
                     @Schema(example = "interestChartPeriodType.weeks")
                     public String code;
                     @Schema(example = "Weeks")
-                    public String description;
+                    public String value;
                 }
 
                 @Schema(example = "18")
