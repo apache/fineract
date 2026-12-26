@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.apache.fineract.accounting.common.AccountingConstants.FinancialActivity;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
@@ -33,7 +32,6 @@ import org.apache.fineract.integrationtests.client.feign.helpers.FeignFinancialA
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignStaffHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignTellerHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
-import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,9 +60,9 @@ public class AllocateCashToCashierValidationTest extends FeignIntegrationTest {
         // teller endpoint 404s if either mapping is missing, so tests must not rely on it being seeded already.
         // Only one mapping per financial activity is allowed, so the ones created here are deleted again in
         // deleteCreatedFinancialActivityAccounts; a mapping that existed before this class ran is left alone.
-        ensureFinancialActivityAccountMapping(financialActivityAccountHelper, accountHelper, FinancialActivity.CASH_AT_MAINVAULT.getValue())
+        financialActivityAccountHelper.createAssetAccountMappingIfAbsent(FinancialActivity.CASH_AT_MAINVAULT.getValue(), accountHelper)
                 .ifPresent(createdFinancialActivityAccountIds::add);
-        ensureFinancialActivityAccountMapping(financialActivityAccountHelper, accountHelper, FinancialActivity.CASH_AT_TELLER.getValue())
+        financialActivityAccountHelper.createAssetAccountMappingIfAbsent(FinancialActivity.CASH_AT_TELLER.getValue(), accountHelper)
                 .ifPresent(createdFinancialActivityAccountIds::add);
     }
 
@@ -73,19 +71,6 @@ public class AllocateCashToCashierValidationTest extends FeignIntegrationTest {
         final FeignFinancialActivityAccountHelper financialActivityAccountHelper = new FeignFinancialActivityAccountHelper(
                 fineractClient());
         createdFinancialActivityAccountIds.forEach(financialActivityAccountHelper::deleteMapping);
-    }
-
-    private static Optional<Long> ensureFinancialActivityAccountMapping(
-            final FeignFinancialActivityAccountHelper financialActivityAccountHelper, final FeignAccountHelper accountHelper,
-            final Integer financialActivityId) {
-        final boolean alreadyMapped = financialActivityAccountHelper.getAllMappings().stream()
-                .anyMatch(mapping -> financialActivityId.equals(mapping.getFinancialActivityData().getId()));
-        if (alreadyMapped) {
-            return Optional.empty();
-        }
-
-        final Account assetAccount = accountHelper.createAssetAccount();
-        return Optional.of(financialActivityAccountHelper.createMapping(financialActivityId, assetAccount).getResourceId());
     }
 
     @BeforeEach
