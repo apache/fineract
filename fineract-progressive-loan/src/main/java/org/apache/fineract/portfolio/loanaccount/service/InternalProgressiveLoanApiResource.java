@@ -56,6 +56,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Tag(name = "Progressive Loan", description = "internal loan testing API. This API should be disabled in production!!!")
 public class InternalProgressiveLoanApiResource implements InitializingBean {
 
+    private static final String OUTDATED_MODEL_VERSION = "0";
+
     private final LoanRepositoryWrapper loanRepository;
     private final InterestScheduleModelRepositoryWrapper writePlatformService;
     private final InterestScheduleModelRepositoryWrapper interestScheduleModelRepositoryWrapper;
@@ -111,6 +113,16 @@ public class InternalProgressiveLoanApiResource implements InitializingBean {
         final ProgressiveLoanInterestScheduleModel model = reprocessTransactionsAndGetModel(loan);
 
         return modelParser.toJson(writePlatformService.writeInterestScheduleModel(loan, model));
+    }
+
+    @POST
+    @Path("{loanId}/model/outdate")
+    @Produces({ MediaType.APPLICATION_JSON })
+    @Operation(summary = "Mark the saved ProgressiveLoanInterestScheduleModel as made by an older model version", operationId = "outdateInternalProgressiveLoan", description = "DO NOT USE THIS IN PRODUCTION!")
+    @Transactional
+    public Long outdateModel(@PathParam("loanId") @Parameter(description = "loanId") final long loanId) {
+        writePlatformService.findOneByLoanId(loanId).orElseThrow().setJsonModelVersion(OUTDATED_MODEL_VERSION);
+        return loanId;
     }
 
     @DELETE

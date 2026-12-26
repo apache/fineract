@@ -102,6 +102,7 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
     private final LoanBalanceService loanBalanceService;
     private final LoanJournalEntryPoster journalEntryPoster;
     private final LoanAccrualTransactionService loanAccrualTransactionService;
+    private final InterestScheduleModelRepositoryWrapper interestScheduleModelRepositoryWrapper;
 
     /**
      * method adds accrual for batch job "Add Periodic Accrual Transactions" and add accruals api for Loan
@@ -377,6 +378,9 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
                 && loan.getLoanProductRelatedDetail().isInterestRecognitionOnDisbursementDate() ? tillDate.plusDays(1L) : tillDate;
         final List<LoanRepaymentScheduleInstallment> installments = isFinal ? loan.getRepaymentScheduleInstallments()
                 : getInstallmentsToAccrue(loan, interestCalculationTillDate, periodic, chargeOnDueDate);
+        if (!isFinal) {
+            updateInterestOfOverdueInstallments(loan, interestCalculationTillDate);
+        }
         final AccrualPeriodsData accrualPeriods = AccrualPeriodsData.create(installments, firstInstallmentNumber, currency);
         final InterestTransactionTotals interestTotals = new InterestTransactionTotals(loan);
         for (LoanRepaymentScheduleInstallment installment : installments) {
@@ -384,6 +388,19 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
             addChargeAccrual(loan, tillDate, chargeOnDueDate, realTimeChargeAccrual, installment, accrualPeriods);
         }
         return accrualPeriods;
+    }
+
+    /**
+     * Updates the installments of an overdue progressive loan with the interest recalculated up to the given date. The
+     * accrual of a past installment reads the interest that is stored on the installment. That interest can be too low
+     * when no interest recalculation ran since the installment before it became overdue.
+     */
+    private void updateInterestOfOverdueInstallments(final Loan loan, final LocalDate tillDate) {
+        if (loan.isProgressiveSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()
+                && loan.getRepaymentScheduleInstallments().stream()
+                        .anyMatch(i -> DateUtils.isBefore(i.getDueDate(), tillDate) && !i.isObligationsMet())) {
+            interestScheduleModelRepositoryWrapper.getSavedModel(loan, tillDate);
+        }
     }
 
     @NonNull
