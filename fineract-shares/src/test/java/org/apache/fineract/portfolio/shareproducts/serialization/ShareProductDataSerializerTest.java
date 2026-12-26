@@ -53,7 +53,7 @@ class ShareProductDataSerializerTest {
             """;
 
     private final FromJsonHelper jsonHelper = new FromJsonHelper();
-    private final ShareProductDataSerializer serializer = new ShareProductDataSerializer(jsonHelper, null, null);
+    private final ShareProductDataSerializer serializer = new ShareProductDataSerializer(jsonHelper, null);
 
     @BeforeEach
     void setUp() {
