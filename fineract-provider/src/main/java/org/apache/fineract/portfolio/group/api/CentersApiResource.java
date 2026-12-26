@@ -202,6 +202,7 @@ public class CentersApiResource {
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CentersApiResourceSwagger.GetCentersResponse.class)))
     public Object retrieveAll(@QueryParam("officeId") @Parameter(description = "officeId") final Long officeId,
             @QueryParam("staffId") @Parameter(description = "staffId") final Long staffId,
+            @QueryParam("status") @Parameter(description = GroupingTypesApiConstants.CENTER_STATUS_FILTER, example = "pending,active") final String status,
             @QueryParam("externalId") @Parameter(description = "externalId") final String externalId,
             @QueryParam("name") @Parameter(description = "name") final String name,
             @QueryParam("underHierarchy") @Parameter(description = "underHierarchy") final String hierarchy,
@@ -219,7 +220,7 @@ public class CentersApiResource {
         if (meetingDateParam != null && officeId != null) {
             PartialResponseFilter.setSupportedParameters(requestContext, GroupingTypesApiConstants.STAFF_CENTER_RESPONSE_DATA_PARAMETERS);
             LocalDate meetingDate = meetingDateParam.getDate("meetingDate", new DateFormat(dateFormat), locale);
-            return this.centerReadPlatformService.retriveAllCentersByMeetingDate(officeId, meetingDate, staffId);
+            return this.centerReadPlatformService.retriveAllCentersByMeetingDate(officeId, meetingDate, staffId, status);
         }
         sqlValidator.validate(orderBy);
         sqlValidator.validate(sortOrder);
@@ -232,7 +233,8 @@ public class CentersApiResource {
         final PaginationParameters parameters = PaginationParameters.builder().paged(Boolean.TRUE.equals(paged)).limit(pageLimit)
                 .offset(offset).orderBy(orderBy).sortOrder(sortOrder).build();
         final SearchParameters searchParameters = SearchParameters.builder().limit(pageLimit).officeId(officeId).externalId(externalId)
-                .name(name).hierarchy(hierarchy).offset(offset).orderBy(orderBy).sortOrder(sortOrder).staffId(staffId).build();
+                .name(name).hierarchy(hierarchy).offset(offset).orderBy(orderBy).sortOrder(sortOrder).staffId(staffId).status(status)
+                .build();
         if (parameters.isPaged()) {
             return this.centerReadPlatformService.retrievePagedAll(searchParameters, parameters);
         }
