@@ -132,8 +132,10 @@ list_includes() {
 
 # ---- Collect changelog files ----
 # Tracked and untracked files, minus ignored ones: build/ holds copies of every
-# changelog. Index entries deleted from the working tree are dropped.
-git ls-files --cached --others --exclude-standard -- '*/db/changelog/*.xml' \
+# changelog. Index entries deleted from the working tree are dropped. Only
+# src/main/resources: what Liquibase can load (archived changelogs, in each
+# module's src/archive, are left out).
+git ls-files --cached --others --exclude-standard -- '*/src/main/resources/*/db/changelog/*.xml' '*/src/main/resources/db/changelog/*.xml' \
     | grep -v '^fineract-querydsl/' \
     | while IFS= read -r f; do
         if [[ -f "$f" ]]; then echo "$f"; fi
