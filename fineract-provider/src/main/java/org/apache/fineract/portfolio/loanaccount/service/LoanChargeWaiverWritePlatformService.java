@@ -98,7 +98,7 @@ public class LoanChargeWaiverWritePlatformService {
     public CommandProcessingResult waiveLoanCharge(final Long loanId, final Long loanChargeId, final JsonCommand command) {
 
         final Loan loan = this.loanAssembler.assembleFromInUserScope(loanId);
-        this.loanChargeWriteHelper.checkClientOrGroupActive(loan);
+        this.loanUtilService.checkClientOrGroupActive(loan);
         this.loanChargeApiJsonValidator.validateInstallmentChargeTransaction(command.json());
         final ExternalId externalId = externalIdFactory.createFromCommand(command, LoanApiConstants.externalIdParameterName);
         final LoanCharge loanCharge = this.loanChargeWriteHelper.retrieveLoanChargeBy(loanId, loanChargeId);
@@ -215,7 +215,7 @@ public class LoanChargeWaiverWritePlatformService {
 
         final Long loanId = loanTransaction.getLoan().getId();
         final Loan loan = this.loanAssembler.assembleFromInUserScope(loanId);
-        this.loanChargeWriteHelper.checkClientOrGroupActive(loan);
+        this.loanUtilService.checkClientOrGroupActive(loan);
         // Charges may be waived only when the loan associated with them are
         // active
         if (!loan.getStatus().isActive()) {
