@@ -48,7 +48,7 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 @Transactional
 public class LoanPointInTimeServiceImpl implements LoanPointInTimeService {
 
-    private final LoanUtilService loanUtilService;
+    private final ILoanUtilService loanUtilService;
     private final LoanScheduleService loanScheduleService;
     private final LoanAssembler loanAssembler;
     private final LoanPointInTimeData.Mapper dataMapper;
