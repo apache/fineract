@@ -240,6 +240,7 @@ public class LoanArrearsAgeingUpdateHandler {
 
     private static BigDecimal zeroIfNull(BigDecimal amount) {
         return amount == null ? BigDecimal.ZERO : amount;
+
     }
 
 }
