@@ -18,8 +18,6 @@
  */
 package org.apache.fineract.integrationtests.client.feign.tests;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
