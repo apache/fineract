@@ -75,11 +75,11 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnMissingBean(value = HookWritePlatformService.class, ignored = HookWritePlatformServiceImpl.class)
 public class HookWritePlatformServiceImpl implements HookWritePlatformService {
 
-    private final HookRepository hookRepository;
-    private final HookTemplateRepository hookTemplateRepository;
-    private final TemplateRepository ugdTemplateRepository;
-    private final ProcessorHelper processorHelper;
-    private final HookEventMapper hookEventMapper;
+    protected final HookRepository hookRepository;
+    protected final HookTemplateRepository hookTemplateRepository;
+    protected final TemplateRepository ugdTemplateRepository;
+    protected final ProcessorHelper processorHelper;
+    protected final HookEventMapper hookEventMapper;
 
     @Transactional
     @Override

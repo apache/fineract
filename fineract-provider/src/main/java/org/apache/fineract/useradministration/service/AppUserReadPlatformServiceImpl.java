@@ -43,11 +43,11 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class AppUserReadPlatformServiceImpl implements AppUserReadPlatformService {
 
-    private final PlatformSecurityContext context;
-    private final JdbcTemplate jdbcTemplate;
-    private final OfficeReadPlatformService officeReadPlatformService;
-    private final RoleReadPlatformService roleReadPlatformService;
-    private final AppUserRepository appUserRepository;
+    protected final PlatformSecurityContext context;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final OfficeReadPlatformService officeReadPlatformService;
+    protected final RoleReadPlatformService roleReadPlatformService;
+    protected final AppUserRepository appUserRepository;
 
     /*
      * used for caching in spring expression language.

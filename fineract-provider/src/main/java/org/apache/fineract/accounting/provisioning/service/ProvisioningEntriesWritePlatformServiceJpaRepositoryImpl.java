@@ -75,17 +75,17 @@ import org.springframework.stereotype.Service;
 @ConditionalOnMissingBean(value = ProvisioningEntriesWritePlatformService.class, ignored = ProvisioningEntriesWritePlatformServiceJpaRepositoryImpl.class)
 public class ProvisioningEntriesWritePlatformServiceJpaRepositoryImpl implements ProvisioningEntriesWritePlatformService {
 
-    private final ProvisioningEntriesReadPlatformService provisioningEntriesReadPlatformService;
-    private final ProvisioningCriteriaReadPlatformService provisioningCriteriaReadPlatformService;
-    private final LoanProductRepository loanProductRepository;
-    private final GLAccountRepository glAccountRepository;
-    private final OfficeRepository officeRepository;
-    private final ProvisioningCategoryRepository provisioningCategoryRepository;
-    private final PlatformSecurityContext platformSecurityContext;
-    private final ProvisioningEntryRepository provisioningEntryRepository;
-    private final ProvisionJournalEntryWritePlatformService journalEntryWritePlatformService;
-    private final ProvisioningEntriesDefinitionJsonDeserializer fromApiJsonDeserializer;
-    private final FromJsonHelper fromApiJsonHelper;
+    protected final ProvisioningEntriesReadPlatformService provisioningEntriesReadPlatformService;
+    protected final ProvisioningCriteriaReadPlatformService provisioningCriteriaReadPlatformService;
+    protected final LoanProductRepository loanProductRepository;
+    protected final GLAccountRepository glAccountRepository;
+    protected final OfficeRepository officeRepository;
+    protected final ProvisioningCategoryRepository provisioningCategoryRepository;
+    protected final PlatformSecurityContext platformSecurityContext;
+    protected final ProvisioningEntryRepository provisioningEntryRepository;
+    protected final ProvisionJournalEntryWritePlatformService journalEntryWritePlatformService;
+    protected final ProvisioningEntriesDefinitionJsonDeserializer fromApiJsonDeserializer;
+    protected final FromJsonHelper fromApiJsonHelper;
 
     @Override
     public CommandProcessingResult createProvisioningJournalEntries(Long provisioningEntryId, JsonCommand command) {

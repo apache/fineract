@@ -67,15 +67,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class DatatableReadServiceImpl implements DatatableReadService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final PlatformSecurityContext context;
-    private final GenericDataService genericDataService;
-    private final DataTableValidator dataTableValidator;
-    private final SqlValidator sqlValidator;
-    private final SearchUtil searchUtil;
-    private final DatatableUtil datatableUtil;
-    private final SQLQueryFactory queryFactory;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final DatabaseSpecificSQLGenerator sqlGenerator;
+    protected final PlatformSecurityContext context;
+    protected final GenericDataService genericDataService;
+    protected final DataTableValidator dataTableValidator;
+    protected final SqlValidator sqlValidator;
+    protected final SearchUtil searchUtil;
+    protected final DatatableUtil datatableUtil;
+    protected final SQLQueryFactory queryFactory;
 
     @Override
     public List<DatatableData> retrieveDatatableNames(final String appTable) {
