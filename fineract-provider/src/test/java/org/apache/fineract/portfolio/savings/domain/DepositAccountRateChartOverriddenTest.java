@@ -51,6 +51,7 @@ import org.apache.fineract.portfolio.savings.SavingsPeriodFrequencyType;
 import org.apache.fineract.portfolio.savings.SavingsPostingInterestPeriodType;
 import org.apache.fineract.portfolio.savings.data.DepositAccountDataValidator;
 import org.apache.fineract.portfolio.savings.data.DepositProductDataValidator;
+import org.apache.fineract.portfolio.savings.data.RecurringDepositAccountValidator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -491,7 +492,7 @@ class DepositAccountRateChartOverriddenTest {
 
         RecurringDepositAccount account = createRecurringDepositAccount(new BigDecimal("8.00"), true, null, chart);
 
-        assertDoesNotThrow(account::validateApplicableInterestRate);
+        assertDoesNotThrow(() -> RecurringDepositAccountValidator.validateApplicableInterestRate(account));
     }
 
     @Test
@@ -502,6 +503,7 @@ class DepositAccountRateChartOverriddenTest {
 
         RecurringDepositAccount account = createRecurringDepositAccount(new BigDecimal("8.00"), false, null, chart);
 
-        assertThrows(PlatformApiDataValidationException.class, account::validateApplicableInterestRate);
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> RecurringDepositAccountValidator.validateApplicableInterestRate(account));
     }
 }
