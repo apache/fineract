@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.fineract.accounting.glaccount.domain.GLAccount;
 import org.apache.fineract.accounting.glaccount.domain.GLAccountType;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
@@ -39,6 +40,8 @@ import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidati
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.portfolio.tax.domain.TaxComponent;
+import org.apache.fineract.portfolio.tax.domain.TaxGroup;
+import org.apache.fineract.portfolio.tax.domain.TaxGroupMappings;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -192,8 +195,34 @@ class TaxValidatorTest {
                 """));
     }
 
+    @Test
+    void groupRejectsStaggeredMappingsWhoseCombinedTotalExceeds100() {
+        final TaxGroup taxGroup = TaxGroup.createTaxGroup("group",
+                Set.of(TaxGroupMappings.createTaxGroupMappings(component("A", 60, TODAY), TODAY),
+                        TaxGroupMappings.createTaxGroupMappings(component("B", 60, TODAY), LocalDate.of(2024, 6, 1))));
+
+        final PlatformApiDataValidationException rejection = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateTaxGroup(taxGroup));
+
+        assertThat(codesOf(rejection)).containsExactly("validation.msg.tax.group.total.percentage.is.greater.than.max");
+    }
+
+    @Test
+    void groupAcceptsStaggeredMappingsWithin100() {
+        final TaxGroup taxGroup = TaxGroup.createTaxGroup("group",
+                Set.of(TaxGroupMappings.createTaxGroupMappings(component("A", 40, TODAY), TODAY),
+                        TaxGroupMappings.createTaxGroupMappings(component("B", 40, TODAY), LocalDate.of(2024, 6, 1))));
+
+        assertDoesNotThrow(() -> validator.validateTaxGroup(taxGroup));
+    }
+
     private TaxComponent component(final LocalDate startDate) {
-        return TaxComponent.createTaxComponent("VAT", BigDecimal.valueOf(5), null, null, GLAccountType.LIABILITY, creditAccount, startDate);
+        return component("VAT", 5, startDate);
+    }
+
+    private TaxComponent component(final String name, final long percentage, final LocalDate startDate) {
+        return TaxComponent.createTaxComponent(name, BigDecimal.valueOf(percentage), null, null, GLAccountType.LIABILITY, creditAccount,
+                startDate);
     }
 
     private List<String> rejectionCodes(final TaxComponent taxComponent, final String json, final boolean linked) {
