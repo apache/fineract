@@ -27,7 +27,7 @@ import org.apache.fineract.accounting.common.AccountingEnumerations;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.entityaccess.domain.FineractEntityAccessType;
-import org.apache.fineract.infrastructure.entityaccess.service.FineractEntityAccessUtil;
+import org.apache.fineract.infrastructure.entityaccess.service.FineractEntityVisibilityService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.savings.DepositAccountType;
@@ -45,7 +45,7 @@ public class SavingsProductReadPlatformServiceImpl implements SavingsProductRead
     private final JdbcTemplate jdbcTemplate;
     private final SavingProductMapper savingsProductRowMapper = new SavingProductMapper();
     private final SavingProductLookupMapper savingsProductLookupsRowMapper = new SavingProductLookupMapper();
-    private final FineractEntityAccessUtil fineractEntityAccessUtil;
+    private final FineractEntityVisibilityService fineractEntityVisibilityService;
 
     @Override
     public Collection<SavingsProductData> retrieveAll() {
@@ -68,7 +68,7 @@ public class SavingsProductReadPlatformServiceImpl implements SavingsProductRead
     }
 
     private Collection<SavingsProductData> visibleToUserOffice(final Collection<SavingsProductData> products) {
-        return this.fineractEntityAccessUtil.filterVisibleToOffice_ifGlobalConfigEnabled(
+        return this.fineractEntityVisibilityService.filterVisibleToOffice_ifGlobalConfigEnabled(
                 FineractEntityAccessType.OFFICE_ACCESS_TO_SAVINGS_PRODUCTS, null, products, SavingsProductData::getId);
     }
 

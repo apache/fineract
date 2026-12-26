@@ -69,15 +69,12 @@ import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.organisation.staff.domain.StaffRepositoryWrapper;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDaysRepositoryWrapper;
-import org.apache.fineract.portfolio.account.domain.StandingInstructionRepository;
 import org.apache.fineract.portfolio.account.service.AccountAssociationsReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatformService;
 import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
-import org.apache.fineract.portfolio.client.domain.ClientTransactionRepository;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.savings.SavingsAccountTransactionType;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountChargeDataValidator;
@@ -146,7 +143,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
     @Mock
     private SavingsAccountDomainService savingsAccountDomainService;
     @Mock
-    private NoteRepository noteRepository;
+    private SavingsNoteWriteService savingsNoteWriteService;
     @Mock
     private AccountTransfersReadPlatformService accountTransfersReadPlatformService;
     @Mock
@@ -168,7 +165,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
     @Mock
     private AppUserRepositoryWrapper appuserRepository;
     @Mock
-    private StandingInstructionRepository standingInstructionRepository;
+    private SavingsStandingInstructionService savingsStandingInstructionService;
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
     @Mock
@@ -186,7 +183,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
     @Mock
     private ErrorHandler errorHandler;
     @Mock
-    private ClientTransactionRepository clientTransactionRepository;
+    private SavingsTransactionFundingReadService savingsTransactionFundingReadService;
 
     @InjectMocks
     private SavingsAccountWritePlatformServiceJpaRepositoryImpl service;
@@ -275,7 +272,7 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         when(fee.getRefNo()).thenReturn("funding-reference");
         when(withdrawal.getId()).thenReturn(withdrawalId);
         when(savingsAccountTransactionRepository.findByRefNo("funding-reference")).thenReturn(List.of(fee, withdrawal));
-        when(clientTransactionRepository.existsByFundingSavingsTransactionId(withdrawalId)).thenReturn(true);
+        when(savingsTransactionFundingReadService.existsByFundingSavingsTransactionId(withdrawalId)).thenReturn(true);
 
         assertThatThrownBy(() -> service.reverseTransaction(savingsId, feeId, false, command))
                 .isInstanceOf(PlatformServiceUnavailableException.class).hasMessageContaining("update not allowed");
