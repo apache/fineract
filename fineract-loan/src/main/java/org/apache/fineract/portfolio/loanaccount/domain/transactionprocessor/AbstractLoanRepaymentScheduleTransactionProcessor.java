@@ -187,12 +187,22 @@ public abstract class AbstractLoanRepaymentScheduleTransactionProcessor implemen
         if (newLoanTransaction.isReversed()) {
             loanTransaction.reverse();
             changedTransactionDetail.addTransactionChange(new TransactionChangeData(loanTransaction, loanTransaction));
-        } else if (LoanTransaction.transactionAmountsMatch(currency, loanTransaction, newLoanTransaction)) {
+        } else if (LoanTransaction.transactionAmountsMatch(currency, loanTransaction, newLoanTransaction)
+                && !isSameDateTransactionReplaced(loanTransaction, changedTransactionDetail)) {
             loanTransaction
                     .updateLoanTransactionToRepaymentScheduleMappings(newLoanTransaction.getLoanTransactionToRepaymentScheduleMappings());
         } else {
             createNewTransaction(loanTransaction, newLoanTransaction, changedTransactionDetail);
         }
+    }
+
+    // A replaced transaction gets a newer created date, so it would sort after an unchanged transaction
+    // of the same date. Replace that one too, to keep the original order of same-date transactions
+    // (FINERACT-1946).
+    private boolean isSameDateTransactionReplaced(final LoanTransaction loanTransaction,
+            final ChangedTransactionDetail changedTransactionDetail) {
+        return changedTransactionDetail.getTransactionChanges().stream().map(TransactionChangeData::getNewTransaction)
+                .anyMatch(replaced -> replaced.getTransactionDate().equals(loanTransaction.getTransactionDate()));
     }
 
     private void reprocessChargePaymentTransaction(final LoanTransaction loanTransaction, final LocalDate disbursementDate,
