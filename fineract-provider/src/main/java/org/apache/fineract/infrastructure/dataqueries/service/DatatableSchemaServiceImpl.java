@@ -87,6 +87,7 @@ import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeader
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.TableColumnReader;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.query.QXTableColumnCodeMappings;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -857,9 +858,9 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
 
     private void deleteColumnCodeMapping(final List<String> columnNames) {
         if (columnNames != null && !columnNames.isEmpty()) {
-            final String sql = "DELETE FROM x_table_column_code_mappings WHERE column_alias_name = ?";
+            final QXTableColumnCodeMappings xTableColumnCodeMappings = new QXTableColumnCodeMappings("xTableColumnCodeMappings");
             for (final String columnName : columnNames) {
-                this.jdbcTemplate.update(sql, columnName);
+                queryFactory.delete(xTableColumnCodeMappings).where(xTableColumnCodeMappings.columnAliasName.eq(columnName)).execute();
             }
         }
     }

@@ -30,7 +30,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonArray;
@@ -216,20 +218,49 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testDeleteColumnCodeMappingUsesParameterizedQuery() {
-        List<String> columnNames = new ArrayList<>();
-        columnNames.add("test_column_1");
-        columnNames.add("test_column_2");
+    void testDeleteColumnCodeMappingUsesParameterizedQuery() throws SQLException {
+        List<String> columnNames = List.of("test_column_1", "test_column_2");
 
-        ReflectionTestUtils.invokeMethod(datatableSchemaService, "deleteColumnCodeMapping", columnNames);
+        for (SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            List<String> executedSql = new ArrayList<>();
+            Connection connection = mock(Connection.class);
+            PreparedStatement statement = mock(PreparedStatement.class);
+            when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+                executedSql.add(invocation.getArgument(0));
+                return statement;
+            });
+            when(statement.executeUpdate()).thenReturn(1);
 
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate, atLeastOnce()).update(sqlCaptor.capture(), anyString());
+            SQLQueryFactory realFactory = new SQLQueryFactory(new Configuration(templates), () -> connection);
+            DatatableSchemaServiceImpl schemaServiceWithRealFactory = new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver,
+                    sqlGenerator, context, fromJsonHelper, genericDataService, fromApiJsonDeserializer, configurationDomainService,
+                    codeReadPlatformService, dataTableValidator, namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil,
+                    datatableReadService, datatableUtil, globalConfigurationRepository, tableColumnReader, realFactory);
 
-        String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("DELETE FROM x_table_column_code_mappings"), "Should delete from x_table_column_code_mappings");
-        assertTrue(sql.contains("column_alias_name = ?"), "Should use ? placeholder for column_alias_name");
-        assertFalse(sql.contains("test_column"), "SQL should not contain concatenated column name");
+            ReflectionTestUtils.invokeMethod(schemaServiceWithRealFactory, "deleteColumnCodeMapping", columnNames);
+
+            assertEquals(2, executedSql.size(), "Should execute one DELETE per column for " + templates.getClass().getSimpleName());
+            for (String sql : executedSql) {
+                String normalizedSql = sql.toLowerCase(Locale.ROOT);
+                assertTrue(normalizedSql.contains("delete from") && normalizedSql.contains("x_table_column_code_mappings"),
+                        "Should delete from x_table_column_code_mappings: " + sql);
+                assertTrue(normalizedSql.contains("column_alias_name = ?"), "Should use ? placeholder for column_alias_name: " + sql);
+                assertFalse(sql.contains("test_column"), "SQL should not contain concatenated column name: " + sql);
+            }
+            ArgumentCaptor<String> paramCaptor = ArgumentCaptor.forClass(String.class);
+            verify(statement, times(2)).setString(eq(1), paramCaptor.capture());
+            assertEquals(columnNames, paramCaptor.getAllValues());
+            verify(statement, times(2)).executeUpdate();
+        }
+        verify(jdbcTemplate, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void testDeleteColumnCodeMappingSkipsWhenNullOrEmpty() {
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "deleteColumnCodeMapping", (Object) null);
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "deleteColumnCodeMapping", List.of());
+
+        verifyNoInteractions(queryFactory);
     }
 
     @Test
