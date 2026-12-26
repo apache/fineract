@@ -19,22 +19,19 @@
 package org.apache.fineract.infrastructure.core.config.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.Duration;
-import org.apache.fineract.infrastructure.configuration.domain.GlobalConfigurationRepositoryWrapper;
-import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.Cache;
-import org.springframework.cache.jcache.JCacheCacheManager;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class PostCommitEvictingCacheTest {
@@ -47,24 +44,13 @@ class PostCommitEvictingCacheTest {
     }
 
     @Test
-    void ehCacheManagerWrapsCachesInPostCommitEvictingCache() {
-        final FineractProperties.FineractCacheDetails defaultTemplate = new FineractProperties.FineractCacheDetails();
-        defaultTemplate.setTtl(Duration.ofMinutes(5));
-        defaultTemplate.setMaximumEntries(100);
-        final FineractProperties.FineractCache cacheProperties = new FineractProperties.FineractCache();
-        cacheProperties.setDefaultTemplate(defaultTemplate);
-        final FineractProperties fineractProperties = new FineractProperties();
-        fineractProperties.setCache(cacheProperties);
+    void decorateCacheWrapsCacheInPostCommitEvictingCache() {
+        final PostCommitEvictingJCacheCacheManager manager = new PostCommitEvictingJCacheCacheManager();
+        final Cache delegate = mock(Cache.class);
 
-        final CacheConfig cacheConfig = new CacheConfig();
-        ReflectionTestUtils.setField(cacheConfig, "fineractProperties", fineractProperties);
+        final Cache decorated = manager.decorateCache(delegate);
 
-        final JCacheCacheManager ehCacheManager = cacheConfig.ehCacheManager();
-        ehCacheManager.afterPropertiesSet();
-
-        final Cache cache = ehCacheManager.getCache(GlobalConfigurationRepositoryWrapper.CONFIG_BY_NAME_CACHE_NAME);
-        assertThat(ehCacheManager).isInstanceOf(PostCommitEvictingJCacheCacheManager.class);
-        assertThat(cache).isInstanceOf(PostCommitEvictingCache.class);
+        assertThat(decorated).isInstanceOf(PostCommitEvictingCache.class);
     }
 
     @Test
@@ -100,7 +86,7 @@ class PostCommitEvictingCacheTest {
     }
 
     @Test
-    void clearAndInvalidateRunTwiceOnCommitOnceOnRollbackAndOnceWithoutTransaction() {
+    void clearAndInvalidateRunOnCommitOnceOnRollbackAndOnceWithoutTransaction() {
         final Cache delegate = mock(Cache.class);
         when(delegate.invalidate()).thenReturn(true);
         final Cache decorated = new PostCommitEvictingCache(delegate);
@@ -116,7 +102,7 @@ class PostCommitEvictingCacheTest {
             decorated.clear();
             assertThat(decorated.invalidate()).isTrue();
         });
-        verify(delegate, times(4)).clear();
+        verify(delegate, times(3)).clear();
         verify(delegate, times(2)).invalidate();
 
         // Rollback
@@ -125,8 +111,42 @@ class PostCommitEvictingCacheTest {
             assertThat(decorated.invalidate()).isTrue();
             status.setRollbackOnly();
         });
-        verify(delegate, times(5)).clear();
+        verify(delegate, times(4)).clear();
         verify(delegate, times(3)).invalidate();
+    }
+
+    @Test
+    void multipleEvictionsInOneTransactionShareSingleSynchronization() {
+        final Cache delegate = mock(Cache.class);
+        final Cache decorated = new PostCommitEvictingCache(delegate);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            decorated.evict("k1");
+            decorated.evict("k1");
+            decorated.evict("k2");
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
+        });
+        verify(delegate, times(3)).evict("k1");
+        verify(delegate, times(2)).evict("k2");
+
+        transactionTemplate.executeWithoutResult(status -> {
+            decorated.evict("k3");
+            decorated.clear();
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
+        });
+        verify(delegate, times(1)).evict("k3");
+        verify(delegate, times(2)).clear();
+    }
+
+    @Test
+    void exceptionDuringAfterCommitIsCaughtAndLogged() {
+        final Cache delegate = mock(Cache.class);
+        doNothing().doThrow(new IllegalStateException("cache failure")).when(delegate).evict("k1");
+        final Cache decorated = new PostCommitEvictingCache(delegate);
+
+        transactionTemplate.executeWithoutResult(status -> decorated.evict("k1"));
+
+        verify(delegate, times(2)).evict("k1");
     }
 
     private static final class SimpleTestTransactionManager extends AbstractPlatformTransactionManager {

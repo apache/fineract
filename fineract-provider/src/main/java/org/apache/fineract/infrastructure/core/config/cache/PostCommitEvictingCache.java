@@ -18,9 +18,12 @@
  */
 package org.apache.fineract.infrastructure.core.config.cache;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.cache.Cache;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -31,10 +34,16 @@ import org.springframework.util.Assert;
  * {@link Cache} decorator that executes evictions and clears immediately and, when transaction synchronization is
  * active, repeats them after commit.
  * <p>
- * Immediate eviction keeps reads within the same transaction consistent, while the post-commit eviction removes any
- * stale value that a concurrent read may have reloaded before the transaction committed. Reads and puts are delegated
- * unchanged.
+ * Immediate eviction keeps reads within the same transaction consistent, while repeating the eviction or clear after
+ * commit reduces the window where a concurrent read can reload a stale value before the transaction commits. Because a
+ * concurrent read that loaded a value before commit and writes it to the cache after the post-commit eviction can still
+ * populate a stale entry, the configured cache TTL remains the backstop.
+ * <p>
+ * Only one synchronization is registered per cache and transaction. {@link #evictIfPresent(Object)} is repeated as
+ * {@link #evict(Object)} and {@link #invalidate()} is repeated as {@link #clear()} after commit. Reads and puts are
+ * delegated unchanged.
  */
+@Slf4j
 class PostCommitEvictingCache implements Cache {
 
     private final Cache delegate;
@@ -92,38 +101,88 @@ class PostCommitEvictingCache implements Cache {
     @Override
     public void evict(final Object key) {
         delegate.evict(key);
-        afterCommit(() -> delegate.evict(key));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            getOrRegisterPendingEvictions().addKey(key);
+        }
     }
 
     @Override
     public boolean evictIfPresent(final Object key) {
         final boolean evicted = delegate.evictIfPresent(key);
-        afterCommit(() -> delegate.evict(key));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            getOrRegisterPendingEvictions().addKey(key);
+        }
         return evicted;
     }
 
     @Override
     public void clear() {
         delegate.clear();
-        afterCommit(delegate::clear);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            getOrRegisterPendingEvictions().markClearAll();
+        }
     }
 
     @Override
     public boolean invalidate() {
         final boolean invalidated = delegate.invalidate();
-        afterCommit(delegate::clear);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            getOrRegisterPendingEvictions().markClearAll();
+        }
         return invalidated;
     }
 
-    private static void afterCommit(final Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+    private PendingEvictions getOrRegisterPendingEvictions() {
+        PendingEvictions pendingEvictions = (PendingEvictions) TransactionSynchronizationManager.getResource(this);
+        if (pendingEvictions == null) {
+            pendingEvictions = new PendingEvictions(this, delegate);
+            TransactionSynchronizationManager.bindResource(this, pendingEvictions);
+            TransactionSynchronizationManager.registerSynchronization(pendingEvictions);
+        }
+        return pendingEvictions;
+    }
 
-                @Override
-                public void afterCommit() {
-                    action.run();
+    private static final class PendingEvictions implements TransactionSynchronization {
+
+        private final Object resourceKey;
+        private final Cache delegate;
+        private final Set<Object> keys = new LinkedHashSet<>();
+        private boolean clearAll;
+
+        private PendingEvictions(final Object resourceKey, final Cache delegate) {
+            this.resourceKey = resourceKey;
+            this.delegate = delegate;
+        }
+
+        private void addKey(final Object key) {
+            if (!clearAll) {
+                keys.add(key);
+            }
+        }
+
+        private void markClearAll() {
+            clearAll = true;
+            keys.clear();
+        }
+
+        @Override
+        public void afterCommit() {
+            try {
+                if (clearAll) {
+                    delegate.clear();
+                } else {
+                    for (final Object key : keys) {
+                        delegate.evict(key);
+                    }
                 }
-            });
+            } catch (final RuntimeException ex) {
+                log.warn("Failed to evict cache '{}' after commit", delegate.getName(), ex);
+            }
+        }
+
+        @Override
+        public void afterCompletion(final int status) {
+            TransactionSynchronizationManager.unbindResourceIfPossible(resourceKey);
         }
     }
 }
