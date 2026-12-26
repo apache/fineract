@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.gson.JsonElement;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -45,6 +47,7 @@ import org.apache.fineract.infrastructure.campaigns.sms.domain.SmsCampaign;
 import org.apache.fineract.infrastructure.campaigns.sms.domain.SmsCampaignRepository;
 import org.apache.fineract.infrastructure.campaigns.sms.serialization.SmsCampaignValidator;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.api.JsonQuery;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -53,6 +56,7 @@ import org.apache.fineract.infrastructure.dataqueries.domain.Report;
 import org.apache.fineract.infrastructure.dataqueries.domain.ReportRepository;
 import org.apache.fineract.infrastructure.dataqueries.service.GenericDataService;
 import org.apache.fineract.infrastructure.dataqueries.service.ReadReportingService;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageRepository;
 import org.apache.fineract.infrastructure.sms.scheduler.SmsMessageScheduledJobService;
@@ -348,5 +352,19 @@ class SmsCampaignWritePlatformServiceJpaImplTest {
         assertEquals(LocalDateTime.of(2099, 1, 11, 8, 0), campaign.getRecurrenceStartDate());
         assertEquals("FREQ=DAILY", campaign.getRecurrence());
         verify(smsCampaignRepository).saveAndFlush(campaign);
+    }
+
+    @Test
+    void previewDoesNotRunAReportTheUserMayNotRun() {
+        final String json = """
+                {"paramValue": {"reportName": "Restricted Report", "officeId": "1"}, "message": "x"}
+                """;
+        when(fromJsonHelper.extractJsonObjectNamed(any(String.class), any(JsonElement.class)))
+                .thenAnswer(i -> JSON_HELPER.extractJsonObjectNamed(i.getArgument(0), i.getArgument(1)));
+        when(currentUser.hasNotPermissionForReport("Restricted Report")).thenReturn(true);
+
+        assertThrows(NoAuthorizationException.class,
+                () -> service.previewMessage(JsonQuery.from(json, JSON_HELPER.parse(json), fromJsonHelper)));
+        verify(readReportingService, never()).retrieveGenericResultSetForSmsEmailCampaign(any(), any(), any());
     }
 }

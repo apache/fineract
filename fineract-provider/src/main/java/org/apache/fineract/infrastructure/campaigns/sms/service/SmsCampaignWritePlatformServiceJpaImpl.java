@@ -63,6 +63,7 @@ import org.apache.fineract.infrastructure.dataqueries.domain.ReportRepository;
 import org.apache.fineract.infrastructure.dataqueries.exception.ReportNotFoundException;
 import org.apache.fineract.infrastructure.dataqueries.service.GenericDataService;
 import org.apache.fineract.infrastructure.dataqueries.service.ReadReportingService;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessage;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageRepository;
@@ -501,7 +502,7 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
     @Override
     public CampaignPreviewData previewMessage(final JsonQuery query) {
         CampaignPreviewData campaignMessage = null;
-        this.context.authenticatedUser();
+        final AppUser currentUser = this.context.authenticatedUser();
         this.smsCampaignValidator.validatePreviewMessage(query.json());
         final JsonElement smsParamsElement = this.fromJsonHelper.extractJsonObjectNamed(SmsCampaignValidator.paramValue,
                 query.parsedJson());
@@ -511,6 +512,7 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
         try {
             HashMap<String, String> campaignParams = new ObjectMapper().readValue(smsParams, new TypeReference<>() {});
             HashMap<String, String> queryParamForRunReport = new ObjectMapper().readValue(smsParams, new TypeReference<>() {});
+            validateReportPermission(currentUser, campaignParams.get("reportName"));
 
             List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
                     queryParamForRunReport);
@@ -700,5 +702,11 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
             repeatsOnDay = command.integerValueOfParameterNamed(SmsCampaignValidator.repeatsOnDayParamName);
         }
         return SmsCampaign.constructRecurrence(frequencyType, interval, repeatsOnDay);
+    }
+
+    private static void validateReportPermission(final AppUser user, final String reportName) {
+        if (reportName != null && user.hasNotPermissionForReport(reportName)) {
+            throw new NoAuthorizationException("Not authorised to run report: " + reportName);
+        }
     }
 }

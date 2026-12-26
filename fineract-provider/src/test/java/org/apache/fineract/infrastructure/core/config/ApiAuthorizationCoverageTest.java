@@ -97,7 +97,7 @@ class ApiAuthorizationCoverageTest {
     private static final String INTEROP_COMMAND = "InteropServiceImpl submits the transaction through logCommandSource";
     private static final String BATCH = "batch: every sub-request runs the resource method of its URL, which checks its own permission";
     private static final String NO_TENANT_DATA = "no tenant data: liveness probe and a calculator that works only on its query parameters";
-    private static final String OPEN_ON_PURPOSE = "available to every user on purpose: status and lookup data the user interface needs regardless of permissions; search is limited to the office hierarchy of the user";
+    private static final String OPEN_ON_PURPOSE = "available to every user on purpose: status and lookup data the user interface needs regardless of permissions";
 
     /**
      * Routes authorized somewhere the test cannot see, with the reason. Keep the reasons specific.
@@ -159,8 +159,7 @@ class ApiAuthorizationCoverageTest {
             Map.entry("GET /api/v1/working-capital-loans/is-catch-up-running", OPEN_ON_PURPOSE),
             Map.entry("GET /api/v1/working-capital-loans/oldest-cob-closed", OPEN_ON_PURPOSE),
             Map.entry("GET /api/v1/makercheckers/searchtemplate", OPEN_ON_PURPOSE),
-            Map.entry("GET /api/v1/runreports/availableExports/{reportName}", OPEN_ON_PURPOSE),
-            Map.entry("GET /api/v1/search", OPEN_ON_PURPOSE));
+            Map.entry("GET /api/v1/runreports/availableExports/{reportName}", OPEN_ON_PURPOSE));
 
     /**
      * Permission codes the rules use that no changelog seeds yet. Until a code is seeded, only users holding

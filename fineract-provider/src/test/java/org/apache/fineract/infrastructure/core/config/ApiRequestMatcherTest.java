@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,5 +62,19 @@ class ApiRequestMatcherTest {
     void normalizeRemovesEmptyAndDotSegments() {
         assertThat(ApiRequestMatcher.normalize("/api/v1//hooks/./1/")).isEqualTo("/api/v1/hooks/1");
         assertThat(ApiRequestMatcher.normalize("/api/v1/x/../hooks")).isEqualTo("/api/v1/hooks");
+    }
+
+    @Test
+    void refusesAPathVariableNarrowedToDigits() {
+        assertThatThrownBy(() -> ApiRequestMatcher.of(HttpMethod.GET, "/api/*/sms/{id:[0-9]+}"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ApiRequestMatcher.of(HttpMethod.GET, "/api/*/sms/{id:\\d+}")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "/api/v1/sms/1", "/api/v1/sms/+1", "/api/v1/sms/-1", "/api/v1/sms/01", "/api/v1/email/+5", "/api/v1/email/5" })
+    void messageReadRulesMatchTheIdSegment(String path) {
+        assertThat(ApiAuthorizationRules.RULES.stream().filter(rule -> rule.matcher().matches("GET", path)).findFirst())
+                .hasValueSatisfying(rule -> assertThat(rule.authorities()).containsAnyOf("READ_SMS", "READ_EMAIL"));
     }
 }
