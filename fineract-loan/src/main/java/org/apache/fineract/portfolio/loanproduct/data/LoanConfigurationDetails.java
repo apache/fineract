@@ -39,6 +39,7 @@ public class LoanConfigurationDetails implements ILoanConfigurationDetails {
     private final CurrencyData currency;
     private final BigDecimal interestRatePerPeriod;
     private final BigDecimal annualNominalInterestRate;
+    private final PeriodFrequencyType interestPeriodFrequencyType;
     private final Integer interestChargingGrace;
     private final Integer interestPaymentGrace;
     private final Integer principalGrace;
@@ -72,8 +73,8 @@ public class LoanConfigurationDetails implements ILoanConfigurationDetails {
     private final MonthEndDueDateStrategy monthEndDueDateStrategy;
 
     public LoanConfigurationDetails(CurrencyData currency, BigDecimal interestRatePerPeriod, BigDecimal annualNominalInterestRate,
-            Integer interestChargingGrace, Integer interestPaymentGrace, Integer principalGrace,
-            Integer recurringMoratoriumOnPrincipalPeriods, InterestMethod interestMethod,
+            PeriodFrequencyType interestPeriodFrequencyType, Integer interestChargingGrace, Integer interestPaymentGrace,
+            Integer principalGrace, Integer recurringMoratoriumOnPrincipalPeriods, InterestMethod interestMethod,
             InterestCalculationPeriodMethod interestCalculationPeriodMethod, DaysInYearType daysInYearType, DaysInMonthType daysInMonthType,
             AmortizationMethod amortizationMethod, PeriodFrequencyType repaymentPeriodFrequencyType, Integer repaymentEvery,
             Integer firstRepaymentDayOfMonth, Integer secondRepaymentDayOfMonth, Integer numberOfRepayments,
@@ -85,6 +86,7 @@ public class LoanConfigurationDetails implements ILoanConfigurationDetails {
         this.currency = currency;
         this.interestRatePerPeriod = interestRatePerPeriod;
         this.annualNominalInterestRate = annualNominalInterestRate;
+        this.interestPeriodFrequencyType = interestPeriodFrequencyType;
         this.interestChargingGrace = defaultToNullIfZero(interestChargingGrace);
         this.interestPaymentGrace = defaultToNullIfZero(interestPaymentGrace);
         this.principalGrace = defaultToNullIfZero(principalGrace);
@@ -155,7 +157,7 @@ public class LoanConfigurationDetails implements ILoanConfigurationDetails {
 
     @Override
     public PeriodFrequencyType getInterestPeriodFrequencyType() {
-        return repaymentPeriodFrequencyType;
+        return interestPeriodFrequencyType;
     }
 
     @Override

@@ -629,8 +629,7 @@ public final class LoanApplicationTerms {
                 .repaymentPeriodFrequencyType(PeriodFrequencyType.valueOf(modelData.repaymentFrequencyType()))
                 .firstRepaymentDayOfMonth(modelData.firstRepaymentDayOfMonth())
                 .secondRepaymentDayOfMonth(modelData.secondRepaymentDayOfMonth())
-                .interestRatePerPeriod(modelData.annualNominalInterestRate())
-                .interestRatePeriodFrequencyType(PeriodFrequencyType.valueOf(modelData.repaymentFrequencyType()))
+                .interestRatePerPeriod(modelData.annualNominalInterestRate()).interestRatePeriodFrequencyType(PeriodFrequencyType.YEARS)
                 .annualNominalInterestRate(modelData.annualNominalInterestRate()).principal(principal)
                 .expectedDisbursementDate(modelData.disbursementDate()).repaymentsStartingFromDate(modelData.scheduleGenerationStartDate())
                 .daysInMonthType(modelData.daysInMonth()).daysInYearType(modelData.daysInYear()).fixedLength(modelData.fixedLength())
@@ -1212,6 +1211,15 @@ public final class LoanApplicationTerms {
                         && this.repaymentPeriodFrequencyType == PeriodFrequencyType.DAYS);
     }
 
+    /**
+     * True for a loan with a rate entered per day. It is charged as entered, so the 365 it was multiplied by
+     * (AprCalculator) is not swapped for the length of the year. A rate set by a later rate change is converted the
+     * same way.
+     */
+    private boolean isDailyRateChargedAsEntered() {
+        return this.interestRatePeriodFrequencyType == PeriodFrequencyType.DAYS;
+    }
+
     /** The expected disbursement date, or the interest charged from date if that is later. */
     private LocalDate getFlatInterestLoanTermStartDate() {
         LocalDate loanStartDate = getExpectedDisbursementDate();
@@ -1548,7 +1556,7 @@ public final class LoanApplicationTerms {
                     break;
                 }
                 // ACTUAL days in year: 366 in a leap year. The EMI (isForPMT) stays on its nominal 365 day year.
-                if (!isForPMT && daysInYearType.isActual() && isChargedForActualDays(daysInMonthType)) {
+                if (!isForPMT && daysInYearType.isActual() && isChargedForActualDays(daysInMonthType) && !isDailyRateChargedAsEntered()) {
                     periodicInterestRate = leapYearAwareDailyInterestRate(mc, periodStartDate, periodEndDate);
                 }
             }
@@ -1872,8 +1880,8 @@ public final class LoanApplicationTerms {
     public ILoanConfigurationDetails toLoanConfigurationDetails() {
         final CurrencyData currency = new CurrencyData(this.currency.getCode(), this.currency.getDecimalPlaces(),
                 this.currency.getInMultiplesOf());
-        return new LoanConfigurationDetails(currency, interestRatePerPeriod, annualNominalInterestRate, interestChargingGrace,
-                interestPaymentGrace, principalGrace, recurringMoratoriumOnPrincipalPeriods, interestMethod,
+        return new LoanConfigurationDetails(currency, interestRatePerPeriod, annualNominalInterestRate, interestRatePeriodFrequencyType,
+                interestChargingGrace, interestPaymentGrace, principalGrace, recurringMoratoriumOnPrincipalPeriods, interestMethod,
                 interestCalculationPeriodMethod, daysInYearType, daysInMonthType, amortizationMethod, repaymentPeriodFrequencyType,
                 repaymentEvery, firstRepaymentDayOfMonth, secondRepaymentDayOfMonth, numberOfRepayments,
                 isInterestChargedFromDateSameAsDisbursalDateEnabled != null && isInterestChargedFromDateSameAsDisbursalDateEnabled,
