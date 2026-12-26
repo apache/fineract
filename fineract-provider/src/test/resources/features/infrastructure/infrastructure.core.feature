@@ -52,34 +52,25 @@ Feature: Core Infrastructure
     Then The tenant store and the default tenant gets upgraded from scratch
 
   @infrastructure
-  Scenario: Verify that schema migration works with the latest Flyway migrated schemas
+  Scenario: Verify that schema migration fails when the tenant store was last migrated with Flyway
     Given Liquibase is enabled with a default tenant
-    Given Liquibase runs the very first time for the tenant store
-    Given A previously Flyway migrated tenant store database on the latest version
-    Given Liquibase runs the very first time for the default tenant
-    Given A previously Flyway migrated default tenant database on the latest version
-    When The database migration process is executed
-    Then The tenant store and the default tenant gets synced and then upgraded
-
-  @infrastructure
-  Scenario: Verify that schema migration fails when the tenant store is not on the latest Flyway migrated schemas
-    Given Liquibase is enabled with a default tenant
-    Given Liquibase runs the very first time for the tenant store
-    Given A previously Flyway migrated tenant store database on an earlier version
-    Given Liquibase runs the very first time for the default tenant
-    Given A previously Flyway migrated default tenant database on the latest version
+    Given The tenant store database was last migrated with Flyway
     When The database migration process is executed
     Then The tenant store upgrade fails with a schema upgrade needed
 
   @infrastructure
-  Scenario: Verify that schema migration fails when the default tenant is not on the latest Flyway migrated schemas
+  Scenario: Verify that schema migration fails when the default tenant was last migrated with Flyway
     Given Liquibase is enabled with a default tenant
-    Given Liquibase runs the very first time for the tenant store
-    Given A previously Flyway migrated tenant store database on the latest version
-    Given Liquibase runs the very first time for the default tenant
-    Given A previously Flyway migrated default tenant database on an earlier version
+    Given The default tenant database was last migrated with Flyway
     When The database migration process is executed
     Then The default tenant upgrade fails with a schema upgrade needed
+
+  @infrastructure
+  Scenario: Verify that no database is upgraded when one of them is not on the previous release
+    Given Liquibase is enabled with a default tenant
+    Given The databases are not on the previous release
+    When The database migration process is executed
+    Then No database is upgraded
 
   @infrastructure
   Scenario Outline: Verify empty multi exceptions
