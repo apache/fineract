@@ -214,7 +214,8 @@ class LoanChargeWritePlatformServiceImplTest {
                 new LoanOverdueChargeWritePlatformService(loanAssembler, chargeRepository, businessEventNotifierService, null,
                         loanAccountDomainService, loanChargeRepository, null, loanUtilService, loanChargeReadPlatformService,
                         fromApiJsonHelper, configurationDomainService, loanChargeAssembler, loanAccrualsProcessingService,
-                        loanScheduleService, reprocessLoanTransactionsService, loanAccountService, null, loanChargeWriteHelper));
+                        loanScheduleService, reprocessLoanTransactionsService, loanAccountService, null, loanChargeWriteHelper,
+                        loanLifecycleStateMachine));
 
         when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
         when(chargeRepository.findOneWithNotFoundDetection(anyLong())).thenReturn(chargeDefinition);
