@@ -137,6 +137,7 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
     private final LoanScheduleService loanScheduleService;
     private final LoanOriginatorLinkingService loanOriginatorLinkingService;
     private final LoanDownPaymentFeeEventNotifier loanDownPaymentFeeEventNotifier;
+    private final LoanChargeService loanChargeService;
 
     @Transactional
     @Override
@@ -304,7 +305,12 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
             createNote(submittedOnNote, loan);
             // Modify calendar instance
             final Long calendarId = command.longValueOfParameterNamed("calendarId");
-            modifyCalendar(loanId, calendarId, loan, changes);
+            if (modifyCalendar(loanId, calendarId, loan, changes)) {
+                loanChargeService.recalculateAllCharges(loan);
+                loanScheduleService.regenerateRepaymentSchedule(loan, loanUtilService.buildScheduleGeneratorDTO(loan, null));
+                loanChargeService.recalculateAllCharges(loan);
+                loanAccrualsProcessingService.reprocessExistingAccruals(loan, false);
+            }
             // Save linked account information
             modifyLinkedAccount(command, changes, loan);
 
@@ -385,7 +391,8 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
         changes.put(LoanApiConstants.linkAccountIdParameterName, savingsAccount.getId());
     }
 
-    private void modifyCalendar(Long loanId, Long calendarId, Loan loan, Map<String, Object> changes) {
+    private boolean modifyCalendar(Long loanId, Long calendarId, Loan loan, Map<String, Object> changes) {
+        boolean scheduleCalendarChanged = false;
         Calendar calendar = null;
         if (calendarId != null && calendarId != 0) {
             calendar = this.calendarRepository.findById(calendarId).orElseThrow(() -> new CalendarNotFoundException(calendarId));
@@ -434,6 +441,7 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
                         if (isCalendarAssociatedWithEntity) {
                             this.calendarInstanceRepository.delete(calendarInstance);
                             this.calendarRepository.delete(calendarInstance.getCalendar());
+                            scheduleCalendarChanged = true;
                         }
                     }
                 } else {
@@ -462,6 +470,7 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
                                     if (!existingRecurrence.equals(newCalendar.getRecurrence())) {
                                         existingCalendar.setRecurrence(newCalendar.getRecurrence());
                                         this.calendarRepository.save(existingCalendar);
+                                        scheduleCalendarChanged = true;
                                     }
                                 }
                             }
@@ -470,11 +479,13 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
                             final Integer calendarEntityType = CalendarEntityType.LOANS.getValue();
                             final CalendarInstance calendarInstance = new CalendarInstance(newCalendar, loan.getId(), calendarEntityType);
                             this.calendarInstanceRepository.save(calendarInstance);
+                            scheduleCalendarChanged = true;
                         }
                     }
                 }
             }
         }
+        return scheduleCalendarChanged;
     }
 
     /*
