@@ -66,6 +66,7 @@ import org.apache.fineract.infrastructure.dataqueries.domain.ReportRepository;
 import org.apache.fineract.infrastructure.dataqueries.exception.ReportNotFoundException;
 import org.apache.fineract.infrastructure.dataqueries.service.GenericDataService;
 import org.apache.fineract.infrastructure.dataqueries.service.ReadReportingService;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.calendar.service.CalendarUtils;
 import org.apache.fineract.portfolio.client.api.ClientApiConstants;
@@ -388,7 +389,7 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
     @Override
     public PreviewCampaignMessage previewMessage(final JsonQuery query) {
         PreviewCampaignMessage campaignMessage = null;
-        this.context.authenticatedUser();
+        final AppUser currentUser = this.context.authenticatedUser();
         this.emailCampaignValidator.validatePreviewMessage(query.json());
         final String emailParams = this.fromJsonHelper.extractStringNamed("paramValue", query.parsedJson());
         final String textMessageTemplate = this.fromJsonHelper.extractStringNamed("emailMessage", query.parsedJson());
@@ -399,6 +400,7 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
 
             HashMap<String, String> queryParamForRunReport = new ObjectMapper().readValue(emailParams,
                     new TypeReference<HashMap<String, String>>() {});
+            validateReportPermission(currentUser, campaignParams.get("reportName"));
 
             List<Map<String, Object>> runReportObject = this.getRunReportByServiceImpl(campaignParams.get("reportName"),
                     queryParamForRunReport);
@@ -565,5 +567,11 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         }
 
         return actualChanges;
+    }
+
+    private static void validateReportPermission(final AppUser user, final String reportName) {
+        if (reportName != null && user.hasNotPermissionForReport(reportName)) {
+            throw new NoAuthorizationException("Not authorised to run report: " + reportName);
+        }
     }
 }

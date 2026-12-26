@@ -87,7 +87,8 @@ public class SearchApiResource {
 
         final AppUser currentUser = (AppUser) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         final String hierarchy = currentUser.getOffice().getHierarchy();
-        final SearchConditions searchConditions = new SearchConditions(query, resource, exactMatch, hierarchy);
+        final SearchConditions searchConditions = new SearchConditions(query, resource, exactMatch, hierarchy)
+                .restrictTo(entity -> !currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "ALL_FUNCTIONS_READ", "READ_" + entity));
 
         return searchReadService.retriveMatchingData(searchConditions);
     }
