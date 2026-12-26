@@ -25,8 +25,13 @@ import com.google.common.base.Splitter;
 import com.google.gson.JsonObject;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Ops;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.SimpleExpression;
+import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.sql.SQLExpressions;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
@@ -38,6 +43,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.service.PagedLocalRequest;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.core.service.database.SqlOperator;
 import org.apache.fineract.infrastructure.dataqueries.data.DataTableValidator;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -208,9 +214,8 @@ public class DatatableReadServiceImpl implements DatatableReadService {
         Object[] args = params.toArray();
 
         // Execute the count Query
-        String countQuery = "SELECT COUNT(*)" + from + where;
-        Integer totalElements = jdbcTemplate.queryForObject(countQuery, Integer.class, args); // NOSONAR
-        if (totalElements == null || totalElements == 0) {
+        Long totalElements = countMatchingRows(datatable, columnFilters, params);
+        if (totalElements == null || totalElements == 0L) {
             return PageableExecutionUtils.getPage(results, pageable, () -> 0);
         }
 
@@ -301,6 +306,70 @@ public class DatatableReadServiceImpl implements DatatableReadService {
                 .where(ur.appuserId.eq(appuserId), p.code.in("ALL_FUNCTIONS", "ALL_FUNCTIONS_READ")
                         .or(p.code.eq(Expressions.asString("READ_").concat(xRegisteredTable.registeredTableName))))
                 .exists();
+    }
+
+    private Long countMatchingRows(String datatable, List<ColumnFilterData> columnFilters, List<Object> params) {
+
+        // Runtime datatables have no generated Q-type.
+        var table = Expressions.stringTemplate("{0s}", sqlGenerator.escape(datatable));
+        BooleanBuilder conditions = new BooleanBuilder();
+
+        int offset = 0;
+
+        for (var columnFilter : columnFilters) {
+            var column = Expressions.simpleTemplate(Object.class, "{0s}", sqlGenerator.escape(columnFilter.getColumn()));
+
+            for (var filter : columnFilter.getFilters()) {
+                // Reuse JDBC values already converted by SearchUtil.
+                int size = filter.getValues() == null ? 0 : filter.getValues().size();
+
+                conditions.and(countPredicate(column, filter.getOperator(), params.subList(offset, offset + size)));
+
+                offset += size;
+            }
+        }
+
+        return queryFactory.select(Wildcard.count).from(table).where(conditions).fetchOne();
+    }
+
+    private Expression<?> filterValue(Object value) {
+        return value == null ? Expressions.nullExpression() : Expressions.constant(value);
+    }
+
+    private Predicate countPredicate(SimpleExpression<Object> column, SqlOperator operator, List<Object> values) {
+
+        return switch (operator) {
+            case NULL -> column.isNull();
+            case NNULL -> column.isNotNull();
+
+            case IN -> Expressions.predicate(Ops.IN, column, Expressions.constant(values));
+
+            case NIN -> Expressions.predicate(Ops.IN, column, Expressions.constant(values)).not();
+
+            case EQ -> Expressions.predicate(Ops.EQ, column, filterValue(values.get(0)));
+
+            case NEQ -> Expressions.predicate(Ops.NE, column, filterValue(values.get(0)));
+
+            case GT -> Expressions.predicate(Ops.GT, column, filterValue(values.get(0)));
+
+            case GTE -> Expressions.predicate(Ops.GOE, column, filterValue(values.get(0)));
+
+            case LT -> Expressions.predicate(Ops.LT, column, filterValue(values.get(0)));
+
+            case LTE -> Expressions.predicate(Ops.LOE, column, filterValue(values.get(0)));
+
+            case BTW, NBTW -> {
+                var between = Expressions.predicate(Ops.BETWEEN, column, filterValue(values.get(0)), filterValue(values.get(1)));
+
+                yield operator == SqlOperator.BTW ? between : between.not();
+            }
+
+            case LIKE, NLIKE -> {
+                var like = Expressions.booleanTemplate("{0} LIKE CONCAT('%', {1}, '%')", column, filterValue(values.get(0)));
+
+                yield operator == SqlOperator.LIKE ? like : like.not();
+            }
+        };
     }
 
 }
