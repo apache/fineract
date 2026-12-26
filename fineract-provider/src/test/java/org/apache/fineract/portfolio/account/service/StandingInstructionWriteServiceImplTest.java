@@ -52,6 +52,7 @@ import org.apache.fineract.portfolio.client.domain.ClientRepositoryWrapper;
 import org.apache.fineract.portfolio.client.exception.ClientNotFoundException;
 import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountAssembler;
@@ -164,8 +165,10 @@ class StandingInstructionWriteServiceImplTest {
 
     @Test
     void createLooksUpTheOfficesAndClientsNamedInTheRequest() {
+        final Loan loan = mock(Loan.class);
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
         when(savingsAccountAssembler.assembleFrom(SAVINGS_ACCOUNT_ID, false)).thenReturn(mock(SavingsAccount.class));
-        when(loanAssembler.assembleFrom(LOAN_ID)).thenReturn(mock(Loan.class));
+        when(loanAssembler.assembleFrom(LOAN_ID)).thenReturn(loan);
         when(officeRepositoryWrapper.findOneWithNotFoundDetection(FROM_OFFICE_ID)).thenReturn(mock(Office.class));
         when(officeRepositoryWrapper.findOneWithNotFoundDetection(TO_OFFICE_ID)).thenReturn(mock(Office.class));
         when(clientRepositoryWrapper.findOneWithNotFoundDetection(FROM_CLIENT_ID)).thenReturn(mock(Client.class));
@@ -177,6 +180,38 @@ class StandingInstructionWriteServiceImplTest {
         verify(officeRepositoryWrapper).findOneWithNotFoundDetection(TO_OFFICE_ID);
         verify(clientRepositoryWrapper).findOneWithNotFoundDetection(FROM_CLIENT_ID);
         verify(clientRepositoryWrapper).findOneWithNotFoundDetection(TO_CLIENT_ID);
+    }
+
+    @Test
+    void activeInstructionForALoanThatIsNotActiveIsRejected() {
+        final Loan loan = mock(Loan.class);
+        when(loan.getStatus()).thenReturn(LoanStatus.APPROVED);
+        when(savingsAccountAssembler.assembleFrom(SAVINGS_ACCOUNT_ID, false)).thenReturn(mock(SavingsAccount.class));
+        when(loanAssembler.assembleFrom(LOAN_ID)).thenReturn(loan);
+        when(officeRepositoryWrapper.findOneWithNotFoundDetection(FROM_OFFICE_ID)).thenReturn(mock(Office.class));
+        when(officeRepositoryWrapper.findOneWithNotFoundDetection(TO_OFFICE_ID)).thenReturn(mock(Office.class));
+        when(clientRepositoryWrapper.findOneWithNotFoundDetection(FROM_CLIENT_ID)).thenReturn(mock(Client.class));
+        when(clientRepositoryWrapper.findOneWithNotFoundDetection(TO_CLIENT_ID)).thenReturn(mock(Client.class));
+
+        assertThatThrownBy(() -> service.create(loanRepaymentRequest())).isInstanceOf(PlatformApiDataValidationException.class)
+                .satisfies(e -> assertThat(((PlatformApiDataValidationException) e).getErrors())
+                        .anyMatch(error -> error.getUserMessageGlobalisationCode().endsWith("loan.not.active")));
+    }
+
+    @Test
+    void disabledInstructionForALoanThatIsNotActiveIsAccepted() {
+        final Loan loan = mock(Loan.class);
+        when(loan.getStatus()).thenReturn(LoanStatus.APPROVED);
+        final StandingInstructionCreationRequest request = loanRepaymentRequest();
+        request.setStatus(StandingInstructionStatus.DISABLED.getValue());
+        when(savingsAccountAssembler.assembleFrom(SAVINGS_ACCOUNT_ID, false)).thenReturn(mock(SavingsAccount.class));
+        when(loanAssembler.assembleFrom(LOAN_ID)).thenReturn(loan);
+        when(officeRepositoryWrapper.findOneWithNotFoundDetection(FROM_OFFICE_ID)).thenReturn(mock(Office.class));
+        when(officeRepositoryWrapper.findOneWithNotFoundDetection(TO_OFFICE_ID)).thenReturn(mock(Office.class));
+        when(clientRepositoryWrapper.findOneWithNotFoundDetection(FROM_CLIENT_ID)).thenReturn(mock(Client.class));
+        when(clientRepositoryWrapper.findOneWithNotFoundDetection(TO_CLIENT_ID)).thenReturn(mock(Client.class));
+
+        assertThat(service.create(request).getClientId()).isEqualTo(FROM_CLIENT_ID);
     }
 
     @Test
