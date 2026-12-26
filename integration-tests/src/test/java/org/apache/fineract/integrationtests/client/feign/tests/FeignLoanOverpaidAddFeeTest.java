@@ -22,6 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.models.GetLoansLoanIdChargesChargeIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
@@ -38,7 +41,8 @@ import org.junit.jupiter.api.Test;
 /**
  * FINERACT-3006: the overpayment of a progressive loan pays a fee that is added to the loan after the overpaying
  * repayment, as it pays a fee that is due before that repayment. The repayment does not pay the added fee with the
- * amount that it paid for another fee of the same installment.
+ * amount that it paid for another fee of the same installment. A credit balance refund of the overpayment leaves the
+ * fee accounting of the paid fees unchanged.
  */
 @Slf4j
 public class FeignLoanOverpaidAddFeeTest extends FeignLoanTestBase {
@@ -53,6 +57,13 @@ public class FeignLoanOverpaidAddFeeTest extends FeignLoanTestBase {
     private static final double ADDED_FEE = 1.0;
     // inside the third installment (due 01 April 2026), whose own fee the repayment paid
     private static final String FEE_DATE = "15 March 2026";
+
+    // two different amounts in different installments, so that a wrong balance shows which fee was adjusted
+    private static final double FIRST_FEE = 13.0;
+    private static final double SECOND_FEE = 7.0;
+    private static final double OVERPAYMENT = 80.0;
+    private static final double PARTIAL_REFUND = 30.0;
+    private static final String REPAYMENT_AND_REFUND_DATE = "05 March 2026";
 
     /** The repayment paid the fee of the installment that the added fee is due in. */
     @Test
@@ -95,6 +106,54 @@ public class FeignLoanOverpaidAddFeeTest extends FeignLoanTestBase {
         assertFeePaidFromOverpayment(false, false, "15 May 2026", "15 May 2026", false);
     }
 
+    /** A partial refund leaves the loan overpaid, the refund of the rest closes it. */
+    @Test
+    void feeAccountingAfterPartialAndRemainingCreditBalanceRefund() {
+        runWithLoanOverpaidAfterTwoFees(loanId -> {
+            makeCreditBalanceRefund(loanId, repayment(PARTIAL_REFUND, REPAYMENT_AND_REFUND_DATE));
+            assertFeeAccounting(loanId, GetLoansLoanIdStatus::getOverpaid, OVERPAYMENT - PARTIAL_REFUND);
+
+            makeCreditBalanceRefund(loanId, repayment(OVERPAYMENT - PARTIAL_REFUND, REPAYMENT_AND_REFUND_DATE));
+            assertFeeAccounting(loanId, GetLoansLoanIdStatus::getClosedObligationsMet, null);
+        });
+    }
+
+    @Test
+    void feeAccountingAfterFullCreditBalanceRefund() {
+        runWithLoanOverpaidAfterTwoFees(loanId -> {
+            makeCreditBalanceRefund(loanId, repayment(OVERPAYMENT, REPAYMENT_AND_REFUND_DATE));
+            assertFeeAccounting(loanId, GetLoansLoanIdStatus::getClosedObligationsMet, null);
+        });
+    }
+
+    /**
+     * Runs the steps on a loan with periodic accrual accounting that a repayment of both fees and more has overpaid.
+     */
+    private void runWithLoanOverpaidAfterTwoFees(Consumer<Long> steps) {
+        final Long[] ids = new Long[1];
+        runAt(DISBURSEMENT_DATE, () -> {
+            ids[0] = createDisbursedLoan(false, true);
+            addLoanCharge(ids[0], createFee(FIRST_FEE), FEE_DUE_DATES[0], FIRST_FEE);
+            addLoanCharge(ids[0], createFee(SECOND_FEE), FEE_DUE_DATES[1], SECOND_FEE);
+        });
+        runAt(REPAYMENT_AND_REFUND_DATE, () -> {
+            addRepayment(ids[0], repayment(PRINCIPAL + FIRST_FEE + SECOND_FEE + OVERPAYMENT, REPAYMENT_AND_REFUND_DATE));
+            steps.accept(ids[0]);
+        });
+    }
+
+    private void assertFeeAccounting(Long loanId, Function<GetLoansLoanIdStatus, Boolean> status, Double overpaid) {
+        GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+        verifyLoanStatus(loan, status);
+        assertEquals(overpaid, Utils.getDoubleValue(loan.getTotalOverpaid()), "overpaid amount");
+        LocalDate cutoff = Utils.getDateAsLocalDate(REPAYMENT_AND_REFUND_DATE);
+        assertEquals(0.0, interimJournalBalance(loanId, getAccounts().getFeeReceivableAccount().getAccountID().longValue(), cutoff, true),
+                "Fee Receivable");
+        assertEquals(FIRST_FEE + SECOND_FEE, interimJournalBalance(loanId, feeIncomeAccount().getAccountID().longValue(), cutoff, false),
+                "fee income");
+        assertNoAccrualAdjustment(loan);
+    }
+
     private void assertFeePaidFromOverpayment(boolean interestBearing, boolean accounting, String addedOn, String dueDate,
             boolean penalty) {
         final Long[] ids = new Long[2];
@@ -124,11 +183,28 @@ public class FeignLoanOverpaidAddFeeTest extends FeignLoanTestBase {
         assertEquals(overpaidBefore[0].subtract(BigDecimal.valueOf(ADDED_FEE)).doubleValue(), Utils.getDoubleValue(loan.getTotalOverpaid()),
                 "the added charge is paid from the overpayment");
         verifyLoanStatus(loan, GetLoansLoanIdStatus::getOverpaid);
+        assertNoAccrualAdjustment(loan);
+    }
+
+    private void assertNoAccrualAdjustment(GetLoansLoanIdResponse loan) {
         assertTrue(loan.getTransactions().stream().noneMatch(t -> !Boolean.TRUE.equals(t.getManuallyReversed())
                 && "loanTransactionType.accrualAdjustment".equals(t.getType().getCode())), "no accrual is adjusted");
     }
 
     private Long createOverpaidLoanSetup(boolean interestBearing, boolean accounting) {
+        Long loanId = createDisbursedLoan(interestBearing, accounting);
+        Long feeId = createFee(INSTALLMENT_FEE);
+        for (String feeDueDate : FEE_DUE_DATES) {
+            addLoanCharge(loanId, feeId, feeDueDate, INSTALLMENT_FEE);
+        }
+        return loanId;
+    }
+
+    private Long createFee(double amount) {
+        return chargesHelper.createCharge(ChargeRequestBuilders.loanSpecifiedDueDateFee(amount, "EUR")).getResourceId();
+    }
+
+    private Long createDisbursedLoan(boolean interestBearing, boolean accounting) {
         Long clientId = createClient(DISBURSEMENT_DATE);
         PostLoanProductsRequest product = interestBearing ? create4IProgressive() : fourInstallmentsProgressiveWithAdvancedAllocation();
         if (!accounting) {
@@ -142,10 +218,6 @@ public class FeignLoanOverpaidAddFeeTest extends FeignLoanTestBase {
                     }
                 });
         disburseLoan(loanId, BigDecimal.valueOf(PRINCIPAL), DISBURSEMENT_DATE);
-        Long feeId = chargesHelper.createCharge(ChargeRequestBuilders.loanSpecifiedDueDateFee(INSTALLMENT_FEE, "EUR")).getResourceId();
-        for (String feeDueDate : FEE_DUE_DATES) {
-            addLoanCharge(loanId, feeId, feeDueDate, INSTALLMENT_FEE);
-        }
         return loanId;
     }
 
