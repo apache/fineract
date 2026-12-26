@@ -18,23 +18,28 @@
  */
 package org.apache.fineract.infrastructure.survey.service;
 
+import static org.apache.fineract.query.QPpiLikelihoods.ppiLikelihoods;
+import static org.apache.fineract.query.QPpiLikelihoodsPpi.ppiLikelihoodsPpi;
+
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.survey.data.LikelihoodData;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.apache.fineract.infrastructure.survey.domain.LikelihoodProjection;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.rowset.SqlRowSet;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class ReadLikelihoodServiceImpl implements ReadLikelihoodService {
 
     private final JdbcTemplate jdbcTemplate;
-
-    @Autowired
-    ReadLikelihoodServiceImpl(final JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
-    }
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public List<LikelihoodData> retrieveAll(final String ppiName) {
@@ -61,22 +66,14 @@ public class ReadLikelihoodServiceImpl implements ReadLikelihoodService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public LikelihoodData retrieve(final Long likelihoodId) {
-        final SqlRowSet likelihood = this.getLikelihood(likelihoodId);
-
-        likelihood.first();
-
-        return new LikelihoodData().setResourceId(likelihood.getLong("id")).setLikeliHoodName(likelihood.getString("name"))
-                .setLikeliHoodCode(likelihood.getString("code")).setEnabled(likelihood.getLong("enabled"));
-
-    }
-
-    private SqlRowSet getLikelihood(final Long likelihoodId) {
-        String sql = "SELECT lkp.id, lkh.code , lkh.name, lkp.enabled " + " FROM ppi_likelihoods lkh "
-                + " JOIN ppi_likelihoods_ppi lkp on lkp.likelihood_id = lkh.id " + " WHERE lkp.id = ? ";
-
-        return this.jdbcTemplate.queryForRowSet(sql, new Object[] { likelihoodId });
-
+        if (likelihoodId == null) {
+            throw new EmptyResultDataAccessException(1);
+        }
+        return DataAccessUtils
+                .requiredSingleResult(queryFactory.select(new LikelihoodProjection()).from(ppiLikelihoods).innerJoin(ppiLikelihoodsPpi)
+                        .on(ppiLikelihoodsPpi.likelihoodId.eq(ppiLikelihoods.id)).where(ppiLikelihoodsPpi.id.eq(likelihoodId)).fetch());
     }
 
 }
