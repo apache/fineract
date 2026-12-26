@@ -43,12 +43,25 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.CREATEDAT_FIELD_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.UPDATEDAT_FIELD_NAME;
+import static org.apache.fineract.query.QMClient.mClient;
+import static org.apache.fineract.query.QMCodeValue.mCodeValue;
+import static org.apache.fineract.query.QMGroup.mGroup;
+import static org.apache.fineract.query.QMLoan.mLoan;
+import static org.apache.fineract.query.QMOffice.mOffice;
+import static org.apache.fineract.query.QMProductLoan.mProductLoan;
+import static org.apache.fineract.query.QMSavingsAccount.mSavingsAccount;
+import static org.apache.fineract.query.QMSavingsAccountTransaction.mSavingsAccountTransaction;
+import static org.apache.fineract.query.QMSavingsProduct.mSavingsProduct;
+import static org.apache.fineract.query.QMShareProduct.mShareProduct;
+import static org.apache.fineract.query.QMWcLoan.mWcLoan;
+import static org.apache.fineract.query.QMWcLoanProduct.mWcLoanProduct;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.querydsl.core.types.Expression;
 import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberPath;
 import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.sql.SQLQueryFactory;
 import jakarta.persistence.PersistenceException;
@@ -87,6 +100,11 @@ import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeader
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.TableColumnReader;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.querydsl.ddl.AlterTableClause;
+import org.apache.fineract.querydsl.ddl.AlterTableClause.ColumnName;
+import org.apache.fineract.querydsl.ddl.AlterTableClause.ConstraintName;
+import org.apache.fineract.querydsl.ddl.AlterTableClause.IndexName;
+import org.apache.fineract.querydsl.ddl.Column;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -104,12 +122,13 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     private static final String ENTITY_SUB_TYPE = "entity_subtype";
     private static final String ERROR_MSG_DATATABLE_COLUMN_MISSING_UPDATE_PARSE = "error.msg.datatable.column.missing.update.parse";
     private static final String DOES_NOT_EXIST = "does.not.exist";
-    private static final String ALTER_TABLE = "ALTER TABLE ";
     private static final String RESOURCE_DATATABLE = "datatable";
     private static final String DEFAULT_NULL = " DEFAULT NULL";
     private static final String FOREIGN_KEY_CLAUSE = " FOREIGN KEY (";
     private static final String REFERENCES_CLAUSE = "REFERENCES ";
     private static final String NOT_NULL_CLAUSE = " NOT NULL";
+    private static final int DECIMAL_PRECISION = 19;
+    private static final int DECIMAL_SCALE = 6;
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseTypeResolver databaseTypeResolver;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
@@ -317,52 +336,24 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
             final String entitySubType = this.fromJsonHelper.extractStringNamed(API_PARAM_SUBTYPE, element);
 
             datatableUtil.validateDatatableName(datatableName);
-            int rowCount = getDatatableRowCount(datatableName);
+            final int rowCount = getDatatableRowCount(datatableName);
             final List<ResultsetColumnHeaderData> columnHeaderData = this.genericDataService.fillResultsetColumnHeaders(datatableName);
             final Map<String, ResultsetColumnHeaderData> mapColumnNameDefinition = searchUtil.mapHeadersToName(columnHeaderData);
 
             final boolean isConstraintApproach = this.configurationDomainService.isConstraintApproachEnabledForDatatables();
 
+            final AlterTableClause alter = new AlterTableClause(queryFactory, datatableName);
             if (!StringUtils.isBlank(entitySubType)) {
                 jdbcTemplate.update("update x_registered_table SET entity_subtype=? WHERE registered_table_name = ?", // NOSONAR
                         new Object[] { entitySubType, datatableName });
             }
 
             if (!StringUtils.isBlank(entityName)) {
-                EntityTables entityTable = datatableUtil.resolveEntity(entityName);
-                EntityTables oldEntityTable = datatableUtil.queryForApplicationEntity(datatableName);
+                final EntityTables entityTable = datatableUtil.resolveEntity(entityName);
+                final EntityTables oldEntityTable = datatableUtil.queryForApplicationEntity(datatableName);
                 if (entityTable != oldEntityTable) {
-                    final String oldFKName = datatableUtil.getFKField(oldEntityTable);
-                    final String newFKName = datatableUtil.getFKField(entityTable);
-                    final String oldConstraintName = datatableName.toLowerCase(Locale.ROOT).replaceAll("\\s", "_") + "_" + oldFKName;
-                    final String newConstraintName = datatableName.toLowerCase(Locale.ROOT).replaceAll("\\s", "_") + "_" + newFKName;
-                    StringBuilder sqlBuilder = new StringBuilder();
-
-                    String fullOldFk = "fk_" + oldFKName;
-                    String fullOldConstraint = "fk_" + oldConstraintName;
-                    String fullNewFk = "fk_" + newFKName;
-                    String fullNewConstraint = "fk_" + newConstraintName;
-                    if (mapColumnNameDefinition.containsKey(TABLE_FIELD_ID)) {
-                        sqlBuilder.append(ALTER_TABLE).append(sqlGenerator.escape(datatableName)).append(" DROP KEY ")
-                                .append(sqlGenerator.escape(fullOldFk)).append(",").append("DROP FOREIGN KEY ")
-                                .append(sqlGenerator.escape(fullOldConstraint)).append(",").append("CHANGE COLUMN ")
-                                .append(sqlGenerator.escape(oldFKName)).append(" ").append(sqlGenerator.escape(newFKName))
-                                .append(" BIGINT NOT NULL,").append("ADD KEY ").append(sqlGenerator.escape(fullNewFk)).append(" (")
-                                .append(sqlGenerator.escape(newFKName)).append("),").append("ADD CONSTRAINT ")
-                                .append(sqlGenerator.escape(fullNewConstraint)).append(FOREIGN_KEY_CLAUSE)
-                                .append(sqlGenerator.escape(newFKName)).append(") ").append(REFERENCES_CLAUSE)
-                                .append(sqlGenerator.escape(entityTable.getApptableName())).append(" (").append(TABLE_FIELD_ID).append(")");
-                    } else {
-                        sqlBuilder.append(ALTER_TABLE).append(sqlGenerator.escape(datatableName)).append(" DROP FOREIGN KEY ")
-                                .append(sqlGenerator.escape(fullOldConstraint)).append(",").append("CHANGE COLUMN ")
-                                .append(sqlGenerator.escape(oldFKName)).append(" ").append(sqlGenerator.escape(newFKName))
-                                .append(" BIGINT NOT NULL,").append("ADD CONSTRAINT ").append(sqlGenerator.escape(fullNewConstraint))
-                                .append(FOREIGN_KEY_CLAUSE).append(sqlGenerator.escape(newFKName)).append(") ").append(REFERENCES_CLAUSE)
-                                .append(sqlGenerator.escape(entityTable.getApptableName())).append(" (").append(TABLE_FIELD_ID).append(")");
-                    }
-
-                    this.jdbcTemplate.execute(sqlBuilder.toString());
-                    tableColumnReader.evict(datatableName);
+                    replaceEntity(alter, oldEntityTable, entityTable, mapColumnNameDefinition.containsKey(TABLE_FIELD_ID));
+                    execute(alter);
 
                     deregisterDatatable(datatableName);
                     registerDatatable(datatableName, entityName, entitySubType);
@@ -377,7 +368,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
                 // Check if any of the columns to be dropped have non-NULL values
                 if (rowCount > 0) {
                     for (final JsonElement column : dropColumns) {
-                        JsonObject columnAsJson = column.getAsJsonObject();
+                        final JsonObject columnAsJson = column.getAsJsonObject();
                         final String columnName = columnAsJson.has(API_FIELD_NAME) ? columnAsJson.get(API_FIELD_NAME).getAsString() : null;
                         if (columnName != null && hasNonNullValues(datatableName, columnName)) {
                             throw new GeneralPlatformDomainRuleException("error.msg.non.empty.datatable.column.cannot.be.deleted",
@@ -385,84 +376,45 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
                         }
                     }
                 }
-                StringBuilder sqlBuilder = new StringBuilder(ALTER_TABLE + sqlGenerator.escape(datatableName));
-                final StringBuilder constrainBuilder = new StringBuilder();
                 final List<String> codeMappings = new ArrayList<>();
                 for (final JsonElement column : dropColumns) {
-                    parseDatatableColumnForDrop(column.getAsJsonObject(), sqlBuilder, datatableName, constrainBuilder, codeMappings);
+                    parseDatatableColumnForDrop(column.getAsJsonObject(), alter, codeMappings);
                 }
-
-                // Remove the first comma, right after ALTER TABLE datatable
-                final int indexOfFirstComma = sqlBuilder.indexOf(",");
-                if (indexOfFirstComma != -1) {
-                    sqlBuilder.deleteCharAt(indexOfFirstComma);
-                }
-                sqlBuilder.append(constrainBuilder);
-                this.jdbcTemplate.execute(sqlBuilder.toString());
-                tableColumnReader.evict(datatableName);
+                execute(alter);
                 deleteColumnCodeMapping(codeMappings);
             }
             if (addColumns != null) {
-                StringBuilder sqlBuilder = new StringBuilder(ALTER_TABLE + sqlGenerator.escape(datatableName));
-                final StringBuilder constrainBuilder = new StringBuilder();
                 final Map<String, Long> codeMappings = new HashMap<>();
                 for (final JsonElement column : addColumns) {
-                    JsonObject columnAsJson = column.getAsJsonObject();
+                    final JsonObject columnAsJson = column.getAsJsonObject();
                     if (rowCount > 0 && columnAsJson.has(API_FIELD_MANDATORY) && columnAsJson.get(API_FIELD_MANDATORY).getAsBoolean()) {
                         throw new GeneralPlatformDomainRuleException("error.msg.non.empty.datatable.mandatory.column.cannot.be.added",
                                 "Non empty datatable mandatory columns can not be added.");
                     }
-                    parseDatatableColumnForAdd(columnAsJson, sqlBuilder, datatableName.toLowerCase(Locale.ROOT).replaceAll("\\s", "_"),
-                            constrainBuilder, codeMappings, isConstraintApproach);
+                    parseDatatableColumnForAdd(columnAsJson, alter, codeMappings, isConstraintApproach);
                 }
-
-                // Remove the first comma, right after ALTER TABLE datatable
-                final int indexOfFirstComma = sqlBuilder.indexOf(",");
-                if (indexOfFirstComma != -1) {
-                    sqlBuilder.deleteCharAt(indexOfFirstComma);
-                }
-                sqlBuilder.append(constrainBuilder);
-                jdbcTemplate.execute(sqlBuilder.toString());
-                tableColumnReader.evict(datatableName);
+                execute(alter);
                 createIndexesForTable(datatableName, addColumns);
                 registerColumnCodeMapping(codeMappings);
             }
             if (changeColumns != null) {
-                final StringBuilder renameBuilder = new StringBuilder();
-                StringBuilder changeBuilder = new StringBuilder();
-                final StringBuilder constrainBuilder = new StringBuilder();
                 final Map<String, Long> codeMappings = new HashMap<>();
                 final List<String> removeMappings = new ArrayList<>();
                 for (final JsonElement column : changeColumns) {
                     // remove NULL values from column where mandatory is true
                     removeNullValuesFromStringColumn(datatableName, column.getAsJsonObject(), mapColumnNameDefinition);
-                    parseDatatableColumnForUpdate(column.getAsJsonObject(), mapColumnNameDefinition, datatableName, renameBuilder,
-                            changeBuilder, constrainBuilder, codeMappings, removeMappings, isConstraintApproach);
-                }
-
-                // Remove the first comma, right after ALTER TABLE datatable
-                StringBuilder sqlBuilder = renameBuilder;
-                if (!changeBuilder.isEmpty() || !constrainBuilder.isEmpty()) {
-                    int idx = changeBuilder.indexOf(",");
-                    if (idx > -1) {
-                        changeBuilder.deleteCharAt(idx);
-                    } else if ((idx = constrainBuilder.indexOf(",")) > -1) {
-                        constrainBuilder.deleteCharAt(idx);
-                    }
-                    sqlBuilder.append(ALTER_TABLE + sqlGenerator.escape(datatableName)).append(changeBuilder).append(constrainBuilder);
+                    parseDatatableColumnForUpdate(column.getAsJsonObject(), mapColumnNameDefinition, alter, codeMappings, removeMappings,
+                            isConstraintApproach);
                 }
 
                 try {
-                    if (!sqlBuilder.isEmpty()) {
-                        jdbcTemplate.execute(sqlBuilder.toString());
-                        tableColumnReader.evict(datatableName);
-                    }
+                    execute(alter);
                     deleteColumnCodeMapping(removeMappings);
                     registerColumnCodeMapping(codeMappings);
                     // update unique constraint
                     updateUniqueConstraintsForTable(datatableName, changeColumns, mapColumnNameDefinition);
                     // update indexes
-                    updateIndexesForTable(datatableName, changeColumns, mapColumnNameDefinition);
+                    updateIndexesForTable(alter, changeColumns, mapColumnNameDefinition);
                 } catch (final RuntimeException e) {
                     log.error("Exception while modifying a datatable", e);
                     if (e.getMessage().contains("Error on rename")) {
@@ -679,9 +631,69 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         }
     }
 
-    private void parseDatatableColumnForAdd(final JsonObject column, StringBuilder sqlBuilder, final String dataTableNameAlias,
-            final StringBuilder constrainBuilder, final Map<String, Long> codeMappings, final boolean isConstraintApproach) {
+    private static String datatableAlias(final String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("\\s", "_");
+    }
 
+    private void replaceEntity(final AlterTableClause alter, final EntityTables previous, final EntityTables entity,
+            final boolean multiRow) {
+        final String oldName = previous.getForeignKeyColumnNameOnDatatable();
+        final String newName = entity.getForeignKeyColumnNameOnDatatable();
+        final String prefix = "fk_" + datatableAlias(alter.table()) + "_";
+        final NumberPath<Long> source = alter.numberPath(Long.class, oldName);
+        final NumberPath<Long> target = alter.numberPath(Long.class, newName);
+        if (multiRow) {
+            alter.dropKey(new IndexName("fk_" + oldName));
+        }
+        final Column<Long> foreignKey = Column.of(target, columnType(JdbcJavaType.BIGINT, Long.class)).notNull();
+        alter.dropForeignKey(new ConstraintName(prefix + oldName)).changeColumn(source, foreignKey);
+        if (multiRow) {
+            alter.addKey(new IndexName("fk_" + newName), target);
+        }
+        alter.addForeignKey(new ConstraintName(prefix + newName), target, entityReference(entity));
+    }
+
+    private static NumberPath<Long> entityReference(final EntityTables entity) {
+        return switch (entity) {
+            case CLIENT -> mClient.id;
+            case GROUP, CENTER -> mGroup.id;
+            case OFFICE -> mOffice.id;
+            case LOAN_PRODUCT -> mProductLoan.id;
+            case LOAN -> mLoan.id;
+            case SAVINGS_PRODUCT -> mSavingsProduct.id;
+            case SAVINGS -> mSavingsAccount.id;
+            case SAVINGS_TRANSACTION -> mSavingsAccountTransaction.id;
+            case SHARE_PRODUCT -> mShareProduct.id;
+            case WC_LOAN_PRODUCT -> mWcLoanProduct.id;
+            case WC_LOAN -> mWcLoan.id;
+        };
+    }
+
+    private <T> Column.Type<T> columnType(final JdbcJavaType type, final Class<T> javaType) {
+        if (!type.getJavaType().getObjectType().getTypeClass().equals(javaType)) {
+            throw new IllegalArgumentException("Incompatible Java type for " + type);
+        }
+        final DatabaseType dialect = databaseTypeResolver.databaseType();
+        return new Column.Type<>(javaType, (precision, scale) -> type.formatSql(dialect, precision, scale));
+    }
+
+    private Column<?> columnDefinition(final AlterTableClause alter, final String name, final JdbcJavaType type, final Integer precision,
+            final boolean mandatory) {
+        final Column<?> column = alter.column(name, columnType(type, type.getJavaType().getObjectType().getTypeClass()));
+        final Column<?> definition = mandatory ? column.notNull() : column;
+        if (type.isDecimalType()) {
+            return definition.size(DECIMAL_PRECISION, DECIMAL_SCALE);
+        }
+        return precision == null ? definition : definition.size(precision);
+    }
+
+    private static ColumnName position(final String name) {
+        return name == null ? null : new ColumnName(name);
+    }
+
+    private void parseDatatableColumnForAdd(final JsonObject column, final AlterTableClause alter, final Map<String, Long> codeMappings,
+            final boolean isConstraintApproach) {
+        final String dataTableNameAlias = datatableAlias(alter.table());
         String name = column.has(API_FIELD_NAME) ? column.get(API_FIELD_NAME).getAsString() : null;
         final String type = column.has(API_FIELD_TYPE) ? column.get(API_FIELD_TYPE).getAsString().toLowerCase(Locale.ROOT) : null;
         final Integer length = column.has(API_FIELD_LENGTH) ? column.get(API_FIELD_LENGTH).getAsInt() : null;
@@ -689,85 +701,72 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         final boolean unique = column.has(API_FIELD_UNIQUE) && column.get(API_FIELD_UNIQUE).getAsBoolean();
         final String after = column.has(API_FIELD_AFTER) ? column.get(API_FIELD_AFTER).getAsString() : null;
         final String code = column.has(API_FIELD_CODE) ? column.get(API_FIELD_CODE).getAsString() : null;
-
-        if (StringUtils.isNotBlank(code)) {
-            if (isConstraintApproach) {
-                String fkName = "fk_" + dataTableNameAlias + "_" + name;
-                codeMappings.put(dataTableNameAlias + "_" + name, this.codeReadPlatformService.retrieveCode(code).getId());
-                constrainBuilder.append(",ADD CONSTRAINT  ").append(sqlGenerator.escape(fkName)).append(" ").append("FOREIGN KEY (")
-                        .append(sqlGenerator.escape(name)).append(") ").append(REFERENCES_CLAUSE)
-                        .append(sqlGenerator.escape(CODE_VALUES_TABLE)).append(" (").append(TABLE_FIELD_ID).append(")");
-            } else {
-                name = datatableColumnNameToCodeValueName(name, code);
-            }
+        final boolean constrainedCode = isConstraintApproach && StringUtils.isNotBlank(code);
+        if (constrainedCode) {
+            codeMappings.put(dataTableNameAlias + "_" + name, this.codeReadPlatformService.retrieveCode(code).getId());
+        } else if (StringUtils.isNotBlank(code)) {
+            name = datatableColumnNameToCodeValueName(name, code);
         }
-        sqlBuilder.append(", ADD ").append(sqlGenerator.escape(name)).append(" ").append(mapApiTypeToDbType(type, length));
-
-        if (unique) {
-            String uniqueKeyName = datatableKeywordGenerator.generateUniqueKeyName(dataTableNameAlias, name);
-            constrainBuilder.append(",ADD CONSTRAINT  ").append(sqlGenerator.escape(uniqueKeyName)).append(" ").append("UNIQUE (")
-                    .append(sqlGenerator.escape(name)).append(")");
+        final ConstraintName uniqueName = unique
+                ? new ConstraintName(datatableKeywordGenerator.generateUniqueKeyName(dataTableNameAlias, name))
+                : null;
+        final JdbcJavaType jdbcType = DatatableCommandFromApiJsonDeserializer.mapApiTypeToJdbcType(type);
+        final Integer precision = columnPrecision(type, length);
+        final Column<?> added = columnDefinition(alter, name, jdbcType, precision, mandatory);
+        alter.addColumn(added, position(after));
+        if (constrainedCode) {
+            alter.addForeignKey(new ConstraintName("fk_" + dataTableNameAlias + "_" + name), alter.numberPath(Integer.class, name),
+                    mCodeValue.id);
         }
-
-        if (mandatory) {
-            sqlBuilder.append(NOT_NULL_CLAUSE);
-        } else {
-            sqlBuilder.append(DEFAULT_NULL);
-        }
-
-        if (after != null) {
-            sqlBuilder.append(" AFTER ").append(sqlGenerator.escape(after));
+        if (uniqueName != null) {
+            alter.addUniqueConstraint(uniqueName, added.path());
         }
     }
 
     private void parseDatatableColumnForUpdate(final JsonObject column,
-            final Map<String, ResultsetColumnHeaderData> mapColumnNameDefinition, final String datatableName, StringBuilder renameBuilder,
-            StringBuilder changeBuilder, final StringBuilder constrainBuilder, final Map<String, Long> codeMappings,
-            final List<String> removeMappings, final boolean isConstraintApproach) {
+            final Map<String, ResultsetColumnHeaderData> mapColumnNameDefinition, final AlterTableClause alter,
+            final Map<String, Long> codeMappings, final List<String> removeMappings, final boolean isConstraintApproach) {
         String oldName = column.has(API_FIELD_NAME) ? column.get(API_FIELD_NAME).getAsString() : null;
         if (!mapColumnNameDefinition.containsKey(oldName)) {
             throw new PlatformDataIntegrityException(ERROR_MSG_DATATABLE_COLUMN_MISSING_UPDATE_PARSE,
                     "Column " + oldName + " does not exist.", oldName);
         }
         final String lengthStr = column.has(API_FIELD_LENGTH) ? column.get(API_FIELD_LENGTH).getAsString() : null;
-        Long length = StringUtils.isNotBlank(lengthStr) ? Long.parseLong(lengthStr) : null;
+        final Long length = StringUtils.isNotBlank(lengthStr) ? Long.parseLong(lengthStr) : null;
         String newName = column.has(API_FIELD_NEWNAME) ? column.get(API_FIELD_NEWNAME).getAsString() : null;
         final Boolean newMandatory = column.has(API_FIELD_MANDATORY) ? column.get(API_FIELD_MANDATORY).getAsBoolean() : null;
         final String after = column.has(API_FIELD_AFTER) ? column.get(API_FIELD_AFTER).getAsString() : null;
         final String code = column.has(API_FIELD_CODE) ? column.get(API_FIELD_CODE).getAsString() : null;
         final String newCode = column.has(API_FIELD_NEWCODE) ? column.get(API_FIELD_NEWCODE).getAsString() : null;
-        final String dataTableNameAlias = datatableName.toLowerCase(Locale.ROOT).replaceAll("\\s", "_");
+        final String dataTableNameAlias = datatableAlias(alter.table());
+        ConstraintName codeKey = null;
         if (isConstraintApproach) {
             if (StringUtils.isBlank(newName)) {
                 newName = oldName;
             }
-            String fkName = "fk_" + dataTableNameAlias + "_" + oldName;
-            String newFkName = "fk_" + dataTableNameAlias + "_" + newName;
+            final ConstraintName fkName = new ConstraintName("fk_" + dataTableNameAlias + "_" + oldName);
+            final ConstraintName newFkName = new ConstraintName("fk_" + dataTableNameAlias + "_" + newName);
             if (!equalsIgnoreCase(code, newCode) || !equalsIgnoreCase(oldName, newName)) {
                 if (equalsIgnoreCase(code, newCode)) {
                     final int codeId = getCodeIdForColumn(dataTableNameAlias, oldName);
                     if (codeId > 0) {
                         removeMappings.add(dataTableNameAlias + "_" + oldName);
-                        constrainBuilder.append(", DROP CONSTRAINT ").append(sqlGenerator.escape(fkName)).append(" ");
+                        alter.dropConstraint(fkName);
                         codeMappings.put(dataTableNameAlias + "_" + newName, (long) codeId);
-                        constrainBuilder.append(", ADD CONSTRAINT ").append(sqlGenerator.escape(newFkName)).append(" ")
-                                .append("FOREIGN KEY (").append(sqlGenerator.escape(newName)).append(") ").append(REFERENCES_CLAUSE)
-                                .append(sqlGenerator.escape(CODE_VALUES_TABLE)).append(" (").append(TABLE_FIELD_ID).append(")");
+                        codeKey = newFkName;
                     }
 
                 } else {
                     if (code != null) {
                         removeMappings.add(dataTableNameAlias + "_" + oldName);
                         if (newCode == null || !equalsIgnoreCase(oldName, newName)) {
-                            constrainBuilder.append(", DROP CONSTRAINT ").append(sqlGenerator.escape(fkName)).append(" ");
+                            alter.dropConstraint(fkName);
                         }
                     }
                     if (newCode != null) {
                         codeMappings.put(dataTableNameAlias + "_" + newName, this.codeReadPlatformService.retrieveCode(newCode).getId());
                         if (code == null || !equalsIgnoreCase(oldName, newName)) {
-                            constrainBuilder.append(", ADD CONSTRAINT  ").append(sqlGenerator.escape(newFkName)).append(" ")
-                                    .append("FOREIGN KEY (").append(sqlGenerator.escape(newName)).append(") ").append(REFERENCES_CLAUSE)
-                                    .append(sqlGenerator.escape(CODE_VALUES_TABLE)).append(" (").append(TABLE_FIELD_ID).append(")");
+                            codeKey = newFkName;
                         }
                     }
                 }
@@ -782,67 +781,66 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
                 }
             }
         }
-        DatabaseType dialect = databaseTypeResolver.databaseType();
-        ResultsetColumnHeaderData columnHeader = mapColumnNameDefinition.get(oldName);
-        final JdbcJavaType type = columnHeader.getColumnType();
-        boolean nameChanged = !StringUtils.isBlank(newName) && !newName.equals(oldName);
-        boolean lengthChanged = length != null && !length.equals(columnHeader.getColumnLength()) && type.hasPrecision(dialect);
-        boolean nullityChanged = newMandatory != null && newMandatory != columnHeader.isMandatory();
-        boolean afterChanged = after != null && databaseTypeResolver.isMySQL();
-        if (nameChanged || lengthChanged || nullityChanged || afterChanged) {
-            Integer precision = length == null ? null : length.intValue();
-            Integer scale = null;
-            if (type.isDecimalType()) {
-                precision = 19;
-                scale = 6;
+        final String name = StringUtils.isBlank(newName) ? oldName : newName;
+        final ResultsetColumnHeaderData header = mapColumnNameDefinition.get(oldName);
+        final JdbcJavaType type = header.getColumnType();
+        final boolean mandatory = newMandatory == null ? header.isMandatory() : newMandatory;
+        final Integer precision = length == null ? null : length.intValue();
+        if (codeKey != null) {
+            alter.addForeignKey(codeKey, alter.numberPath(Integer.class, name), mCodeValue.id);
+        }
+        final Column<?> target = columnDefinition(alter, name, type, precision, mandatory);
+        final boolean resized = length != null && !length.equals(header.getColumnLength())
+                && type.hasPrecision(databaseTypeResolver.databaseType());
+        changeColumn(alter, oldName, target, resized, mandatory != header.isMandatory(), position(after));
+    }
+
+    private <T> void changeColumn(final AlterTableClause alter, final String oldName, final Column<T> target, final boolean resized,
+            final boolean nullabilityChanged, final ColumnName after) {
+        final boolean renamed = !oldName.equals(target.metadata().getName());
+        if (databaseTypeResolver.isMySQL()) {
+            if (renamed) {
+                alter.changeColumn(alter.path(target.type().javaType(), oldName), target, after);
+            } else if (resized || nullabilityChanged || after != null) {
+                alter.modifyColumn(target, after);
             }
-            String colName = StringUtils.isBlank(newName) ? oldName : newName;
-            boolean mandatory = newMandatory == null ? columnHeader.isMandatory() : newMandatory;
-            if (databaseTypeResolver.isMySQL()) {
-                String modifySql = nameChanged ? ("CHANGE " + sqlGenerator.escape(oldName) + " " + sqlGenerator.escape(colName))
-                        : (" MODIFY " + sqlGenerator.escape(colName));
-                changeBuilder.append(", ").append(modifySql).append(" ").append(type.formatSql(dialect, precision, scale))
-                        .append(mandatory ? NOT_NULL_CLAUSE : DEFAULT_NULL);
-                if (after != null) {
-                    changeBuilder.append(" AFTER ").append(sqlGenerator.escape(after));
-                }
+            return;
+        }
+        if (renamed) {
+            alter.renameColumn(alter.path(target.type().javaType(), oldName), target.path());
+        }
+        if (resized) {
+            alter.alterColumnType(target);
+        }
+        if (nullabilityChanged) {
+            if (target.metadata().isNullable()) {
+                alter.dropNotNull(target.path());
             } else {
-                if (nameChanged) {
-                    renameBuilder.append(ALTER_TABLE).append(sqlGenerator.escape(datatableName)).append(" RENAME COLUMN ")
-                            .append(sqlGenerator.escape(oldName)).append(" TO ").append(sqlGenerator.escape(newName)).append("; ");
-                }
-                if (lengthChanged) {
-                    changeBuilder.append(", ALTER ").append(sqlGenerator.escape(colName)).append(" type ")
-                            .append(type.formatSql(dialect, precision, scale));
-                }
-                if (nullityChanged) {
-                    changeBuilder.append(", ALTER ").append(sqlGenerator.escape(colName))
-                            .append(mandatory ? " set not null" : " drop not null");
-                }
+                alter.setNotNull(target.path());
             }
         }
     }
 
-    private void parseDatatableColumnForDrop(final JsonObject column, StringBuilder sqlBuilder, final String datatableName,
-            final StringBuilder constrainBuilder, final List<String> codeMappings) {
-        final String datatableAlias = datatableName.toLowerCase(Locale.ROOT).replaceAll("\\s", "_");
+    private void parseDatatableColumnForDrop(final JsonObject column, final AlterTableClause alter, final List<String> codeMappings) {
+        final String datatableName = alter.table();
+        final String datatableAlias = datatableAlias(datatableName);
         final String name = column.has(API_FIELD_NAME) ? column.get(API_FIELD_NAME).getAsString() : null;
         if (name == null) {
             throw new GeneralPlatformDomainRuleException("error.msg.missing.datatable.column.name",
                     "Datatable column name to drop is missing.");
         }
-        sqlBuilder.append(", DROP COLUMN ").append(sqlGenerator.escape(name)).append(" ");
+        alter.dropColumn(new ColumnName(name));
 
-        String fkName = "fk_" + datatableAlias + "_" + name;
-        String schemaSql = databaseTypeResolver.isMySQL() ? "i.TABLE_SCHEMA = SCHEMA()"
+        final String fkName = "fk_" + datatableAlias + "_" + name;
+        final String schemaSql = databaseTypeResolver.isMySQL() ? "i.TABLE_SCHEMA = SCHEMA()"
                 : "i.table_catalog = current_catalog AND i.table_schema = current_schema";
-        String findFKSql = "SELECT count(*) FROM information_schema.TABLE_CONSTRAINTS i" + " WHERE i.CONSTRAINT_TYPE = 'FOREIGN KEY' AND "
-                + schemaSql + " AND i.TABLE_NAME = ? AND i.CONSTRAINT_NAME = ?";
+        final String findFKSql = "SELECT count(*) FROM information_schema.TABLE_CONSTRAINTS i"
+                + " WHERE i.CONSTRAINT_TYPE = 'FOREIGN KEY' AND " + schemaSql + " AND i.TABLE_NAME = ? AND i.CONSTRAINT_NAME = ?";
 
         final Integer count = this.jdbcTemplate.queryForObject(findFKSql, Integer.class, datatableName, fkName); // NOSONAR
         if (count != null && count > 0) {
             codeMappings.add(datatableAlias + "_" + name);
-            constrainBuilder.append(", DROP FOREIGN KEY ").append(sqlGenerator.escape(fkName)).append(" ");
+            alter.dropForeignKeyAfterColumns(new ConstraintName(fkName));
         }
     }
 
@@ -968,37 +966,37 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         this.jdbcTemplate.execute(sql); // NOSONAR
     }
 
-    private void updateIndexesForTable(String datatableName, JsonArray changeColumns,
-            Map<String, ResultsetColumnHeaderData> mapColumnNameDefinition) {
+    private void updateIndexesForTable(final AlterTableClause alter, final JsonArray changeColumns,
+            final Map<String, ResultsetColumnHeaderData> mapColumnNameDefinition) {
         for (final JsonElement column : changeColumns) {
-            String name = column.getAsJsonObject().has(API_FIELD_NAME) ? column.getAsJsonObject().get(API_FIELD_NAME).getAsString() : null;
+            final JsonObject field = column.getAsJsonObject();
+            final String name = field.has(API_FIELD_NAME) ? field.get(API_FIELD_NAME).getAsString() : null;
             if (!mapColumnNameDefinition.containsKey(name)) {
                 throw new PlatformDataIntegrityException(ERROR_MSG_DATATABLE_COLUMN_MISSING_UPDATE_PARSE,
                         "Column " + name + " does not exist.", name);
             }
-            updateIndexForColumn(datatableName, column.getAsJsonObject(),
-                    mapColumnNameDefinition.get(column.getAsJsonObject().get(API_FIELD_NAME).getAsString()));
+            updateIndexForColumn(alter, field, name);
         }
     }
 
-    private void updateIndexForColumn(String datatableName, JsonObject column, ResultsetColumnHeaderData columnMetaData) {
-        String name = column.has(API_FIELD_NAME) ? column.get(API_FIELD_NAME).getAsString() : null;
-        String columnNewName = column.has(API_FIELD_NEWNAME) ? column.get(API_FIELD_NEWNAME).getAsString() : null;
+    private void updateIndexForColumn(final AlterTableClause alter, final JsonObject column, final String name) {
+        final String datatableName = alter.table();
+        final String columnNewName = column.has(API_FIELD_NEWNAME) ? column.get(API_FIELD_NEWNAME).getAsString() : null;
         final boolean isAlreadyUnique = genericDataService.isExplicitlyUnique(datatableName, name);
         final boolean setForUnique = column.has(API_FIELD_UNIQUE) ? column.get(API_FIELD_UNIQUE).getAsBoolean() : isAlreadyUnique;
         if (setForUnique) {
             return;
         }
         final boolean isAlreadyIndexed = genericDataService.isExplicitlyIndexed(datatableName, name);
-        boolean setForIndexed = column.has(API_FIELD_INDEXED) ? column.get(API_FIELD_INDEXED).getAsBoolean() : isAlreadyIndexed;
+        final boolean setForIndexed = column.has(API_FIELD_INDEXED) ? column.get(API_FIELD_INDEXED).getAsBoolean() : isAlreadyIndexed;
 
-        String indexName = datatableKeywordGenerator.generateIndexName(datatableName, name);
+        final String indexName = datatableKeywordGenerator.generateIndexName(datatableName, name);
         if (isAlreadyIndexed) {
             if (!setForIndexed) {
                 // drop index
-                dropIndex(datatableName, indexName);
+                dropIndex(alter, indexName);
             } else { // if column name changed
-                checkColumnRenameAndModifyIndex(datatableName, columnNewName, indexName);
+                checkColumnRenameAndModifyIndex(alter, columnNewName, indexName);
             }
         } else if (setForIndexed) {
             checkColumnRenameAndCreateIndex(datatableName, name, columnNewName, indexName);
@@ -1016,12 +1014,13 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         }
     }
 
-    private void checkColumnRenameAndModifyIndex(String datatableName, String columnNewName, String existingIndex) {
+    private void checkColumnRenameAndModifyIndex(final AlterTableClause alter, final String columnNewName, final String existingIndex) {
         if (columnNewName != null) {
             // drop index with previous name
-            dropIndex(datatableName, existingIndex);
+            dropIndex(alter, existingIndex);
             // create index with new name
-            String newIndexName = datatableKeywordGenerator.generateIndexName(datatableName, columnNewName);
+            final String datatableName = alter.table();
+            final String newIndexName = datatableKeywordGenerator.generateIndexName(datatableName, columnNewName);
             createIndex(newIndexName, datatableName, columnNewName);
         }
     }
@@ -1034,13 +1033,18 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         jdbcTemplate.execute(sqlIndexUpdateBuilder);
     }
 
-    private void dropIndex(String datatableName, String uniqueIndexName) {
-        StringBuilder sqlIndexUpdateBuilder = new StringBuilder();
-        if (databaseTypeResolver.isMySQL()) {
-            sqlIndexUpdateBuilder.append(ALTER_TABLE).append(sqlGenerator.escape(datatableName)).append(" ");
+    private void execute(final AlterTableClause alter) {
+        if (alter.execute()) {
+            tableColumnReader.evict(alter.table());
         }
-        sqlIndexUpdateBuilder.append("DROP INDEX ").append(sqlGenerator.escape(uniqueIndexName)).append(";");
-        jdbcTemplate.execute(sqlIndexUpdateBuilder.toString());
+    }
+
+    private void dropIndex(final AlterTableClause alter, final String uniqueIndexName) {
+        if (databaseTypeResolver.isMySQL()) {
+            alter.dropIndex(new IndexName(uniqueIndexName)).execute();
+        } else {
+            jdbcTemplate.execute("DROP INDEX " + sqlGenerator.escape(uniqueIndexName) + ";");
+        }
     }
 
     private void validateDataTableExists(final String datatableName) {
@@ -1062,20 +1066,26 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     @NonNull
-    private String mapApiTypeToDbType(String apiType, Integer length) {
+    private String mapApiTypeToDbType(final String apiType, final Integer length) {
         if (StringUtils.isEmpty(apiType)) {
             return "";
         }
-        JdbcJavaType jdbcType = DatatableCommandFromApiJsonDeserializer.mapApiTypeToJdbcType(apiType);
-        DatabaseType dialect = databaseTypeResolver.databaseType();
+        final JdbcJavaType jdbcType = DatatableCommandFromApiJsonDeserializer.mapApiTypeToJdbcType(apiType);
+        final DatabaseType dialect = databaseTypeResolver.databaseType();
         if (jdbcType.isDecimalType()) {
-            return jdbcType.formatSql(dialect, 19, 6); // TODO: parameter length is not used
-        } else if (apiType.equalsIgnoreCase(API_FIELD_TYPE_DROPDOWN)) {
-            return jdbcType.formatSql(dialect, 11); // TODO: parameter length is not used
-        } else if (apiType.equalsIgnoreCase(API_FIELD_TYPE_DATETIME) || apiType.equalsIgnoreCase(API_FIELD_TYPE_TIMESTAMP)) {
-            return jdbcType.formatSql(dialect, 6);
+            return jdbcType.formatSql(dialect, DECIMAL_PRECISION, DECIMAL_SCALE);
         }
-        return jdbcType.formatSql(dialect, length);
+        return jdbcType.formatSql(dialect, columnPrecision(apiType, length));
+    }
+
+    private static Integer columnPrecision(final String apiType, final Integer length) {
+        if (apiType.equalsIgnoreCase(API_FIELD_TYPE_DROPDOWN)) {
+            return 11;
+        }
+        if (apiType.equalsIgnoreCase(API_FIELD_TYPE_DATETIME) || apiType.equalsIgnoreCase(API_FIELD_TYPE_TIMESTAMP)) {
+            return 6;
+        }
+        return length;
     }
 
     private int getDatatableRowCount(final String datatableName) {
