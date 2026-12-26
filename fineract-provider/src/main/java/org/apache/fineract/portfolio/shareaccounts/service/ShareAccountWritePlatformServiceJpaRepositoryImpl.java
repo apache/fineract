@@ -317,6 +317,10 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
     public CommandProcessingResult undoApproveShareAccount(Long accountId, JsonCommand jsonCommand) {
         try {
             ShareAccount account = this.shareAccountRepository.findOneInUserScope(accountId);
+            final Long approvedShares = account.getTotalApprovedShares();
+            final List<Long> journalEntryTransactions = account.getShareAccountTransactions().stream()
+                    .filter(transaction -> transaction.isActive() && !transaction.isChargeTransaction()).map(ShareAccountTransaction::getId)
+                    .toList();
             Map<String, Object> changes = this.accountDataSerializer.validateAndUndoApprove(jsonCommand, account);
             if (!changes.isEmpty()) {
                 this.shareAccountRepository.save(account);
@@ -328,13 +332,9 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                 }
             }
 
-            Set<ShareAccountTransaction> transactions = account.getShareAccountTransactions();
-            ArrayList<Long> journalEntryTransactions = new ArrayList<>();
-            for (ShareAccountTransaction transaction : transactions) {
-                if (transaction.isActive() && !transaction.isChargeTransaction()) {
-                    journalEntryTransactions.add(transaction.getId());
-                }
-            }
+            // shares redeemed since the approval are already released
+            releaseSubscribedShares(account.getShareProduct(), approvedShares);
+
             LocalDate transactionDate = DateUtils.getBusinessLocalDate();
             this.journalEntryWritePlatformService.revertShareAccountJournalEntries(journalEntryTransactions, transactionDate);
             journalEntryWritePlatformService.createJournalEntriesForShares(
@@ -452,11 +452,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                 // after saving, entity will have different object. So need to
                 // retrieve the entity object
                 transaction = account.getShareAccountTransaction(transaction);
-                Long redeemShares = transaction.getTotalShares();
-                ShareProduct shareProduct = account.getShareProduct();
-                // remove the redeem shares from total subscribed shares
-                shareProduct.removeSubscribedShares(redeemShares);
-                this.shareProductRepository.saveAndFlush(shareProduct);
+                releaseSubscribedShares(account.getShareProduct(), transaction.getTotalShares());
 
                 Set<ShareAccountTransaction> transactions = new HashSet<>();
                 transactions.add(transaction);
@@ -495,6 +491,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                 ShareAccountTransaction transaction = (ShareAccountTransaction) changes
                         .get(ShareAccountApiConstants.requestedshares_paramname);
                 transaction = account.getShareAccountTransaction(transaction);
+                releaseSubscribedShares(account.getShareProduct(), transaction.getTotalShares());
                 Set<ShareAccountTransaction> transactions = new HashSet<>();
                 transactions.add(transaction);
                 this.journalEntryWritePlatformService.createJournalEntriesForShares(populateJournalEntries(account, transactions));
@@ -512,6 +509,11 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
             handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
             return CommandProcessingResult.empty();
         }
+    }
+
+    private void releaseSubscribedShares(final ShareProduct shareProduct, final Long shares) {
+        shareProduct.removeSubscribedShares(shares);
+        this.shareProductRepository.saveAndFlush(shareProduct);
     }
 
     private Map<String, Object> attachPaymentDetail(final JsonCommand jsonCommand, final ShareAccountTransaction transaction) {
