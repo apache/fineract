@@ -54,9 +54,10 @@ import org.springframework.test.context.TestConstructor.AutowireMode;
 @Import(InterestRateChartReadServiceDatabaseTest.TestConfig.class)
 class InterestRateChartReadServiceDatabaseTest extends QuerydslDatabaseTest {
 
-    private static final long CHART_ID = 990_801L;
-    private static final long SLAB_ONE_ID = 990_811L;
-    private static final long SLAB_TWO_ID = 990_812L;
+    private static final long CHART_ID = 990_821L;
+    private static final long EMPTY_CHART_ID = 990_822L;
+    private static final long SLAB_ONE_ID = 990_831L;
+    private static final long SLAB_TWO_ID = 990_832L;
 
     private final JdbcTemplate jdbcTemplate;
     private final InterestRateChartReadService service;
@@ -107,8 +108,8 @@ class InterestRateChartReadServiceDatabaseTest extends QuerydslDatabaseTest {
 
     @AfterEach
     void tearDown() {
-        jdbcTemplate.update("DELETE FROM m_interest_rate_slab WHERE interest_rate_chart_id = ?", CHART_ID);
-        jdbcTemplate.update("DELETE FROM m_interest_rate_chart WHERE id = ?", CHART_ID);
+        jdbcTemplate.update("DELETE FROM m_interest_rate_slab WHERE interest_rate_chart_id IN (?, ?)", CHART_ID, EMPTY_CHART_ID);
+        jdbcTemplate.update("DELETE FROM m_interest_rate_chart WHERE id IN (?, ?)", CHART_ID, EMPTY_CHART_ID);
     }
 
     @Test
@@ -118,6 +119,20 @@ class InterestRateChartReadServiceDatabaseTest extends QuerydslDatabaseTest {
         assertThat(chart.getId()).isEqualTo(CHART_ID);
         assertThat(chart.getName()).isEqualTo("FD Chart");
         assertThat(chart.chartSlabs()).hasSize(2);
+    }
+
+    @Test
+    void retrieveOneWithSlabsReturnsEmptySlabsWhenChartHasNoSlabs() {
+        jdbcTemplate.update(
+                "INSERT INTO m_interest_rate_chart (id, name, description, from_date, end_date, is_primary_grouping_by_amount) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)",
+                EMPTY_CHART_ID, "Empty Chart", "Chart without slabs", Date.valueOf(LocalDate.of(2026, 1, 1)), null, false);
+
+        InterestRateChartData chart = service.retrieveOneWithSlabs(EMPTY_CHART_ID);
+
+        assertThat(chart.getId()).isEqualTo(EMPTY_CHART_ID);
+        assertThat(chart.getName()).isEqualTo("Empty Chart");
+        assertThat(chart.chartSlabs()).isEmpty();
     }
 
     @Test
