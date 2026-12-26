@@ -21,13 +21,17 @@ package org.apache.fineract.infrastructure.security.converter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.data.FineractJwtAuthenticationToken;
 import org.apache.fineract.infrastructure.security.service.TenantAwareJpaPlatformUserDetailsService;
 import org.apache.fineract.useradministration.domain.AppUser;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,8 +57,14 @@ class FineractJwtAuthenticationTokenConverterTest {
 
     @BeforeEach
     void setUp() {
+        ThreadLocalContextUtil.setTenant(FineractPlatformTenant.builder().tenantIdentifier("default").build());
         jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("alice").claim("scope", List.of("ALL_FUNCTIONS"))
-                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(3600)).build();
+                .claim("tenant", "default").issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(3600)).build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        ThreadLocalContextUtil.reset();
     }
 
     @Test
@@ -76,5 +86,30 @@ class FineractJwtAuthenticationTokenConverterTest {
 
         assertThatThrownBy(() -> converter.convert(jwt)).isInstanceOf(OAuth2AuthenticationException.class)
                 .hasCauseInstanceOf(UsernameNotFoundException.class);
+    }
+
+    @Test
+    void refusesTokenOfAnotherTenant() {
+        ThreadLocalContextUtil.setTenant(FineractPlatformTenant.builder().tenantIdentifier("other").build());
+
+        assertThatThrownBy(() -> converter.convert(jwt)).isInstanceOf(OAuth2AuthenticationException.class);
+        verifyNoInteractions(userDetailsService);
+    }
+
+    @Test
+    void refusesTokenWithoutTenant() {
+        final Jwt withoutTenant = Jwt.withTokenValue("token").header("alg", "RS256").subject("alice").issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(3600)).build();
+
+        assertThatThrownBy(() -> converter.convert(withoutTenant)).isInstanceOf(OAuth2AuthenticationException.class);
+        verifyNoInteractions(userDetailsService);
+    }
+
+    @Test
+    void refusesTokenWhenTheRequestHasNoTenant() {
+        ThreadLocalContextUtil.reset();
+
+        assertThatThrownBy(() -> converter.convert(jwt)).isInstanceOf(OAuth2AuthenticationException.class);
+        verifyNoInteractions(userDetailsService);
     }
 }

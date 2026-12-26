@@ -44,7 +44,7 @@ public class BatchPartitionMessageConverterTest {
     public void restoresTheStepExecutionRequestThroughJson() throws Exception {
         ContextualMessage original = new ContextualMessage();
         original.setStepExecutionRequest(new StepExecutionRequest("loanCOBWorkerStep:partition_3", 42L));
-        original.setContext(new FineractContext(null, null, null, null, null));
+        original.setContext(new FineractContext(null, null, null, null));
 
         ContextualMessage restored = (ContextualMessage) converter.fromMessage(roundTrip(original));
 
@@ -64,6 +64,26 @@ public class BatchPartitionMessageConverterTest {
         assertThat(jmsMessage.getText()).contains("\"stepExecutionId\":7").contains("loanCOBWorkerStep:partition_0");
         assertThat(jmsMessage.getStringProperty("_type")).as("the type id travels as a stable alias, not a class name")
                 .isEqualTo("contextualMessage");
+    }
+
+    @Test
+    public void readsAMessageWithPropertiesItNoLongerHas() throws Exception {
+        ContextualMessage original = new ContextualMessage();
+        original.setStepExecutionRequest(new StepExecutionRequest("loanCOBWorkerStep:partition_1", 9L));
+        original.setContext(new FineractContext(null, null, null, null));
+        TextMessage sent = (TextMessage) converter.toMessage(original, session());
+        String text = sent.getText();
+        assertThat(text).contains("\"context\":{");
+        ActiveMQTextMessage older = new ActiveMQTextMessage();
+        older.setText(text.replace("\"context\":{", "\"context\":{\"authTokenContext\":\"x\","));
+        older.setStringProperty("_type", sent.getStringProperty("_type"));
+        older.setReadOnlyBody(true);
+        older.setReadOnlyProperties(true);
+
+        ContextualMessage restored = (ContextualMessage) converter.fromMessage(older);
+
+        assertThat(restored.getStepExecutionRequest().getStepExecutionId()).isEqualTo(9L);
+        assertThat(restored.getContext()).isNotNull();
     }
 
     private TextMessage roundTrip(ContextualMessage message) throws Exception {

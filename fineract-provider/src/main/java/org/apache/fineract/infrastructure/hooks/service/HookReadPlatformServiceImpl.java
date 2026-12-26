@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.fineract.infrastructure.core.service.StringUtil;
+import org.apache.fineract.infrastructure.hooks.api.HookApiConstants;
 import org.apache.fineract.infrastructure.hooks.data.HookData;
 import org.apache.fineract.infrastructure.hooks.data.HookDetailsData;
 import org.apache.fineract.infrastructure.hooks.data.HookEventData;
@@ -192,7 +194,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
         public HookFieldData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
             final String fieldName = rs.getString("field_name");
             final String fieldValue = rs.getString("field_value");
-            return HookFieldData.fromConfig(fieldName, fieldValue);
+            return HookFieldData.fromConfig(fieldName, maskSecret(fieldName, fieldValue));
         }
     }
 
@@ -222,6 +224,10 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
                             row.get(SCHEMA.fieldName), row.get(SCHEMA.optional), row.get(SCHEMA.placeholder)))
                     .toList();
         }
+    }
+
+    static String maskSecret(final String fieldName, final String fieldValue) {
+        return fieldValue != null && HookApiConstants.isSecretField(fieldName) ? StringUtil.maskValue(fieldValue) : fieldValue;
     }
 
 }
