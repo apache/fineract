@@ -70,6 +70,7 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleP
 import org.apache.fineract.query.QMLoan;
 import org.apache.fineract.query.QMLoanRepaymentScheduleHistory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -116,6 +117,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     @Override
+    @Transactional
     public void updateLoanArrearsAgeingDetailsWithOriginalSchedule(final Loan loan) {
         int count = this.jdbcTemplate.queryForObject("select count(mla.loan_id) from m_loan_arrears_aging mla where mla.loan_id =?",
                 Integer.class, loan.getId());
@@ -133,6 +135,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<Long, List<LoanSchedulePeriodData>> getScheduleDate(String loanId) {
         // The string may hold one loan id or a comma-separated list of loan ids
         List<Long> loanIds = Splitter.on(',').trimResults().splitToStream(loanId).map(Long::valueOf).toList();
@@ -140,6 +143,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     @Override
+    @Transactional
     public void updateLoanArrearsAgeingDetails(final Loan loan) {
         if (loan != null) {
             int count = this.jdbcTemplate.queryForObject("select count(mla.loan_id) from m_loan_arrears_aging mla where mla.loan_id =?",
@@ -225,6 +229,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     @Override
+    @Transactional
     public int insertOriginalScheduleArrears(final Map<Long, List<LoanSchedulePeriodData>> schedules) {
         if (schedules.isEmpty()) {
             return 0;

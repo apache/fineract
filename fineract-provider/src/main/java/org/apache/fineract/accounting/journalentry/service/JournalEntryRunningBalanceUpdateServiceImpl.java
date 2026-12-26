@@ -83,6 +83,7 @@ public class JournalEntryRunningBalanceUpdateServiceImpl implements JournalEntry
     private final PlatformSecurityContext platformSecurityContext;
 
     @Override
+    @Transactional
     public void updateRunningBalance() {
         final QAccGlJournalEntry je = new QAccGlJournalEntry("je");
         final Date entityDate = this.queryFactory.select(je.entryDate.min()).from(je).where(je.isRunningBalanceCalculated.isFalse())

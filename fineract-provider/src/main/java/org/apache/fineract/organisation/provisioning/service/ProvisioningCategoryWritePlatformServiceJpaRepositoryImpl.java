@@ -38,6 +38,7 @@ import org.apache.fineract.organisation.provisioning.exception.ProvisioningCateg
 import org.apache.fineract.organisation.provisioning.serialization.ProvisioningCategoryDefinitionJsonDeserializer;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.jpa.JpaSystemException;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -69,6 +70,7 @@ public class ProvisioningCategoryWritePlatformServiceJpaRepositoryImpl implement
     }
 
     @Override
+    @Transactional
     public CommandProcessingResult deleteProvisioningCateogry(JsonCommand command) {
         final Long categoryId = command.entityId();
         final ProvisioningCategory provisioningCategory = this.provisioningCategoryRepository.findById(categoryId)
