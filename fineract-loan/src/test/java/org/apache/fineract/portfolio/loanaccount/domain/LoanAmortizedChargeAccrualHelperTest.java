@@ -71,6 +71,45 @@ class LoanAmortizedChargeAccrualHelperTest {
     }
 
     @Test
+    void feeChargesPaidForAccrualActivitySubtractsWhatWasPaidOnAmortizedFees() {
+        final LoanCharge amortized = charge(true, "10");
+        when(amortized.getAmountPaid()).thenReturn(new BigDecimal("10"));
+        final LoanCharge plain = charge(false, "7");
+        final LoanRepaymentScheduleInstallment installment = installment(1, "17");
+        when(installment.getFeeChargesPaid()).thenReturn(new BigDecimal("13"));
+        final Loan loan = loanWithCharges(List.of(amortized, plain), List.of(installment));
+
+        assertThat(LoanAmortizedChargeAccrualHelper.feeChargesPaidForAccrualActivity(loan, installment))
+                .isEqualByComparingTo(new BigDecimal("3"));
+    }
+
+    @Test
+    void feeChargesPaidForAccrualActivitySubtractsWhatWasPaidOnAmortizedInstallmentCharges() {
+        final LoanCharge amortized = charge(true, "10");
+        final LoanCharge plain = charge(false, "5");
+        final LoanRepaymentScheduleInstallment installment = installment(1, "15");
+        when(installment.getFeeChargesPaid()).thenReturn(new BigDecimal("9"));
+        final LoanInstallmentCharge installmentCharge = slice("10", installment);
+        when(installmentCharge.getAmountPaid()).thenReturn(new BigDecimal("4"));
+        lenient().when(amortized.installmentCharges()).thenReturn(Set.of(installmentCharge));
+        final Loan loan = loanWithCharges(List.of(amortized, plain), List.of(installment));
+
+        assertThat(LoanAmortizedChargeAccrualHelper.feeChargesPaidForAccrualActivity(loan, installment))
+                .isEqualByComparingTo(new BigDecimal("5"));
+    }
+
+    @Test
+    void feeChargesPaidForAccrualActivityIsTheFeePaidWhenNoAmortizedFees() {
+        final LoanCharge plain = charge(false, "12");
+        final LoanRepaymentScheduleInstallment installment = installment(1, "12");
+        when(installment.getFeeChargesPaid()).thenReturn(new BigDecimal("5"));
+        final Loan loan = loanWithCharges(List.of(plain), List.of(installment));
+
+        assertThat(LoanAmortizedChargeAccrualHelper.feeChargesPaidForAccrualActivity(loan, installment))
+                .isEqualByComparingTo(new BigDecimal("5"));
+    }
+
+    @Test
     void feeChargesForAccrualActivityUnchangedWhenNoAmortizedFees() {
         final LoanCharge plain = charge(false, "12");
         final LoanRepaymentScheduleInstallment installment = installment(1, "12");

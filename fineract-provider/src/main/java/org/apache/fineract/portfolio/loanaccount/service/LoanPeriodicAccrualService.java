@@ -41,4 +41,10 @@ public interface LoanPeriodicAccrualService {
 
     void addAccruals(@NonNull Loan loan, @NonNull LocalDate tillDate, boolean periodic, boolean isFinal, boolean addJournal,
             boolean chargeOnDueDate, boolean realTimeChargeAccrual);
+
+    /**
+     * Recognises, on {@code receiptDate} (never after the business date), the interest, fees and penalties an open NPA
+     * loan has been paid but never accrued.
+     */
+    void addNpaIncomeOnReceipt(@NonNull Loan loan, @NonNull LocalDate receiptDate);
 }
