@@ -62,6 +62,12 @@ public final class CalendarHelper {
                 Long.parseLong(calendarID), buildRescheduleMeetingRequest(oldDate, startDate)));
     }
 
+    public static CalendarUpdateResponse rescheduleMeetingForGroup(final Long groupId, final Long calendarId, final String oldDate,
+            final String newDate) {
+        return ok(() -> FineractFeignClientHelper.getFineractFeignClient().calendar().updateCalendar("groups", groupId, calendarId,
+                buildRescheduleMeetingRequest(oldDate, newDate)));
+    }
+
     public static CalendarCreateResponse createNonRepeatingCalendarForGroup(final Long groupId, final String startDate) {
         return ok(() -> FineractFeignClientHelper.getFineractFeignClient().calendar().createCalendar("groups", groupId,
                 new CalendarCreateRequest().dateFormat("dd MMMM yyyy").locale("en").repeating(false)
