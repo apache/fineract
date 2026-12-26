@@ -42,6 +42,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentSchedulePro
 import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionComparator;
+import org.apache.fineract.portfolio.loanproduct.LoanProductConstants;
 import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationStrategy;
 import org.springframework.stereotype.Service;
 
@@ -67,6 +68,8 @@ public class LoanBalanceService {
             cumulativeTotalWaivedOnInstallments = cumulativeTotalWaivedOnInstallments.plus(scheduledRepayment.getInterestWaived(currency));
         }
 
+        final boolean advancedPaymentAllocation = LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY
+                .equals(loan.getTransactionProcessingStrategyCode());
         for (final LoanTransaction loanTransaction : loan.getLoanTransactions()) {
             if (loanTransaction.isReversed()) {
                 continue;
@@ -87,6 +90,11 @@ public class LoanBalanceService {
                 if (loanTransaction.getPrincipalPortion(currency).isZero() && overpaymentCoversPrincipalOnly) {
                     totalPaidInRepayments = totalPaidInRepayments.minus(loanTransaction.getOverPaymentPortion(currency));
                 }
+            } else if (loanTransaction.isInterestWaiver() && advancedPaymentAllocation) {
+                // The advanced strategy pays the installments with a waiver as with a repayment. The part used on the
+                // installments is in the paid columns but was never received, so only that part counts here too.
+                totalPaidInRepayments = totalPaidInRepayments.plus(loanTransaction.getAmount(currency))
+                        .minus(loanTransaction.getOverPaymentPortion(currency));
             }
         }
 
