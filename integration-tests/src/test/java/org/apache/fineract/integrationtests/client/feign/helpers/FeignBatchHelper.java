@@ -21,6 +21,7 @@ package org.apache.fineract.integrationtests.client.feign.helpers;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.BatchRequest;
@@ -49,6 +50,16 @@ public class FeignBatchHelper {
      */
     public List<BatchResponse> executeWithoutEnclosingTransaction(List<BatchRequest> requests) {
         return ok(() -> fineractClient.batch().handleBatchRequests(requests, false));
+    }
+
+    /**
+     * Posts the batch requests with the given query parameters on the batch request itself (for example
+     * {@code fields=id}) and without {@code enclosingTransaction}, so each request is committed independently. The
+     * parameter values are URL-encoded. Returns the individual {@link BatchResponse}s (inspect their
+     * {@code statusCode}).
+     */
+    public List<BatchResponse> postBatchWithQueryParameters(List<BatchRequest> requests, Map<String, Object> queryParameters) {
+        return ok(() -> fineractClient.batch().handleBatchRequestsUniversal(requests, queryParameters));
     }
 
     /**
