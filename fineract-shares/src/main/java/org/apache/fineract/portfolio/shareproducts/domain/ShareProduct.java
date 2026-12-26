@@ -31,6 +31,7 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashSet;
@@ -47,6 +48,10 @@ import org.apache.fineract.portfolio.shareproducts.data.ShareProductMarketPriceD
 @Entity
 @Table(name = "m_share_product")
 public class ShareProduct extends AbstractAuditableCustom {
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     @Column(name = "name", nullable = false, unique = true)
     private String name;

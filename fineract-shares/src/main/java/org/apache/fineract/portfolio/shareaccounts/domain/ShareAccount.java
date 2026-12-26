@@ -30,6 +30,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import jakarta.persistence.Version;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -48,6 +49,10 @@ import org.apache.fineract.useradministration.domain.AppUser;
 @Entity
 @Table(name = "m_share_account")
 public class ShareAccount extends AbstractPersistableCustom<Long> {
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     @ManyToOne
     @JoinColumn(name = "client_id")
