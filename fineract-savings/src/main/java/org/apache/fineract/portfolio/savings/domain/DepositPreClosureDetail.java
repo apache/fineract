@@ -29,7 +29,6 @@ import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
-import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.portfolio.savings.PreClosurePenalInterestOnType;
 import org.apache.fineract.portfolio.savings.service.SavingsEnumerations;
 
@@ -66,7 +65,7 @@ public class DepositPreClosureDetail {
         this.preClosurePenalInterestOnType = (preClosurePenalInterestType == null) ? null : preClosurePenalInterestType.getValue();
     }
 
-    protected Map<String, Object> update(final JsonCommand command, final DataValidatorBuilder baseDataValidator) {
+    protected Map<String, Object> update(final JsonCommand command) {
         final Map<String, Object> actualChanges = new LinkedHashMap<>(10);
 
         final String localeAsInput = command.locale();
@@ -90,16 +89,6 @@ public class DepositPreClosureDetail {
                 actualChanges.put(preClosurePenalInterestOnTypeIdParamName, SavingsEnumerations.preClosurePenaltyInterestOnType(newValue));
                 actualChanges.put(localeParamName, localeAsInput);
                 this.preClosurePenalInterestOnType = newValue;
-            }
-
-            if (this.preClosurePenalInterest == null) {
-                baseDataValidator.parameter(preClosurePenalInterestParamName).value(this.preClosurePenalInterest)
-                        .cantBeBlankWhenParameterProvidedIs(preClosurePenalApplicableParamName, this.preClosurePenalApplicable);
-            }
-
-            if (this.preClosurePenalInterestOnType == null) {
-                baseDataValidator.parameter(preClosurePenalInterestOnTypeIdParamName).value(this.preClosurePenalInterestOnType)
-                        .cantBeBlankWhenParameterProvidedIs(preClosurePenalApplicableParamName, this.preClosurePenalApplicable);
             }
         } else { // reset if pre-closure penal interest is not applicable
             this.preClosurePenalInterest = null;
