@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.workingcapitalloan.service;
 
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
@@ -77,16 +78,20 @@ public class WorkingCapitalLoanBreachActionWriteServiceImpl implements WorkingCa
         } else if (WorkingCapitalLoanBreachActionType.UNDO_RESET.equals(breachAction.getAction())) {
             breachResetService.undoResetBreach(workingCapitalLoan, saved, existing);
         } else if (WorkingCapitalLoanBreachActionType.ENABLE.equals(breachAction.getAction())) {
-            existing.stream().filter(action -> WorkingCapitalLoanBreachActionType.DISABLE == action.getAction())
-                    .reduce((first, second) -> second).ifPresent(action -> {
-                        action.setEndDate(breachAction.getStartDate().minusDays(1));
-                        actionRepository.saveAndFlush(action);
-                    });
+            final Optional<WorkingCapitalLoanBreachAction> closedDisable = existing.stream()
+                    .filter(action -> WorkingCapitalLoanBreachActionType.DISABLE == action.getAction()).reduce((first, second) -> second);
+            closedDisable.ifPresent(action -> {
+                action.setEndDate(breachAction.getStartDate().minusDays(1));
+                actionRepository.saveAndFlush(action);
+            });
             // Nothing was evaluated or updated while disabled, so every period is recalculated as if the loan had never
             // been disabled.
             if (!breachScheduleService.hasSchedule(workingCapitalLoanId)) {
                 breachScheduleService.generateInitialPeriod(workingCapitalLoan);
             }
+            breachScheduleService.removePeriodsOfObsoleteChargebacks(workingCapitalLoan);
+            closedDisable.ifPresent(
+                    action -> breachScheduleService.startPeriodsAtChargebacksAfterMaturity(workingCapitalLoan, action.getStartDate()));
             breachScheduleService.recalculateMinimumPayment(workingCapitalLoan);
             breachScheduleService.reprocessBreachSchedule(workingCapitalLoan);
         }

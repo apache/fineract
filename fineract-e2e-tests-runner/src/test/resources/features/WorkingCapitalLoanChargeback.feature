@@ -35,7 +35,7 @@ Feature: Working Capital Loan Chargeback
       | 1000.0                    | 400.0           | 0.0                     |
 
   @TestRailId:C132204
-  Scenario: Verify working capital loan chargeback - UC2: a chargeback on an overpaid loan is rejected
+  Scenario: Verify working capital loan chargeback - UC2: the overpayment pays the chargeback back first and undo restores it
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
       | LoanProduct         | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
@@ -43,22 +43,46 @@ Feature: Working Capital Loan Chargeback
     When Admin sets the business date to "02 January 2026"
     And Customer makes repayment on "02 January 2026" with 9100.0 transaction amount on Working Capital loan
     Then Working Capital loan status will be "OVERPAID"
-    And Initiating a chargeback with 150.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan results an error with the following data:
-      | HTTP response code | Error message                          |
-      | 400                | chargeback.not.allowed.for.loan.status |
-    When Admin sets the business date to "05 January 2026"
-    Then Initiating a chargeback with 150.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan results an error with the following data:
-      | HTTP response code | Error message                          |
-      | 400                | chargeback.not.allowed.for.loan.status |
-    And Working Capital loan status will be "OVERPAID"
+    When Admin sets the business date to "03 January 2026"
+    And Customer makes chargeback with 150.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    # 100 of the chargeback is paid back from the overpayment, the other 50 is principal owed again
+    Then Working Capital loan status will be "ACTIVE"
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value |
+      | principalChargedBack | 50.0  |
+      | principalOutstanding | 50.0  |
+      | overpaymentAmount    | 0.0   |
+    And Working Capital Loan has transactions:
+      | transactionDate | type         | transactionAmount | principalPortion | feeChargesPortion | penaltyChargesPortion | reversed |
+      | 01 January 2026 | Disbursement | 9000.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 02 January 2026 | Repayment    | 9100.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 03 January 2026 | Chargeback   | 150.0             | 50.0             | 0.0               | 0.0                   | false    |
+    And Working Capital Loan Transactions tab has a "CHARGEBACK" transaction with date "03 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | LIABILITY | 245000       | Other Credit Liability    | 100.0 |        |
+      | ASSET     | 112601       | Loans Receivable          | 50.0  |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 150.0  |
+    When Customer undo "1"th "CHARGEBACK" transaction made on "03 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "OVERPAID"
     And Working Capital loan balance payload contains the following fields:
       | field                | value |
       | principalChargedBack | 0.0   |
       | principalOutstanding | 0.0   |
       | overpaymentAmount    | 100.0 |
+    And Working Capital Loan Transactions tab has a reversed "CHARGEBACK" transaction with date "03 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | LIABILITY | 245000       | Other Credit Liability    | 100.0 |        |
+      | ASSET     | 112601       | Loans Receivable          | 50.0  |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 150.0  |
+      | LIABILITY | 245000       | Other Credit Liability    |       | 100.0  |
+      | ASSET     | 112601       | Loans Receivable          |       | 50.0   |
+      | LIABILITY | 145023       | Suspense/Clearing account | 150.0 |        |
+    And a Working Capital Loan Balance Changed business event is raised with transaction type totals:
+      | totalChargeback | totalChargebackReversed |
+      | 0.0             | 150.0                   |
 
   @TestRailId:C132205
-  Scenario: Verify working capital loan chargeback - UC3: a chargeback on a closed loan is rejected
+  Scenario: Verify working capital loan chargeback - UC3: chargeback reopens a closed loan and a repayment closes it again
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
       | LoanProduct         | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
@@ -66,19 +90,20 @@ Feature: Working Capital Loan Chargeback
     When Admin sets the business date to "02 January 2026"
     And Customer makes repayment on "02 January 2026" with 9000.0 transaction amount on Working Capital loan
     Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
-    And Initiating a chargeback with 150.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan results an error with the following data:
-      | HTTP response code | Error message                          |
-      | 400                | chargeback.not.allowed.for.loan.status |
     When Admin sets the business date to "05 January 2026"
-    Then Initiating a chargeback with 150.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan results an error with the following data:
-      | HTTP response code | Error message                          |
-      | 400                | chargeback.not.allowed.for.loan.status |
-    And Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Customer makes chargeback with 300.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "ACTIVE"
     And Working Capital loan balance payload contains the following fields:
       | field                | value |
-      | principalChargedBack | 0.0   |
-      | principalOutstanding | 0.0   |
-      | overpaymentAmount    | 0.0   |
+      | principalChargedBack | 300.0 |
+      | principalOutstanding | 300.0 |
+    When Customer makes repayment on "05 January 2026" with 300.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 300.0  |
+      | principalOutstanding | 0.0    |
+      | totalPaidPrincipal   | 9300.0 |
 
   @TestRailId:C132206
   Scenario: Verify working capital loan chargeback - UC4: invalid chargebacks are rejected
@@ -792,29 +817,25 @@ Feature: Working Capital Loan Chargeback
     Then Admin closes the Working Capital loan with all obligations met with a full repayment on "05 January 2026"
 
   @TestRailId:C132259
-  Scenario: Verify working capital loan chargeback - UC28: undo of a chargeback that closes the loan recognizes the whole discount again
+  Scenario: Verify working capital loan chargeback - UC28: undo of a chargeback that closes the loan again recognizes the whole discount again
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
       | LoanProduct         | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
       | WCLP_ACC_DEF_REV_AM | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 1000     |
     When Admin sets the business date to "02 January 2026"
-    And Customer makes repayment on "02 January 2026" with 5000.0 transaction amount on Working Capital loan
-    When Admin sets the business date to "03 January 2026"
-    And Admin runs inline COB job for Working Capital Loan by loanId
-    Then Working capital loan account has the correct data:
+    And Customer makes repayment on "02 January 2026" with 10000.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Working capital loan account has the correct data:
       | realizedIncome | unrealizedIncome |
-      | 739.9          | 260.1            |
+      | 1000.0         | 0.0              |
     When Admin sets the business date to "05 January 2026"
-    # The chargeback comes before the last repayment, because a closed loan does not accept a chargeback
-    And Customer makes chargeback with 5000.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    And Customer makes chargeback with 10000.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
     Then Working Capital loan status will be "ACTIVE"
     When Admin sets the business date to "06 January 2026"
     And Admin runs inline COB job for Working Capital Loan by loanId
     Then Working capital loan account has the correct data:
       | realizedIncome | unrealizedIncome |
       | 0.0            | 1000.0           |
-    When Customer makes repayment on "06 January 2026" with 5000.0 transaction amount on Working Capital loan
-    Then Working Capital loan status will be "ACTIVE"
     # COB does not process a closed loan, so the undo recognizes the discount itself, on the undo date
     When Customer undo "1"th "CHARGEBACK" transaction made on "05 January 2026" on Working Capital loan
     Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
@@ -825,11 +846,10 @@ Feature: Working Capital Loan Chargeback
       | transactionDate | type                                 | transactionAmount | principalPortion | feeChargesPortion | penaltyChargesPortion | reversed |
       | 01 January 2026 | Disbursement                         | 9000.0            | 9000.0           | 0.0               | 0.0                   | false    |
       | 01 January 2026 | Discount Fee                         | 1000.0            | 1000.0           | 0.0               | 0.0                   | false    |
-      | 02 January 2026 | Repayment                            | 5000.0            | 5000.0           | 0.0               | 0.0                   | false    |
-      | 02 January 2026 | Discount Fee Amortization            | 739.9             |                  |                   |                       | false    |
-      | 05 January 2026 | Chargeback                           | 5000.0            | 5000.0           | 0.0               | 0.0                   | true     |
-      | 05 January 2026 | Discount Fee Amortization Adjustment | 739.9             |                  |                   |                       | false    |
-      | 06 January 2026 | Repayment                            | 5000.0            | 5000.0           | 0.0               | 0.0                   | false    |
+      | 02 January 2026 | Repayment                            | 10000.0           | 10000.0          | 0.0               | 0.0                   | false    |
+      | 02 January 2026 | Discount Fee Amortization            | 1000.0            |                  |                   |                       | false    |
+      | 05 January 2026 | Chargeback                           | 10000.0           | 10000.0          | 0.0               | 0.0                   | true     |
+      | 05 January 2026 | Discount Fee Amortization Adjustment | 1000.0            |                  |                   |                       | false    |
       | 06 January 2026 | Discount Fee Amortization            | 1000.0            |                  |                   |                       | false    |
     And Working Capital Loan Transactions tab has a "DISCOUNT_FEE_AMORTIZATION" transaction with date "06 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name              | Debit  | Credit |
@@ -837,18 +857,17 @@ Feature: Working Capital Loan Chargeback
       | LIABILITY | 240005       | Deferred Interest Revenue | 1000.0 |        |
 
   @TestRailId:C132260
-  Scenario: Verify working capital loan chargeback - UC29: undo of a chargeback that makes the loan overpaid recognizes the whole discount again
+  Scenario: Verify working capital loan chargeback - UC29: undo of a chargeback that makes the loan overpaid again recognizes the whole discount again
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
       | LoanProduct         | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
       | WCLP_ACC_DEF_REV_AM | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 1000     |
     When Admin sets the business date to "02 January 2026"
-    And Customer makes repayment on "02 January 2026" with 5000.0 transaction amount on Working Capital loan
+    And Customer makes repayment on "02 January 2026" with 10100.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "OVERPAID"
     When Admin sets the business date to "05 January 2026"
-    # The chargeback comes before the last repayment, because an overpaid loan does not accept a chargeback
+    # The overpayment pays back 100, so 300 is principal owed again
     And Customer makes chargeback with 400.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
-    # 300 stays owed, so the loan becomes overpaid by 100 when the chargeback of 400 is undone
-    And Customer makes repayment on "05 January 2026" with 5100.0 transaction amount on Working Capital loan
     Then Working Capital loan status will be "ACTIVE"
     When Admin sets the business date to "06 January 2026"
     And Admin runs inline COB job for Working Capital Loan by loanId
@@ -1206,3 +1225,98 @@ Feature: Working Capital Loan Chargeback
     And Working Capital loan breach schedule has the following data:
       | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
       | 1            | 2026-01-01 | 2026-01-30 | 1000.0           | 0.0               | false  |
+
+  Scenario Outline: Verify working capital loan chargeback - UC38: a chargeback after the maturity date starts new delinquency and breach periods - <case>
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates WC Delinquency Bucket With Values:
+      | frequency | frequencyType | minimumPayment | minimumPaymentType |
+      | 30        | DAYS          | 1000           | FLAT               |
+    And Admin creates a new Working Capital Breach Configuration:
+      | breachFrequency | breachFrequencyType | breachAmountCalculationType | breachAmount |
+      | 30              | DAYS                | FLAT                        | 1000         |
+    And Admin creates a Working Capital Loan Product with the created delinquency bucket and breach and the following chargeback minimum payment settings:
+      | delinquency   | breach   |
+      | <delinquency> | <breach> |
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 5000            | 100000       | 18                | 0        |
+    When Admin sets the business date to "06 January 2026"
+    And Customer makes repayment on "06 January 2026" with 5000.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    # --- Chargeback two months after the payoff ---
+    When Admin sets the business date to "10 March 2026"
+    And Customer makes chargeback with 5000.0 transaction amount on the "1"th "REPAYMENT" transaction made on "06 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "ACTIVE"
+    And Working Capital loan delinquency range schedule has the following data:
+      | periodNumber | fromDate   | toDate     | expectedAmount       | paidAmount | outstandingAmount    | minPaymentCriteriaMet |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0               | 5000.0     | 0.0                  | true                  |
+      | 2            | 2026-03-10 | 2026-04-08 | <delinquencyMinimum> | 0.0        | <delinquencyMinimum> | null                  |
+    And Working Capital loan breach schedule has the following data:
+      | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0           | 0.0               | false  |
+      | 2            | 2026-03-10 | 2026-04-08 | <breachMinimum>  | <breachMinimum>   | null   |
+    # --- COB after the end of the new period ---
+    When Admin sets the business date to "09 April 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    Then Working Capital loan delinquency range schedule has the following data:
+      | periodNumber | fromDate   | toDate     | expectedAmount       | paidAmount | outstandingAmount    | minPaymentCriteriaMet |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0               | 5000.0     | 0.0                  | true                  |
+      | 2            | 2026-03-10 | 2026-04-08 | <delinquencyMinimum> | 0.0        | <delinquencyMinimum> | false                 |
+      | 3            | 2026-04-09 | 2026-05-08 | 1000.0               | 0.0        | 1000.0               | null                  |
+    And Working Capital loan breach schedule has the following data:
+      | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0           | 0.0               | false  |
+      | 2            | 2026-03-10 | 2026-04-08 | <breachMinimum>  | <breachMinimum>   | true   |
+      | 3            | 2026-04-09 | 2026-05-08 | 1000.0           | 1000.0            | null   |
+    # --- Undo of the chargeback ---
+    When Customer undo "1"th "CHARGEBACK" transaction made on "10 March 2026" on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Working Capital loan delinquency range schedule has the following data:
+      | periodNumber | fromDate   | toDate     | expectedAmount | paidAmount | outstandingAmount | minPaymentCriteriaMet |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0         | 5000.0     | 0.0               | true                  |
+    And Working Capital loan breach schedule has the following data:
+      | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
+      | 1            | 2026-01-01 | 2026-01-30 | 1000.0           | 0.0               | false  |
+
+    Examples:
+      | case                   | delinquency | breach | delinquencyMinimum | breachMinimum |
+      | both settings on       | true        | true   | 5000.0             | 5000.0        |
+      | both settings off      | false       | false  | 1000.0             | 1000.0        |
+
+  Scenario: Verify working capital loan chargeback - UC39: a chargeback after the maturity date is on its own date in the amortization schedule
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct         | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_ACC_DEF_REV_AM | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 1000     |
+    When Admin sets the business date to "02 January 2026"
+    And Customer makes repayment on "02 January 2026" with 10000.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Working capital loan account has the correct data:
+      | realizedIncome | unrealizedIncome |
+      | 1000.0         | 0.0              |
+    When Admin retrieves the projected amortization schedule
+    Then The retrieved amortization schedule has exactly 2 payment rows
+    When Admin sets the business date to "06 January 2026"
+    And Customer makes chargeback with 5000.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "ACTIVE"
+    When Admin sets the business date to "07 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Admin retrieves the projected amortization schedule
+    Then The retrieved amortization schedule has payments with the following details for the listed payment numbers:
+      | paymentNo | date       | expectedPaymentAmount | actualPaymentAmount | actualBalance | actualAmortizationAmount | chargebackAmount | chargebackAmortizationAmount | actualDiscountFeeBalance |
+      | 1         | 2026-01-02 | 50.00                 | 10000.00            | 0.00          | 1000.00                  | 0.00             | 0.00                         | 0.00                     |
+      | 2         | 2026-01-03 | 0.00                  | 0.00                | 0.00          | 0.00                     | 0.00             | 0.00                         | 0.00                     |
+      | 3         | 2026-01-04 | 0.00                  | 0.00                | 0.00          | 0.00                     | 0.00             | 0.00                         | 0.00                     |
+      | 4         | 2026-01-05 | 0.00                  | 0.00                | 0.00          | 0.00                     | 0.00             | 0.00                         | 0.00                     |
+      | 5         | 2026-01-06 | 5000.00               | 0.00                | 4739.90       | 0.00                     | 5000.00          | -260.10                      | 260.10                   |
+      | 6         | 2026-01-07 | 50.00                 |                     |               |                          |                  |                              |                          |
+    And Working capital loan account has the correct data:
+      | realizedIncome | unrealizedIncome |
+      | 739.9          | 260.1            |
+    When Customer undo "1"th "CHARGEBACK" transaction made on "06 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Working capital loan account has the correct data:
+      | realizedIncome | unrealizedIncome |
+      | 1000.0         | 0.0              |
+    When Admin retrieves the projected amortization schedule
+    Then The retrieved amortization schedule has exactly 2 payment rows

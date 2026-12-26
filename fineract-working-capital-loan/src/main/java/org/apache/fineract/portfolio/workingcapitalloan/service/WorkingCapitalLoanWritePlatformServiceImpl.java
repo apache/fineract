@@ -637,6 +637,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         // The principal change moves the remaining-balance cap, so the delinquency schedule must be re-derived.
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.removePeriodsOfObsoleteChargebacks(loan);
         breachScheduleService.recalculateMinimumPayment(loan);
         loanRepository.saveAndFlush(loan);
         delinquencyClassificationService.classifyDelinquencyOnFinalState(loan, delinquencyClassification);
@@ -787,6 +788,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         // balance the replay above leaves behind.
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.removePeriodsOfObsoleteChargebacks(loan);
 
         final LoanStatus oldStatus = loan.getLoanStatus();
 
@@ -927,6 +929,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         transactionReprocessingService.reprocessTransactions(loan);
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.removePeriodsOfObsoleteChargebacks(loan);
 
         final LocalDate reversedOnDate = waiverTransaction.getReversedOnDate();
         final LoanStatus oldStatus = loan.getLoanStatus();
@@ -1192,6 +1195,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         // balance the replay above leaves behind.
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.removePeriodsOfObsoleteChargebacks(loan);
 
         // Restoring the outstanding can reopen a loan the adjustment had closed, so re-run the status transition.
         final LocalDate reversedOnDate = adjustmentTransaction.getReversedOnDate();
@@ -1479,13 +1483,17 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
 
         stateMachine.determineAndTransition(loan, transactionDate);
         final boolean reopened = loan.getLoanStatus() != oldStatus && loan.getLoanStatus() == LoanStatus.ACTIVE;
+        // A chargeback after the maturity date starts a new delinquency range period and a new breach period.
+        delinquencyRangeScheduleService.startPeriodsAtChargebacksAfterMaturity(loan, transactionDate);
+        breachScheduleService.startPeriodsAtChargebacksAfterMaturity(loan, transactionDate);
         if (reopened) {
             // A closed or overpaid loan stopped its delinquency and breach periods at closure; the reopened loan needs
-            // them up to the business date again, as when a charge reopens it.
+            // them up to the business date again, as when a charge reopens it. The periods started above already
+            // contain it, so this is for a chargeback that is not after the maturity date.
             generateDelinquencyAndBreachPeriodsUpTo(loan, transactionDate);
         }
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
-                .reprocessSchedulePeriods(loan);
+                .reprocessSchedulePeriodsAfterChargeback(loan);
         breachScheduleService.applyChargeback(loan, transactionDate);
         breachScheduleService.recalculatePastDueAmount(loan);
         breachScheduleService.rederiveNearBreachIfReopened(loan, oldStatus);
@@ -1548,7 +1556,8 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         }
 
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
-                .reprocessSchedulePeriods(loan);
+                .reprocessSchedulePeriodsAfterChargeback(loan);
+        breachScheduleService.removePeriodsOfObsoleteChargebacks(loan);
         breachScheduleService.syncChargebackAmounts(loan);
         breachScheduleService.recalculatePastDueAmount(loan);
         accountingProcessor.postReversalJournalEntries(loan, chargeback);
@@ -1806,6 +1815,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = WorkingCapitalLoanDelinquencyClassificationMode.NONE;
         if (!isAccountingOnly) {
             breachScheduleService.applyRepaymentUndo(loan, transaction.getTransactionDate(), transaction.getTransactionAmount());
+            breachScheduleService.removePeriodsOfObsoleteChargebacks(loan);
             delinquencyClassification = delinquencyRangeScheduleService.reprocessSchedulePeriods(loan);
         }
 

@@ -103,6 +103,21 @@ public interface WorkingCapitalLoanDelinquencyRangeScheduleService {
     WorkingCapitalLoanDelinquencyClassificationMode reprocessSchedulePeriods(WorkingCapitalLoan loan);
 
     /**
+     * Does the same as {@link #reprocessSchedulePeriods(WorkingCapitalLoan)} after a chargeback or after its undo, but
+     * adds no periods while the loan owes nothing. An overpayment can pay the full chargeback, and an undo can pay the
+     * loan off again. A period that starts in that time fills days on which the customer owed nothing.
+     */
+    WorkingCapitalLoanDelinquencyClassificationMode reprocessSchedulePeriodsAfterChargeback(WorkingCapitalLoan loan);
+
+    /**
+     * Starts a new period on the date of each chargeback after the maturity date that is dated on or after
+     * {@code since}. Save the amortization schedule before you call this, because it holds the dates. Call
+     * {@link #reprocessSchedulePeriods(WorkingCapitalLoan)} afterwards, which sets the amounts. That method also
+     * removes these periods again when their chargeback is undone.
+     */
+    void startPeriodsAtChargebacksAfterMaturity(WorkingCapitalLoan loan, LocalDate since);
+
+    /**
      * Brings a freshly generated schedule up to the business date. A disbursement backdated past the end of its
      * starting period leaves periods that have already ended: they are generated and evaluated here, through
      * {@link #reprocessSchedulePeriods(WorkingCapitalLoan)}, instead of at the next COB. Does nothing while no period

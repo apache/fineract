@@ -54,14 +54,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * Chargeback of a repayment on a working capital loan (PRINCIPAL_ONLY): the principal is owed again, an overpayment
- * that a backdated repayment makes before the chargeback pays the chargeback back first, a paid off loan does not
- * accept a chargeback, and undo restores the state before it.
+ * Chargeback of a repayment on a working capital loan (PRINCIPAL_ONLY): the overpayment pays the chargeback back first,
+ * the rest is principal owed again, a closed or overpaid loan reopens, and undo restores the state before it.
  */
 public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest {
 
     private static final String STATUS_ACTIVE = "loanStatusType.active";
-    private static final String STATUS_CLOSED_WRITTEN_OFF = "loanStatusType.closed.written.off";
     private static final String STATUS_OVERPAID = "loanStatusType.overpaid";
     private static final String STATUS_CLOSED_OBLIGATIONS_MET = "loanStatusType.closed.obligations.met";
     private static final String CHARGEBACK_TYPE_CODE = "loanTransactionType.chargeback";
@@ -153,23 +151,23 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
             final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "10 January 2026"));
-            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(40));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(100), "10 January 2026"));
+            assertStatus(loanId, STATUS_OVERPAID);
+            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(100));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
             final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
-                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(30)));
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(30), "12 January 2026"));
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(80)));
 
             GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_ACTIVE);
             GetBalance balance = requireBalance(loan);
             assertEqualBigDecimal(BigDecimal.ZERO, balance.getOverpaymentAmount(), "overpayment used up by the chargeback");
-            assertEqualBigDecimal(BigDecimal.valueOf(10), balance.getPrincipalChargedBack(), "30 - 20 overpayment");
-            assertEqualBigDecimal(BigDecimal.valueOf(10), balance.getPrincipalOutstanding(), "principal owed again");
+            assertEqualBigDecimal(BigDecimal.valueOf(30), balance.getPrincipalChargedBack(), "80 - 50 overpayment");
+            assertEqualBigDecimal(BigDecimal.valueOf(30), balance.getPrincipalOutstanding(), "principal owed again");
             final GetWorkingCapitalLoanTransactionIdResponse chargeback = wcLoanHelper.getTransaction(loanId, chargebackId);
-            assertEqualBigDecimal(BigDecimal.valueOf(10), chargeback.getPrincipalPortion(), "principal portion of the chargeback");
-            assertEqualBigDecimal(BigDecimal.valueOf(20), chargeback.getOverpaymentPortion(), "overpayment portion of the chargeback");
+            assertEqualBigDecimal(BigDecimal.valueOf(30), chargeback.getPrincipalPortion(), "principal portion of the chargeback");
+            assertEqualBigDecimal(BigDecimal.valueOf(50), chargeback.getOverpaymentPortion(), "overpayment portion of the chargeback");
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-16");
             wcLoanHelper.undoTransaction(loanId, chargebackId);
@@ -177,11 +175,11 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
             loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_OVERPAID);
             balance = requireBalance(loan);
-            assertEqualBigDecimal(BigDecimal.valueOf(20), balance.getOverpaymentAmount(), "overpayment back after the undo");
+            assertEqualBigDecimal(BigDecimal.valueOf(50), balance.getOverpaymentAmount(), "overpayment back after the undo");
             assertEqualBigDecimal(BigDecimal.ZERO, balance.getPrincipalChargedBack(), "nothing charged back after the undo");
             assertEqualBigDecimal(BigDecimal.ZERO, balance.getPrincipalOutstanding(), "nothing owed after the undo");
             assertTrue(Boolean.TRUE.equals(wcLoanHelper.getTransaction(loanId, chargebackId).getReversed()), "chargeback reversed");
-            assertEquals(LocalDate.of(2026, 1, 12), loan.getTimeline().getOverpaidOnDate(), "overpaid since the overpaying repayment");
+            assertEquals(LocalDate.of(2026, 1, 10), loan.getTimeline().getOverpaidOnDate(), "overpaid since the overpaying repayment");
         });
     }
 
@@ -191,13 +189,12 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
             final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "10 January 2026"));
-            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(40));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(100), "10 January 2026"));
+            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(100));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
             final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
-                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(30)));
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(30), "12 January 2026"));
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(80)));
             GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_ACTIVE);
             assertNull(loan.getTimeline().getOverpaidOnDate(), "not overpaid while the chargeback stands");
@@ -206,7 +203,7 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
 
             loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_OVERPAID);
-            assertEquals(LocalDate.of(2026, 1, 12), loan.getTimeline().getOverpaidOnDate(),
+            assertEquals(LocalDate.of(2026, 1, 10), loan.getTimeline().getOverpaidOnDate(),
                     "overpaid since the overpaying repayment, not since the undo");
         });
     }
@@ -217,27 +214,30 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
             final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "10 January 2026"));
-            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(40));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(100), "10 January 2026"));
 
-            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
-            final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
-                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(10)));
-            assertStatus(loanId, STATUS_ACTIVE);
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-12");
+            wcLoanHelper.creditBalanceRefund(loanId,
+                    WorkingCapitalLoanRequestBuilders.creditBalanceRefund(BigDecimal.valueOf(50), "12 January 2026"));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-20");
             wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(30), "20 January 2026"));
+            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(30));
             assertEquals(LocalDate.of(2026, 1, 20), wcLoanHelper.getLoanDetails(loanId).getTimeline().getOverpaidOnDate(),
-                    "overpaid since the repayment of 20.01");
+                    "overpaid again since the repayment of 20.01");
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-22");
+            final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(10)));
+            assertStatus(loanId, STATUS_OVERPAID);
+
             wcLoanHelper.undoTransaction(loanId, chargebackId);
 
             final GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_OVERPAID);
-            assertEqualBigDecimal(BigDecimal.valueOf(20), requireBalance(loan).getOverpaymentAmount(), "10 + the 10 charged back");
+            assertEqualBigDecimal(BigDecimal.valueOf(30), requireBalance(loan).getOverpaymentAmount(), "overpayment after the undo");
             assertEquals(LocalDate.of(2026, 1, 20), loan.getTimeline().getOverpaidOnDate(),
-                    "still overpaid since the repayment of 20.01, because the loan was not paid off before it");
+                    "still overpaid since the repayment of 20.01, not since the refunded overpayment of 10.01");
         });
     }
 
@@ -247,70 +247,65 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
             final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "10 January 2026"));
-            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(40));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(100), "10 January 2026"));
+            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(100));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
             final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
-                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(30)));
-            assertStatus(loanId, STATUS_ACTIVE);
-
-            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-16");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(20), "16 January 2026"));
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(80)));
             assertStatus(loanId, STATUS_ACTIVE);
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-18");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(50), "18 January 2026"));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "18 January 2026"));
             assertEquals(LocalDate.of(2026, 1, 18), wcLoanHelper.getLoanDetails(loanId).getTimeline().getOverpaidOnDate(),
-                    "overpaid since the repayment of 18.01");
+                    "overpaid again since the repayment of 18.01");
 
             wcLoanHelper.undoTransaction(loanId, chargebackId);
 
             final GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_OVERPAID);
-            assertEqualBigDecimal(BigDecimal.valueOf(60), requireBalance(loan).getOverpaymentAmount(), "30 + the 30 charged back");
-            assertEquals(LocalDate.of(2026, 1, 16), loan.getTimeline().getOverpaidOnDate(),
-                    "without the chargeback, the loan is overpaid since the repayment of 16.01");
+            assertEqualBigDecimal(BigDecimal.valueOf(90), requireBalance(loan).getOverpaymentAmount(), "overpayment after the undo");
+            assertEquals(LocalDate.of(2026, 1, 10), loan.getTimeline().getOverpaidOnDate(),
+                    "without the chargeback, the loan is overpaid since the repayment of 10.01");
         });
     }
 
     @Test
-    void undoOfAChargebackAfterARefundMovesTheOverpaidOnDateBackToTheOverpaymentBeforeTheRefund() {
+    void undoOfAChargebackAfterARefundMovesTheOverpaidOnDateBackToTheOverpaymentAfterTheRefund() {
         businessDateHelper.runAt("2026-01-01", () -> {
             final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "10 January 2026"));
-            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(40));
-
-            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-11");
-            final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
-                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(20)));
-            assertStatus(loanId, STATUS_ACTIVE);
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(100), "10 January 2026"));
+            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(100));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-12");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(80), "12 January 2026"));
-            assertEquals(LocalDate.of(2026, 1, 12), wcLoanHelper.getLoanDetails(loanId).getTimeline().getOverpaidOnDate(),
-                    "overpaid since the repayment of 12.01");
-
-            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-13");
             wcLoanHelper.creditBalanceRefund(loanId,
-                    WorkingCapitalLoanRequestBuilders.creditBalanceRefund(BigDecimal.valueOf(50), "13 January 2026"));
-            assertStatus(loanId, STATUS_CLOSED_OBLIGATIONS_MET);
+                    WorkingCapitalLoanRequestBuilders.creditBalanceRefund(BigDecimal.valueOf(50), "12 January 2026"));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-14");
             wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(30), "14 January 2026"));
             assertEquals(LocalDate.of(2026, 1, 14), wcLoanHelper.getLoanDetails(loanId).getTimeline().getOverpaidOnDate(),
                     "overpaid again since the repayment of 14.01");
 
-            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-16");
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
+            final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(40)));
+            assertStatus(loanId, STATUS_ACTIVE);
+
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-20");
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(20), "20 January 2026"));
+            assertEquals(LocalDate.of(2026, 1, 20), wcLoanHelper.getLoanDetails(loanId).getTimeline().getOverpaidOnDate(),
+                    "overpaid again since the repayment of 20.01");
+
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-22");
             wcLoanHelper.undoTransaction(loanId, chargebackId);
 
             final GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_OVERPAID);
-            assertEqualBigDecimal(BigDecimal.valueOf(50), requireBalance(loan).getOverpaymentAmount(), "30 + the 20 charged back");
-            assertEquals(LocalDate.of(2026, 1, 12), loan.getTimeline().getOverpaidOnDate(),
-                    "without the chargeback, the refund did not return all of the overpayment of 12.01");
+            assertEqualBigDecimal(BigDecimal.valueOf(50), requireBalance(loan).getOverpaymentAmount(), "30 + 20 after the undo");
+            assertEquals(LocalDate.of(2026, 1, 14), loan.getTimeline().getOverpaidOnDate(),
+                    "overpaid since the repayment of 14.01, not since the refunded overpayment of 10.01");
         });
     }
 
@@ -320,48 +315,50 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
             final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "10 January 2026"));
-            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(40));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(100), "10 January 2026"));
+            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(100));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
             final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
-                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(30)));
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(80)));
             assertStatus(loanId, STATUS_ACTIVE);
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(20), "12 January 2026"));
-            assertStatus(loanId, STATUS_ACTIVE);
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(50), "15 January 2026"));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "15 January 2026"));
             assertEquals(LocalDate.of(2026, 1, 15), wcLoanHelper.getLoanDetails(loanId).getTimeline().getOverpaidOnDate(),
-                    "overpaid since the repayment of 15.01");
+                    "overpaid again since the repayment of 15.01");
 
             wcLoanHelper.undoTransaction(loanId, chargebackId);
 
             final GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_OVERPAID);
-            assertEqualBigDecimal(BigDecimal.valueOf(60), requireBalance(loan).getOverpaymentAmount(), "30 + the 30 charged back");
-            assertEquals(LocalDate.of(2026, 1, 12), loan.getTimeline().getOverpaidOnDate(),
-                    "without the chargeback, the loan is overpaid since the repayment of 12.01");
+            assertEqualBigDecimal(BigDecimal.valueOf(90), requireBalance(loan).getOverpaymentAmount(), "50 + 40 after the undo");
+            assertEquals(LocalDate.of(2026, 1, 10), loan.getTimeline().getOverpaidOnDate(),
+                    "without the chargeback, the loan is overpaid since the repayment of 10.01");
         });
     }
 
     @Test
-    void chargebackIsRejectedOnAPaidOffLoan() {
+    void chargebackReopensAClosedLoanAndARepaymentClosesItAgain() {
         businessDateHelper.runAt("2026-01-01", () -> {
-            final Long closedLoanId = createAndDisburseLoan(BigDecimal.valueOf(50));
-            final Long overpaidLoanId = createAndDisburseLoan(BigDecimal.valueOf(50));
+            final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
-            wcLoanHelper.makeRepayment(closedLoanId,
-                    WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(50), "10 January 2026"));
-            wcLoanHelper.makeRepayment(overpaidLoanId,
-                    WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(100), "10 January 2026"));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(50), "10 January 2026"));
+            assertStatus(loanId, STATUS_CLOSED_OBLIGATIONS_MET);
+            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(50));
 
-            // The payoff date, and a later date
-            for (final String businessDate : List.of("2026-01-10", "2026-01-15")) {
-                businessDateHelper.updateBusinessDate("BUSINESS_DATE", businessDate);
-                assertChargebackRejected(closedLoanId, findRepaymentId(closedLoanId, BigDecimal.valueOf(50)),
-                        STATUS_CLOSED_OBLIGATIONS_MET);
-                assertChargebackRejected(overpaidLoanId, findRepaymentId(overpaidLoanId, BigDecimal.valueOf(100)), STATUS_OVERPAID);
-            }
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
+            wcLoanHelper.chargeback(loanId, repaymentId, WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(20)));
+
+            GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
+            assertStatusCode(loan, STATUS_ACTIVE);
+            assertEqualBigDecimal(BigDecimal.valueOf(20), requireBalance(loan).getPrincipalOutstanding(), "principal owed again");
+
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-20");
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(20), "20 January 2026"));
+
+            loan = wcLoanHelper.getLoanDetails(loanId);
+            assertStatusCode(loan, STATUS_CLOSED_OBLIGATIONS_MET);
+            assertEqualBigDecimal(BigDecimal.ZERO, requireBalance(loan).getPrincipalOutstanding(), "repaid again");
         });
     }
 
@@ -390,7 +387,7 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
 
     /**
      * A repayment after the chargeback makes its undo replay the transactions: without the chargeback, that repayment
-     * pays less principal and the rest of it becomes overpayment.
+     * no longer pays principal and becomes overpayment.
      */
     @Test
     void undoOfAChargebackBeforeALaterRepaymentReplaysIt() {
@@ -398,19 +395,19 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
             final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "10 January 2026"));
-            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(40));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(100), "10 January 2026"));
+            final Long repaymentId = findRepaymentId(loanId, BigDecimal.valueOf(100));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-15");
             final Long chargebackId = wcLoanHelper.chargeback(loanId, repaymentId,
-                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(30)));
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(80)));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-16");
-            final Long laterRepaymentId = wcLoanHelper.makeRepayment(loanId,
-                    WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(40), "16 January 2026"));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(30), "16 January 2026"));
             assertStatus(loanId, STATUS_CLOSED_OBLIGATIONS_MET);
-            assertEqualBigDecimal(BigDecimal.valueOf(40), wcLoanHelper.getTransaction(loanId, laterRepaymentId).getPrincipalPortion(),
-                    "the later repayment pays the 10 left and the 30 charged back");
+            final Long laterRepaymentId = findRepaymentId(loanId, BigDecimal.valueOf(30));
+            assertEqualBigDecimal(BigDecimal.valueOf(30), wcLoanHelper.getTransaction(loanId, laterRepaymentId).getPrincipalPortion(),
+                    "the later repayment pays the principal charged back");
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-17");
             wcLoanHelper.undoTransaction(loanId, chargebackId);
@@ -420,11 +417,10 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
             final GetBalance balance = requireBalance(loan);
             assertEqualBigDecimal(BigDecimal.ZERO, balance.getPrincipalChargedBack(), "nothing charged back after the undo");
             assertEqualBigDecimal(BigDecimal.ZERO, balance.getPrincipalOutstanding(), "nothing owed after the undo");
-            assertEqualBigDecimal(BigDecimal.valueOf(30), balance.getOverpaymentAmount(), "40 + 40 - 50");
+            assertEqualBigDecimal(BigDecimal.valueOf(80), balance.getOverpaymentAmount(), "50 + the later 30");
             final GetWorkingCapitalLoanTransactionIdResponse laterRepayment = wcLoanHelper.getTransaction(loanId, laterRepaymentId);
-            assertEqualBigDecimal(BigDecimal.valueOf(10), laterRepayment.getPrincipalPortion(), "the replayed repayment pays the 10 left");
-            assertEqualBigDecimal(BigDecimal.valueOf(30), laterRepayment.getOverpaymentPortion(),
-                    "the rest of the replayed repayment is overpayment");
+            assertEqualBigDecimal(BigDecimal.ZERO, laterRepayment.getPrincipalPortion(), "the replayed repayment pays no principal");
+            assertEqualBigDecimal(BigDecimal.valueOf(30), laterRepayment.getOverpaymentPortion(), "the replayed repayment is overpayment");
             assertTrue(Boolean.TRUE.equals(wcLoanHelper.getTransaction(loanId, chargebackId).getReversed()), "chargeback reversed");
         });
     }
@@ -474,7 +470,13 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
                     new PostWorkingCapitalLoanTransactionsRequest().transactionDate("15 January 2026").locale("en")
                             .dateFormat("dd MMMM yyyy")));
 
-            assertChargebackRejected(loanId, repaymentId, STATUS_CLOSED_WRITTEN_OFF);
+            final CallFailedRuntimeException ex = wcLoanHelper.chargebackExpectingFailure(loanId, repaymentId,
+                    WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(10)));
+            assertEquals(400, ex.getStatus(), "a chargeback on a written-off loan");
+            assertTrue(FeignWorkingCapitalLoanHelper.errorCodesOf(ex).stream()
+                    .anyMatch(code -> code.endsWith("chargeback.not.allowed.for.loan.status")), ex.getMessage());
+            assertEqualBigDecimal(BigDecimal.ZERO, requireBalance(wcLoanHelper.getLoanDetails(loanId)).getPrincipalChargedBack(),
+                    "nothing charged back");
         });
     }
 
@@ -525,7 +527,7 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
     @Test
     void backdatedRepaymentBeforeAChargebackReplaysIt() {
         businessDateHelper.runAt("2026-01-01", () -> {
-            final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(80));
+            final Long loanId = createAndDisburseLoan(BigDecimal.valueOf(50));
 
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-01-10");
             wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(50), "10 January 2026"));
@@ -536,7 +538,7 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
                     WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(30)));
             assertStatus(loanId, STATUS_ACTIVE);
 
-            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(60), "12 January 2026"));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(30), "12 January 2026"));
 
             final GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
             assertStatusCode(loan, STATUS_CLOSED_OBLIGATIONS_MET);
@@ -629,17 +631,6 @@ public class FeignWorkingCapitalLoanChargebackTest extends FeignIntegrationTest 
                 .filter(txn -> txn.getType() != null && Boolean.TRUE.equals(txn.getType().getRepayment()))
                 .map(GetWorkingCapitalLoanTransactionIdResponse::getId).findFirst()
                 .orElseThrow(() -> new AssertionError("Repayment of " + amount + " not found on loan " + loanId));
-    }
-
-    private void assertChargebackRejected(final Long loanId, final Long repaymentId, final String loanStatus) {
-        final CallFailedRuntimeException ex = wcLoanHelper.chargebackExpectingFailure(loanId, repaymentId,
-                WorkingCapitalLoanRequestBuilders.chargeback(BigDecimal.valueOf(10)));
-        assertEquals(400, ex.getStatus(), "a chargeback on a loan with status " + loanStatus);
-        assertTrue(FeignWorkingCapitalLoanHelper.errorCodesOf(ex).stream()
-                .anyMatch(code -> code.endsWith("chargeback.not.allowed.for.loan.status")), ex.getMessage());
-        final GetWorkingCapitalLoansLoanIdResponse loan = wcLoanHelper.getLoanDetails(loanId);
-        assertStatusCode(loan, loanStatus);
-        assertEqualBigDecimal(BigDecimal.ZERO, requireBalance(loan).getPrincipalChargedBack(), "nothing charged back");
     }
 
     private void assertStatus(final Long loanId, final String expectedCode) {
