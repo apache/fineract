@@ -73,6 +73,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.domain.reaging.LoanReAgeInterestHandlingType;
 import org.apache.fineract.portfolio.loanaccount.domain.reamortization.LoanReAmortizationInterestHandlingType;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanTransactionNotFoundException;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleDerivationCalculator;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleProcessingType;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.SemiMonthlyScheduleDates;
@@ -323,8 +324,12 @@ public class LoanTemplateReadPlatformServiceImpl implements LoanTemplateReadPlat
                 .calculateAvailableDisbursementAmountWithOverApplied(loan);
         return LoanTransactionData.loanTransactionDataForDisbursalTemplate(transactionType,
                 loan.getExpectedDisbursedOnLocalDateForTemplate(), loan.getDisburseAmountForTemplate(), loan.getNetDisbursalAmount(),
-                paymentOptions, loan.retriveLastEmiAmount(), loan.getNextPossibleRepaymentDateForRescheduling(), appCurrency.toData(),
-                availableDisbursementAmountWithOverApplied);
+                paymentOptions,
+                LoanScheduleDerivationCalculator.retrieveLastEmiAmount(loan.getFixedEmiAmount(), loan.getDisbursementDate(),
+                        loan.getLoanTermVariations()),
+                LoanScheduleDerivationCalculator.calculateNextPossibleRepaymentDateForRescheduling(loan.getDisbursementDetails(),
+                        loan.getRepaymentScheduleInstallments()),
+                appCurrency.toData(), availableDisbursementAmountWithOverApplied);
     }
 
     @Override

@@ -113,6 +113,7 @@ import org.apache.fineract.portfolio.loanaccount.exception.ExceedingTrancheCount
 import org.apache.fineract.portfolio.loanaccount.exception.LoanMultiDisbursementException;
 import org.apache.fineract.portfolio.loanaccount.exception.MultiDisbursementDataNotAllowedException;
 import org.apache.fineract.portfolio.loanaccount.exception.MultiDisbursementDataRequiredException;
+import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleDerivationCalculator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
@@ -229,7 +230,8 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             }
         }
 
-        final LocalDate nextPossibleRepaymentDate = loan.getNextPossibleRepaymentDateForRescheduling();
+        final LocalDate nextPossibleRepaymentDate = LoanScheduleDerivationCalculator
+                .calculateNextPossibleRepaymentDateForRescheduling(loan.getDisbursementDetails(), loan.getRepaymentScheduleInstallments());
         final LocalDate rescheduledRepaymentDate = command.localDateValueOfParameterNamed("adjustRepaymentDate");
         final LocalDate actualDisbursementDate = command.localDateValueOfParameterNamed("actualDisbursementDate");
         if (!loan.isMultiDisburmentLoan()) {
@@ -1014,7 +1016,8 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         boolean isEmiAmountChanged = false;
         LoanProduct loanProduct = loan.getLoanProduct();
         if ((loanProduct.isMultiDisburseLoan() || loanProduct.isCanDefineInstallmentAmount()) && emiAmount != null
-                && emiAmount.compareTo(loan.retriveLastEmiAmount()) != 0) {
+                && emiAmount.compareTo(LoanScheduleDerivationCalculator.retrieveLastEmiAmount(loan.getFixedEmiAmount(),
+                        loan.getDisbursementDate(), loan.getLoanTermVariations())) != 0) {
             if (loanProduct.isMultiDisburseLoan()) {
                 final LocalDate dateValue = null;
                 final boolean isSpecificToInstallment = false;

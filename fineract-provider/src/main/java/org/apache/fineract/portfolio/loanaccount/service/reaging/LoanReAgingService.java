@@ -58,6 +58,7 @@ import org.apache.fineract.portfolio.loanaccount.data.DisbursementData;
 import org.apache.fineract.portfolio.loanaccount.data.RepaymentScheduleRelatedLoanData;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepaymentPeriodData;
@@ -251,7 +252,8 @@ public class LoanReAgingService {
             transactionDate = startDate;
         }
         // in case of a reaging transaction, only the outstanding principal amount until the business date is considered
-        Money txPrincipal = loan.getTotalPrincipalOutstandingUntil(transactionDate);
+        Money txPrincipal = LoanBalanceCalculator.calculateTotalPrincipalOutstandingUntil(loan.getRepaymentScheduleInstallments(),
+                loan.getCurrency(), transactionDate);
         BigDecimal txPrincipalAmount = txPrincipal.getAmount();
 
         final LoanTransaction reAgeTransaction = new LoanTransaction(loan, loan.getOffice(), LoanTransactionType.REAGE, transactionDate,
@@ -306,7 +308,8 @@ public class LoanReAgingService {
             transactionDate = startDate;
         }
 
-        final Money txPrincipal = loan.getTotalPrincipalOutstandingUntil(transactionDate);
+        final Money txPrincipal = LoanBalanceCalculator.calculateTotalPrincipalOutstandingUntil(loan.getRepaymentScheduleInstallments(),
+                loan.getCurrency(), transactionDate);
         final BigDecimal txPrincipalAmount = txPrincipal.getAmount();
 
         final LoanTransaction reAgeTransaction = new LoanTransaction(loan, loan.getOffice(), LoanTransactionType.REAGE, transactionDate,
