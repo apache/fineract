@@ -19,32 +19,27 @@
 
 set -euo pipefail
 
-root=fineract-provider/src/main/resources/db/changelog
-if [[ ! -f "$root/tenant/release-markers.xml" && ! -f "$root/tenant-store/release-markers.xml" ]]; then
+version=$(python3 scripts/check-release-markers.py --print-version)
+if [[ -z "$version" ]]; then
     echo "No release markers yet. Skipping database check."
     exit 0
 fi
 
-# Both databases must end at the same release.
-version=$(python3 - "$root/tenant/release-markers.xml" <<'PYTHON'
-import sys
-import xml.etree.ElementTree as ET
-
-print(ET.parse(sys.argv[1]).findall("{*}changeSet")[-1].find("{*}tagDatabase").attrib["tag"])
-PYTHON
-)
-if [[ ! "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-    echo "::error::Expected a numeric release version"
-    exit 1
-fi
-
 query() {
-    local compose=(docker compose -f "$COMPOSE_FILE" exec -T db)
-    case "$ORG_GRADLE_PROJECT_testDatabaseEngine" in
+    # The upgrade job uses a PostgreSQL service container instead of Compose.
+    local engine runner
+    if [[ -n "${POSTGRES_CONTAINER:-}" ]]; then
+        engine=postgresql
+        runner=(docker exec -i "$POSTGRES_CONTAINER")
+    else
+        engine=$ORG_GRADLE_PROJECT_testDatabaseEngine
+        runner=(docker compose -f "$COMPOSE_FILE" exec -T db)
+    fi
+    case "$engine" in
         postgresql)
-            "${compose[@]}" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1"' sh "$1" ;;
+            "${runner[@]}" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1"' sh "$1" ;;
         mysql|mariadb)
-            "${compose[@]}" sh -c '"$1" -N -B -uroot -p"$MYSQL_ROOT_PASSWORD" "$2"' sh "$ORG_GRADLE_PROJECT_testDatabaseEngine" "$1" ;;
+            "${runner[@]}" sh -c '"$1" -N -B -uroot -p"$MYSQL_ROOT_PASSWORD" "$2"' sh "$engine" "$1" ;;
         *) echo "Unknown database engine" >&2; return 1 ;;
     esac
 }
