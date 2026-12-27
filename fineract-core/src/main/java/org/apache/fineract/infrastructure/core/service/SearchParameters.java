@@ -19,16 +19,14 @@
 package org.apache.fineract.infrastructure.core.service;
 
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.fineract.infrastructure.core.data.OffsetValidator;
 import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 
-@Builder
 @Getter
-@AllArgsConstructor
-public class SearchParameters {
+public final class SearchParameters {
 
     /**
      * The number of rows that a list API returns when the request has no limit.
@@ -66,6 +64,37 @@ public class SearchParameters {
     private Long productId;
     private Long categoryId;
     private Integer legalForm;
+
+    @Builder
+    private SearchParameters(final Long officeId, final String externalId, final String name, final String hierarchy,
+            final String firstname, final String lastname, final String status, final Integer offset, final Integer limit,
+            final String orderBy, final String sortOrder, final String accountNo, final String currencyCode, final Long staffId,
+            final Long loanId, final Long clientId, final Long savingsId, final Boolean orphansOnly, final Long provisioningEntryId,
+            final Long productId, final Long categoryId, final Integer legalForm) {
+        OffsetValidator.validate(offset);
+        this.officeId = officeId;
+        this.externalId = externalId;
+        this.name = name;
+        this.hierarchy = hierarchy;
+        this.firstname = firstname;
+        this.lastname = lastname;
+        this.status = status;
+        this.offset = offset;
+        this.limit = limit;
+        this.orderBy = orderBy;
+        this.sortOrder = sortOrder;
+        this.accountNo = accountNo;
+        this.currencyCode = currencyCode;
+        this.staffId = staffId;
+        this.loanId = loanId;
+        this.clientId = clientId;
+        this.savingsId = savingsId;
+        this.orphansOnly = orphansOnly;
+        this.provisioningEntryId = provisioningEntryId;
+        this.productId = productId;
+        this.categoryId = categoryId;
+        this.legalForm = legalForm;
+    }
 
     /**
      * The orderBy is concatenated into SQL by many read services, so only plain column identifiers are returned.

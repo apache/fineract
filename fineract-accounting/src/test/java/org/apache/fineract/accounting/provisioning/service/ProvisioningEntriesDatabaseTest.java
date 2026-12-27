@@ -26,6 +26,7 @@ import static org.apache.fineract.query.QMProvisionCategory.mProvisionCategory;
 import static org.apache.fineract.query.QMProvisioningCriteria.mProvisioningCriteria;
 import static org.apache.fineract.query.QMProvisioningHistory.mProvisioningHistory;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.querydsl.sql.SQLQueryFactory;
@@ -35,6 +36,7 @@ import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.accounting.provisioning.data.LoanProductProvisioningEntryData;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.SearchParameters.SearchParametersBuilder;
@@ -45,7 +47,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataAccessException;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 import org.springframework.test.context.transaction.TestTransaction;
@@ -149,13 +150,13 @@ class ProvisioningEntriesDatabaseTest extends QuerydslDatabaseTest {
     @ValueSource(ints = { 0, -1 })
     void ignoresOffsetWithoutAPositiveLimit(final Integer limit) {
         assertDays(filtered().limit(limit).offset(1), List.of(0L, 7L), 2);
-        assertDays(filtered().limit(limit).offset(-1), List.of(0L, 7L), 2);
     }
 
     @Test
     void rejectsNegativeOffsetWithAPositiveLimit() {
-        final SearchParameters params = filtered().limit(1).offset(-1).build();
-        assertThrows(DataAccessException.class, () -> service.retrieveProvisioningEntries(params));
+        final PlatformApiDataValidationException error = assertThrows(PlatformApiDataValidationException.class,
+                () -> filtered().limit(1).offset(-1).build());
+        assertEquals("validation.msg.pagination.offset.must.not.be.negative", error.getErrors().get(0).getUserMessageGlobalisationCode());
     }
 
     private static SearchParametersBuilder filtered() {
