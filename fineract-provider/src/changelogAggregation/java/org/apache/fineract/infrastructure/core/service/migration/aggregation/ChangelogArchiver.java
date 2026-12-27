@@ -33,8 +33,6 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Archives the standalone changesets that shipped in a release, once the aggregated changelogs replace them.
@@ -68,7 +66,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class ChangelogArchiver {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ChangelogArchiver.class);
+    private static final System.Logger LOG = System.getLogger(ChangelogArchiver.class.getName());
 
     static final String RESOURCES = "src/main/resources";
     static final String MASTER_CHANGELOG = "fineract-provider/" + RESOURCES + "/db/changelog/db.changelog-master.xml";
@@ -77,7 +75,8 @@ public final class ChangelogArchiver {
 
     private static final Pattern INCLUDE = Pattern.compile("<include\\s[^>]*?/>");
     private static final Pattern ATTRIBUTE = Pattern.compile("([A-Za-z]+)\\s*=\\s*\"([^\"]*)\"");
-    private static final Pattern INITIAL_SWITCH_ONLY = Pattern.compile("(?<![!\\w])initial_switch\\b");
+    private static final Pattern INITIAL_SWITCH_ONLY = Pattern.compile("(?:^|\\band\\b)\\s*initial_switch\\s*(?:$|\\band\\b)",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern CHANGE_SET = Pattern.compile("<changeSet\\b[^>]*>");
     private static final Pattern COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
     private static final Pattern LOGICAL_FILE_PATH = Pattern.compile("<databaseChangeLog\\b[^>]*\\blogicalFilePath\\s*=", Pattern.DOTALL);
@@ -94,12 +93,12 @@ public final class ChangelogArchiver {
         String extra = "default".equals(args[3]) ? DEFAULT_EXTRA_DIRS : args[3];
         List<String> extraDirs = "-".equals(extra) ? List.of() : List.of(extra.split(","));
         Plan plan = plan(root, release, args[2], extraDirs);
-        LOG.info("Archive plan:\n{}", plan.describe(root));
+        LOG.log(System.Logger.Level.INFO, "Archive plan:\n{0}", plan.describe(root));
         if (Boolean.parseBoolean(args[4])) {
             plan.apply();
-            LOG.info("Done. Check it with: git add -A && git diff --cached -M --stat");
+            LOG.log(System.Logger.Level.INFO, "Done. Check it with: git add -A && git diff --cached -M --stat");
         } else {
-            LOG.info("Dry run, nothing changed. Run again with -ParchiveApply=true to move the files.");
+            LOG.log(System.Logger.Level.INFO, "Dry run, nothing changed. Run again with -ParchiveApply=true to move the files.");
         }
     }
 
@@ -224,7 +223,7 @@ public final class ChangelogArchiver {
             Path directory = root.resolve(extraDir.trim()).normalize();
             if (!Files.isDirectory(directory)) {
                 // Gone once an earlier archive moved its files (git keeps no empty directories).
-                LOG.info("No directory {}, nothing to archive there", directory);
+                LOG.log(System.Logger.Level.INFO, "No directory {0}, nothing to archive there", directory);
                 continue;
             }
             try (Stream<Path> files = Files.walk(directory)) {
@@ -483,6 +482,17 @@ public final class ChangelogArchiver {
      */
     static Set<String> filesInGitRef(Path root, String ref) throws IOException {
         return new LinkedHashSet<>(List.of(git(root, "ls-tree", "-r", "--name-only", ref).split("\n")));
+    }
+
+    static void verifyReleaseChangelogs(Path root, String version) throws IOException {
+        String tag = "refs/tags/" + version;
+        String commit = git(root, "rev-parse", "--verify", "--end-of-options", tag + "^{commit}").strip();
+        String changelogs = ":(glob)**/src/main/resources/db/**";
+        String changed = git(root, "diff", "--no-ext-diff", "--name-only", commit, "--", changelogs);
+        String added = git(root, "ls-files", "--others", "--", changelogs);
+        if (!changed.isBlank() || !added.isBlank()) {
+            throw new IllegalStateException("Generate from " + tag + ". Database resources differ:\n" + changed + added);
+        }
     }
 
     private static String git(Path root, String... args) throws IOException {

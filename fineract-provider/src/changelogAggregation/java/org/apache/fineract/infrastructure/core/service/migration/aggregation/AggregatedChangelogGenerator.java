@@ -72,7 +72,7 @@ import org.springframework.util.FileSystemUtils;
  * the aggregated changelogs to {@code <output dir>/<db type>/}.
  * <p>
  * Arguments:
- * {@code <postgresql|mysql> <tenant store jdbc url> <tenant jdbc url> <username> <output dir> <release> <previous release|none>}.
+ * {@code <postgresql|mysql> <tenant store jdbc url> <tenant jdbc url> <username> <output dir> <release> <previous release|none> <repository root>}.
  * The password is read from the {@code AGGREGATION_DB_PASSWORD} environment variable. Both databases must be empty.
  */
 public final class AggregatedChangelogGenerator {
@@ -200,9 +200,9 @@ public final class AggregatedChangelogGenerator {
     private AggregatedChangelogGenerator() {}
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 7) {
+        if (args.length != 8) {
             throw new IllegalArgumentException(
-                    "Usage: AggregatedChangelogGenerator <postgresql|mysql> <tenant store jdbc url> <tenant jdbc url> <username> <output dir> <release> <previous release|none>");
+                    "Usage: AggregatedChangelogGenerator <postgresql|mysql> <tenant store jdbc url> <tenant jdbc url> <username> <output dir> <release> <previous release|none> <repository root>");
         }
         String dbType = args[0].toLowerCase(Locale.ROOT);
         if (!List.of("postgresql", "mysql").contains(dbType)) {
@@ -220,6 +220,9 @@ public final class AggregatedChangelogGenerator {
         // Never leave a previous run available to copy if generation fails.
         FileSystemUtils.deleteRecursively(outputDir);
         FileSystemUtils.deleteRecursively(rawDir);
+        if (!"none".equals(previousRelease)) {
+            ChangelogArchiver.verifyReleaseChangelogs(Path.of(args[7]), previousRelease);
+        }
 
         System.setProperty("liquibase.analytics.enabled", "false");
         Properties connectionProperties = new Properties();

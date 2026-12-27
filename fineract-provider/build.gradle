@@ -418,7 +418,15 @@ tasks.register('migrateDatabase') {
 
 // Aggregated changelogs (FSIP-13): the generator is kept in its own source set so it is not part of the application jar.
 sourceSets {
+    // Archiving runs while the QueryDSL master is being rewired and cannot depend on code generation.
+    changelogArchive {
+        java.srcDir 'src/changelogAggregation/java'
+        java.include '**/ChangelogArchiver.java'
+    }
     changelogAggregation {
+        java.exclude '**/ChangelogArchiver.java'
+        compileClasspath += sourceSets.changelogArchive.output
+        runtimeClasspath += sourceSets.changelogArchive.output
         compileClasspath += sourceSets.main.output.classesDirs + configurations.compileClasspath
         runtimeClasspath += sourceSets.main.output.classesDirs + files(sourceSets.main.resources.srcDirs) + configurations.runtimeClasspath + configurations.driver
     }
@@ -443,7 +451,7 @@ tasks.register('generateAggregatedChangelogs', JavaExec) {
             'Properties: aggregationDbType (postgresql or mysql), aggregationTenantStoreJdbcUrl, aggregationJdbcUrl (tenant), ' +
             'aggregationUsername, aggregationPassword, aggregationRelease (changeset id prefix, default 1.18.0), ' +
             'aggregationPreviousRelease (release whose marker makes the changesets MARK_RAN, default 1.17.0; none leaves the preconditions out). ' +
-            'Both databases must exist and be empty. Raw output goes to build/aggregated-changelogs/raw/<db>, the aggregated changelogs to build/aggregated-changelogs/<db>.'
+            'Changelogs must match the previous release tag unless previous release is none. Both databases must exist and be empty. Raw output goes to build/aggregated-changelogs/raw/<db>, the aggregated changelogs to build/aggregated-changelogs/<db>.'
 
     def dbType = (project.findProperty('aggregationDbType') ?: 'postgresql').toString()
     def defaultUrl = dbType == 'mysql' ? 'jdbc:mysql://localhost:3306/fineract_aggregation' : 'jdbc:postgresql://localhost:5432/fineract_aggregation'
@@ -460,7 +468,8 @@ tasks.register('generateAggregatedChangelogs', JavaExec) {
         (project.findProperty('aggregationUsername') ?: defaultUsername).toString(),
         layout.buildDirectory.dir('aggregated-changelogs').get().asFile.path,
         (project.findProperty('aggregationRelease') ?: '1.18.0').toString(),
-        (project.findProperty('aggregationPreviousRelease') ?: '1.17.0').toString()
+        (project.findProperty('aggregationPreviousRelease') ?: '1.17.0').toString(),
+        rootDir.path
     ]
     environment 'AGGREGATION_DB_PASSWORD', (project.findProperty('aggregationPassword') ?: defaultPassword).toString()
     systemProperty 'user.timezone', 'UTC'
@@ -561,7 +570,7 @@ tasks.register('archiveReleaseChangelogs', JavaExec) {
             'archiveDir (per module, default src/archive), archiveExtraDirs (comma separated, default the upgrades/ changelogs; - for none), ' +
             'archiveApply (default false).'
 
-    classpath = sourceSets.changelogAggregation.runtimeClasspath
+    classpath = sourceSets.changelogArchive.runtimeClasspath
     mainClass = 'org.apache.fineract.infrastructure.core.service.migration.aggregation.ChangelogArchiver'
     args = [
         rootDir.path,

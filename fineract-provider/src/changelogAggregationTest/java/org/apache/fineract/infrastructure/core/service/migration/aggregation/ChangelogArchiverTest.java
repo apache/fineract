@@ -278,6 +278,39 @@ class ChangelogArchiverTest {
                 .hasMessageContaining("1001_shipped.xml");
     }
 
+    @Test
+    void leavesNegatedInitialSwitchIncludesInTheNormalTree() throws Exception {
+        String master = PROVIDER + "db.changelog-master.xml";
+        String original = read(master);
+        for (String negation : List.of("! initial_switch", "not initial_switch", "NOT INITIAL_SWITCH")) {
+            write(master, original.replace("!initial_switch", negation));
+            ChangelogArchiver.Plan plan = ChangelogArchiver.plan(root, release(), "src/archive", List.of());
+            assertThat(plan.moves()).doesNotContainKey(file(PROVIDER + "tenant/changelog-tenant.xml"));
+        }
+    }
+
+    @Test
+    void generationRequiresTheTaggedDatabaseResources() throws Exception {
+        git("init", "-q");
+        git("add", ".");
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--no-gpg-sign", "-q", "-m", "release");
+        assertThatThrownBy(() -> ChangelogArchiver.verifyReleaseChangelogs(root, "1.17.0")).hasMessageContaining("refs/tags/1.17.0");
+        git("tag", "--no-sign", "1.17.0");
+        ChangelogArchiver.verifyReleaseChangelogs(root, "1.17.0");
+        write(LOAN + "new.xml", "<databaseChangeLog/>");
+        assertThatThrownBy(() -> ChangelogArchiver.verifyReleaseChangelogs(root, "1.17.0")).hasMessageContaining("new.xml");
+        Files.delete(file(LOAN + "new.xml"));
+        write(PROVIDER + "db.changelog-master.xml", "<databaseChangeLog/>");
+        git("add", ".");
+        assertThatThrownBy(() -> ChangelogArchiver.verifyReleaseChangelogs(root, "1.17.0")).hasMessageContaining("db.changelog-master.xml");
+    }
+
+    private void git(String... args) throws Exception {
+        var command = new java.util.ArrayList<>(List.of("git", "-C", root.toString()));
+        command.addAll(List.of(args));
+        assertThat(new ProcessBuilder(command).inheritIO().start().waitFor()).isZero();
+    }
+
     private static String changelog(String body) {
         return "<databaseChangeLog xmlns=\"http://www.liquibase.org/xml/ns/dbchangelog\">\n" + body + "</databaseChangeLog>\n";
     }
