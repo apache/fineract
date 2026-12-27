@@ -537,6 +537,10 @@ final class FixedDepositAccountsApiResourceSwagger {
         public Long depositProductId;
         @Schema(example = "FD01")
         public String depositProductName;
+        @Schema(deprecated = true, description = "Not returned by the API, use depositProductId instead")
+        public Long savingsProductId;
+        @Schema(deprecated = true, description = "Not returned by the API, use depositProductName instead")
+        public String savingsProductName;
         @Schema(example = "0")
         public Long fieldOfficerId;
         public GetFixedDepositAccountsResponse.GetFixedDepositAccountsStatus status;
