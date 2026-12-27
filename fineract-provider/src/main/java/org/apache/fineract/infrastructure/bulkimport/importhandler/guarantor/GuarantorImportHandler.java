@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.infrastructure.bulkimport.importhandler.guarantor;
 
-import com.google.common.base.Splitter;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import java.math.BigDecimal;
@@ -98,8 +97,7 @@ public class GuarantorImportHandler implements ImportHandler {
             final String dateFormat) {
         String loanaccountInfo = ImportHandlerUtils.readAsString(GuarantorConstants.LOAN_ACCOUNT_NO_COL, row);
         if (loanaccountInfo != null) {
-            List<String> loanAccountAr = Splitter.on(SEPARATOR).splitToList(loanaccountInfo);
-            String accountNumber = loanAccountAr.get(0);
+            String accountNumber = StringUtils.substringBeforeLast(loanaccountInfo, SEPARATOR);
             loanAccountId = loanReadPlatformService.retrieveLoanIdByAccountNumber(accountNumber);
             if (loanAccountId == null) {
                 throw new LoanNotFoundException(accountNumber);
