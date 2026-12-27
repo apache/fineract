@@ -572,6 +572,49 @@ tasks.register('copyAggregatedChangelogs', Copy) {
     }
 }
 
+tasks.register('installAggregatedChangelogs', JavaExec) {
+    mustRunAfter 'copyAggregatedChangelogs'
+    group = 'liquibase'
+    description = 'Installs a fresh tenant store and tenant database from the generated changelogs and standalone PostgreSQL trigram indexes, ' +
+            'for the CI check that compares them with a database built through the standalone changelogs. ' +
+            'Properties: aggregationDbType (postgresql or mysql: the variant to install), aggregationTenantStoreJdbcUrl, aggregationJdbcUrl (tenant), ' +
+            'aggregationUsername, aggregationPassword, aggregationInstallFrom (sources, the default: src/main/resources/db/changelog/<db>/aggregated; ' +
+            'build: build/aggregated-changelogs). The tenant store parameters come from the FINERACT_DEFAULT_TENANTDB_* environment variables, ' +
+            'with the application.properties defaults. Both databases must exist and be empty. ' +
+            'With aggregationRunAgain=true it runs the same changelogs again on the databases it installed, like a restart: ' +
+            'every checksum must still be valid and no changeset may run.'
+
+    def dbType = (project.findProperty('aggregationDbType') ?: 'postgresql').toString()
+    def defaultUrl = dbType == 'mysql' ? 'jdbc:mysql://localhost:3306/fineract_aggregation' : 'jdbc:postgresql://localhost:5432/fineract_aggregation'
+    def defaultUsername = dbType == 'mysql' ? project.ext.mysqlUser : project.ext.pgUser
+    def runAgain = (project.findProperty('aggregationRunAgain') ?: 'false').toString().toBoolean()
+    def defaultPassword = dbType == 'mysql' ? project.ext.mysqlPassword : project.ext.pgPassword
+    def changelogDir = layout.projectDirectory.dir('src/main/resources/db/changelog').asFile
+    def installFrom = (project.findProperty('aggregationInstallFrom') ?: 'sources').toString()
+    def generatedFile = { String database, String sourcePath, String buildPath ->
+        installFrom == 'build'
+                ? layout.buildDirectory.dir("aggregated-changelogs/${dbType}/${database}/${buildPath}").get().asFile.path
+                : new File(changelogDir, "${database}/${sourcePath}").path
+    }
+
+    classpath = sourceSets.changelogAggregation.runtimeClasspath
+    mainClass = 'org.apache.fineract.infrastructure.core.service.migration.aggregation.AggregatedChangelogInstaller'
+    args = [
+        (project.findProperty('aggregationTenantStoreJdbcUrl') ?: defaultUrl + '_tenants').toString(),
+        (project.findProperty('aggregationJdbcUrl') ?: defaultUrl).toString(),
+        (project.findProperty('aggregationUsername') ?: defaultUsername).toString(),
+        generatedFile('tenant-store', "aggregated/${dbType}", ''),
+        generatedFile('tenant', "aggregated/${dbType}", ''),
+        generatedFile('tenant-store', 'aggregated/default-tenant.xml', 'default-tenant.xml'),
+        generatedFile('tenant-store', 'guard.xml', 'guard.xml'),
+        generatedFile('tenant', 'guard.xml', 'guard.xml'),
+        new File(changelogDir, 'tenant/parts/0301_add_client_text_search_trigram_indexes.xml').path
+    ] + (runAgain ? ['again'] : [])
+    environment 'AGGREGATION_DB_PASSWORD', (project.findProperty('aggregationPassword') ?: defaultPassword).toString()
+    systemProperty 'user.timezone', 'UTC'
+    outputs.upToDateWhen { false }
+}
+
 tasks.register('archiveReleaseChangelogs', JavaExec) {
     mustRunAfter "copyAggregatedChangelogs"
     group = 'liquibase'

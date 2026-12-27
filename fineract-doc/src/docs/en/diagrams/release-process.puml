@@ -4,6 +4,7 @@ title Fineract Release Process
 (*) ---> "Step 0: Select release manager"
 --> "Step 1: Send heads-up email to dev mailing list"
 --> "Step 2: Clean up JIRA"
+--> "Add release markers on 'develop'"
 --> "Step 3: Create a release branch"
 --> "Step 4: Freeze JIRA version"
 --> "Continue with development on 'develop' branch"
@@ -18,6 +19,7 @@ if "72 hours or 3 yes votes?" then
 endif
 --> "Step 12: Upload distribution artifacts to release environment"
 --> "Step 13: Close release branch and merge to 'develop'"
+--> "Aggregate and archive the release's changelogs on 'develop'"
 --> "Step 14: Update website (not yet automated)"
 --> "Step 15: Send email to announcement mailing list"
 --->(*)

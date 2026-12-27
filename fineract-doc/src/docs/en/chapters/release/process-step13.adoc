@@ -7,3 +7,71 @@ As discussed in https://issues.apache.org/jira/browse/FINERACT-1154[FINERACT-115
 This merge ensures all future commits and releases descend from the tagged commit used to build this release.
 
 After merging, check your work with `git describe`. The output must refer to the most recent release. For example, if your working copy is checked out to the `develop` branch, the current commit is `0762a012e`, and the latest release tag (28 commits ago) was `1.12.1`, the output of `git describe` will be `1.12.1-28-g0762a012e`.
+
+== Aggregate the changelogs of the release
+
+From 1.17.0 on, every release is followed by one pull request on `develop` that replaces the standalone changesets of the release with aggregated changelogs (see <<Aggregated changelogs>>). The release manager opens it, or asks a committer to do it, right after the merge above and before other changelog pull requests are merged. It is done by the same person from start to end, because the archive step removes include lines that the new includes replace.
+
+In the commands below, `<release>` is the release you just made (for example `1.17.0`) and `<next>` is the next one (for example `1.18.0`).
+
+1. Generate the aggregated changelogs from the release tag. The source databases must be built by the changelogs of the release, so work on a branch made from the tag. If the tag does not have the `generateAggregatedChangelogs` task yet (1.17.0), apply the generator tooling from the next branch in a disposable worktree and keep the release database resources unchanged. Before connecting, the generator compares the database resources under `src/main/resources/db` with the local release tag, including untracked files. Each run needs two empty databases (tenant store and tenant). Generate the MySQL variant on MySQL. Create both MySQL databases with `CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` so the original permission inserts use the correct comparison rules. Supply the disposable database password through `ORG_GRADLE_PROJECT_aggregationPassword` for each run.
++
+[source,bash]
+----
+git switch -c aggregate-<release> refs/tags/<release>
+./gradlew :fineract-provider:generateAggregatedChangelogs -PaggregationDbType=postgresql \
+  -PaggregationRelease=<next> -PaggregationPreviousRelease=<release> \
+  -PaggregationJdbcUrl=jdbc:postgresql://localhost:5432/fineract_aggregation \
+  -PaggregationTenantStoreJdbcUrl=jdbc:postgresql://localhost:5432/fineract_aggregation_tenants \
+  -PaggregationUsername=postgres
+./gradlew :fineract-provider:generateAggregatedChangelogs -PaggregationDbType=mysql \
+  -PaggregationRelease=<next> -PaggregationPreviousRelease=<release> \
+  -PaggregationJdbcUrl=jdbc:mysql://localhost:3306/fineract_aggregation \
+  -PaggregationTenantStoreJdbcUrl=jdbc:mysql://localhost:3306/fineract_aggregation_tenants \
+  -PaggregationUsername=root
+----
++
+The files are written to `fineract-provider/build/aggregated-changelogs/<variant>/<tenant|tenant-store>/` (`ddl.xml`, `dml.xml`, `fk.xml`).
+
+2. Make a branch from `develop` and copy the files to `src/main/resources/db/changelog/<tenant|tenant-store>/aggregated/<variant>/`. The build directory is not tracked, so it is still there after the switch. The copy replaces the aggregated files of the previous release, if there are any.
++
+[source,bash]
+----
+git switch -c FINERACT-NNNN-aggregate-<release> origin/develop
+./gradlew :fineract-provider:copyAggregatedChangelogs -PaggregationRelease=<next> -PaggregationPreviousRelease=<release>
+----
++
+The copy checks both release numbers and the shared files for both engines. It also installs the generated `tenant-store/aggregated/default-tenant.xml`, `tenant/guard.xml` and `tenant-store/guard.xml`. Regenerate both variants if they disagree.
+
+3. Point the changelogs outside `db.changelog-master.xml` that include standalone changelogs of the release at the aggregated PostgreSQL files instead: `fineract-querydsl/src/main/resources/db/changelog/querydsl-changelog-master.xml` (QueryDSL code generation) and the test changelogs. For QueryDSL, replace the old tenant include list with the PostgreSQL DDL, DML and foreign keys in that order. Do not replay the same changes through the old module masters. Restore the includes needed for retained and new standalone changes after archiving. The archive step lists references to files being moved and refuses to apply while any remain.
+
+4. Archive the standalone changelogs of the release. Without `-ParchiveApply=true` the task only prints what it would do; read that first:
++
+[source,bash]
+----
+./gradlew :fineract-provider:archiveReleaseChangelogs -ParchiveReleaseRef=<release>
+./gradlew :fineract-provider:archiveReleaseChangelogs -ParchiveReleaseRef=<release> -ParchiveApply=true
+----
++
+It moves the standalone changelogs of the release (in the `<release>` tag) to `src/archive` of its module, with its content unchanged, and removes the include lines of these files from the master changelogs. The master changelogs, the release markers and the aggregated changelogs stay. Keep the optional PostgreSQL extension and trigram indexes in standalone part 0301 so a later startup can retry them after a permission change. It stops if a file of the release got changesets after the release: move those changesets to a new file first.
+
+5. Add the includes of the aggregated changelogs to `db.changelog-master.xml`. The archive step does not add them. Include both variants (each changeset carries its `dbms`), in the order described in <<Aggregated changelogs>>: the guard first, then for the tenant store `ddl.xml`, `dml.xml`, `default-tenant.xml` and `fk.xml`; for the tenant database `ddl.xml`, `dml.xml` and `fk.xml`. Follow these with the standalone changesets, then tenant custom DDL and custom DML. Keep both release markers last. This is only needed once (for 1.18.0): later releases replace the files and keep the includes.
+
+6. Check the result:
++
+[source,bash]
+----
+./scripts/check-liquibase-changelog-registration.sh --base-ref origin/develop
+git diff -M --stat origin/develop
+----
++
+The moved files must show as renames only. Start the backend once on an empty database and once on a database of `<release>`: on the second one, every aggregated changeset must be `MARK_RAN` in `DATABASECHANGELOG`.
+
+7. Measure startup with the real backend on PostgreSQL and MySQL. For each version use a fresh tenant store and tenant, then restart without changes. Also upgrade a copy of the released database and restart it. Record full startup time, time from the start of the store upgrade through the last tenant upgrade, and the following counts in both databases. Keep the history from previous upgrades so the restart measurement includes cumulative `MARK_RAN` rows.
++
+[source,sql]
+----
+SELECT EXECTYPE, COUNT(*) FROM DATABASECHANGELOG GROUP BY EXECTYPE;
+----
+
+8. Open the pull request. The `verify-liquibase-aggregated-diff.yml` workflow runs on it: it builds one database through the changelogs of the `<release>` tag and one from the generated changelogs and retained indexes, on PostgreSQL, MySQL and MariaDB, and fails on any difference that `.github/liquibase-aggregated-known-differences.txt` does not list. Add a line to that list only for a difference that has no effect, and say why in the pull request.

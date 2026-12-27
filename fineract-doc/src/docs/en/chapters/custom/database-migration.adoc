@@ -19,3 +19,14 @@ include::{rootdir}/custom/acme/note/starter/src/main/resources/db/custom-changel
 ----
 
 IMPORTANT: By default, custom database migration changelogs are executed in context `tenant_db`. That makes sure your changes will be applied to the tenant database (read: main database and not the tenant store database). In theory you could also target the tenant configuration database, but it's not recommended to do that.
+
+== Custom changelogs and the aggregated changelogs
+
+From 1.18.0, a fresh install of Fineract no longer runs the standalone changesets of earlier releases. It runs the aggregated changelogs instead: one schema (DDL), one data (DML) and one foreign key file per database (see <<Aggregated changelogs>>). This matters for custom changelogs:
+
+* The order in <<Aggregated changelogs>> places custom DDL and then custom DML after the standalone changesets and before the release marker. At that point the core seed rows and foreign keys are in place.
+* Never include, or copy a path from, a Fineract changelog that was moved to `src/archive`. Archived changelogs are not in the jar.
+* Do not refer to the id or the file of a Fineract changeset in a precondition (`changeSetExecuted`), except the release markers (`release-<version>` in `db/changelog/tenant/release-markers.xml`). The ids of the aggregated changesets change with every release.
+* Do not use `runOnChange`, `runAlways` or the `initial_switch` context (see <<Rules to follow>>).
+* A database is only upgraded from the previous release (see <<Upgrading from an older release>>). Upgrade your custom build in the same steps.
+* Keep the id, author and file path of a custom changeset that has already run. Liquibase identifies a changeset by these three values, so a changeset that you move or rename runs again.

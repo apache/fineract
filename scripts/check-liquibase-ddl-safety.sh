@@ -131,9 +131,12 @@ if [[ -n "$FILES_OVERRIDE" ]]; then
     IFS=',' read -ra CHANGED_FILES <<< "$FILES_OVERRIDE"
 else
     MERGE_BASE=$(git -C "$REPO_ROOT" merge-base "$BASE_REF" "$HEAD_REF" 2>/dev/null || echo "$BASE_REF")
+    # Not checked: the aggregated changelogs (generated, they create every table of a fresh install and never run on an
+    # existing database; verify-liquibase-aggregated-diff.yml checks them) and the archived changelogs (moved, not new).
     while IFS= read -r f; do
         [[ -n "$f" ]] && CHANGED_FILES+=("$f")
-    done < <(git -C "$REPO_ROOT" diff --name-only --diff-filter=AM "$MERGE_BASE".."$HEAD_REF" -- '*.xml' | grep -E '/db/(changelog|custom-changelog)/' || true)
+    done < <(git -C "$REPO_ROOT" diff --name-only --diff-filter=AM "$MERGE_BASE".."$HEAD_REF" -- '*.xml' \
+        | grep -E '/db/(changelog|custom-changelog)/' | grep -Ev '/db/changelog/.*/aggregated/|/src/archive/' || true)
 fi
 
 if [[ ${#CHANGED_FILES[@]} -eq 0 ]]; then

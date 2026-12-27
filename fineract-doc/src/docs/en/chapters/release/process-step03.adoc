@@ -6,6 +6,17 @@ Communicate with the community. You do not need to start a new email thread on t
 
 You do not need to ask committers to hold off any commits until you have branched finished, as it's always possible to fast-forward the branch to latest develop, or cherry-pick last minute changes to it. People should be able to continue working on the develop branch on bug fixes and great new features for the next release while the release process for the current release is being worked through.
 
+Before you branch, make sure `develop` has the release markers of the new release (see <<Release markers>>): a changeset `release-{revnumber}` with the author `fineract` at the end of both `fineract-provider/src/main/resources/db/changelog/tenant/release-markers.xml` and `fineract-provider/src/main/resources/db/changelog/tenant-store/release-markers.xml`. If they are missing, prepare a pull request and merge it as the last database change immediately before cutting the branch:
+
+[source,xml,subs="attributes+"]
+----
+<changeSet author="fineract" id="release-{revnumber}">
+    <tagDatabase tag="{revnumber}"/>
+</changeSet>
+----
+
+The markers must be the last changesets of the release. Keep both includes at the end of `db.changelog-master.xml`. Check for intervening database changes before branching.
+
 1. Clone fresh repository copy
 +
 [source,bash]

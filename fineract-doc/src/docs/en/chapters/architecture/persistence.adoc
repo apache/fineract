@@ -81,7 +81,132 @@ The currently available Liquibase contexts are:
 * configured Spring active profiles
 * `tenant_store_db` - only set when the database migration runs the Tenant Store upgrade
 * `tenant_db` - only set when the database migration runs the Tenant upgrade
-* `initial_switch` - this is a technical context and should *NOT* be used
+* `initial_switch` - this is a technical context and should *NOT* be used. It only served the switch from Flyway to Liquibase. From 1.18.0, no changeset is included for it any more (see <<Upgrading from an older release>>).
+
+=== Release markers
+
+From 1.17.0, the last changeset of a release in each database is its release marker: a changeset with the id `release-<version>` and the author `fineract` that only tags the database. There is one file for each database, both with a fixed `logicalFilePath`:
+
+* `db/changelog/tenant/release-markers.xml` for the tenant databases
+* `db/changelog/tenant-store/release-markers.xml` for the tenant store
+
+`db.changelog-master.xml` includes them last, after every other changelog. A database that has the `release-1.17.0` changeset in its `DATABASECHANGELOG` table has fully applied 1.17.0. Later releases rely on this (see <<Aggregated changelogs>>), so:
+
+* never change or remove a marker changeset, or the `logicalFilePath` of these files
+* add the marker of a new release as a new changeset at the end of both files (<<Step 3: Create Release Branch>>)
+* keep the two includes at the end of `db.changelog-master.xml`
+
+=== Aggregated changelogs
+
+A fresh install of Fineract used to run every changeset written since 1.7.0, a few thousand of them. From 1.18.0, the changesets of all earlier releases are replaced by aggregated changelogs: one schema (DDL) file, one data (DML) file and one foreign key file per database, generated from a database that the changelogs of the previous release built.
+
+There are two variants, because the generated SQL types differ:
+
+* `postgresql`: for PostgreSQL
+* `mysql`: for MySQL and MariaDB (generated on MySQL)
+
+Each changeset carries the `dbms` of its variant, so both variants can be included and only the matching one runs.
+
+[cols="1,2"]
+|===
+|*File*
+|*Content*
+
+|`db/changelog/tenant/aggregated/<variant>/ddl.xml`
+|Tables, columns, indexes and constraints of a tenant database, without foreign keys
+
+|`db/changelog/tenant/aggregated/<variant>/dml.xml`
+|The seed data of a tenant database (on PostgreSQL also the sequence positions)
+
+|`db/changelog/tenant/aggregated/<variant>/fk.xml`
+|The foreign keys of a tenant database
+
+|`db/changelog/tenant-store/aggregated/<variant>/ddl.xml`, `dml.xml`, `fk.xml`
+|The same for the tenant store
+
+|`db/changelog/tenant-store/aggregated/default-tenant.xml`
+|Generated template for the default tenant and its connection
+
+|`db/changelog/tenant/guard.xml` and `db/changelog/tenant-store/guard.xml`
+|Generated checks for an empty history or the previous release marker
+|===
+
+The foreign keys come after the data, so the data can be inserted in any order. The changeset ids start with the release that the files were made for, for example `1.18.0-ddl-1`, the author is `fineract`, and each file has a fixed `logicalFilePath`.
+
+The generator writes a parameterized `default-tenant.xml` instead of copying the default rows of `tenants` and `tenant_server_connections`. The install reads the `fineract.tenant.*` properties and encrypts passwords with the local master password.
+
+A few aggregated changesets use a changelog parameter: the ones in `default-tenant.xml`, and in the tenant `dml.xml` the `rounding-mode` row of `c_configuration` (`${fineract.tenant.rounding-mode}`), which the generator moves to a changeset of its own. Liquibase computes a checksum with the parameter value in it, and unlike most of the standalone changesets they replace (which only run in the `initial_switch` run) the aggregated changesets are checked on every start. So these changesets have `<validCheckSum>ANY</validCheckSum>`; otherwise a changed property, such as a new tenant description or rounding mode, would stop the next start with a checksum error. The other changesets keep their normal checksum.
+
+Every aggregated changeset has a precondition on the marker of the previous release. For 1.18.0, in the tenant database (the tenant store files name `db/changelog/tenant-store/release-markers.xml`):
+
+[source,xml]
+----
+<preConditions onFail="MARK_RAN">
+  <not><changeSetExecuted id="release-1.17.0" author="fineract" changeLogFile="db/changelog/tenant/release-markers.xml"/></not>
+</preConditions>
+----
+
+So the aggregated changesets only run on a fresh database. On a database that is already on the previous release, Liquibase marks them as run (`MARK_RAN`) and changes nothing. A guard changeset at the start of each database stops the startup on a database that is neither fresh nor on the previous release.
+
+The tenant database changelog runs in this order:
+
+. the guard
+. the aggregated DDL (without foreign keys)
+. the aggregated DML
+. the aggregated foreign keys
+. the standalone changesets, including the optional PostgreSQL trigram indexes
+. the custom DDL of a fork (see <<Custom Database Migration>>)
+. the custom DML of a fork
+. the release marker
+
+The tenant store runs the guard, the aggregated DDL and DML, `default-tenant.xml`, the aggregated foreign keys, the standalone changesets added after the previous release and its release marker.
+
+The optional `pg_trgm` extension and its indexes stay standalone so they can be retried when privileges change. After each release, the other standalone changesets that shipped in it are moved to `src/archive` of their module, outside the jar, so Liquibase can no longer load them, and the aggregated changelogs are generated again (<<Step 13: Close Release Branch>>). The `.github/workflows/verify-liquibase-aggregated-diff.yml` workflow checks every change to these files: it installs a fresh database from the previous release's changelogs and one from the generated changelogs and retained indexes, on PostgreSQL, MySQL and MariaDB, and compares tables, columns, indexes and constraints by name, foreign keys, every row of every table and the PostgreSQL sequence positions. Only the differences listed in `.github/liquibase-aggregated-known-differences.txt` are allowed. Then it runs the aggregated changelogs again on that database with another tenant description and rounding mode, as a restart after a property change would: no checksum may fail and no changeset may run.
+
+=== Rules to follow
+
+When you add or change a Liquibase changelog:
+
+. Add a new changeset in a new file of the right `parts` directory and include it at the end of its master changelog. Never edit, rename, move or delete a changeset that is on `develop`: Liquibase identifies a changeset by its id, author and file path, so it would run again or stop the startup with a checksum error.
+. Never edit the aggregated changelogs by hand. They are generated (<<Step 13: Close Release Branch>>); a change goes into a new standalone changeset.
+. Never include anything from `src/archive`, and never add a changeset for the `initial_switch` context.
+. Do not use `runOnChange` or `runAlways` in new changesets. The aggregated changelogs only hold the state of the database, not the changesets, so such a changeset would stop running once its release is archived.
+. Keep the release marker includes last in `db.changelog-master.xml`, and never change a marker changeset.
+. Give a changeset that only fits one database `context="postgresql"` or `context="mysql"`, and write one changeset per database where the types differ.
+. Run `scripts/check-liquibase-changelog-registration.sh` and `scripts/check-liquibase-ddl-safety.sh` before you open the pull request. Both leave out the aggregated and archived changelogs.
+
+=== Upgrading from an older release
+
+From 1.18.0, Fineract only upgrades a database from the previous release, because the changesets of older releases are archived. The upgrade path is:
+
+[cols="1,2"]
+|===
+|*Your database is on*
+|*Upgrade path*
+
+|an empty database
+|Install 1.18.0 (or newer) directly.
+
+|A development database from before the 1.17.0 cut
+|Start it once with the released 1.17.0 before moving to 1.18.0, or recreate a disposable development database.
+
+|1.17.0
+|Upgrade to 1.18.0 directly.
+
+|1.16.x or older (Liquibase)
+|Upgrade to 1.17.0 first, start it once so that it writes the `release-1.17.0` marker, then upgrade to 1.18.0.
+
+|1.6 or older (Flyway)
+|Upgrade to the latest 1.6.x first, then to 1.17.0, then to 1.18.0.
+|===
+
+A nonempty Liquibase history needs the previous release marker or the current guard. A database that already ran the guard can resume an interrupted installation. The Flyway check stops startup only when `schema_version` exists and `DATABASECHANGELOG` is missing or empty. A database upgraded through 1.6 may retain `schema_version` alongside its Liquibase history.
+
+Later releases work the same way: each one only upgrades a database that is on the release before it, so upgrade through every release in turn.
+
+=== Flyway migration through 1.17.0
+
+The following steps apply through 1.17.0. For 1.18.0 and later, see <<Upgrading from an older release>>.
 
 The switch from Flyway (1.6.x) to Liquibase (1.7.x) was planned to be as smooth as possible so there's no need for manual work hence the behavior is described as following:
 

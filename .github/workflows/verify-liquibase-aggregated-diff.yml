@@ -1,0 +1,283 @@
+name: Verify Liquibase Aggregated Changelogs
+
+# A fresh install from the aggregated changelogs (tenant and tenant store, ddl + dml + fk) must give the same schema
+# and data as a fresh install through the standalone changelogs of the release they were generated from.
+#   A: the release's own backend, started once in liquibase-only mode (db.changelog-master.xml of the release tag).
+#   B: installAggregatedChangelogs from this checkout (generated files and standalone PostgreSQL trigram indexes).
+# Then scripts/compare-liquibase-aggregated-databases.sh compares tables, columns, indexes and constraints by name,
+# foreign keys, check constraints, row counts, PostgreSQL sequence positions and MySQL AUTO_INCREMENT values, and every
+# row of every table. Only the differences in .github/liquibase-aggregated-known-differences.txt are allowed.
+# Last, B is migrated again with another tenant description and rounding mode, as a restart would: no checksum error,
+# nothing runs.
+# The MySQL variant is checked on MySQL and on MariaDB.
+
+on:
+  workflow_call:
+    inputs:
+      release-ref:
+        description: 'Git ref of the release the aggregated changelogs were generated from. Default: the release whose marker their preconditions check.'
+        required: false
+        type: string
+  workflow_dispatch:
+    inputs:
+      release-ref:
+        description: 'Git ref of the release the aggregated changelogs were generated from. Default: the release whose marker their preconditions check.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+      required: ${{ steps.check.outputs.required }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Runs on a manual start, and on pull requests and pushes that touch the aggregated changelogs, the archived
+      # standalone changelogs, or the code and lists this check uses.
+      - name: Detect aggregated changelog changes
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            git fetch origin "$BASE_REF" --no-tags
+            range="$(git merge-base "origin/$BASE_REF" HEAD)..HEAD"
+          elif [[ "$EVENT_NAME" == push && -n "$PUSH_BEFORE" ]] && git rev-parse --verify --quiet "$PUSH_BEFORE^{commit}" > /dev/null; then
+            range="$PUSH_BEFORE..HEAD"
+          else
+            echo "Event $EVENT_NAME: running the check."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changes=$(git diff --name-only "$range" -- \
+            ':(glob)**/db/changelog/**/aggregated/**' \
+            ':(glob)**/src/archive/**' \
+            ':(glob)**/db/changelog/*/guard.xml' \
+            ':(glob)**/0301_add_client_text_search_trigram_indexes.xml' \
+            'fineract-provider/build.gradle' \
+            'fineract-provider/src/changelogAggregation' \
+            'scripts/compare-liquibase-aggregated-databases.sh' \
+            '.github/liquibase-aggregated-known-differences.txt' \
+            '.github/workflows/verify-liquibase-aggregated-diff.yml')
+          if grep -Eq '/(aggregated|src/archive)/|/guard.xml$' <<< "$changes"; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -n "$changes" ]]; then
+            echo "Aggregated changelog changes in $range:"
+            echo "$changes"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No aggregated changelog changes in $range."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  aggregated-diff:
+    name: Aggregated changelogs diff (${{ matrix.engine }})
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: postgresql
+            variant: postgresql
+            image: postgres:18.3
+            driver: org.postgresql.Driver
+            jdbc: jdbc:postgresql://localhost:5432
+            port: '5432'
+            password: postgres
+          - engine: mysql
+            variant: mysql
+            image: mysql:8.4
+            driver: com.mysql.cj.jdbc.Driver
+            jdbc: jdbc:mysql://localhost:3306
+            port: '3306'
+            password: mysql
+          - engine: mariadb
+            variant: mysql
+            image: mariadb:12.2
+            driver: org.mariadb.jdbc.Driver
+            jdbc: jdbc:mariadb://localhost:3306
+            port: '3306'
+            password: mysql
+
+    env:
+      TZ: Asia/Kolkata
+      ENGINE: ${{ matrix.engine }}
+      VARIANT: ${{ matrix.variant }}
+      DB_IMAGE: ${{ matrix.image }}
+      DB_CONTAINER: aggregated-diff-db
+      DB_USER: root
+      DB_PASSWORD: ${{ matrix.password }}
+      JDBC_DRIVER: ${{ matrix.driver }}
+      JDBC_BASE_URL: ${{ matrix.jdbc }}
+      RELEASE_REF_INPUT: ${{ inputs.release-ref }}
+      # The default tenant row: the same for A (the backend reads these) and B (installAggregatedChangelogs reads them)
+      FINERACT_DEFAULT_TENANTDB_HOSTNAME: localhost
+      FINERACT_DEFAULT_TENANTDB_PORT: ${{ matrix.port }}
+      FINERACT_DEFAULT_TENANTDB_UID: root
+      FINERACT_DEFAULT_TENANTDB_PWD: ${{ matrix.password }}
+      FINERACT_DEFAULT_TENANTDB_NAME: fineract_default
+      FINERACT_DEFAULT_TENANTDB_TIMEZONE: Asia/Kolkata
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Find the release of the aggregated changelogs
+        id: release
+        env:
+          REQUIRE_FILES: ${{ needs.detect-changes.outputs.required }}
+        run: |
+          root=fineract-provider/src/main/resources/db/changelog
+          if [[ ! -d "$root/tenant/aggregated" && ! -d "$root/tenant-store/aggregated" && "$REQUIRE_FILES" != true && -z "$RELEASE_REF_INPUT" ]]; then
+            echo "::notice::No generated baseline yet."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for file in "$root"/{tenant,tenant-store}/{guard.xml,aggregated/"$VARIANT"/{ddl,dml,fk}.xml} "$root/tenant-store/aggregated/default-tenant.xml"; do
+            [[ -s "$file" ]] || { echo "::error::Missing $file"; exit 1; }
+          done
+          ref=$RELEASE_REF_INPUT
+          if [[ -z "$ref" ]]; then
+            ddl="$root/tenant/aggregated/$VARIANT/ddl.xml"
+            version=$(sed -n '/<changeSetExecuted /{s/.*id="release-\([^"]*\)".*/\1/p;q;}' "$ddl")
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid release marker"; exit 1; }
+            ref="refs/tags/$version"
+          fi
+          commit=$(git rev-parse --verify --end-of-options "$ref^{commit}") || { echo "::error::Release ref not found"; exit 1; }
+          echo "Release: $ref ($commit)"
+          echo "ref=$commit" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the release
+        if: steps.release.outputs.skip == 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.release.outputs.ref }}
+          path: release
+
+      - name: Set up JDK 25
+        if: steps.release.outputs.skip == 'false'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+
+      - name: Setup Gradle and Validate Wrapper
+        if: steps.release.outputs.skip == 'false'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Apply Gradle memory budget
+        if: steps.release.outputs.skip == 'false'
+        uses: $/.github/actions/gradle-memory-budget
+        with:
+          max-heap: '3g'
+          workers-max: '2'
+
+      - name: Start the database
+        if: steps.release.outputs.skip == 'false'
+        run: |
+          if [[ "$ENGINE" == postgresql ]]; then
+            docker run -d --name "$DB_CONTAINER" -p 127.0.0.1:5432:5432 -e POSTGRES_USER="$DB_USER" -e POSTGRES_PASSWORD="$DB_PASSWORD" "$DB_IMAGE"
+            until docker exec "$DB_CONTAINER" pg_isready -h 127.0.0.1 -q -U "$DB_USER" -d postgres; do sleep 2; done
+            for db in fineract_tenants fineract_default aggregated_tenants aggregated_default; do
+              docker exec "$DB_CONTAINER" psql -q -U "$DB_USER" -d postgres -c "CREATE DATABASE $db"
+            done
+          else
+            # The same server collation as the other MySQL and MariaDB jobs (config/docker)
+            options=(--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci "--init-connect=SET NAMES utf8mb4")
+            client=mysql
+            if [[ "$ENGINE" == mariadb ]]; then
+              options+=(--innodb-snapshot-isolation=OFF)
+              client=mariadb
+            fi
+            docker run -d --name "$DB_CONTAINER" -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" "$DB_IMAGE" "${options[@]}"
+            until docker exec -e MYSQL_PWD="$DB_PASSWORD" "$DB_CONTAINER" "$client" -u"$DB_USER" -h 127.0.0.1 -e 'SELECT 1' > /dev/null 2>&1; do sleep 2; done
+            docker exec -e MYSQL_PWD="$DB_PASSWORD" "$DB_CONTAINER" "$client" -u"$DB_USER" -h 127.0.0.1 \
+              -e 'CREATE DATABASE fineract_tenants; CREATE DATABASE fineract_default; CREATE DATABASE aggregated_tenants; CREATE DATABASE aggregated_default;'
+          fi
+
+      - name: Build database A through the release changelogs
+        if: steps.release.outputs.skip == 'false'
+        working-directory: release
+        env:
+          SPRING_PROFILES_ACTIVE: liquibase-only
+          FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME: ${{ matrix.driver }}
+          FINERACT_HIKARI_USERNAME: root
+          FINERACT_HIKARI_PASSWORD: ${{ matrix.password }}
+        run: |
+          export FINERACT_HIKARI_JDBC_URL="$JDBC_BASE_URL/fineract_tenants"
+          ./gradlew --no-daemon :fineract-provider:bootRun
+
+      - name: Build database B from the generated changelogs and retained indexes
+        id: install-b
+        if: steps.release.outputs.skip == 'false'
+        run: |
+          ./gradlew --no-daemon :fineract-provider:installAggregatedChangelogs \
+            -PaggregationDbType="$VARIANT" \
+            -PaggregationTenantStoreJdbcUrl="$JDBC_BASE_URL/aggregated_tenants" \
+            -PaggregationJdbcUrl="$JDBC_BASE_URL/aggregated_default" \
+            -PaggregationUsername="$DB_USER" \
+            -PaggregationPassword="$DB_PASSWORD"
+
+      - name: Compare A and B
+        if: steps.release.outputs.skip == 'false'
+        run: |
+          status=0
+          scripts/compare-liquibase-aggregated-databases.sh "$ENGINE" "$DB_CONTAINER" tenant-store fineract_tenants aggregated_tenants \
+            build/aggregated-diff .github/liquibase-aggregated-known-differences.txt || status=1
+          scripts/compare-liquibase-aggregated-databases.sh "$ENGINE" "$DB_CONTAINER" tenant fineract_default aggregated_default \
+            build/aggregated-diff .github/liquibase-aggregated-known-differences.txt || status=1
+          exit $status
+
+      # Like a restart of the backend after a property change: the aggregated changesets run on every start, and the
+      # ones that use a changelog parameter (default-tenant.xml, the rounding-mode row) must accept the new value, or
+      # the startup stops with a checksum error. Nothing may run again.
+      - name: Run the aggregated changelogs again on B with other tenant settings
+        if: always() && steps.install-b.outcome == 'success'
+        env:
+          FINERACT_DEFAULT_TENANTDB_DESCRIPTION: Changed after the install
+          FINERACT_CONFIG_ROUNDING_MODE: '4'
+        run: |
+          ./gradlew --no-daemon :fineract-provider:installAggregatedChangelogs \
+            -PaggregationDbType="$VARIANT" \
+            -PaggregationTenantStoreJdbcUrl="$JDBC_BASE_URL/aggregated_tenants" \
+            -PaggregationJdbcUrl="$JDBC_BASE_URL/aggregated_default" \
+            -PaggregationUsername="$DB_USER" \
+            -PaggregationPassword="$DB_PASSWORD" \
+            -PaggregationRunAgain=true
+
+      - name: Upload the dumps and differences
+        if: failure() && steps.release.outputs.skip == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: liquibase-aggregated-diff-${{ matrix.engine }}-attempt-${{ github.run_attempt }}
+          path: build/aggregated-diff
+          retention-days: 7
+
+      - name: Stop the database
+        if: always()
+        run: docker rm -f "$DB_CONTAINER" || true
