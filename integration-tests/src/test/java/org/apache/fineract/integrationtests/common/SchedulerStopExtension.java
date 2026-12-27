@@ -30,7 +30,8 @@ import org.junit.jupiter.api.extension.ExtensionContext;
  * Transactions" can add a transaction to the loan that a test examines.
  * <p>
  * A test can run a job manually while the scheduler is stopped. A test that needs a cron trigger must start the
- * scheduler, and must stop it again with {@link SchedulerJobHelper#stopSchedulerAndAwaitRunningJobs()}.
+ * scheduler with {@link SchedulerJobHelper#startSchedulerWithoutMissedJobs()}, and must stop it again with
+ * {@link SchedulerJobHelper#stopSchedulerAndAwaitRunningJobs()}.
  */
 public final class SchedulerStopExtension implements BeforeAllCallback {
 
