@@ -114,6 +114,28 @@ class SavingsTransactionImportHandlerTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("transactionImportHandlers")
+    void accountNumberStoredAsANumberIsNotShortened(final String entity, final String sheetName, final HandlerFactory handlerFactory)
+            throws IOException {
+        lenient().when(savingsAccountRepositoryWrapper.findIdByAccountNumber("2147483648")).thenReturn(10L);
+        // another account of the same client
+        lenient().when(savingsAccountRepositoryWrapper.findIdByAccountNumber("2147483647")).thenReturn(11L);
+        lenient().when(savingsAccountRepositoryWrapper.findClientIdById(anyLong())).thenReturn(1L);
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = transactionSheet(workbook, sheetName);
+            row(sheet, 1, "Client A(1)", null).createCell(TransactionConstants.SAVINGS_ACCOUNT_NO_COL).setCellValue(2147483648d);
+            row(sheet, 2, "Client A(1)", null).createCell(TransactionConstants.SAVINGS_ACCOUNT_NO_COL).setCellFormula("2147483647+1");
+
+            handlerFactory.create(commandsSourceWritePlatformService, savingsAccountRepositoryWrapper).process(workbook, "en",
+                    "dd MMMM yyyy");
+
+            ArgumentCaptor<CommandWrapper> command = ArgumentCaptor.forClass(CommandWrapper.class);
+            verify(commandsSourceWritePlatformService, atLeastOnce()).logCommandSource(command.capture());
+            assertThat(command.getAllValues()).extracting(CommandWrapper::getSavingsId).containsExactly(10L, 10L);
+        }
+    }
+
     static Stream<Arguments> transactionImportHandlers() {
         return Stream.of(
                 Arguments.of("Savings", TemplatePopulateImportConstants.SAVINGS_TRANSACTION_SHEET_NAME,
