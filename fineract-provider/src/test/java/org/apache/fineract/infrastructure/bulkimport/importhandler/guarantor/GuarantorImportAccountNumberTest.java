@@ -19,11 +19,13 @@
 package org.apache.fineract.infrastructure.bulkimport.importhandler.guarantor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.util.Map;
 import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.bulkimport.constants.GuarantorConstants;
@@ -90,6 +92,47 @@ class GuarantorImportAccountNumberTest {
         assertThat(result.getSuccessCount()).isZero();
         assertThat(result.getErrorCount()).isEqualTo(1);
         verifyNoInteractions(commandService);
+    }
+
+    @Test
+    void importsGuarantorForTheFullAccountWhenItsPrefixIsAlsoAnAccount() throws IOException {
+        givenLoans(Map.of("LN", 7L, "LN-7001", 42L));
+
+        Count result = importGuarantor("LN-7001-Active");
+
+        assertThat(result.getSuccessCount()).isEqualTo(1);
+        assertThat(result.getErrorCount()).isZero();
+        verify(commandService).logCommandSource(command.capture());
+        assertThat(command.getValue().getLoanId()).isEqualTo(42L);
+        verify(loanReadPlatformService).retrieveLoanIdByAccountNumber("LN-7001");
+    }
+
+    @Test
+    void importsHyphenatedAccountWhenItsPrefixIsUnknown() throws IOException {
+        givenLoans(Map.of("LN-7001", 42L));
+
+        Count result = importGuarantor("LN-7001-Active");
+
+        assertThat(result.getErrorCount()).isZero();
+        assertThat(result.getSuccessCount()).isEqualTo(1);
+        verify(commandService).logCommandSource(command.capture());
+        assertThat(command.getValue().getLoanId()).isEqualTo(42L);
+    }
+
+    @Test
+    void rejectsUnknownHyphenatedAccountEvenWhenItsPrefixExists() throws IOException {
+        givenLoans(Map.of("LN", 7L));
+
+        Count result = importGuarantor("LN-7001-Active");
+
+        assertThat(result.getSuccessCount()).isZero();
+        assertThat(result.getErrorCount()).isEqualTo(1);
+        verifyNoInteractions(commandService);
+    }
+
+    private void givenLoans(Map<String, Long> loans) {
+        when(loanReadPlatformService.retrieveLoanIdByAccountNumber(anyString()))
+                .thenAnswer(call -> loans.get(call.getArgument(0, String.class)));
     }
 
     private Count importGuarantor(String loanAccount) throws IOException {
