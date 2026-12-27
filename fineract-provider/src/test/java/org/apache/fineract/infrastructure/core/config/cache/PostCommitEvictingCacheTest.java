@@ -37,10 +37,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PostCommitEvictingCacheTest {
 
     private TransactionTemplate transactionTemplate;
+    private SuspendingManager suspendingManager;
 
     @BeforeEach
     void setUp() {
-        transactionTemplate = new TransactionTemplate(new SimpleTestTransactionManager());
+        suspendingManager = new SuspendingManager();
+        transactionTemplate = new TransactionTemplate(suspendingManager);
     }
 
     @Test
@@ -149,26 +151,77 @@ class PostCommitEvictingCacheTest {
         verify(delegate, times(2)).evict("k1");
     }
 
-    private static final class SimpleTestTransactionManager extends AbstractPlatformTransactionManager {
+    @Test
+    void innerRequiresNewCommitRepeatsItsEviction() {
+        final Cache delegate = mock(Cache.class);
+        final PostCommitEvictingCache cache = new PostCommitEvictingCache(delegate);
+        final TransactionTemplate inner = new TransactionTemplate(suspendingManager);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        transactionTemplate.executeWithoutResult(o -> {
+            cache.evict("outer");
+            inner.executeWithoutResult(i -> cache.evict("inner"));
+            verify(delegate, times(2)).evict("inner");
+            o.setRollbackOnly();
+        });
+        verify(delegate, times(1)).evict("outer");
+    }
+
+    @Test
+    void outerTransactionKeepsSingleSynchronizationAcrossRequiresNew() {
+        final Cache delegate = mock(Cache.class);
+        final PostCommitEvictingCache cache = new PostCommitEvictingCache(delegate);
+        final TransactionTemplate inner = new TransactionTemplate(suspendingManager);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        transactionTemplate.executeWithoutResult(o -> {
+            cache.evict("before");
+            inner.executeWithoutResult(i -> cache.evict("inner"));
+            cache.evict("after");
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
+        });
+        verify(delegate, times(2)).evict("before");
+        verify(delegate, times(2)).evict("inner");
+        verify(delegate, times(2)).evict("after");
+    }
+
+    /** Supports suspension, as the JPA and JDBC transaction managers do. */
+    static final class SuspendingManager extends AbstractPlatformTransactionManager {
+
+        private int depth;
 
         @Override
         protected Object doGetTransaction() {
-            return new Object();
+            return depth;
         }
 
         @Override
-        protected void doBegin(Object transaction, TransactionDefinition definition) {
-            // no-op for in-memory test transaction
+        protected boolean isExistingTransaction(final Object transaction) {
+            return depth > 0;
         }
 
         @Override
-        protected void doCommit(DefaultTransactionStatus status) {
-            // no-op for in-memory test transaction
+        protected void doBegin(final Object transaction, final TransactionDefinition definition) {
+            depth++;
         }
 
         @Override
-        protected void doRollback(DefaultTransactionStatus status) {
-            // no-op for in-memory test transaction
+        protected Object doSuspend(final Object transaction) {
+            return depth;
+        }
+
+        @Override
+        protected void doResume(final Object transaction, final Object suspendedResources) {}
+
+        @Override
+        protected void doCommit(final DefaultTransactionStatus status) {}
+
+        @Override
+        protected void doRollback(final DefaultTransactionStatus status) {}
+
+        @Override
+        protected void doCleanupAfterCompletion(final Object transaction) {
+            depth--;
         }
     }
 }

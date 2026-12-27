@@ -166,6 +166,16 @@ class PostCommitEvictingCache implements Cache {
         }
 
         @Override
+        public void suspend() {
+            TransactionSynchronizationManager.unbindResourceIfPossible(resourceKey);
+        }
+
+        @Override
+        public void resume() {
+            TransactionSynchronizationManager.bindResource(resourceKey, this);
+        }
+
+        @Override
         public void afterCommit() {
             try {
                 if (clearAll) {
