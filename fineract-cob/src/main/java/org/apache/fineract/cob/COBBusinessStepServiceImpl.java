@@ -40,7 +40,10 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @Slf4j
@@ -90,6 +93,7 @@ public class COBBusinessStepServiceImpl implements COBBusinessStepService {
                 COBBusinessStep<S> businessStepBean = (COBBusinessStep<S>) applicationContext.getBean(businessStep);
                 item = reloaderService.reload(item);
                 item = businessStepBean.execute(item);
+                failIfTransactionIsRollbackOnly(businessStepBean);
             } catch (Exception e) {
                 throw new BusinessStepException("Error happened during business step execution", e);
             } finally {
@@ -98,6 +102,28 @@ public class COBBusinessStepServiceImpl implements COBBusinessStepService {
             }
         }
         return item;
+    }
+
+    /**
+     * A business step that catches the failure of a nested transactional call returns normally, but that call has
+     * already marked the transaction rollback-only. The chunk would then be counted as written and rolled back without
+     * an error, leaving the account locked with no reason, so the step fails here instead and the failure is recorded
+     * on the account's lock like any other.
+     */
+    private void failIfTransactionIsRollbackOnly(COBBusinessStep<?> businessStep) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            return;
+        }
+        boolean rollbackOnly;
+        try {
+            rollbackOnly = TransactionAspectSupport.currentTransactionStatus().isRollbackOnly();
+        } catch (NoTransactionException e) {
+            return;
+        }
+        if (rollbackOnly) {
+            throw new BusinessStepException(
+                    "Business step " + businessStep.getEnumStyledName() + " hid a failure that marked the transaction for rollback");
+        }
     }
 
     @NonNull
