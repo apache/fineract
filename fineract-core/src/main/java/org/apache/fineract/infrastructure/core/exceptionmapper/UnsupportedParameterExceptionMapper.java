@@ -48,11 +48,10 @@ public class UnsupportedParameterExceptionMapper implements FineractExceptionMap
         final List<ApiParameterError> errors = new ArrayList<>();
 
         for (final String parameterName : exception.getUnsupportedParameters()) {
-            final StringBuilder validationErrorCode = new StringBuilder("error.msg.parameter.unsupported");
-            final StringBuilder defaultEnglishMessage = new StringBuilder("The parameter ").append(parameterName)
-                    .append(" is not supported.");
-            final ApiParameterError error = ApiParameterError.parameterError(validationErrorCode.toString(),
-                    defaultEnglishMessage.toString(), parameterName, parameterName);
+            final String validationErrorCode = "error.msg.parameter.unsupported";
+            final String defaultEnglishMessage = "The parameter " + parameterName + " is not supported. ";
+            final ApiParameterError error = ApiParameterError.parameterError(validationErrorCode, defaultEnglishMessage, parameterName,
+                    parameterName);
 
             errors.add(error);
         }
