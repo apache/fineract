@@ -2325,7 +2325,8 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
 
         ReflectionTestUtils.invokeMethod(underTest, "recalculateInstallmentFeeCharges", transaction, true);
 
-        assertEquals(0, BigDecimal.ZERO.compareTo(installment.getFeeChargesCharged()));
-        assertEquals(0, BigDecimal.ZERO.compareTo(installment.getPenaltyCharges()));
+        // LoanRepaymentScheduleInstallment.setScaleAndDefaultToNullIfZero stores null for zero charges
+        Assertions.assertNull(installment.getFeeChargesCharged());
+        Assertions.assertNull(installment.getPenaltyCharges());
     }
 }
