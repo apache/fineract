@@ -245,6 +245,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Months")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsMaxDepositTermType {
@@ -257,6 +259,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Years")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsInterestCompoundingPeriodType {
@@ -269,6 +273,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Monthly")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsInterestPostingPeriodType {
@@ -281,6 +287,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Monthly")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsInterestCalculationType {
@@ -293,6 +301,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Daily Balance")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsInterestCalculationDaysInYearType {
@@ -305,6 +315,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "365 Days")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsAccountingRule {
@@ -317,6 +329,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "NONE")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         @Schema(example = "3")
@@ -384,6 +398,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Daily")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsGlAccount {
@@ -479,6 +495,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Whole term")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsProductIdMinDepositTermType {
@@ -491,6 +509,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Weeks")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsProductIdMaxDepositTermType {
@@ -503,6 +523,8 @@ final class FixedDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Years")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetFixedDepositProductsProductIdActiveChart {
@@ -523,6 +545,8 @@ final class FixedDepositProductsApiResourceSwagger {
                     public String code;
                     @Schema(example = "Weeks")
                     public String value;
+                    @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+                    public String description;
                 }
 
                 @Schema(example = "18")

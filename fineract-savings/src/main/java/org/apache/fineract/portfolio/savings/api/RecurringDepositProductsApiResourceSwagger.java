@@ -249,6 +249,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Months")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsMaxDepositTermType {
@@ -261,6 +263,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Years")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsInterestCompoundingPeriodType {
@@ -273,6 +277,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Monthly")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsInterestPostingPeriodType {
@@ -285,6 +291,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Monthly")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsInterestCalculationType {
@@ -297,6 +305,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Daily Balance")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsInterestCalculationDaysInYearType {
@@ -309,6 +319,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "365 Days")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsAccountingRule {
@@ -321,6 +333,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "NONE")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsRecurringDepositFrequencyType {
@@ -333,6 +347,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Months")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         @Schema(example = "3")
@@ -403,6 +419,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Daily")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsGlAccount {
@@ -497,6 +515,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Whole term")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsProductIdMinDepositTermType {
@@ -509,6 +529,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Weeks")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsProductIdMaxDepositTermType {
@@ -521,6 +543,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             public String code;
             @Schema(example = "Years")
             public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+            public String description;
         }
 
         static final class GetRecurringDepositProductsProductIdActiveChart {
@@ -541,6 +565,8 @@ final class RecurringDepositProductsApiResourceSwagger {
                     public String code;
                     @Schema(example = "Weeks")
                     public String value;
+                    @Schema(deprecated = true, description = "Not returned by the API, use value instead")
+                    public String description;
                 }
 
                 @Schema(example = "18")
