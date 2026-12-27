@@ -1111,6 +1111,8 @@ cyclonedxBom {
     licenseChoice = new org.cyclonedx.model.LicenseChoice().tap {
         addLicense(new org.cyclonedx.model.License().tap { id = 'Apache-2.0' })
     }
+    // Only the JSON BOM is published, and the licence and supplier fixes below are applied to it
+    xmlOutput.unsetConvention()
 }
 
 // The aggregate BOM merges the per-project BOMs of every project whose cyclonedxDirectBom task is
@@ -1151,6 +1153,11 @@ def sbomLicenseIds = [
     'W3C license'                                                              : 'W3C',
     'Public Domain'                                                            : 'LicenseRef-Public-Domain',
 ]
+// Some POMs also list the licences of third-party content they bundle. Jersey's POMs list those of
+// ASM, Guava, jQuery and others next to its own; its NOTICE.md declares Jersey itself as below.
+def sbomGroupLicenses = [
+    'org.glassfish.jersey': 'EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0',
+]
 tasks.named('cyclonedxBom') {
     def bomFile = jsonOutput
     doLast {
@@ -1162,6 +1169,13 @@ tasks.named('cyclonedxBom') {
             // ask for it as the supplier. Components whose POM names no organization stay without one.
             if (component.publisher && !component.supplier) {
                 component.supplier = [name: component.publisher]
+            }
+            def groupLicense = sbomGroupLicenses.find { group, expression ->
+                component.group == group || component.group?.startsWith(group + '.')
+            }?.value
+            if (groupLicense) {
+                component.licenses = [[expression: groupLicense]]
+                return
             }
             def licenses = component.licenses?.findAll { it.license }
             if (!licenses || licenses.size() != component.licenses.size()) {
