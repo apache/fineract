@@ -18,20 +18,26 @@
  */
 package org.apache.fineract.integrationtests.client;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.apache.fineract.client.models.ApiResponse;
 import org.apache.fineract.client.models.GetReportsResponse;
+import org.apache.fineract.client.models.PostClientsRequest;
 import org.apache.fineract.client.models.ResultsetColumnHeaderData;
 import org.apache.fineract.client.models.ResultsetRowData;
 import org.apache.fineract.client.models.RunReportsResponse;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignClientHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignLoanHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignOfficeHelper;
 import org.apache.fineract.integrationtests.common.Utils;
+import org.apache.fineract.integrationtests.common.organisation.CurrencyHelper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -130,6 +136,37 @@ public class StretchyReportsSmokeTest extends FeignIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(200);
         // SMS campaigns read the recipient from the "mobileNo" column
         assertThat(columnIndex(response.getData(), "mobileNo")).isNotNegative();
+    }
+
+    /** USD and MXN are both shown as "$", so grouping by the symbol added their loans together. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "Active Loans - Summary", "Active Loans in last installment Summary" })
+    void summaryKeepsCurrenciesWithTheSameSymbolApart(String reportName) {
+        Set<String> currencies = new TreeSet<>(Set.of("USD", "MXN"));
+        CurrencyHelper.getSelectedCurrencies().forEach(currency -> currencies.add(currency.getCode()));
+        CurrencyHelper.updateCurrencies(List.copyOf(currencies));
+
+        FeignLoanHelper loanHelper = new FeignLoanHelper(fineractClient());
+        Long officeId = new FeignOfficeHelper(fineractClient()).createOffice(LocalDate.of(2010, 1, 1)).getResourceId();
+        String todayDate = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
+        Long clientId = new FeignClientHelper(fineractClient()).createClient(new PostClientsRequest().officeId(officeId).legalFormId(1L)
+                .firstname("Two").lastname("Currencies").externalId(Utils.randomStringGenerator("EXT_", 7)).active(true)
+                .activationDate("01 January 2020").dateFormat("dd MMMM yyyy").locale("en")).getClientId();
+        for (String currencyCode : List.of("USD", "MXN")) {
+            Long productId = loanHelper.createSimpleLoanProduct(currencyCode).getResourceId();
+            Long loanId = loanHelper.applyAndApproveLoan(clientId, productId, todayDate, 1000.0, 1).getLoanId();
+            loanHelper.disburseLoan(todayDate, loanId, "1000.0");
+        }
+
+        Map<String, String> parameters = new HashMap<>(parametersOf(reportName));
+        parameters.put("R_officeId", officeId.toString());
+        RunReportsResponse result = runReport(reportName, parameters).getData();
+        int disbursed = columnIndex(result, "Total Loans Disbursed");
+        assertThat(disbursed).as("column Total Loans Disbursed").isNotNegative();
+        assertThat(result.getData()).as("one row for each currency").hasSize(2);
+        for (ResultsetRowData row : result.getData()) {
+            assertThat(new BigDecimal(String.valueOf(row.getRow().get(disbursed)))).isEqualByComparingTo("1000");
+        }
     }
 
     private ApiResponse<RunReportsResponse> runReport(String reportName, Map<String, String> parameters) {

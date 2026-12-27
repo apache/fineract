@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.3.xsd">
+
+    <!--
+        Several currencies share a display symbol (USD and MXN are both "$"), so grouping by the symbol added loans of
+        different currencies together. The report now also groups by the currency code, like Active Loans - Summary.
+        The spacing in the stored PostgreSQL SQL varies, hence regexp_replace.
+    -->
+    <changeSet author="fineract" id="postgresql-last-installment-summary-group-by-currency-code" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = regexp_replace(report_sql, 'GROUP\s+BY\s+lastinstallment\.branchid,\s*lastinstallment\.currency\)',
+                'GROUP BY lastinstallment.branchid, lastinstallment.currency, l.currency_code)', 'i')
+            WHERE report_name = 'Active Loans in last installment Summary'
+        </sql>
+    </changeSet>
+
+    <changeSet author="fineract" id="mysql-last-installment-summary-group-by-currency-code" context="mysql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(report_sql, 'group by lastInstallment.branchId, lastInstallment.Currency)',
+                'group by lastInstallment.branchId, lastInstallment.Currency, l.currency_code)')
+            WHERE report_name = 'Active Loans in last installment Summary'
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>
