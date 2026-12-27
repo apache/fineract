@@ -25,10 +25,8 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Optional;
@@ -37,9 +35,8 @@ import org.apache.fineract.infrastructure.bulkimport.data.GlobalEntityType;
 import org.apache.fineract.infrastructure.bulkimport.data.ImportData;
 import org.apache.fineract.infrastructure.bulkimport.exceptions.ImportTypeNotFoundException;
 import org.apache.fineract.infrastructure.bulkimport.service.BulkImportWorkbookService;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.documentmanagement.data.DocumentData;
 import org.apache.fineract.infrastructure.documentmanagement.exception.DocumentNotFoundException;
 import org.apache.fineract.infrastructure.documentmanagement.service.DocumentReadPlatformService;
@@ -54,12 +51,12 @@ public class BulkImportApiResource {
 
     private final BulkImportWorkbookService bulkImportWorkbookService;
     private final DocumentReadPlatformService documentReadPlatformService;
-    private final DefaultToApiJsonSerializer<ImportData> toApiJsonSerializer;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
 
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
-    public String retrieveImportDocuments(@Context final UriInfo uriInfo, @QueryParam("entityType") final String entityType) {
+    @PartialResponseParameters({})
+    @JsonLocalDateArrayFormat
+    public Collection<ImportData> retrieveImportDocuments(@QueryParam("entityType") final String entityType) {
         Collection<ImportData> importData = new ArrayList<>();
 
         if (entityType.equals(GlobalEntityType.CLIENT.getCode())) {
@@ -82,8 +79,7 @@ public class BulkImportApiResource {
 
             importData = this.bulkImportWorkbookService.getImports(type);
         }
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, importData);
+        return importData;
     }
 
     @GET

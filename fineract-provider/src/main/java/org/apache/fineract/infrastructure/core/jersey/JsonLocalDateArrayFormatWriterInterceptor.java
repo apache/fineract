@@ -29,6 +29,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
 import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonZonedDateTimeEpochFormat;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 
@@ -51,6 +52,11 @@ public class JsonLocalDateArrayFormatWriterInterceptor implements WriterIntercep
                 context.proceed();
                 return null;
             });
+        } else if (isZonedDateTimeEpochFormat(context.getAnnotations(), resourceInfo)) {
+            JacksonLocalDateBeanSerializerModifier.withZonedDateTimeEpochFormat(() -> {
+                context.proceed();
+                return null;
+            });
         } else {
             context.proceed();
         }
@@ -68,5 +74,13 @@ public class JsonLocalDateArrayFormatWriterInterceptor implements WriterIntercep
         // so the annotation is also looked up on the resource method and the methods it overrides
         final Method resourceMethod = resourceInfo == null ? null : resourceInfo.getResourceMethod();
         return resourceMethod != null && AnnotatedElementUtils.hasAnnotation(resourceMethod, JsonLocalDateArrayFormat.class);
+    }
+
+    static boolean isZonedDateTimeEpochFormat(final Annotation[] entityAnnotations, final ResourceInfo resourceInfo) {
+        if (entityAnnotations != null && Arrays.stream(entityAnnotations).anyMatch(JsonZonedDateTimeEpochFormat.class::isInstance)) {
+            return true;
+        }
+        final Method resourceMethod = resourceInfo == null ? null : resourceInfo.getResourceMethod();
+        return resourceMethod != null && AnnotatedElementUtils.hasAnnotation(resourceMethod, JsonZonedDateTimeEpochFormat.class);
     }
 }

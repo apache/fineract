@@ -18,11 +18,13 @@
  */
 package org.apache.fineract.notification.data;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Set;
 import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -40,7 +42,11 @@ public class NotificationData implements Serializable {
     private String action;
     private Long actorId;
     private String content;
+    @Getter(onMethod_ = @JsonProperty("isRead"))
+    @JsonProperty("isRead")
     private boolean isRead;
+    @Getter(onMethod_ = @JsonProperty("isSystemGenerated"))
+    @JsonProperty("isSystemGenerated")
     private boolean isSystemGenerated;
     private String tenantIdentifier;
     private String createdAt;

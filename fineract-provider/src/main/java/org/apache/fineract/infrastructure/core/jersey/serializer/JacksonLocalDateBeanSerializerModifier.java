@@ -41,12 +41,15 @@ public class JacksonLocalDateBeanSerializerModifier extends BeanSerializerModifi
 
     // Set while a response is written whose resource method is annotated with @JsonLocalDateArrayFormat
     private static final ThreadLocal<Boolean> LOCAL_DATE_ARRAY_FORMAT = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> ZONED_DATE_TIME_EPOCH_FORMAT = new ThreadLocal<>();
 
     private final JsonSerializer<LocalDate> localDateSerializer = new JacksonSerializerAdapter<>(new LocalDateJsonConverter());
     private final JsonSerializer<LocalDate> localDateArraySerializer = new JacksonLocalDateArraySerializer();
     private final JsonSerializer<LocalDate> localDateDefaultSerializer = new LocalDateDefaultSerializer(localDateSerializer,
             localDateArraySerializer);
-    private final JsonSerializer<?> zonedDateTimeEpochSerializer = new JacksonZonedDateTimeEpochSerializer();
+    private final JsonSerializer<ZonedDateTime> zonedDateTimeEpochSerializer = new JacksonZonedDateTimeEpochSerializer();
+    private final JsonSerializer<ZonedDateTime> zonedDateTimeDefaultSerializer = new ZonedDateTimeDefaultSerializer(
+            zonedDateTimeEpochSerializer);
 
     @Override
     @SuppressWarnings("unchecked")
@@ -58,7 +61,11 @@ public class JacksonLocalDateBeanSerializerModifier extends BeanSerializerModifi
             assignSerializer(beanProperties, LocalDate.class, (JsonSerializer<Object>) (JsonSerializer<?>) localDateDefaultSerializer);
         }
         if (beanDesc.getBeanClass().isAnnotationPresent(JsonZonedDateTimeEpochFormat.class)) {
-            assignSerializer(beanProperties, ZonedDateTime.class, (JsonSerializer<Object>) zonedDateTimeEpochSerializer);
+            assignSerializer(beanProperties, ZonedDateTime.class,
+                    (JsonSerializer<Object>) (JsonSerializer<?>) zonedDateTimeEpochSerializer);
+        } else {
+            assignSerializer(beanProperties, ZonedDateTime.class,
+                    (JsonSerializer<Object>) (JsonSerializer<?>) zonedDateTimeDefaultSerializer);
         }
 
         return beanProperties;
@@ -82,6 +89,20 @@ public class JacksonLocalDateBeanSerializerModifier extends BeanSerializerModifi
         }
     }
 
+    public static <T, E extends Exception> T withZonedDateTimeEpochFormat(final ThrowingSupplier<T, E> action) throws E {
+        final Boolean previous = ZONED_DATE_TIME_EPOCH_FORMAT.get();
+        ZONED_DATE_TIME_EPOCH_FORMAT.set(Boolean.TRUE);
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                ZONED_DATE_TIME_EPOCH_FORMAT.remove();
+            } else {
+                ZONED_DATE_TIME_EPOCH_FORMAT.set(previous);
+            }
+        }
+    }
+
     @FunctionalInterface
     public interface ThrowingSupplier<T, E extends Exception> {
 
@@ -101,6 +122,21 @@ public class JacksonLocalDateBeanSerializerModifier extends BeanSerializerModifi
                 localDateArraySerializer.serialize(value, gen, provider);
             } else {
                 localDateSerializer.serialize(value, gen, provider);
+            }
+        }
+    }
+
+    @RequiredArgsConstructor
+    private static final class ZonedDateTimeDefaultSerializer extends JsonSerializer<ZonedDateTime> implements Serializable {
+
+        private final JsonSerializer<ZonedDateTime> zonedDateTimeEpochSerializer;
+
+        @Override
+        public void serialize(ZonedDateTime value, JsonGenerator gen, SerializerProvider provider) throws IOException {
+            if (Boolean.TRUE.equals(ZONED_DATE_TIME_EPOCH_FORMAT.get())) {
+                zonedDateTimeEpochSerializer.serialize(value, gen, provider);
+            } else {
+                provider.defaultSerializeValue(value, gen);
             }
         }
     }

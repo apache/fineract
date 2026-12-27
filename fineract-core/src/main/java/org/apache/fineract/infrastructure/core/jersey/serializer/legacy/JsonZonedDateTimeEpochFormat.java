@@ -24,9 +24,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Serializes the {@link java.time.ZonedDateTime} properties of the annotated class as epoch milliseconds, the format
- * the GSON based serialization produced. Resources that were already serialized by Jackson keep the ISO format.
+ * Serializes {@link java.time.ZonedDateTime} properties as epoch milliseconds, the format the GSON based serialization
+ * produced. On a class it applies to that class; on a resource method to every such property in the response.
  */
-@Target(ElementType.TYPE)
+@Target({ ElementType.TYPE, ElementType.METHOD })
 @Retention(RetentionPolicy.RUNTIME)
 public @interface JsonZonedDateTimeEpochFormat {}
