@@ -1800,12 +1800,12 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 }
                 final BigDecimal newFee = installmentChargesOf(installment, false)
                         .add(otherFees.getOrDefault(installment.getInstallmentNumber(), ZERO));
-                if (newFee.compareTo(ZERO) != 0) {
+                if (keepOtherFees || newFee.compareTo(ZERO) != 0) {
                     installment.setFeeChargesCharged(newFee);
                 }
                 final BigDecimal newPenalty = installmentChargesOf(installment, true)
                         .add(otherPenalties.getOrDefault(installment.getInstallmentNumber(), ZERO));
-                if (newPenalty.compareTo(ZERO) != 0) {
+                if (keepOtherFees || newPenalty.compareTo(ZERO) != 0) {
                     installment.setPenaltyCharges(newPenalty);
                 }
             }
