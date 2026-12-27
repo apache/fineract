@@ -40,6 +40,7 @@ import org.apache.fineract.infrastructure.hooks.domain.HookEventResultSetExtract
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
 import org.apache.fineract.infrastructure.hooks.exception.HookNotFoundException;
 import org.apache.fineract.query.QMHook;
+import org.apache.fineract.query.QMHookRegisteredEvents;
 import org.apache.fineract.query.QMHookSchema;
 import org.apache.fineract.query.QMHookTemplates;
 import org.apache.fineract.query.QMTemplate;
@@ -59,6 +60,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     private static final QMHookTemplates TEMPLATE = new QMHookTemplates("s");
     private static final QMHookSchema SCHEMA = new QMHookSchema("hs");
     private static final QMHook HOOK = new QMHook("h");
+    private static final QMHookRegisteredEvents EVENT = new QMHookRegisteredEvents("re");
     private static final QMTemplate UGD_TEMPLATE = new QMTemplate("tp");
 
     private final JdbcTemplate jdbcTemplate;
@@ -68,7 +70,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     @Override
     @Transactional(readOnly = true)
     public Collection<HookData> retrieveAllHooks() {
-        final HookMapper rm = new HookMapper(jdbcTemplate);
+        final HookMapper rm = new HookMapper(jdbcTemplate, queryFactory);
 
         return queryFactory
                 .select(HOOK.id, TEMPLATE.name, HOOK.name, HOOK.isActive, HOOK.createdDate, HOOK.lastmodifiedDate, HOOK.ugdTemplateId,
@@ -101,7 +103,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
             throw new HookNotFoundException(hookId);
         }
 
-        return mapTupleToHookData(new HookMapper(jdbcTemplate), row);
+        return mapTupleToHookData(new HookMapper(jdbcTemplate, queryFactory), row);
     }
 
     @Override
@@ -141,6 +143,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     private static final class HookMapper {
 
         private final JdbcTemplate jdbcTemplate;
+        private final SQLQueryFactory queryFactory;
 
         private HookData toHookData(final Long id, final String name, final String displayname, final boolean isActive,
                 final LocalDate createdAt, final LocalDate updatedAt, final Long templateId, final String templateName) {
@@ -152,11 +155,9 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
         }
 
         private List<HookEventData> retrieveEvents(final Long hookId) {
-
-            final HookEventMapper rm = new HookEventMapper();
-            final String sql = "select " + rm.schema() + " where h.id= ?";
-
-            return jdbcTemplate.query(sql, rm, hookId); // NOSONAR
+            return queryFactory.select(EVENT.actionName, EVENT.entityName).from(HOOK).innerJoin(EVENT).on(HOOK.id.eq(EVENT.hookId))
+                    .where(HOOK.id.eq(hookId)).fetch().stream()
+                    .map(row -> HookEventData.instance(row.get(EVENT.actionName), row.get(EVENT.entityName))).toList();
         }
 
         private List<HookFieldData> retrieveConfig(final Long hookId) {
@@ -165,20 +166,6 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
             final String sql = "select " + rm.schema() + " where h.id= ? order by hc.field_name";
 
             return jdbcTemplate.query(sql, rm, hookId); // NOSONAR
-        }
-    }
-
-    private static final class HookEventMapper implements RowMapper<HookEventData> {
-
-        private String schema() {
-            return " re.action_name, re.entity_name from m_hook h inner join m_hook_registered_events re on h.id = re.hook_id ";
-        }
-
-        @Override
-        public HookEventData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final String actionName = rs.getString("action_name");
-            final String entityName = rs.getString("entity_name");
-            return HookEventData.instance(actionName, entityName);
         }
     }
 

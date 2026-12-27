@@ -170,6 +170,21 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     }
 
     @Test
+    void retrievesOnlyEventsRegisteredForTheRequestedHook() {
+        insertHooks();
+        assertThat(hookReadPlatformService.retrieveHook(HOOK_WITHOUT_UGD_TEMPLATE_ID).getEvents()).isEmpty();
+
+        jdbcTemplate.update("insert into m_hook_registered_events (hook_id, entity_name, action_name) values (?, 'LOAN', 'APPROVE')",
+                HOOK_WITH_UGD_TEMPLATE_ID);
+        jdbcTemplate.update("insert into m_hook_registered_events (hook_id, entity_name, action_name) values (?, 'CLIENT', 'UPDATE')",
+                HOOK_WITHOUT_UGD_TEMPLATE_ID);
+
+        assertThat(hookReadPlatformService.retrieveHook(HOOK_WITH_UGD_TEMPLATE_ID).getEvents())
+                .usingRecursiveFieldByFieldElementComparator()
+                .containsExactlyInAnyOrder(HookEventData.instance("CREATE", "CLIENT"), HookEventData.instance("APPROVE", "LOAN"));
+    }
+
+    @Test
     void listsTheSameSchemaAsTheNativeQueryForEverySeededTemplate() {
         final List<HookTemplateData> templates = hookReadPlatformService.retrieveNewHookDetails(null).getTemplates();
 
