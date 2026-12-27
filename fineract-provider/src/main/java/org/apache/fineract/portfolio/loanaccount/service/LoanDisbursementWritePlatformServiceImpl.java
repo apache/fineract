@@ -1174,7 +1174,8 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                 if (isDisbursedAmountChanged) {
                     loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
                 }
-            } else if (loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()) {
+            }
+            if (loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()) {
                 for (final LoanRepaymentScheduleInstallment period : loan.getRepaymentScheduleInstallments()) {
                     period.resetAccrualComponents();
                 }
