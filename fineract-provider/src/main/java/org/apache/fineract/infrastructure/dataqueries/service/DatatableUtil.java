@@ -22,7 +22,6 @@ import static org.apache.fineract.infrastructure.core.serialization.DatatableCom
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.API_FIELD_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.API_PARAM_DATATABLE_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
-import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_REGISTERED_TABLE;
 
 import com.querydsl.core.types.Ops;
 import com.querydsl.core.types.OrderSpecifier;
@@ -98,6 +97,7 @@ public class DatatableUtil {
         return entityTable.getForeignKeyColumnNameOnDatatable();
     }
 
+    @Transactional(readOnly = true)
     public String validateDatatableRegistered(String datatable) {
         validateDatatableName(datatable);
         if (!isRegisteredDataTable(datatable)) {
@@ -369,8 +369,9 @@ public class DatatableUtil {
     }
 
     private boolean isRegisteredDataTable(final String datatable) {
-        final String sql = "SELECT COUNT(application_table_name) FROM " + TABLE_REGISTERED_TABLE + " WHERE registered_table_name = ?";
-        final Integer count = jdbcTemplate.queryForObject(sql, Integer.class, datatable);
+        QXRegisteredTable xRegisteredTable = new QXRegisteredTable("xRegisteredTable");
+        Long count = queryFactory.select(xRegisteredTable.applicationTableName.count()).from(xRegisteredTable)
+                .where(xRegisteredTable.registeredTableName.eq(datatable)).fetchOne();
         return count != null && count > 0;
     }
 

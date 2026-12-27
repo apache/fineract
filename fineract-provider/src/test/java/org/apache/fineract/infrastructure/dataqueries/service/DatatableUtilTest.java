@@ -24,10 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.core.types.Expression;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +40,7 @@ import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecific
 import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
+import org.apache.fineract.infrastructure.dataqueries.exception.DatatableNotFoundException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.organisation.office.domain.Office;
@@ -91,6 +96,27 @@ class DatatableUtilTest {
         when(context.authenticatedUser()).thenReturn(currentUser);
         when(currentUser.getOffice()).thenReturn(office);
         when(office.getHierarchy()).thenReturn(OFFICE_HIERARCHY);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void givenRegisteredTableCount(long count) {
+        SQLQuery<Long> query = mock(SQLQuery.class, RETURNS_SELF);
+        when(queryFactory.select(any(Expression.class))).thenReturn(query);
+        when(query.fetchOne()).thenReturn(count);
+    }
+
+    @Test
+    void testValidateDatatableRegisteredReturnsNameWhenRegistered() {
+        givenRegisteredTableCount(1L);
+
+        assertEquals("test_datatable", underTest.validateDatatableRegistered("test_datatable"));
+    }
+
+    @Test
+    void testValidateDatatableRegisteredThrowsWhenNotRegistered() {
+        givenRegisteredTableCount(0L);
+
+        assertThrows(DatatableNotFoundException.class, () -> underTest.validateDatatableRegistered("test_datatable"));
     }
 
     @Test
