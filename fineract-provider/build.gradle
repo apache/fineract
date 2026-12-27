@@ -496,8 +496,13 @@ tasks.register('postProcessAggregatedChangelogs', JavaExec) {
     outputs.upToDateWhen { false }
 }
 
+// Both tests and Spotless read the copied files when requested in the same invocation.
+tasks.matching { it.name in ['testChangelogAggregation', 'spotlessLicenseXml', 'spotlessMisc'] }.configureEach {
+    mustRunAfter 'copyAggregatedChangelogs'
+}
+
 tasks.register('copyAggregatedChangelogs', Copy) {
-    mustRunAfter "generateAggregatedChangelogs", "postProcessAggregatedChangelogs", "processResources"
+    mustRunAfter "generateAggregatedChangelogs", "postProcessAggregatedChangelogs", "processResources", ":fineract-querydsl:querydslCodegen"
     group = 'liquibase'
     description = 'Copies the aggregated changelogs from build/aggregated-changelogs/<db>/<tenant|tenant-store> to ' +
             'src/main/resources/db/changelog/<tenant|tenant-store>/aggregated/<db>, the path their logicalFilePath names. ' +

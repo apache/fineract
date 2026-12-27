@@ -154,7 +154,7 @@ class AggregatedChangelogPostProcessorTest {
         String fk = Files.readString(out.resolve("tenant/fk.xml"), StandardCharsets.UTF_8);
         assertThat(ddl).contains("<createTable", "<createIndex").doesNotContain("addForeignKeyConstraint");
         assertThat(fk).contains("constraintName=\"fk_parent\"").doesNotContain("createTable");
-        assertThat(fk).contains("Licensed to the Apache Software Foundation");
+        assertThat(fk).contains("Licensed to the Apache Software Foundation").endsWith("</databaseChangeLog>" + System.lineSeparator());
         assertThat(AggregatedChangelogPostProcessor.changeSets(AggregatedChangelogPostProcessor.parse(out.resolve("tenant/ddl.xml"))))
                 .hasSize(2);
     }
