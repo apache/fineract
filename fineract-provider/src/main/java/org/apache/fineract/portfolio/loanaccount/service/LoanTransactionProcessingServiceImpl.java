@@ -210,7 +210,9 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
                 // slices (created by equal-amortization re-age) stay: the processor carries them over
                 for (final LoanInstallmentCharge installmentCharge : installment.getInstallmentCharges()) {
                     final LoanCharge loanCharge = installmentCharge.getLoanCharge();
-                    if (!loanCharge.isPenaltyCharge() && loanCharge.isInstalmentFee()) {
+                    if (loanCharge.isPenaltyCharge()) {
+                        penaltyCharges = penaltyCharges.minus(installmentCharge.getAmountOutstanding(currency));
+                    } else if (loanCharge.isInstalmentFee()) {
                         feeCharges = feeCharges.minus(installmentCharge.getAmountOutstanding(currency));
                     }
                 }
