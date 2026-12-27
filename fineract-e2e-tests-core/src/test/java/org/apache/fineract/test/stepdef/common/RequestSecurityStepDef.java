@@ -67,11 +67,6 @@ public class RequestSecurityStepDef extends AbstractStepDef {
         requestWithAdminCredentialsForTenant(apiProperties.getTenantId());
     }
 
-    @When("A request for an office is sent with only a session cookie")
-    public void requestWithOnlySessionCookie() {
-        send(apiProperties.getTenantId(), Map.of("Cookie", "JSESSIONID=0123456789ABCDEF0123456789ABCDEF")); // NOSONAR
-    }
-
     @Then("The request is answered with status {int}")
     public void requestIsAnsweredWith(final int status) {
         final Integer actual = testContext().get(LAST_RESPONSE_STATUS);

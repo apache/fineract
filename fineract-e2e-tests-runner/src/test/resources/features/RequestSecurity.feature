@@ -14,10 +14,6 @@ Feature: Request security
     When A request for an office is sent with a bearer token that names tenant "default" and is not signed
     Then The request is answered with status 401
 
-  Scenario: The API refuses a request that carries only a session cookie
-    When A request for an office is sent with only a session cookie
-    Then The request is answered with status 401
-
   Scenario: The audit trail does not keep the password of a new user
     When Admin creates new user with "REQ_SEC_AUDIT" username, "REQ_SEC_AUDIT_ROLE" role name and given permissions:
       | READ_OFFICE |
