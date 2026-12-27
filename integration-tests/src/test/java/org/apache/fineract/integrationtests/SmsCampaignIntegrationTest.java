@@ -23,10 +23,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.stream.StreamSupport;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
+import org.apache.fineract.client.models.PostClientsRequest;
+import org.apache.fineract.client.models.SmsData;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignClientHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignOfficeHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSmsCampaignHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
 import org.apache.fineract.integrationtests.common.BusinessDateHelper;
@@ -120,6 +126,44 @@ public class SmsCampaignIntegrationTest extends FeignIntegrationTest {
             campaignsHelper.deleteCampaign(campaignId);
             assertNull(campaignName(campaignsHelper.retrieveCampaigns(), campaignId), "Deleted campaign should not be listed");
         });
+    }
+
+    /**
+     * The campaign reads the recipient from the report's "mobileNo" column. When PostgreSQL returned it as "mobileno",
+     * every client was skipped and no message was created, without an error.
+     */
+    @Test
+    public void testDirectCampaignCreatesMessageForClientWithMobileNumber() {
+        String businessDate = DateTimeFormatter.ofPattern(FeignSmsCampaignHelper.DATE_FORMAT).format(Utils.getLocalDateOfTenant());
+        BusinessDateHelper.runAt(businessDate, () -> {
+            Long officeId = new FeignOfficeHelper(fineractClient()).createOffice(LocalDate.of(2010, 1, 1)).getResourceId();
+            String mobileNo = String.valueOf(System.currentTimeMillis());
+            Long clientId = createClient(officeId, "Asha", mobileNo);
+            createClient(officeId, "Nophone", null);
+
+            String campaignName = "Direct_Campaign_" + System.currentTimeMillis();
+            Long campaignId = campaignsHelper.createDirectCampaignForOffice("Prospective Clients", campaignName, officeId,
+                    "Hi {{fullName}}");
+            campaignsHelper.performAction(campaignId, "activate");
+
+            List<SmsData> messages = ok(() -> fineractClient().sms().retrieveAllSms()).stream()
+                    .filter(sms -> campaignName.equals(sms.getCampaignName())).toList();
+            assertEquals(1, messages.size(), "Only the client with a mobile number should get a message");
+            assertEquals(clientId, messages.get(0).getClientId());
+            assertEquals(mobileNo, messages.get(0).getMobileNo());
+            assertEquals("Hi Asha Test", messages.get(0).getMessage());
+
+            // The campaign list returns 10 campaigns by default, so do not leave this one in it for the other tests
+            campaignsHelper.performAction(campaignId, "close");
+            campaignsHelper.deleteCampaign(campaignId);
+        });
+    }
+
+    private Long createClient(Long officeId, String firstname, String mobileNo) {
+        PostClientsRequest request = new PostClientsRequest().officeId(officeId).legalFormId(1L).firstname(firstname).lastname("Test")
+                .externalId(Utils.randomStringGenerator("EXT_", 7)).mobileNo(mobileNo).active(true).activationDate("01 January 2020")
+                .dateFormat(FeignSmsCampaignHelper.DATE_FORMAT).locale("en");
+        return new FeignClientHelper(fineractClient()).createClient(request).getClientId();
     }
 
     private static String campaignName(JsonNode page, Long campaignId) {

@@ -326,4 +326,5 @@
     <include file="parts/0304_add_missing_loan_cob_business_steps.xml" relativeToChangelogFile="true" />
     <include file="parts/0306_add_deferred_charge_rebase_window.xml" relativeToChangelogFile="true" />
     <include file="parts/0307_create_loan_effective_rate_calculation.xml" relativeToChangelogFile="true" />
+    <include file="parts/0313_fix_sms_campaign_reports.xml" relativeToChangelogFile="true" />
 </databaseChangeLog>
