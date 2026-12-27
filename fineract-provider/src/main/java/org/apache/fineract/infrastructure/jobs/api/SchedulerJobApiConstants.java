@@ -53,5 +53,6 @@ public final class SchedulerJobApiConstants {
     public static final String JOB_ID = "jobId";
     public static final String SHORT_NAME_PARAM = "short-name";
     public static final String JOB_RUN_HISTORY = "runhistory";
+    public static final String RUN_ID = "runId";
     public static final String SCHEDULER_STATUS_PATH = "scheduler";
 }

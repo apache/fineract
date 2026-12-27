@@ -46,8 +46,8 @@ public class JobExecuteCommandHandler implements CommandHandler<JobExecuteReques
         JobExecuteRequest req = command.getPayload();
         List<JobParameterDTO> params = req.getJobParameters();
         Set<JobParameterDTO> paramSet = (params == null || params.isEmpty()) ? Set.of() : new HashSet<>(params);
-        jobRegisterService.executeJobWithParameters(req.getJobId(), paramSet);
-        return JobExecuteResponse.builder().resourceId(req.getJobId()).build();
+        final Long runId = jobRegisterService.executeJobWithParameters(req.getJobId(), paramSet);
+        return JobExecuteResponse.builder().resourceId(req.getJobId()).runId(runId).build();
     }
 
     @Override

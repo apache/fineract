@@ -3081,6 +3081,14 @@
 							</tr>
 							<tr>
 								<td></td>
+								<td>jobs/{jobId}/runhistory/{runId}</td>
+								<td></td>
+								<td><a href="#retrieve_job_run">Retrieve a job run</a></td>
+								<td></td>
+								<td></td>
+							</tr>
+							<tr>
+								<td></td>
 								<td>scheduler</td>
 								<td></td>
 								<td><a href="#retrieve_scheduler_status">Retrieve scheduler status</a></td>
@@ -20535,7 +20543,7 @@ Content-Type: application/json
 			<div class="method-section">
 				<div class="method-description">
 					<h4>Run a Job</h4>
-					<p>Manually Execute Specific Job.</p>
+					<p>Manually Execute Specific Job. The response has the runId of this run. Use it to check the status of the run, e.g. with GET jobs/1/runhistory/123.</p>
 				</div>
 					<div class="method-example">
 						<code class="method-declaration">
@@ -20543,6 +20551,12 @@ POST https://DomainName/api/v1/jobs/{jobId}?command=executeJob
 						</code>
 						<code class="method-request">
 POST jobs/1?command=executeJob
+						</code>
+						<code class="method-response">
+{
+  "resourceId": 1,
+  "runId": 123
+}
 						</code>
 					</div>
 				</div>
@@ -20620,6 +20634,32 @@ GET https://DomainName/api/v1/jobs/{jobid}/runhistory?offset=0&limit=200
       "triggerType": "cron"
     }
   ]
+}
+					</code>
+				</div>
+			</div>
+
+			<a id="retrieve_job_run" name="retrieve_job_run"
+				class="old-syle-anchor">&nbsp;</a>
+			<div class="method-section">
+				<div class="method-description">
+					<h4>Retrieve a Job Run</h4>
+					<p>Returns one run of a job, e.g. the run started by executeJob. The status is pending, running, success, failed or skipped. A run that has not ended has no jobRunEndTime.</p>
+					<p>Example Requests:</p>
+					<div class=apiClick>jobs/5/runhistory/123</div>
+				</div>
+				<div class="method-example">
+					<code class="method-declaration">
+GET https://DomainName/api/v1/jobs/{jobId}/runhistory/{runId}
+					</code>
+					<code class="method-response">
+{
+  "id": 123,
+  "version": 8,
+  "jobRunStartTime": "2026-12-26T08:20:43.074Z",
+  "jobRunEndTime": "2026-12-26T08:20:43.800Z",
+  "status": "success",
+  "triggerType": "application"
 }
 					</code>
 				</div>
@@ -54344,6 +54384,14 @@ Request Body:
 				<td>jobs/{jobid}/runhistory?offset=0&limit=200</td>
 				<td></td>
 				<td><a href="#retrieve_job_runhistory">Retrieve job history</a></td>
+				<td></td>
+				<td></td>
+			</tr>
+			<tr>
+				<td></td>
+				<td>jobs/{jobId}/runhistory/{runId}</td>
+				<td></td>
+				<td><a href="#retrieve_job_run">Retrieve a job run</a></td>
 				<td></td>
 				<td></td>
 			</tr>

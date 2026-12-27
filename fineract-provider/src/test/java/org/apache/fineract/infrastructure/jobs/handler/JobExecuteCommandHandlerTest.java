@@ -21,6 +21,7 @@ package org.apache.fineract.infrastructure.jobs.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Set;
@@ -71,5 +72,19 @@ class JobExecuteCommandHandlerTest {
 
         verify(jobRegisterService).executeJobWithParameters(eq(jobId), eq(Set.of(firstParameter, secondParameter)));
         assertThat(response.getResourceId()).isEqualTo(jobId);
+    }
+
+    @Test
+    void handle_returnsTheRunIdFromTheService() {
+        Long jobId = 42L;
+        Long runId = 3158L;
+        JobExecuteRequest request = JobExecuteRequest.builder().jobId(jobId).build();
+        JobExecuteCommand command = new JobExecuteCommand();
+        command.setPayload(request);
+        when(jobRegisterService.executeJobWithParameters(jobId, Set.of())).thenReturn(runId);
+
+        JobExecuteResponse response = underTest.handle(command);
+
+        assertThat(response.getRunId()).isEqualTo(runId);
     }
 }

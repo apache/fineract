@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.jobs.service;
 
+import java.time.Instant;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.jobs.data.JobUpdateRequest;
@@ -39,5 +40,13 @@ public interface SchedulerWritePlatformService {
     void updateSchedulerDetail(SchedulerDetail schedulerDetail);
 
     boolean processJobDetailForExecution(String jobKey, String triggerType);
+
+    Long createPendingRunHistory(ScheduledJobDetail scheduledJobDetail, String triggerType);
+
+    void startRunHistory(Long runId, Instant startTime);
+
+    void finishRunHistory(Long runId, String status, String errorMessage);
+
+    void failInterruptedRuns(Integer nodeId);
 
 }

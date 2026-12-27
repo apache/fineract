@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.jobs.domain;
 
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -28,5 +29,9 @@ public interface ScheduledJobRunHistoryRepository
 
     @Query("select max(sjrh.version) from ScheduledJobRunHistory sjrh where sjrh.scheduledJobDetail.jobKey = :jobKey")
     Long findMaxVersionByJobKey(@Param("jobKey") String jobKey);
+
+    @Query("select h from ScheduledJobRunHistory h where h.status in :statuses "
+            + "and (h.scheduledJobDetail.nodeId = :nodeId or h.scheduledJobDetail.nodeId = 0)")
+    List<ScheduledJobRunHistory> findAllByStatusesAndNodeId(@Param("statuses") List<String> statuses, @Param("nodeId") Integer nodeId);
 
 }

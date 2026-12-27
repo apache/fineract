@@ -29,7 +29,10 @@ public interface SchedulerServiceConstants {
     String JOB_EXECUTION_EXCEPTION = "JobExecutionException";
     String JOB_METHOD_INVOCATION_FAILED_EXCEPTION = "JobMethodInvocationFailedException";
     String STATUS_SUCCESS = "success";
+    String STATUS_PENDING = "pending";
+    String STATUS_RUNNING = "running";
     String STATUS_FAILED = "failed";
+    String STATUS_SKIPPED = "skipped";
     String DEFAULT_LISTENER_NAME = "Global Listener";
     int STACK_TRACE_LEVEL = 7;
     String TENANT_IDENTIFIER = "tenantIdentifier";
@@ -38,5 +41,6 @@ public interface SchedulerServiceConstants {
     int DEFAULT_THREAD_COUNT = 7;
     int GROUP_THREAD_COUNT = 1;
     String SCHEDULER_NAME = "schedulerName";
+    String RUN_ID = "runId";
 
 }

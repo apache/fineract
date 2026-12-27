@@ -21,6 +21,7 @@ package org.apache.fineract.infrastructure.jobs.service;
 import io.github.resilience4j.retry.annotation.Retry;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
@@ -196,6 +197,52 @@ public class SchedulerWritePlatformServiceJpaRepositoryImpl implements Scheduler
     @SuppressWarnings("unused")
     public boolean fallbackProcessJobDetailForExecution(final String jobKey, final String triggerType, final Exception e) {
         return true;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override
+    public Long createPendingRunHistory(ScheduledJobDetail scheduledJobDetail, String triggerType) {
+        final Long version = this.scheduledJobReadService.fetchMaxVersionBy(scheduledJobDetail.getJobKey()) + 1;
+        final ScheduledJobRunHistory runHistory = new ScheduledJobRunHistory().setScheduledJobDetail(scheduledJobDetail).setVersion(version)
+                .setStartTime(Instant.now()).setStatus(SchedulerServiceConstants.STATUS_PENDING).setTriggerType(triggerType);
+
+        return this.scheduledJobRunHistoryRepository.saveAndFlush(runHistory).getId();
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override
+    public void startRunHistory(final Long runId, final Instant startTime) {
+        final ScheduledJobRunHistory runHistory = this.scheduledJobRunHistoryRepository.findById(runId).orElse(null);
+        if (runHistory == null) {
+            return;
+        }
+        // failInterruptedRuns can mark a run as failed while it waits for a thread. When it starts after that, it must
+        // not keep that end time and error message: clients wait for an end time.
+        runHistory.setStatus(SchedulerServiceConstants.STATUS_RUNNING).setStartTime(startTime).setEndTime(null).setErrorMessage(null);
+        this.scheduledJobRunHistoryRepository.save(runHistory);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override
+    public void finishRunHistory(final Long runId, final String status, final String errorMessage) {
+        final ScheduledJobRunHistory runHistory = this.scheduledJobRunHistoryRepository.findById(runId).orElse(null);
+        if (runHistory == null) {
+            return;
+        }
+        runHistory.setStatus(status).setErrorMessage(errorMessage).setEndTime(Instant.now());
+        this.scheduledJobRunHistoryRepository.save(runHistory);
+    }
+
+    @Transactional
+    @Override
+    public void failInterruptedRuns(final Integer nodeId) {
+        final List<ScheduledJobRunHistory> interruptedRuns = this.scheduledJobRunHistoryRepository.findAllByStatusesAndNodeId(
+                List.of(SchedulerServiceConstants.STATUS_PENDING, SchedulerServiceConstants.STATUS_RUNNING), nodeId);
+        for (final ScheduledJobRunHistory run : interruptedRuns) {
+            run.setStatus(SchedulerServiceConstants.STATUS_FAILED).setEndTime(Instant.now())
+                    .setErrorMessage("Run was interrupted by a server restart");
+        }
+        this.scheduledJobRunHistoryRepository.saveAll(interruptedRuns);
     }
 
 }

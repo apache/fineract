@@ -44,10 +44,12 @@ import org.apache.fineract.infrastructure.jobs.data.JobDetailData;
 import org.apache.fineract.infrastructure.jobs.data.JobDetailHistoryData;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetail;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetailRepository;
+import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistory;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistoryRepository;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetail;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetailRepository;
 import org.apache.fineract.infrastructure.jobs.exception.JobNotFoundException;
+import org.apache.fineract.infrastructure.jobs.exception.JobRunNotFoundException;
 import org.apache.fineract.infrastructure.jobs.exception.OperationNotAllowedException;
 import org.apache.fineract.query.QJob;
 import org.jspecify.annotations.NonNull;
@@ -137,10 +139,7 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
         }
         final Predicate filter = jobFilter(idType, identifier);
 
-        final SQLQuery<Tuple> query = this.queryFactory
-                .select(jobRunHistory.id, jobRunHistory.version, jobRunHistory.startTime, jobRunHistory.endTime, jobRunHistory.status,
-                        jobRunHistory.errorMessage, jobRunHistory.triggerType, jobRunHistory.errorLog)
-                .from(job).innerJoin(jobRunHistory).on(jobRunHistory.jobId.eq(job.id)).where(filter);
+        final SQLQuery<Tuple> query = selectHistory().where(filter);
         if (searchParameters.hasOrderBy()) {
             final Order order = "DESC".equalsIgnoreCase(searchParameters.getSortOrder()) ? Order.DESC : Order.ASC;
             query.orderBy(orderSpecifier(order, orderByColumn(searchParameters.getOrderBy())));
@@ -157,6 +156,15 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
         final Long total = this.queryFactory.select(jobRunHistory.id.count()).from(job).innerJoin(jobRunHistory)
                 .on(jobRunHistory.jobId.eq(job.id)).where(filter).fetchOne();
         return new Page<>(history, total == null ? 0 : Math.toIntExact(total));
+    }
+
+    @Override
+    public JobDetailHistoryData retrieveJobRun(@NonNull final Long jobId, @NonNull final Long runId) {
+        final Tuple run = selectHistory().where(job.id.eq(jobId), jobRunHistory.id.eq(runId)).fetchOne();
+        if (run == null) {
+            throw new JobRunNotFoundException(jobId, runId);
+        }
+        return toHistoryData(run);
     }
 
     @Override
@@ -215,6 +223,13 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
         return new OrderSpecifier(order, column);
     }
 
+    private SQLQuery<Tuple> selectHistory() {
+        return this.queryFactory
+                .select(jobRunHistory.id, jobRunHistory.version, jobRunHistory.startTime, jobRunHistory.endTime, jobRunHistory.status,
+                        jobRunHistory.errorMessage, jobRunHistory.triggerType, jobRunHistory.errorLog)
+                .from(job).innerJoin(jobRunHistory).on(jobRunHistory.jobId.eq(job.id));
+    }
+
     private static JobDetailHistoryData toHistoryData(final Tuple row) {
         final Timestamp startTime = row.get(jobRunHistory.startTime);
         final Timestamp endTime = row.get(jobRunHistory.endTime);
@@ -223,5 +238,10 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
                 .setJobRunEndTime(endTime == null ? null : endTime.toInstant()).setStatus(row.get(jobRunHistory.status))
                 .setJobRunErrorMessage(row.get(jobRunHistory.errorMessage)).setTriggerType(row.get(jobRunHistory.triggerType))
                 .setJobRunErrorLog(row.get(jobRunHistory.errorLog));
+    }
+
+    @Override
+    public ScheduledJobRunHistory findRunHistoryById(final Long runId) {
+        return this.scheduledJobRunHistoryRepository.findById(runId).orElse(null);
     }
 }

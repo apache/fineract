@@ -35,6 +35,8 @@ public interface SchedulerJobRunnerReadService {
     Page<JobDetailHistoryData> retrieveJobHistory(IdTypeResolver.@NonNull IdType idType, String identifier,
             SearchParameters searchParameters);
 
+    JobDetailHistoryData retrieveJobRun(@NonNull Long jobId, @NonNull Long runId);
+
     @NonNull
     Long retrieveId(IdTypeResolver.@NonNull IdType idType, String identifier);
 
