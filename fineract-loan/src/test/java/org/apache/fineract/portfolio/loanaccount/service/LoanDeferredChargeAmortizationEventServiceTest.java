@@ -40,11 +40,9 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.transaction
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanDeferredChargeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
-import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,7 +62,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     @Mock
     private LoanDeferredChargeAmortizationProcessingService processingService;
     @Mock
-    private LoanDeferredChargeBalanceRepository balanceRepository;
+    private LoanDeferredChargeWritePlatformService deferredChargeWritePlatformService;
     @Mock
     private Loan loan;
     @Mock
@@ -88,7 +86,8 @@ class LoanDeferredChargeAmortizationEventServiceTest {
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(
                 Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE, BusinessDateType.COB_DATE, BUSINESS_DATE.minusDays(1))));
 
-        underTest = new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, processingService, balanceRepository);
+        underTest = new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, processingService,
+                deferredChargeWritePlatformService);
         underTest.addListeners();
 
         final ArgumentCaptor<BusinessEventListener> preListenerCaptor = ArgumentCaptor.forClass(BusinessEventListener.class);
@@ -131,7 +130,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     void closeListener_releasesWithJournalWhenClosedWithOpenBalances() {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
         when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
-        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
+        when(deferredChargeWritePlatformService.hasOpenBalances(1L)).thenReturn(true);
 
         closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));
 
@@ -155,7 +154,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     void balanceChangedListener_releasesWithJournalWhenOverpaidWithOpenBalances() {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
         when(loan.getStatus()).thenReturn(LoanStatus.OVERPAID);
-        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
+        when(deferredChargeWritePlatformService.hasOpenBalances(1L)).thenReturn(true);
 
         balanceChangedListener.onBusinessEvent(new LoanBalanceChangedBusinessEvent(loan));
 
@@ -184,7 +183,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
         when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
         when(loan.isChargedOff()).thenReturn(true);
-        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of());
+        when(deferredChargeWritePlatformService.hasOpenBalances(1L)).thenReturn(false);
 
         closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));
         chargeOffPostListener.onBusinessEvent(new LoanChargeOffPostBusinessEvent(chargeOffTransaction));
@@ -216,7 +215,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     void chargeOffPost_releasesWhenChargedOffWithOpenBalances() {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
         when(loan.isChargedOff()).thenReturn(true);
-        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
+        when(deferredChargeWritePlatformService.hasOpenBalances(1L)).thenReturn(true);
 
         chargeOffPostListener.onBusinessEvent(new LoanChargeOffPostBusinessEvent(chargeOffTransaction));
 

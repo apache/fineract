@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
@@ -52,6 +53,11 @@ public class CapitalizedIncomeBalanceServiceImpl implements CapitalizedIncomeBal
     @Override
     public List<LoanTransactionRepaymentPeriodData> findRepaymentPeriodDataByLoanId(Long loanId) {
         return capitalizedIncomeBalanceRepository.findRepaymentPeriodDataByLoanId(loanId);
+    }
+
+    @Override
+    public Map<Long, List<LoanTransactionRepaymentPeriodData>> findRepaymentPeriodDataByLoanIds(List<Long> loanIds) {
+        return capitalizedIncomeBalanceRepository.findRepaymentPeriodDataByLoanIds(loanIds);
     }
 
     @Override

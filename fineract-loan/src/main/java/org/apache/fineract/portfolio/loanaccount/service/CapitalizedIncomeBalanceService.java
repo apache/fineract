@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
@@ -31,6 +32,8 @@ public interface CapitalizedIncomeBalanceService {
     Money calculateCapitalizedIncomeAdjustment(Loan loan);
 
     List<LoanTransactionRepaymentPeriodData> findRepaymentPeriodDataByLoanId(Long loanId);
+
+    Map<Long, List<LoanTransactionRepaymentPeriodData>> findRepaymentPeriodDataByLoanIds(List<Long> loanIds);
 
     /**
      * Marks the balance of the given capitalized income transaction as deleted. Fails when the transaction has a

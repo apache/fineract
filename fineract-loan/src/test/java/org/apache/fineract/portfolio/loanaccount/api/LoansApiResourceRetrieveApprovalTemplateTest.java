@@ -34,12 +34,12 @@ import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDoma
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
-import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChecksReadService;
+import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableTemplatesReadService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.portfolio.account.service.AccountAssociationsReadPlatformService;
 import org.apache.fineract.portfolio.account.service.PortfolioAccountReadPlatformService;
-import org.apache.fineract.portfolio.accountdetails.service.AccountDetailsReadPlatformService;
+import org.apache.fineract.portfolio.accountdetails.service.LoanAccountDetailsReadService;
 import org.apache.fineract.portfolio.calendar.service.CalendarReadPlatformService;
 import org.apache.fineract.portfolio.charge.service.ChargeReadService;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
@@ -53,8 +53,8 @@ import org.apache.fineract.portfolio.loanaccount.exception.NotSupportedLoanTempl
 import org.apache.fineract.portfolio.loanaccount.guarantor.service.GuarantorReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.service.LoanScheduleCalculationPlatformService;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.service.LoanScheduleHistoryReadPlatformService;
-import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.domain.LoanTermVariationsRepository;
+import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.GLIMAccountInfoReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargeReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
@@ -133,12 +133,12 @@ class LoansApiResourceRetrieveApprovalTemplateTest {
                 mock(PortfolioCommandSourceWritePlatformService.class), mock(CalendarReadPlatformService.class),
                 mock(NoteReadPlatformService.class), mock(PortfolioAccountReadPlatformService.class),
                 mock(AccountAssociationsReadPlatformService.class), mock(LoanScheduleHistoryReadPlatformService.class),
-                mock(AccountDetailsReadPlatformService.class), mock(EntityDatatableChecksReadService.class),
+                mock(LoanAccountDetailsReadService.class), mock(EntityDatatableTemplatesReadService.class),
                 mock(BulkImportWorkbookService.class), mock(BulkImportWorkbookPopulatorService.class), mock(RateReadService.class),
                 mock(ConfigurationDomainService.class), mock(DefaultToApiJsonSerializer.class),
                 mock(GLIMAccountInfoReadPlatformService.class), mock(LoanCollateralManagementReadService.class),
                 mock(DelinquencyReadPlatformService.class), mock(SqlValidator.class), mock(LoanSummaryBalancesRepository.class),
                 mock(ClientReadPlatformService.class), mock(LoanTermVariationsRepository.class), mock(LoanSummaryProviderDelegate.class),
-                mock(LoanCapitalizedIncomeBalanceRepository.class), mock(LoanApprovedAmountHistoryRepository.class), Optional.empty());
+                mock(CapitalizedIncomeBalanceService.class), mock(LoanApprovedAmountHistoryRepository.class), Optional.empty());
     }
 }

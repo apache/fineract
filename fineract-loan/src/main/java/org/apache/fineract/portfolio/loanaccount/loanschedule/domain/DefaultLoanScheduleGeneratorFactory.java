@@ -20,13 +20,15 @@ package org.apache.fineract.portfolio.loanaccount.loanschedule.domain;
 
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.portfolio.loanproduct.domain.InterestMethod;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
 public class DefaultLoanScheduleGeneratorFactory implements LoanScheduleGeneratorFactory {
 
-    private final ProgressiveLoanScheduleGenerator progressiveLoanScheduleGenerator;
+    @Qualifier("progressiveLoanScheduleGenerator")
+    private final LoanScheduleGenerator progressiveLoanScheduleGenerator;
     private final CumulativeFlatInterestLoanScheduleGenerator cumulativeFlatInterestLoanScheduleGenerator;
     private final CumulativeDecliningBalanceInterestLoanScheduleGenerator cumulativeDecliningBalanceInterestLoanScheduleGenerator;
 

@@ -33,7 +33,6 @@ import org.apache.fineract.infrastructure.event.business.service.BusinessEventNo
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
-import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 
 /**
  * Releases remaining deferred-charge income on loan closure and charge-off. {@link LoanCloseBusinessEvent} is
@@ -48,7 +47,7 @@ public class LoanDeferredChargeAmortizationEventService {
 
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
-    private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
+    private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
 
     @PostConstruct
     public void addListeners() {
@@ -72,7 +71,7 @@ public class LoanDeferredChargeAmortizationEventService {
     }
 
     private boolean hasOpenBalances(final Loan loan) {
-        return !loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId()).isEmpty();
+        return loanDeferredChargeWritePlatformService.hasOpenBalances(loan.getId());
     }
 
     private final class LoanCloseListener implements BusinessEventListener<LoanCloseBusinessEvent> {

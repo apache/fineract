@@ -34,6 +34,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -132,6 +133,15 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
 
         assertTrue(underTest.hasBalance(10L));
         assertFalse(underTest.hasBalance(11L));
+    }
+
+    @Test
+    void hasOpenBalancesIsTrueOnlyForALoanWithABalanceThatIsNotClosed() {
+        when(deferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
+        when(deferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(2L)).thenReturn(List.of());
+
+        assertTrue(underTest.hasOpenBalances(1L));
+        assertFalse(underTest.hasOpenBalances(2L));
     }
 
     @Test

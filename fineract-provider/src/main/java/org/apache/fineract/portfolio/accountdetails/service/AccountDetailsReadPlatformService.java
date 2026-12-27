@@ -28,8 +28,6 @@ public interface AccountDetailsReadPlatformService extends LoanAccountDetailsRea
 
     AccountSummaryCollectionData retrieveGroupAccountDetails(Long groupId);
 
-    Collection<LoanAccountSummaryData> retrieveClientActiveLoanAccountSummary(Long clientId);
-
     Collection<LoanAccountSummaryData> retrieveGroupActiveLoanAccountSummary(Long groupId);
 
     AccountSummaryCollectionData retrieveGroupAccountDetails(Long groupId, Long gsimId);

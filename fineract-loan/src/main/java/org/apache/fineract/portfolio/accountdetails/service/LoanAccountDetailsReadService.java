@@ -24,6 +24,8 @@ import org.apache.fineract.portfolio.accountdetails.data.LoanAccountSummaryData;
 
 public interface LoanAccountDetailsReadService {
 
+    Collection<LoanAccountSummaryData> retrieveClientActiveLoanAccountSummary(Long clientId);
+
     Collection<LoanAccountSummaryData> retrieveClientLoanAccountsByLoanOfficerId(Long clientId, Long loanOfficerId);
 
     Collection<LoanAccountSummaryData> retrieveGroupLoanAccountsByLoanOfficerId(Long groupId, Long loanOfficerId);
