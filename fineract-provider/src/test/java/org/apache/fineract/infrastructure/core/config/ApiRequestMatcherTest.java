@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 
@@ -76,5 +77,14 @@ class ApiRequestMatcherTest {
     void messageReadRulesMatchTheIdSegment(String path) {
         assertThat(ApiAuthorizationRules.RULES.stream().filter(rule -> rule.matcher().matches("GET", path)).findFirst())
                 .hasValueSatisfying(rule -> assertThat(rule.authorities()).containsAnyOf("READ_SMS", "READ_EMAIL"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "/api/v1/email/campaign, READ_EMAIL_CAMPAIGN", "/api/v1/email/campaign/, READ_EMAIL_CAMPAIGN",
+            "/api/v1/Email/Campaign, READ_EMAIL_CAMPAIGN", "/api/v1/email/configuration, READ_EMAIL_CONFIGURATION",
+            "/api/v1/email/configuration/, READ_EMAIL_CONFIGURATION" })
+    void emailCampaignAndConfigurationReadsKeepTheirOwnPermission(String path, String permission) {
+        assertThat(ApiAuthorizationRules.RULES.stream().filter(rule -> rule.matcher().matches("GET", path)).findFirst())
+                .hasValueSatisfying(rule -> assertThat(rule.authorities()).contains(permission).doesNotContain("READ_EMAIL"));
     }
 }
