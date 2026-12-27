@@ -19,11 +19,15 @@
 package org.apache.fineract.integrationtests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
@@ -968,6 +972,85 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
                     transaction(100.0, "Chargeback", "20 January 2023", 968.0, 50.0, 0.0, 50.0, 0.0, 0.0, 0.0), //
                     transaction(100.0, "Chargeback", "21 January 2023", 1068.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0) //
             );
+        });
+    }
+
+    @Test
+    public void doubleChargebackWhenRepaymentReplayedButFirstChargebackUnchanged() {
+        runAt("01 January 2023", () -> {
+            Long loanProductId = createLoanProduct(//
+                    createDefaultPaymentAllocation(), //
+                    chargebackAllocation("FEE", "PRINCIPAL", "INTEREST", "PENALTY")//
+            );
+
+            // Step 1: 1 Jan - submit, approve and disburse 1000
+            Long loanId = applyAndApproveLoan(clientId, loanProductId, "01 January 2023", 1000.0, 4, request -> request//
+                    .repaymentEvery(1)//
+                    .loanTermFrequency(4)//
+                    .repaymentFrequencyType(LoanTestData.RepaymentFrequencyType.MONTHS)//
+                    .loanTermFrequencyType(LoanTestData.RepaymentFrequencyType.MONTHS)//
+                    .transactionProcessingStrategyCode("advanced-payment-allocation-strategy"));
+            disburseLoan(loanId, BigDecimal.valueOf(1000.0), "01 January 2023");
+
+            // Step 2: 1 Jan - add fee charge of 20 due 1 Feb
+            addCharge(loanId, false, 20, "01 February 2023");
+
+            // Step 3: 1 Feb - repayment of 270 (R): pays fee 20 and principal 250
+            updateBusinessDate("01 February 2023");
+            Long rId = addRepaymentForLoan(loanId, 270.0, "01 February 2023");
+
+            GetLoansLoanIdTransactions rBefore = getLoanDetails(loanId).getTransactions().stream()
+                    .filter(t -> Objects.equals(rId, t.getId())).findFirst().orElseThrow();
+            assertEquals(0, BigDecimal.valueOf(20).compareTo(rBefore.getFeeChargesPortion()));
+            assertEquals(0, BigDecimal.valueOf(250).compareTo(rBefore.getPrincipalPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(rBefore.getInterestPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(rBefore.getPenaltyChargesPortion()));
+
+            // Step 4: 2 Feb - chargeback of 20 on R (C1): allocated fee 20, principal 0, interest 0, penalty 0
+            updateBusinessDate("02 February 2023");
+            Long c1Id = addChargebackForLoan(loanId, rId, 20.0);
+
+            GetLoansLoanIdTransactions c1Before = getLoanDetails(loanId).getTransactions().stream()
+                    .filter(t -> Objects.equals(c1Id, t.getId())).findFirst().orElseThrow();
+            assertEquals(0, BigDecimal.valueOf(20).compareTo(c1Before.getFeeChargesPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(c1Before.getPrincipalPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(c1Before.getInterestPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(c1Before.getPenaltyChargesPortion()));
+
+            // Step 5: 3 Feb - add penalty charge of 30 due 20 Jan; R is reverse-replayed into R' while C1 stays
+            // unchanged
+            updateBusinessDate("03 February 2023");
+            addCharge(loanId, true, 30, "20 January 2023");
+
+            List<GetLoansLoanIdTransactions> transactionsAfterPenalty = getLoanDetails(loanId).getTransactions();
+            GetLoansLoanIdTransactions rPrime = transactionsAfterPenalty.stream().filter(t -> "Repayment".equals(t.getType().getValue())
+                    && t.getReversedOnDate() == null && LocalDate.of(2023, 2, 1).equals(t.getDate())).findFirst().orElseThrow();
+            assertNotEquals(rId, rPrime.getId());
+            assertEquals(0, BigDecimal.valueOf(30).compareTo(rPrime.getPenaltyChargesPortion()));
+            assertEquals(0, BigDecimal.valueOf(20).compareTo(rPrime.getFeeChargesPortion()));
+            assertEquals(0, BigDecimal.valueOf(220).compareTo(rPrime.getPrincipalPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(rPrime.getInterestPortion()));
+
+            GetLoansLoanIdTransactions c1After = transactionsAfterPenalty.stream().filter(t -> Objects.equals(c1Id, t.getId())).findFirst()
+                    .orElseThrow();
+            assertNull(c1After.getReversedOnDate());
+            assertEquals(c1Id, c1After.getId());
+            assertEquals(0, BigDecimal.valueOf(20).compareTo(c1After.getFeeChargesPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(c1After.getPrincipalPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(c1After.getInterestPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(c1After.getPenaltyChargesPortion()));
+
+            // Step 6: 3 Feb - chargeback of 20 on R' (C2)
+            Long c2Id = addChargebackForLoan(loanId, rPrime.getId(), 20.0);
+
+            // C1 already took all of R' fee portion (20), so with order FEE, PRINCIPAL, INTEREST, PENALTY the 20 of C2
+            // falls through to principal.
+            GetLoansLoanIdTransactions c2 = getLoanDetails(loanId).getTransactions().stream().filter(t -> Objects.equals(c2Id, t.getId()))
+                    .findFirst().orElseThrow();
+            assertEquals(0, BigDecimal.ZERO.compareTo(c2.getFeeChargesPortion()));
+            assertEquals(0, BigDecimal.valueOf(20).compareTo(c2.getPrincipalPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(c2.getInterestPortion()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(c2.getPenaltyChargesPortion()));
         });
     }
 
