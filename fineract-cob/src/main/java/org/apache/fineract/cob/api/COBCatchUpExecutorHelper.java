@@ -18,17 +18,26 @@
  */
 package org.apache.fineract.cob.api;
 
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.util.List;
+import org.apache.fineract.cob.data.IsCatchUpRunningDTO;
 import org.apache.fineract.cob.data.OldestCOBProcessedLoanDTO;
 import org.apache.fineract.cob.service.COBCatchUpService;
+import org.apache.fineract.infrastructure.core.data.ApiGlobalErrorResponse;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 
 public final class COBCatchUpExecutorHelper {
+
+    static final String CATCH_UP_ALREADY_RUNNING_CODE = "error.msg.cob.catch.up.already.running";
+    static final String CATCH_UP_ALREADY_RUNNING_MESSAGE = "A COB catch-up is already running%s. Wait for it to finish before starting another one.";
 
     private COBCatchUpExecutorHelper() {}
 
     public static Response executeLoanCOBCatchUp(COBCatchUpService loanCOBCatchUpService) {
-        if (loanCOBCatchUpService.isCatchUpRunning().isCatchUpRunning()) {
-            return Response.status(Response.Status.BAD_REQUEST).build();
+        IsCatchUpRunningDTO catchUpRunning = loanCOBCatchUpService.isCatchUpRunning();
+        if (catchUpRunning.isCatchUpRunning()) {
+            return catchUpAlreadyRunning(catchUpRunning);
         }
         loanCOBCatchUpService.unlockHardLockedLoans();
         OldestCOBProcessedLoanDTO oldestCOBProcessedLoan = loanCOBCatchUpService.getOldestCOBProcessedLoan();
@@ -38,5 +47,13 @@ public final class COBCatchUpExecutorHelper {
         }
         loanCOBCatchUpService.executeLoanCOBCatchUp();
         return Response.status(Response.Status.ACCEPTED).build();
+    }
+
+    private static Response catchUpAlreadyRunning(IsCatchUpRunningDTO catchUpRunning) {
+        String processing = catchUpRunning.getProcessingDate() == null ? "" : " (processing " + catchUpRunning.getProcessingDate() + ")";
+        String message = String.format(CATCH_UP_ALREADY_RUNNING_MESSAGE, processing);
+        ApiGlobalErrorResponse body = ApiGlobalErrorResponse.badClientRequest(CATCH_UP_ALREADY_RUNNING_CODE, message,
+                List.of(ApiParameterError.generalError(CATCH_UP_ALREADY_RUNNING_CODE, message)));
+        return Response.status(Response.Status.BAD_REQUEST).entity(body).type(MediaType.APPLICATION_JSON).build();
     }
 }

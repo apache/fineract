@@ -47,7 +47,9 @@ public class LoanBuyDownFeeAmortizationEventService {
 
     @PostConstruct
     public void addListeners() {
-        businessEventNotifierService.addPreBusinessEventListener(LoanCloseBusinessEvent.class, new LoanCloseListener());
+        // The close command changes the loan status between the pre event and the post event.
+        // Only the post event sees the closed status.
+        businessEventNotifierService.addPostBusinessEventListener(LoanCloseBusinessEvent.class, new LoanCloseListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanBuyDownFeeTransactionCreatedBusinessEvent.class,
                 new LoanBuyDownFeeTransactionListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanBuyDownFeeAdjustmentTransactionCreatedBusinessEvent.class,
@@ -90,7 +92,7 @@ public class LoanBuyDownFeeAmortizationEventService {
             if (loan.getLoanProductRelatedDetail().isEnableBuyDownFee()
                     && (status.isClosedObligationsMet() || status.isClosedWrittenOff() || status.isOverpaid())) {
                 log.debug("Loan closure on buy down fee amortization for loan {}", loan.getId());
-                loanBuyDownFeeAmortizationProcessingService.processBuyDownFeeAmortizationOnLoanClosure(loan, false);
+                loanBuyDownFeeAmortizationProcessingService.processBuyDownFeeAmortizationOnLoanClosure(loan, true);
             }
         }
     }

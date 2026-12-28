@@ -69,7 +69,20 @@ public class ProjectedPayment {
     /** Cursor-based consumption of expected amortization proportional to payment ratio. */
     private final Money actualAmortizationAmount;
 
-    /** {@code actualAmortization - expectedAmortization} */
+    /**
+     * Principal charged back on the period's date: a negative payment, netted with {@link #actualPaymentAmount}. Zero
+     * on a known period with no chargeback; {@code null} where the actual columns are not known yet.
+     */
+    private final Money chargebackAmount;
+
+    /**
+     * Fee the period's chargebacks took back, as a negative figure: read after the period's payments, so
+     * {@code actualAmortizationAmount + chargebackAmortizationAmount} is the period's whole movement of the fee earned.
+     * Zero on a known period with no chargeback; {@code null} where the actual columns are not known yet.
+     */
+    private final Money chargebackAmortizationAmount;
+
+    /** {@code actualAmortization + chargebackAmortization - expectedAmortization} */
     private final Money incomeModification;
 
     /** Running balance of discount fee based on expected amortizations. */

@@ -1,0 +1,41 @@
+{
+    "name": "WorkingCapitalDelinquencyMinimumPaymentPeriodAndRuleDataV1",
+    "namespace": "org.apache.fineract.avro.workingcapitalloan.v1",
+    "type": "record",
+    "fields": [
+        {
+            "default": null,
+            "name": "frequency",
+            "doc": "Length of one delinquency evaluation period, in frequencyType units.",
+            "type": [
+                "null",
+                "int"
+            ]
+        },
+        {
+            "default": null,
+            "name": "frequencyType",
+            "type": [
+                "null",
+                "org.apache.fineract.avro.generic.v1.StringEnumOptionDataV1"
+            ]
+        },
+        {
+            "default": null,
+            "name": "minimumPayment",
+            "doc": "Minimum payment for one period: a percentage or a flat amount, as minimumPaymentType tells.",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
+        },
+        {
+            "default": null,
+            "name": "minimumPaymentType",
+            "type": [
+                "null",
+                "org.apache.fineract.avro.generic.v1.StringEnumOptionDataV1"
+            ]
+        }
+    ]
+}

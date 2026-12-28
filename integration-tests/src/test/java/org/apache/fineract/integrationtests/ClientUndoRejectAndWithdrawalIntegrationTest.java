@@ -61,29 +61,20 @@ public class ClientUndoRejectAndWithdrawalIntegrationTest extends FeignIntegrati
         clientHelper.rejectClient(clientId, CREATED_DATE_PLUS_ONE);
         assertClientStatus(clientId, ClientStatus.REJECTED);
 
-        clientHelper.undoRejectClient(clientId, ClientRequestBuilders.undoRejectClient(CREATED_DATE_PLUS_TWO));
-        assertClientStatus(clientId, ClientStatus.PENDING);
-
-    }
-
-    @Test
-    public void testClientUndoRejectWithDateBeforeRejectDate() {
-        // CREATE CLIENT
-        final Long clientId = createPendingClient();
-        Assertions.assertNotNull(clientId);
-
-        // GET CLIENT STATUS
-        assertClientStatus(clientId, ClientStatus.PENDING);
-
-        clientHelper.rejectClient(clientId, CREATED_DATE_PLUS_ONE);
-        assertClientStatus(clientId, ClientStatus.REJECTED);
-
+        // Reopened date before the rejection date
         CallFailedRuntimeException error = clientHelper.undoRejectClientExpectingError(clientId,
                 ClientRequestBuilders.undoRejectClient(CREATED_DATE));
         assertError(FORBIDDEN, "error.msg.client.reopened.date.cannot.before.client.rejected.date", error);
 
+        // Reopened date in the future
+        final String tomorrow = Utils.getLocalDateOfTenant().plusDays(1).format(Utils.dateFormatter);
+        error = clientHelper.undoRejectClientExpectingError(clientId, ClientRequestBuilders.undoRejectClient(tomorrow));
+        assertError(BAD_REQUEST, "validation.msg.client.reopenedDate.is.greater.than.date", error);
+        assertClientStatus(clientId, ClientStatus.REJECTED);
+
         clientHelper.undoRejectClient(clientId, ClientRequestBuilders.undoRejectClient(CREATED_DATE_PLUS_TWO));
         assertClientStatus(clientId, ClientStatus.PENDING);
+
     }
 
     @Test
@@ -107,29 +98,6 @@ public class ClientUndoRejectAndWithdrawalIntegrationTest extends FeignIntegrati
     }
 
     @Test
-    public void testClientUndoRejectWithFutureDate() {
-
-        // CREATE CLIENT
-        final Long clientId = createPendingClient();
-        Assertions.assertNotNull(clientId);
-
-        // GET CLIENT STATUS
-        assertClientStatus(clientId, ClientStatus.PENDING);
-
-        clientHelper.rejectClient(clientId, CREATED_DATE_PLUS_ONE);
-        assertClientStatus(clientId, ClientStatus.REJECTED);
-        LocalDate tomorrowsDate = Utils.getLocalDateOfTenant().plusDays(1);
-        final String undoRejectDate = tomorrowsDate.format(Utils.dateFormatter);
-        CallFailedRuntimeException error = clientHelper.undoRejectClientExpectingError(clientId,
-                ClientRequestBuilders.undoRejectClient(undoRejectDate));
-        assertError(BAD_REQUEST, "validation.msg.client.reopenedDate.is.greater.than.date", error);
-
-        clientHelper.undoRejectClient(clientId, ClientRequestBuilders.undoRejectClient(CREATED_DATE_PLUS_TWO));
-        assertClientStatus(clientId, ClientStatus.PENDING);
-
-    }
-
-    @Test
     public void clientUndoWithDrawnIntegrationTest() {
 
         // CREATE CLIENT
@@ -142,27 +110,16 @@ public class ClientUndoRejectAndWithdrawalIntegrationTest extends FeignIntegrati
         clientHelper.withdrawClient(clientId, CREATED_DATE_PLUS_ONE);
         assertClientStatus(clientId, ClientStatus.WITHDRAWN);
 
-        clientHelper.undoWithdrawnClient(clientId, ClientRequestBuilders.undoWithdrawnClient(CREATED_DATE_PLUS_TWO));
-        assertClientStatus(clientId, ClientStatus.PENDING);
-
-    }
-
-    @Test
-    public void testClientUndoWithDrawnWithDateBeforeWithdrawal() {
-
-        // CREATE CLIENT
-        final Long clientId = createPendingClient();
-        Assertions.assertNotNull(clientId);
-
-        // GET CLIENT STATUS
-        assertClientStatus(clientId, ClientStatus.PENDING);
-
-        clientHelper.withdrawClient(clientId, CREATED_DATE_PLUS_ONE);
-        assertClientStatus(clientId, ClientStatus.WITHDRAWN);
-
+        // Reopened date before the withdrawal date
         CallFailedRuntimeException error = clientHelper.undoWithdrawnClientExpectingError(clientId,
                 ClientRequestBuilders.undoWithdrawnClient(CREATED_DATE));
         assertError(FORBIDDEN, "error.msg.client.reopened.date.cannot.before.client.withdrawal.date", error);
+
+        // Reopened date in the future
+        final String tomorrow = Utils.getLocalDateOfTenant().plusDays(1).format(Utils.dateFormatter);
+        error = clientHelper.undoWithdrawnClientExpectingError(clientId, ClientRequestBuilders.undoWithdrawnClient(tomorrow));
+        assertError(BAD_REQUEST, "validation.msg.client.reopenedDate.is.greater.than.date", error);
+        assertClientStatus(clientId, ClientStatus.WITHDRAWN);
 
         clientHelper.undoWithdrawnClient(clientId, ClientRequestBuilders.undoWithdrawnClient(CREATED_DATE_PLUS_TWO));
         assertClientStatus(clientId, ClientStatus.PENDING);
@@ -187,46 +144,6 @@ public class ClientUndoRejectAndWithdrawalIntegrationTest extends FeignIntegrati
     }
 
     @Test
-    public void testClientUndoWithDrawnWithFutureDate() {
-
-        // CREATE CLIENT
-        final Long clientId = createPendingClient();
-        Assertions.assertNotNull(clientId);
-
-        // GET CLIENT STATUS
-        assertClientStatus(clientId, ClientStatus.PENDING);
-
-        clientHelper.withdrawClient(clientId, CREATED_DATE_PLUS_ONE);
-        assertClientStatus(clientId, ClientStatus.WITHDRAWN);
-        LocalDate tomorrowsDate = Utils.getLocalDateOfTenant().plusDays(1);
-        final String undoWithdrawDate = tomorrowsDate.format(Utils.dateFormatter);
-        CallFailedRuntimeException error = clientHelper.undoWithdrawnClientExpectingError(clientId,
-                ClientRequestBuilders.undoWithdrawnClient(undoWithdrawDate));
-        assertError(BAD_REQUEST, "validation.msg.client.reopenedDate.is.greater.than.date", error);
-
-        clientHelper.undoWithdrawnClient(clientId, ClientRequestBuilders.undoWithdrawnClient(CREATED_DATE_PLUS_TWO));
-        assertClientStatus(clientId, ClientStatus.PENDING);
-    }
-
-    @Test
-    public void testValidateReopenedDate() {
-        // CREATE CLIENT
-        final Long clientId = createPendingClient();
-        Assertions.assertNotNull(clientId);
-        // GET CLIENT STATUS
-        assertClientStatus(clientId, ClientStatus.PENDING);
-
-        clientHelper.withdrawClient(clientId, CREATED_DATE_PLUS_ONE);
-        assertClientStatus(clientId, ClientStatus.WITHDRAWN);
-        clientHelper.undoWithdrawnClient(clientId, ClientRequestBuilders.undoWithdrawnClient(CREATED_DATE_PLUS_TWO));
-        assertClientStatus(clientId, ClientStatus.PENDING);
-        CallFailedRuntimeException error = clientHelper.activateClientExpectingError(clientId,
-                ClientRequestBuilders.activateClient(CREATED_DATE_PLUS_ONE));
-        assertError(BAD_REQUEST, "error.msg.clients.submittedOnDate.after.reopened.date", error);
-
-    }
-
-    @Test
     public void testReopenedDate() {
         // CREATE CLIENT
         final Long clientId = createPendingClient();
@@ -238,8 +155,14 @@ public class ClientUndoRejectAndWithdrawalIntegrationTest extends FeignIntegrati
         assertClientStatus(clientId, ClientStatus.WITHDRAWN);
         clientHelper.undoWithdrawnClient(clientId, ClientRequestBuilders.undoWithdrawnClient(CREATED_DATE_PLUS_TWO));
         assertClientStatus(clientId, ClientStatus.PENDING);
-        clientHelper.activateClient(clientId, ClientRequestBuilders.activateClient(CREATED_DATE_PLUS_TWO));
 
+        // Activation date before the reopened date
+        CallFailedRuntimeException error = clientHelper.activateClientExpectingError(clientId,
+                ClientRequestBuilders.activateClient(CREATED_DATE_PLUS_ONE));
+        assertError(BAD_REQUEST, "error.msg.clients.submittedOnDate.after.reopened.date", error);
+
+        clientHelper.activateClient(clientId, ClientRequestBuilders.activateClient(CREATED_DATE_PLUS_TWO));
+        assertClientStatus(clientId, ClientStatus.ACTIVE);
     }
 
     private Long createPendingClient() {

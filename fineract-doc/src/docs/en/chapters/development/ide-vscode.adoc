@@ -1,3 +1,84 @@
 = VSCode
 
-TBD
+These steps were tested on Windows 11 with PowerShell. Run all commands from the root folder of the Fineract source code, except `git clone`.
+
+== Requirements
+
+* Git
+* JDK 25
+* Docker Desktop
+* VS Code with the https://marketplace.visualstudio.com/items?itemName=vscjava.vscode-java-pack[Extension Pack for Java]
+
+Some file paths in the project are long. Allow them and keep Linux line endings when you clone your fork:
+
+[source,powershell]
+----
+git clone -c core.longpaths=true -c core.autocrlf=input https://github.com/<your-username>/fineract.git
+----
+
+== Set up the terminal
+
+Open the `fineract` folder in VS Code, open a terminal with *Terminal > New Terminal* and point `JAVA_HOME` to your JDK 25:
+
+[source,powershell]
+----
+$env:JAVA_HOME = "C:\path\to\jdk-25"
+.\gradlew.bat --version
+----
+
+The `Launcher JVM` line should show version 25. This setting only applies to the current terminal, so repeat it when you open a new one.
+
+== Start PostgreSQL
+
+Start Docker Desktop, then run:
+
+[source,powershell]
+----
+docker run --name fineract-postgres -p 5432:5432 -e POSTGRES_USER=root -e POSTGRES_PASSWORD=postgres -d postgres:18.3
+----
+
+The next time, start the same container with `docker start fineract-postgres`.
+
+== Run Fineract
+
+Create the databases once, then start Fineract:
+
+[source,powershell]
+----
+.\gradlew.bat createPGDB -PdbName=fineract_tenants
+.\gradlew.bat createPGDB -PdbName=fineract_default
+.\gradlew.bat devRun
+----
+
+The first build can take 30 minutes. Wait for `APACHE FINERACT IS READY` in the log, then check it from a second terminal:
+
+[source,powershell]
+----
+curl.exe --insecure https://localhost:8443/fineract-provider/actuator/health
+----
+
+== Run a single test
+
+[source,powershell]
+----
+.\gradlew.bat :fineract-provider:test --tests "*GuarantorWorkbookPopulatorTest"
+----
+
+Keep Docker Desktop running, because the build needs it to generate code.
+
+== Common problems
+
+`password authentication failed for user "root"`::
+Another PostgreSQL may already be using port 5432. Run `Get-Service *postgres*` to find it, then stop it from a PowerShell window opened as administrator with `Stop-Service <service-name>`.
+
+`invalid value for parameter "TimeZone": "Asia/Calcutta"`::
+Set the timezone to `Asia/Kolkata`, then restart Gradle. See https://issues.apache.org/jira/browse/FINERACT-2848[FINERACT-2848].
++
+[source,powershell]
+----
+$env:JAVA_TOOL_OPTIONS = "-Duser.timezone=Asia/Kolkata"
+.\gradlew.bat --stop
+----
+
+VS Code shows many errors, but the code is correct::
+The Java extension can report errors in this large project even when the build works. Trust the Gradle result.

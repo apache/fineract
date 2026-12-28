@@ -28,6 +28,7 @@ import java.util.Map;
 import lombok.AllArgsConstructor;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.WorkingCapitalLoanProductConstants;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 
@@ -38,7 +39,11 @@ public class WorkingCapitalAdvancedPaymentAllocationsJsonParser {
     public final WorkingCapitalAdvancedPaymentAllocationsValidator validator;
 
     public List<WorkingCapitalLoanProductPaymentAllocationRule> assembleWCPaymentAllocationRules(final JsonCommand command) {
-        final JsonArray paymentAllocations = command.arrayOfParameterNamed("paymentAllocation");
+        // Null or a value that is not an array gives no rules, and the validator rejects that.
+        final JsonElement request = command.parsedJson();
+        final JsonArray paymentAllocations = request != null && request.isJsonObject()
+                ? asJsonArrayOrNull(request.getAsJsonObject().get(WorkingCapitalLoanProductConstants.paymentAllocationParamName))
+                : null;
         List<WorkingCapitalLoanProductPaymentAllocationRule> productPaymentAllocationRules = null;
         if (paymentAllocations != null) {
             productPaymentAllocationRules = paymentAllocations.asList().stream().map(json -> {

@@ -68,16 +68,16 @@ Feature: Charge amortization configuration on the charge definition
       | <period_type>          | <days>           | <calculation_type>          | <income_type>          | 400      | <error_message> |
 
     Examples:
-      | case                                | charge_time_type   | penalty | period_type    | days | calculation_type | income_type | error_message                                                                                    |
-      | number of days without days         | DISBURSEMENT       | false   | NUMBER_OF_DAYS |      |                  |             | The parameter `amortizationDays` is mandatory.                                                   |
-      | number of days with zero days       | DISBURSEMENT       | false   | NUMBER_OF_DAYS | 0    |                  |             | The parameter `amortizationDays` must be greater than 0.                                         |
-      | days with the full loan term        | DISBURSEMENT       | false   | FULL_LOAN_TERM | 30   |                  |             | Amortization days can be set only when the amortization period type is NUMBER_OF_DAYS            |
-      | effective rate with number of days  | DISBURSEMENT       | false   | NUMBER_OF_DAYS | 30   | EFFECTIVE_RATE   |             | Effective rate amortization is supported only with the FULL_LOAN_TERM amortization period type   |
-      | calculation type without amortizing | DISBURSEMENT       | false   | NONE           |      | FLAT             |             | Amortization calculation type can be set only when the amortization period type is not NONE      |
-      | income type without amortizing      | DISBURSEMENT       | false   |                |      |                  | INTEREST    | Amortization income type can be set only when the amortization period type is not NONE           |
-      | penalty                             | SPECIFIED_DUE_DATE | true    | FULL_LOAN_TERM |      |                  |             | Penalties cannot be amortized                                                                    |
-      | installment fee                     | INSTALLMENT_FEE    | false   | FULL_LOAN_TERM |      |                  |             | Only Disbursement, Tranche Disbursement and Specified due date charges can be amortized          |
-      | unknown period type                 | DISBURSEMENT       | false   | WEEKLY         |      |                  |             | The parameter `amortizationPeriodType` must be one of [ NONE, FULL_LOAN_TERM, NUMBER_OF_DAYS ] . |
+      | case                                | charge_time_type   | penalty | period_type    | days | calculation_type | income_type | error_message                                                                                         |
+      | number of days without days         | DISBURSEMENT       | false   | NUMBER_OF_DAYS |      |                  |             | The parameter `amortizationDays` is mandatory.                                                        |
+      | number of days with zero days       | DISBURSEMENT       | false   | NUMBER_OF_DAYS | 0    |                  |             | The parameter `amortizationDays` must be greater than 0.                                              |
+      | days with the full loan term        | DISBURSEMENT       | false   | FULL_LOAN_TERM | 30   |                  |             | Amortization days can be set only when the amortization period type is NUMBER_OF_DAYS                 |
+      | effective rate with number of days  | DISBURSEMENT       | false   | NUMBER_OF_DAYS | 30   | EFFECTIVE_RATE   |             | Effective rate amortization is supported only with the FULL_LOAN_TERM amortization period type        |
+      | calculation type without amortizing | DISBURSEMENT       | false   | NONE           |      | FLAT             |             | Amortization calculation type can be set only when the amortization period type is not NONE           |
+      | income type without amortizing      | DISBURSEMENT       | false   |                |      |                  | INTEREST    | Amortization income type can be set only when the amortization period type is not NONE                |
+      | penalty                             | SPECIFIED_DUE_DATE | true    | FULL_LOAN_TERM |      |                  |             | Penalties cannot be amortized                                                                         |
+      | installment fee                     | INSTALLMENT_FEE    | false   | FULL_LOAN_TERM |      |                  |             | Only Disbursement, Tranche Disbursement, Specified due date and Down Payment charges can be amortized |
+      | unknown period type                 | DISBURSEMENT       | false   | WEEKLY         |      |                  |             | The parameter `amortizationPeriodType` must be one of [ NONE, FULL_LOAN_TERM, NUMBER_OF_DAYS ] .      |
 
   Scenario: Verify that an amortized fee cannot be turned into a penalty
     When Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:

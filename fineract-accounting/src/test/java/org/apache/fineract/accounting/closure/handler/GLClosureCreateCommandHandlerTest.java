@@ -62,7 +62,7 @@ class GLClosureCreateCommandHandlerTest {
     }
 
     @Test
-    void testHookableProperties() {
+    void glClosureCreateCommandNamesItsEntityAndAction() {
         final GLClosureCreateCommand command = new GLClosureCreateCommand();
         assertEquals("GLCLOSURE", command.entityName());
         assertEquals("CREATE", command.actionName());

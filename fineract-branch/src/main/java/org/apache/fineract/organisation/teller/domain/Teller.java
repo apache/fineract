@@ -27,8 +27,6 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDate;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -36,7 +34,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import org.apache.fineract.accounting.glaccount.domain.GLAccount;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.organisation.office.domain.Office;
 
@@ -78,80 +75,6 @@ public class Teller extends AbstractPersistableCustom<Long> {
 
     @OneToMany(mappedBy = "teller", fetch = FetchType.LAZY)
     private Set<Cashier> cashiers;
-
-    public static Teller fromJson(final Office tellerOffice, final JsonCommand command) {
-        final String name = command.stringValueOfParameterNamed("name");
-        final String description = command.stringValueOfParameterNamed("description");
-        final LocalDate startDate = command.localDateValueOfParameterNamed("startDate");
-        final LocalDate endDate = command.localDateValueOfParameterNamed("endDate");
-        final Integer tellerStatusInt = command.integerValueOfParameterNamed("status");
-        final TellerStatus status = TellerStatus.fromInt(tellerStatusInt);
-
-        return new Teller().setOffice(tellerOffice).setName(name).setDescription(description).setStartDate(startDate).setEndDate(endDate)
-                .setStatus(status.getValue());
-    }
-
-    public Map<String, Object> update(Office tellerOffice, final JsonCommand command) {
-
-        final Map<String, Object> actualChanges = new LinkedHashMap<>(7);
-
-        final String dateFormatAsInput = command.dateFormat();
-        final String localeAsInput = command.locale();
-
-        final String officeIdParamName = "officeId";
-        if (command.isChangeInLongParameterNamed(officeIdParamName, this.officeId())) {
-            final long newValue = command.longValueOfParameterNamed(officeIdParamName);
-            actualChanges.put(officeIdParamName, newValue);
-            this.office = tellerOffice;
-        }
-
-        final String nameParamName = "name";
-        if (command.isChangeInStringParameterNamed(nameParamName, this.name)) {
-            final String newValue = command.stringValueOfParameterNamed(nameParamName);
-            actualChanges.put(nameParamName, newValue);
-            this.name = newValue;
-        }
-
-        final String descriptionParamName = "description";
-        if (command.isChangeInStringParameterNamed(descriptionParamName, this.description)) {
-            final String newValue = command.stringValueOfParameterNamed(descriptionParamName);
-            actualChanges.put(descriptionParamName, newValue);
-            this.description = newValue;
-        }
-
-        final String startDateParamName = "startDate";
-        if (command.isChangeInLocalDateParameterNamed(startDateParamName, this.startDate)) {
-            final String valueAsInput = command.stringValueOfParameterNamed(startDateParamName);
-            actualChanges.put(startDateParamName, valueAsInput);
-            actualChanges.put("dateFormat", dateFormatAsInput);
-            actualChanges.put("locale", localeAsInput);
-
-            this.startDate = command.localDateValueOfParameterNamed(startDateParamName);
-        }
-
-        final String endDateParamName = "endDate";
-        if (command.isChangeInLocalDateParameterNamed(endDateParamName, this.endDate)) {
-            final String valueAsInput = command.stringValueOfParameterNamed(endDateParamName);
-            actualChanges.put(endDateParamName, valueAsInput);
-            actualChanges.put("dateFormat", dateFormatAsInput);
-            actualChanges.put("locale", localeAsInput);
-
-            this.endDate = command.localDateValueOfParameterNamed(endDateParamName);
-        }
-
-        final String statusParamName = "status";
-        if (command.isChangeInIntegerParameterNamed(statusParamName, getStatus())) {
-            final Integer valueAsInput = command.integerValueOfParameterNamed(statusParamName);
-            actualChanges.put(statusParamName, valueAsInput);
-            final Integer newValue = command.integerValueOfParameterNamed(statusParamName);
-            final TellerStatus status = TellerStatus.fromInt(newValue);
-            if (status != TellerStatus.INVALID) {
-                this.status = status.getValue();
-            }
-        }
-
-        return actualChanges;
-    }
 
     public Long officeId() {
         return this.office.getId();

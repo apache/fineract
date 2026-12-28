@@ -18,6 +18,9 @@
  */
 package org.apache.fineract.organisation.provisioning.service;
 
+import static org.apache.fineract.query.QMProvisioningCriteriaDefinition.mProvisioningCriteriaDefinition;
+
+import com.querydsl.sql.SQLQueryFactory;
 import jakarta.persistence.PersistenceException;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +37,6 @@ import org.apache.fineract.organisation.provisioning.exception.ProvisioningCateg
 import org.apache.fineract.organisation.provisioning.exception.ProvisioningCategoryNotFoundException;
 import org.apache.fineract.organisation.provisioning.serialization.ProvisioningCategoryDefinitionJsonDeserializer;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaSystemException;
 
 @Slf4j
@@ -44,7 +46,7 @@ public class ProvisioningCategoryWritePlatformServiceJpaRepositoryImpl implement
     private final ProvisioningCategoryRepository provisioningCategoryRepository;
 
     private final ProvisioningCategoryDefinitionJsonDeserializer fromApiJsonDeserializer;
-    private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public CommandProcessingResult createProvisioningCateogry(JsonCommand command) {
@@ -109,19 +111,10 @@ public class ProvisioningCategoryWritePlatformServiceJpaRepositoryImpl implement
     }
 
     private boolean isAnyLoanProductsAssociateWithThisProvisioningCategory(final Long categoryId) {
-        // The category is in use when a provisioning criteria definition references it. The original code queried the
-        // non-existent m_loanproduct_provisioning_details table; the category_id column actually lives on
-        // m_provisioning_criteria_definition. EXISTS short-circuits at the first match instead of counting every row,
-        // and maps cleanly to Boolean across PostgreSQL (native bool) and MySQL/MariaDB (BIGINT 1/0).
-        final String sql = """
-                select exists (
-                    select 1
-                    from m_provisioning_criteria_definition
-                    where category_id = ?
-                )
-                """;
-        final Boolean exists = this.jdbcTemplate.queryForObject(sql, Boolean.class, categoryId);
-        return Boolean.TRUE.equals(exists);
+        // The category is in use when a provisioning criteria definition references it. Fetching at most one row stops
+        // at the first match and reads the same on PostgreSQL, MySQL and MariaDB.
+        return queryFactory.selectOne().from(mProvisioningCriteriaDefinition)
+                .where(mProvisioningCriteriaDefinition.categoryId.eq(categoryId)).fetchFirst() != null;
     }
 
     /*

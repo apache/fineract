@@ -24,6 +24,7 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_REGISTERED_TABLE;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -46,18 +47,18 @@ import org.apache.fineract.infrastructure.dataqueries.exception.DatatableSystemE
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.query.QXRegisteredTable;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.jspecify.annotations.NonNull;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.rowset.SqlRowSet;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class DatatableUtil {
-
-    private static final String APPLICATION_TABLE_NAME = "application_table_name";
 
     private final SearchUtil searchUtil;
     private final JdbcTemplate jdbcTemplate;
@@ -65,6 +66,7 @@ public class DatatableUtil {
     private final PlatformSecurityContext context;
     private final GenericDataService genericDataService;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
+    private final SQLQueryFactory queryFactory;
     private static final char DOUBLE_QUOTE = '"';
     private static final char BACKTICK = '`';
     private static final Set<String> ALLOWED_SORT_DIRECTIONS = Set.of("ASC", "DESC");
@@ -104,18 +106,19 @@ public class DatatableUtil {
     }
 
     @NonNull
+    @Transactional(readOnly = true)
     public EntityTables queryForApplicationEntity(final String datatable) {
         sqlValidator.validate(datatable);
-        final String sql = "SELECT application_table_name FROM x_registered_table where registered_table_name = ?";
-        final SqlRowSet rowSet = jdbcTemplate.queryForRowSet(sql, datatable); // NOSONAR
-
-        String applicationTableName;
-        if (rowSet.next()) {
-            applicationTableName = rowSet.getString(APPLICATION_TABLE_NAME);
-        } else {
+        if (datatable == null) {
             throw new DatatableNotFoundException(datatable);
         }
-        return resolveEntity(applicationTableName);
+        QXRegisteredTable xRegisteredTable = new QXRegisteredTable("xRegisteredTable");
+        List<String> result = queryFactory.select(xRegisteredTable.applicationTableName).from(xRegisteredTable)
+                .where(xRegisteredTable.registeredTableName.eq(datatable)).fetch();
+        if (result.isEmpty()) {
+            throw new DatatableNotFoundException(datatable);
+        }
+        return resolveEntity(result.get(0));
     }
 
     public CommandProcessingResult checkMainResourceExistsWithinScope(@NonNull EntityTables entityTable, final Long appTableId) {

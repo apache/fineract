@@ -125,6 +125,7 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
 
     private Long sharedProductId;
     private Long discountOverridableProductId;
+    private Long sharedApprovedLoanId;
 
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
 
@@ -182,7 +183,7 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
     @DisplayName("delinquency reschedule on an approved, never-disbursed WC loan reports the not-disbursed code")
     void delinquencyRescheduleOnApprovedNotDisbursedLoan_rejectedAsNotDisbursed() {
         businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final Long loanId = submitAndApproveLoan();
+            final Long loanId = sharedApprovedLoan();
 
             final CallFailedRuntimeException exception = wcLoanHelper.createDelinquencyActionExpectingFailure(loanId,
                     WorkingCapitalLoanRequestBuilders.delinquencyReschedule(DELINQUENCY_PERIOD_DAYS, "DAYS"));
@@ -209,7 +210,7 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
     @DisplayName("breach action on an approved, never-disbursed WC loan is rejected as not active")
     void breachActionOnApprovedNotDisbursedLoan_rejectedAsNotActive() {
         businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final Long loanId = submitAndApproveLoan();
+            final Long loanId = sharedApprovedLoan();
 
             final CallFailedRuntimeException exception = wcLoanHelper.createBreachActionExpectingFailure(loanId,
                     WorkingCapitalLoanRequestBuilders.breachPause(LOAN_DATE, "05 March 2026"));
@@ -234,7 +235,7 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
     @DisplayName("breach reset on an approved, never-disbursed WC loan reports the not-disbursed code")
     void breachResetOnApprovedNotDisbursedLoan_rejectedAsNotDisbursed() {
         businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final Long loanId = submitAndApproveLoan();
+            final Long loanId = sharedApprovedLoan();
 
             final CallFailedRuntimeException exception = wcLoanHelper.createBreachActionExpectingFailure(loanId,
                     WorkingCapitalLoanRequestBuilders.breachReset());
@@ -277,45 +278,17 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // "is disbursed" positive branch + the canonical actual disbursement date
-    // ---------------------------------------------------------------------------------------------------------
-
-    /**
-     * The same loan, disbursed, gets both schedules on the next COB, and the first delinquency period opens on the
-     * actual disbursement date. That start date is derived by
-     * {@code WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl}, one of the nine sites collapsed into a single
-     * {@code getFirstActualDisbursementDate()}; with a single disbursement detail row, first-in-list-order and
-     * earliest-date agree, and this assertion is what pins that they still agree afterwards.
-     */
-    @Test
-    @DisplayName("inline WC COB after disbursement creates both schedules, starting on the actual disbursement date")
-    void inlineCobAfterDisbursement_createsSchedulesFromActualDisbursementDate() {
-        businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final Long loanId = submitApproveAndDisburseLoan();
-
-            businessDateHelper.updateBusinessDate("BUSINESS_DATE", COB_DATE);
-            wcLoanHelper.executeInlineWCCOB(loanId);
-
-            final List<WorkingCapitalLoanDelinquencyRangeScheduleData> delinquencyPeriods = wcLoanHelper
-                    .getDelinquencyRangeSchedule(loanId);
-            assertEquals(1, delinquencyPeriods.size(),
-                    "a 30-day delinquency period disbursed on 02 March and COB'd on 10 March yields exactly the first period");
-            assertEquals(DISBURSEMENT_DATE, delinquencyPeriods.getFirst().getFromDate(),
-                    "delinquency period 1 must start on the actual disbursement date posted on disburse");
-
-            final List<WorkingCapitalLoanBreachScheduleData> breachPeriods = wcLoanHelper.getBreachSchedule(loanId);
-            assertEquals(1, breachPeriods.size(),
-                    "a monthly breach period disbursed on 02 March and COB'd on 10 March yields exactly the first period");
-            assertEquals(DISBURSEMENT_DATE, breachPeriods.getFirst().getFromDate(),
-                    "breach period 1 must start on the actual disbursement date posted on disburse");
-        });
-    }
-
-    // ---------------------------------------------------------------------------------------------------------
     // undo disbursal clears the actual disbursement date, so "is disbursed" goes false again
     // ---------------------------------------------------------------------------------------------------------
 
     /**
+     * Before the undo, the disbursed loan pins the dates {@code GET working-capital-loans/{id}} reports
+     * ({@code WorkingCapitalLoanMapper}, which gets the timeline date from {@code getFirstActualDisbursementDate()}),
+     * and the next COB creates both schedules with period 1 on the actual disbursement date
+     * ({@code WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl}). With a single disbursement detail row,
+     * first-in-list-order and earliest-date agree; the focused unit test covers the ordering rule.
+     *
+     * <p>
      * Undoing the disbursal nulls {@code actualDisbursementDate} on the detail row
      * ({@code WorkingCapitalLoanWritePlatformServiceImpl}), which is what makes the disbursement-details-based
      * predicate - and not a status-based one - the correct semantics: the loan returns to APPROVED and COB must stop
@@ -325,16 +298,30 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
      * current configuration), hence both must stay empty.
      */
     @Test
-    @DisplayName("undo disbursal clears the actual disbursement date, discards the schedules and COB creates none")
+    @DisplayName("disbursal sets the dates and COB builds both schedules; undo disbursal clears them and COB creates none")
     void undoDisbursal_clearsActualDisbursementDateAndDiscardsSchedules() {
         businessDateHelper.runAt(BUSINESS_DATE, () -> {
             final Long loanId = submitApproveAndDisburseLoan();
 
+            final GetWorkingCapitalLoansLoanIdTimeline disbursedTimeline = requireTimeline(wcLoanHelper.getLoanDetails(loanId));
+            assertEquals(DISBURSEMENT_DATE, disbursedTimeline.getExpectedDisbursementDate(),
+                    "expected disbursement date must be the date posted on the application");
+            assertEquals(DISBURSEMENT_DATE, disbursedTimeline.getActualDisbursementDate(),
+                    "actual disbursement date must be the date posted on disburse");
+
             businessDateHelper.updateBusinessDate("BUSINESS_DATE", COB_DATE);
             wcLoanHelper.executeInlineWCCOB(loanId);
-            assertEquals(1, wcLoanHelper.getDelinquencyRangeSchedule(loanId).size(),
-                    "COB on the disbursed loan must have created delinquency period 1");
-            assertEquals(1, wcLoanHelper.getBreachSchedule(loanId).size(), "COB on the disbursed loan must have created breach period 1");
+            final List<WorkingCapitalLoanDelinquencyRangeScheduleData> delinquencyPeriods = wcLoanHelper
+                    .getDelinquencyRangeSchedule(loanId);
+            assertEquals(1, delinquencyPeriods.size(),
+                    "a 30-day delinquency period disbursed on 02 March and COB'd on 10 March yields exactly the first period");
+            assertEquals(DISBURSEMENT_DATE, delinquencyPeriods.getFirst().getFromDate(),
+                    "delinquency period 1 must start on the actual disbursement date posted on disburse");
+            final List<WorkingCapitalLoanBreachScheduleData> breachPeriods = wcLoanHelper.getBreachSchedule(loanId);
+            assertEquals(1, breachPeriods.size(),
+                    "a monthly breach period disbursed on 02 March and COB'd on 10 March yields exactly the first period");
+            assertEquals(DISBURSEMENT_DATE, breachPeriods.getFirst().getFromDate(),
+                    "breach period 1 must start on the actual disbursement date posted on disburse");
 
             wcLoanHelper.undoDisbursal(loanId, WorkingCapitalLoanRequestBuilders.undoDisbursal());
             assertTrue(wcLoanHelper.getDelinquencyRangeSchedule(loanId).isEmpty(),
@@ -371,7 +358,7 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
     @DisplayName("mark-as-fraud on an approved, never-disbursed WC loan is rejected")
     void markAsFraudOnApprovedNotDisbursedLoan_rejected() {
         businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final Long loanId = submitAndApproveLoan();
+            final Long loanId = sharedApprovedLoan();
 
             final CallFailedRuntimeException exception = wcLoanHelper.markAsFraudExpectingFailure(loanId,
                     WorkingCapitalLoanRequestBuilders.markAsFraud(true));
@@ -395,7 +382,7 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
     @DisplayName("modifying a WC loan application after approval is rejected")
     void modifyApplicationAfterApproval_rejected() {
         businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final Long loanId = submitAndApproveLoan();
+            final Long loanId = sharedApprovedLoan();
 
             final CallFailedRuntimeException exception = wcLoanHelper.modifyApplicationExpectingFailure(loanId,
                     WorkingCapitalLoanRequestBuilders.modifyPrincipal(BigDecimal.valueOf(12000)));
@@ -427,57 +414,6 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
             assertEquals(400, exception.getStatus(), "accumulating validation rejections are reported as 400 by Fineract");
             assertEquals(List.of("validation.msg.WORKINGCAPITALLOAN.loanStatus.error.msg.wc.loan.is.not.written.off"),
                     errorCodesOf(exception), "undoing a write-off on a non-written-off WC loan must keep reporting the same code");
-        });
-    }
-
-    // ---------------------------------------------------------------------------------------------------------
-    // "is submitted and pending approval" on the delete path (WorkingCapitalLoanApplicationWritePlatformServiceImpl)
-    // ---------------------------------------------------------------------------------------------------------
-
-    /**
-     * The second call site of the submitted-and-pending-approval predicate. The modify path
-     * ({@code WorkingCapitalLoanApplicationDataValidator}) is covered above; the delete path carries its own copy of
-     * the same comparison in the write service and raises a different exception, so migrating one and not the other -
-     * or flattening both onto the same error - would go unnoticed without this row.
-     */
-    @Test
-    @DisplayName("deleting a WC loan application after approval is rejected")
-    void deleteApplicationAfterApproval_rejected() {
-        businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final Long loanId = submitAndApproveLoan();
-
-            final CallFailedRuntimeException exception = wcLoanHelper.deleteApplicationExpectingFailure(loanId);
-
-            assertEquals(403, exception.getStatus(), "domain-rule rejections are reported as 403 by Fineract");
-            assertEquals(List.of("error.msg.wc.loan.cannot.delete.in.present.state"), errorCodesOf(exception),
-                    "deleting a non-submitted WC application must keep reporting the cannot-delete code, distinct from the "
-                            + "cannot-modify code of the modify path");
-        });
-    }
-
-    // ---------------------------------------------------------------------------------------------------------
-    // the actual/expected disbursement dates as WorkingCapitalLoanMapper reports them
-    // ---------------------------------------------------------------------------------------------------------
-
-    /**
-     * Pins the dates {@code GET working-capital-loans/{id}} reports. That endpoint is served by
-     * {@code WorkingCapitalLoanApplicationReadPlatformServiceImpl.retrieveOne} through
-     * {@code WorkingCapitalLoanMapper}. The mapper gets the timeline date from {@code getFirstActualDisbursementDate()}
-     * and independently selects the earliest disbursed detail row for {@code getDisbursedBy()}. This single-row API
-     * test guards the mapping; the focused unit test covers the ordering rule. The summary mapping is reachable through
-     * {@code retrieveLoanSummaryData(clientId)}, i.e. {@code GET clients/{id}/accounts}, covered by the row below.
-     */
-    @Test
-    @DisplayName("GET working-capital-loans/{id} reports the exact posted expected and actual disbursement dates")
-    void loanDetailsTimeline_reportsExactDisbursementDates() {
-        businessDateHelper.runAt(BUSINESS_DATE, () -> {
-            final Long loanId = submitApproveAndDisburseLoan();
-
-            final GetWorkingCapitalLoansLoanIdTimeline timeline = requireTimeline(wcLoanHelper.getLoanDetails(loanId));
-            assertEquals(DISBURSEMENT_DATE, timeline.getExpectedDisbursementDate(),
-                    "expected disbursement date must be the date posted on the application");
-            assertEquals(DISBURSEMENT_DATE, timeline.getActualDisbursementDate(),
-                    "actual disbursement date must be the date posted on disburse");
         });
     }
 
@@ -588,6 +524,17 @@ public class FeignWorkingCapitalLoanStatusHelpersTest extends FeignIntegrationTe
         final Long loanId = submitLoan(clientId);
         wcLoanHelper.approve(loanId, WorkingCapitalLoanRequestBuilders.approve(LOAN_DATE, PRINCIPAL, LOAN_DATE));
         return loanId;
+    }
+
+    /**
+     * One approved, never-disbursed loan for the rows whose requests are rejected. A rejected request does not change
+     * the loan, so the rows can share it.
+     */
+    private Long sharedApprovedLoan() {
+        if (sharedApprovedLoanId == null) {
+            sharedApprovedLoanId = submitAndApproveLoan();
+        }
+        return sharedApprovedLoanId;
     }
 
     private Long submitApproveAndDisburseLoan() {

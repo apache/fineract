@@ -198,14 +198,14 @@ class ChargeWriteServiceImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ChargeTimeType.class, names = { "INSTALMENT_FEE", "DOWN_PAYMENT" })
+    @EnumSource(value = ChargeTimeType.class, names = { "INSTALMENT_FEE" })
     void createAmortizedFeeWithNotAllowedChargeTime_isRejected(final ChargeTimeType chargeTimeType) {
         assertCreateRejected(List.of("validation.msg.charge.amortizationPeriodType.not.supported.for.charge.time.type"),
                 amortized(loanFee(chargeTimeType), "FULL_LOAN_TERM", null, null, null));
     }
 
     @ParameterizedTest
-    @EnumSource(value = ChargeTimeType.class, names = { "DISBURSEMENT", "TRANCHE_DISBURSEMENT", "SPECIFIED_DUE_DATE" })
+    @EnumSource(value = ChargeTimeType.class, names = { "DISBURSEMENT", "TRANCHE_DISBURSEMENT", "SPECIFIED_DUE_DATE", "DOWN_PAYMENT" })
     void createAmortizedFeeWithAllowedChargeTime_isAccepted(final ChargeTimeType chargeTimeType) {
         final Charge charge = create(amortized(loanFee(chargeTimeType), "FULL_LOAN_TERM", null, null, null));
 

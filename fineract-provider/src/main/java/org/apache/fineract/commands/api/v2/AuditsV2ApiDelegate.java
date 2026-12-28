@@ -26,7 +26,6 @@ import org.apache.fineract.commands.service.AuditReadPlatformService;
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.data.PaginationParameters;
 import org.apache.fineract.infrastructure.core.service.Page;
-import org.apache.fineract.infrastructure.security.utils.SQLBuilder;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -41,8 +40,7 @@ public class AuditsV2ApiDelegate implements AuditsV2Api {
             String sortOrder, boolean includeJson) {
         final PaginationParameters parameters = PaginationParameters.builder().paged(true).limit(limit).offset(offset).orderBy(orderBy)
                 .sortOrder(sortOrder).build();
-        final SQLBuilder extraCriteria = auditReadPlatformService.getExtraCriteria(auditRequest);
-        return auditReadPlatformService.retrievePaginatedAuditEntries(extraCriteria, includeJson, parameters);
+        return auditReadPlatformService.retrievePaginatedAuditEntries(auditRequest, includeJson, parameters);
     }
 
 }

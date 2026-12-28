@@ -23,6 +23,13 @@ import static org.apache.fineract.infrastructure.core.service.database.SqlOperat
 
 import com.google.common.base.Splitter;
 import com.google.gson.JsonObject;
+import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.sql.SQLExpressions;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +48,11 @@ import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.portfolio.search.data.AdvancedQueryData;
 import org.apache.fineract.portfolio.search.data.ColumnFilterData;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.query.QMAppuserRole;
+import org.apache.fineract.query.QMPermission;
+import org.apache.fineract.query.QMRole;
+import org.apache.fineract.query.QMRolePermission;
+import org.apache.fineract.query.QXRegisteredTable;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -55,8 +67,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class DatatableReadServiceImpl implements DatatableReadService {
 
-    private static final String APPLICATION_TABLE_NAME = "application_table_name";
-
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final PlatformSecurityContext context;
@@ -65,32 +75,33 @@ public class DatatableReadServiceImpl implements DatatableReadService {
     private final SqlValidator sqlValidator;
     private final SearchUtil searchUtil;
     private final DatatableUtil datatableUtil;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public List<DatatableData> retrieveDatatableNames(final String appTable) {
-        // PERMITTED datatables
-        String sql = "select application_table_name, registered_table_name, entity_subtype from x_registered_table where exists"
-                + " (select 'f' from m_appuser_role ur join m_role r on r.id = ur.role_id"
-                + " left join m_role_permission rp on rp.role_id = r.id left join m_permission p on p.id = rp.permission_id"
-                + " where ur.appuser_id = ? and (p.code in ('ALL_FUNCTIONS', 'ALL_FUNCTIONS_READ') or p.code = concat"
-                + "('READ_', registered_table_name))) ";
+        QXRegisteredTable xRegisteredTable = new QXRegisteredTable("xRegisteredTable");
 
-        Object[] params;
+        SQLQuery<Tuple> query = queryFactory
+                .select(xRegisteredTable.applicationTableName, xRegisteredTable.registeredTableName, xRegisteredTable.entitySubtype)
+                .from(xRegisteredTable);
+
+        BooleanBuilder where = new BooleanBuilder();
+        where.and(hasDatatableReadPermission(xRegisteredTable));
+
         if (appTable != null) {
-            sql = sql + " and application_table_name like ? ";
-            params = new Object[] { this.context.authenticatedUser().getId(), appTable };
-        } else {
-            params = new Object[] { this.context.authenticatedUser().getId() };
+            where.and(xRegisteredTable.applicationTableName.like(appTable));
         }
-        sql = sql + " order by application_table_name, registered_table_name";
 
+        query.where(where);
+        query.orderBy(xRegisteredTable.applicationTableName.asc(), xRegisteredTable.registeredTableName.asc());
+
+        List<Tuple> result = query.fetch();
         final List<DatatableData> datatables = new ArrayList<>();
 
-        final SqlRowSet rowSet = jdbcTemplate.queryForRowSet(sql, params); // NOSONAR
-        while (rowSet.next()) {
-            final String appTableName = rowSet.getString(APPLICATION_TABLE_NAME);
-            final String registeredDatatableName = rowSet.getString("registered_table_name");
-            final String entitySubType = rowSet.getString("entity_subtype");
+        for (final Tuple row : result) {
+            final String appTableName = row.get(xRegisteredTable.applicationTableName);
+            final String registeredDatatableName = row.get(xRegisteredTable.registeredTableName);
+            final String entitySubType = row.get(xRegisteredTable.entitySubtype);
             final List<ResultsetColumnHeaderData> columnHeaderData = genericDataService.fillResultsetColumnHeaders(registeredDatatableName);
 
             datatables.add(DatatableData.create(appTableName, registeredDatatableName, entitySubType, columnHeaderData));
@@ -101,29 +112,27 @@ public class DatatableReadServiceImpl implements DatatableReadService {
 
     @Override
     public DatatableData retrieveDatatable(final String datatable) {
-        // PERMITTED datatables
         sqlValidator.validate(datatable);
-        final String sql = "select application_table_name, registered_table_name, entity_subtype from x_registered_table "
-                + " where exists (select 'f' from m_appuser_role ur join m_role r on r.id = ur.role_id"
-                + " left join m_role_permission rp on rp.role_id = r.id left join m_permission p on p.id = rp.permission_id"
-                + " where ur.appuser_id = ? and registered_table_name=? and (p.code in ('ALL_FUNCTIONS', "
-                + "'ALL_FUNCTIONS_READ') or p.code = concat('READ_', registered_table_name))) "
-                + " order by application_table_name, registered_table_name";
 
-        DatatableData datatableData = null;
+        QXRegisteredTable xRegisteredTable = new QXRegisteredTable("xRegisteredTable");
 
-        final SqlRowSet rowSet = jdbcTemplate.queryForRowSet(sql, new Object[] { this.context.authenticatedUser().getId(), datatable }); // NOSONAR
-        if (rowSet.next()) {
-            final String appTableName = rowSet.getString(APPLICATION_TABLE_NAME);
-            final String registeredDatatableName = rowSet.getString("registered_table_name");
-            final String entitySubType = rowSet.getString("entity_subtype");
-            final List<ResultsetColumnHeaderData> columnHeaderData = this.genericDataService
-                    .fillResultsetColumnHeaders(registeredDatatableName);
+        Tuple row = queryFactory
+                .select(xRegisteredTable.applicationTableName, xRegisteredTable.registeredTableName, xRegisteredTable.entitySubtype)
+                .from(xRegisteredTable)
+                .where(xRegisteredTable.registeredTableName.eq(datatable), hasDatatableReadPermission(xRegisteredTable))
+                .orderBy(xRegisteredTable.applicationTableName.asc(), xRegisteredTable.registeredTableName.asc()).fetchFirst();
 
-            datatableData = DatatableData.create(appTableName, registeredDatatableName, entitySubType, columnHeaderData);
+        if (row == null) {
+            return null;
         }
 
-        return datatableData;
+        final String appTableName = row.get(xRegisteredTable.applicationTableName);
+        final String registeredDatatableName = row.get(xRegisteredTable.registeredTableName);
+        final String entitySubType = row.get(xRegisteredTable.entitySubtype);
+
+        final List<ResultsetColumnHeaderData> columnHeaderData = genericDataService.fillResultsetColumnHeaders(registeredDatatableName);
+
+        return DatatableData.create(appTableName, registeredDatatableName, entitySubType, columnHeaderData);
     }
 
     @Override
@@ -278,6 +287,20 @@ public class DatatableReadServiceImpl implements DatatableReadService {
     public String getTableName(String url) {
         List<String> urlParts = Splitter.on('/').splitToList(url);
         return urlParts.get(4);
+    }
+
+    private BooleanExpression hasDatatableReadPermission(final QXRegisteredTable xRegisteredTable) {
+        QMAppuserRole ur = new QMAppuserRole("ur");
+        QMRole r = new QMRole("r");
+        QMRolePermission rp = new QMRolePermission("rp");
+        QMPermission p = new QMPermission("p");
+        Long appuserId = context.authenticatedUser().getId();
+
+        return SQLExpressions.select(Expressions.asString("f")).from(ur).innerJoin(r).on(r.id.eq(ur.roleId)).leftJoin(rp)
+                .on(rp.roleId.eq(r.id)).leftJoin(p).on(p.id.eq(rp.permissionId))
+                .where(ur.appuserId.eq(appuserId), p.code.in("ALL_FUNCTIONS", "ALL_FUNCTIONS_READ")
+                        .or(p.code.eq(Expressions.asString("READ_").concat(xRegisteredTable.registeredTableName))))
+                .exists();
     }
 
 }

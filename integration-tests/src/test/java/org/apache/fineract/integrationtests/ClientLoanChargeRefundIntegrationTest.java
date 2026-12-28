@@ -29,6 +29,7 @@ import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetLoansLoanIdLoanChargePaidByData;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
@@ -46,9 +47,12 @@ import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
 import org.apache.fineract.integrationtests.common.loans.LoanTestLifecycleExtension;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -81,8 +85,12 @@ public class ClientLoanChargeRefundIntegrationTest extends FeignLoanTestBase {
     private Account overpaymentAccount;
     private Long createdRepaymentTypeResourceId;
 
-    @BeforeEach
-    public void setupAccounts() {
+    @BeforeAll
+    public void createSharedGlAccounts() {
+        createGlAccounts();
+    }
+
+    private void createGlAccounts() {
         this.assetAccount = accountHelper.createAssetAccount();
         this.feeIncomeAccount = accountHelper.createIncomeAccount();
         this.penaltyIncomeAccount = accountHelper.createIncomeAccount();
@@ -90,49 +98,31 @@ public class ClientLoanChargeRefundIntegrationTest extends FeignLoanTestBase {
         this.overpaymentAccount = accountHelper.createLiabilityAccount();
     }
 
-    @Test
-    public void fullRefundAndReverseOfPaidChargeSucceedsTest_Active_Active() {
-        testRefundAndReverseOfPaidChargeSucceeds(oneInstallment + fullChargeRefundAmount, fullChargeRefundAmount, LoanStatus.ACTIVE,
-                LoanStatus.ACTIVE);
+    private static Stream<Arguments> refundAndReverseOfPaidChargeCases() {
+        return Stream.of(
+                Arguments.of("full refund, Active -> Active", oneInstallment + fullChargeRefundAmount, fullChargeRefundAmount,
+                        LoanStatus.ACTIVE, LoanStatus.ACTIVE),
+                Arguments.of("full refund, Active -> Closed", fullLoan, fullChargeRefundAmount, LoanStatus.ACTIVE,
+                        LoanStatus.CLOSED_OBLIGATIONS_MET),
+                Arguments.of("full refund, Active -> Overpaid", fullLoan + 50.00d, fullChargeRefundAmount, LoanStatus.ACTIVE,
+                        LoanStatus.OVERPAID),
+                Arguments.of("full refund, Closed -> Overpaid", fullLoan + fullChargeRefundAmount, fullChargeRefundAmount,
+                        LoanStatus.CLOSED_OBLIGATIONS_MET, LoanStatus.OVERPAID),
+                Arguments.of("full refund, Overpaid -> Overpaid", fullLoan + fullChargeRefundAmount + 50.00d, fullChargeRefundAmount,
+                        LoanStatus.OVERPAID, LoanStatus.OVERPAID),
+                Arguments.of("partial refund, Active -> Active", fullLoan, oneThirdChargeRefundAmount, LoanStatus.ACTIVE,
+                        LoanStatus.ACTIVE),
+                Arguments.of("partial refund, Active -> Closed", fullLoan + (oneThirdChargeRefundAmount * 2), oneThirdChargeRefundAmount,
+                        LoanStatus.ACTIVE, LoanStatus.CLOSED_OBLIGATIONS_MET),
+                Arguments.of("partial refund, Active -> Overpaid", fullLoan + (oneThirdChargeRefundAmount * 2) + 1.0d,
+                        oneThirdChargeRefundAmount, LoanStatus.ACTIVE, LoanStatus.OVERPAID));
     }
 
-    @Test
-    public void fullRefundAndReverseOfPaidChargeSucceedsTest_Active_Com() {
-        testRefundAndReverseOfPaidChargeSucceeds(fullLoan, fullChargeRefundAmount, LoanStatus.ACTIVE, LoanStatus.CLOSED_OBLIGATIONS_MET);
-    }
-
-    @Test
-    public void fullRefundAndReverseOfPaidChargeSucceedsTest_Active_Overpaid() {
-        testRefundAndReverseOfPaidChargeSucceeds(fullLoan + 50.00d, fullChargeRefundAmount, LoanStatus.ACTIVE, LoanStatus.OVERPAID);
-    }
-
-    @Test
-    public void fullRefundAndReverseOfPaidChargeSucceedsTest_Com_Overpaid() {
-        testRefundAndReverseOfPaidChargeSucceeds(fullLoan + fullChargeRefundAmount, fullChargeRefundAmount,
-                LoanStatus.CLOSED_OBLIGATIONS_MET, LoanStatus.OVERPAID);
-    }
-
-    @Test
-    public void fullRefundAndReverseOfPaidChargeSucceedsTest_Overpaid_Overpaid() {
-        testRefundAndReverseOfPaidChargeSucceeds(fullLoan + fullChargeRefundAmount + 50.00d, fullChargeRefundAmount, LoanStatus.OVERPAID,
-                LoanStatus.OVERPAID);
-    }
-
-    @Test
-    public void partialRefundAndReverseOfPaidChargeSucceedsTest_Active_Active() {
-        testRefundAndReverseOfPaidChargeSucceeds(fullLoan, oneThirdChargeRefundAmount, LoanStatus.ACTIVE, LoanStatus.ACTIVE);
-    }
-
-    @Test
-    public void partialRefundAndReverseOfPaidChargeSucceedsTest_Active_Com() {
-        testRefundAndReverseOfPaidChargeSucceeds(fullLoan + (oneThirdChargeRefundAmount * 2), oneThirdChargeRefundAmount, LoanStatus.ACTIVE,
-                LoanStatus.CLOSED_OBLIGATIONS_MET);
-    }
-
-    @Test
-    public void partialRefundAndReverseOfPaidChargeSucceedsTest_Active_Overpaid() {
-        testRefundAndReverseOfPaidChargeSucceeds(fullLoan + (oneThirdChargeRefundAmount * 2) + 1.0d, oneThirdChargeRefundAmount,
-                LoanStatus.ACTIVE, LoanStatus.OVERPAID);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refundAndReverseOfPaidChargeCases")
+    public void refundAndReverseOfPaidChargeSucceedsTest(final String description, final Double repaymentAmount, final Double refundAmount,
+            final LoanStatus expectedPostRepaymentStatus, final LoanStatus expectedPostRefundStatus) {
+        testRefundAndReverseOfPaidChargeSucceeds(repaymentAmount, refundAmount, expectedPostRepaymentStatus, expectedPostRefundStatus);
     }
 
     private void testRefundAndReverseOfPaidChargeSucceeds(final Double repaymentAmount, final Double refundAmount,
@@ -274,6 +264,8 @@ public class ClientLoanChargeRefundIntegrationTest extends FeignLoanTestBase {
     }
 
     private void chargeRefundCreatesCorrectJournalEntries(final String accountingType, final boolean penalty) {
+        // The journal entry checks do not filter by loan, so each check uses new GL accounts
+        createGlAccounts();
 
         final Double repaymentAmount = fullLoan + fullChargeRefundAmount;
         Long loanChargeId = disburseAddChargeAndRepay(repaymentAmount, LoanStatus.CLOSED_OBLIGATIONS_MET, accountingType, penalty);

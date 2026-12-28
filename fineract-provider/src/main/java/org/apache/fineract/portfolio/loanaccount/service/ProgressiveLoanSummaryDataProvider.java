@@ -91,7 +91,7 @@ public class ProgressiveLoanSummaryDataProvider extends CommonLoanSummaryDataPro
                 }
             } else {
 
-                Optional<ProgressiveLoanInterestScheduleModel> savedModel = modelRepository.getSavedModel(loan, businessDate);
+                Optional<ProgressiveLoanInterestScheduleModel> savedModel = modelRepository.readSavedModel(loan, businessDate);
 
                 ProgressiveLoanInterestScheduleModel model = savedModel.orElse(null);
                 if (model != null) {

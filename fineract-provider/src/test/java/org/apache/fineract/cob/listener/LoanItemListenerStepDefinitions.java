@@ -65,7 +65,7 @@ public class LoanItemListenerStepDefinitions implements En {
         Then("LoanItemListener.onReadError result should match", () -> {
             verify(batchJdbcTransactionTemplate, Mockito.times(1)).execute(any());
             verify(loanLockingService, Mockito.times(1)).updateLockError(eq(1L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
-                    eq("Loan (id: 1) reading is failed"), anyString());
+                    eq("Loan (id: 1) reading is failed: RuntimeException: fail"), anyString());
         });
 
         Given("/^The LoanItemListener.onWriteError method (.*)$/", (String action) -> {
@@ -85,7 +85,7 @@ public class LoanItemListenerStepDefinitions implements En {
         Then("LoanItemListener.onWriteError result should match", () -> {
             verify(batchJdbcTransactionTemplate, Mockito.times(1)).execute(any());
             verify(loanLockingService, Mockito.times(1)).updateLockError(eq(3L), eq(LockOwner.LOAN_COB_CHUNK_PROCESSING),
-                    eq("Loan (id: 3) writing is failed"), anyString());
+                    eq("Loan (id: 3) writing is failed: RuntimeException: fail"), anyString());
         });
     }
 }

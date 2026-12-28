@@ -25,9 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
-import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -57,7 +55,6 @@ import org.junit.jupiter.api.Test;
 
 public class ClientTest extends FeignIntegrationTest {
 
-    private static final SecureRandom rand = new SecureRandom();
     // TODO: figure out why Jakarta validation throws 403 instead of 400 (same note as StaffTest)
     private static final int BAD_REQUEST = 400;
     private static final String INVALID_MOBILE_NO = "validation.msg.client.mobileNo.does.not.match.regexp";
@@ -110,12 +107,6 @@ public class ClientTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testClientAsPersonStatus() {
-        final Long clientId = clientHelper.createClient(DEFAULT_ACTIVATION_DATE);
-        verifyStatusTransitions(clientId);
-    }
-
-    @Test
     public void testClientAsEntityStatus() {
         final Long clientId = createEntityClient();
         verifyStatusTransitions(clientId);
@@ -137,31 +128,15 @@ public class ClientTest extends FeignIntegrationTest {
     }
 
     @Test
-    @SuppressFBWarnings(value = {
-            "DMI_RANDOM_USED_ONLY_ONCE" }, justification = "False positive for random object created and used only once")
     public void testPendingOnlyClientRequest() {
+        // One client goes to pending status, the other stays active
+        final Long pendingClientId = createEntityClient();
+        clientHelper.closeClient(pendingClientId, CREATED_DATE_PLUS_ONE);
+        clientHelper.reactivateClient(pendingClientId, ClientRequestBuilders.reactivateClient(CREATED_DATE_PLUS_ONE));
+        createEntityClient();
 
-        // Add a few clients to the server and activate a random amount of them
-        for (int i = 0; i < 15; i++) {
-            final Long clientId = createEntityClient();
-            if (rand.nextInt(10) % 2 == 0) {
-                // Takes Client to pending status
-                clientHelper.closeClient(clientId, CREATED_DATE_PLUS_ONE);
-                clientHelper.reactivateClient(clientId, ClientRequestBuilders.reactivateClient(CREATED_DATE_PLUS_ONE));
-            }
-            // Other clients stay in Active status
-        }
-        List<GetClientsPageItemsResponse> clientsReceived = retrieveClientsWithStatus("pending");
-        assertNotEquals(0, clientsReceived.size());
-        for (GetClientsPageItemsResponse client : clientsReceived) {
-            assertClientStatus(client.getId(), ClientStatus.PENDING);
-        }
-
-        clientsReceived = retrieveClientsWithStatus("active");
-        assertNotEquals(0, clientsReceived.size());
-        for (GetClientsPageItemsResponse client : clientsReceived) {
-            assertClientStatus(client.getId(), ClientStatus.ACTIVE);
-        }
+        assertListedClientsHaveStatus("pending", ClientStatus.PENDING);
+        assertListedClientsHaveStatus("active", ClientStatus.ACTIVE);
     }
 
     @Test
@@ -437,8 +412,13 @@ public class ClientTest extends FeignIntegrationTest {
         assertClientStatus(clientId, ClientStatus.WITHDRAWN);
     }
 
-    private List<GetClientsPageItemsResponse> retrieveClientsWithStatus(String status) {
-        return clientHelper.retrieveClients(Map.of("paged", true, "status", status, "limit", 50)).getPageItems();
+    private void assertListedClientsHaveStatus(String status, ClientStatus expected) {
+        List<GetClientsPageItemsResponse> clientsReceived = clientHelper
+                .retrieveClients(Map.of("paged", true, "status", status, "limit", 50)).getPageItems();
+        assertNotEquals(0, clientsReceived.size());
+        for (GetClientsPageItemsResponse client : clientsReceived) {
+            assertEquals(expected.getValue().longValue(), client.getStatus().getId(), "status of client " + client.getId());
+        }
     }
 
     private void assertClientStatus(Long clientId, ClientStatus expected) {

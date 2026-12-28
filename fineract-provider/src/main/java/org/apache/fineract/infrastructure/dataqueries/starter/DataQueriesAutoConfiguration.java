@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.dataqueries.starter;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.codes.service.CodeReadPlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.configuration.domain.GlobalConfigurationRepositoryWrapper;
@@ -55,9 +56,10 @@ public class DataQueriesAutoConfiguration {
     @ConditionalOnMissingBean
     public DatatableReadService datatableReadService(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final PlatformSecurityContext context, final GenericDataService genericDataService, final DataTableValidator dataTableValidator,
-            final SqlValidator sqlValidator, final SearchUtil searchUtil, final DatatableUtil datatableUtil) {
+            final SqlValidator sqlValidator, final SearchUtil searchUtil, final DatatableUtil datatableUtil,
+            final SQLQueryFactory queryFactory) {
         return new DatatableReadServiceImpl(jdbcTemplate, sqlGenerator, context, genericDataService, dataTableValidator, sqlValidator,
-                searchUtil, datatableUtil);
+                searchUtil, datatableUtil, queryFactory);
     }
 
     @Bean
@@ -69,11 +71,12 @@ public class DataQueriesAutoConfiguration {
             final DataTableValidator dataTableValidator, final NamedParameterJdbcTemplate namedParameterJdbcTemplate,
             final DatatableKeywordGenerator datatableKeywordGenerator, final SearchUtil searchUtil,
             final DatatableReadService datatableReadService, final DatatableUtil datatableUtil,
-            final GlobalConfigurationRepositoryWrapper globalConfigurationRepository, final TableColumnReader tableColumnReader) {
+            final GlobalConfigurationRepositoryWrapper globalConfigurationRepository, final TableColumnReader tableColumnReader,
+            final SQLQueryFactory queryFactory) {
         return new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver, sqlGenerator, context, fromJsonHelper, genericDataService,
                 fromApiJsonDeserializer, configurationDomainService, codeReadPlatformService, dataTableValidator,
                 namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil, datatableReadService, datatableUtil,
-                globalConfigurationRepository, tableColumnReader);
+                globalConfigurationRepository, tableColumnReader, queryFactory);
     }
 
     @Bean

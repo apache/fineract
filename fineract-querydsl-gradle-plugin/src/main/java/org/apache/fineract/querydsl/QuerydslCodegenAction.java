@@ -23,14 +23,17 @@ import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.codegen.MetaDataExporter;
 import com.querydsl.sql.codegen.MetadataExporterConfigImpl;
 
+import java.io.File;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import liquibase.Scope;
 import liquibase.command.CommandScope;
 import liquibase.resource.CompositeResourceAccessor;
@@ -64,6 +67,10 @@ public abstract class QuerydslCodegenAction implements WorkAction<QuerydslCodege
 
         ListProperty<String> getPgCatalogViews();
 
+        Property<String> getTenantStoreChangelog();
+
+        ListProperty<String> getTenantStoreTables();
+
         Property<String> getPostgresImage();
 
         MapProperty<String, String> getTypeMappings();
@@ -73,26 +80,34 @@ public abstract class QuerydslCodegenAction implements WorkAction<QuerydslCodege
 
     @Override
     public void execute() {
-        var p = getParameters();
-        var image = DockerImageName.parse(p.getPostgresImage().get()).asCompatibleSubstituteFor("postgres");
+        final Parameters p = getParameters();
+        final List<String> tenantStoreTables = p.getTenantStoreTables().get();
+        if (!tenantStoreTables.isEmpty() && p.getTenantStoreChangelog().get().isBlank()) {
+            throw new IllegalArgumentException("tenantStoreChangelog is required when tenantStoreTables is configured");
+        }
+        final DockerImageName image = DockerImageName.parse(p.getPostgresImage().get()).asCompatibleSubstituteFor("postgres");
 
-        try (var postgres = new PostgreSQLContainer<>(image)) {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(image)) {
             postgres.start();
 
-            migrate(p, postgres);
+            migrate(p, postgres, postgres.getJdbcUrl(), p.getChangelogFile().get(),
+                    p.getContextRuns().get().isEmpty() ? List.of("") : p.getContextRuns().get());
 
-            try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
+            try (Connection connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(),
                     postgres.getPassword())) {
-                try (var statement = connection.createStatement()) {
+                try (Statement statement = connection.createStatement()) {
                     statement.execute("drop table if exists databasechangelog, databasechangeloglock");
                 }
-                export(p, connection);
                 final DatabaseMetaData metadata = connection.getMetaData();
+                export(p, metadata, p.getSchema().get(), p.getPackageName().get(), null);
                 for (final String view : p.getInformationSchemaViews().get()) {
                     exportSystemView(p, metadata, "information_schema", view);
                 }
                 for (final String view : p.getPgCatalogViews().get()) {
                     exportSystemView(p, metadata, "pg_catalog", view);
+                }
+                if (!tenantStoreTables.isEmpty()) {
+                    exportTenantStore(p, postgres, connection, tenantStoreTables);
                 }
             }
         } catch (Exception e) {
@@ -100,10 +115,27 @@ public abstract class QuerydslCodegenAction implements WorkAction<QuerydslCodege
         }
     }
 
-    private static void migrate(Parameters p, PostgreSQLContainer<?> postgres) throws Exception {
-        var accessors = new ArrayList<ResourceAccessor>();
+    private static void exportTenantStore(final Parameters parameters, final PostgreSQLContainer<?> postgres,
+            final Connection connection, final List<String> tables) throws Exception {
+        final String schema = "querydsl_tenant_store";
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("create schema " + schema);
+        }
+        final String jdbcUrl = postgres.getJdbcUrl();
+        final String schemaUrl = jdbcUrl + (jdbcUrl.contains("?") ? "&" : "?") + "currentSchema=" + schema;
+        migrate(parameters, postgres, schemaUrl, parameters.getTenantStoreChangelog().get(), List.of("postgresql,tenant_store_db"));
+        final DatabaseMetaData metadata = connection.getMetaData();
+        final String escape = metadata.getSearchStringEscape();
+        final String schemaPattern = exactMetadataPattern(schema, escape);
+        final String tablePattern = tables.stream().map(table -> exactMetadataPattern(table, escape)).collect(Collectors.joining(","));
+        export(parameters, metadata, schemaPattern, parameters.getPackageName().get() + ".tenantstore", tablePattern);
+    }
 
-        for (var root : p.getResourceRoots().getFiles()) {
+    private static void migrate(final Parameters p, final PostgreSQLContainer<?> postgres, final String jdbcUrl,
+            final String changelogFile, final List<String> runs) throws Exception {
+        final List<ResourceAccessor> accessors = new ArrayList<>();
+
+        for (final File root : p.getResourceRoots().getFiles()) {
             if (root.isDirectory()) {
                 accessors.add(new DirectoryResourceAccessor(root));
             }
@@ -112,16 +144,14 @@ public abstract class QuerydslCodegenAction implements WorkAction<QuerydslCodege
             throw new IllegalStateException("None of the configured resource roots exists: " + p.getResourceRoots().getFiles());
         }
 
-        var runs = p.getContextRuns().get().isEmpty() ? List.of("") : p.getContextRuns().get();
-
-        try (var resourceAccessor = new CompositeResourceAccessor(accessors.toArray(ResourceAccessor[]::new))) {
+        try (CompositeResourceAccessor resourceAccessor = new CompositeResourceAccessor(accessors.toArray(ResourceAccessor[]::new))) {
             Scope.child(Map.of(Scope.Attr.resourceAccessor.name(), resourceAccessor), () -> {
-                for (String contexts : runs) {
-                    var update = new CommandScope("update")
-                            .addArgumentValue("url", postgres.getJdbcUrl())
+                for (final String contexts : runs) {
+                    final CommandScope update = new CommandScope("update")
+                            .addArgumentValue("url", jdbcUrl)
                             .addArgumentValue("username", postgres.getUsername())
                             .addArgumentValue("password", postgres.getPassword())
-                            .addArgumentValue("changelogFile", p.getChangelogFile().get());
+                            .addArgumentValue("changelogFile", changelogFile);
                     if (!contexts.isBlank()) {
                         update.addArgumentValue("contexts", contexts);
                     }
@@ -169,21 +199,26 @@ public abstract class QuerydslCodegenAction implements WorkAction<QuerydslCodege
         return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%");
     }
 
-    private static void export(Parameters p, Connection connection) throws Exception {
-        var configuration = new Configuration(PostgreSQLTemplates.builder().build());
+    private static void export(final Parameters p, final DatabaseMetaData metadata, final String schemaPattern, final String packageName,
+            final String tablePattern) throws Exception {
+        final Configuration configuration = new Configuration(PostgreSQLTemplates.DEFAULT);
 
-        for (Map.Entry<String, String> mapping : p.getTypeMappings().get().entrySet()) {
+        for (final Map.Entry<String, String> mapping : p.getTypeMappings().get().entrySet()) {
             configuration.registerType(mapping.getKey(), Class.forName(mapping.getValue()));
         }
 
-        var exporterConfig = new MetadataExporterConfigImpl();
-        exporterConfig.setPackageName(p.getPackageName().get());
+        final MetadataExporterConfigImpl exporterConfig = new MetadataExporterConfigImpl();
+        exporterConfig.setPackageName(packageName);
         exporterConfig.setTargetFolder(p.getOutputDirectory().get().getAsFile());
-        exporterConfig.setSchemaPattern(p.getSchema().get());
+        exporterConfig.setSchemaPattern(schemaPattern);
+        if (tablePattern != null) {
+            exporterConfig.setTableNamePattern(tablePattern);
+            exporterConfig.setTableTypesToExport("TABLE");
+        }
         exporterConfig.setNamePrefix("Q");
 
-        var exporter = new MetaDataExporter(exporterConfig);
+        final MetaDataExporter exporter = new MetaDataExporter(exporterConfig);
         exporter.setConfiguration(configuration);
-        exporter.export(connection.getMetaData());
+        exporter.export(metadata);
     }
 }

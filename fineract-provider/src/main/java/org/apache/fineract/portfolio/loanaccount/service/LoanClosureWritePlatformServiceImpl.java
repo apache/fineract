@@ -484,7 +484,9 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
             throw new GeneralPlatformDomainRuleException("error.msg.loan.is.already.charged.off",
                     "Loan: " + loanId + " is already charged-off", loanId);
         }
-        if (DateUtils.isBefore(transactionDate, loan.getLastUserTransactionDate())) {
+        // Deferred-charge amortization after the charge-off date is reversed on Pre; it must not block the charge-off.
+        // Capitalized-income / buy-down-fee amortization still blocks — those paths do not reverse the same way.
+        if (DateUtils.isBefore(transactionDate, loan.getLastUserTransactionDateExcludingDeferredChargeAmortization())) {
             throw new GeneralPlatformDomainRuleException("error.msg.loan.charge.off.is.before.than.the.last.user.transaction",
                     "Loan: " + loanId + " charge-off cannot be executed. User transaction was found after the charge-off transaction date!",
                     loanId);
@@ -501,7 +503,7 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
                     loanId);
         }
 
-        businessEventNotifierService.notifyPreBusinessEvent(new LoanChargeOffPreBusinessEvent(loan));
+        businessEventNotifierService.notifyPreBusinessEvent(new LoanChargeOffPreBusinessEvent(loan, transactionDate));
 
         if (command.hasParameter(LoanApiConstants.chargeOffReasonIdParamName)) {
             Long chargeOffReasonId = command.longValueOfParameterNamed(LoanApiConstants.chargeOffReasonIdParamName);

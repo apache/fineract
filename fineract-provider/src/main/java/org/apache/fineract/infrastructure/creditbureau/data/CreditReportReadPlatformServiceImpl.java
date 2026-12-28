@@ -18,56 +18,39 @@
  */
 package org.apache.fineract.infrastructure.creditbureau.data;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import static org.apache.fineract.query.QMCreditreport.mCreditreport;
+
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.Collection;
 import org.apache.fineract.infrastructure.creditbureau.service.CreditReportReadPlatformService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CreditReportReadPlatformServiceImpl implements CreditReportReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
+    private final SQLQueryFactory queryFactory;
 
     @Autowired
-    public CreditReportReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate) {
+    public CreditReportReadPlatformServiceImpl(final PlatformSecurityContext context, final SQLQueryFactory queryFactory) {
         this.context = context;
-        this.jdbcTemplate = jdbcTemplate;
-    }
-
-    private static final class CreditReportDataMapper implements RowMapper<CreditReportData> {
-
-        private String schema() {
-            return " c.id as id, c.credit_bureau_id as creditBureauId , c.national_id as nationalId from m_creditreport c ";
-        }
-
-        @Override
-        public CreditReportData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final Long creditBureauId = rs.getLong("creditBureauId");
-            final String nationalId = rs.getString("nationalId");
-            // final byte[] creditReports = rs.getBytes("creditReports");
-
-            return CreditReportData.instance(id, creditBureauId, nationalId);// , creditReports);
-        }
+        this.queryFactory = queryFactory;
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<CreditReportData> retrieveCreditReportDetails(Long creditBureauId) {
 
         this.context.authenticatedUser();
 
-        final CreditReportDataMapper rm = new CreditReportDataMapper();
-        final String sql = " select " + rm.schema() + " where c.creditBureauId = ? ";
-
-        return this.jdbcTemplate.query(sql, rm, new Object[] { creditBureauId }); // NOSONAR
-
+        return this.queryFactory.select(mCreditreport.id, mCreditreport.creditBureauId, mCreditreport.nationalId).from(mCreditreport)
+                .where(mCreditreport.creditBureauId.eq(creditBureauId)).fetch().stream()
+                .map(row -> CreditReportData.instance(row.get(mCreditreport.id).longValue(), row.get(mCreditreport.creditBureauId),
+                        row.get(mCreditreport.nationalId)))
+                .toList();
     }
 
 }

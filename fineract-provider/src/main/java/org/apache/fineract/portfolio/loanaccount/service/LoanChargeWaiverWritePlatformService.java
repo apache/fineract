@@ -60,6 +60,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.loanaccount.exception.InstallmentNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanTransactionTypeException;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanTransactionNotFoundException;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeApiJsonValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,6 +88,7 @@ public class LoanChargeWaiverWritePlatformService {
     private final ReprocessLoanTransactionsService reprocessLoanTransactionsService;
     private final LoanJournalEntryPoster loanJournalEntryPoster;
     private final LoanChargeWriteHelper loanChargeWriteHelper;
+    private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
 
     private static boolean isPartOfThisInstallment(LoanCharge loanCharge, LoanRepaymentScheduleInstallment e) {
         return DateUtils.isAfter(loanCharge.getDueDate(), e.getFromDate()) && !DateUtils.isAfter(loanCharge.getDueDate(), e.getDueDate());
@@ -263,7 +265,12 @@ public class LoanChargeWaiverWritePlatformService {
 
         Money unrecognizedIncome = amountWaived.zero();
         Money chargeComponent = amountWaived;
-        if (loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()) {
+        // When DEFERRED_CHARGE already booked Fees receivable, keep the full waived amount in the fee/penalty
+        // portion so amortized waive JE can reverse Deferred / Receivable. Accrual unrecognized split still
+        // applies when there is no deferred balance yet (e.g. future due date) or the charge is not amortized.
+        final boolean deferredReceivableBooked = loanCharge.isAmortized()
+                && loanDeferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(loanCharge.getId()).isPresent();
+        if (!deferredReceivableBooked && loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()) {
             Money receivableCharge;
             if (loanInstallmentNumber != null) {
                 receivableCharge = accruedCharge

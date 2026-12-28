@@ -405,6 +405,23 @@ public class LoanDisbursementServiceTest {
     }
 
     @Test
+    public void testAmortizedDownPaymentFeeCreatesDeferredChargeWithoutRepaymentAtDisbursement() {
+        final LoanCharge amortizedDownPaymentFee = mockDownPaymentFee(flatFee, true);
+        final Loan loan = mockLoanForDisbursementCharges(amortizedDownPaymentFee);
+
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, JAN_1)));
+        try {
+            underTest.handleDisbursementTransaction(loan, JAN_1, null, false);
+        } finally {
+            ThreadLocalContextUtil.reset();
+        }
+
+        verify(loanDeferredChargeWritePlatformService).createForEffectiveCharge(loan, amortizedDownPaymentFee, JAN_1);
+        verify(amortizedDownPaymentFee, never()).markAsFullyPaid();
+        verify(loan, never()).addLoanTransaction(any(LoanTransaction.class));
+    }
+
+    @Test
     public void testNonAmortizedDisbursementFeeStillCreatesRepaymentAtDisbursement() {
         final LoanCharge nonAmortizedFee = mockDisbursementFee(flatFee, false);
         final Loan loan = mockLoanForDisbursementCharges(nonAmortizedFee);
@@ -513,6 +530,21 @@ public class LoanDisbursementServiceTest {
         when(fee.isWaived()).thenReturn(false);
         when(fee.isFullyPaid()).thenReturn(false);
         when(fee.isSpecifiedDueDate()).thenReturn(false);
+        when(fee.isDueAtDownPayment()).thenReturn(false);
+        when(fee.getChargePaymentMode()).thenReturn(ChargePaymentMode.REGULAR);
+        when(fee.amount()).thenReturn(FEE_AMOUNT);
+        when(fee.isAmortized()).thenReturn(amortized);
+        return fee;
+    }
+
+    private LoanCharge mockDownPaymentFee(final Charge definition, final boolean amortized) {
+        final LoanCharge fee = mock(LoanCharge.class);
+        when(fee.getCharge()).thenReturn(definition);
+        when(definition.getChargeTimeType()).thenReturn(ChargeTimeType.DOWN_PAYMENT.getValue());
+        when(fee.isWaived()).thenReturn(false);
+        when(fee.isFullyPaid()).thenReturn(false);
+        when(fee.isSpecifiedDueDate()).thenReturn(false);
+        when(fee.isDueAtDownPayment()).thenReturn(true);
         when(fee.getChargePaymentMode()).thenReturn(ChargePaymentMode.REGULAR);
         when(fee.amount()).thenReturn(FEE_AMOUNT);
         when(fee.isAmortized()).thenReturn(amortized);

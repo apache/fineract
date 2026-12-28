@@ -28,6 +28,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
@@ -71,12 +72,14 @@ class DatatableUtilTest {
     private GenericDataService genericDataService;
     @Mock
     private DatabaseSpecificSQLGenerator sqlGenerator;
+    @Mock
+    private SQLQueryFactory queryFactory;
 
     private DatatableUtil underTest;
 
     @BeforeEach
     void setUp() {
-        underTest = new DatatableUtil(searchUtil, jdbcTemplate, sqlValidator, context, genericDataService, sqlGenerator);
+        underTest = new DatatableUtil(searchUtil, jdbcTemplate, sqlValidator, context, genericDataService, sqlGenerator, queryFactory);
         setupSecurityContext();
     }
 

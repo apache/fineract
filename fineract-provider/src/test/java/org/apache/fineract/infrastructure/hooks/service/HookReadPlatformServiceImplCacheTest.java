@@ -25,6 +25,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
@@ -65,7 +66,7 @@ class HookReadPlatformServiceImplCacheTest {
 
         @Bean
         HookReadPlatformService hookReadPlatformService(final HookRepository hookRepository) {
-            return new HookReadPlatformServiceImpl(mock(JdbcTemplate.class), hookRepository);
+            return new HookReadPlatformServiceImpl(mock(JdbcTemplate.class), hookRepository, mock(SQLQueryFactory.class));
         }
     }
 

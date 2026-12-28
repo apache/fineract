@@ -47,13 +47,16 @@ import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class LoanChargeSpecificDueDateTest extends FeignLoanTestBase {
 
     private static final String principalAmount = "1000.00";
 
-    @Test
-    public void testApplyLoanSpecificDueDateFeeWithDisbursementDate() {
+    @ParameterizedTest(name = "penalty = {0}")
+    @ValueSource(booleans = { false, true })
+    public void testApplyLoanSpecificDueDateChargeWithDisbursementDate(final boolean penalty) {
         final LocalDate todaysDate = Utils.getLocalDateOfTenant();
 
         final Long clientId = createClient("01 January 2012");
@@ -69,15 +72,16 @@ public class LoanChargeSpecificDueDateTest extends FeignLoanTestBase {
 
         GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
         // Get loan details
-        validateLoanAccount(loanDetails, Double.valueOf(principalAmount), Double.valueOf("0.00"), false);
+        validateLoanAccount(loanDetails, Double.valueOf(principalAmount), Double.valueOf("0.00"), penalty);
 
-        final Long loanChargeId = chargesHelper.createLoanSpecifiedDueDateCharge(10.0).getResourceId();
+        final Long loanChargeId = (penalty ? chargesHelper.createLoanSpecifiedDueDatePenalty(10.0)
+                : chargesHelper.createLoanSpecifiedDueDateCharge(10.0)).getResourceId();
         assertNotNull(loanChargeId);
         addChargesForLoan(loanId, LoanRequestBuilders.addLoanCharge(loanChargeId, 10.0, operationDate));
 
         // Apply Loan Charge with specific due date
         loanDetails = getLoanDetails(loanId);
-        validateLoanAccount(loanDetails, Double.valueOf(principalAmount), Double.valueOf("10.00"), false);
+        validateLoanAccount(loanDetails, Double.valueOf(principalAmount), Double.valueOf("10.00"), penalty);
 
         runPeriodicAccrualAccounting(operationDate);
         loanDetails = getLoanDetails(loanId);
@@ -102,60 +106,7 @@ public class LoanChargeSpecificDueDateTest extends FeignLoanTestBase {
         assertNotNull(loanIdTransactionsResponse);
 
         loanDetails = getLoanDetails(loanId);
-        validateLoanAccount(loanDetails, Double.valueOf("0.00"), Double.valueOf("0.00"), false);
-    }
-
-    @Test
-    public void testApplyLoanSpecificDueDatePenaltyWithDisbursementDate() {
-        final LocalDate todaysDate = Utils.getLocalDateOfTenant();
-
-        final Long clientId = createClient("01 January 2012");
-        // Client and Loan account creation
-        final Long loanProductId = createLoanProduct(testLoanProduct());
-
-        final LocalDate transactionDate = todaysDate;
-        // Older date to have more than one overdue installment
-        final String operationDate = Utils.dateFormatter.format(transactionDate);
-
-        // Create Loan Account
-        final Long loanId = createLoanAccount(clientId, loanProductId, operationDate, 12);
-
-        GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-        // Get loan details
-        validateLoanAccount(loanDetails, Double.valueOf(principalAmount), Double.valueOf("0.00"), true);
-
-        final Long loanChargeId = chargesHelper.createLoanSpecifiedDueDatePenalty(10.0).getResourceId();
-        assertNotNull(loanChargeId);
-        addChargesForLoan(loanId, LoanRequestBuilders.addLoanCharge(loanChargeId, 10.0, operationDate));
-
-        // Apply Loan Charge with specific due date
-        loanDetails = getLoanDetails(loanId);
-        validateLoanAccount(loanDetails, Double.valueOf(principalAmount), Double.valueOf("10.00"), true);
-
-        runPeriodicAccrualAccounting(operationDate);
-        loanDetails = getLoanDetails(loanId);
-
-        // Get loan details expecting to have a delinquency classification
-        final Long transactionId = evaluateLastLoanTransactionData(loanDetails, "loanTransactionType.accrual", operationDate,
-                Double.valueOf("10.00"));
-        assertNotNull(transactionId);
-
-        // Run Accruals
-        final GetJournalEntriesTransactionIdResponse journalEntriesResponse = getJournalEntries("L" + transactionId);
-        assertNotNull(journalEntriesResponse);
-        final List<JournalEntryTransactionItem> journalEntries = journalEntriesResponse.getPageItems();
-        assertEquals(2, journalEntries.size());
-        assertEquals(10, journalEntries.get(0).getAmount());
-        assertEquals(10, journalEntries.get(1).getAmount());
-        assertEquals(transactionDate, journalEntries.get(0).getTransactionDate());
-        assertEquals(transactionDate, journalEntries.get(1).getTransactionDate());
-
-        // Make a full repayment to close the Loan
-        PostLoansLoanIdTransactionsResponse loanIdTransactionsResponse = makeRepayment(operationDate, 1010.00f, loanId);
-        assertNotNull(loanIdTransactionsResponse);
-
-        loanDetails = getLoanDetails(loanId);
-        validateLoanAccount(loanDetails, Double.valueOf("0.00"), Double.valueOf("0.00"), true);
+        validateLoanAccount(loanDetails, Double.valueOf("0.00"), Double.valueOf("0.00"), penalty);
         validateLoanStatus(loanDetails, "loanStatusType.closed.obligations.met");
     }
 

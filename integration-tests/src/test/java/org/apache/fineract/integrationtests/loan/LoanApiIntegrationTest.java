@@ -99,41 +99,9 @@ public class LoanApiIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void test_retrieveLoansWithSummary_Works() {
-        AtomicLong createdLoanId = new AtomicLong();
-
-        int numberOfRepayments = 3;
-        int repaymentEvery = 1;
-        // Create Client
-        double amount = 5000.0;
-
-        runAt(LOAN_DATE, () -> {
-            Long clientId = createClient();
-            // Create Loan Product
-            Long loanProductId = createLoanProduct(commonProduct(numberOfRepayments, repaymentEvery));
-
-            // Apply and Approve Loan
-            Long loanId = approveLoan(applyForLoan(commonApplication(clientId, loanProductId, numberOfRepayments, repaymentEvery, amount)),
-                    approveLoanRequest(amount, LOAN_DATE)).getLoanId();
-            createdLoanId.getAndSet(loanId);
-
-            // disburse Loan
-            disburseLoan(loanId, BigDecimal.valueOf(amount), LOAN_DATE);
-        });
-
-        runAt("01 February 2023", () -> {
-            long loanId = createdLoanId.get();
-            GetLoansLoanIdResponse loanResponse = getLoanDetails(loanId);
-            GetLoansResponse loansLoanIdResponse = retrieveAllLoans(loanResponse.getAccountNo(), "summary", null);
-            BigDecimal totalUnpaidPayableDueInterest = loansLoanIdResponse.getPageItems().iterator().next().getSummary()
-                    .getTotalUnpaidPayableDueInterest();
-            assertThat(totalUnpaidPayableDueInterest).isEqualByComparingTo(BigDecimal.valueOf(509.59));
-        });
-    }
-
-    @Test
     public void test_retrieveLoansWithSummaryForMultipleLoans_Works() {
         AtomicLong createdClientId = new AtomicLong();
+        AtomicLong createdLoanId = new AtomicLong();
 
         int numberOfRepayments = 3;
         int repaymentEvery = 1;
@@ -150,6 +118,7 @@ public class LoanApiIntegrationTest extends FeignLoanTestBase {
                     approveLoanRequest(amount, LOAN_DATE)).getLoanId();
             Long loanId2 = approveLoan(applyForLoan(commonApplication(clientId, loanProductId, numberOfRepayments, repaymentEvery, amount)),
                     approveLoanRequest(amount, LOAN_DATE)).getLoanId();
+            createdLoanId.getAndSet(loanId);
 
             disburseLoan(loanId, BigDecimal.valueOf(amount), LOAN_DATE);
             disburseLoan(loanId2, BigDecimal.valueOf(amount), LOAN_DATE);
@@ -157,10 +126,16 @@ public class LoanApiIntegrationTest extends FeignLoanTestBase {
 
         runAt("01 February 2023", () -> {
             GetLoansResponse loansLoanIdResponse = retrieveAllLoans(null, "summary", createdClientId.get());
+            assertThat(loansLoanIdResponse.getPageItems().size()).isEqualTo(2);
             loansLoanIdResponse.getPageItems().forEach(r -> {
                 BigDecimal totalUnpaidPayableDueInterest = r.getSummary().getTotalUnpaidPayableDueInterest();
                 assertThat(totalUnpaidPayableDueInterest).isEqualByComparingTo(BigDecimal.valueOf(509.59));
             });
+
+            GetLoansLoanIdResponse loanResponse = getLoanDetails(createdLoanId.get());
+            GetLoansResponse loansByAccountNoResponse = retrieveAllLoans(loanResponse.getAccountNo(), "summary", null);
+            assertThat(loansByAccountNoResponse.getPageItems().iterator().next().getSummary().getTotalUnpaidPayableDueInterest())
+                    .isEqualByComparingTo(BigDecimal.valueOf(509.59));
         });
     }
 

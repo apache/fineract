@@ -24,6 +24,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -92,15 +94,7 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
     @Override
     public Page<ClientData> retrieveAll(final SearchParameters searchParameters) {
 
-        if (searchParameters != null && searchParameters.getStatus() != null
-                && ClientStatus.fromString(searchParameters.getStatus()) == ClientStatus.INVALID) {
-            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-            final String defaultUserMessage = "The Status value '" + searchParameters.getStatus() + "' is not supported.";
-            final ApiParameterError error = ApiParameterError.parameterError("validation.msg.client.status.value.is.not.supported",
-                    defaultUserMessage, "status", searchParameters.getStatus());
-            dataValidationErrors.add(error);
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
+        final Set<Integer> statuses = parseStatuses(searchParameters == null ? null : searchParameters.getStatus());
 
         final String userOfficeHierarchy = this.context.officeHierarchy();
         final String underHierarchySearchString = userOfficeHierarchy + "%";
@@ -117,7 +111,8 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
 
         if (searchParameters != null) {
 
-            final String extraCriteria = buildSqlStringFromClientCriteria(this.clientToDataMapper.schema(), searchParameters, paramList);
+            final String extraCriteria = buildSqlStringFromClientCriteria(this.clientToDataMapper.schema(), searchParameters, statuses,
+                    paramList);
 
             if (StringUtils.isNotBlank(extraCriteria)) {
                 sqlBuilder.append(" and (").append(extraCriteria).append(")");
@@ -148,14 +143,33 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
         return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), paramList.toArray(), this.clientToDataMapper);
     }
 
-    private String buildSqlStringFromClientCriteria(String schemaSql, final SearchParameters searchParameters, List<Object> paramList) {
+    private static Set<Integer> parseStatuses(String status) {
+        if (status == null) {
+            return Set.of();
+        }
+        Set<Integer> statuses = new LinkedHashSet<>();
+        for (String token : status.split(",", -1)) {
+            String name = token.trim();
+            ClientStatus clientStatus = ClientStatus.fromString(name);
+            if (clientStatus == ClientStatus.INVALID) {
+                String message = "The Status value '" + name + "' is not supported.";
+                ApiParameterError error = ApiParameterError.parameterErrorWithValue("validation.msg.client.status.value.is.not.supported",
+                        message, "status", name);
+                throw new PlatformApiDataValidationException(List.of(error));
+            }
+            statuses.add(clientStatus.getValue());
+        }
+        return statuses;
+    }
+
+    private String buildSqlStringFromClientCriteria(String schemaSql, final SearchParameters searchParameters, Set<Integer> statuses,
+            List<Object> paramList) {
 
         final Long officeId = searchParameters.getOfficeId();
         final String externalId = searchParameters.getExternalId();
         final String displayName = searchParameters.getName();
         final String firstname = searchParameters.getFirstname();
         final String lastname = searchParameters.getLastname();
-        final String status = searchParameters.getStatus();
 
         String extraCriteria = "";
         if (officeId != null) {
@@ -175,9 +189,9 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
             extraCriteria += " and c.display_name like ? ";
         }
 
-        if (status != null) {
-            ClientStatus clientStatus = ClientStatus.fromString(status);
-            extraCriteria += " and c.status_enum = " + clientStatus.getValue().toString() + " ";
+        if (!statuses.isEmpty()) {
+            extraCriteria += " and c.status_enum in (" + String.join(", ", Collections.nCopies(statuses.size(), "?")) + ") ";
+            paramList.addAll(statuses);
         }
 
         if (firstname != null) {

@@ -41,7 +41,10 @@ import org.apache.fineract.organisation.monetary.domain.ApplicationCurrencyRepos
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.accountdetails.data.WorkingCapitalLoanAccountSummaryData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
+import org.apache.fineract.portfolio.delinquency.data.DelinquencyBucketData;
+import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentPeriodAndRuleRepository;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentType;
+import org.apache.fineract.portfolio.delinquency.mapper.DelinquencyBucketMapper;
 import org.apache.fineract.portfolio.loanorigination.data.LoanOriginatorData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanCollectionData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanData;
@@ -96,6 +99,8 @@ public class WorkingCapitalLoanApplicationReadPlatformServiceImpl implements Wor
     private final AppUserRepository appUserRepository;
     private final WorkingCapitalLoanPeriodPaymentRateChangeReadService rateChangeReadService;
     private final WorkingCapitalLoanTransactionFinder transactionFinder;
+    private final DelinquencyMinimumPaymentPeriodAndRuleRepository minimumPaymentPeriodAndRuleRepository;
+    private final DelinquencyBucketMapper delinquencyBucketMapper;
 
     @Override
     public WorkingCapitalLoanTemplateData retrieveTemplate(final Long productId, final Long clientId) {
@@ -123,9 +128,12 @@ public class WorkingCapitalLoanApplicationReadPlatformServiceImpl implements Wor
                         .repaymentFrequencyType(product.getRepaymentFrequencyType()) //
                         .discountFee(product.getDiscount()) //
                         .paymentAllocation(product.getPaymentAllocation()) //
+                        .creditAllocation(product.getCreditAllocation()) //
                         .breach(product.getBreach()) //
                         .nearBreach(product.getNearBreach()) //
-                        .breachGraceDays(product.getBreachGraceDays()); //
+                        .breachGraceDays(product.getBreachGraceDays()) //
+                        .chargebackRaisesDelinquencyMinimumPayment(product.getChargebackRaisesDelinquencyMinimumPayment()) //
+                        .chargebackRaisesBreachMinimumPayment(product.getChargebackRaisesBreachMinimumPayment()); //
             }
         }
         if (clientId != null) {
@@ -197,12 +205,22 @@ public class WorkingCapitalLoanApplicationReadPlatformServiceImpl implements Wor
                 rateChangeReadService.retrieveEffectivePaymentRate(loan, ThreadLocalContextUtil.getBusinessDate(), rateChangeHistory));
         enrichWithStartDates(loan, data);
         enrichWithOriginators(loanId, data);
+        enrichWithDelinquencyMinimumPaymentRule(data);
         return data;
     }
 
     @Override
     public WorkingCapitalLoanData retrieveOne(final ExternalId externalId) {
         return retrieveOne(repository.findIdByExternalId(externalId));
+    }
+
+    private void enrichWithDelinquencyMinimumPaymentRule(final WorkingCapitalLoanData data) {
+        final DelinquencyBucketData bucket = data.getDelinquencyBucket();
+        if (bucket == null || bucket.getId() == null) {
+            return;
+        }
+        minimumPaymentPeriodAndRuleRepository.findByBucketId(bucket.getId())
+                .ifPresent(rule -> bucket.setMinimumPaymentPeriodAndRule(delinquencyBucketMapper.map(rule)));
     }
 
     private void enrichWithFullCurrency(final WorkingCapitalLoanData data) {

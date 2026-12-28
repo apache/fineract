@@ -166,6 +166,13 @@ public class LoanAccountBackdatedDisbursementTest extends FeignLoanTestBase {
             assertEquals(125.00,
                     Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(4).getTotalInstallmentAmountForPeriod()));
 
+            // disbursement before the loan submitted on date (3 March 2023) is rejected
+            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+                    () -> disburseLoan(loanId, "02 March 2023", 500.0));
+            assertEquals(403, exception.getStatus());
+            assertErrorGlobalisationCode(exception, "error.msg.loan.actualdisbursementdate.before.submittedDate");
+            assertTrue(exception.getResponseBody().contains("Loan can't be disbursed before 2023-03-03"));
+
             // make repayment on 7 March to pay down payment installment
             makeLoanRepayment(loanExternalIdStr, new PostLoansLoanIdTransactionsRequest().dateFormat("dd MMMM yyyy")
                     .transactionDate("7 March 2023").locale("en").transactionAmount(125.00));
@@ -787,114 +794,6 @@ public class LoanAccountBackdatedDisbursementTest extends FeignLoanTestBase {
             assertEquals(250.00,
                     Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(6).getTotalInstallmentAmountForPeriod()));
             assertEquals(false, loanDetails.getRepaymentSchedule().getPeriods().get(6).getComplete());
-
-        } finally {
-            globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
-                    new PutGlobalConfigurationsRequest().enabled(false));
-        }
-    }
-
-    @Test
-    public void loanAccountBackDatedDisbursementWithDisbursementDateBeforeLoanSubmittedOnDateValidationTest() {
-        try {
-            // Set business date
-            LocalDate businessDate = LocalDate.of(2023, 3, 3);
-
-            globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
-                    new PutGlobalConfigurationsRequest().enabled(true));
-            updateBusinessDate(businessDate.toString());
-
-            // Loan ExternalId
-            String loanExternalIdStr = UUID.randomUUID().toString();
-
-            final Long clientId = createClient();
-
-            // set repayment start date type as disbursement date
-            final Integer repaymentStartDateType = 1;
-
-            // down-payment configuration
-            Boolean enableDownPayment = true;
-            BigDecimal disbursedAmountPercentageForDownPayment = BigDecimal.valueOf(25);
-            Boolean enableAutoRepaymentForDownPayment = false;
-
-            // Loan Product creation with repayment start date type and down payment configuration with multi
-            // disbursement
-            final GetLoanProductsProductIdResponse getLoanProductsProductResponse = createLoanProductWithRepaymentStartDateTypeConfigurationAndMultipleDisbursements(
-                    repaymentStartDateType, enableDownPayment, "25", enableAutoRepaymentForDownPayment);
-
-            assertNotNull(getLoanProductsProductResponse);
-            assertEquals(repaymentStartDateType, getLoanProductsProductResponse.getRepaymentStartDateType().getId().intValue());
-            assertEquals("repaymentStartDateType.disbursementDate", getLoanProductsProductResponse.getRepaymentStartDateType().getCode());
-            assertEquals(enableDownPayment, getLoanProductsProductResponse.getEnableDownPayment());
-            assertEquals(0, getLoanProductsProductResponse.getDisbursedAmountPercentageForDownPayment()
-                    .compareTo(disbursedAmountPercentageForDownPayment));
-            assertEquals(enableAutoRepaymentForDownPayment, getLoanProductsProductResponse.getEnableAutoRepaymentForDownPayment());
-
-            // create loan account with submitted date as business date (03 March 2023) and expected disbursement date
-            // as future date (07 March 2023)
-            final Long loanId = createLoanAccountMultipleRepaymentsDisbursement(clientId, getLoanProductsProductResponse.getId(),
-                    loanExternalIdStr);
-
-            // Retrieve Loan with loanId
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            assertNotNull(loanDetails);
-            assertNotNull(loanDetails.getRepaymentSchedule());
-
-            // verify amounts
-            assertEquals(1000.0, Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getTotalPrincipalExpected()));
-            // verify schedule is according to expected disbursement date
-            assertEquals(1, loanDetails.getRepaymentSchedule().getPeriods().get(1).getPeriod());
-            assertEquals(LocalDate.of(2023, 3, 7), loanDetails.getRepaymentSchedule().getPeriods().get(1).getFromDate());
-            assertEquals(LocalDate.of(2023, 3, 7), loanDetails.getRepaymentSchedule().getPeriods().get(1).getDueDate());
-            assertEquals(250.0,
-                    Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(1).getTotalInstallmentAmountForPeriod()));
-
-            // second installment
-            assertEquals(2, loanDetails.getRepaymentSchedule().getPeriods().get(2).getPeriod());
-            assertEquals(LocalDate.of(2023, 3, 7), loanDetails.getRepaymentSchedule().getPeriods().get(2).getFromDate());
-            assertEquals(LocalDate.of(2023, 4, 7), loanDetails.getRepaymentSchedule().getPeriods().get(2).getDueDate());
-            assertEquals(250.0,
-                    Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(2).getTotalInstallmentAmountForPeriod()));
-
-            // third installment
-            assertEquals(3, loanDetails.getRepaymentSchedule().getPeriods().get(3).getPeriod());
-            assertEquals(LocalDate.of(2023, 4, 7), loanDetails.getRepaymentSchedule().getPeriods().get(3).getFromDate());
-            assertEquals(LocalDate.of(2023, 5, 7), loanDetails.getRepaymentSchedule().getPeriods().get(3).getDueDate());
-            assertEquals(250.0,
-                    Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(3).getTotalInstallmentAmountForPeriod()));
-
-            // fourth installment
-            assertEquals(4, loanDetails.getRepaymentSchedule().getPeriods().get(4).getPeriod());
-            assertEquals(LocalDate.of(2023, 5, 7), loanDetails.getRepaymentSchedule().getPeriods().get(4).getFromDate());
-            assertEquals(LocalDate.of(2023, 6, 7), loanDetails.getRepaymentSchedule().getPeriods().get(4).getDueDate());
-            assertEquals(250.0,
-                    Utils.getDoubleValue(loanDetails.getRepaymentSchedule().getPeriods().get(4).getTotalInstallmentAmountForPeriod()));
-            // first disbursement on a future date (7 March 2023)
-            businessDate = LocalDate.of(2023, 3, 7);
-            updateBusinessDate(businessDate.toString());
-            disburseLoan(loanId, "07 March 2023", 500.0);
-
-            loanDetails = getLoanDetails(loanId);
-
-            assertNotNull(loanDetails);
-            assertNotNull(loanDetails.getRepaymentSchedule());
-
-            // verify schedule is according to first disbursement date
-            assertEquals(1, loanDetails.getRepaymentSchedule().getPeriods().get(1).getPeriod());
-            assertEquals(LocalDate.of(2023, 3, 7), loanDetails.getRepaymentSchedule().getPeriods().get(1).getFromDate());
-            assertEquals(LocalDate.of(2023, 3, 7), loanDetails.getRepaymentSchedule().getPeriods().get(1).getDueDate());
-
-            assertEquals(2, loanDetails.getRepaymentSchedule().getPeriods().get(2).getPeriod());
-            assertEquals(LocalDate.of(2023, 3, 7), loanDetails.getRepaymentSchedule().getPeriods().get(2).getFromDate());
-            assertEquals(LocalDate.of(2023, 4, 7), loanDetails.getRepaymentSchedule().getPeriods().get(2).getDueDate());
-
-            // second disbursement backdated for 2 nd March 2023 before loan submission date
-            CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                    () -> disburseLoan(loanId, "02 March 2023", 500.0));
-            assertEquals(403, exception.getStatus());
-            assertErrorGlobalisationCode(exception, "error.msg.loan.actualdisbursementdate.before.submittedDate");
-            assertTrue(exception.getResponseBody().contains("Loan can't be disbursed before 2023-03-03"));
 
         } finally {
             globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,

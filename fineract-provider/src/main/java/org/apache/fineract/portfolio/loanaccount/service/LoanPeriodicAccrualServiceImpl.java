@@ -348,7 +348,6 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
             loan.setAccruedTill(isFinal ? accrualDate : tillDate);
         }
 
-        accrualTransactions = loanTransactionRepository.saveAll(accrualTransactions);
         loanTransactionRepository.flush();
 
         if (addJournal) {
@@ -510,8 +509,10 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
         final Collection<LoanCharge> loanCharges;
         if (installment.isDownPayment()) {
             // DOWN_PAYMENT fees live on the DP period of their tranche; several DP periods can share a due date.
+            // Amortized fees recognize their income through the deferred charge amortization, not through accrual.
             loanCharges = DateUtils.isAfter(dueDate, tillDate) ? List.of()
-                    : DownPaymentFees.ofPeriod(loan.getLoanCharges(), installment, loan.getRepaymentScheduleInstallments());
+                    : DownPaymentFees.ofPeriod(loan.getLoanCharges(), installment, loan.getRepaymentScheduleInstallments()).stream()
+                            .filter(lc -> !lc.isAmortized()).toList();
         } else {
             // Exclude DOWN_PAYMENT fees here — they are accrued via the down payment installment above.
             loanCharges = loan.getLoanCharges(lc -> !lc.isAmortized() && !lc.isDueAtDisbursementOrDownPayment()

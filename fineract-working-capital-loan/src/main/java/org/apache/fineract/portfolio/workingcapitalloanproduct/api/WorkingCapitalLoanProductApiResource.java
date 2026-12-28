@@ -85,7 +85,7 @@ public class WorkingCapitalLoanProductApiResource {
             + "Optional Fields: externalId, fundId, startDate, closeDate, description, paymentAmountCalculationStrategy, "
             + "delinquencyBucketClassification, minPrincipal, maxPrincipal, minPeriodPaymentRate, maxPeriodPaymentRate, "
             + "annualEir, minAnnualEir, maxAnnualEir, paymentAmount, minPaymentAmount, maxPaymentAmount, discount, "
-            + "paymentAllocation, allowAttributeOverrides")
+            + "paymentAllocation, creditAllocation, allowAttributeOverrides")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = WorkingCapitalLoanProductApiResourceSwagger.PostWorkingCapitalLoanProductsRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = WorkingCapitalLoanProductApiResourceSwagger.PostWorkingCapitalLoanProductsResponse.class))) })

@@ -27,9 +27,12 @@ import java.time.LocalDate;
 import java.util.List;
 import org.apache.fineract.avro.generic.v1.CurrencyDataV1;
 import org.apache.fineract.avro.generic.v1.StringEnumOptionDataV1;
+import org.apache.fineract.avro.loan.v1.DelinquencyRangeDataV1;
 import org.apache.fineract.avro.loan.v1.LoanApplicationTimelineDataV1;
 import org.apache.fineract.avro.loan.v1.LoanStatusEnumDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalBreachDataV1;
+import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalDelinquencyBucketDataV1;
+import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalDelinquencyMinimumPaymentPeriodAndRuleDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanAccountDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanBreachSchedulePeriodDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanChargeDataV1;
@@ -47,6 +50,12 @@ import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.event.external.service.serialization.mapper.support.AvroDateTimeMapper;
 import org.apache.fineract.infrastructure.event.external.service.serialization.mapper.support.ExternalIdMapper;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
+import org.apache.fineract.portfolio.delinquency.data.DelinquencyBucketData;
+import org.apache.fineract.portfolio.delinquency.data.DelinquencyMinimumPaymentPeriodAndRuleData;
+import org.apache.fineract.portfolio.delinquency.data.DelinquencyRangeData;
+import org.apache.fineract.portfolio.delinquency.domain.DelinquencyBucketType;
+import org.apache.fineract.portfolio.delinquency.domain.DelinquencyFrequencyType;
+import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentType;
 import org.apache.fineract.portfolio.loanaccount.data.DelinquencyPausePeriod;
 import org.apache.fineract.portfolio.loanaccount.data.LoanApplicationTimelineData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanStatusEnumData;
@@ -239,6 +248,58 @@ class WorkingCapitalLoanAccountDataMapperTest {
         assertStringEnum(source.getDelinquencyStartType(), delinquency.getDelinquencyStartType());
         assertEquals("2024-01-05", delinquency.getDelinquencyStartDate());
         assertEquals("2024-01-12", delinquency.getDelinquencyEffectiveStartDate());
+    }
+
+    @Test
+    void map_loanData_mapsDelinquencyBucketFully() {
+        final WorkingCapitalDelinquencyBucketDataV1 bucket = mapper.map(fullLoanData()).getDelinquency().getDelinquencyBucket();
+
+        assertNotNull(bucket);
+        assertEquals(90L, bucket.getId());
+        assertEquals("WC bucket", bucket.getName());
+
+        assertEquals(2, bucket.getRanges().size());
+        final DelinquencyRangeDataV1 firstRange = bucket.getRanges().getFirst();
+        assertEquals(91L, firstRange.getId());
+        assertEquals("Range 1", firstRange.getClassification());
+        assertEquals(1, firstRange.getMinimumAgeDays());
+        assertEquals(30, firstRange.getMaximumAgeDays());
+        final DelinquencyRangeDataV1 secondRange = bucket.getRanges().get(1);
+        assertEquals(92L, secondRange.getId());
+        assertEquals("Range 2", secondRange.getClassification());
+        assertEquals(31, secondRange.getMinimumAgeDays());
+        assertNull(secondRange.getMaximumAgeDays());
+
+        final WorkingCapitalDelinquencyMinimumPaymentPeriodAndRuleDataV1 rule = bucket.getMinimumPaymentPeriodAndRule();
+        assertNotNull(rule);
+        assertEquals(30, rule.getFrequency());
+        assertStringEnum(DelinquencyFrequencyType.DAYS.toData(), rule.getFrequencyType());
+        assertEquals(new BigDecimal("3.33"), rule.getMinimumPayment());
+        assertStringEnum(DelinquencyMinimumPaymentType.PERCENTAGE.toData(), rule.getMinimumPaymentType());
+    }
+
+    @Test
+    void map_loanData_withDelinquencyBucketWithoutMinimumPaymentRule_leavesRuleNull() {
+        final WorkingCapitalLoanData source = fullLoanData();
+        source.getDelinquencyBucket().setMinimumPaymentPeriodAndRule(null);
+
+        final WorkingCapitalDelinquencyBucketDataV1 bucket = mapper.map(source).getDelinquency().getDelinquencyBucket();
+
+        assertNotNull(bucket);
+        assertEquals(90L, bucket.getId());
+        assertNull(bucket.getMinimumPaymentPeriodAndRule());
+    }
+
+    @Test
+    void map_loanData_withoutDelinquencyBucket_leavesBucketNull() {
+        final WorkingCapitalLoanData source = fullLoanData();
+        source.setDelinquencyBucket(null);
+
+        final WorkingCapitalLoanDelinquencyDataV1 delinquency = mapper.map(source).getDelinquency();
+
+        assertNotNull(delinquency);
+        assertNull(delinquency.getDelinquencyBucket());
+        assertStringEnum(source.getDelinquencyStartType(), delinquency.getDelinquencyStartType());
     }
 
     @Test
@@ -585,8 +646,8 @@ class WorkingCapitalLoanAccountDataMapperTest {
                 .breachStartDate(LocalDate.of(2024, 1, 6)).breachEffectiveStartDate(LocalDate.of(2024, 1, 9))
                 .lastClosedBusinessDate(LocalDate.of(2024, 2, 1)).overpaidOnDate(LocalDate.of(2024, 2, 14)).chargedOff(Boolean.TRUE)
                 .enableInstallmentLevelDelinquency(Boolean.TRUE).currency(currency()).timeline(fullTimeline()).summary(fullSummary())
-                .delinquent(fullCollection()).breach(fullBreach()).nearBreach(fullNearBreach()).charges(List.of(fullCharge()))
-                .disbursementDetails(List.of(fullDisbursement())).originators(List.of(fullOriginator()))
+                .delinquent(fullCollection()).breach(fullBreach()).nearBreach(fullNearBreach()).delinquencyBucket(fullDelinquencyBucket())
+                .charges(List.of(fullCharge())).disbursementDetails(List.of(fullDisbursement())).originators(List.of(fullOriginator()))
                 .periodPaymentRateHistory(List.of(fullRateChange())).build();
     }
 
@@ -676,6 +737,14 @@ class WorkingCapitalLoanAccountDataMapperTest {
         return WorkingCapitalBreachData.builder().id(80L).name("Breach rule").breachFrequency(2)
                 .breachFrequencyType(stringEnum("1", "breachFrequency.days", "Days"))
                 .breachAmountCalculationType(stringEnum("1", "breachAmount.fixed", "Fixed")).breachAmount(new BigDecimal("500.00")).build();
+    }
+
+    private static DelinquencyBucketData fullDelinquencyBucket() {
+        final List<DelinquencyRangeData> ranges = List.of(new DelinquencyRangeData(91L, "Range 1", 1, 30),
+                new DelinquencyRangeData(92L, "Range 2", 31, null));
+        final DelinquencyMinimumPaymentPeriodAndRuleData rule = new DelinquencyMinimumPaymentPeriodAndRuleData(30,
+                DelinquencyFrequencyType.DAYS, new BigDecimal("3.33"), DelinquencyMinimumPaymentType.PERCENTAGE);
+        return new DelinquencyBucketData(90L, "WC bucket", ranges, DelinquencyBucketType.WORKING_CAPITAL, rule);
     }
 
     private static WorkingCapitalNearBreachData fullNearBreach() {

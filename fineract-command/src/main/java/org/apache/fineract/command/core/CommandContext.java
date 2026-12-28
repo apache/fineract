@@ -72,6 +72,13 @@ public final class CommandContext<REQ, RES> implements Serializable {
     private boolean skipExecution;
 
     /**
+     * Set by the dispatcher just before it calls the handler. An error hook uses it to tell a command whose handler ran
+     * (and failed, or was followed by a failing after hook) from one that failed in a before hook and was never
+     * executed.
+     */
+    private boolean handlerInvoked;
+
+    /**
      * Set by a hook to stop the remaining hooks of the current phase (before, after or error) from running. It applies
      * to that phase only: the hook manager clears it when the phase ends, also when a hook throws, so it never carries
      * over into the next phase.

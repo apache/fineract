@@ -63,9 +63,10 @@ import org.apache.fineract.integrationtests.common.externalevents.BusinessEvent;
 import org.apache.fineract.integrationtests.common.externalevents.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.integrationtests.common.externalevents.LoanTransactionMinimalBusinessEvent;
 import org.apache.fineract.portfolio.loanaccount.api.LoanTransactionApiConstants;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -75,6 +76,7 @@ import org.junit.jupiter.api.Test;
 public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     private Long clientId;
+    private Long buyDownFeeLoanProductId;
     private Long loanId;
 
     @AfterAll
@@ -86,8 +88,8 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
         externalEventHelper.disableBusinessEvent("LoanBuyDownFeeAmortizationAdjustmentTransactionCreatedBusinessEvent");
     }
 
-    @BeforeEach
-    public void beforeEach() {
+    @BeforeAll
+    public void setupBuyDownFeeFixtures() {
         new FeignBusinessStepHelper(FineractFeignClientHelper.getFineractFeignClient()).updateSteps("LOAN_CLOSE_OF_BUSINESS",
                 "APPLY_CHARGE_TO_OVERDUE_LOANS", "LOAN_DELINQUENCY_CLASSIFICATION", "CHECK_LOAN_REPAYMENT_DUE",
                 "CHECK_LOAN_REPAYMENT_OVERDUE", "CHECK_DUE_INSTALLMENTS", "UPDATE_LOAN_ARREARS_AGING", "ADD_PERIODIC_ACCRUAL_ENTRIES",
@@ -98,14 +100,14 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
         externalEventHelper.enableBusinessEvent("LoanBuyDownFeeAdjustmentTransactionCreatedBusinessEvent");
         externalEventHelper.enableBusinessEvent("LoanBuyDownFeeAmortizationTransactionCreatedBusinessEvent");
         externalEventHelper.enableBusinessEvent("LoanBuyDownFeeAmortizationAdjustmentTransactionCreatedBusinessEvent");
-        runAt("01 September 2024", () -> {
-            clientId = createClient();
-            final Long loanProductsResponse = createLoanProduct(createProgressiveLoanProductWithBuyDownFee(null));
+        clientId = createClient();
+        buyDownFeeLoanProductId = createLoanProduct(createProgressiveLoanProductWithBuyDownFee(null));
+    }
 
-            // Apply for the loan with proper progressive loan settings
-            Long appliedLoanId = applyForLoan(
-                    applyLP2ProgressiveLoanRequest(clientId, loanProductsResponse, "01 September 2024", 1000.0, 10.0, 12, null));
-            loanId = appliedLoanId;
+    private void createDisbursedLoan() {
+        runAt("01 September 2024", () -> {
+            loanId = applyForLoan(
+                    applyLP2ProgressiveLoanRequest(clientId, buyDownFeeLoanProductId, "01 September 2024", 1000.0, 10.0, 12, null));
             approveLoan(loanId, approveLoanRequest(1000.0, "01 September 2024"));
             disburseLoan(loanId, BigDecimal.valueOf(1000.0), "01 September 2024");
         });
@@ -113,6 +115,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testBuyDownFeeOnProgressiveLoan() {
+        createDisbursedLoan();
         runAt("02 September 2024", () -> {
             // Verify loan product has buy down fee enabled
             final GetLoansLoanIdResponse loanDetailsBeforeTransaction = getLoanDetails(loanId);
@@ -147,6 +150,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testBuyDownFeeWithNote() {
+        createDisbursedLoan();
         runAt("03 September 2024", () -> {
             String externalId = UUID.randomUUID().toString();
             String noteText = "Buy Down Fee - Test Note";
@@ -174,6 +178,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testMultipleBuyDownFees() {
+        createDisbursedLoan();
         runAt("04 September 2024", () -> {
             deleteAllExternalEvents();
 
@@ -200,33 +205,8 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testBuyDownFeeAccountingEntries() {
-        runAt("04 September 2024", () -> {
-            // Add Buy Down fee transaction
-            Long buyDownFeeTransactionId = addBuyDownFeeForLoan(loanId, 250.0, "04 September 2024");
-            assertNotNull(buyDownFeeTransactionId);
-
-            final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            GetLoansLoanIdTransactions buyDownFeeTransaction = loanDetails.getTransactions().stream()
-                    .filter(t -> t.getType() != null && t.getType().getId() != null && t.getType().getId().equals(40L))
-                    .filter(t -> buyDownFeeTransactionId.equals(t.getId())).findFirst().orElse(null);
-
-            assertNotNull(buyDownFeeTransaction, "Buy down fee transaction should exist");
-            assertEquals(0, BigDecimal.valueOf(250.0).compareTo(buyDownFeeTransaction.getAmount()));
-
-            verifyTRJournalEntries(buyDownFeeTransactionId, debit(getAccounts().getBuyDownExpenseAccount(), 250.0), // DR:
-                                                                                                                    // Buy
-                                                                                                                    // Down
-                                                                                                                    // Expense
-                    credit(getAccounts().getDeferredIncomeLiabilityAccount(), 250.0) // CR: Deferred Income Liability
-            );
-
-            log.info("Buy Down Fee transaction created successfully (accounting validation pending client model regeneration)");
-        });
-    }
-
-    @Test
     public void testBuyDownFeeValidation() {
+        createDisbursedLoan();
         runAt("05 September 2024", () -> {
             // Test with negative amount (should fail)
             try {
@@ -299,6 +279,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testBuyDownFeeAdjustment() {
+        createDisbursedLoan();
         runAt("06 September 2024", () -> {
             deleteAllExternalEvents();
             // Add initial buy down fee
@@ -346,6 +327,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testBuyDownFeeAdjustmentValidations() {
+        createDisbursedLoan();
         runAt("08 September 2024", () -> {
             // Add initial buy down fee
             Long buyDownFeeTransactionId = addBuyDownFeeForLoan(loanId, 300.0, "08 September 2024");
@@ -386,25 +368,8 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testBuyDownFeeAdjustmentAccountingEntries() {
-        runAt("10 September 2024", () -> {
-            // Add initial buy down fee
-            Long buyDownFeeTransactionId = addBuyDownFeeForLoan(loanId, 400.0, "10 September 2024");
-            assertNotNull(buyDownFeeTransactionId);
-
-            // Verify initial buy down fee accounting entries
-            verifyTRJournalEntries(buyDownFeeTransactionId, debit(getAccounts().getBuyDownExpenseAccount(), 400.0),
-                    credit(getAccounts().getDeferredIncomeLiabilityAccount(), 400.0));
-
-            // Create buy down fee adjustment
-            PostLoansLoanIdTransactionsResponse adjustmentResponse = buyDownFeeAdjustment(loanId, buyDownFeeTransactionId,
-                    "10 September 2024", 120.0);
-            assertNotNull(adjustmentResponse);
-        });
-    }
-
-    @Test
     public void testMultipleBuyDownFeeAdjustments() {
+        createDisbursedLoan();
         runAt("12 September 2024", () -> {
             deleteAllExternalEvents();
 
@@ -456,6 +421,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testBuyDownFeeAdjustmentWithExternalId() {
+        createDisbursedLoan();
         runAt("16 September 2024", () -> {
             deleteAllExternalEvents();
             // Add initial buy down fee
@@ -518,8 +484,6 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
         final AtomicReference<Long> loanIdRef = new AtomicReference<>();
         final AtomicReference<Long> buyDownFeeTransactionIdIdRef = new AtomicReference<>();
 
-        final Long localClientId = createClient();
-
         final Long loanProductsResponse = createLoanProduct(create4IProgressive().enableBuyDownFee(true)
                 .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
                 .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
@@ -529,7 +493,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
                 .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue()));
 
         runAt("1 January 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(localClientId, loanProductsResponse, "1 January 2024", 500.0, 7.0, 3, null);
+            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductsResponse, "1 January 2024", 500.0, 7.0, 3, null);
             loanIdRef.set(loanId);
 
             disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
@@ -670,10 +634,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testRetrieveBuyDownFeeAmortizationDetails() {
-        final Long localClientId = createClient();
-        final Long loanProduct = createLoanProduct(createProgressiveLoanProductWithBuyDownFee(null));
-
-        final long loanId = applyAndApproveProgressiveLoan(localClientId, loanProduct, "1 February 2024", 1000.0, 7.0, 6, null);
+        final long loanId = applyAndApproveProgressiveLoan(clientId, buyDownFeeLoanProductId, "1 February 2024", 1000.0, 7.0, 6, null);
 
         disburseLoan(loanId, BigDecimal.valueOf(1000), "1 February 2024");
 
@@ -700,10 +661,9 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testRetrieveBuyDownFeeAmortizationDetails_notEnabled() {
-        final Long localClientId = createClient();
         final Long loanProduct = createLoanProduct(createProgressiveLoanProductWithBuyDownFee(null).enableBuyDownFee(false));
 
-        final long loanId = applyAndApproveProgressiveLoan(localClientId, loanProduct, "1 February 2024", 1000.0, 7.0, 6, null);
+        final long loanId = applyAndApproveProgressiveLoan(clientId, loanProduct, "1 February 2024", 1000.0, 7.0, 6, null);
 
         disburseLoan(loanId, BigDecimal.valueOf(1000), "1 February 2024");
 
@@ -718,6 +678,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void tesReverseBuyDownFeeTransactionWithAmortizationAdjustmentTransaction() {
+        createDisbursedLoan();
         AtomicReference<Long> buyDownFeeTransactionIdRef = new AtomicReference<>();
         runAt("2 September 2024", () -> {
             deleteAllExternalEvents();
@@ -765,6 +726,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testReverseBuyDownFeeTransactionWithoutAmortizationAdjustmentTransaction() {
+        createDisbursedLoan();
         final AtomicReference<Long> buyDownFeeTransactionIdIdRef = new AtomicReference<>();
 
         runAt("10 September 2024", () -> {
@@ -798,6 +760,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testReverseBuyDownFeeTransaction() {
+        createDisbursedLoan();
         final AtomicReference<Long> buyDownFeeTransactionIdIdRef = new AtomicReference<>();
 
         runAt("10 September 2024", () -> {
@@ -855,6 +818,7 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
 
     @Test
     public void testTryToReverseBuyDownFeeTransactionWithBuyDownFeeAdjustment() {
+        createDisbursedLoan();
         final AtomicReference<Long> buyDownFeeTransactionIdIdRef = new AtomicReference<>();
 
         runAt("10 September 2024", () -> {
@@ -939,6 +903,55 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
             // Verify buy down fee adjustment (non merchant)
             verifyTRJournalEntries(buyDownFeeAdjustmentTransaction.getResourceId(),
                     debit(getAccounts().getDeferredIncomeLiabilityAccount(), 200.0), credit(getAccounts().getFundSource(), 200.0));
+        });
+    }
+
+    @Test
+    public void testBuyDownFeeIsReleasedWhenLoanIsClosedWithinArrearsTolerance() {
+        final AtomicReference<Long> loanIdRef = new AtomicReference<>();
+        final Long localClientId = createClient();
+        final Long loanProductId = createLoanProduct(create4IProgressive().inArrearsTolerance(10).enableBuyDownFee(true)
+                .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
+                .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
+                .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE)
+                .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue()).merchantBuyDownFee(true)
+                .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
+                .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue()));
+
+        runAt("1 January 2024", () -> {
+            final Long loanId = applyAndApproveProgressiveLoan(localClientId, loanProductId, "1 January 2024", 500.0, 0.0, 3, null);
+            loanIdRef.set(loanId);
+
+            disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024");
+            makeLoanBuyDownFee(loanId, "1 January 2024", 50.0);
+        });
+        runAt("2 January 2024", () -> {
+            final Long loanId = loanIdRef.get();
+            executeInlineCOB(loanId);
+
+            // Leave 5.00 outstanding, which is within the arrears tolerance of 10.00.
+            addRepaymentForLoan(loanId, 95.0, "2 January 2024");
+            verifyLoanStatus(loanId, LoanStatus.ACTIVE);
+
+            closeLoan(loanId,
+                    new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN).transactionDate("2 January 2024").locale("en"));
+
+            verifyLoanStatus(loanId, LoanStatus.CLOSED_OBLIGATIONS_MET);
+            verifyTransactions(loanId, //
+                    transaction(100.0, "Disbursement", "01 January 2024"), //
+                    transaction(50.0, "Buy Down Fee", "01 January 2024"), //
+                    transaction(0.55, "Buy Down Fee Amortization", "01 January 2024"), //
+                    transaction(95.0, "Repayment", "02 January 2024"), //
+                    transaction(5.0, "Close (as written-off)", "02 January 2024"), //
+                    transaction(49.45, "Buy Down Fee Amortization", "02 January 2024") //
+            );
+            final Long releaseTransactionId = getLoanDetails(loanId).getTransactions().stream()
+                    .filter(t -> "Buy Down Fee Amortization".equals(t.getType().getValue()) && LocalDate.of(2024, 1, 2).equals(t.getDate()))
+                    .map(GetLoansLoanIdTransactions::getId).findFirst().orElseThrow();
+            verifyTRJournalEntries(releaseTransactionId, //
+                    journalEntry(49.45, getAccounts().getDeferredIncomeLiabilityAccount(), "DEBIT"), //
+                    journalEntry(49.45, getAccounts().getFeeIncomeAccount(), "CREDIT") //
+            );
         });
     }
 
@@ -1036,12 +1049,9 @@ public class LoanBuyDownFeeTest extends FeignLoanTestBase {
                 FineractFeignClientHelper.getFineractFeignClient());
         externalAssetOwnerHelper.setProperFinancialActivity(transferAccount);
 
-        final Long localClientId = createClient();
-        final Long loanProduct = createLoanProduct(createProgressiveLoanProductWithBuyDownFee(null));
-
         // Step 1: Create and disburse loan on July 1, 2026, add buydown fee, sell to investor
         runAt("01 July 2026", () -> {
-            final Long loanId = applyAndApproveProgressiveLoan(localClientId, loanProduct, "01 July 2026", 1000.0, 10.0, 6, null);
+            final Long loanId = applyAndApproveProgressiveLoan(clientId, buyDownFeeLoanProductId, "01 July 2026", 1000.0, 10.0, 6, null);
             loanIdRef.set(loanId);
             disburseLoan(loanId, BigDecimal.valueOf(1000.0), "01 July 2026");
 

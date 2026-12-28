@@ -78,6 +78,22 @@ class ProvisioningEntryByDateDatabaseTest extends QuerydslDatabaseTest {
     }
 
     @Test
+    @Transactional
+    void mapsTheEntryForTheRequestedId() {
+        final ProvisioningEntryData expected = new ProvisioningEntryData().setId(10L).setJournalEntry(true)
+                .setCreatedDate(LocalDate.of(2025, 6, 15)).setCreatedById(1L).setCreatedUser("mifos").setModifiedById(2L)
+                .setModifiedUser("system");
+
+        assertThat(service.retrieveProvisioningEntryData(10L)).isEqualTo(expected);
+    }
+
+    @Test
+    @Transactional
+    void throwsWhenTheEntryIdDoesNotExist() {
+        assertThrows(IncorrectResultSizeDataAccessException.class, () -> service.retrieveProvisioningEntryData(999L));
+    }
+
+    @Test
     void findsOneEntryByMonthPrefix() {
         assertThat(service.retrieveProvisioningEntryData("2025-07")).extracting(ProvisioningEntryData::getId).isEqualTo(20L);
     }

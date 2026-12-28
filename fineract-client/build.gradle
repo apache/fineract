@@ -87,7 +87,7 @@ task buildJavaSdk(type: org.openapitools.generator.gradle.plugin.tasks.GenerateT
     generateModelDocumentation = false
     generateApiDocumentation = false
     ignoreFileOverride = file("$projectDir/.openapi-generator-ignore")
-    dependsOn(':fineract-provider:resolve')
+    dependsOn(':fineract-provider:copyOpenApiSpec')
 }
 
 task buildTypescriptAngularSdk(type: org.openapitools.generator.gradle.plugin.tasks.GenerateTask){
@@ -108,7 +108,7 @@ task buildTypescriptAngularSdk(type: org.openapitools.generator.gradle.plugin.ta
         npmName: '@apache/fineract-client',
         npmRepository: "${rootProject.ext.npmRepository}"
     ]
-    dependsOn(':fineract-provider:resolve')
+    dependsOn(':fineract-provider:copyOpenApiSpec')
     mustRunAfter(buildJavaSdk)
 }
 
@@ -127,7 +127,7 @@ task buildTypescriptFetchSdk(type: org.openapitools.generator.gradle.plugin.task
         supportsES6: 'true',
         withInterfaces: 'true'
     ]
-    dependsOn(':fineract-provider:resolve')
+    dependsOn(':fineract-provider:copyOpenApiSpec')
     mustRunAfter(buildTypescriptAngularSdk)
 }
 
@@ -156,7 +156,7 @@ task buildAsciidoc(type: org.openapitools.generator.gradle.plugin.tasks.Generate
         licenseUrl: 'http://www.apache.org/licenses/LICENSE-2.0.html',
         useMethodAndPath: 'true'
     ]
-    dependsOn(':fineract-provider:resolve')
+    dependsOn(':fineract-provider:copyOpenApiSpec')
     mustRunAfter(buildTypescriptAngularSdk)
     // ':fineract-doc' used to force a regeneration by depending on ':fineract-client:clean', which
     // put an unordered clean into any graph that also built this project. Regenerate here instead.

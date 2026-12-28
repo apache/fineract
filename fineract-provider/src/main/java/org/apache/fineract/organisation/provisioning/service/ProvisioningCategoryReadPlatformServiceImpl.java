@@ -18,41 +18,33 @@
  */
 package org.apache.fineract.organisation.provisioning.service;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.organisation.provisioning.data.ProvisioningCategoryData;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import org.apache.fineract.query.QMProvisionCategory;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class ProvisioningCategoryReadPlatformServiceImpl implements ProvisioningCategoryReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final ProvisioningCategoryRowMapper provisionCategoryRowMapper = new ProvisioningCategoryRowMapper();
+    private final SQLQueryFactory queryFactory;
+    private final QMProvisionCategory pc = new QMProvisionCategory("pc");
 
     @Override
     public List<ProvisioningCategoryData> retrieveAllProvisionCategories() {
         // User is already authenticated by API. So we no need to check again
         // here
-        final String sql = "select " + this.provisionCategoryRowMapper.schema() + " from m_provision_category pc order by pc.id";
-        return this.jdbcTemplate.query(sql, this.provisionCategoryRowMapper); // NOSONAR
+        final List<Tuple> rows = this.queryFactory.select(pc.id, pc.categoryName, pc.description).from(pc).orderBy(pc.id.asc()).fetch();
+        final List<ProvisioningCategoryData> result = new ArrayList<>(rows.size());
+        for (final Tuple row : rows) {
+            result.add(new ProvisioningCategoryData().setId(row.get(pc.id)).setCategoryName(row.get(pc.categoryName))
+                    .setCategoryDescription(row.get(pc.description)));
+        }
+        return result;
     }
 
-    private static final class ProvisioningCategoryRowMapper implements RowMapper<ProvisioningCategoryData> {
-
-        @Override
-        public ProvisioningCategoryData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final Long id = JdbcSupport.getLong(rs, "id");
-            final String categoryName = rs.getString("category_name");
-            final String description = rs.getString("description");
-            return new ProvisioningCategoryData().setId(id).setCategoryName(categoryName).setCategoryDescription(description);
-        }
-
-        private String schema() {
-            return " pc.id as id, pc.category_name as category_name, pc.description as description";
-        }
-    }
 }

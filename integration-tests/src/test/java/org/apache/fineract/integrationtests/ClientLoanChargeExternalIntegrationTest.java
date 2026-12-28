@@ -46,28 +46,6 @@ public class ClientLoanChargeExternalIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void checkNewClientLoanChargeSavesExternalId() {
-
-        final Long loanProductId = createLoanProduct(false, NONE);
-
-        final Long loanId = applyForLoanWithPrincipal(clientId, loanProductId, "12,000.00");
-        approveLoan(loanId, approveLoanRequest(12000.0, "20 September 2011"));
-        disburseLoanWithNetDisbursalAmount(loanId, "20 September 2011", "12000.00");
-
-        final Long chargeDefId = chargesHelper.createLoanSpecifiedDueDatePercentageOfInterestFee(1.0).getResourceId();
-
-        final String externalId = "extId" + loanId.toString();
-        PostLoansLoanIdChargesResponse chargeResponse = addLoanCharge(loanId, new PostLoansLoanIdChargesRequest().chargeId(chargeDefId)
-                .amount(1.0).dueDate("22 September 2011").externalId(externalId).dateFormat("dd MMMM yyyy").locale("en"));
-        assertNotNull(chargeResponse);
-        Long chargeId = chargeResponse.getResourceId();
-
-        GetLoansLoanIdChargesChargeIdResponse loanCharge = getLoanCharge(loanId, chargeId);
-        assertNotNull(loanCharge.getExternalId());
-        assertEquals(externalId, loanCharge.getExternalId(), "Incorrect External Id Saved");
-    }
-
-    @Test
     public void checkNewClientLoanChargeFindsDuplicateExternalId() {
 
         final Long loanProductId = createLoanProduct(false, NONE);
@@ -82,6 +60,10 @@ public class ClientLoanChargeExternalIntegrationTest extends FeignLoanTestBase {
         PostLoansLoanIdChargesResponse chargeResponse = addLoanCharge(loanId, new PostLoansLoanIdChargesRequest().chargeId(chargeDefId)
                 .amount(1.0).dueDate("22 September 2011").externalId(externalId).dateFormat("dd MMMM yyyy").locale("en"));
         assertNotNull(chargeResponse);
+
+        GetLoansLoanIdChargesChargeIdResponse loanCharge = getLoanCharge(loanId, chargeResponse.getResourceId());
+        assertNotNull(loanCharge.getExternalId());
+        assertEquals(externalId, loanCharge.getExternalId(), "Incorrect External Id Saved");
 
         CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
                 () -> addLoanCharge(loanId, new PostLoansLoanIdChargesRequest().chargeId(chargeDefId).amount(2.0)

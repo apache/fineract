@@ -119,12 +119,6 @@ public class ClientActivationIdempotencyRetryIntegrationTest extends FeignIntegr
     }
 
     @Test
-    @Order(1)
-    void defaultRecoverableErrorCodes_enabledWithClientAndGroupActivationCodes() {
-        assertRecoverableErrorCodesDefault();
-    }
-
-    @Test
     @Order(2)
     void retryAfterBusinessDateMoves_createsClientThenReplaysSuccessFromCache() {
         PostClientsRequest request = ClientRequestBuilders.createActivePersonClientWithExternalId(REQUEST_DATE);

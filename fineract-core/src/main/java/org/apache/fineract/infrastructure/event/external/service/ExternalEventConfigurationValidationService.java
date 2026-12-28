@@ -19,7 +19,9 @@
 package org.apache.fineract.infrastructure.event.external.service;
 
 import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
+import static org.apache.fineract.query.QMExternalEventConfiguration.mExternalEventConfiguration;
 
+import com.querydsl.sql.SQLQueryFactory;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ClassInfoList;
 import io.github.classgraph.ScanResult;
@@ -29,7 +31,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
-import org.apache.fineract.infrastructure.core.service.JdbcTemplateFactory;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.service.tenant.TenantDetailsService;
 import org.apache.fineract.infrastructure.event.business.domain.BulkBusinessEvent;
@@ -38,8 +39,8 @@ import org.apache.fineract.infrastructure.event.business.domain.NoExternalEvent;
 import org.apache.fineract.infrastructure.event.external.exception.ExternalEventConfigurationNotFoundException;
 import org.apache.fineract.infrastructure.event.external.service.validation.ExternalEventSourceService;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -49,8 +50,9 @@ public class ExternalEventConfigurationValidationService implements Initializing
     private static final String EXTERNAL_EVENT_BUSINESS_INTERFACE = BusinessEvent.class.getName();
     private static final String BULK_BUSINESS_EVENT = BulkBusinessEvent.class.getName();
     private final TenantDetailsService tenantDetailsService;
-    private final JdbcTemplateFactory jdbcTemplateFactory;
+    private final TransactionTemplate transactionTemplate;
     private final ExternalEventSourceService externalEventSourceService;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public void afterPropertiesSet() throws Exception {
@@ -72,7 +74,7 @@ public class ExternalEventConfigurationValidationService implements Initializing
     private void validateEventConfigurationForIndividualTenant(FineractPlatformTenant tenant, List<String> eventClasses)
             throws ExternalEventConfigurationNotFoundException {
         log.info("Validating external event configuration for {}", tenant.getTenantIdentifier());
-        List<String> eventConfigurations = getExternalEventConfigurationsForTenant(tenant);
+        List<String> eventConfigurations = getExternalEventConfigurations();
         if (log.isDebugEnabled()) {
             log.debug("Missing from eventClasses: {}", CollectionUtils.subtract(eventClasses, eventConfigurations));
             log.debug("Missing from eventConfigurations: {}", CollectionUtils.subtract(eventConfigurations, eventClasses));
@@ -85,12 +87,12 @@ public class ExternalEventConfigurationValidationService implements Initializing
         }
     }
 
-    private List<String> getExternalEventConfigurationsForTenant(FineractPlatformTenant tenant) {
-        final JdbcTemplate jdbcTemplate = jdbcTemplateFactory.create(tenant);
-        final StringBuilder eventConfigurations = new StringBuilder();
-        eventConfigurations.append("select me.type as type from m_external_event_configuration me");
-        List<String> configuredEventTypes = jdbcTemplate.queryForList(eventConfigurations.toString(), String.class);
-        return configuredEventTypes;
+    List<String> getExternalEventConfigurations() {
+        // Runs at startup, outside a transaction, and the SQLQueryFactory only gives a connection inside one. The
+        // caller has
+        // set the tenant, so the routing data source connects to that tenant's database.
+        return transactionTemplate
+                .execute(status -> queryFactory.select(mExternalEventConfiguration.type).from(mExternalEventConfiguration).fetch());
     }
 
     private List<String> getAllEventClasses() {

@@ -106,6 +106,25 @@ class SynchronousCommandDispatcherTest {
     }
 
     @Test
+    void errorHooksSeeWhetherTheHandlerWasInvoked() {
+        List<Boolean> invoked = new ArrayList<>();
+        CommandHookError recording = ctx -> invoked.add(ctx.isHandlerInvoked());
+        CommandHookBefore failingBefore = ctx -> {
+            throw new IllegalStateException("before failed");
+        };
+        CommandHookAfter failingAfter = ctx -> {
+            throw new IllegalStateException("after failed");
+        };
+
+        assertThrows(IllegalStateException.class,
+                () -> dispatcher(List.of(failingBefore), List.of(), List.of(recording)).dispatch(new DummyCommand()).get());
+        assertThrows(IllegalStateException.class,
+                () -> dispatcher(List.of(), List.of(failingAfter), List.of(recording)).dispatch(new DummyCommand()).get());
+
+        assertEquals(List.of(false, true), invoked, "Only a command that reached its handler is marked as invoked.");
+    }
+
+    @Test
     void everyCallOfTheSupplierStartsFromAFreshContext() {
         List<Object> seen = new ArrayList<>();
         CommandHookBefore recording = ctx -> {

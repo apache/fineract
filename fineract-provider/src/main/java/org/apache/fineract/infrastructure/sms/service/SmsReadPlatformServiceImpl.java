@@ -18,6 +18,10 @@
  */
 package org.apache.fineract.infrastructure.sms.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import jakarta.annotation.PostConstruct;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -39,10 +43,13 @@ import org.apache.fineract.infrastructure.sms.data.SmsData;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageEnumerations;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageStatusType;
 import org.apache.fineract.infrastructure.sms.exception.SmsNotFoundException;
+import org.apache.fineract.query.QSmsCampaign;
+import org.apache.fineract.query.QSmsMessagesOutbound;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -54,6 +61,7 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     private final ColumnValidator columnValidator;
     private final SqlValidator sqlValidator;
     private SmsMapper smsRowMapper;
+    private final SQLQueryFactory sqlQueryFactory;
 
     @PostConstruct
     public void init() {
@@ -108,11 +116,13 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SmsData> retrieveAll() {
 
-        final String sql = "select " + this.smsRowMapper.schema();
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final QSmsCampaign smc = new QSmsCampaign("smc");
 
-        return this.jdbcTemplate.query(sql, this.smsRowMapper); // NOSONAR
+        return selectSms(smo, smc).fetch().stream().map(row -> mapSms(row, smo, smc)).toList();
     }
 
     @Override
@@ -143,13 +153,16 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SmsData> retrieveAllSent(final Integer limit) {
-        final String sqlPlusLimit = limit > 0 ? " " + sqlGenerator.limit(limit) : "";
-        final String sql = "select " + this.smsRowMapper.schema() + " where smo.status_enum IN ("
-                + SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue() + "," + SmsMessageStatusType.SENT.getValue() + ")"
-                + sqlPlusLimit;
-
-        return this.jdbcTemplate.query(sql, this.smsRowMapper); // NOSONAR
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final QSmsCampaign smc = new QSmsCampaign("smc");
+        final SQLQuery<Tuple> query = selectSms(smo, smc).where(
+                smo.statusEnum.in(SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue(), SmsMessageStatusType.SENT.getValue()));
+        if (limit > 0) {
+            query.limit(limit);
+        }
+        return query.fetch().stream().map(row -> mapSms(row, smo, smc)).toList();
     }
 
     @Override
@@ -162,20 +175,36 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<Long> retrieveAllWaitingForDeliveryReport(final Integer limit) {
-        final String sqlPlusLimit = limit > 0 ? " " + sqlGenerator.limit(limit) : "";
-        final String sql = "select id from " + this.smsRowMapper.tableName() + " where status_enum = "
-                + SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue() + sqlPlusLimit;
-        return paginationHelper.fetchPage(jdbcTemplate, sql, Long.class);
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final BooleanExpression waitingForDeliveryReport = smo.statusEnum.eq(SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
+        final SQLQuery<Long> query = this.sqlQueryFactory.select(smo.id).from(smo).where(waitingForDeliveryReport);
+        final boolean hasLimit = limit != null && limit > 0;
+        if (hasLimit) {
+            query.limit(limit);
+        }
+
+        final List<Long> ids = query.fetch();
+        // A page that is not full already holds every matching row, so counting them again is not needed.
+        if (!hasLimit || ids.size() < limit) {
+            return new Page<>(ids, ids.size());
+        }
+        final Long totalFilteredRecords = this.sqlQueryFactory.select(smo.id.count()).from(smo).where(waitingForDeliveryReport).fetchOne();
+        return new Page<>(ids, totalFilteredRecords == null ? 0 : totalFilteredRecords.intValue());
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Long> retrieveAllPending(final Integer limit) {
-        final String sqlPlusLimit = limit > 0 ? " " + sqlGenerator.limit(limit) : "";
-        final String sql = "select external_id from " + this.smsRowMapper.tableName() + " where status_enum = "
-                + SmsMessageStatusType.PENDING.getValue() + sqlPlusLimit;
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final SQLQuery<String> query = this.sqlQueryFactory.select(smo.externalId).from(smo)
+                .where(smo.statusEnum.eq(SmsMessageStatusType.PENDING.getValue()));
+        if (limit != null && limit > 0) {
+            query.limit(limit);
+        }
 
-        return this.jdbcTemplate.queryForList(sql, Long.class); // NOSONAR
+        return query.fetch().stream().map(externalId -> externalId == null ? null : Long.valueOf(externalId)).toList();
     }
 
     @Override
@@ -248,6 +277,17 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
         }
         final Object[] finalObjectArray = Arrays.copyOf(objectArray, arrayPos);
         return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), finalObjectArray, this.smsRowMapper);
+    }
+
+    private SQLQuery<Tuple> selectSms(final QSmsMessagesOutbound smo, final QSmsCampaign smc) {
+        return this.sqlQueryFactory.select(smo.id, smo.groupId, smo.clientId, smo.staffId, smo.statusEnum, smo.mobileNo, smo.message,
+                smc.providerId, smc.campaignName).from(smo).innerJoin(smc).on(smc.id.eq(smo.campaignId));
+    }
+
+    private static SmsData mapSms(final Tuple row, final QSmsMessagesOutbound smo, final QSmsCampaign smc) {
+        return SmsData.instance(row.get(smo.id), row.get(smo.groupId), row.get(smo.clientId), row.get(smo.staffId),
+                SmsMessageEnumerations.status(row.get(smo.statusEnum)), row.get(smo.mobileNo), row.get(smo.message),
+                row.get(smc.providerId), row.get(smc.campaignName));
     }
 
 }

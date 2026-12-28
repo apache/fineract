@@ -1266,6 +1266,18 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
                 .max(LocalDate::compareTo).orElse(getDisbursementDate());
     }
 
+    /**
+     * Like {@link #getLastUserTransactionDate()}, but ignores deferred-charge amortization (and its adjustments) so
+     * they do not block a backdated charge-off that will reverse them. Capitalized-income and buy-down-fee amortization
+     * still count — those products do not reverse post-charge-off amortization the same way.
+     */
+    public LocalDate getLastUserTransactionDateExcludingDeferredChargeAmortization() {
+        return this.loanTransactions.stream().filter(this::isUserTransaction)
+                .filter(t -> !t.isDeferredChargeAmortization() && !t.isDeferredChargeAmortizationAdjustment())
+                .map(LoanTransaction::getTransactionDate).filter(date -> DateUtils.isBefore(getDisbursementDate(), date))
+                .max(LocalDate::compareTo).orElse(getDisbursementDate());
+    }
+
     public LocalDate getLastRepaymentDate() {
         LocalDate currentTransactionDate = getDisbursementDate();
         for (final LoanTransaction previousTransaction : this.loanTransactions) {
@@ -1570,6 +1582,11 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
     }
 
     public LocalDate getActualDisbursementDate(final LoanCharge loanCharge) {
+        // Tranche-linked down-payment fees: only the disbursed tranche has an actual date; undisbursed ones stay null
+        // so they are not treated as effective on another tranche's disbursement.
+        if (loanCharge.isDueAtDownPayment() && loanCharge.getDisbursementDetail() != null) {
+            return loanCharge.getDisbursementDetail().actualDisbursementDate();
+        }
         LocalDate actualDisbursementDate = this.actualDisbursementDate;
         if (loanCharge.isDueAtDisbursement() && loanCharge.isActive()) {
             LoanTrancheDisbursementCharge trancheDisbursementCharge = loanCharge.getTrancheDisbursementCharge();

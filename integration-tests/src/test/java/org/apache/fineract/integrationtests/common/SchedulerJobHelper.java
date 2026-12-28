@@ -21,6 +21,7 @@ package org.apache.fineract.integrationtests.common;
 import static org.apache.fineract.client.feign.util.FeignCalls.executeVoid;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.core.Is.is;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -91,6 +92,43 @@ public final class SchedulerJobHelper {
     public static void updateSchedulerStatus(final boolean on) {
         String command = on ? "start" : "stop";
         executeVoid(() -> FineractFeignClientHelper.getFineractFeignClient().scheduler().handleCommandsScheduler(command));
+    }
+
+    /**
+     * Starts a stopped scheduler, but does not run the jobs that were due while it was stopped.
+     * <p>
+     * A start immediately runs each active job that was due while the scheduler was stopped. If a job is not active,
+     * the start only removes its mark. Thus, this method makes the active jobs inactive during the start.
+     */
+    public static void startSchedulerWithoutMissedJobs() {
+        List<Integer> activeJobIds = getAllSchedulerJobs().stream().filter(job -> Boolean.TRUE.equals(job.getActive()))
+                .map(job -> job.getJobId().intValue()).toList();
+        try {
+            ParallelExecutionHelper.runInParallel(activeJobIds, jobId -> updateSchedulerJob(jobId, false));
+            updateSchedulerStatus(true);
+        } finally {
+            ParallelExecutionHelper.runInParallel(activeJobIds, jobId -> updateSchedulerJob(jobId, true));
+        }
+    }
+
+    /**
+     * Stops the scheduler and waits until no job runs. If a job does not stop, the failure message gives its name.
+     * <p>
+     * A stop does not end a job that runs already. A start also runs each job that was due while the scheduler was
+     * stopped, and those jobs continue after the next stop.
+     */
+    public static void stopSchedulerAndAwaitRunningJobs() {
+        updateSchedulerStatus(false);
+        await("scheduler jobs that still run") //
+                .atMost(Duration.ofMinutes(2)) //
+                .pollInterval(Duration.ofSeconds(1)) //
+                .pollDelay(Duration.ZERO) //
+                .until(SchedulerJobHelper::getRunningSchedulerJobNames, is(empty()));
+    }
+
+    private static List<String> getRunningSchedulerJobNames() {
+        return getAllSchedulerJobs().stream().filter(job -> Boolean.TRUE.equals(job.getCurrentlyRunning()))
+                .map(GetJobsResponse::getDisplayName).toList();
     }
 
     public static JobUpdateResponse updateSchedulerJob(int jobId, final boolean active) {

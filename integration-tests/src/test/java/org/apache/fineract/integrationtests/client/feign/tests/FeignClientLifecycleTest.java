@@ -27,12 +27,9 @@ import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetClientsClientIdAccountsResponse;
 import org.apache.fineract.client.models.GetClientsClientIdResponse;
-import org.apache.fineract.client.models.GetCodesResponse;
 import org.apache.fineract.client.models.PageClientSearchData;
 import org.apache.fineract.client.models.PostClientsClientIdResponse;
 import org.apache.fineract.client.models.PostClientsResponse;
-import org.apache.fineract.client.models.PostCodeValueDataResponse;
-import org.apache.fineract.client.models.PostCodeValuesDataRequest;
 import org.apache.fineract.client.models.PutClientsClientIdResponse;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignClientHelper;
@@ -50,9 +47,6 @@ public class FeignClientLifecycleTest extends FeignIntegrationTest {
 
     private static final String STATUS_PENDING = "clientStatusType.pending";
     private static final String STATUS_ACTIVE = "clientStatusType.active";
-    private static final String STATUS_CLOSED = "clientStatusType.closed";
-    private static final String STATUS_REJECTED = "clientStatusType.rejected";
-    private static final String STATUS_WITHDRAWN = "clientStatusType.withdraw";
 
     private static FeignClientHelper clientHelper;
     private static FineractFeignClient fineractClient;
@@ -61,17 +55,6 @@ public class FeignClientLifecycleTest extends FeignIntegrationTest {
     public static void setup() {
         fineractClient = FineractFeignClientHelper.getFineractFeignClient();
         clientHelper = new FeignClientHelper(fineractClient);
-    }
-
-    private Long resolveOrCreateCodeValue(String codeName) {
-        GetCodesResponse code = ok(() -> fineractClient.codes().retrieveOneCodeByName(codeName));
-        assertNotNull(code.getId());
-
-        PostCodeValuesDataRequest createRequest = new PostCodeValuesDataRequest()//
-                .name(Utils.randomStringGenerator(codeName + "_", 5))//
-                .isActive(true);
-        PostCodeValueDataResponse created = ok(() -> fineractClient.codeValues().createCodeValue(code.getId(), createRequest));
-        return created.getSubResourceId();
     }
 
     private void assertClientStatus(Long clientId, String expectedStatusCode) {
@@ -97,93 +80,6 @@ public class FeignClientLifecycleTest extends FeignIntegrationTest {
 
     @Test
     @Order(2)
-    void testCreatePendingAndRejectClient() {
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        PostClientsResponse pending = clientHelper.createClientPending(today);
-        assertNotNull(pending.getClientId());
-
-        Long rejectionReasonId = resolveOrCreateCodeValue("ClientRejectReason");
-
-        PostClientsClientIdResponse rejectResp = clientHelper.rejectClient(pending.getClientId(),
-                ClientRequestBuilders.rejectClient(rejectionReasonId, today));
-        assertNotNull(rejectResp.getClientId());
-        assertClientStatus(pending.getClientId(), STATUS_REJECTED);
-    }
-
-    @Test
-    @Order(3)
-    void testRejectAndUndoRejectClient() {
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        PostClientsResponse pending = clientHelper.createClientPending(today);
-        assertNotNull(pending.getClientId());
-
-        Long rejectionReasonId = resolveOrCreateCodeValue("ClientRejectReason");
-        clientHelper.rejectClient(pending.getClientId(), ClientRequestBuilders.rejectClient(rejectionReasonId, today));
-        assertClientStatus(pending.getClientId(), STATUS_REJECTED);
-
-        PostClientsClientIdResponse undoResp = clientHelper.undoRejectClient(pending.getClientId(),
-                ClientRequestBuilders.undoRejectClient(today));
-        assertNotNull(undoResp.getClientId());
-        assertClientStatus(pending.getClientId(), STATUS_PENDING);
-    }
-
-    @Test
-    @Order(4)
-    void testWithdrawClient() {
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        PostClientsResponse pending = clientHelper.createClientPending(today);
-        assertNotNull(pending.getClientId());
-
-        Long withdrawalReasonId = resolveOrCreateCodeValue("ClientWithdrawReason");
-
-        PostClientsClientIdResponse withdrawResp = clientHelper.withdrawClient(pending.getClientId(),
-                ClientRequestBuilders.withdrawClient(withdrawalReasonId, today));
-        assertNotNull(withdrawResp.getClientId());
-        assertClientStatus(pending.getClientId(), STATUS_WITHDRAWN);
-    }
-
-    @Test
-    @Order(5)
-    void testWithdrawAndUndoWithdrawClient() {
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        PostClientsResponse pending = clientHelper.createClientPending(today);
-        assertNotNull(pending.getClientId());
-
-        Long withdrawalReasonId = resolveOrCreateCodeValue("ClientWithdrawReason");
-        clientHelper.withdrawClient(pending.getClientId(), ClientRequestBuilders.withdrawClient(withdrawalReasonId, today));
-        assertClientStatus(pending.getClientId(), STATUS_WITHDRAWN);
-
-        PostClientsClientIdResponse undoResp = clientHelper.undoWithdrawnClient(pending.getClientId(),
-                ClientRequestBuilders.undoWithdrawnClient(today));
-        assertNotNull(undoResp.getClientId());
-        assertClientStatus(pending.getClientId(), STATUS_PENDING);
-    }
-
-    @Test
-    @Order(6)
-    void testCloseAndReactivateClient() {
-        String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
-
-        Long clientId = clientHelper.createClient(today);
-
-        Long closureReasonId = resolveOrCreateCodeValue("ClientClosureReason");
-
-        PostClientsClientIdResponse closeResp = clientHelper.closeClient(clientId,
-                ClientRequestBuilders.closeClient(closureReasonId, today));
-        assertNotNull(closeResp.getClientId());
-        assertClientStatus(clientId, STATUS_CLOSED);
-
-        PostClientsClientIdResponse reactivateResp = clientHelper.reactivateClient(clientId, ClientRequestBuilders.reactivateClient(today));
-        assertNotNull(reactivateResp.getClientId());
-        assertClientStatus(clientId, STATUS_PENDING);
-    }
-
-    @Test
-    @Order(7)
     void testUpdateClient() {
         String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
 
@@ -201,7 +97,7 @@ public class FeignClientLifecycleTest extends FeignIntegrationTest {
     }
 
     @Test
-    @Order(8)
+    @Order(3)
     void testDeletePendingClient() {
         String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
 
@@ -215,7 +111,7 @@ public class FeignClientLifecycleTest extends FeignIntegrationTest {
     }
 
     @Test
-    @Order(9)
+    @Order(4)
     void testSearchClient() {
         String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
 
@@ -232,7 +128,7 @@ public class FeignClientLifecycleTest extends FeignIntegrationTest {
     }
 
     @Test
-    @Order(10)
+    @Order(5)
     void testGetClientAccounts() {
         String today = Utils.dateFormatter.format(Utils.getLocalDateOfTenant());
 

@@ -243,6 +243,70 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
     }
 
     @Override
+    public void applyChargeback(final WorkingCapitalLoan loan, final LocalDate transactionDate) {
+        if (!chargebackRaisesMinimumPayment(loan) || isBreachEvaluationDisabled(loan.getId())) {
+            return;
+        }
+        // The day before: a period that ends on the chargeback date already contains it.
+        generateNextPeriodIfNeeded(loan, transactionDate.minusDays(1));
+        syncChargebackAmounts(loan);
+    }
+
+    @Override
+    public void syncChargebackAmounts(final WorkingCapitalLoan loan) {
+        if (!chargebackRaisesMinimumPayment(loan) || isBreachEvaluationDisabled(loan.getId())) {
+            return;
+        }
+        final LocalDate businessDate = DateUtils.getBusinessLocalDate();
+        final List<WorkingCapitalLoanBreachSchedule> periods = repository.findByLoanIdOrderByPeriodNumberAsc(loan.getId());
+        final WorkingCapitalLoanNearBreachBaseline nearBreachBaseline = WorkingCapitalLoanNearBreachBaseline.of(periods, businessDate);
+        if (!updateChargebackAmounts(loan, periods, businessDate)) {
+            return;
+        }
+        repository.saveAllAndFlush(periods);
+        recalculatePastDueAmount(loan);
+        nearBreachRederivation.rederiveSince(loan, periods, nearBreachBaseline, false);
+    }
+
+    /**
+     * Writes the chargeback amount of each period and changes its minimum payment by the same amount. The caller must
+     * invoke {@link #recalculatePastDueAmount(WorkingCapitalLoan)} afterwards, which applies the caps again.
+     *
+     * @return whether a period changed
+     */
+    private boolean updateChargebackAmounts(final WorkingCapitalLoan loan, final List<WorkingCapitalLoanBreachSchedule> periods,
+            final LocalDate businessDate) {
+        if (periods.isEmpty() || !chargebackRaisesMinimumPayment(loan)) {
+            return false;
+        }
+        final List<TransactionDateAndAmountHolder> chargebacks = transactionRepository.findActiveChargebackAmounts(loan.getId());
+        boolean changed = false;
+        for (final WorkingCapitalLoanBreachSchedule period : periods) {
+            final BigDecimal chargebackAmount = TransactionDateAndAmountHolder.sumBetween(chargebacks, period.getFromDate(),
+                    period.getToDate());
+            final BigDecimal change = chargebackAmount.subtract(MathUtil.nullToZero(period.getChargebackAmount()));
+            if (change.signum() == 0) {
+                continue;
+            }
+            period.setChargebackAmount(chargebackAmount);
+            period.setMinPaymentAmount(MathUtil.nullToZero(period.getMinPaymentAmount()).add(change).max(BigDecimal.ZERO));
+            recalculateOutstanding(period);
+            recomputeBreach(period, businessDate);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private boolean chargebackRaisesMinimumPayment(final WorkingCapitalLoan loan) {
+        final WorkingCapitalLoanProductRelatedDetails details = loan.getLoanProductRelatedDetails();
+        return details != null && details.isChargebackRaisesBreachMinimumPayment();
+    }
+
+    private void recalculateOutstanding(final WorkingCapitalLoanBreachSchedule period) {
+        period.setOutstandingAmount(MathUtil.subtract(period.getMinPaymentAmount(), period.getPaidAmount()).max(BigDecimal.ZERO));
+    }
+
+    @Override
     public boolean evaluateBreach(final WorkingCapitalLoan loan, final LocalDate businessDate) {
         // Sweep every expired period, not just the one covering the business date: with a LOAN_CREATION anchor the
         // first period can expire before the first COB touches the loan, so a single-period lookup would leave it
@@ -331,6 +395,8 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
             recomputeBreach(period, businessDate);
             fromDate = period.getToDate().plusDays(1);
         }
+        // The new period dates can move a chargeback to a different period.
+        updateChargebackAmounts(loan, periods, businessDate);
         applyActiveResetFlags(loan.getId(), periods);
         repository.saveAll(periods);
         recalculatePastDueAmount(loan);
@@ -372,13 +438,14 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
 
     /**
      * Writes the demand of a period when the parameters governing it resolve to a different amount. A replay that
-     * changed nothing leaves the period exactly as it found it, so it stays idempotent.
+     * changed nothing leaves the period exactly as it found it, so it stays idempotent. The chargebacks of the period
+     * are added to the resolved demand.
      */
     private void applyResolvedDemand(final WorkingCapitalLoanBreachSchedule period, final BigDecimal minPaymentAmount) {
         if (!MathUtil.isEqualTo(period.getBaseMinPaymentAmount(), minPaymentAmount)) {
             period.setBaseMinPaymentAmount(minPaymentAmount);
-            period.setMinPaymentAmount(minPaymentAmount);
-            period.setOutstandingAmount(MathUtil.subtract(minPaymentAmount, period.getPaidAmount()).max(BigDecimal.ZERO));
+            period.setMinPaymentAmount(MathUtil.add(minPaymentAmount, period.getChargebackAmount()));
+            recalculateOutstanding(period);
         }
     }
 
@@ -477,6 +544,7 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
         final List<WorkingCapitalLoanBreachSchedule> breachPeriods = repository.findByLoanIdOrderByPeriodNumberAsc(loan.getId());
         final WorkingCapitalLoanNearBreachBaseline nearBreachBaseline = baselineBeforeRebuild != null ? baselineBeforeRebuild
                 : WorkingCapitalLoanNearBreachBaseline.of(breachPeriods, businessDate);
+        updateChargebackAmounts(loan, breachPeriods, businessDate);
         resetAllPeriodsForReprocessing(breachPeriods);
         applyActiveResetFlags(loan.getId(), breachPeriods);
 
@@ -785,10 +853,10 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
      * exceed what is still owed, and a period must never demand more than the balance.
      *
      * <p>
-     * The cap is always derived from {@code baseMinPaymentAmount}, never from the possibly already-capped
-     * {@code minPaymentAmount}, so it is idempotent and lifts again on its own - up to the calculated minimum payment -
-     * when the balance grows. The base is left untouched here; it is written only where the minimum payment is
-     * calculated or rescheduled.
+     * The cap is always derived from {@code baseMinPaymentAmount} plus the chargebacks of the period, never from the
+     * possibly already-capped {@code minPaymentAmount}, so it is idempotent and lifts again on its own - up to the
+     * calculated minimum payment - when the balance grows. The base is left untouched here; it is written only where
+     * the minimum payment is calculated or rescheduled.
      *
      * <p>
      * The remaining principal includes any principal adjustment re-injected by an over-refunding credit balance refund,
@@ -811,18 +879,20 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
         }
         // A period predating the base column carries no base to restore from; its current minimum payment is the best
         // available stand-in. The Liquibase backfill means this only applies to rows written before the upgrade.
-        final BigDecimal baseMinPaymentAmount = lastPeriod.getBaseMinPaymentAmount() != null ? lastPeriod.getBaseMinPaymentAmount()
+        final BigDecimal uncappedMinPaymentAmount = lastPeriod.getBaseMinPaymentAmount() != null
+                ? MathUtil.add(lastPeriod.getBaseMinPaymentAmount(), lastPeriod.getChargebackAmount())
                 : MathUtil.nullToZero(lastPeriod.getMinPaymentAmount());
         final BigDecimal paidAmount = MathUtil.nullToZero(lastPeriod.getPaidAmount());
         final BigDecimal cap = MathUtil.add(paidAmount, MathUtil.nullToZero(balance.getPrincipalOutstanding()));
-        final BigDecimal cappedMinPaymentAmount = baseMinPaymentAmount.min(cap);
+        final BigDecimal cappedMinPaymentAmount = uncappedMinPaymentAmount.min(cap);
 
         lastPeriod.setMinPaymentAmount(cappedMinPaymentAmount);
         lastPeriod.setOutstandingAmount(MathUtil.subtract(cappedMinPaymentAmount, paidAmount).max(BigDecimal.ZERO));
         recomputeBreach(lastPeriod, businessDate);
-        if (cappedMinPaymentAmount.compareTo(baseMinPaymentAmount) < 0) {
+        if (cappedMinPaymentAmount.compareTo(uncappedMinPaymentAmount) < 0) {
             log.debug("Capped Breach Schedule period {} minimum payment from {} to {} for WC loan {} - remaining principal {}",
-                    lastPeriod.getPeriodNumber(), baseMinPaymentAmount, cappedMinPaymentAmount, loanId, balance.getPrincipalOutstanding());
+                    lastPeriod.getPeriodNumber(), uncappedMinPaymentAmount, cappedMinPaymentAmount, loanId,
+                    balance.getPrincipalOutstanding());
         }
     }
 }

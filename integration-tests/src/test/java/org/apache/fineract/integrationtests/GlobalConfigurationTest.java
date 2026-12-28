@@ -32,7 +32,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.CacheSwitchRequest;
-import org.apache.fineract.client.models.GetGlobalConfigurationsResponse;
 import org.apache.fineract.client.models.GlobalConfigurationPropertyData;
 import org.apache.fineract.client.models.PostColumnHeaderData;
 import org.apache.fineract.client.models.PostDataTablesRequest;
@@ -45,6 +44,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @SuppressWarnings({ "unchecked" })
 
@@ -66,13 +67,6 @@ public class GlobalConfigurationTest {
     public void tearDown() {
         globalConfigurationHelper.resetAllDefaultGlobalConfigurations();
         globalConfigurationHelper.verifyAllDefaultGlobalConfigurations();
-    }
-
-    @Test
-    public void testGlobalConfigurations() {
-        // Retrieving All Global Configuration details
-        final GetGlobalConfigurationsResponse globalConfig = globalConfigurationHelper.retrieveAllConfigurations();
-        Assertions.assertNotNull(globalConfig);
     }
 
     @Test
@@ -206,53 +200,16 @@ public class GlobalConfigurationTest {
         assertNull(unrestricted.getAllowedValues());
     }
 
-    @Test
-    public void testOriginatorCreationConfigurationExists() {
-        String configName = GlobalConfigurationConstants.ENABLE_ORIGINATOR_CREATION_DURING_LOAN_APPLICATION;
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ GlobalConfigurationConstants.ENABLE_ORIGINATOR_CREATION_DURING_LOAN_APPLICATION + ",false",
+            GlobalConfigurationConstants.ENABLE_INSTANT_DELINQUENCY_CALCULATION + ",true" })
+    public void testConfigurationExistsWithDefaultAndCanBeToggled(String configName, boolean expectedDefault) {
         GlobalConfigurationPropertyData config = globalConfigurationHelper.retrieveConfigurationByName(configName);
 
         Assertions.assertNotNull(config, "Configuration should exist");
         assertEquals(configName, config.getName(), "Configuration name should match");
-        assertEquals(false, config.getEnabled(), "Configuration should be disabled by default");
+        assertEquals(expectedDefault, config.getEnabled(), "Configuration should have the default enabled flag");
         assertEquals(false, config.getTrapDoor(), "Configuration should not be a trap door");
-    }
-
-    @Test
-    public void testOriginatorCreationConfigurationCanBeEnabled() {
-        String configName = GlobalConfigurationConstants.ENABLE_ORIGINATOR_CREATION_DURING_LOAN_APPLICATION;
-        GlobalConfigurationPropertyData config = globalConfigurationHelper.retrieveConfigurationByName(configName);
-        Assertions.assertNotNull(config);
-
-        try {
-            globalConfigurationHelper.updateGlobalConfiguration(configName, new PutGlobalConfigurationsRequest().enabled(true));
-            GlobalConfigurationPropertyData enabledConfig = globalConfigurationHelper.retrieveConfigurationByName(configName);
-            assertEquals(true, enabledConfig.getEnabled(), "Configuration should be enabled after update");
-
-            globalConfigurationHelper.updateGlobalConfiguration(configName, new PutGlobalConfigurationsRequest().enabled(false));
-            GlobalConfigurationPropertyData disabledConfig = globalConfigurationHelper.retrieveConfigurationByName(configName);
-            assertEquals(false, disabledConfig.getEnabled(), "Configuration should be disabled after update");
-        } finally {
-            globalConfigurationHelper.updateGlobalConfiguration(configName,
-                    new PutGlobalConfigurationsRequest().enabled(config.getEnabled()));
-        }
-    }
-
-    @Test
-    public void testInstantDelinquencyCalculationConfigurationExists() {
-        String configName = GlobalConfigurationConstants.ENABLE_INSTANT_DELINQUENCY_CALCULATION;
-        GlobalConfigurationPropertyData config = globalConfigurationHelper.retrieveConfigurationByName(configName);
-
-        Assertions.assertNotNull(config, "Configuration should exist");
-        assertEquals(configName, config.getName(), "Configuration name should match");
-        assertEquals(true, config.getEnabled(), "Configuration should be enabled by default");
-        assertEquals(false, config.getTrapDoor(), "Configuration should not be a trap door");
-    }
-
-    @Test
-    public void testInstantDelinquencyCalculationConfigurationCanBeEnabled() {
-        String configName = GlobalConfigurationConstants.ENABLE_INSTANT_DELINQUENCY_CALCULATION;
-        GlobalConfigurationPropertyData config = globalConfigurationHelper.retrieveConfigurationByName(configName);
-        Assertions.assertNotNull(config);
 
         try {
             globalConfigurationHelper.updateGlobalConfiguration(configName, new PutGlobalConfigurationsRequest().enabled(true));

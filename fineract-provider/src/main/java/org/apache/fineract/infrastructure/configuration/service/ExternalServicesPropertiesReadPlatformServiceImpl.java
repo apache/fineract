@@ -34,9 +34,7 @@ import org.apache.fineract.infrastructure.core.service.StringUtil;
 import org.apache.fineract.infrastructure.gcm.domain.NotificationConfigurationData;
 import org.apache.fineract.query.QCExternalService;
 import org.apache.fineract.query.QCExternalServiceProperties;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,30 +62,6 @@ public class ExternalServicesPropertiesReadPlatformServiceImpl implements Extern
             return new ExternalServicesPropertiesData().setName(name).setValue(value);
         }
 
-    }
-
-    private static final class MessageGatewayDataExtractor implements ResultSetExtractor<MessageGatewayConfigurationData> {
-
-        @Override
-        public MessageGatewayConfigurationData extractData(final ResultSet rs) throws SQLException, DataAccessException {
-            String host = null;
-            int port = 9191;
-            String endPoint = null;
-            String tenantAppKey = null;
-
-            while (rs.next()) {
-                if (rs.getString("name").equalsIgnoreCase(ExternalServicesConstants.SMS_HOST)) {
-                    host = rs.getString("value");
-                } else if (rs.getString("name").equalsIgnoreCase(ExternalServicesConstants.SMS_PORT)) {
-                    port = rs.getInt("value");
-                } else if (rs.getString("name").equalsIgnoreCase(ExternalServicesConstants.SMS_END_POINT)) {
-                    endPoint = rs.getString("value");
-                } else if (rs.getString("name").equalsIgnoreCase(ExternalServicesConstants.SMS_TENANT_APP_KEY)) {
-                    tenantAppKey = rs.getString("value");
-                }
-            }
-            return new MessageGatewayConfigurationData(null, null, host, port, endPoint, null, null, false, tenantAppKey);
-        }
     }
 
     @Override
@@ -142,12 +116,27 @@ public class ExternalServicesPropertiesReadPlatformServiceImpl implements Extern
 
     @Override
     public MessageGatewayConfigurationData getSMSGateway() {
-        final ResultSetExtractor<MessageGatewayConfigurationData> resultSetExtractor = new MessageGatewayDataExtractor();
-        final String sql = "SELECT esp.name, esp.value FROM c_external_service_properties esp inner join c_external_service es on esp.external_service_id = es.id where es.name = '"
-                + ExternalServicesConstants.SMS_SERVICE_NAME + "'";
-        final MessageGatewayConfigurationData messageGatewayConfigurationData = this.jdbcTemplate.query(sql, resultSetExtractor,
-                new Object[] {});
-        return messageGatewayConfigurationData;
+        final List<Tuple> rows = queryFactory.select(esp.name, esp.value).from(esp).innerJoin(es).on(esp.externalServiceId.eq(es.id))
+                .where(es.name.eq(ExternalServicesConstants.SMS_SERVICE_NAME)).fetch();
+
+        String host = null;
+        int port = 9191;
+        String endPoint = null;
+        String tenantAppKey = null;
+        for (final Tuple row : rows) {
+            final String name = row.get(esp.name);
+            final String value = row.get(esp.value);
+            if (ExternalServicesConstants.SMS_HOST.equalsIgnoreCase(name)) {
+                host = value;
+            } else if (ExternalServicesConstants.SMS_PORT.equalsIgnoreCase(name)) {
+                port = value == null ? 0 : Integer.parseInt(value.strip());
+            } else if (ExternalServicesConstants.SMS_END_POINT.equalsIgnoreCase(name)) {
+                endPoint = value;
+            } else if (ExternalServicesConstants.SMS_TENANT_APP_KEY.equalsIgnoreCase(name)) {
+                tenantAppKey = value;
+            }
+        }
+        return new MessageGatewayConfigurationData(null, null, host, port, endPoint, null, null, false, tenantAppKey);
     }
 
     @Override
@@ -180,34 +169,27 @@ public class ExternalServicesPropertiesReadPlatformServiceImpl implements Extern
 
     }
 
-    private static final class NotificationDataExtractor implements ResultSetExtractor<NotificationConfigurationData> {
-
-        @Override
-        public NotificationConfigurationData extractData(final ResultSet rs) throws SQLException, DataAccessException {
-            String serverKey = null;
-            String gcmEndPoint = null;
-            String fcmEndPoint = null;
-            while (rs.next()) {
-                if (rs.getString("name").equalsIgnoreCase(ExternalServicesConstants.NOTIFICATION_SERVER_KEY)) {
-                    serverKey = rs.getString("value");
-                } else if (rs.getString("name").equalsIgnoreCase(ExternalServicesConstants.NOTIFICATION_GCM_END_POINT)) {
-                    gcmEndPoint = rs.getString("value");
-                } else if (rs.getString("name").equalsIgnoreCase(ExternalServicesConstants.NOTIFICATION_FCM_END_POINT)) {
-                    fcmEndPoint = rs.getString("value");
-                }
-            }
-            return new NotificationConfigurationData().setServerKey(serverKey).setGcmEndPoint(gcmEndPoint).setFcmEndPoint(fcmEndPoint);
-        }
-    }
-
     @Override
     public NotificationConfigurationData getNotificationConfiguration() {
-        final ResultSetExtractor<NotificationConfigurationData> resultSetExtractor = new NotificationDataExtractor();
-        final String sql = "SELECT esp.name, esp.value FROM c_external_service_properties esp inner join c_external_service es on esp.external_service_id = es.id where es.name = '"
-                + ExternalServicesConstants.NOTIFICATION_SERVICE_NAME + "'";
-        final NotificationConfigurationData notificationConfigurationData = this.jdbcTemplate.query(sql, resultSetExtractor,
-                new Object[] {});
-        return notificationConfigurationData;
+        List<Tuple> rows = queryFactory.select(esp.name, esp.value).from(esp).innerJoin(es).on(esp.externalServiceId.eq(es.id))
+                .where(es.name.eq(ExternalServicesConstants.NOTIFICATION_SERVICE_NAME)).fetch();
+
+        String serverKey = null;
+        String gcmEndPoint = null;
+        String fcmEndPoint = null;
+
+        for (Tuple t : rows) {
+            String name = t.get(esp.name);
+            String value = t.get(esp.value);
+            if (ExternalServicesConstants.NOTIFICATION_SERVER_KEY.equalsIgnoreCase(name)) {
+                serverKey = value;
+            } else if (ExternalServicesConstants.NOTIFICATION_GCM_END_POINT.equalsIgnoreCase(name)) {
+                gcmEndPoint = value;
+            } else if (ExternalServicesConstants.NOTIFICATION_FCM_END_POINT.equalsIgnoreCase(name)) {
+                fcmEndPoint = value;
+            }
+        }
+        return new NotificationConfigurationData().setServerKey(serverKey).setGcmEndPoint(gcmEndPoint).setFcmEndPoint(fcmEndPoint);
     }
 
 }

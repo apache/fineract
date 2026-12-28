@@ -76,6 +76,15 @@ class WorkingCapitalAdvancedPaymentAllocationsJsonParserTest {
                 .satisfies(error -> assertThat(error.getUserMessageGlobalisationCode()).isEqualTo("wc-payment-allocation-without-default"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"paymentAllocation\":null}", "{}" })
+    void rejectsNullOrMissingPaymentAllocation(final String json) {
+        final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> parser.assembleWCPaymentAllocationRules(command(json)));
+        assertThat(exception.getErrors()).singleElement()
+                .satisfies(error -> assertThat(error.getUserMessageGlobalisationCode()).isEqualTo("wc-payment-allocation-without-default"));
+    }
+
     @Test
     void mapsAllSupportedTransactionTypes() {
         JsonArray allocations = new JsonArray();

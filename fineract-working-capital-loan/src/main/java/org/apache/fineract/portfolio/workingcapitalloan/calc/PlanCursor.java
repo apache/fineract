@@ -20,6 +20,8 @@ package org.apache.fineract.portfolio.workingcapitalloan.calc;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalAmortizationType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalPaymentAmountCalculationStrategy;
@@ -39,10 +41,15 @@ import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCap
  * arrived. This class is that recursion, held as a cursor.
  *
  * <p>
- * It is a cursor rather than a precomputed table because it is only ever read at a total that has grown: money
- * collected never goes down. So it walks forward on demand, one plan instalment at a time, and over a whole schedule it
- * takes no more steps than the schedule has days. Reading it between two of its own steps interpolates within that
- * step, which is what earns a partly-covered day a proportional share of its fee.
+ * It is a cursor rather than a precomputed table because it is almost always read at a total that has grown. So it
+ * walks forward on demand, one plan instalment at a time, and over a whole schedule it takes no more steps than the
+ * schedule has days. Reading it between two of its own steps interpolates within that step, which is what earns a
+ * partly-covered day a proportional share of its fee.
+ *
+ * <p>
+ * The money collected goes down only when a repayment is charged back. The cursor keeps the position and the fee of
+ * every step it has taken, so it can read the fee at a lower total too, and step forward again from there when the
+ * money comes back in. The fee earned stays a function of the money collected and nothing else.
  *
  * <p>
  * A rate change repositions it onto the day's reality rather than restarting it. Fee earned under the old rate stays
@@ -71,9 +78,13 @@ final class PlanCursor {
     /** Money the plan has billed up to the cursor's position. */
     private BigDecimal billed;
 
-    /** Position and earnings at the cursor's previous step, so a read between the two can interpolate. */
-    private BigDecimal previousEarned;
-    private BigDecimal previousBilled;
+    /**
+     * The money billed and the fee earned at the end of every step taken, in ascending order of the money billed and
+     * starting at nothing. A read between two of them interpolates within that step, whether it is the last step or an
+     * earlier one: a chargeback reads the cursor back at a lower total.
+     */
+    private final List<BigDecimal> stepBilled = new ArrayList<>();
+    private final List<BigDecimal> stepEarned = new ArrayList<>();
 
     private AmortizationParams.Solved solved;
     /** Steps taken since the last solve, so the closing remainder is billed on the right one. */
@@ -135,8 +146,8 @@ final class PlanCursor {
         this.balance = netDisbursement;
         this.earned = BigDecimal.ZERO;
         this.billed = BigDecimal.ZERO;
-        this.previousEarned = BigDecimal.ZERO;
-        this.previousBilled = BigDecimal.ZERO;
+        this.stepBilled.add(BigDecimal.ZERO);
+        this.stepEarned.add(BigDecimal.ZERO);
         this.solved = AmortizationParams.requireAnnualEirWithinCap(solved);
         this.stepsInSolve = 0;
         this.exhausted = false;
@@ -173,11 +184,21 @@ final class PlanCursor {
         // as the new baseline would hand the borrower the rest of that instalment's fee for free, and a rate change
         // would appear to restate fee that was already earned.
         final BigDecimal earnedAtCollected = feeEarnedAt(collectedSoFar);
+        // The steps up to the money collected stay, so a chargeback after the change can still read back across it.
+        // The steps beyond it belong to the old plan and are dropped: the new plan continues from the money collected.
+        int kept = stepBilled.size();
+        while (kept > 1 && stepBilled.get(kept - 1).compareTo(collectedSoFar) >= 0) {
+            kept--;
+        }
+        stepBilled.subList(kept, stepBilled.size()).clear();
+        stepEarned.subList(kept, stepEarned.size()).clear();
+        if (stepBilled.getLast().compareTo(collectedSoFar) < 0) {
+            stepBilled.add(collectedSoFar);
+            stepEarned.add(earnedAtCollected);
+        }
         this.balance = balanceNow;
-        this.earned = earnedAtCollected;
-        this.billed = collectedSoFar;
-        this.previousEarned = earnedAtCollected;
-        this.previousBilled = collectedSoFar;
+        this.earned = stepEarned.getLast();
+        this.billed = stepBilled.getLast();
         this.stepsInSolve = 0;
         this.exhausted = false;
         this.solved = AmortizationParams.requireAnnualEirWithinCap(AmortizationParams.solve(amortizationType, this.balance,
@@ -191,6 +212,10 @@ final class PlanCursor {
      * Steps the plan forward until it has billed at least as much as has been collected, then reads back to
      * {@code collected} within the step it landed in. Once the plan has nothing left to bill the fee stops growing:
      * money handed over beyond the payable earns nothing, because there is nothing left to earn.
+     *
+     * <p>
+     * A total lower than an earlier read - the money collected after a chargeback - is read the same way, within the
+     * earlier step it falls in.
      */
     BigDecimal feeEarnedAt(final BigDecimal collected) {
         if (collected.signum() <= 0) {
@@ -202,16 +227,42 @@ final class PlanCursor {
         if (billed.compareTo(collected) <= 0) {
             return earned;
         }
-        // Landed past the money: the cursor stepped over it, so read back into the step it is standing in. The fee
-        // that step earns is spread across the money it bills, and the money collected covers part of it.
-        final BigDecimal span = billed.subtract(previousBilled, mc);
-        if (span.signum() <= 0) {
-            return earned;
+        // The cursor is past the money, so read back into the step the money falls in. The fee that step earns is
+        // spread across the money it bills, and the money collected covers part of it.
+        final int stepIndex = firstStepBilledAtLeast(collected);
+        final BigDecimal stepEndBilled = stepBilled.get(stepIndex);
+        final BigDecimal stepEndEarned = stepEarned.get(stepIndex);
+        if (stepEndBilled.compareTo(collected) == 0) {
+            return stepEndEarned;
         }
-        final BigDecimal into = collected.subtract(previousBilled, mc);
+        final BigDecimal stepStartBilled = stepBilled.get(stepIndex - 1);
+        final BigDecimal stepStartEarned = stepEarned.get(stepIndex - 1);
+        final BigDecimal span = stepEndBilled.subtract(stepStartBilled, mc);
+        if (span.signum() <= 0) {
+            return stepEndEarned;
+        }
+        final BigDecimal into = collected.subtract(stepStartBilled, mc);
         final BigDecimal fractionOfTheStepPaid = into.divide(span, mc);
-        final BigDecimal feeTheStepEarns = earned.subtract(previousEarned, mc);
-        return previousEarned.add(feeTheStepEarns.multiply(fractionOfTheStepPaid, mc), mc);
+        final BigDecimal feeTheStepEarns = stepEndEarned.subtract(stepStartEarned, mc);
+        return stepStartEarned.add(feeTheStepEarns.multiply(fractionOfTheStepPaid, mc), mc);
+    }
+
+    /**
+     * Index of the first recorded step whose money billed is at least {@code collected}. Only called when the last step
+     * is past {@code collected} and {@code collected} is positive, so the answer is at least 1.
+     */
+    private int firstStepBilledAtLeast(final BigDecimal collected) {
+        int low = 1;
+        int high = stepBilled.size() - 1;
+        while (low < high) {
+            final int mid = (low + high) >>> 1;
+            if (stepBilled.get(mid).compareTo(collected) >= 0) {
+                high = mid;
+            } else {
+                low = mid + 1;
+            }
+        }
+        return low;
     }
 
     /** One plan instalment: accrue on the balance, bill what the plan asks for, and draw the balance down. */
@@ -227,10 +278,10 @@ final class PlanCursor {
             exhausted = true;
             return;
         }
-        previousEarned = earned;
-        previousBilled = billed;
         earned = earned.add(step.fee(), mc);
         billed = billed.add(step.instalment(), mc);
         balance = step.balanceAfter();
+        stepBilled.add(billed);
+        stepEarned.add(earned);
     }
 }

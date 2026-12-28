@@ -22,6 +22,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
+import org.apache.fineract.avro.generic.v1.StringEnumOptionDataV1;
+import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalDelinquencyBucketDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanAccountDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanBreachSchedulePeriodDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanChargeDataV1;
@@ -31,8 +33,12 @@ import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanDelinque
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanDisbursementDetailDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanPeriodPaymentRateChangeDataV1;
 import org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalLoanSummaryDataV1;
+import org.apache.fineract.infrastructure.core.data.StringEnumOptionData;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.infrastructure.event.external.service.serialization.mapper.support.AvroMapperConfig;
+import org.apache.fineract.portfolio.delinquency.data.DelinquencyBucketData;
+import org.apache.fineract.portfolio.delinquency.domain.DelinquencyFrequencyType;
+import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentType;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanBreachScheduleData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanChargeData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanCollectionData;
@@ -58,6 +64,7 @@ public interface WorkingCapitalLoanAccountDataMapper {
     @Mapping(source = "delinquencyStartType", target = "delinquency.delinquencyStartType")
     @Mapping(source = "delinquencyStartDate", target = "delinquency.delinquencyStartDate")
     @Mapping(source = "delinquencyEffectiveStartDate", target = "delinquency.delinquencyEffectiveStartDate")
+    @Mapping(source = "delinquencyBucket", target = "delinquency.delinquencyBucket")
     @Mapping(source = "breach.id", target = "breach.id")
     @Mapping(source = "breach.name", target = "breach.name")
     @Mapping(source = "breach.breachFrequency", target = "breach.breachFrequency")
@@ -138,6 +145,18 @@ public interface WorkingCapitalLoanAccountDataMapper {
     WorkingCapitalLoanDelinquencyScheduleTagDataV1 map(WorkingCapitalLoanRangeScheduleDelinquencyData source);
 
     WorkingCapitalLoanBreachSchedulePeriodDataV1 map(WorkingCapitalLoanBreachScheduleData source);
+
+    WorkingCapitalDelinquencyBucketDataV1 map(DelinquencyBucketData source);
+
+    default StringEnumOptionDataV1 map(final DelinquencyFrequencyType source) {
+        return source == null ? null : toStringEnumOptionDataV1(source.toData());
+    }
+
+    default StringEnumOptionDataV1 map(final DelinquencyMinimumPaymentType source) {
+        return source == null ? null : toStringEnumOptionDataV1(source.toData());
+    }
+
+    StringEnumOptionDataV1 toStringEnumOptionDataV1(StringEnumOptionData source);
 
     List<WorkingCapitalLoanBreachSchedulePeriodDataV1> mapBreachSchedule(List<WorkingCapitalLoanBreachScheduleData> source);
 

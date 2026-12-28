@@ -1,0 +1,247 @@
+/**
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements. See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership. The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License. You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+package org.apache.fineract.portfolio.loanaccount.service;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.infrastructure.event.business.BusinessEventListener;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanDeferredChargeBalance;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class LoanDeferredChargeAmortizationEventServiceTest {
+
+    private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 1, 3);
+
+    @Mock
+    private BusinessEventNotifierService businessEventNotifierService;
+    @Mock
+    private LoanDeferredChargeAmortizationProcessingService processingService;
+    @Mock
+    private LoanDeferredChargeBalanceRepository balanceRepository;
+    @Mock
+    private Loan loan;
+    @Mock
+    private LoanProductRelatedDetail productDetail;
+    @Mock
+    private LoanTransaction chargeOffTransaction;
+
+    private LoanDeferredChargeAmortizationEventService underTest;
+    private BusinessEventListener<LoanCloseBusinessEvent> closeListener;
+    private BusinessEventListener<LoanBalanceChangedBusinessEvent> balanceChangedListener;
+    private BusinessEventListener<LoanChargeOffPreBusinessEvent> chargeOffPreListener;
+    private BusinessEventListener<LoanChargeOffPostBusinessEvent> chargeOffPostListener;
+    private BusinessEventListener<LoanUndoChargeOffBusinessEvent> undoChargeOffListener;
+    private FineractPlatformTenant originalTenant;
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() {
+        originalTenant = ThreadLocalContextUtil.getTenant();
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "test", "Test Tenant", "Asia/Kolkata", null));
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(
+                Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE, BusinessDateType.COB_DATE, BUSINESS_DATE.minusDays(1))));
+
+        underTest = new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, processingService, balanceRepository);
+        underTest.addListeners();
+
+        final ArgumentCaptor<BusinessEventListener> preListenerCaptor = ArgumentCaptor.forClass(BusinessEventListener.class);
+        verify(businessEventNotifierService).addPreBusinessEventListener(eq(LoanChargeOffPreBusinessEvent.class),
+                preListenerCaptor.capture());
+        chargeOffPreListener = preListenerCaptor.getValue();
+
+        final ArgumentCaptor<Class> postClassCaptor = ArgumentCaptor.forClass(Class.class);
+        final ArgumentCaptor<BusinessEventListener> postListenerCaptor = ArgumentCaptor.forClass(BusinessEventListener.class);
+        verify(businessEventNotifierService, org.mockito.Mockito.times(4)).addPostBusinessEventListener(postClassCaptor.capture(),
+                postListenerCaptor.capture());
+        final List<Class> postClasses = postClassCaptor.getAllValues();
+        final List<BusinessEventListener> postListeners = postListenerCaptor.getAllValues();
+        for (int i = 0; i < postClasses.size(); i++) {
+            if (postClasses.get(i) == LoanCloseBusinessEvent.class) {
+                closeListener = postListeners.get(i);
+            } else if (postClasses.get(i) == LoanBalanceChangedBusinessEvent.class) {
+                balanceChangedListener = postListeners.get(i);
+            } else if (postClasses.get(i) == LoanChargeOffPostBusinessEvent.class) {
+                chargeOffPostListener = postListeners.get(i);
+            } else if (postClasses.get(i) == LoanUndoChargeOffBusinessEvent.class) {
+                undoChargeOffListener = postListeners.get(i);
+            }
+        }
+
+        lenient().when(loan.getId()).thenReturn(1L);
+        lenient().when(loan.getLoanProductRelatedDetail()).thenReturn(productDetail);
+        lenient().when(chargeOffTransaction.getLoan()).thenReturn(loan);
+        lenient().when(chargeOffTransaction.isChargeOff()).thenReturn(true);
+        lenient().when(chargeOffTransaction.getTypeOf()).thenReturn(LoanTransactionType.CHARGE_OFF);
+    }
+
+    @AfterEach
+    void tearDown() {
+        ThreadLocalContextUtil.reset();
+        ThreadLocalContextUtil.setTenant(originalTenant);
+    }
+
+    @Test
+    void closeListener_releasesWithJournalWhenClosedWithOpenBalances() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
+        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
+
+        closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));
+
+        verify(processingService).processDeferredChargeAmortizationOnLoanClosure(loan, true);
+    }
+
+    @Test
+    void closeListener_skipsWhileLoanStillActive_asPreCloseWouldSee() {
+        // closeLoan notifies Pre LoanCloseBusinessEvent before status changes; a pre listener would see ACTIVE and
+        // skip. This post listener must only release after the loan is already closed.
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+
+        closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));
+
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanClosure(eq(loan), eq(true));
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanClosure(eq(loan), eq(false));
+    }
+
+    @Test
+    void balanceChangedListener_releasesWithJournalWhenOverpaidWithOpenBalances() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.getStatus()).thenReturn(LoanStatus.OVERPAID);
+        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
+
+        balanceChangedListener.onBusinessEvent(new LoanBalanceChangedBusinessEvent(loan));
+
+        verify(processingService).processDeferredChargeAmortizationOnLoanClosure(loan, true);
+    }
+
+    @Test
+    void listeners_skipWhenChargeAmortizationDisabled() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(false);
+
+        closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));
+        balanceChangedListener.onBusinessEvent(new LoanBalanceChangedBusinessEvent(loan));
+        chargeOffPreListener.onBusinessEvent(new LoanChargeOffPreBusinessEvent(loan));
+        chargeOffPostListener.onBusinessEvent(new LoanChargeOffPostBusinessEvent(chargeOffTransaction));
+        undoChargeOffListener.onBusinessEvent(new LoanUndoChargeOffBusinessEvent(chargeOffTransaction));
+
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanClosure(eq(loan), eq(false));
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanClosure(eq(loan), eq(true));
+        verify(processingService, never()).processDeferredChargeAmortizationBeforeChargeOff(any(), any());
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanChargeOff(any(), any());
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanUndoChargeOff(any());
+    }
+
+    @Test
+    void listeners_skipWhenNoOpenBalances() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
+        when(loan.isChargedOff()).thenReturn(true);
+        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of());
+
+        closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));
+        chargeOffPostListener.onBusinessEvent(new LoanChargeOffPostBusinessEvent(chargeOffTransaction));
+
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanClosure(eq(loan), eq(true));
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanChargeOff(any(), any());
+    }
+
+    @Test
+    void chargeOffPre_runsBeforeChargeOffThroughChargeOffDate() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        final LocalDate chargeOffDate = BUSINESS_DATE.minusDays(2);
+
+        chargeOffPreListener.onBusinessEvent(new LoanChargeOffPreBusinessEvent(loan, chargeOffDate));
+
+        verify(processingService).processDeferredChargeAmortizationBeforeChargeOff(loan, chargeOffDate);
+    }
+
+    @Test
+    void chargeOffPre_fallsBackToBusinessDateWhenChargeOffDateMissing() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+
+        chargeOffPreListener.onBusinessEvent(new LoanChargeOffPreBusinessEvent(loan));
+
+        verify(processingService).processDeferredChargeAmortizationBeforeChargeOff(loan, BUSINESS_DATE);
+    }
+
+    @Test
+    void chargeOffPost_releasesWhenChargedOffWithOpenBalances() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isChargedOff()).thenReturn(true);
+        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
+
+        chargeOffPostListener.onBusinessEvent(new LoanChargeOffPostBusinessEvent(chargeOffTransaction));
+
+        verify(processingService).processDeferredChargeAmortizationOnLoanChargeOff(loan, chargeOffTransaction);
+    }
+
+    @Test
+    void undoChargeOff_restoresWhenLoanActiveAgain() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isChargedOff()).thenReturn(false);
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+
+        undoChargeOffListener.onBusinessEvent(new LoanUndoChargeOffBusinessEvent(chargeOffTransaction));
+
+        verify(processingService).processDeferredChargeAmortizationOnLoanUndoChargeOff(chargeOffTransaction);
+    }
+
+    @Test
+    void undoChargeOff_skipsWhenStillChargedOff() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+
+        undoChargeOffListener.onBusinessEvent(new LoanUndoChargeOffBusinessEvent(chargeOffTransaction));
+
+        verify(processingService, never()).processDeferredChargeAmortizationOnLoanUndoChargeOff(any());
+    }
+}

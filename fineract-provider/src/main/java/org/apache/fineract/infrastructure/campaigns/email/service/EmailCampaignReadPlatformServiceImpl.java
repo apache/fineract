@@ -22,8 +22,6 @@ import com.querydsl.core.Tuple;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.Date;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -40,8 +38,6 @@ import org.apache.fineract.infrastructure.campaigns.email.domain.EmailCampaignSt
 import org.apache.fineract.infrastructure.campaigns.email.domain.EmailCampaignType;
 import org.apache.fineract.infrastructure.campaigns.email.exception.EmailBusinessRuleNotFound;
 import org.apache.fineract.infrastructure.campaigns.email.exception.EmailCampaignNotFound;
-import org.apache.fineract.infrastructure.core.data.EnumOptionData;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.query.QMAppuser;
 import org.apache.fineract.query.QScheduledEmailCampaign;
@@ -49,12 +45,11 @@ import org.apache.fineract.query.QStretchyParameter;
 import org.apache.fineract.query.QStretchyReport;
 import org.apache.fineract.query.QStretchyReportParameter;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional(readOnly = true)
 public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPlatformService {
 
     private static final QScheduledEmailCampaign CAMPAIGN = new QScheduledEmailCampaign("ec");
@@ -63,93 +58,11 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
     private static final QMAppuser CLOSED_BY = new QMAppuser("clu");
     private static final QStretchyReport REPORT = new QStretchyReport("sr");
 
-    private final JdbcTemplate jdbcTemplate;
     private final SQLQueryFactory sqlQueryFactory;
 
-    private final EmailCampaignMapper emailCampaignMapper;
-
     @Autowired
-    public EmailCampaignReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, final SQLQueryFactory sqlQueryFactory) {
-        this.jdbcTemplate = jdbcTemplate;
+    public EmailCampaignReadPlatformServiceImpl(final SQLQueryFactory sqlQueryFactory) {
         this.sqlQueryFactory = sqlQueryFactory;
-        this.emailCampaignMapper = new EmailCampaignMapper();
-    }
-
-    private static final class EmailCampaignMapper implements RowMapper<EmailCampaignData> {
-
-        private static final String EMAIL_CAMPAIGN_SCHEMA = """
-                ec.id as id,
-                ec.campaign_name as campaignName,
-                ec.campaign_type as campaignType,
-                ec.business_rule_id as businessRuleId,
-                ec.email_subject as emailSubject,
-                ec.email_message as emailMessage,
-                ec.email_attachment_file_format as emailAttachmentFileFormat,
-                sr.id as stretchyReportId,
-                sr.report_name as reportName, sr.report_type as reportType, sr.report_subtype as reportSubType,
-                sr.report_category as reportCategory, sr.report_sql as reportSql, sr.description as reportDescription,
-                sr.core_report as coreReport, sr.use_report as useReport,
-                ec.stretchy_report_param_map as stretchyReportParamMap,
-                ec.param_value as paramValue,
-                ec.status_enum as statusEnum,
-                ec.recurrence as recurrence,
-                ec.recurrence_start_date as recurrenceStartDate,
-                ec.next_trigger_date as nextTriggerDate,
-                ec.last_trigger_date as lastTriggerDate,
-                ec.submittedon_date as submittedOnDate,
-                sbu.username as submittedByUsername,
-                ec.closedon_date as closedOnDate,
-                clu.username as closedByUsername,
-                acu.username as activatedByUsername,
-                ec.approvedon_date as activatedOnDate
-                from scheduled_email_campaign ec
-                left join m_appuser sbu on sbu.id = ec.submittedon_userid
-                left join m_appuser acu on acu.id = ec.approvedon_userid
-                left join m_appuser clu on clu.id = ec.closedon_userid
-                left join stretchy_report sr on ec.stretchy_report_id = sr.id\s""";
-
-        private EmailCampaignMapper() {}
-
-        private String schema() {
-            return EMAIL_CAMPAIGN_SCHEMA;
-        }
-
-        @Override
-        public EmailCampaignData mapRow(ResultSet rs, int rowNum) throws SQLException {
-            final Long id = JdbcSupport.getLong(rs, "id");
-            final String campaignName = rs.getString("campaignName");
-            final Integer campaignType = JdbcSupport.getInteger(rs, "campaignType");
-            final Long businessRuleId = JdbcSupport.getLong(rs, "businessRuleId");
-            final String paramValue = rs.getString("paramValue");
-            final String emailSubject = rs.getString("emailSubject");
-            final String emailMessage = rs.getString("emailMessage");
-            final String emailAttachmentFileFormatString = rs.getString("emailAttachmentFileFormat");
-            final String stretchyReportParamMap = rs.getString("stretchyReportParamMap");
-            final Long reportId = JdbcSupport.getLong(rs, "stretchyReportId");
-
-            final Integer statusId = JdbcSupport.getInteger(rs, "statusEnum");
-            final EnumOptionData status = EmailCampaignStatusEnumerations.status(statusId);
-            final ZonedDateTime nextTriggerDate = JdbcSupport.getDateTime(rs, "nextTriggerDate");
-            final LocalDate lastTriggerDate = JdbcSupport.getLocalDate(rs, "lastTriggerDate");
-
-            final LocalDate closedOnDate = JdbcSupport.getLocalDate(rs, "closedOnDate");
-            final String closedByUsername = rs.getString("closedByUsername");
-
-            final LocalDate submittedOnDate = JdbcSupport.getLocalDate(rs, "submittedOnDate");
-            final String submittedByUsername = rs.getString("submittedByUsername");
-
-            final LocalDate activatedOnDate = JdbcSupport.getLocalDate(rs, "activatedOnDate");
-            final String activatedByUsername = rs.getString("activatedByUsername");
-            final String recurrence = rs.getString("recurrence");
-            final ZonedDateTime recurrenceStartDate = JdbcSupport.getDateTime(rs, "recurrenceStartDate");
-            final EmailCampaignTimeLine emailCampaignTimeLine = new EmailCampaignTimeLine().setSubmittedOnDate(submittedOnDate)
-                    .setSubmittedByUsername(submittedByUsername).setActivatedOnDate(activatedOnDate)
-                    .setActivatedByUsername(activatedByUsername).setClosedOnDate(closedOnDate).setClosedByUsername(closedByUsername);
-
-            return EmailCampaignData.instance(id, campaignName, campaignType, businessRuleId, paramValue, status, emailSubject,
-                    emailMessage, emailAttachmentFileFormatString, reportId, stretchyReportParamMap, nextTriggerDate, lastTriggerDate,
-                    emailCampaignTimeLine, recurrenceStartDate, recurrence);
-        }
     }
 
     @Override
@@ -184,8 +97,8 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
 
         // QueryDSL ignores a null predicate, so the id condition is only added when a report id is given
         final List<Tuple> rows = this.sqlQueryFactory
-                .select(report.id, report.reportName, report.reportType, report.reportSubtype, report.description,
-                        parameter.parameterVariable, parameter.parameterFormatType, parameter.parameterLabel, parameter.parameterName)
+                .select(report.id, report.reportName, report.reportType, report.reportSubtype, report.description, parameter.parameterLabel,
+                        parameter.parameterName)
                 .from(report).leftJoin(reportParameter).on(reportParameter.reportId.eq(report.id)).leftJoin(parameter)
                 .on(parameter.id.eq(reportParameter.parameterId))
                 .where(report.reportType.eq(searchType), reportId != null ? report.id.eq(reportId.intValue()) : null).fetch();
@@ -211,14 +124,10 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
     }
 
     @Override
-    public EmailCampaignData retrieveOne(Long resourceId) {
-        final boolean isVisible = true;
-        try {
-            final String sql = "select " + this.emailCampaignMapper.schema() + " where ec.id = ? and ec.is_visible = ?";
-            return this.jdbcTemplate.queryForObject(sql, this.emailCampaignMapper, new Object[] { resourceId, isVisible }); // NOSONAR
-        } catch (final EmptyResultDataAccessException e) {
-            throw new EmailCampaignNotFound(resourceId, e);
-        }
+    @Transactional(readOnly = true)
+    public EmailCampaignData retrieveOne(final Long resourceId) {
+        return retrieveCampaigns(CAMPAIGN.id.eq(resourceId), CAMPAIGN.isVisible.isTrue()).stream().findFirst()
+                .orElseThrow(() -> new EmailCampaignNotFound(resourceId));
     }
 
     @Override

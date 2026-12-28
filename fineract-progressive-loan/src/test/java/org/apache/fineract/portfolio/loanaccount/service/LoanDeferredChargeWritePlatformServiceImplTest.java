@@ -86,6 +86,8 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
     private BusinessEventNotifierService businessEventNotifierService;
     @Mock
     private ExternalIdFactory externalIdFactory;
+    @Mock
+    private LoanJournalEntryPoster journalEntryPoster;
 
     @InjectMocks
     private LoanDeferredChargeWritePlatformServiceImpl underTest;
@@ -142,6 +144,7 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
         assertThat(balance.getPeriodType()).isEqualTo(ChargeAmortizationPeriodType.FULL_LOAN_TERM);
         assertThat(balance.getWindowEndDate()).isNull();
         verify(businessEventNotifierService).notifyPostBusinessEvent(any(LoanDeferredChargeTransactionCreatedBusinessEvent.class));
+        verify(journalEntryPoster).postJournalEntriesForLoanTransaction(transaction, false, false);
     }
 
     @Test
@@ -177,6 +180,18 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
         final LoanCharge loanCharge = amortizedCharge(3L, true, FUTURE_DUE_DATE, ChargeAmortizationPeriodType.FULL_LOAN_TERM, null);
 
         underTest.createForEffectiveCharge(loan, loanCharge, FUTURE_DUE_DATE);
+
+        verify(loanTransactionRepository, never()).saveAndFlush(any());
+        verify(deferredChargeBalanceRepository, never()).saveAndFlush(any());
+        verify(businessEventNotifierService, never()).notifyPostBusinessEvent(any());
+    }
+
+    @Test
+    void skipsWhenLoanChargedOff() {
+        when(loan.isChargedOff()).thenReturn(true);
+        final LoanCharge loanCharge = amortizedCharge(8L, true, DUE_DATE, ChargeAmortizationPeriodType.FULL_LOAN_TERM, null);
+
+        underTest.createForEffectiveCharge(loan, loanCharge, DUE_DATE);
 
         verify(loanTransactionRepository, never()).saveAndFlush(any());
         verify(deferredChargeBalanceRepository, never()).saveAndFlush(any());

@@ -291,14 +291,15 @@ public class ShareAccountCharge extends AbstractPersistableCustom<Long> {
     }
 
     /**
+     * Pays off this charge by the given amount.
+     *
      * @param incrementBy
      *            Amount used to pay off this charge
      * @return Actual amount paid on this charge
      */
     public Money updatePaidAmountBy(final Money incrementBy) {
         Money amountPaidToDate = Money.of(incrementBy.getCurrency(), this.amountPaid);
-        Money amountPaidOnThisCharge = Money.zero(incrementBy.getCurrency());
-        amountPaidOnThisCharge = incrementBy;
+        Money amountPaidOnThisCharge = incrementBy;
         amountPaidToDate = amountPaidToDate.plus(incrementBy);
         this.amountPaid = amountPaidToDate.getAmount();
         final Money amountExpected = Money.of(incrementBy.getCurrency(), this.amountPaid);

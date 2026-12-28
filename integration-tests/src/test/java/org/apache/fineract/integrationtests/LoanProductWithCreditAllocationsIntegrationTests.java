@@ -49,26 +49,6 @@ public class LoanProductWithCreditAllocationsIntegrationTests extends FeignLoanT
     private static final String PRINCIPAL_ONLY = "PRINCIPAL_ONLY";
 
     @Test
-    public void testCreateAndReadLoanProductWithAdvancedPaymentAndCreditAllocations() {
-        // given
-        AdvancedPaymentData defaultAllocation = createCustomDefaultPaymentAllocation();
-        AdvancedPaymentData repaymentPaymentAllocation = createRepaymentPaymentAllocation();
-
-        // when
-        PostLoanProductsRequest loanProductRequest = baseLoanProduct()
-                .addAdvancedPaymentAllocation(defaultAllocation, repaymentPaymentAllocation)
-                .addCreditAllocations(createChargebackAllocation()).buildRequest();
-        Long loanProductId = createLoanProduct(loanProductRequest);
-        Assertions.assertNotNull(loanProductId);
-        GetLoanProductsProductIdResponse loanProduct = retrieveLoanProduct(loanProductId);
-
-        // then
-        Assertions.assertNotNull(loanProduct.getCreditAllocation());
-        Assertions.assertEquals(1, loanProduct.getCreditAllocation().size());
-        Assertions.assertEquals(expectedRuleBasedChargebackAllocation(), loanProduct.getCreditAllocation().get(0));
-    }
-
-    @Test
     public void testCreateLoanProductAndLaterAddCreditAllocation() {
         // given
         AdvancedPaymentData defaultAllocation = createCustomDefaultPaymentAllocation();

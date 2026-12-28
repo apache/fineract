@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.CommandProcessingResult;
 import org.apache.fineract.client.models.CreditBureauConfigurationData;
@@ -39,8 +40,10 @@ import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignCreditBureauHelper;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class CreditBureauTest extends FeignIntegrationTest {
 
@@ -116,8 +119,15 @@ public class CreditBureauTest extends FeignIntegrationTest {
         return e.getMessage() != null && e.getMessage().contains("HTTP Response Code: 0");
     }
 
-    @Test
-    public void creditBureauIntegrationTest() throws JsonProcessingException {
+    static Stream<Arguments> creditReports() {
+        return Stream.of(Arguments.of("with loans", "[\"Loan1\", \"Loan2\"]", "[\"Loan3\", \"Loan4\"]", List.of("\"Loan1\"", "\"Loan2\""),
+                List.of("\"Loan3\"", "\"Loan4\"")), Arguments.of("without loans", "[]", "[]", List.of(), List.of()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("creditReports")
+    public void creditBureauIntegrationTest(String scenario, String activeLoansJson, String writeOffLoansJson,
+            List<String> expectedOpenAccounts, List<String> expectedClosedAccounts) throws JsonProcessingException {
         ObjectNode jsonResponse = MAPPER.createObjectNode();
         jsonResponse.put("access_token", "AccessToken");
         jsonResponse.put("expires_in", 3600);
@@ -132,7 +142,7 @@ public class CreditBureauTest extends FeignIntegrationTest {
         wm.stubFor(WireMock.get("/report/123456").willReturn(
                 WireMock.jsonResponse("{\"ResponseMessage\":\"OK\",\"Data\":{" + "\"BorrowerInfo\":{" + "\"Name\":\"Test Name\","
                         + "\"Gender\":\"male\"," + "\"Address\":\"Test Address\"" + "}," + "\"CreditScore\": {\"Score\":  \"500\"},"
-                        + "\"ActiveLoans\": [\"Loan1\", \"Loan2\"]," + "\"WriteOffLoans\": [\"Loan3\", \"Loan4\"]" + "}}", 200)));
+                        + "\"ActiveLoans\": " + activeLoansJson + "," + "\"WriteOffLoans\": " + writeOffLoansJson + "}}", 200)));
 
         Map<String, Object> responseData = getCreditReport("1", "NRC213");
         Assertions.assertNotNull(responseData);
@@ -142,44 +152,8 @@ public class CreditBureauTest extends FeignIntegrationTest {
         Assertions.assertEquals("\"male\"", responseData.get("gender"));
         Assertions.assertEquals("\"Test Address\"", responseData.get("address"));
 
-        List<?> closedAccounts = (List<?>) responseData.get("closedAccounts");
-        List<?> openAccounts = (List<?>) responseData.get("openAccounts");
-        Assertions.assertEquals(2, closedAccounts.size());
-        Assertions.assertEquals(2, openAccounts.size());
-        Assertions.assertEquals("\"Loan3\"", closedAccounts.get(0));
-        Assertions.assertEquals("\"Loan4\"", closedAccounts.get(1));
-        Assertions.assertEquals("\"Loan1\"", openAccounts.get(0));
-        Assertions.assertEquals("\"Loan2\"", openAccounts.get(1));
-    }
-
-    @Test
-    public void creditBureauNoLoanTest() throws JsonProcessingException {
-        ObjectNode jsonResponse = MAPPER.createObjectNode();
-        jsonResponse.put("access_token", "AccessToken");
-        jsonResponse.put("expires_in", 3600);
-        jsonResponse.put("token_type", "Bearer");
-        jsonResponse.put("userName", "testUser");
-        jsonResponse.put(".issued", "sample");
-        jsonResponse.put(".expires", ZonedDateTime.now(ZoneId.systemDefault()).plusSeconds(3600)
-                .format(new DateTimeFormatterBuilder().appendPattern("EEE, dd MMM yyyy kk:mm:ss zzz").toFormatter()));
-        wm.stubFor(WireMock.post("/token/").willReturn(WireMock.jsonResponse(MAPPER.writeValueAsString(jsonResponse), 200)));
-        wm.stubFor(WireMock.post("/search/NRC213")
-                .willReturn(WireMock.jsonResponse("{\"ResponseMessage\":\"OK\",\"Data\":[{\"UniqueID\":\"123456\"}]}", 200)));
-        wm.stubFor(WireMock.get("/report/123456")
-                .willReturn(WireMock.jsonResponse("{\"ResponseMessage\":\"OK\",\"Data\":{" + "\"BorrowerInfo\":{"
-                        + "\"Name\":\"Test Name\"," + "\"Gender\":\"male\"," + "\"Address\":\"Test Address\"" + "},"
-                        + "\"CreditScore\": {\"Score\":  \"500\"}," + "\"ActiveLoans\": []," + "\"WriteOffLoans\": []" + "}}", 200)));
-
-        Map<String, Object> responseData = getCreditReport("1", "NRC213");
-        Assertions.assertNotNull(responseData);
-        Assertions.assertEquals("\"Test Name\"", responseData.get("name"));
-        Assertions.assertEquals("{\"Score\":\"500\"}", responseData.get("creditScore"));
-
-        Assertions.assertEquals("\"male\"", responseData.get("gender"));
-        Assertions.assertEquals("\"Test Address\"", responseData.get("address"));
-
-        Assertions.assertEquals(0, ((List<?>) responseData.get("closedAccounts")).size());
-        Assertions.assertEquals(0, ((List<?>) responseData.get("openAccounts")).size());
+        Assertions.assertEquals(expectedClosedAccounts, responseData.get("closedAccounts"));
+        Assertions.assertEquals(expectedOpenAccounts, responseData.get("openAccounts"));
     }
 
 }

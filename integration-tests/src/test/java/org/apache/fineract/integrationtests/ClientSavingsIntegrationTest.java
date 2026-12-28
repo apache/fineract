@@ -92,40 +92,6 @@ public class ClientSavingsIntegrationTest extends FeignSavingsTestBase {
     }
 
     @Test
-    public void testSavingsAccount() {
-        Long clientId = createClient();
-        Long savingsProductId = createSavingsProduct(MINIMUM_OPENING_BALANCE, null, null, false, false);
-        Long savingsId = submitAndUpdateApplication(clientId, savingsProductId);
-
-        SavingsTestValidators.verifySavingsIsPending(savingsHelper.getSavingsStatus(savingsId));
-        approveSavings(savingsId, SUBMITTED_ON_DATE_PLUS_ONE);
-        SavingsTestValidators.verifySavingsIsApproved(savingsHelper.getSavingsStatus(savingsId));
-        activateSavings(savingsId, TRANSACTION_DATE);
-        SavingsTestValidators.verifySavingsIsActive(savingsHelper.getSavingsStatus(savingsId));
-
-        SavingsAccountSummaryData summaryBefore = savingsHelper.getSavingsSummary(savingsId);
-        savingsHelper.calculateInterest(savingsId);
-        assertEquals(summaryBefore, savingsHelper.getSavingsSummary(savingsId));
-
-        savingsHelper.postInterest(savingsId);
-        assertNotEquals(summaryBefore, savingsHelper.getSavingsSummary(savingsId));
-    }
-
-    @Test
-    public void testSavingsLastTransactionAndRunningBalanceUpdate() {
-        Long clientId = createClient();
-        Long savingsProductId = createSavingsProduct(MINIMUM_OPENING_BALANCE, null, null, false, false);
-        Long savingsId = submitUpdateApproveActivate(clientId, savingsProductId);
-
-        SavingsAccountSummaryData summaryBefore = savingsHelper.getSavingsSummary(savingsId);
-        savingsHelper.calculateInterest(savingsId);
-        assertEquals(summaryBefore, savingsHelper.getSavingsSummary(savingsId));
-
-        savingsHelper.postInterest(savingsId);
-        assertNotNull(savingsHelper.getSavingsSummary(savingsId).getInterestPostedTillDate());
-    }
-
-    @Test
     public void testSavingsBackedDatedTransactionsNotAllowed() {
         Long clientId = createClient();
         Long savingsProductId = createSavingsProduct(MINIMUM_OPENING_BALANCE, null, null, false, false);
@@ -136,7 +102,9 @@ public class ClientSavingsIntegrationTest extends FeignSavingsTestBase {
         assertEquals(summaryBefore, savingsHelper.getSavingsSummary(savingsId));
 
         savingsHelper.postInterest(savingsId);
-        LocalDate interestPostedTillDate = savingsHelper.getSavingsSummary(savingsId).getInterestPostedTillDate();
+        SavingsAccountSummaryData summaryAfterPosting = savingsHelper.getSavingsSummary(savingsId);
+        assertNotEquals(summaryBefore, summaryAfterPosting);
+        LocalDate interestPostedTillDate = summaryAfterPosting.getInterestPostedTillDate();
         assertNotNull(interestPostedTillDate);
 
         globalConfigurationHelper.updateGlobalConfiguration(
@@ -1187,42 +1155,6 @@ public class ClientSavingsIntegrationTest extends FeignSavingsTestBase {
     }
 
     @Test
-    public void testRunningBalanceAfterWithdrawalWithBackdateConfigurationOn() {
-        configurationForBackdatedTransaction();
-        LocalDate transactionDate = Utils.getLocalDateOfTenant().minusDays(5);
-        String startDate = Utils.dateFormatter.format(transactionDate);
-        String secondTrx = Utils.dateFormatter.format(transactionDate.plusDays(1));
-
-        Long clientId = createClient(startDate);
-        Long savingsId = createSavingsAccountDailyPostingOverdraft(clientId, startDate);
-
-        deposit(savingsId, "100", startDate);
-        schedulerHelper.executeAndAwaitJob(POST_INTEREST_FOR_SAVINGS_JOB);
-        withdraw(savingsId, "200", secondTrx);
-
-        SavingsTestValidators.verifyAmount(new BigDecimal("-100.0822"), savingsHelper.getSavingsSummary(savingsId).getAvailableBalance(),
-                "Equality check for Balance");
-    }
-
-    @Test
-    public void testRunningBalanceAfterDepositWithBackdateConfigurationOn() {
-        configurationForBackdatedTransaction();
-        LocalDate transactionDate = Utils.getLocalDateOfTenant().minusDays(5);
-        String startDate = Utils.dateFormatter.format(transactionDate);
-        String secondTrx = Utils.dateFormatter.format(transactionDate.plusDays(1));
-
-        Long clientId = createClient(startDate);
-        Long savingsId = createSavingsAccountDailyPostingOverdraft(clientId, startDate);
-
-        withdraw(savingsId, "100", startDate);
-        schedulerHelper.executeAndAwaitJob(POST_INTEREST_FOR_SAVINGS_JOB);
-        deposit(savingsId, "200", secondTrx);
-
-        SavingsTestValidators.verifyAmount(new BigDecimal("100.0822"), savingsHelper.getSavingsSummary(savingsId).getAvailableBalance(),
-                "Equality check for Balance");
-    }
-
-    @Test
     public void testRunningBalanceAfterWithdrawalReversalWithBackdateConfigurationOn() {
         configurationForBackdatedTransaction();
         LocalDate transactionDate = Utils.getLocalDateOfTenant().minusDays(5);
@@ -1235,6 +1167,8 @@ public class ClientSavingsIntegrationTest extends FeignSavingsTestBase {
         deposit(savingsId, "100", startDate);
         schedulerHelper.executeAndAwaitJob(POST_INTEREST_FOR_SAVINGS_JOB);
         Long withdrawalToReverse = withdraw(savingsId, "200", secondTrx).getResourceId();
+        SavingsTestValidators.verifyAmount(new BigDecimal("-100.0822"), savingsHelper.getSavingsSummary(savingsId).getAvailableBalance(),
+                "Equality check for Balance");
         savingsTransactionHelper.reverseTransaction(savingsId, withdrawalToReverse);
 
         SavingsTestValidators.verifyAmount(new BigDecimal("100.137"), savingsHelper.getSavingsSummary(savingsId).getAvailableBalance(),
@@ -1254,6 +1188,8 @@ public class ClientSavingsIntegrationTest extends FeignSavingsTestBase {
         withdraw(savingsId, "100", startDate);
         schedulerHelper.executeAndAwaitJob(POST_INTEREST_FOR_SAVINGS_JOB);
         Long depositToReverse = deposit(savingsId, "200", secondTrx).getResourceId();
+        SavingsTestValidators.verifyAmount(new BigDecimal("100.0822"), savingsHelper.getSavingsSummary(savingsId).getAvailableBalance(),
+                "Equality check for Balance");
         savingsTransactionHelper.reverseTransaction(savingsId, depositToReverse);
 
         SavingsTestValidators.verifyAmount(new BigDecimal("-100.137"), savingsHelper.getSavingsSummary(savingsId).getAvailableBalance(),

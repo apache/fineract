@@ -61,7 +61,7 @@ class GLClosureDeleteCommandHandlerTest {
     }
 
     @Test
-    void testHookableProperties() {
+    void glClosureDeleteCommandNamesItsEntityAndAction() {
         final GLClosureDeleteCommand command = new GLClosureDeleteCommand();
         assertEquals("GLCLOSURE", command.entityName());
         assertEquals("DELETE", command.actionName());

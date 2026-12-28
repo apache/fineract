@@ -59,15 +59,19 @@ public interface LoanAmortizationAllocationMappingRepository
                         END
                     ), 0)
                     FROM LoanAmortizationAllocationMapping laam
+                        JOIN LoanTransaction at ON laam.amortizationLoanTransactionId = at.id
                     WHERE laam.baseLoanTransactionId = :baseLoanTransactionId AND laam.loanId = :loanId
+                    AND at.reversed = false
             """)
     BigDecimal calculateAlreadyAmortizedAmount(@Param("baseLoanTransactionId") Long baseLoanTransactionId, @Param("loanId") Long loanId);
 
     @Query("""
                     SELECT COALESCE(SUM(laam.amount), 0)
                     FROM LoanAmortizationAllocationMapping laam
+                        JOIN LoanTransaction at ON laam.amortizationLoanTransactionId = at.id
                     WHERE laam.baseLoanTransactionId = :baseLoanTransactionId AND laam.loanId = :loanId
                     AND laam.amortizationType = org.apache.fineract.portfolio.loanaccount.domain.AmortizationType.AM
+                    AND at.reversed = false
             """)
     BigDecimal calculateGrossAmortizedAmount(@Param("baseLoanTransactionId") Long baseLoanTransactionId, @Param("loanId") Long loanId);
 

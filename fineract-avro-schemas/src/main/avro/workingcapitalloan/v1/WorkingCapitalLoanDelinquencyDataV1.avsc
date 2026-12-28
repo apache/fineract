@@ -28,6 +28,15 @@
                 "null",
                 "string"
             ]
+        },
+        {
+            "default": null,
+            "name": "delinquencyBucket",
+            "doc": "Delinquency bucket of the loan, with its ranges and minimum payment rule.",
+            "type": [
+                "null",
+                "org.apache.fineract.avro.workingcapitalloan.v1.WorkingCapitalDelinquencyBucketDataV1"
+            ]
         }
     ]
 }

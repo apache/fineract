@@ -63,6 +63,8 @@ public class AsyncCommandDispatcher implements CommandDispatcher {
                 return ctx.getResponse();
             }
 
+            ctx.setHandlerInvoked(true);
+
             RES response = handlerManager.handle(command);
 
             ctx.setResponse(response);

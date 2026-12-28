@@ -51,8 +51,6 @@ public class WorkingCapitalDelinquencyStepDef extends AbstractStepDef {
     private final FineractFeignClient fineractClient;
     private final WorkingCapitalLoanRequestFactory workingCapitalLoanRequestFactory;
     private final FineractClientConfiguration fineractClientConfiguration;
-    private static final com.fasterxml.jackson.databind.ObjectMapper OBJECT_MAPPER = org.apache.fineract.client.feign.ObjectMapperFactory
-            .getShared();
 
     @When("Admin initiate a Working Capital loan delinquency pause with startDate {string} and endDate {string}")
     public void initiateDelinquencyPause(String startDate, String endDate) {

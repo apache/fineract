@@ -18,14 +18,17 @@
  */
 package org.apache.fineract.infrastructure.hooks.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.hooks.data.HookData;
 import org.apache.fineract.infrastructure.hooks.data.HookDetailsData;
 import org.apache.fineract.infrastructure.hooks.data.HookEventData;
@@ -36,12 +39,16 @@ import org.apache.fineract.infrastructure.hooks.domain.Hook;
 import org.apache.fineract.infrastructure.hooks.domain.HookEventResultSetExtractor;
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
 import org.apache.fineract.infrastructure.hooks.exception.HookNotFoundException;
+import org.apache.fineract.query.QMHook;
+import org.apache.fineract.query.QMHookSchema;
+import org.apache.fineract.query.QMHookTemplates;
+import org.apache.fineract.query.QMTemplate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -49,28 +56,52 @@ import org.springframework.stereotype.Service;
 @ConditionalOnMissingBean(value = HookReadPlatformService.class, ignored = HookReadPlatformServiceImpl.class)
 public class HookReadPlatformServiceImpl implements HookReadPlatformService {
 
+    private static final QMHookTemplates TEMPLATE = new QMHookTemplates("s");
+    private static final QMHookSchema SCHEMA = new QMHookSchema("hs");
+    private static final QMHook HOOK = new QMHook("h");
+    private static final QMTemplate UGD_TEMPLATE = new QMTemplate("tp");
+
     private final JdbcTemplate jdbcTemplate;
     private final HookRepository hookRepository;
+    private final SQLQueryFactory queryFactory;
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<HookData> retrieveAllHooks() {
         final HookMapper rm = new HookMapper(jdbcTemplate);
-        final String sql = "select " + rm.schema() + " order by h.name";
 
-        return jdbcTemplate.query(sql, rm); // NOSONAR
+        return queryFactory
+                .select(HOOK.id, TEMPLATE.name, HOOK.name, HOOK.isActive, HOOK.createdDate, HOOK.lastmodifiedDate, HOOK.ugdTemplateId,
+                        UGD_TEMPLATE.name)
+                .from(HOOK).leftJoin(TEMPLATE).on(HOOK.templateId.eq(TEMPLATE.id)).leftJoin(UGD_TEMPLATE)
+                .on(HOOK.ugdTemplateId.eq(UGD_TEMPLATE.id)).orderBy(HOOK.name.asc()).fetch().stream()
+                .map(row -> mapTupleToHookData(rm, row)).toList();
+    }
+
+    private static HookData mapTupleToHookData(final HookMapper rm, final Tuple row) {
+        // a hook without a UGD template keeps template id 0, as ResultSet#getLong returned it
+        return rm.toHookData(row.get(HOOK.id), row.get(TEMPLATE.name), row.get(HOOK.name), Boolean.TRUE.equals(row.get(HOOK.isActive)),
+                toLocalDate(row.get(HOOK.createdDate)), toLocalDate(row.get(HOOK.lastmodifiedDate)),
+                Objects.requireNonNullElse(row.get(HOOK.ugdTemplateId), 0L), row.get(UGD_TEMPLATE.name));
+    }
+
+    private static LocalDate toLocalDate(final Timestamp timestamp) {
+        return timestamp != null ? timestamp.toLocalDateTime().toLocalDate() : null;
     }
 
     @Override
+    @Transactional(readOnly = true)
     public HookData retrieveHook(final Long hookId) {
-        try {
-            final HookMapper rm = new HookMapper(jdbcTemplate);
-            final String sql = "select " + rm.schema() + " where h.id = ?";
-
-            return jdbcTemplate.queryForObject(sql, rm, hookId); // NOSONAR
-        } catch (final EmptyResultDataAccessException e) {
-            throw new HookNotFoundException(hookId, e);
+        final Tuple row = queryFactory
+                .select(HOOK.id, TEMPLATE.name, HOOK.name, HOOK.isActive, HOOK.createdDate, HOOK.lastmodifiedDate, HOOK.ugdTemplateId,
+                        UGD_TEMPLATE.name)
+                .from(HOOK).leftJoin(TEMPLATE).on(HOOK.templateId.eq(TEMPLATE.id)).leftJoin(UGD_TEMPLATE)
+                .on(HOOK.ugdTemplateId.eq(UGD_TEMPLATE.id)).where(HOOK.id.eq(hookId)).fetchOne();
+        if (row == null) {
+            throw new HookNotFoundException(hookId);
         }
 
+        return mapTupleToHookData(new HookMapper(jdbcTemplate), row);
     }
 
     @Override
@@ -80,8 +111,9 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public HookDetailsData retrieveNewHookDetails(final String templateName) {
-        final TemplateMapper rm = new TemplateMapper(jdbcTemplate);
+        final TemplateMapper rm = new TemplateMapper(queryFactory);
         final String sql;
         List<HookTemplateData> templateData;
 
@@ -106,28 +138,12 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     }
 
     @RequiredArgsConstructor
-    private static final class HookMapper implements RowMapper<HookData> {
+    private static final class HookMapper {
 
         private final JdbcTemplate jdbcTemplate;
 
-        private String schema() {
-            return " h.id, s.name as name, h.name as display_name, h.is_active, h.created_date,"
-                    + " h.lastmodified_date, h.ugd_template_id, tp.name as ugd_template_name, "
-                    + "h.ugd_template_id from m_hook h left join m_hook_templates s on h.template_id = s.id"
-                    + " left join m_template tp on h.ugd_template_id = tp.id";
-        }
-
-        @Override
-        public HookData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final String name = rs.getString("name");
-            final String displayname = rs.getString("display_name");
-            final boolean isActive = rs.getBoolean("is_active");
-            final LocalDate createdAt = JdbcSupport.getLocalDate(rs, "created_date");
-            final LocalDate updatedAt = JdbcSupport.getLocalDate(rs, "lastmodified_date");
-            final Long templateId = rs.getLong("ugd_template_id");
-            final String templateName = rs.getString("ugd_template_name");
+        private HookData toHookData(final Long id, final String name, final String displayname, final boolean isActive,
+                final LocalDate createdAt, final LocalDate updatedAt, final Long templateId, final String templateName) {
             final List<HookEventData> registeredEvents = retrieveEvents(id);
             final List<HookFieldData> config = retrieveConfig(id);
 
@@ -183,7 +199,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     @RequiredArgsConstructor
     private static final class TemplateMapper implements RowMapper<HookTemplateData> {
 
-        private final JdbcTemplate jdbcTemplate;
+        private final SQLQueryFactory queryFactory;
 
         private String schema() {
             return " s.id, s.name from m_hook_templates s ";
@@ -200,28 +216,11 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
         }
 
         private List<HookFieldData> retrieveSchema(final Long templateId) {
-
-            final TemplateSchemaMapper rm = new TemplateSchemaMapper();
-            final String sql = "select " + rm.schema() + " where s.id= ? order by hs.field_name ";
-
-            return jdbcTemplate.query(sql, rm, templateId); // NOSONAR;
-        }
-    }
-
-    private static final class TemplateSchemaMapper implements RowMapper<HookFieldData> {
-
-        private String schema() {
-            return " hs.field_type, hs.field_name, hs.placeholder, hs.optional from m_hook_templates s "
-                    + " inner join m_hook_schema hs on s.id = hs.hook_template_id ";
-        }
-
-        @Override
-        public HookFieldData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final String fieldName = rs.getString("field_name");
-            final String fieldType = rs.getString("field_type");
-            final Boolean optional = rs.getBoolean("optional");
-            final String placeholder = rs.getString("placeholder");
-            return HookFieldData.fromSchema(fieldType, fieldName, optional, placeholder);
+            return queryFactory.select(SCHEMA.fieldType, SCHEMA.fieldName, SCHEMA.placeholder, SCHEMA.optional).from(TEMPLATE)
+                    .innerJoin(SCHEMA).on(TEMPLATE.id.eq(SCHEMA.hookTemplateId)).where(TEMPLATE.id.eq(templateId.intValue()))
+                    .orderBy(SCHEMA.fieldName.asc()).fetch().stream().map(row -> HookFieldData.fromSchema(row.get(SCHEMA.fieldType),
+                            row.get(SCHEMA.fieldName), row.get(SCHEMA.optional), row.get(SCHEMA.placeholder)))
+                    .toList();
         }
     }
 

@@ -71,7 +71,13 @@ IT-01 to IT-20 in `integration-feign.adoc` before writing one.
    `FeignBusinessDateHelper`
    (`integration-tests/src/test/java/org/apache/fineract/integrationtests/client/feign/helpers/FeignBusinessDateHelper.java`).
    It turns the business date on, sets it, and turns it off again afterwards.
-8. Keep each test class self-contained, and undo any global configuration you change.
+8. The scheduler is stopped before each test class (`SchedulerStopExtension`). A manual run
+   of a job (`SchedulerJobHelper.executeAndAwaitJob`) works while it is stopped. If a test
+   needs a cron trigger, start the scheduler with
+   `SchedulerJobHelper.startSchedulerWithoutMissedJobs()` and stop it again in a `finally`
+   block with `SchedulerJobHelper.stopSchedulerAndAwaitRunningJobs()`
+   (`integration.adoc`, "Scheduler Jobs").
+9. Keep each test class self-contained, and undo any global configuration you change.
    CI splits test classes across shards on each of PostgreSQL, MySQL and MariaDB
    (`.github/workflows/build-postgresql.yml` and its MySQL and MariaDB variants), so no
    class can rely on another one having run.

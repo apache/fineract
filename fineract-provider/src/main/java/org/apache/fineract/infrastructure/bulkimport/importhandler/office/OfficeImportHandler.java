@@ -193,7 +193,7 @@ public class OfficeImportHandler implements ImportHandler {
                         .build();
                 command.setPayload(request);
                 final Supplier<OfficeCreateResponse> response = dispatcher.dispatch(command);
-                response.get();
+                LOG.debug("Imported office {}", response.get().getResourceId());
                 successCount++;
                 Cell statusCell = officeSheet.getRow(office.getRowIndex()).createCell(OfficeConstants.STATUS_COL);
                 statusCell.setCellValue(TemplatePopulateImportConstants.STATUS_CELL_IMPORTED);

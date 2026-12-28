@@ -110,6 +110,16 @@ public class InterestScheduleModelRepositoryWrapperImpl implements InterestSched
 
     @Override
     public Optional<ProgressiveLoanInterestScheduleModel> getSavedModel(Loan loan, LocalDate businessDate) {
+        return savedModelForDate(loan, businessDate, true);
+    }
+
+    @Override
+    public Optional<ProgressiveLoanInterestScheduleModel> readSavedModel(Loan loan, LocalDate businessDate) {
+        return savedModelForDate(loan, businessDate, false);
+    }
+
+    private Optional<ProgressiveLoanInterestScheduleModel> savedModelForDate(Loan loan, LocalDate businessDate,
+            boolean updateInstallments) {
         Optional<ProgressiveLoanModel> progressiveLoanModel = findOneByLoanId(loan.getId());
         Optional<ProgressiveLoanInterestScheduleModel> savedModel;
         if (progressiveLoanModel.isPresent()) {
@@ -121,7 +131,7 @@ public class InterestScheduleModelRepositoryWrapperImpl implements InterestSched
                 ctx.setChargedOff(loan.isChargedOff());
                 ctx.setWrittenOff(loan.isClosedWrittenOff());
                 ctx.setContractTerminated(loan.isTerminatedEarly());
-                advancedPaymentScheduleTransactionProcessor.recalculateInterestForDate(businessDate, ctx);
+                advancedPaymentScheduleTransactionProcessor.recalculateInterestForDate(businessDate, ctx, updateInstallments);
             }
         } else {
             savedModel = Optional.empty();

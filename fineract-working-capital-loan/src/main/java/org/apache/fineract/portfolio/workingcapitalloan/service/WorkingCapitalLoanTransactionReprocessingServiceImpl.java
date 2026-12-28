@@ -50,6 +50,7 @@ import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapita
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionAllocationRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.service.WorkingCapitalLoanAmortizationScheduleWriteService.PrincipalAdjustment;
+import org.apache.fineract.portfolio.workingcapitalloan.service.WorkingCapitalLoanAmortizationScheduleWriteService.PrincipalChargeback;
 import org.apache.fineract.portfolio.workingcapitalloan.service.WorkingCapitalLoanAmortizationScheduleWriteService.PrincipalPayment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -265,6 +266,7 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
 
         final List<PrincipalPayment> principalPayments = new ArrayList<>();
         final List<PrincipalAdjustment> principalAdjustments = new ArrayList<>();
+        final List<PrincipalChargeback> principalChargebacks = new ArrayList<>();
         final List<WorkingCapitalLoanTransactionAllocation> updatedAllocations = new ArrayList<>();
         final List<WorkingCapitalLoanTransaction> adjustedTransactions = new ArrayList<>();
         boolean afterChargeOff = false;
@@ -307,7 +309,11 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
                         || !creditBalanceRefundAllocationMatches(storedAllocation, principalPortion, overpaymentPortion);
                 updatedAllocation = applyChargebackAllocation(txn, principalPortion, overpaymentPortion);
                 updatedAllocations.add(updatedAllocation);
-                principalAdjustments.add(new PrincipalAdjustment(txn.getTransactionDate(), principalPortion));
+                // Its principal goes back into the schedule as a negative payment on its own date; the repayment it
+                // took
+                // back keeps its own payment.
+                principalChargebacks.add(new PrincipalChargeback(txn.getTransactionDate(), principalPortion,
+                        txn.getCreatedDate().orElse(null), txn.getId()));
             } else {
                 // Allocate against the live (running) balance/charges so the decision is made against the remaining
                 // outstanding after the previously replayed transactions. The transaction is an immutable ledger fact:
@@ -344,7 +350,8 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
         // The amortization schedule depends on the principal paid per day, which can shift when the principal portions
         // are re-allocated; rebuild it from the recomputed portions, then re-inject the over-refunded principal on the
         // date of the refund that created it.
-        amortizationScheduleWriteService.rebuildScheduleFromPrincipalPayments(loan, principalPayments, principalAdjustments);
+        amortizationScheduleWriteService.rebuildScheduleFromPrincipalPayments(loan, principalPayments, principalAdjustments,
+                principalChargebacks);
 
         adjustTransactionEventPublisher.publishReprocessed(loan.getId(), preReplaySnapshots, adjustedTransactions);
         notifyChargeOffLifted(loan, chargeOffLifted);

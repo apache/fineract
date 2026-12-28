@@ -180,6 +180,20 @@ public class WorkingCapitalLoanProductUpdateUtil {
                     newBreachStartType != null ? newBreachStartType.getCode() : null);
             relatedDetail.setBreachStartType(newBreachStartType);
         }
+        if (command.isChangeInBooleanParameterNamed(WorkingCapitalLoanProductConstants.chargebackRaisesDelinquencyMinimumPaymentParamName,
+                relatedDetail.isChargebackRaisesDelinquencyMinimumPayment())) {
+            final boolean newValue = command.booleanPrimitiveValueOfParameterNamed(
+                    WorkingCapitalLoanProductConstants.chargebackRaisesDelinquencyMinimumPaymentParamName);
+            changes.put(WorkingCapitalLoanProductConstants.chargebackRaisesDelinquencyMinimumPaymentParamName, newValue);
+            relatedDetail.setChargebackRaisesDelinquencyMinimumPayment(newValue);
+        }
+        if (command.isChangeInBooleanParameterNamed(WorkingCapitalLoanProductConstants.chargebackRaisesBreachMinimumPaymentParamName,
+                relatedDetail.isChargebackRaisesBreachMinimumPayment())) {
+            final boolean newValue = command.booleanPrimitiveValueOfParameterNamed(
+                    WorkingCapitalLoanProductConstants.chargebackRaisesBreachMinimumPaymentParamName);
+            changes.put(WorkingCapitalLoanProductConstants.chargebackRaisesBreachMinimumPaymentParamName, newValue);
+            relatedDetail.setChargebackRaisesBreachMinimumPayment(newValue);
+        }
         return changes;
     }
 

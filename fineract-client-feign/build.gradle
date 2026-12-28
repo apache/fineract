@@ -69,7 +69,7 @@ tasks.register('buildJavaSdk', org.openapitools.generator.gradle.plugin.tasks.Ge
             useJakartaEe               : 'true'
 
     ]
-    dependsOn(':fineract-provider:resolve')
+    dependsOn(':fineract-provider:copyOpenApiSpec')
 }
 
 sourceSets {

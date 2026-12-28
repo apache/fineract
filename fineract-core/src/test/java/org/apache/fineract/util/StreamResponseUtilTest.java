@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.ws.rs.container.AsyncResponse;
@@ -31,7 +32,9 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -149,6 +152,69 @@ class StreamResponseUtilTest {
         streamingOutput.write(out);
 
         assertArrayEquals(content, out.toByteArray());
+    }
+
+    @Test
+    void okClosesTheContentStreamOnceItHasBeenWritten() throws Exception {
+
+        ClosedTrackingInputStream stream = new ClosedTrackingInputStream("stream-content".getBytes(UTF_8));
+
+        StreamResponseUtil.StreamResponseData data = StreamResponseUtil.StreamResponseData.builder().stream(stream).type("text/plain")
+                .build();
+
+        StreamingOutput streamingOutput = (StreamingOutput) StreamResponseUtil.ok(data).getEntity();
+
+        streamingOutput.write(new ByteArrayOutputStream());
+
+        assertTrue(stream.isClosed(), "the content stream was left open after the response had been written");
+    }
+
+    @Test
+    void okClosesTheContentStreamWhenWritingItFails() {
+
+        ClosedTrackingInputStream stream = new ClosedTrackingInputStream("stream-content".getBytes(UTF_8));
+
+        StreamResponseUtil.StreamResponseData data = StreamResponseUtil.StreamResponseData.builder().stream(stream).type("text/plain")
+                .build();
+
+        StreamingOutput streamingOutput = (StreamingOutput) StreamResponseUtil.ok(data).getEntity();
+
+        assertThrows(IOException.class, () -> streamingOutput.write(new FailingOutputStream()));
+
+        assertTrue(stream.isClosed(), "the content stream was left open after the transfer had been cut short");
+    }
+
+    private static final class ClosedTrackingInputStream extends ByteArrayInputStream {
+
+        private boolean closed;
+
+        private ClosedTrackingInputStream(final byte[] content) {
+            super(content);
+        }
+
+        private boolean isClosed() {
+            return closed;
+        }
+
+        @Override
+        public void close() throws IOException {
+            closed = true;
+            super.close();
+        }
+    }
+
+    /** Stands in for a client that goes away in the middle of a download. */
+    private static final class FailingOutputStream extends OutputStream {
+
+        @Override
+        public void write(final int b) throws IOException {
+            throw new IOException("the client went away");
+        }
+
+        @Override
+        public void write(final byte[] b, final int off, final int len) throws IOException {
+            throw new IOException("the client went away");
+        }
     }
 
 }

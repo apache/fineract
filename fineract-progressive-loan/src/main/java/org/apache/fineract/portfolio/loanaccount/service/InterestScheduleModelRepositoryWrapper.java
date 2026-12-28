@@ -40,7 +40,18 @@ public interface InterestScheduleModelRepositoryWrapper {
 
     boolean hasValidModelForDate(Long loanId, LocalDate targetDate);
 
+    /**
+     * Returns the saved model of the loan. When the saved model is older than the given date it is recalculated up to
+     * that date and the loan's installments are updated with the result. Callers that only read the model must use
+     * {@link #readSavedModel(Loan, LocalDate)}, which does not touch the installments.
+     */
     Optional<ProgressiveLoanInterestScheduleModel> getSavedModel(Loan loan, LocalDate businessDate);
+
+    /**
+     * Same as {@link #getSavedModel(Loan, LocalDate)}, but leaves the loan's installments as they are. Use it where the
+     * model is only read, for example to report amounts.
+     */
+    Optional<ProgressiveLoanInterestScheduleModel> readSavedModel(Loan loan, LocalDate businessDate);
 
     Long removeByLoanId(Long loanId);
 }

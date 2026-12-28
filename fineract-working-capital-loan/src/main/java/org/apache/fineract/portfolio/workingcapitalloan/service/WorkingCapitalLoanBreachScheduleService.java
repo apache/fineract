@@ -62,6 +62,20 @@ public interface WorkingCapitalLoanBreachScheduleService {
 
     void recalculatePastDueAmount(WorkingCapitalLoan loan);
 
+    /**
+     * Records a new chargeback on the breach schedule. Generates the periods up to {@code transactionDate}, then adds
+     * the full chargeback amount to the minimum payment of the period that contains the date. Earlier periods do not
+     * change. Does nothing to the minimum payments when the loan does not let a chargeback raise this schedule. The
+     * caller must invoke {@link #recalculatePastDueAmount(WorkingCapitalLoan)} afterwards.
+     */
+    void applyChargeback(WorkingCapitalLoan loan, LocalDate transactionDate);
+
+    /**
+     * Makes the chargeback amounts of the periods agree with the active chargebacks of the loan, after an undo of a
+     * chargeback.
+     */
+    void syncChargebackAmounts(WorkingCapitalLoan loan);
+
     /** Derives the reset flags from the persisted breach actions, so a new RESET or UNDO_RESET must be saved first. */
     void applyActiveResetFlags(WorkingCapitalLoan loan);
 

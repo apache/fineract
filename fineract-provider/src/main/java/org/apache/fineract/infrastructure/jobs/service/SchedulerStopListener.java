@@ -23,7 +23,7 @@ import org.quartz.JobExecutionException;
 import org.quartz.JobListener;
 
 /**
- * Global job Listener class to Stop the temporary scheduler once job execution completes
+ * Global job listener that stops the temporary scheduler after the job execution completes or is vetoed
  */
 public class SchedulerStopListener implements JobListener {
 
@@ -52,12 +52,16 @@ public class SchedulerStopListener implements JobListener {
     }
 
     @Override
-    public void jobExecutionVetoed(@SuppressWarnings("unused") final JobExecutionContext context) {
-
+    public void jobExecutionVetoed(final JobExecutionContext context) {
+        stopTemporaryScheduler(context);
     }
 
     @Override
     public void jobWasExecuted(final JobExecutionContext context, @SuppressWarnings("unused") final JobExecutionException jobException) {
+        stopTemporaryScheduler(context);
+    }
+
+    private void stopTemporaryScheduler(final JobExecutionContext context) {
         final String schedulerName = context.getTrigger().getJobDataMap().getString(SchedulerServiceConstants.SCHEDULER_NAME);
         if (schedulerName != null) {
             final Thread newThread = new Thread(() -> SchedulerStopListener.this.jobRegisterService.stopScheduler(schedulerName));

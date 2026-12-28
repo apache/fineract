@@ -30,6 +30,8 @@ import java.lang.annotation.Target;
 public @interface ReportService {
 
     /**
+     * Returns the type of the report.
+     *
      * @return the type of the report
      */
     String[] type();

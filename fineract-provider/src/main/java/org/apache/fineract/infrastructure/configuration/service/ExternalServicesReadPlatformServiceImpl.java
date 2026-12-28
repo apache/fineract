@@ -18,66 +18,34 @@
  */
 package org.apache.fineract.infrastructure.configuration.service;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import static org.apache.fineract.query.QCExternalService.cExternalService;
+
+import com.querydsl.sql.SQLQueryFactory;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.configuration.data.ExternalServicesData;
+import org.apache.fineract.infrastructure.configuration.domain.ExternalServicesDataProjection;
 import org.apache.fineract.infrastructure.configuration.exception.ExternalServiceConfigurationNotFoundException;
-import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
 public class ExternalServicesReadPlatformServiceImpl implements ExternalServicesReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
 
     @Override
-    public ExternalServicesData getExternalServiceDetailsByServiceName(String serviceName) {
-        final ResultSetExtractor<ExternalServicesData> resultSetExtractor = new ExternalServicesDetailsDataExtractor();
-        String serviceNameToUse = null;
-        switch (serviceName) {
-            case "S3":
-                serviceNameToUse = ExternalServicesConstants.S3_SERVICE_NAME;
-            break;
+    public ExternalServicesData getExternalServiceDetailsByServiceName(final String serviceName) {
+        final String serviceNameToUse = switch (serviceName) {
+            case "S3" -> ExternalServicesConstants.S3_SERVICE_NAME;
+            case "SMTP" -> ExternalServicesConstants.SMTP_SERVICE_NAME;
+            case "SMS" -> ExternalServicesConstants.SMS_SERVICE_NAME;
+            case "NOTIFICATION" -> ExternalServicesConstants.NOTIFICATION_SERVICE_NAME;
+            default -> throw new ExternalServiceConfigurationNotFoundException(serviceName);
+        };
 
-            case "SMTP":
-                serviceNameToUse = ExternalServicesConstants.SMTP_SERVICE_NAME;
-            break;
-
-            case "SMS":
-                serviceNameToUse = ExternalServicesConstants.SMS_SERVICE_NAME;
-            break;
-
-            case "NOTIFICATION":
-                serviceNameToUse = ExternalServicesConstants.NOTIFICATION_SERVICE_NAME;
-            break;
-
-            default:
-                throw new ExternalServiceConfigurationNotFoundException(serviceName);
-        }
-        final String sql = "SELECT es.name as name, es.id as id FROM c_external_service es where es.name='" + serviceNameToUse + "'";
-        final ExternalServicesData externalServicesData = this.jdbcTemplate.query(sql, resultSetExtractor); // NOSONAR
-        return externalServicesData;
+        final List<ExternalServicesData> services = queryFactory.select(new ExternalServicesDataProjection()).from(cExternalService)
+                .where(cExternalService.name.eq(serviceNameToUse)).fetch();
+        return services.isEmpty() ? new ExternalServicesData().setId(0L) : services.getLast();
     }
-
-    private static final class ExternalServicesDetailsDataExtractor implements ResultSetExtractor<ExternalServicesData> {
-
-        @Override
-        public ExternalServicesData extractData(ResultSet rs) throws SQLException, DataAccessException {
-            Long id = 0L;
-            String name = null;
-            while (rs.next()) {
-                name = rs.getString("name");
-                id = rs.getLong("id");
-            }
-
-            return new ExternalServicesData().setId(id).setName(name);
-
-        }
-
-    }
-
 }

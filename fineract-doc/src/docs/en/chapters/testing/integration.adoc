@@ -431,6 +431,26 @@ runAsNonByPass(() -> {
 });
 ----
 
+==== Scheduler Jobs
+
+The scheduler of the server is stopped before each test class. The seeded cron jobs follow the real clock, not the business date of the test. If they run, they can add transactions to the data that a test examines.
+
+A test can run a job manually while the scheduler is stopped. If a test needs a cron trigger, start the scheduler in the test and stop it again in a `finally` block:
+
+[source,java]
+----
+// Run a job manually. The scheduler stays stopped.
+SchedulerJobHelper.executeAndAwaitJob("Add Accrual Transactions");
+
+// Use a cron trigger
+try {
+    SchedulerJobHelper.startSchedulerWithoutMissedJobs();
+    // Test operations that need the cron trigger
+} finally {
+    SchedulerJobHelper.stopSchedulerAndAwaitRunningJobs();
+}
+----
+
 ==== Verification Methods
 
 [source,java]

@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.dataqueries.data.DataTableValidator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -62,13 +63,15 @@ class DatatableReadServiceImplCountTest {
     private SearchUtil searchUtil;
     @Mock
     private DatatableUtil datatableUtil;
+    @Mock
+    private SQLQueryFactory queryFactory;
 
     private DatatableReadServiceImpl underTest;
 
     @BeforeEach
     void setUp() {
         underTest = new DatatableReadServiceImpl(jdbcTemplate, sqlGenerator, context, genericDataService, dataTableValidator, sqlValidator,
-                searchUtil, datatableUtil);
+                searchUtil, datatableUtil, queryFactory);
     }
 
     @Test

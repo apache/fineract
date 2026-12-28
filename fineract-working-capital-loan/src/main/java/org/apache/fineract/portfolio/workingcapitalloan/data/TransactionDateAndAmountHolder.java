@@ -20,6 +20,27 @@ package org.apache.fineract.portfolio.workingcapitalloan.data;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.function.Predicate;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
+import org.apache.fineract.infrastructure.core.service.MathUtil;
 
 public record TransactionDateAndAmountHolder(LocalDate transactionDate, BigDecimal transactionAmount) {
+
+    /** The total amount dated from {@code fromDate} to {@code toDate}, the two dates included. */
+    public static BigDecimal sumBetween(final Collection<TransactionDateAndAmountHolder> amounts, final LocalDate fromDate,
+            final LocalDate toDate) {
+        return sum(amounts, amount -> DateUtils.isDateInRangeInclusive(amount.transactionDate(), fromDate, toDate));
+    }
+
+    /** The total amount dated after {@code date}. */
+    public static BigDecimal sumAfter(final Collection<TransactionDateAndAmountHolder> amounts, final LocalDate date) {
+        return sum(amounts, amount -> DateUtils.isAfter(amount.transactionDate(), date));
+    }
+
+    private static BigDecimal sum(final Collection<TransactionDateAndAmountHolder> amounts,
+            final Predicate<TransactionDateAndAmountHolder> filter) {
+        return amounts.stream().filter(filter).map(TransactionDateAndAmountHolder::transactionAmount).map(MathUtil::nullToZero)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 }

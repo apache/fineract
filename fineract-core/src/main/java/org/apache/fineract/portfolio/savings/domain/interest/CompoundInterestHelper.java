@@ -28,6 +28,8 @@ import org.apache.fineract.organisation.monetary.domain.Money;
 public class CompoundInterestHelper {
 
     /**
+     * Calculates the interest earned across all the given posting periods.
+     *
      * @param lockUntil
      *            - account locked date used with the combination of immediateWithdrawalOfInterest to avoid exclusion of
      *            interestEarned

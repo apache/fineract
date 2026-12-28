@@ -293,7 +293,7 @@ public class GSIMReadPlatformServiceImpl implements GSIMReadPlatformService {
             accountsSummary.append("left join m_appuser rbu on rbu.id = sa.rejectedon_userid ");
             accountsSummary.append("left join m_appuser wbu on wbu.id = sa.withdrawnon_userid ");
             accountsSummary.append("left join m_appuser abu on abu.id = sa.approvedon_userid ");
-            accountsSummary.append("left join m_appuser avbu on rbu.id = sa.activatedon_userid ");
+            accountsSummary.append("left join m_appuser avbu on avbu.id = sa.activatedon_userid ");
             accountsSummary.append("left join m_appuser cbu on cbu.id = sa.closedon_userid ");
             accountsSummary.append("left join gsim_accounts gsim on gsim.id=sa.gsim_id ");
             accountsSummary.append("left join m_client clnt on clnt.id=sa.client_id ");

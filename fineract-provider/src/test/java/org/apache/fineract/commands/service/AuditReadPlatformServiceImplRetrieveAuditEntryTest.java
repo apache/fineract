@@ -316,7 +316,7 @@ class AuditReadPlatformServiceImplRetrieveAuditEntryTest {
         });
 
         return new AuditReadPlatformServiceImpl(null, context, new FromJsonHelper(), null, null, null, null, null, null, null, null, null,
-                null, null, null, new SQLQueryFactory(new Configuration(templates), () -> connection));
+                null, new SQLQueryFactory(new Configuration(templates), () -> connection));
     }
 
     /**
