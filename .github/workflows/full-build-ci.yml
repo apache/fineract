@@ -119,7 +119,9 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-integrations-tests-on-postgresql:
-    needs: build-core
+    # Starts after the fast checks, to limit concurrent jobs and to not use runners for a change that
+    # fails them.
+    needs: [build-core, run-quality-checks, run-unit-tests]
     uses: $/.github/workflows/build-postgresql.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -133,7 +135,7 @@ jobs:
         (github.ref_type == 'branch' && github.ref_name == 'develop') ||
         (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
       }}
-    needs: build-core
+    needs: [build-core, run-quality-checks, run-unit-tests]
     uses: $/.github/workflows/build-mysql.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -141,7 +143,7 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-integrations-tests-on-mariadb:
-    needs: build-core
+    needs: [build-core, run-quality-checks, run-unit-tests]
     uses: $/.github/workflows/build-mariadb.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -149,7 +151,7 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-e2e-tests:
-    needs: build-core
+    needs: [build-core, run-quality-checks, run-unit-tests]
     uses: $/.github/workflows/build-e2e-tests.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
