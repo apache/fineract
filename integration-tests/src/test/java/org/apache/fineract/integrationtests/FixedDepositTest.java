@@ -735,6 +735,7 @@ public class FixedDepositTest extends FeignDepositTestBase {
 
         DepositTestValidators.verifyFixedDepositIsPending(statusOf(fixedDepositAccountId));
 
+        noteHelper.addNote("savings", fixedDepositAccountId, "note deleted with the application");
         Long deletedId = fixedDepositHelper.deleteApplication(fixedDepositAccountId).getResourceId();
         Assertions.assertNotNull(deletedId);
     }

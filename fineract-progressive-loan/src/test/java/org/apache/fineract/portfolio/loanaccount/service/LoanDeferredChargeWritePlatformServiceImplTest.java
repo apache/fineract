@@ -19,6 +19,8 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.lenient;
@@ -120,6 +122,16 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(deferredChargeBalanceRepository.saveAndFlush(any(LoanDeferredChargeBalance.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Test
+    void hasBalanceIsTrueOnlyForAChargeWithANonDeletedBalance() {
+        when(deferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(10L))
+                .thenReturn(Optional.of(new LoanDeferredChargeBalance()));
+        when(deferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(11L)).thenReturn(Optional.empty());
+
+        assertTrue(underTest.hasBalance(10L));
+        assertFalse(underTest.hasBalance(11L));
     }
 
     @Test

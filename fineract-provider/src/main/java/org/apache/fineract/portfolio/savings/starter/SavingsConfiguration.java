@@ -64,9 +64,9 @@ import org.apache.fineract.portfolio.interestratechart.service.InterestRateChart
 import org.apache.fineract.portfolio.interestratechart.service.InterestRateChartDropdownReadService;
 import org.apache.fineract.portfolio.interestratechart.service.InterestRateChartReadService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.paymenttype.service.PaymentTypeReadService;
+import org.apache.fineract.portfolio.savings.contract.SavingsNoteWriteService;
 import org.apache.fineract.portfolio.savings.data.DepositAccountDataValidator;
 import org.apache.fineract.portfolio.savings.data.DepositAccountTransactionDataValidator;
 import org.apache.fineract.portfolio.savings.data.DepositProductDataValidator;
@@ -296,11 +296,11 @@ public class SavingsConfiguration {
             DepositAccountInterestCalculationService depositAccountInterestCalculationService,
             DepositAccountTransactionDataValidator depositAccountTransactionDataValidator,
             PaymentDetailWritePlatformService paymentDetailWritePlatformService, DepositAccountDomainService depositAccountDomainService,
-            NoteRepository noteRepository, ConfigurationDomainService configurationDomainService,
+            SavingsNoteWriteService savingsNoteWriteService, ConfigurationDomainService configurationDomainService,
             DepositAccountWriteHelper depositAccountWriteHelper) {
         return new DepositAccountClosureWritePlatformService(context, savingAccountRepositoryWrapper, depositAccountAssembler,
                 depositAccountInterestCalculationService, depositAccountTransactionDataValidator, paymentDetailWritePlatformService,
-                depositAccountDomainService, noteRepository, configurationDomainService, depositAccountWriteHelper);
+                depositAccountDomainService, savingsNoteWriteService, configurationDomainService, depositAccountWriteHelper);
     }
 
     @Bean
@@ -343,7 +343,7 @@ public class SavingsConfiguration {
             RecurringDepositAccountRepository recurringDepositAccountRepository, DepositAccountAssembler depositAccountAssembler,
             DepositAccountDataValidator depositAccountDataValidator, AccountNumberGeneratorService accountNumberGenerator,
             ClientRepositoryWrapper clientRepository, GroupRepository groupRepository, SavingsProductRepository savingsProductRepository,
-            NoteRepository noteRepository, StaffRepositoryWrapper staffRepository,
+            SavingsNoteWriteService savingsNoteWriteService, StaffRepositoryWrapper staffRepository,
             SavingsAccountApplicationTransitionApiJsonValidator savingsAccountApplicationTransitionApiJsonValidator,
             SavingsAccountApplicationTransitionValidator savingsAccountApplicationTransitionValidator,
             SavingsAccountChargeAssembler savingsAccountChargeAssembler, AccountAssociationsRepository accountAssociationsRepository,
@@ -353,7 +353,7 @@ public class SavingsConfiguration {
         return new DepositApplicationProcessWritePlatformServiceJpaRepositoryImpl(context, depositAccountInterestCalculationService,
                 savingAccountRepository, fixedDepositAccountRepository, recurringDepositAccountRepository, depositAccountAssembler,
                 depositAccountDataValidator, accountNumberGenerator, clientRepository, groupRepository, savingsProductRepository,
-                noteRepository, staffRepository, savingsAccountApplicationTransitionApiJsonValidator,
+                savingsNoteWriteService, staffRepository, savingsAccountApplicationTransitionApiJsonValidator,
                 savingsAccountApplicationTransitionValidator, savingsAccountChargeAssembler, accountAssociationsRepository, fromJsonHelper,
                 calendarInstanceRepository, configurationDomainService, accountNumberFormatRepository, businessEventNotifierService);
     }
@@ -509,7 +509,7 @@ public class SavingsConfiguration {
             SavingsAccountTransactionDataValidator savingsAccountTransactionDataValidator,
             SavingsAccountChargeDataValidator savingsAccountChargeDataValidator,
             PaymentDetailWritePlatformService paymentDetailWritePlatformService, SavingsAccountDomainService savingsAccountDomainService,
-            NoteRepository noteRepository, AccountTransfersReadPlatformService accountTransfersReadPlatformService,
+            SavingsNoteWriteService savingsNoteWriteService, AccountTransfersReadPlatformService accountTransfersReadPlatformService,
             org.apache.fineract.portfolio.client.domain.ClientTransactionRepository clientTransactionRepository,
             AccountAssociationsReadPlatformService accountAssociationsReadPlatformService, ChargeRepositoryWrapper chargeRepository,
             SavingsAccountChargeRepositoryWrapper savingsAccountChargeRepository, HolidayRepositoryWrapper holidayRepository,
@@ -523,7 +523,7 @@ public class SavingsConfiguration {
         return new SavingsAccountWritePlatformServiceJpaRepositoryImpl(context, fromApiJsonDeserializer, savingAccountRepositoryWrapper,
                 staffRepository, savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountInterestCalculationService,
                 savingsAccountTransactionDataValidator, savingsAccountChargeDataValidator, paymentDetailWritePlatformService,
-                savingsAccountDomainService, noteRepository, accountTransfersReadPlatformService, clientTransactionRepository,
+                savingsAccountDomainService, savingsNoteWriteService, accountTransfersReadPlatformService, clientTransactionRepository,
                 accountAssociationsReadPlatformService, chargeRepository, savingsAccountChargeRepository, holidayRepository,
                 workingDaysRepository, configurationDomainService, depositAccountOnHoldTransactionRepository,
                 entityDatatableChecksWritePlatformService, appuserRepository, standingInstructionRepository, businessEventNotifierService,
@@ -537,7 +537,7 @@ public class SavingsConfiguration {
             SavingsAccountRepositoryWrapper savingAccountRepository, SavingsAccountAssembler savingAccountAssembler,
             SavingsAccountDataValidator savingsAccountDataValidator, AccountNumberGeneratorService accountNumberGenerator,
             ClientRepositoryWrapper clientRepository, GroupRepository groupRepository, SavingsProductRepository savingsProductRepository,
-            NoteRepository noteRepository, StaffRepositoryWrapper staffRepository,
+            SavingsNoteWriteService savingsNoteWriteService, StaffRepositoryWrapper staffRepository,
             SavingsAccountApplicationTransitionApiJsonValidator savingsAccountApplicationTransitionApiJsonValidator,
             SavingsAccountApplicationTransitionValidator savingsAccountApplicationTransitionValidator,
             SavingsAccountChargeAssembler savingsAccountChargeAssembler, CommandProcessingService commandProcessingService,
@@ -547,7 +547,7 @@ public class SavingsConfiguration {
             GroupRepositoryWrapper groupRepositoryWrapper, GroupSavingsIndividualMonitoringWritePlatformService gsimWritePlatformService) {
         return new SavingsApplicationProcessWritePlatformServiceJpaRepositoryImpl(context, savingAccountRepository, savingAccountAssembler,
                 savingsAccountDataValidator, accountNumberGenerator, clientRepository, groupRepository, savingsProductRepository,
-                noteRepository, staffRepository, savingsAccountApplicationTransitionApiJsonValidator,
+                savingsNoteWriteService, staffRepository, savingsAccountApplicationTransitionApiJsonValidator,
                 savingsAccountApplicationTransitionValidator, savingsAccountChargeAssembler, commandProcessingService,
                 savingsAccountDomainService, savingsAccountWritePlatformService, accountNumberFormatRepository,
                 businessEventNotifierService, entityDatatableChecksWritePlatformService, gsimRepository, groupRepositoryWrapper,

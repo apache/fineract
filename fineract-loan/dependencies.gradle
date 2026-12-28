@@ -34,6 +34,7 @@ dependencies {
     implementation(project(path: ':fineract-fund'))
     implementation(project(path: ':fineract-savings'))
     implementation(project(path: ':fineract-querydsl'))
+    implementation(project(path: ':fineract-validation'))
     implementation('org.apache.avro:avro')
     implementation(
             project(path: ':fineract-avro-schemas')
@@ -87,6 +88,7 @@ dependencies {
     //
     testImplementation testFixtures(project(':fineract-querydsl'))
     testImplementation( 'io.github.classgraph:classgraph' )
+    testCompileOnly 'com.github.spotbugs:spotbugs-annotations'
     testImplementation ('org.springframework.boot:spring-boot-starter-test') {
         exclude group: 'com.jayway.jsonpath', module: 'json-path'
         exclude group: 'org.junit.vintage', module: 'junit-vintage-engine'

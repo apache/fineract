@@ -18,10 +18,24 @@
  */
 package org.apache.fineract.portfolio.interestpauses.service;
 
+import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 
 public interface LoanAccountTransfersService {
 
     void updateLoanTransaction(Long loanTransactionId, LoanTransaction newLoanTransaction);
+
+    /**
+     * Returns the loan transaction created by the given transfer to a loan account.
+     *
+     * @throws org.apache.fineract.portfolio.account.exception.AccountTransferNotFoundException
+     *             when the transfer does not exist
+     */
+    LoanTransaction getLoanTransactionOfTransfer(Long transferId);
+
+    /**
+     * Disables the active standing instructions linked to the given loan.
+     */
+    void disableActiveStandingInstructions(Loan loan);
 
 }
