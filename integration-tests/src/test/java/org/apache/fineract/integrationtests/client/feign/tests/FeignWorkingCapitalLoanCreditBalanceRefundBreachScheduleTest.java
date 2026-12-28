@@ -19,6 +19,7 @@
 package org.apache.fineract.integrationtests.client.feign.tests;
 
 import static org.apache.fineract.integrationtests.client.feign.helpers.FeignWorkingCapitalLoanHelper.assertEqualBigDecimal;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -186,6 +187,52 @@ public class FeignWorkingCapitalLoanCreditBalanceRefundBreachScheduleTest extend
                             + "; staying at 0 would mean the principal adjustment never reached the breach schedule");
             assertTrue(period2.getMinPaymentAmount().compareTo(BREACH_MIN_PAYMENT_AMOUNT) <= 0, "breach period 2 minimum payment ("
                     + period2.getMinPaymentAmount() + ") must never exceed the configured " + BREACH_MIN_PAYMENT_AMOUNT);
+        });
+    }
+
+    /**
+     * The undo of a backdated credit balance refund that made principal due again restores the breach schedule: the
+     * open period demands nothing again, and the closed period does not change.
+     */
+    @Test
+    @DisplayName("The undo of a backdated over-refund removes the re-injected principal from the open breach period")
+    void undoOfABackdatedOverRefundRestoresTheBreachSchedule() {
+        businessDateHelper.runAt("2026-01-01", () -> {
+            final Long clientId = clientHelper.createClient("01 January 2026");
+            final Long loanId = createAndDisburseBreachLoan(clientId, BigDecimal.valueOf(50), "01 January 2026");
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-02-05");
+            wcLoanHelper.executeInlineWCCOB(loanId);
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(25), "05 January 2026"));
+            final Long firstRepaymentId = findRepaymentTransactionId(loanId, BigDecimal.valueOf(25));
+            wcLoanHelper.makeRepayment(loanId, WorkingCapitalLoanRequestBuilders.repayment(BigDecimal.valueOf(75), "10 January 2026"));
+            final List<WorkingCapitalLoanBreachScheduleData> beforeRefund = wcLoanHelper.getBreachSchedule(loanId);
+
+            // An ordinary backdated refund and its undo leave the schedule as it was.
+            final Long partialRefundId = wcLoanHelper.creditBalanceRefund(loanId,
+                    WorkingCapitalLoanRequestBuilders.creditBalanceRefund(BigDecimal.valueOf(20), "20 January 2026"));
+            wcLoanHelper.undoTransaction(loanId, partialRefundId);
+            assertStatus(loanId, STATUS_OVERPAID);
+            assertEquals(beforeRefund, wcLoanHelper.getBreachSchedule(loanId), "breach schedule after the undo of the partial refund");
+
+            // The undo of the first repayment makes 25 of the full refund due principal, which period 2 demands.
+            final Long fullRefundId = wcLoanHelper.creditBalanceRefund(loanId,
+                    WorkingCapitalLoanRequestBuilders.creditBalanceRefund(BigDecimal.valueOf(50), "20 January 2026"));
+            wcLoanHelper.undoTransaction(loanId, firstRepaymentId);
+            assertStatus(loanId, STATUS_ACTIVE);
+            final WorkingCapitalLoanBreachScheduleData period1 = findBreachPeriod(wcLoanHelper.getBreachSchedule(loanId), 1);
+            assertEqualBigDecimal(BigDecimal.valueOf(25),
+                    findBreachPeriod(wcLoanHelper.getBreachSchedule(loanId), 2).getOutstandingAmount(), "period 2 demands the over-refund");
+
+            businessDateHelper.updateBusinessDate("BUSINESS_DATE", "2026-02-10");
+            wcLoanHelper.undoTransaction(loanId, fullRefundId);
+
+            assertStatus(loanId, STATUS_OVERPAID);
+            assertEqualBigDecimal(BigDecimal.valueOf(25), requireBalance(wcLoanHelper.getLoanDetails(loanId)).getOverpaymentAmount(),
+                    "overpayment of the repayment of 75");
+            final List<WorkingCapitalLoanBreachScheduleData> afterUndo = wcLoanHelper.getBreachSchedule(loanId);
+            assertEquals(period1, findBreachPeriod(afterUndo, 1), "breach period 1 after the undo");
+            assertEqualBigDecimal(BigDecimal.ZERO, findBreachPeriod(afterUndo, 2).getOutstandingAmount(),
+                    "period 2 demands nothing on an overpaid loan");
         });
     }
 
