@@ -208,12 +208,15 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<SmsData> retrieveAllDelivered(final Integer limit) {
-        final String sqlPlusLimit = limit > 0 ? " " + sqlGenerator.limit(limit) : "";
-        final String sql = "select " + this.smsRowMapper.schema() + " where smo.status_enum = " + SmsMessageStatusType.DELIVERED.getValue()
-                + sqlPlusLimit;
-
-        return this.jdbcTemplate.query(sql, this.smsRowMapper); // NOSONAR
+        final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
+        final QSmsCampaign smc = new QSmsCampaign("smc");
+        final SQLQuery<Tuple> query = selectSms(smo, smc).where(smo.statusEnum.eq(SmsMessageStatusType.DELIVERED.getValue()));
+        if (limit != null && limit > 0) {
+            query.limit(limit);
+        }
+        return query.fetch().stream().map(row -> mapSms(row, smo, smc)).toList();
     }
 
     @Override
