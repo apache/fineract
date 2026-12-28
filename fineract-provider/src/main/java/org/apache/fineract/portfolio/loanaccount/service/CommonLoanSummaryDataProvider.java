@@ -138,7 +138,8 @@ public abstract class CommonLoanSummaryDataProvider implements LoanSummaryDataPr
                 .totalRepaymentTransaction(totalRepaymentTransaction).totalRepaymentTransactionReversed(totalRepaymentTransactionReversed)
                 .totalInterestPaymentWaiver(totalInterestPaymentWaiver).totalUnpaidPayableDueInterest(totalUnpaidPayableDueInterest)
                 .totalUnpaidPayableNotDueInterest(totalUnpaidPayableNotDueInterest).totalInterestRefund(totalInterestRefund)
-                .totalFeeRefund(totalFeeRefund).build();
+                .totalFeeRefund(totalFeeRefund).totalDeferredChargeIncome(BigDecimal.ZERO)
+                .totalDeferredChargeIncomeRecognized(BigDecimal.ZERO).totalDeferredChargeIncomeUnrecognized(BigDecimal.ZERO).build();
     }
 
     private static BigDecimal fetchLoanTransactionBalanceByType(final Collection<? extends LoanTransactionBalance> loanTransactionBalances,
@@ -165,6 +166,7 @@ public abstract class CommonLoanSummaryDataProvider implements LoanSummaryDataPr
 
     @Override
     public LoanSummaryData withOnlyCurrencyData(CurrencyData currencyData) {
-        return LoanSummaryData.builder().currency(currencyData).build();
+        return LoanSummaryData.builder().currency(currencyData).totalDeferredChargeIncome(BigDecimal.ZERO)
+                .totalDeferredChargeIncomeRecognized(BigDecimal.ZERO).totalDeferredChargeIncomeUnrecognized(BigDecimal.ZERO).build();
     }
 }
