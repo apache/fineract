@@ -233,6 +233,16 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
     @Column(name = "disbursedon_date")
     private LocalDate actualDisbursementDate;
 
+    /**
+     * Non-null exactly while the loan has been disbursed at least once since FINERACT-3412 shipped: set at the first
+     * disbursement (when the loan's overdue-installment charges are frozen into {@code LoanOverdueChargeSnapshot}),
+     * cleared by a full undo of disbursement. {@code null} means either the loan has never been disbursed, or it was
+     * disbursed before this feature existed (no snapshot, live product configuration is used instead).
+     */
+    @Setter
+    @Column(name = "overdue_charge_snapshot_date")
+    private LocalDate overdueChargeSnapshotDate;
+
     @Setter
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "disbursedon_userid")
