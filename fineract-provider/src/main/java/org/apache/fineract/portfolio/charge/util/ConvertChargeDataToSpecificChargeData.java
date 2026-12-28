@@ -19,7 +19,6 @@
 package org.apache.fineract.portfolio.charge.util;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.Collection;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountChargeData;
@@ -30,30 +29,7 @@ public final class ConvertChargeDataToSpecificChargeData {
     private ConvertChargeDataToSpecificChargeData() {}
 
     public static SavingsAccountChargeData toSavingsAccountChargeData(final ChargeData chargeData) {
-
-        final Long savingsChargeId = null;
-        final Long savingsAccountId = null;
-        final BigDecimal amountPaid = BigDecimal.ZERO;
-        final BigDecimal amountWaived = BigDecimal.ZERO;
-        final BigDecimal amountWrittenOff = BigDecimal.ZERO;
-        final BigDecimal amountOutstanding = BigDecimal.ZERO;
-        final BigDecimal percentage = BigDecimal.ZERO;
-        final BigDecimal amountPercentageAppliedTo = BigDecimal.ZERO;
-        final Collection<ChargeData> chargeOptions = null;
-        final LocalDate dueAsOfDate = null;
-        final Boolean isActive = null;
-        final Boolean isFreeWithdrawal = null;
-        final Integer freeWithdrawalChargeFrequency = null;
-        final Integer restartFrequency = null;
-        final Integer restartFrequencyEnum = null;
-
-        final LocalDate inactivationDate = null;
-
-        return SavingsAccountChargeData.instance(savingsChargeId, chargeData.getId(), savingsAccountId, chargeData.getName(),
-                chargeData.getCurrency(), chargeData.getAmount(), amountPaid, amountWaived, amountWrittenOff, amountOutstanding,
-                chargeData.getChargeTimeType(), dueAsOfDate, chargeData.getChargeCalculationType(), percentage, amountPercentageAppliedTo,
-                chargeOptions, chargeData.isPenalty(), chargeData.getFeeOnMonthDay(), chargeData.getFeeInterval(), isActive,
-                isFreeWithdrawal, freeWithdrawalChargeFrequency, restartFrequency, restartFrequencyEnum, inactivationDate);
+        return SavingsAccountChargeData.fromChargeData(chargeData);
     }
 
     public static ShareAccountChargeData toShareAccountChargeData(final ChargeData chargeData) {

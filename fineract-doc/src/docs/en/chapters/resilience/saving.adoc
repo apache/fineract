@@ -1,23 +1,23 @@
 = Savings
 
-== `SavingsAccountWritePlatformService`
+== `SavingsSchedularInterestPoster`
 
-TBD
+The scheduled interest job uses the `postInterest` retry policy when it posts interest for a batch of savings accounts.
 
-.Retry-able service function `postInterest`
+.Retryable method `postInterest`
 [source,java]
 ----
-include::{rootdir}/fineract-provider/src/main/java/org/apache/fineract/portfolio/savings/service/SavingsAccountWritePlatformServiceJpaRepositoryImpl.java[lines=586..627]
+include::{rootdir}/fineract-savings/src/main/java/org/apache/fineract/portfolio/savings/service/SavingsSchedularInterestPoster.java[lines=82..114]
 ----
 
 .Fallback function `fallbackPostInterest`
 [source,java]
 ----
-include::{rootdir}/fineract-provider/src/main/java/org/apache/fineract/portfolio/savings/service/SavingsAccountWritePlatformServiceJpaRepositoryImpl.java[lines=1402..1414]
+include::{rootdir}/fineract-savings/src/main/java/org/apache/fineract/portfolio/savings/service/SavingsSchedularInterestPoster.java[lines=116..121]
 ----
 
 .Retry configuration for `postInterest`
 [source,properties]
 ----
-include::{rootdir}/fineract-provider/src/main/resources/application.properties[lines=186..191]
+include::{rootdir}/fineract-provider/src/main/resources/application.properties[lines=623..627]
 ----
