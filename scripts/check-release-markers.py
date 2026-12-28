@@ -90,7 +90,7 @@ def check_markers(base=None):
 
 def changesets(root):
     for node in root.findall("{*}changeSet"):
-        yield (node.get("author"), node.get("id")), node
+        yield (node.get("author"), node.get("id"), node.get("context"), node.get("dbms")), node
 
 
 def enabled(node, flag):
@@ -100,7 +100,7 @@ def enabled(node, flag):
 def check_changesets(base, ddl):
     # Treat renames as additions because a new path can change Liquibase identity.
     paths = git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", base, "HEAD",
-                "--", "**/db/changelog/**.xml", "**/db/custom-changelog/**.xml")
+                "--", "**/db/changelog/**.xml", "**/db/custom-changelog/**.xml", ":(exclude)**/src/archive/**")
     for path in paths.decode().split("\0"):
         if not path or (not ddl and Path(path) in MARKERS):
             continue

@@ -40,16 +40,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Fetch base branch
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: git fetch --no-tags --depth=1 origin "$BASE_REF"
+          # Compare to the base of this merge commit, even on a later rerun.
+          fetch-depth: 2
 
       - name: Check changelog registration
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: bash scripts/check-liquibase-changelog-registration.sh --base-ref "origin/$BASE_REF"
+        run: bash scripts/check-liquibase-changelog-registration.sh --base-ref HEAD^1
 
       - name: Check release markers and changes after the release cut
         env:
@@ -60,4 +55,4 @@ jobs:
           if [[ "$BASE_REF" == release/* && "$ALLOW_CHANGE" != true ]]; then
             args+=(--release)
           fi
-          python3 scripts/check-release-markers.py "origin/$BASE_REF" "${args[@]}"
+          python3 scripts/check-release-markers.py HEAD^1 "${args[@]}"

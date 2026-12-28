@@ -25,6 +25,13 @@ if [[ -z "$version" ]]; then
     exit 0
 fi
 
+# An upgrade can append migrations after a marker already present in the base.
+# Fresh installs and upgrades introducing a new marker must end with that marker.
+order_check=""
+if [[ "$version" != "${BASE_MARKER:-}" ]]; then
+    order_check="AND orderexecuted = (SELECT MAX(orderexecuted) FROM DATABASECHANGELOG)"
+fi
+
 query() {
     # The upgrade job uses a PostgreSQL service container instead of Compose.
     local engine runner
@@ -54,12 +61,12 @@ SELECT COUNT(*) FROM DATABASECHANGELOG
 WHERE id = 'release-$version' AND author = 'fineract'
   AND filename = 'db/changelog/$directory/release-markers.xml'
   AND tag = '$version'
-  AND orderexecuted = (SELECT MAX(orderexecuted) FROM DATABASECHANGELOG)
+  $order_check
   AND (SELECT COUNT(*) FROM DATABASECHANGELOG WHERE id = 'release-$version') = 1;
 SQL
 )
     if [[ "$result" != 1 ]]; then
-        echo "::error::$database must end with exactly one release-$version marker"
+        echo "::error::$database must contain exactly one valid release-$version marker${order_check:+ in last position}"
         exit 1
     fi
 done

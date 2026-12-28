@@ -60,3 +60,14 @@ Cheers,
 
 <your name>
 ----
+
+== Database changes after the branch cut
+
+Starting with 1.17.0, append the release marker to both the tenant and tenant-store changelogs as the last database change before cutting the branch.
+
+For a pull request that adds a database changeset to a `release/*` branch, ask a maintainer to apply the `db-change-after-marker` label.
+
+* Before publication, the label is sufficient.
+* After publication, also append a new marker to both `release-markers.xml` files after the new changesets. For example, for a fix after 1.17.0, append `release-1.17.1` with tag `1.17.1`. The 1.18.0 upgrade relies on the last published release marker.
+
+A pull request that only appends the paired markers does not need the label.
