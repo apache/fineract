@@ -25,16 +25,20 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
 import org.apache.fineract.infrastructure.core.api.MutableUriInfo;
 import org.apache.fineract.infrastructure.dataqueries.api.DatatablesApiResource;
+import org.apache.fineract.infrastructure.dataqueries.service.GenericResultsetMapper;
 import org.apache.http.HttpStatus;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -73,10 +77,11 @@ public class GetDatatableEntryByAppTableIdCommandStrategyTest {
         final Long loanId = RandomUtils.secure().randomLong();
         final String datatableName = "dt_loan_xyz";
         final BatchRequest request = getBatchRequest(loanId, queryParameter, datatableName);
-        final String responseBody = "{\\\"columnHeaders\\\":[{}],\\\"data\\\":\\\"{}\\\"}";
+        final Object result = List.of(Map.of("id", 1));
+        final String responseBody = "[{\"id\":1}]";
 
         given(testContext.dataTableApiResource.getDatatable(eq(datatableName), eq(loanId), eq(null), any(UriInfo.class)))
-                .willReturn(responseBody);
+                .willReturn(result);
 
         final BatchResponse response = testContext.subjectToTest.execute(request, testContext.uriInfo);
 
@@ -92,6 +97,26 @@ public class GetDatatableEntryByAppTableIdCommandStrategyTest {
             List<String> param = mutableUriInfo.getAdditionalQueryParameters().get("genericResultSet");
             assertEquals(param.get(0), "true");
         }
+    }
+
+    /**
+     * A null column stays in the body, as the hand-written JSON always wrote it.
+     */
+    @Test
+    public void testExecuteKeepsNullColumnsInTheBody() {
+        final TestContext testContext = new TestContext();
+        final Long loanId = RandomUtils.secure().randomLong();
+        final String datatableName = "dt_loan_xyz";
+        final BatchRequest request = getBatchRequest(loanId, null, datatableName);
+        final GenericResultsetMapper.Row row = new GenericResultsetMapper.Row();
+        row.put("id", 1);
+        row.put("name", null);
+        given(testContext.dataTableApiResource.getDatatable(eq(datatableName), eq(loanId), eq(null), any(UriInfo.class)))
+                .willReturn(List.of(row));
+
+        final BatchResponse response = testContext.subjectToTest.execute(request, testContext.uriInfo);
+
+        assertEquals("[{\"id\":1,\"name\":null}]", response.getBody());
     }
 
     /**
@@ -154,7 +179,7 @@ public class GetDatatableEntryByAppTableIdCommandStrategyTest {
          */
         private TestContext() {
             MockitoAnnotations.openMocks(this);
-            subjectToTest = new GetDatatableEntryByAppTableIdCommandStrategy(dataTableApiResource);
+            subjectToTest = new GetDatatableEntryByAppTableIdCommandStrategy(dataTableApiResource, new ObjectMapper());
         }
     }
 }
