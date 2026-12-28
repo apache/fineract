@@ -52,7 +52,13 @@ final class ApiRequestMatcher implements RequestMatcher {
         this.patternString = pattern;
     }
 
+    /**
+     * Creates a matcher; a path variable is matched as a whole segment and must not be narrowed to digits.
+     */
     static ApiRequestMatcher of(HttpMethod method, String pattern) {
+        if (pattern.contains("[0-9]") || pattern.contains("\\d")) {
+            throw new IllegalArgumentException("A path variable must not be narrowed to digits: " + pattern);
+        }
         return new ApiRequestMatcher(method, pattern);
     }
 
