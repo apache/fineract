@@ -142,6 +142,14 @@ class LoanProductDataValidatorRestFrequencyTypeTest {
     }
 
     @Test
+    void updateThatEnablesInterestRecalculationWithoutExistingDetailsDoesNotThrowNpe() {
+        givenProduct(LoanScheduleType.PROGRESSIVE, false, RecalculationFrequencyType.DAILY);
+        lenient().when(loanProduct.getProductInterestRecalculationDetails()).thenReturn(null);
+
+        assertEquals(0, countErrors(validateForUpdate("{\"isInterestRecalculationEnabled\": true}")));
+    }
+
+    @Test
     void updateThatDisablesInterestRecalculationIsAllowed() {
         givenProduct(LoanScheduleType.PROGRESSIVE, true, RecalculationFrequencyType.WEEKLY);
 

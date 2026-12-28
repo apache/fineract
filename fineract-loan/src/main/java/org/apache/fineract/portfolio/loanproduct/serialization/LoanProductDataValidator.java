@@ -1187,7 +1187,7 @@ public final class LoanProductDataValidator {
         }
 
         if (compoundingMethod == null) {
-            if (loanProduct == null) {
+            if (loanProduct == null || loanProduct.getProductInterestRecalculationDetails() == null) {
                 compoundingMethod = InterestRecalculationCompoundingMethod.NONE;
             } else {
                 compoundingMethod = InterestRecalculationCompoundingMethod
@@ -1244,7 +1244,7 @@ public final class LoanProductDataValidator {
         }
 
         if (frequencyType == null) {
-            if (loanProduct == null) {
+            if (loanProduct == null || loanProduct.getProductInterestRecalculationDetails() == null) {
                 frequencyType = RecalculationFrequencyType.INVALID;
             } else {
                 frequencyType = loanProduct.getProductInterestRecalculationDetails().getRestFrequencyType();
@@ -1306,7 +1306,7 @@ public final class LoanProductDataValidator {
             }
 
             if (compoundingFrequencyType == null) {
-                if (loanProduct == null) {
+                if (loanProduct == null || loanProduct.getProductInterestRecalculationDetails() == null) {
                     compoundingFrequencyType = RecalculationFrequencyType.INVALID;
                 } else {
                     compoundingFrequencyType = loanProduct.getProductInterestRecalculationDetails().getCompoundingFrequencyType();
