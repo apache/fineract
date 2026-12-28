@@ -322,8 +322,10 @@ public class WorkingCapitalLoanTransactionProcessor {
     private static List<WorkingCapitalLoanTransaction> findAdjustmentsAfterLastDuePayment(
             final List<WorkingCapitalLoanTransaction> history) {
         final int lastDuePayment = indexOfLastDuePayment(history);
+        final Long lastDuePaymentId = lastDuePayment < 0 ? null : history.get(lastDuePayment).getId();
         return history.stream().skip(lastDuePayment + 1L).filter(txn -> txn.getTypeOf() == LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT)
-                .filter(txn -> lastDuePayment < 0 || txn.getId() > history.get(lastDuePayment).getId()).toList();
+                .filter(txn -> lastDuePayment < 0 || (txn.getId() != null && lastDuePaymentId != null && txn.getId() > lastDuePaymentId))
+                .toList();
     }
 
     /** The index of the last repayment-like transaction that is not fully an overpayment, or -1 when there is none. */
