@@ -30,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.models.CurrencyUpdateRequest;
 import org.apache.fineract.client.models.HookCreateRequest;
+import org.apache.fineract.client.models.PaymentTypeCreateRequest;
 import org.apache.fineract.client.models.PaymentTypeUpdateRequest;
 import org.apache.fineract.client.models.StaffCreateRequest;
 import org.apache.fineract.test.api.FineractClientConfiguration;
@@ -51,6 +52,7 @@ public class ApiAuthorizationStepDef extends AbstractStepDef {
             named("list staff", c -> c.staff().retrieveAllStaff(null, null, null, null)),
             named("create a staff member", c -> c.staff().createStaff(new StaffCreateRequest())),
             named("list payment types", c -> c.paymentType().getAllPaymentTypes((Boolean) null)),
+            named("create a payment type", c -> c.paymentType().createPaymentType(new PaymentTypeCreateRequest())),
             named("update a payment type", c -> c.paymentType().updatePaymentType(ANY_ID, new PaymentTypeUpdateRequest())),
             named("delete a payment type", c -> c.paymentType().deleteCodePaymentType(ANY_ID)),
             named("list business dates", c -> c.businessDateManagement().getBusinessDates()),
