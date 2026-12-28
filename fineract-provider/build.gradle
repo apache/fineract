@@ -448,6 +448,7 @@ tasks.named('check') { dependsOn 'testChangelogAggregation' }
 tasks.register('generateAggregatedChangelogs', JavaExec) {
     group = 'liquibase'
     description = 'Builds a fresh tenant store and tenant database through db.changelog-master.xml and generates the aggregated DDL and DML from them. ' +
+            'Generate the shared MySQL/MariaDB files on MySQL to preserve JSON columns. ' +
             'Properties: aggregationDbType (postgresql or mysql), aggregationTenantStoreJdbcUrl, aggregationJdbcUrl (tenant), ' +
             'aggregationUsername, aggregationPassword, aggregationRelease (changeset id prefix, default 1.18.0), ' +
             'aggregationPreviousRelease (release whose marker makes the changesets MARK_RAN, default 1.17.0; none leaves the preconditions out). ' +

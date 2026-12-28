@@ -237,8 +237,8 @@ public final class AggregatedChangelogGenerator {
             checkEmpty(tenantStore);
             checkEmpty(tenant);
             if ("mysql".equals(dbType)) {
-                checkMysqlCollation(databaseCollation(tenantStore));
-                checkMysqlCollation(databaseCollation(tenant));
+                checkMysqlSource(tenantStore);
+                checkMysqlSource(tenant);
             }
             LocalDateTime tenantStoreStart = databaseTime(tenantStore);
             ColumnTypeRecorder tenantStoreTypes = new ColumnTypeRecorder();
@@ -269,11 +269,19 @@ public final class AggregatedChangelogGenerator {
         }
     }
 
-    private static String databaseCollation(Connection connection) throws SQLException {
+    private static void checkMysqlSource(Connection connection) throws SQLException {
+        // The JDBC URL and driver can both say MySQL when the server is MariaDB.
         try (Statement statement = connection.createStatement();
-                ResultSet resultSet = statement.executeQuery("SELECT @@collation_database")) {
+                ResultSet resultSet = statement.executeQuery("SELECT VERSION(), @@version_comment, @@collation_database")) {
             resultSet.next();
-            return resultSet.getString(1);
+            checkMysqlServer(resultSet.getString(1), resultSet.getString(2));
+            checkMysqlCollation(resultSet.getString(3));
+        }
+    }
+
+    static void checkMysqlServer(String version, String comment) {
+        if ((version + " " + comment).toLowerCase(Locale.ROOT).contains("mariadb")) {
+            throw new IllegalStateException("Generate the shared changelogs on MySQL. MariaDB reports JSON columns as LONGTEXT.");
         }
     }
 

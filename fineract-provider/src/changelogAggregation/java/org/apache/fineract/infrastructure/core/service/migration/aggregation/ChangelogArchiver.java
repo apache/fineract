@@ -489,7 +489,7 @@ public final class ChangelogArchiver {
         String commit = git(root, "rev-parse", "--verify", "--end-of-options", tag + "^{commit}").strip();
         String changelogs = ":(glob)**/src/main/resources/db/**";
         String changed = git(root, "diff", "--no-ext-diff", "--name-only", commit, "--", changelogs);
-        String added = git(root, "ls-files", "--others", "--", changelogs);
+        String added = git(root, "ls-files", "--others", "--exclude-standard", "--", changelogs);
         if (!changed.isBlank() || !added.isBlank()) {
             throw new IllegalStateException("Generate from " + tag + ". Database resources differ:\n" + changed + added);
         }

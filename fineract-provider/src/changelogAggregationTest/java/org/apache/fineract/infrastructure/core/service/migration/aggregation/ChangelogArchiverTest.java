@@ -292,10 +292,12 @@ class ChangelogArchiverTest {
     @Test
     void generationRequiresTheTaggedDatabaseResources() throws Exception {
         git("init", "-q");
+        write(".gitignore", "build/\n");
         git("add", ".");
         git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--no-gpg-sign", "-q", "-m", "release");
         assertThatThrownBy(() -> ChangelogArchiver.verifyReleaseChangelogs(root, "1.17.0")).hasMessageContaining("refs/tags/1.17.0");
         git("tag", "--no-sign", "1.17.0");
+        write("build/spotless-clean/" + PROVIDER + "stale.xml", "<databaseChangeLog/>");
         ChangelogArchiver.verifyReleaseChangelogs(root, "1.17.0");
         write(LOAN + "new.xml", "<databaseChangeLog/>");
         assertThatThrownBy(() -> ChangelogArchiver.verifyReleaseChangelogs(root, "1.17.0")).hasMessageContaining("new.xml");

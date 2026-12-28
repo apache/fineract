@@ -26,6 +26,16 @@ import org.junit.jupiter.api.Test;
 class AggregatedChangelogGeneratorTest {
 
     @Test
+    void requiresMysqlForGenerationEvenWhenUsingTheMysqlDriver() {
+        assertThatCode(() -> AggregatedChangelogGenerator.checkMysqlServer("8.4.0", "MySQL Community Server - GPL"))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> AggregatedChangelogGenerator.checkMysqlServer("5.5.5-12.2.0-MariaDB", "Distribution"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("JSON");
+        assertThatThrownBy(() -> AggregatedChangelogGenerator.checkMysqlServer("12.2.0", "MariaDB Server"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("MySQL");
+    }
+
+    @Test
     void acceptsTheCollationTheChangelogsSwitchTo() {
         assertThatCode(() -> AggregatedChangelogGenerator.checkMysqlCollation("utf8mb4_unicode_ci")).doesNotThrowAnyException();
     }
