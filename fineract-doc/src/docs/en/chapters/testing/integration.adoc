@@ -653,7 +653,7 @@ public void testLoanWithMultipleDisbursements() {
 [source,bash]
 ----
 # Verify Fineract is running
-curl -k https://localhost:8443/actuator/health
+curl -k https://localhost:8443/fineract-provider/actuator/health
 
 # Check if port is available
 netstat -tulpn | grep 8443
