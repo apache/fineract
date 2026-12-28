@@ -276,6 +276,7 @@ class DatatableWriteServiceImplTest {
     void testDeleteDatatableUsesQuerydslForColumnCodeMappings() {
         when(configurationDomainService.isConstraintApproachEnabledForDatatables()).thenReturn(true);
         when(sqlGenerator.escape("Test Data")).thenReturn("\"Test Data\"");
+        mockEmptyDatatable();
         when(queryFactory.delete(any(RelationalPath.class))).thenReturn(sqlDeleteClause);
         when(sqlDeleteClause.where(any(Predicate.class))).thenReturn(sqlDeleteClause);
         when(sqlDeleteClause.execute()).thenReturn(1L);
@@ -296,6 +297,7 @@ class DatatableWriteServiceImplTest {
     void testDeleteDatatableSkipsMappingDeleteWhenConstraintApproachDisabled() {
         when(configurationDomainService.isConstraintApproachEnabledForDatatables()).thenReturn(false);
         when(sqlGenerator.escape("Test Data")).thenReturn("\"Test Data\"");
+        mockEmptyDatatable();
 
         datatableSchemaService.deleteDatatable("Test Data");
 
@@ -654,6 +656,14 @@ class DatatableWriteServiceImplTest {
         when(sqlQuery.where(any(Predicate.class))).thenReturn(sqlQuery);
         when(sqlQuery.fetchOne()).thenReturn(nonNullCount);
         return sqlQuery;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void mockEmptyDatatable() {
+        SQLQuery<Long> rowCountQuery = mock(SQLQuery.class);
+        when(queryFactory.select(Wildcard.count)).thenReturn(rowCountQuery);
+        when(rowCountQuery.from(any(Expression.class))).thenReturn(rowCountQuery);
+        when(rowCountQuery.fetchOne()).thenReturn(0L);
     }
 
     private void setupDeleteEntryMocks(boolean multiRow) {
