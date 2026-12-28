@@ -107,12 +107,17 @@ public class AdvancedPaymentAllocationsValidator {
 
     private void validateAllocationRule(LoanProductPaymentAllocationRule rule) {
         if (rule.getTransactionType() == null) {
-            raiseValidationError("advanced-payment-strategy.with.not.valid.transaction.type",
-                    "Payment allocation was provided with a not valid transaction type");
+            raiseParameterValidationError("advanced-payment-strategy.with.not.valid.transaction.type",
+                    "Payment allocation was provided with a not valid transaction type", "transactionType");
         }
         if (rule.getFutureInstallmentAllocationRule() == null) {
-            raiseValidationError("advanced-payment-strategy.with.not.valid.future.installment.allocation.rule",
-                    "Payment allocation was provided without a valid future installment allocation rule");
+            raiseParameterValidationError("advanced-payment-strategy.with.not.valid.future.installment.allocation.rule",
+                    "Payment allocation was provided without a valid future installment allocation rule",
+                    "futureInstallmentAllocationRule");
+        }
+        if (rule.getAllocationTypes() == null) {
+            raiseParameterValidationError("advanced-payment-strategy.without.payment.allocation.order",
+                    "Payment allocation was provided without a payment allocation order", "paymentAllocationOrder");
         }
     }
 
@@ -133,6 +138,11 @@ public class AdvancedPaymentAllocationsValidator {
 
     private void raiseValidationError(String globalisationMessageCode, String msg) {
         throw new PlatformApiDataValidationException(List.of(ApiParameterError.generalError(globalisationMessageCode, msg)));
+    }
+
+    private void raiseParameterValidationError(String globalisationMessageCode, String msg, String parameterName) {
+        throw new PlatformApiDataValidationException(
+                List.of(ApiParameterError.parameterError(globalisationMessageCode, msg, parameterName)));
     }
 
 }
