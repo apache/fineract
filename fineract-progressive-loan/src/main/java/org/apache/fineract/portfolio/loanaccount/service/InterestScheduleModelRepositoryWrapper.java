@@ -33,7 +33,17 @@ public interface InterestScheduleModelRepositoryWrapper {
 
     Optional<ProgressiveLoanInterestScheduleModel> extractModel(Optional<ProgressiveLoanModel> progressiveLoanModel);
 
+    /**
+     * Saves the model as calculated up to the current business date.
+     */
     ProgressiveLoanInterestScheduleModel writeInterestScheduleModel(Loan loan, ProgressiveLoanInterestScheduleModel model);
+
+    /**
+     * Saves the model as calculated up to the given date. {@link #getSavedModel(Loan, LocalDate)} recalculates the
+     * model from this date.
+     */
+    ProgressiveLoanInterestScheduleModel writeInterestScheduleModel(Loan loan, ProgressiveLoanInterestScheduleModel model,
+            LocalDate calculatedTillDate);
 
     Optional<ProgressiveLoanInterestScheduleModel> readProgressiveLoanInterestScheduleModel(Long loanId, ILoanConfigurationDetails detail,
             Integer installmentAmountInMultipliesOf);
