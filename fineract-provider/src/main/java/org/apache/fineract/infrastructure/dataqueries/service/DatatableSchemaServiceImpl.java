@@ -855,9 +855,9 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
 
     private void deleteColumnCodeMapping(final List<String> columnNames) {
         if (columnNames != null && !columnNames.isEmpty()) {
-            final String sql = "DELETE FROM x_table_column_code_mappings WHERE column_alias_name = ?";
+            final QXTableColumnCodeMappings xTableColumnCodeMappings = new QXTableColumnCodeMappings("xTableColumnCodeMappings");
             for (final String columnName : columnNames) {
-                this.jdbcTemplate.update(sql, columnName);
+                queryFactory.delete(xTableColumnCodeMappings).where(xTableColumnCodeMappings.columnAliasName.eq(columnName)).execute();
             }
         }
     }
