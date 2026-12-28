@@ -111,6 +111,8 @@ public class OAuth2AuthenticationTest {
         try {
             driver.get(SERVER_URL + "/login");
             submitLogin(driver);
+            // The click can return before the login is complete. The next request then cancels the login.
+            new WebDriverWait(driver, Duration.ofSeconds(30)).until(page -> !page.getCurrentUrl().contains("/login"));
 
             driver.get(SERVER_URL + "/api/v1/offices/1");
             assertTrue(driver.getPageSource().contains("Head Office"));
