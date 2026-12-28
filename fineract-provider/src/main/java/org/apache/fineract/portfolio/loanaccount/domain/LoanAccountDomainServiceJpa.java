@@ -303,7 +303,10 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
         // changes to closed
         disableStandingInstructionsLinkedToClosedLoan(loan);
 
-        updateAndSavePostDatedChecksForIndividualAccount(loan, newRepaymentTransaction);
+        // A recovery repayment pays no installment. The write-off closed them, so their checks do not become paid.
+        if (!isRecoveryRepayment) {
+            updateAndSavePostDatedChecksForIndividualAccount(loan);
+        }
 
         return newRepaymentTransaction;
     }
@@ -897,36 +900,26 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
     }
 
     @Override
-    public void updateAndSavePostDatedChecksForIndividualAccount(final Loan loan, final LoanTransaction transaction) {
-        if (loan.getLoanType().isIndividualAccount()) {
-            // Mark Post Dated Check as paid.
-            final Set<LoanTransactionToRepaymentScheduleMapping> loanTransactionToRepaymentScheduleMappings = transaction
-                    .getLoanTransactionToRepaymentScheduleMappings();
-
-            if (loanTransactionToRepaymentScheduleMappings != null) {
-                for (LoanTransactionToRepaymentScheduleMapping loanTransactionToRepaymentScheduleMapping : loanTransactionToRepaymentScheduleMappings) {
-                    LoanRepaymentScheduleInstallment loanRepaymentScheduleInstallment = loanTransactionToRepaymentScheduleMapping
-                            .getLoanRepaymentScheduleInstallment();
-                    if (loanRepaymentScheduleInstallment != null && !loanRepaymentScheduleInstallment.isNotFullyPaidOff()) {
-                        final List<PostDatedChecks> pendingPostDatedChecks = this.postDatedChecksRepository
-                                .getPendingPostDatedChecks(loanRepaymentScheduleInstallment);
-                        pendingPostDatedChecks
-                                .forEach(postDatedCheck -> postDatedCheck.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PAID));
-                        this.postDatedChecksRepository.saveAllAndFlush(pendingPostDatedChecks);
-                    }
-                }
-            }
+    public void updateAndSavePostDatedChecksForIndividualAccount(final Loan loan) {
+        if (!loan.getLoanType().isIndividualAccount()) {
+            return;
         }
+        // A backdated transaction can move an earlier repayment to a different installment. Thus, the installments that
+        // the new transaction pays are not sufficient.
+        final List<PostDatedChecks> paidPostDatedChecks = this.postDatedChecksRepository.getPendingPostDatedChecks(loan).stream()
+                .filter(postDatedCheck -> !postDatedCheck.getLoanRepaymentScheduleInstallment().isNotFullyPaidOff()).toList();
+        paidPostDatedChecks.forEach(postDatedCheck -> postDatedCheck.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PAID));
+        this.postDatedChecksRepository.saveAllAndFlush(paidPostDatedChecks);
     }
 
     @Override
-    public void updateAndSavePostDatedChecksAfterAdjustment(final Loan loan, final LoanTransaction newTransaction) {
+    public void updateAndSavePostDatedChecksAfterAdjustment(final Loan loan) {
         final List<PostDatedChecks> unpaidPostDatedChecks = this.postDatedChecksRepository.getPaidPostDatedChecks(loan).stream()
                 .filter(postDatedCheck -> postDatedCheck.getLoanRepaymentScheduleInstallment().isNotFullyPaidOff()).toList();
         unpaidPostDatedChecks.forEach(postDatedCheck -> postDatedCheck.setStatus(PostDatedChecksStatus.POST_DATED_CHECKS_PENDING));
         this.postDatedChecksRepository.saveAllAndFlush(unpaidPostDatedChecks);
 
-        updateAndSavePostDatedChecksForIndividualAccount(loan, newTransaction);
+        updateAndSavePostDatedChecksForIndividualAccount(loan);
     }
 
     @Override

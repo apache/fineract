@@ -20,6 +20,7 @@ package org.apache.fineract.integrationtests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -175,6 +176,51 @@ public class RepaymentWithPostDatedChecksTest extends FeignLoanTestBase {
         repay(loanId, 1, amountDue(loanId, 1));
 
         verifyPostDatedCheckStatuses(loanId, PAID, PAID, PENDING, PENDING, PENDING, PENDING, PENDING, PENDING, PENDING, PENDING);
+    }
+
+    /** The backdated repayment pays the first installment, so the earlier repayment now pays the second one. */
+    @Test
+    public void testPostDatedCheckBecomesPaidWhenABackdatedRepaymentMovesAnEarlierRepayment() {
+        final Long loanId = disburseLoanWithPostDatedChecks(1);
+        repay(loanId, 2, amountDue(loanId, 1));
+        verifyPostDatedCheckStatuses(loanId, PAID, PENDING, PENDING, PENDING, PENDING);
+
+        repay(loanId, 1, amountDue(loanId, 1));
+
+        assertTrue(installment(loanId, 2).getComplete(), "The earlier repayment pays the second installment");
+        verifyPostDatedCheckStatuses(loanId, PAID, PAID, PENDING, PENDING, PENDING);
+    }
+
+    /** The larger first repayment pays the first installment alone, so the second repayment pays the second one. */
+    @Test
+    public void testPostDatedCheckBecomesPaidWhenAnAdjustmentMovesALaterRepayment() {
+        final Long loanId = disburseLoanWithPostDatedChecks(1);
+        final double amountDue = amountDue(loanId, 1);
+        final Long firstRepaymentId = repay(loanId, 1, amountDue / 2);
+        repay(loanId, 2, amountDue(loanId, 2));
+        verifyPostDatedCheckStatuses(loanId, PAID, PENDING, PENDING, PENDING, PENDING);
+
+        adjustRepayment(loanId, firstRepaymentId, amountDue);
+
+        assertTrue(installment(loanId, 2).getComplete(), "The second repayment pays the second installment");
+        verifyPostDatedCheckStatuses(loanId, PAID, PAID, PENDING, PENDING, PENDING);
+    }
+
+    /** The write-off closes the installments, but nobody paid them. */
+    @Test
+    public void testRecoveryRepaymentKeepsThePostDatedChecksOfAWrittenOffLoanPending() {
+        final Long loanId = disburseLoanWithPostDatedChecks(1);
+        repay(loanId, 1, amountDue(loanId, 1));
+        writeOffLoan(loanId, dueDate(loanId, 2));
+        verifyLoanStatus(loanId, LoanStatus.CLOSED_WRITTEN_OFF);
+
+        transactionHelper.makeRecoveryPayment(loanId, new PostLoansLoanIdTransactionsRequest()//
+                .transactionDate(dueDate(loanId, 3))//
+                .transactionAmount(100.0)//
+                .locale(LoanTestData.LOCALE)//
+                .dateFormat(LoanTestData.DATETIME_PATTERN));
+
+        verifyPostDatedCheckStatuses(loanId, PAID, PENDING, PENDING, PENDING, PENDING);
     }
 
     private Long disburseLoanWithPostDatedChecks(final int checksPerInstallment) {

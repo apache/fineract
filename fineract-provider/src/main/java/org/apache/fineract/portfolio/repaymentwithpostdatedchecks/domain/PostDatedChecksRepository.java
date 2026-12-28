@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.repaymentwithpostdatedchecks.domain;
 
 import java.util.List;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -31,9 +30,8 @@ public interface PostDatedChecksRepository extends JpaRepository<PostDatedChecks
     /**
      * Older versions saved new checks without a status. Such a check is a pending check.
      */
-    @Query("select pdc from PostDatedChecks pdc where (pdc.status = 0 or pdc.status is null) and pdc.loanRepaymentScheduleInstallment = :loanRepaymentScheduleInstallment")
-    List<PostDatedChecks> getPendingPostDatedChecks(
-            @Param("loanRepaymentScheduleInstallment") LoanRepaymentScheduleInstallment loanRepaymentScheduleInstallment);
+    @Query("select pdc from PostDatedChecks pdc where (pdc.status = 0 or pdc.status is null) and pdc.loan = :loan")
+    List<PostDatedChecks> getPendingPostDatedChecks(@Param("loan") Loan loan);
 
     @Query("select pdc from PostDatedChecks pdc where pdc.status = 2 and pdc.loan = :loan")
     List<PostDatedChecks> getPaidPostDatedChecks(@Param("loan") Loan loan);
