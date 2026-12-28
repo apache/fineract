@@ -24,14 +24,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.Gson;
+import jakarta.ws.rs.container.ContainerRequestContext;
+import jakarta.ws.rs.core.UriInfo;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.jersey.JacksonWireFormatCharacterizationTest;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonLocalDateBeanSerializerModifier;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
+import org.apache.fineract.portfolio.products.api.ProductsApiResource;
 import org.junit.jupiter.api.Test;
 
 class ProductDataJsonFormatTest {
@@ -60,6 +65,13 @@ class ProductDataJsonFormatTest {
         assertThat(node.get("charges").get(0).has("overdueInstallmentCharge")).isFalse();
         assertThat(node.get("chargeOptions").get(0).has("overdueInstallmentCharge")).isFalse();
         assertSameAsGson(data);
+    }
+
+    @Test
+    void retrieveProductHasJsonLocalDateArrayFormat() throws Exception {
+        final Method method = ProductsApiResource.class.getMethod("retrieveProduct", Long.class, String.class, UriInfo.class,
+                ContainerRequestContext.class);
+        assertThat(method.isAnnotationPresent(JsonLocalDateArrayFormat.class)).isTrue();
     }
 
     private String write(final Object value) throws Exception {
