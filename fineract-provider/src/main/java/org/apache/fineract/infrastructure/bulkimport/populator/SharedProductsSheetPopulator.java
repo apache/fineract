@@ -18,9 +18,6 @@
  */
 package org.apache.fineract.infrastructure.bulkimport.populator;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +25,6 @@ import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateI
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.shareproducts.data.ShareProductData;
-import org.apache.fineract.portfolio.shareproducts.data.ShareProductMarketPriceData;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -77,7 +73,7 @@ public class SharedProductsSheetPopulator extends AbstractWorkbookPopulator {
             writeString(PRODUCT_NAME_COL, row, productData.getName().replaceAll("[ ]", "_"));
             writeString(CURRENCY_COL, row, productData.getCurrency().getName().replaceAll("[ ]", "_"));
             writeInt(DECIMAL_PLACES_COL, row, productData.getCurrency().getDecimalPlaces());
-            writeBigDecimal(TODAYS_PRICE_COL, row, deriveMarketPrice(productData));
+            writeBigDecimal(TODAYS_PRICE_COL, row, productData.deriveMarketPrice(DateUtils.getBusinessLocalDate()));
             writeInt(CURRENCY_IN_MULTIPLES_COL, row, productData.getCurrency().getInMultiplesOf());
             if (chargesForSharedProducts != null) {
                 int chargeRowIndex = 0;
@@ -93,20 +89,6 @@ public class SharedProductsSheetPopulator extends AbstractWorkbookPopulator {
                 startIndexCharges = endIndexCharges + 1;
             }
         }
-    }
-
-    private BigDecimal deriveMarketPrice(final ShareProductData shareProductData) {
-        BigDecimal marketValue = shareProductData.getUnitPrice();
-        Collection<ShareProductMarketPriceData> marketDataSet = shareProductData.getMarketPrice();
-        if (marketDataSet != null && !marketDataSet.isEmpty()) {
-            LocalDate currentDate = DateUtils.getBusinessLocalDate();
-            for (ShareProductMarketPriceData data : marketDataSet) {
-                if (DateUtils.isBefore(data.getFromDate(), currentDate)) {
-                    marketValue = data.getShareValue();
-                }
-            }
-        }
-        return marketValue;
     }
 
     private void setLayout(Sheet workSheet) {
