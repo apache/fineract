@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -85,12 +86,14 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -108,7 +111,6 @@ class DatatableSchemaServiceDatabaseTest extends QuerydslDatabaseTest {
     private static final long OFFICE = 871234L;
     private static final int CODE = 871235;
     private final DatatableSchemaService service;
-    private final GenericDataService metadata;
     private final DatabaseTypeResolver dialect;
     private final SQLQueryFactory queries;
     private final JdbcTemplate jdbc;
@@ -116,6 +118,8 @@ class DatatableSchemaServiceDatabaseTest extends QuerydslDatabaseTest {
     private final String table = "dt" + UUID.randomUUID().toString().substring(0, 8);
     private final RelationalPathBase<Object> rows = new RelationalPathBase<>(Object.class, table, null, table);
 
+    @MockitoSpyBean
+    private GenericDataService metadata;
     @MockitoBean
     private ConfigurationDomainService configuration;
     @MockitoBean
@@ -252,6 +256,106 @@ class DatatableSchemaServiceDatabaseTest extends QuerydslDatabaseTest {
         transaction().executeWithoutResult(status -> queries.update(rows).set(active, true).execute());
         assertEquals(Boolean.TRUE, transaction().execute(status -> queries.select(active).from(rows).fetchOne()));
         verify(columnReader, times(3)).evict(table);
+    }
+
+    private void createWithUniqueNote() {
+        create(true);
+        insertRow("retained");
+        update("""
+                {"changeColumns":[{"name":"note","unique":true}]}
+                """);
+        assertTrue(metadata.isExplicitlyUnique(table, "note"));
+    }
+
+    private void insertDuplicate(final String column) {
+        transaction().executeWithoutResult(status -> queries.insert(rows).set(Expressions.numberPath(Long.class, rows, "office_id"), OFFICE)
+                .set(Expressions.stringPath(rows, column), "retained").execute());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void dropsUniquenessAndAllowsDuplicateValues(final boolean rename) {
+        createWithUniqueNote();
+        assertThrows(DuplicateKeyException.class, () -> insertDuplicate("note"));
+        update(rename ? """
+                {"changeColumns":[{"name":"note","newName":"order","length":40,"unique":false}]}
+                """ : """
+                {"changeColumns":[{"name":"note","unique":false}]}
+                """);
+        final String target = rename ? "order" : "note";
+        assertFalse(metadata.isExplicitlyUnique(table, "note"));
+        assertFalse(header(target).getIsColumnUnique());
+        insertDuplicate(target);
+        assertEquals(List.of("retained", "retained"),
+                transaction().execute(status -> queries.select(Expressions.stringPath(rows, target)).from(rows).fetch()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void replacesTheUniqueConstraintWhenRenamingAUniqueColumn(final boolean explicit) {
+        createWithUniqueNote();
+        clearInvocations(columnReader);
+        update(explicit ? """
+                {"changeColumns":[{"name":"note","newName":"reference","length":40,"unique":true}]}
+                """ : """
+                {"changeColumns":[{"name":"note","newName":"reference","length":40}]}
+                """);
+        assertFalse(metadata.isExplicitlyUnique(table, "note"));
+        assertTrue(metadata.isExplicitlyUnique(table, "reference"));
+        verify(columnReader).evict(table);
+        assertThrows(DuplicateKeyException.class, () -> insertDuplicate("reference"));
+    }
+
+    @Test
+    void dropsOnlyTheRequestedConstraintsInOneUpdate() {
+        createWithUniqueNote();
+        update("""
+                {"addColumns":[{"name":"first code","type":"string","length":20,"unique":true},
+                               {"name":"second","type":"string","length":20,"unique":true}]}
+                """);
+        assertTrue(metadata.isExplicitlyUnique(table, "first code"));
+        assertTrue(metadata.isExplicitlyUnique(table, "second"));
+        update("""
+                {"changeColumns":[{"name":"first code","unique":false},{"name":"note","unique":true},
+                                  {"name":"second","unique":false},{"name":"amount","unique":false}]}
+                """);
+        assertFalse(metadata.isExplicitlyUnique(table, "first code"));
+        assertFalse(metadata.isExplicitlyUnique(table, "second"));
+        assertTrue(metadata.isExplicitlyUnique(table, "note"));
+    }
+
+    @Test
+    void stopsBeforeAddingConstraintsAndIndexesWhenTheUniqueConstraintIsMissing() {
+        create(false);
+        final String request = """
+                {"changeColumns":[{"name":"note","unique":false,"indexed":true},{"name":"amount","unique":true}]}
+                """;
+        doReturn(true).doCallRealMethod().when(metadata).isExplicitlyUnique(table, "note");
+        assertConstraintFailure(request, "42704", 3940, 1091);
+        assertFalse(metadata.isExplicitlyUnique(table, "amount"));
+        assertFalse(metadata.isExplicitlyIndexed(table, "note"));
+
+        update("""
+                {"changeColumns":[{"name":"note","unique":true}]}
+                """);
+        assertTrue(metadata.isExplicitlyUnique(table, "note"));
+        update(request);
+        assertFalse(metadata.isExplicitlyUnique(table, "note"));
+        assertTrue(metadata.isExplicitlyUnique(table, "amount"));
+        assertTrue(metadata.isExplicitlyIndexed(table, "note"));
+    }
+
+    @Test
+    void respectsTheDatabaseCommitBoundaryWhenDroppingUniqueness() {
+        createWithUniqueNote();
+        transaction().executeWithoutResult(status -> {
+            update("""
+                    {"changeColumns":[{"name":"note","unique":false}]}
+                    """);
+            insertDuplicate("note");
+            status.setRollbackOnly();
+        });
+        assertEquals(dialect.isPostgreSQL(), metadata.isExplicitlyUnique(table, "note"));
     }
 
     @Test

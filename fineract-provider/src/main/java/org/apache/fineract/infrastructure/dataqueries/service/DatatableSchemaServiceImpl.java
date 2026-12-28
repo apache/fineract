@@ -414,7 +414,7 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
                     deleteColumnCodeMapping(removeMappings);
                     registerColumnCodeMapping(codeMappings);
                     // update unique constraint
-                    updateUniqueConstraintsForTable(datatableName, changeColumns, mapColumnNameDefinition);
+                    updateUniqueConstraintsForTable(alter, changeColumns, mapColumnNameDefinition);
                     // update indexes
                     updateIndexesForTable(alter, changeColumns, mapColumnNameDefinition);
                 } catch (final RuntimeException e) {
@@ -890,72 +890,38 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         }
     }
 
-    private void updateUniqueConstraintsForTable(String datatableName, JsonArray changeColumns,
-            Map<String, ResultsetColumnHeaderData> mapColumnNameDefinition) {
+    private void updateUniqueConstraintsForTable(final AlterTableClause alter, final JsonArray changeColumns,
+            final Map<String, ResultsetColumnHeaderData> mapColumnNameDefinition) {
         for (final JsonElement column : changeColumns) {
-            String name = column.getAsJsonObject().has(API_FIELD_NAME) ? column.getAsJsonObject().get(API_FIELD_NAME).getAsString() : null;
-
+            final JsonObject field = column.getAsJsonObject();
+            final String name = field.has(API_FIELD_NAME) ? field.get(API_FIELD_NAME).getAsString() : null;
             if (!mapColumnNameDefinition.containsKey(name)) {
                 throw new PlatformDataIntegrityException(ERROR_MSG_DATATABLE_COLUMN_MISSING_UPDATE_PARSE,
                         "Column " + name + " does not exist.", name);
             }
-
-            updateColumnUniqueConstraints(datatableName, column.getAsJsonObject(),
-                    mapColumnNameDefinition.get(column.getAsJsonObject().get(API_FIELD_NAME).getAsString()));
+            updateColumnUniqueConstraints(alter, field, name);
         }
     }
 
-    private void updateColumnUniqueConstraints(String datatableName, JsonObject column, ResultsetColumnHeaderData columnMetaData) {
-        // check for unique constraint update
-        String name = column.has(API_FIELD_NAME) ? column.get(API_FIELD_NAME).getAsString() : null;
-        String columnNewName = column.has(API_FIELD_NEWNAME) ? column.get(API_FIELD_NEWNAME).getAsString() : null;
-
+    private void updateColumnUniqueConstraints(final AlterTableClause alter, final JsonObject column, final String name) {
+        final String datatableName = alter.table();
+        final String columnNewName = column.has(API_FIELD_NEWNAME) ? column.get(API_FIELD_NEWNAME).getAsString() : null;
         final boolean isAlreadyUnique = genericDataService.isExplicitlyUnique(datatableName, name);
-        boolean setUnique = column.has(API_FIELD_UNIQUE) ? column.get(API_FIELD_UNIQUE).getAsBoolean() : isAlreadyUnique;
-        String uniqueKeyName = datatableKeywordGenerator.generateUniqueKeyName(datatableName, name);
+        final boolean setUnique = column.has(API_FIELD_UNIQUE) ? column.get(API_FIELD_UNIQUE).getAsBoolean() : isAlreadyUnique;
 
-        if (isAlreadyUnique) {
-            if (!setUnique) {
-                // drop existing constraint
-                dropUniqueConstraint(datatableName, uniqueKeyName);
-            } else {
-                // if columnname changed
-                checkColumnRenameAndModifyUniqueConstraint(datatableName, columnNewName, uniqueKeyName);
-            }
-        } else if (setUnique) {
-            checkColumnRenameAndCreateUniqueConstraint(datatableName, name, columnNewName, uniqueKeyName);
+        if (isAlreadyUnique && (!setUnique || columnNewName != null)) {
+            final String uniqueKeyName = datatableKeywordGenerator.generateUniqueKeyName(datatableName, name);
+            alter.dropConstraint(new ConstraintName(uniqueKeyName)).execute();
         }
-    }
-
-    private void checkColumnRenameAndCreateUniqueConstraint(String datatableName, String name, String columnNewName, String constraintKey) {
-        if (columnNewName != null) {
-            // create constraint with new column name
-            String uniqueKeyName = datatableKeywordGenerator.generateUniqueKeyName(datatableName, columnNewName);
-            createUniqueConstraint(datatableName, columnNewName, uniqueKeyName);
-        } else {
-            // create constraint for column
-            createUniqueConstraint(datatableName, name, constraintKey);
-        }
-    }
-
-    private void checkColumnRenameAndModifyUniqueConstraint(String datatableName, String columnNewName, String existingConstraint) {
-        if (columnNewName != null) {
-            // drop existing constraint
-            dropUniqueConstraint(datatableName, existingConstraint);
-            // create constraint with new column name
-            String uniqueKeyName = datatableKeywordGenerator.generateUniqueKeyName(datatableName, columnNewName);
-            createUniqueConstraint(datatableName, columnNewName, uniqueKeyName);
+        if (setUnique && (!isAlreadyUnique || columnNewName != null)) {
+            final String target = columnNewName == null ? name : columnNewName;
+            createUniqueConstraint(datatableName, target, datatableKeywordGenerator.generateUniqueKeyName(datatableName, target));
         }
     }
 
     private void createUniqueConstraint(String datatableName, String columnName, String uniqueKeyName) {
         String sql = "ALTER TABLE " + sqlGenerator.escape(datatableName) + " ADD CONSTRAINT " + sqlGenerator.escape(uniqueKeyName)
                 + " UNIQUE (" + sqlGenerator.escape(columnName) + ");";
-        this.jdbcTemplate.execute(sql); // NOSONAR
-    }
-
-    private void dropUniqueConstraint(String datatableName, String uniqueKeyName) {
-        String sql = "ALTER TABLE " + sqlGenerator.escape(datatableName) + " DROP CONSTRAINT " + sqlGenerator.escape(uniqueKeyName) + ";";
         this.jdbcTemplate.execute(sql); // NOSONAR
     }
 
