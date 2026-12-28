@@ -42,6 +42,7 @@ import org.apache.fineract.portfolio.loanorigination.domain.LoanOriginatorMappin
 import org.apache.fineract.portfolio.loanorigination.domain.LoanOriginatorMappingRepository;
 import org.apache.fineract.portfolio.loanorigination.domain.LoanOriginatorRepository;
 import org.apache.fineract.portfolio.loanorigination.domain.LoanOriginatorStatus;
+import org.apache.fineract.portfolio.loanorigination.domain.WorkingCapitalLoanOriginatorMappingRepository;
 import org.apache.fineract.portfolio.loanorigination.exception.LoanNotInSubmittedStatusException;
 import org.apache.fineract.portfolio.loanorigination.exception.LoanOriginatorCannotBeDeletedException;
 import org.apache.fineract.portfolio.loanorigination.exception.LoanOriginatorDuplicateExternalIdException;
@@ -62,6 +63,7 @@ public class LoanOriginatorWritePlatformServiceImpl implements LoanOriginatorWri
 
     private final LoanOriginatorRepository loanOriginatorRepository;
     private final LoanOriginatorMappingRepository loanOriginatorMappingRepository;
+    private final WorkingCapitalLoanOriginatorMappingRepository workingCapitalLoanOriginatorMappingRepository;
     private final LoanOriginatorDataValidator loanOriginatorDataValidator;
     private final CodeValueRepositoryWrapper codeValueRepositoryWrapper;
     private final LoanRepositoryWrapper loanRepositoryWrapper;
@@ -149,7 +151,8 @@ public class LoanOriginatorWritePlatformServiceImpl implements LoanOriginatorWri
         final LoanOriginator originator = this.loanOriginatorRepository.findById(id)
                 .orElseThrow(() -> new LoanOriginatorNotFoundException(id));
 
-        if (this.loanOriginatorMappingRepository.existsByOriginatorId(id)) {
+        if (this.loanOriginatorMappingRepository.existsByOriginatorId(id)
+                || this.workingCapitalLoanOriginatorMappingRepository.existsByOriginatorId(id)) {
             throw new LoanOriginatorCannotBeDeletedException(id);
         }
 
