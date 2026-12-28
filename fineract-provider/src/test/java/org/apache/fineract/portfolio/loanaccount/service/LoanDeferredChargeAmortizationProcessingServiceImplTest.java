@@ -34,10 +34,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
@@ -391,10 +394,12 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, null,
                 ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationIncomeType.FEE);
         balance.setDeleted(true);
-        balance.setUnrecognizedAmount(new BigDecimal("9.67"));
+        balance.setAmountAdjustment(new BigDecimal("5.00"));
+        balance.setUnrecognizedAmount(new BigDecimal("4.67"));
 
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
         when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("0.33"));
         when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
                 any(BigDecimal.class), eq(AmortizationType.AM_ADJ)))
                 .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM_ADJ, inv.getArgument(1)));
@@ -426,6 +431,7 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
 
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(remaining, deleted));
         when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(11L, 1L)).thenReturn(new BigDecimal("0.33"));
         when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deletedTxn),
                 any(BigDecimal.class), eq(AmortizationType.AM_ADJ)))
                 .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 11L, null, null, AmortizationType.AM_ADJ, inv.getArgument(1)));
@@ -466,6 +472,8 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         balance.setUnrecognizedAmount(new BigDecimal("9.00"));
 
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of());
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("1.00"));
         when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
         when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
                 any(BigDecimal.class), eq(AmortizationType.AM)))
@@ -497,6 +505,8 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         balance.setUnrecognizedAmount(new BigDecimal("4.50"));
 
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of());
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("5.50"));
         when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
         when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
                 any(BigDecimal.class), eq(AmortizationType.AM)))
@@ -507,6 +517,7 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         final ArgumentCaptor<LoanTransaction> txnCaptor = ArgumentCaptor.forClass(LoanTransaction.class);
         verify(loanTransactionRepository).saveAndFlush(txnCaptor.capture());
         assertThat(txnCaptor.getValue().getTransactionDate()).isEqualTo(START.plusDays(5));
+        assertThat(txnCaptor.getValue().getAmount()).isEqualByComparingTo("4.50");
         verify(journalEntryPoster, never()).postJournalEntriesForLoanTransaction(any(), anyBoolean(), anyBoolean());
     }
 
@@ -521,6 +532,8 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         balance.setUnrecognizedAmount(new BigDecimal("7.00"));
 
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of());
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
         when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
         when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
                 any(BigDecimal.class), eq(AmortizationType.AM)))
@@ -549,6 +562,9 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         interestBalance.setUnrecognizedAmount(new BigDecimal("15.00"));
 
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(feeBalance, interestBalance));
+        when(loanTransactionRepository.findAdjustments(any())).thenReturn(List.of());
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("2.00"));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(11L, 1L)).thenReturn(new BigDecimal("5.00"));
         when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
         when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(any(), any(BigDecimal.class),
                 eq(AmortizationType.AM)))
@@ -576,6 +592,8 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         balance.setUnrecognizedAmount(BigDecimal.ZERO);
 
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of());
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("10.00"));
 
         underTest.processDeferredChargeAmortizationOnLoanClosure(loan, true);
 
@@ -584,54 +602,58 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
     }
 
     @Test
-    void closure_fullyWaivedChargeReleasesNothingAsFeeIncome() {
+    void closure_afterFullWaivePostsAmAdjForAlreadyRecognizedIncome() {
         final Loan loan = mockLoan();
         when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
         when(loan.getClosedOnDate()).thenReturn(START.plusDays(2));
         final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
-        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, null,
-                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationIncomeType.FEE);
-        balance.setUnrecognizedAmount(new BigDecimal("10.00"));
-        final LoanCharge waivedCharge = org.mockito.Mockito.mock(LoanCharge.class);
-        when(waivedCharge.getAmountWaived(EUR)).thenReturn(Money.of(EUR, new BigDecimal("10.00")));
-        balance.setLoanCharge(waivedCharge);
+        final LoanTransaction waive = mockDeferredChargeTxn(loan, new BigDecimal("10.00"), 20L);
+        lenient().when(waive.getDateOf()).thenReturn(START.plusDays(1));
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        balance.setAmountAdjustment(new BigDecimal("10.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
 
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
-
-        underTest.processDeferredChargeAmortizationOnLoanClosure(loan, true);
-
-        // Waived part stays in unrecognized so undo-waive after reopen can still release it.
-        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo("10.00");
-        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
-        verify(journalEntryPoster, never()).postJournalEntriesForLoanTransaction(any(), anyBoolean(), anyBoolean());
-    }
-
-    @Test
-    void closure_partiallyPaidThenWaivedChargeReleasesOnlyNonWaivedRemainder() {
-        final Loan loan = mockLoan();
-        when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
-        when(loan.getClosedOnDate()).thenReturn(START.plusDays(2));
-        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
-        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, null,
-                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationIncomeType.FEE);
-        balance.setUnrecognizedAmount(new BigDecimal("10.00"));
-        final LoanCharge partiallyWaivedCharge = org.mockito.Mockito.mock(LoanCharge.class);
-        when(partiallyWaivedCharge.getAmountWaived(EUR)).thenReturn(Money.of(EUR, new BigDecimal("6.00")));
-        balance.setLoanCharge(partiallyWaivedCharge);
-
-        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("1.00"));
         when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
         when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
-                any(BigDecimal.class), eq(AmortizationType.AM)))
-                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM, inv.getArgument(1)));
+                any(BigDecimal.class), eq(AmortizationType.AM_ADJ)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM_ADJ, inv.getArgument(1)));
 
         underTest.processDeferredChargeAmortizationOnLoanClosure(loan, true);
 
-        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo("6.00");
         final ArgumentCaptor<LoanTransaction> txnCaptor = ArgumentCaptor.forClass(LoanTransaction.class);
         verify(loanTransactionRepository).saveAndFlush(txnCaptor.capture());
-        assertThat(txnCaptor.getValue().getAmount()).isEqualByComparingTo("4.00");
-        verify(journalEntryPoster).postJournalEntriesForLoanTransaction(eq(txnCaptor.getValue()), eq(false), eq(false));
+        assertThat(txnCaptor.getValue().getTypeOf()).isEqualTo(LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT);
+        assertThat(txnCaptor.getValue().getAmount()).isEqualByComparingTo("1.00");
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void closure_onChargedOffLoanSkipsNonDeletedBalancesEvenWhenAdjustmentLinked() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
+        when(loan.getClosedOnDate()).thenReturn(START.plusDays(3));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction adjustment = mockDeferredChargeTxn(loan, new BigDecimal("7.00"), 20L);
+        lenient().when(adjustment.getDateOf()).thenReturn(START.plusDays(2));
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        balance.setAmountAdjustment(new BigDecimal("7.00"));
+        balance.setChargedOffAmount(BigDecimal.ZERO);
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        lenient().when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(adjustment));
+        lenient().when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("10.00"));
+
+        underTest.processDeferredChargeAmortizationOnLoanClosure(loan, true);
+
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+        verify(journalEntryPoster, never()).postJournalEntriesForLoanTransaction(any(), anyBoolean(), anyBoolean());
     }
 
     @Test
@@ -660,6 +682,85 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         verify(loanTransactionRepository).saveAndFlush(txnCaptor.capture());
         assertThat(txnCaptor.getValue().getTypeOf()).isEqualTo(LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT);
         assertThat(txnCaptor.getValue().getAmount()).isEqualByComparingTo("2.00");
+    }
+
+    @Test
+    void tillDate_dayOneFullWaiveCreatesNoFurtherAmortization() {
+        final Loan loan = mockLoan();
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction waive = mockDeferredChargeTxn(loan, new BigDecimal("10.00"), 20L);
+        lenient().when(waive.getDateOf()).thenReturn(START);
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        balance.setAmountAdjustment(new BigDecimal("10.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(BigDecimal.ZERO);
+        when(loanAmortizationAllocationService.calculateGrossAmortizedAmount(10L, 1L)).thenReturn(BigDecimal.ZERO);
+
+        underTest.processDeferredChargeAmortizationTillDate(loan, START, true);
+
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void tillDate_afterPartialAmortizationFullAdjustmentPostsAmAdjDelta() {
+        final Loan loan = mockLoan();
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction adjustment = mockDeferredChargeTxn(loan, new BigDecimal("10.00"), 20L);
+        lenient().when(adjustment.getDateOf()).thenReturn(START.plusDays(1));
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        balance.setAmountAdjustment(new BigDecimal("10.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(adjustment));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("1.00"));
+        when(loanAmortizationAllocationService.calculateGrossAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("1.00"));
+        when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
+                any(BigDecimal.class), eq(AmortizationType.AM_ADJ)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM_ADJ, inv.getArgument(1)));
+
+        underTest.processDeferredChargeAmortizationTillDate(loan, START.plusDays(1), true);
+
+        final ArgumentCaptor<LoanTransaction> txnCaptor = ArgumentCaptor.forClass(LoanTransaction.class);
+        verify(loanTransactionRepository).saveAndFlush(txnCaptor.capture());
+        assertThat(txnCaptor.getValue().getTypeOf()).isEqualTo(LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT);
+        assertThat(txnCaptor.getValue().getAmount()).isEqualByComparingTo("1.00");
+    }
+
+    @Test
+    void tillDate_recognizedPlusAdjustedPlusUnrecognizedEqualsAmount() {
+        final Loan loan = mockLoan();
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction adjustment = mockDeferredChargeTxn(loan, new BigDecimal("4.00"), 20L);
+        lenient().when(adjustment.getDateOf()).thenReturn(START);
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        balance.setAmountAdjustment(new BigDecimal("4.00"));
+        balance.setUnrecognizedAmount(new BigDecimal("6.00"));
+
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(adjustment));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(BigDecimal.ZERO);
+        when(loanAmortizationAllocationService.calculateGrossAmortizedAmount(10L, 1L)).thenReturn(BigDecimal.ZERO);
+        when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
+                any(BigDecimal.class), eq(AmortizationType.AM)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM, inv.getArgument(1)));
+
+        underTest.processDeferredChargeAmortizationTillDate(loan, START, true);
+
+        final ArgumentCaptor<LoanTransaction> txnCaptor = ArgumentCaptor.forClass(LoanTransaction.class);
+        verify(loanTransactionRepository).saveAndFlush(txnCaptor.capture());
+        final BigDecimal recognized = txnCaptor.getValue().getAmount();
+        assertThat(recognized.add(balance.getAmountAdjustment()).add(balance.getUnrecognizedAmount()))
+                .isEqualByComparingTo(balance.getAmount());
     }
 
     @Test
@@ -694,34 +795,6 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
         verify(journalEntryPoster).postJournalEntriesForLoanTransaction(eq(amortization), eq(false), eq(false));
         verify(businessEventNotifierService)
                 .notifyPostBusinessEvent(any(LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent.class));
-    }
-
-    @Test
-    void chargeOff_releasesOnlyNonWaivedRemainderAndLeavesWaivedInUnrecognized() {
-        final Loan loan = mockLoan();
-        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
-        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
-        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
-        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, null,
-                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationIncomeType.FEE);
-        balance.setUnrecognizedAmount(new BigDecimal("10.00"));
-        final LoanCharge waivedCharge = org.mockito.Mockito.mock(LoanCharge.class);
-        when(waivedCharge.getAmountWaived(EUR)).thenReturn(Money.of(EUR, new BigDecimal("8.00")));
-        balance.setLoanCharge(waivedCharge);
-
-        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
-        when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
-                any(BigDecimal.class), eq(AmortizationType.AM)))
-                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM, inv.getArgument(1)));
-
-        underTest.processDeferredChargeAmortizationOnLoanChargeOff(loan, chargeOffTxn);
-
-        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo("2.00");
-        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo("8.00");
-        final ArgumentCaptor<LoanTransaction> txnCaptor = ArgumentCaptor.forClass(LoanTransaction.class);
-        verify(loanTransactionRepository).saveAndFlush(txnCaptor.capture());
-        assertThat(txnCaptor.getValue().getAmount()).isEqualByComparingTo("2.00");
     }
 
     @Test
@@ -1015,6 +1088,684 @@ class LoanDeferredChargeAmortizationProcessingServiceImplTest {
 
         assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo("25.00");
         assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void undoChargeOff_waivedChargeFoldsChargedOffIntoAdjustmentWithoutRestoringUnrecognized() {
+        final Loan loan = mockLoan();
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanCharge waivedCharge = org.mockito.Mockito.mock(LoanCharge.class);
+        when(waivedCharge.getAmountWaived(EUR)).thenReturn(Money.of(EUR, new BigDecimal("10.00")));
+        final LoanDeferredChargeBalance balance = openBalance(loan, mockDeferredChargeTxn(loan, new BigDecimal("10.00")),
+                new BigDecimal("10.00"), START, null, ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationIncomeType.FEE);
+        balance.setLoanCharge(waivedCharge);
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        balance.setChargedOffAmount(new BigDecimal("7.00"));
+        balance.setAmountAdjustment(BigDecimal.ZERO);
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndDeletedFalseAndClosedFalse(1L)).thenReturn(List.of(balance));
+
+        underTest.processDeferredChargeAmortizationOnLoanUndoChargeOff(chargeOffTxn);
+
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(balance.getAmountAdjustment()).isEqualByComparingTo("7.00");
+    }
+
+    @Test
+    void chargeOffReplay_reversesOldRelatedReleaseAndReleasesAgainstNewChargeOff() {
+        final Loan loan = mockLoan();
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction oldChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction newChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationIncomeType.FEE);
+        balance.setUnrecognizedAmount(new BigDecimal("7.00"));
+
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
+                any(BigDecimal.class), eq(AmortizationType.AM)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM, inv.getArgument(1)));
+
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+
+        underTest.processDeferredChargeAmortizationOnLoanChargeOff(loan, oldChargeOff);
+
+        final LoanTransaction oldRelease = loan.getLoanTransactions().stream()
+                .filter(t -> LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION.equals(t.getTypeOf())).findFirst().orElseThrow();
+        assertThat(oldRelease.getLoanTransactionRelations())
+                .anyMatch(rel -> LoanTransactionRelationTypeEnum.RELATED.equals(rel.getRelationType())
+                        && oldChargeOff.equals(rel.getToTransaction()));
+
+        underTest.processDeferredChargeAmortizationOnChargeOffReplay(oldChargeOff, newChargeOff);
+
+        assertThat(oldRelease.isReversed()).isTrue();
+        final List<LoanTransaction> releases = loan.getLoanTransactions().stream()
+                .filter(t -> LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION.equals(t.getTypeOf())).toList();
+        assertThat(releases).hasSize(2);
+        final LoanTransaction newRelease = releases.stream().filter(t -> !t.isReversed()).findFirst().orElseThrow();
+        assertThat(newRelease.getLoanTransactionRelations())
+                .anyMatch(rel -> LoanTransactionRelationTypeEnum.RELATED.equals(rel.getRelationType())
+                        && newChargeOff.equals(rel.getToTransaction()));
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo("7.00");
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void chargeOffReplay_skipsRereleaseWhenChargeAlreadyWaived() {
+        final Loan loan = mockLoan();
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction oldChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction newChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanCharge loanCharge = org.mockito.Mockito.mock(LoanCharge.class);
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationIncomeType.FEE);
+        balance.setLoanCharge(loanCharge);
+        balance.setUnrecognizedAmount(new BigDecimal("7.00"));
+
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
+                any(BigDecimal.class), eq(AmortizationType.AM)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM, inv.getArgument(1)));
+
+        underTest.processDeferredChargeAmortizationOnLoanChargeOff(loan, oldChargeOff);
+        when(loanCharge.getAmountWaived(EUR)).thenReturn(Money.of(EUR, new BigDecimal("10.00")));
+        underTest.processDeferredChargeAmortizationOnChargeOffReplay(oldChargeOff, newChargeOff);
+
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo("7.00");
+        assertThat(loan.getLoanTransactions().stream().filter(t -> LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION.equals(t.getTypeOf()))
+                .filter(t -> !t.isReversed()).count()).isZero();
+    }
+
+    @Test
+    void chargeOffReplay_repostsAmAdjOfEarlierWaiveAgainstReplayedChargeOff() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction oldChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction newChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        when(loan.findChargedOffTransaction()).thenReturn(oldChargeOff);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("10.00"), START);
+        final LoanCharge loanCharge = org.mockito.Mockito.mock(LoanCharge.class);
+        when(loanCharge.getAmountWaived(EUR)).thenReturn(Money.of(EUR, new BigDecimal("10.00")));
+        when(waive.isChargesWaiver()).thenReturn(true);
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        balance.setLoanCharge(loanCharge);
+        balance.setAmountAdjustment(new BigDecimal("10.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+
+        when(loanDeferredChargeBalanceRepository.findBalanceForAdjustment(30L)).thenReturn(balance);
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+        when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
+                any(BigDecimal.class), eq(AmortizationType.AM_ADJ)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM_ADJ, inv.getArgument(1)));
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waive);
+        underTest.processDeferredChargeAmortizationOnChargeOffReplay(oldChargeOff, newChargeOff);
+
+        final List<LoanTransaction> adjustments = loan.getLoanTransactions().stream()
+                .filter(t -> LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT.equals(t.getTypeOf())).toList();
+        assertThat(adjustments).hasSize(2);
+        assertThat(adjustments.getFirst().isReversed()).isTrue();
+        final LoanTransaction reposted = adjustments.getLast();
+        assertThat(reposted.isReversed()).isFalse();
+        assertThat(reposted.getAmount()).isEqualByComparingTo("3.00");
+        assertThat(reposted.getTransactionDate()).isEqualTo(START.plusDays(2));
+        assertThat(reposted.getLoanTransactionRelations())
+                .anyMatch(rel -> LoanTransactionRelationTypeEnum.RELATED.equals(rel.getRelationType())
+                        && newChargeOff.equals(rel.getToTransaction()));
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void tillDate_skipsWhenUnrecognizedZeroAndNoAdjustmentRelationsEvenIfAmountAdjustmentFolded() {
+        final Loan loan = mockLoan();
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        balance.setAmountAdjustment(new BigDecimal("7.00"));
+
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of());
+
+        underTest.processDeferredChargeAmortizationTillDate(loan, START.plusDays(4), true);
+
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    @Test
+    void closure_usesUnpairedAmountAdjustmentSoFoldedChargeOffDoesNotRecognizeAgain() {
+        final Loan loan = mockLoan();
+        when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
+        when(loan.getClosedOnDate()).thenReturn(START.plusDays(5));
+        when(loan.isChargedOff()).thenReturn(false);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        // After undo charge-off following a post-charge-off waive: charged_off folded into amount_adjustment, no
+        // ADJUSTMENT relation; already amortized equals the pre-charge-off fee income.
+        balance.setAmountAdjustment(new BigDecimal("7.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of());
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+
+        underTest.processDeferredChargeAmortizationOnLoanClosure(loan, true);
+
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void chargedOffLifecycleAdjustment_postsAmAdjForIncomeAboveTargetOnChargeOffDateRelatedToChargeOff() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        when(loan.findChargedOffTransaction()).thenReturn(chargeOffTxn);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("10.00"), START);
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        // State after the due-date waive: charge-off release reversed on replay, waive applied on the open-loan path.
+        balance.setAmountAdjustment(new BigDecimal("10.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+
+        when(loanDeferredChargeBalanceRepository.findBalanceForAdjustment(30L)).thenReturn(balance);
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+        when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
+                any(BigDecimal.class), eq(AmortizationType.AM_ADJ)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM_ADJ, inv.getArgument(1)));
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waive);
+
+        final ArgumentCaptor<LoanTransaction> txnCaptor = ArgumentCaptor.forClass(LoanTransaction.class);
+        verify(loanTransactionRepository).saveAndFlush(txnCaptor.capture());
+        final LoanTransaction adjustment = txnCaptor.getValue();
+        assertThat(adjustment.getTypeOf()).isEqualTo(LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT);
+        assertThat(adjustment.getAmount()).isEqualByComparingTo("3.00");
+        assertThat(adjustment.getTransactionDate()).isEqualTo(START.plusDays(2));
+        assertThat(adjustment.getLoanTransactionRelations())
+                .anyMatch(rel -> LoanTransactionRelationTypeEnum.RELATED.equals(rel.getRelationType())
+                        && chargeOffTxn.equals(rel.getToTransaction()));
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        verify(journalEntryPoster).postJournalEntriesForLoanTransaction(eq(adjustment), eq(false), eq(false));
+        verify(businessEventNotifierService)
+                .notifyPostBusinessEvent(any(LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent.class));
+    }
+
+    @Test
+    void chargedOffLifecycleAdjustment_postsAmAdjWhenDatedOnChargeOffDate() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(START);
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START);
+        when(loan.findChargedOffTransaction()).thenReturn(chargeOffTxn);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("10.00"), START);
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        // State after the due-date waive: charge-off release reversed on replay, waive applied on the open-loan path.
+        balance.setAmountAdjustment(new BigDecimal("10.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+
+        when(loanDeferredChargeBalanceRepository.findBalanceForAdjustment(30L)).thenReturn(balance);
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("1.00"));
+        when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
+                any(BigDecimal.class), eq(AmortizationType.AM_ADJ)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, AmortizationType.AM_ADJ, inv.getArgument(1)));
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waive);
+
+        final ArgumentCaptor<LoanTransaction> txnCaptor = ArgumentCaptor.forClass(LoanTransaction.class);
+        verify(loanTransactionRepository).saveAndFlush(txnCaptor.capture());
+        final LoanTransaction adjustment = txnCaptor.getValue();
+        assertThat(adjustment.getTypeOf()).isEqualTo(LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT);
+        assertThat(adjustment.getAmount()).isEqualByComparingTo("1.00");
+        assertThat(adjustment.getTransactionDate()).isEqualTo(START);
+        assertThat(adjustment.getLoanTransactionRelations())
+                .anyMatch(rel -> LoanTransactionRelationTypeEnum.RELATED.equals(rel.getRelationType())
+                        && chargeOffTxn.equals(rel.getToTransaction()));
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        verify(journalEntryPoster).postJournalEntriesForLoanTransaction(eq(adjustment), eq(false), eq(false));
+        verify(businessEventNotifierService)
+                .notifyPostBusinessEvent(any(LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent.class));
+    }
+
+    @Test
+    void chargedOffLifecycleAdjustment_noOpWhenDatedAfterChargeOff() {
+        final Loan loan = lenientChargedOffLoan(true);
+        final LoanTransaction lifecycle = mockLifecycleTxn(loan, new BigDecimal("7.00"), START.plusDays(3));
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(lifecycle);
+
+        verify(loanDeferredChargeBalanceRepository, never()).findBalanceForAdjustment(any());
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    @Test
+    void chargedOffLifecycleAdjustment_noOpWhenLoanNotChargedOff() {
+        final Loan loan = lenientChargedOffLoan(false);
+        final LoanTransaction lifecycle = mockLifecycleTxn(loan, new BigDecimal("10.00"), START);
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(lifecycle);
+
+        verify(loanDeferredChargeBalanceRepository, never()).findBalanceForAdjustment(any());
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    @Test
+    void chargedOffLifecycleAdjustment_noOpWhenNothingRecognizedAboveTarget() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        when(loan.findChargedOffTransaction()).thenReturn(chargeOffTxn);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("10.00"), START);
+        final LoanDeferredChargeBalance balance = openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(9),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+        balance.setAmountAdjustment(new BigDecimal("10.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+
+        when(loanDeferredChargeBalanceRepository.findBalanceForAdjustment(30L)).thenReturn(balance);
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(BigDecimal.ZERO);
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waive);
+
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    @Test
+    void chargeOff_partlyPaidThenWaivedChargeReleasesPaidPart() {
+        final Loan loan = mockLoan();
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        // Fee 10: 4 paid, 6 waived, 1.20 recognized before the charge-off.
+        final LoanCharge loanCharge = org.mockito.Mockito.mock(LoanCharge.class);
+        lenient().when(loanCharge.isWaived()).thenReturn(true);
+        balance.setLoanCharge(loanCharge);
+        balance.setAmountAdjustment(new BigDecimal("6.00"));
+        balance.setUnrecognizedAmount(new BigDecimal("2.80"));
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        stubAmortizationSaves(deferredTxn);
+
+        underTest.processDeferredChargeAmortizationOnLoanChargeOff(loan, chargeOffTxn);
+
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION, "2.80");
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo("2.80");
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void undoChargeOff_partlyPaidThenWaivedChargeRestoresPaidPartToUnrecognized() {
+        final Loan loan = mockLoan();
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("6.00"), START);
+        when(waive.isChargesWaiver()).thenReturn(true);
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        balance.setLoanCharge(chargeWithWaivedAmount("6.00"));
+        balance.setAmountAdjustment(new BigDecimal("6.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        balance.setChargedOffAmount(new BigDecimal("2.80"));
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndDeletedFalseAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+
+        underTest.processDeferredChargeAmortizationOnLoanUndoChargeOff(chargeOffTxn);
+
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo("2.80");
+        assertThat(balance.getAmountAdjustment()).isEqualByComparingTo("6.00");
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void chargeOffReplay_releasesAmountOfChargeAdjustmentMadeAfterChargeOff() {
+        final Loan loan = mockLoan();
+        final LoanTransaction oldChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction newChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction adjustment = mockLifecycleTxn(loan, new BigDecimal("7.00"), START.plusDays(3));
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        balance.setAmountAdjustment(new BigDecimal("7.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        balance.setChargedOffAmount(BigDecimal.ZERO);
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(adjustment));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+        stubAmortizationSaves(deferredTxn);
+
+        underTest.processDeferredChargeAmortizationOnChargeOffReplay(oldChargeOff, newChargeOff);
+
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION, "7.00");
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT);
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void chargeOffReplay_chargeAdjustmentOnChargeOffDateReducesReleaseOnlyWhenMadeBeforeChargeOff() {
+        assertThat(releasedOnReplayWithSameDayChargeAdjustment(30L)).isEqualByComparingTo("3.00");
+        assertThat(releasedOnReplayWithSameDayChargeAdjustment(50L)).isEqualByComparingTo("7.00");
+    }
+
+    private BigDecimal releasedOnReplayWithSameDayChargeAdjustment(final Long adjustmentId) {
+        final Loan loan = mockLoan();
+        final LoanTransaction oldChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        when(oldChargeOff.getId()).thenReturn(40L);
+        final LoanTransaction newChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        lenient().when(newChargeOff.getId()).thenReturn(60L);
+        final LoanTransactionRelation replayed = org.mockito.Mockito.mock(LoanTransactionRelation.class);
+        when(replayed.getRelationType()).thenReturn(LoanTransactionRelationTypeEnum.REPLAYED);
+        when(replayed.getToTransaction()).thenReturn(oldChargeOff);
+        when(newChargeOff.getLoanTransactionRelations()).thenReturn(Set.of(replayed));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction adjustment = mockDeferredChargeTxn(loan, new BigDecimal("4.00"), adjustmentId);
+        when(adjustment.getTransactionDate()).thenReturn(START.plusDays(2));
+        lenient().when(adjustment.getDateOf()).thenReturn(START.plusDays(2));
+        when(adjustment.isChargeAdjustment()).thenReturn(true);
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        balance.setAmountAdjustment(new BigDecimal("4.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(adjustment));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+        stubAmortizationSaves(deferredTxn);
+
+        underTest.processDeferredChargeAmortizationOnChargeOffReplay(oldChargeOff, newChargeOff);
+
+        return activeAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION).stream().reduce(BigDecimal.ZERO, BigDecimal::add)
+                .subtract(activeAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT).stream().reduce(BigDecimal.ZERO,
+                        BigDecimal::add));
+    }
+
+    @Test
+    void chargedOffLifecycleAdjustment_partlyPaidThenWaivedChargeAdjustsIncomeAndReleasesPaidPart() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        when(loan.findChargedOffTransaction()).thenReturn(chargeOffTxn);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("6.00"), START);
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        balance.setAmountAdjustment(new BigDecimal("6.00"));
+        balance.setUnrecognizedAmount(new BigDecimal("1.00"));
+        when(loanDeferredChargeBalanceRepository.findBalanceForAdjustment(30L)).thenReturn(balance);
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+        stubAmortizationSaves(deferredTxn);
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waive);
+
+        // Target of the remaining 4 on day 3 of 10 is 1.20.
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT, "1.80");
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION, "2.80");
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo("2.80");
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void chargedOffLifecycleAdjustment_changedChargeAdjustmentReplacesReleaseOfChargeOff() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        when(loan.findChargedOffTransaction()).thenReturn(chargeOffTxn);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction adjustment = mockLifecycleTxn(loan, new BigDecimal("6.00"), START);
+        when(adjustment.isChargeAdjustment()).thenReturn(true);
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        when(loanDeferredChargeBalanceRepository.findBalanceForAdjustment(30L)).thenReturn(balance);
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("1.20"));
+        stubAmortizationSaves(deferredTxn);
+        // The replay released 8.80 before the changed charge adjustment was linked.
+        balance.setUnrecognizedAmount(new BigDecimal("8.80"));
+        underTest.processDeferredChargeAmortizationOnLoanChargeOff(loan, chargeOffTxn);
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION, "8.80");
+        balance.setAmountAdjustment(new BigDecimal("6.00"));
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(adjustment));
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(adjustment);
+
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION, "2.80");
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT);
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo("2.80");
+    }
+
+    @Test
+    void chargeOffReplay_flushesReversedReleaseBeforeRecognizedAmountIsRead() {
+        final Loan loan = mockLoan();
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction oldChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction newChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        balance.setUnrecognizedAmount(new BigDecimal("7.00"));
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        stubAmortizationSaves(deferredTxn);
+        underTest.processDeferredChargeAmortizationOnLoanChargeOff(loan, oldChargeOff);
+        // The database still counts the release until the flush, as it does without accounting.
+        final AtomicBoolean flushed = new AtomicBoolean();
+        org.mockito.Mockito.doAnswer(_ -> {
+            flushed.set(true);
+            return null;
+        }).when(loanTransactionRepository).flush();
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L))
+                .thenAnswer(_ -> new BigDecimal(flushed.get() ? "3.00" : "10.00"));
+
+        underTest.processDeferredChargeAmortizationOnChargeOffReplay(oldChargeOff, newChargeOff);
+
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION, "7.00");
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo("7.00");
+    }
+
+    @Test
+    void chargedOffLifecycleAdjustment_adjustedAndWaivedAboveChargeAmountReversesIncomeWithoutRelease() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        when(loan.findChargedOffTransaction()).thenReturn(chargeOffTxn);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction adjustment = mockLifecycleTxn(loan, new BigDecimal("7.00"), START);
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("10.00"), START);
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        balance.setAmountAdjustment(new BigDecimal("17.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        when(loanDeferredChargeBalanceRepository.findBalanceForAdjustment(30L)).thenReturn(balance);
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(adjustment, waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+        stubAmortizationSaves(deferredTxn);
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waive);
+
+        // Recognized -7 + adjusted 17 = 10.
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT, "10.00");
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION);
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void chargeOffReplay_recognizesMissingIncomeAsFeeIncomeWhenEarlierAdjustmentIsReversed() {
+        final Loan loan = mockLoan();
+        final LoanTransaction oldChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction newChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("2.11"));
+        stubAmortizationSaves(deferredTxn);
+
+        underTest.processDeferredChargeAmortizationOnChargeOffReplay(oldChargeOff, newChargeOff);
+
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION, "0.89", "7.00");
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo("7.00");
+        // Only the release belongs to the charge-off. The missing income stays when the charge-off is undone.
+        assertThat(loan.getLoanTransactions().getFirst().getLoanTransactionRelations()).isEmpty();
+        assertThat(loan.getLoanTransactions().getLast().getLoanTransactionRelations())
+                .anyMatch(rel -> LoanTransactionRelationTypeEnum.RELATED.equals(rel.getRelationType())
+                        && newChargeOff.equals(rel.getToTransaction()));
+    }
+
+    @Test
+    void chargeOffReplay_leavesBalanceOfChangedChargeAdjustmentForItsLifecycleAdjustment() {
+        final Loan loan = mockLoan();
+        final LoanTransaction oldChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction newChargeOff = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanCharge loanCharge = chargeWithWaivedAmount("0.00");
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        balance.setLoanCharge(loanCharge);
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        balance.setChargedOffAmount(new BigDecimal("7.89"));
+        final LoanTransaction changedAdjustment = mockLifecycleTxn(loan, new BigDecimal("6.00"), START.plusDays(1));
+        when(changedAdjustment.isChargeAdjustment()).thenReturn(true);
+        final LoanTransactionRelation toCharge = org.mockito.Mockito.mock(LoanTransactionRelation.class);
+        when(toCharge.getRelationType()).thenReturn(LoanTransactionRelationTypeEnum.CHARGE_ADJUSTMENT);
+        when(toCharge.getToCharge()).thenReturn(loanCharge);
+        when(changedAdjustment.getLoanTransactionRelations()).thenReturn(Set.of(toCharge));
+        loan.getLoanTransactions().add(changedAdjustment);
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+
+        underTest.processDeferredChargeAmortizationOnChargeOffReplay(oldChargeOff, newChargeOff);
+
+        assertThat(loan.getLoanTransactions()).containsExactly(changedAdjustment);
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo("7.89");
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void beforeChargeOff_storesWindowEndThatSettlementUsesAfterMaturityIsAccelerated() {
+        final Loan loan = mockLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        when(loan.findChargedOffTransaction()).thenReturn(chargeOffTxn);
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("6.00"), START);
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndDeletedFalseAndClosedFalse(1L)).thenReturn(List.of(balance));
+        underTest.processDeferredChargeAmortizationBeforeChargeOff(loan, START.plusDays(2));
+        assertThat(balance.getChargeOffWindowEndDate()).isEqualTo(START.plusDays(10));
+
+        when(loan.getMaturityDate()).thenReturn(START.plusDays(2));
+        balance.setAmountAdjustment(new BigDecimal("6.00"));
+        balance.setUnrecognizedAmount(new BigDecimal("1.00"));
+        when(loanDeferredChargeBalanceRepository.findBalanceForAdjustment(30L)).thenReturn(balance);
+        when(loanTransactionRepository.findAdjustments(deferredTxn)).thenReturn(List.of(waive));
+        when(loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(10L, 1L)).thenReturn(new BigDecimal("3.00"));
+        stubAmortizationSaves(deferredTxn);
+
+        underTest.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waive);
+
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT, "1.80");
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION, "2.80");
+    }
+
+    @Test
+    void chargeOffLift_reversesReleaseAndDoesNotFoldTheWaiveThatCausedIt() {
+        final Loan loan = mockLoan();
+        when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanTransaction deferredTxn = mockDeferredChargeTxn(loan, new BigDecimal("10.00"));
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, deferredTxn);
+        balance.setUnrecognizedAmount(new BigDecimal("7.00"));
+        balance.setChargeOffWindowEndDate(START.plusDays(10));
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(balance));
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndDeletedFalseAndClosedFalse(1L)).thenReturn(List.of(balance));
+        stubAmortizationSaves(deferredTxn);
+        underTest.processDeferredChargeAmortizationOnLoanChargeOff(loan, chargeOffTxn);
+        balance.setLoanCharge(chargeWithWaivedAmount("10.00"));
+        final LoanTransaction waive = mockLifecycleTxn(loan, new BigDecimal("10.00"), START);
+        when(waive.isChargesWaiver()).thenReturn(true);
+        loan.getLoanTransactions().add(waive);
+
+        underTest.processDeferredChargeAmortizationOnChargeOffLift(chargeOffTxn);
+
+        assertActiveAmounts(loan, LoanTransactionType.DEFERRED_CHARGE_AMORTIZATION);
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo("7.00");
+        assertThat(balance.getAmountAdjustment()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(balance.getChargeOffWindowEndDate()).isNull();
+    }
+
+    @Test
+    void undoChargeOff_negativeChargedOffAmountLeavesNothingToRecognize() {
+        final Loan loan = mockLoan();
+        final LoanTransaction chargeOffTxn = mockChargeOffTxn(loan, START.plusDays(2));
+        final LoanDeferredChargeBalance balance = tenDayBalance(loan, mockDeferredChargeTxn(loan, new BigDecimal("10.00")));
+        balance.setAmountAdjustment(new BigDecimal("10.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        balance.setChargedOffAmount(new BigDecimal("-3.00"));
+        when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndDeletedFalseAndClosedFalse(1L)).thenReturn(List.of(balance));
+
+        underTest.processDeferredChargeAmortizationOnLoanUndoChargeOff(chargeOffTxn);
+
+        assertThat(balance.getUnrecognizedAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(balance.getChargedOffAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(balance.getAmountAdjustment()).isEqualByComparingTo("10.00");
+    }
+
+    private void stubAmortizationSaves(final LoanTransaction deferredTxn) {
+        lenient().when(loanTransactionRepository.saveAndFlush(any(LoanTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient()
+                .when(loanAmortizationAllocationService.createAmortizationAllocationMappingWithBaseLoanTransaction(eq(deferredTxn),
+                        any(BigDecimal.class), any(AmortizationType.class)))
+                .thenAnswer(inv -> new LoanAmortizationAllocationMapping(1L, 10L, null, null, inv.getArgument(2), inv.getArgument(1)));
+    }
+
+    private static List<BigDecimal> activeAmounts(final Loan loan, final LoanTransactionType type) {
+        return loan.getLoanTransactions().stream().filter(t -> type.equals(t.getTypeOf()) && !t.isReversed())
+                .map(LoanTransaction::getAmount).toList();
+    }
+
+    private static void assertActiveAmounts(final Loan loan, final LoanTransactionType type, final String... expected) {
+        assertThat(activeAmounts(loan, type)).usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(Arrays.stream(expected).map(BigDecimal::new).toArray(BigDecimal[]::new));
+    }
+
+    private static LoanCharge chargeWithWaivedAmount(final String amount) {
+        final LoanCharge loanCharge = org.mockito.Mockito.mock(LoanCharge.class);
+        when(loanCharge.getAmountWaived(EUR)).thenReturn(Money.of(EUR, new BigDecimal(amount)));
+        return loanCharge;
+    }
+
+    private LoanDeferredChargeBalance tenDayBalance(final Loan loan, final LoanTransaction deferredTxn) {
+        return openBalance(loan, deferredTxn, new BigDecimal("10.00"), START, START.plusDays(10),
+                ChargeAmortizationPeriodType.NUMBER_OF_DAYS, ChargeAmortizationIncomeType.FEE);
+    }
+
+    private Loan lenientChargedOffLoan(final boolean chargedOff) {
+        final Loan loan = org.mockito.Mockito.mock(Loan.class);
+        lenient().when(loan.isChargedOff()).thenReturn(chargedOff);
+        lenient().when(loan.getChargedOffOnDate()).thenReturn(START.plusDays(2));
+        return loan;
+    }
+
+    private LoanTransaction mockLifecycleTxn(final Loan loan, final BigDecimal amount, final LocalDate transactionDate) {
+        final LoanTransaction txn = mockDeferredChargeTxn(loan, amount, 30L);
+        lenient().when(txn.getTransactionDate()).thenReturn(transactionDate);
+        lenient().when(txn.getDateOf()).thenReturn(transactionDate);
+        return txn;
     }
 
     private LoanTransaction mockChargeOffTxn(final Loan loan, final LocalDate transactionDate) {

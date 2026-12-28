@@ -140,6 +140,18 @@ public class LoanChargeAdjustmentStepDef extends AbstractStepDef {
                 Map.<String, Object>of()));
     }
 
+    @When("Admin changes the charge adjustment which was raised on {string} with {double} EUR transaction amount to {double} EUR transaction amount")
+    public void loanChargeAdjustmentChange(final String transactionDate, final double transactionAmount, final double newAmount) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final long loanId = loanResponse.getLoanId();
+        final GetLoansLoanIdResponse loanDetailsResponse = ok(
+                () -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("associations", "transactions")));
+        final Long transactionId = getTransactionIdForTransactionMetConditions(transactionDate, transactionAmount, loanDetailsResponse);
+        final PostLoansLoanIdTransactionsTransactionIdRequest request = loanRequestFactory.defaultChargeAdjustmentTransactionUndoRequest()
+                .transactionDate(transactionDate).transactionAmount(newAmount);
+        ok(() -> fineractClient.loanTransactions().adjustLoanTransaction(loanId, transactionId, request, Map.<String, Object>of()));
+    }
+
     @Then("Charge adjustment response has the subResourceExternalId")
     public void checkChargeAdjustmentResponse() {
         final PostLoansLoanIdChargesChargeIdResponse response = testContext().get(TestContextKey.LOAN_CHARGE_ADJUSTMENT_RESPONSE);

@@ -182,7 +182,7 @@ public class GenericDataServiceImpl implements GenericDataService {
     }
 
     @NonNull
-    private static List<ResultsetRowData> fillResultsetRowData(SqlRowSet rs, List<ResultsetColumnHeaderData> columnHeaders) {
+    static List<ResultsetRowData> fillResultsetRowData(final SqlRowSet rs, final List<ResultsetColumnHeaderData> columnHeaders) {
         final SqlRowSetMetaData rsmd = rs.getMetaData();
         final List<ResultsetRowData> resultsetDataRows = new ArrayList<>();
         while (rs.next()) {

@@ -38,6 +38,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -49,9 +50,11 @@ import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
+import org.openqa.selenium.Cookie;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.support.ui.WebDriverWait;
 
 public class OAuth2AuthenticationTest {
 
@@ -102,6 +105,26 @@ public class OAuth2AuthenticationTest {
         assertTrue(response.getData().getAuthenticated());
     }
 
+    @Test
+    public void testSessionKeepsTheTenantOfItsLogin() {
+        WebDriver driver = getWebDriver();
+        try {
+            driver.get(SERVER_URL + "/login");
+            submitLogin(driver);
+            // The click can return before the login is complete. The next request then cancels the login.
+            new WebDriverWait(driver, Duration.ofSeconds(30)).until(page -> !page.getCurrentUrl().contains("/login"));
+
+            driver.get(SERVER_URL + "/api/v1/offices/1");
+            assertTrue(driver.getPageSource().contains("Head Office"));
+            driver.get(SERVER_URL + "/api/v1/offices/1?tenantId=default");
+            assertTrue(driver.getPageSource().contains("Head Office"));
+            driver.get(SERVER_URL + "/api/v1/offices/1?tenantId=other");
+            assertTrue(driver.getPageSource().contains("error.msg.session.tenant.mismatch"));
+        } finally {
+            driver.quit();
+        }
+    }
+
     private void awaitSpringBootActuatorHealthyUp() throws InterruptedException {
         final int maxAttempts = 10;
         Integer lastStatus = null;
@@ -139,10 +162,7 @@ public class OAuth2AuthenticationTest {
         WebDriver driver = getWebDriver();
         try {
             driver.get(url);
-            driver.findElement(By.name("username")).sendKeys("mifos");
-            driver.findElement(By.name("password")).sendKeys("password");
-            driver.findElement(By.name("tenantId")).sendKeys("default");
-            driver.findElement(By.cssSelector("button[type='submit'], input[type='submit']")).click();
+            submitLogin(driver);
             return futureToken.get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -150,6 +170,27 @@ public class OAuth2AuthenticationTest {
             driver.quit();
             server.stop(0);
         }
+    }
+
+    @Test
+    public void testSessionCookieIsSameSiteLax() {
+        WebDriver driver = getWebDriver();
+        try {
+            driver.get(SERVER_URL + "/login");
+            submitLogin(driver);
+
+            Cookie session = new WebDriverWait(driver, Duration.ofSeconds(30)).until(d -> d.manage().getCookieNamed("JSESSIONID"));
+            assertEquals("Lax", session.getSameSite());
+        } finally {
+            driver.quit();
+        }
+    }
+
+    private static void submitLogin(WebDriver driver) {
+        driver.findElement(By.name("username")).sendKeys("mifos");
+        driver.findElement(By.name("password")).sendKeys("password");
+        driver.findElement(By.name("tenantId")).sendKeys("default");
+        driver.findElement(By.cssSelector("button[type='submit'], input[type='submit']")).click();
     }
 
     @NonNull

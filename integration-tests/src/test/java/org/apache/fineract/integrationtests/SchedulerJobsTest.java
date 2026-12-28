@@ -81,20 +81,12 @@ public class SchedulerJobsTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testFlippingSchedulerStatus() throws InterruptedException {
-        // Retrieving Status of Scheduler
-        Boolean schedulerStatus = SchedulerJobHelper.getSchedulerStatus();
-        if (schedulerStatus == true) {
-            SchedulerJobHelper.updateSchedulerStatus(false);
-            schedulerStatus = SchedulerJobHelper.getSchedulerStatus();
-            // Verifying Status of the Scheduler after stopping
-            assertEquals(false, schedulerStatus, "Verifying Scheduler Job Status");
-        } else {
-            SchedulerJobHelper.updateSchedulerStatus(true);
-            schedulerStatus = SchedulerJobHelper.getSchedulerStatus();
-            // Verifying Status of the Scheduler after starting
-            assertEquals(true, schedulerStatus, "Verifying Scheduler Job Status");
-        }
+    public void testFlippingSchedulerStatus() {
+        SchedulerJobHelper.updateSchedulerStatus(true);
+        assertEquals(true, SchedulerJobHelper.getSchedulerStatus(), "Verifying Scheduler Status after start");
+
+        SchedulerJobHelper.updateSchedulerStatus(false);
+        assertEquals(false, SchedulerJobHelper.getSchedulerStatus(), "Verifying Scheduler Status after stop");
     }
 
     @Test

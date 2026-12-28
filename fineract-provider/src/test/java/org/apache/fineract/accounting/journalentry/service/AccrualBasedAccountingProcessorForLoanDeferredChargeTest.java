@@ -84,6 +84,8 @@ class AccrualBasedAccountingProcessorForLoanDeferredChargeTest {
     private GLAccount fundSource;
     @Mock
     private GLAccount loanPortfolio;
+    @Mock
+    private GLAccount incomeFromChargeOffFees;
 
     private AccrualBasedAccountingProcessorForLoan underTest;
 
@@ -108,6 +110,8 @@ class AccrualBasedAccountingProcessorForLoanDeferredChargeTest {
                 .thenReturn(fundSource);
         when(helper.getLinkedGLAccountForLoanProduct(eq(PRODUCT_ID), eq(AccrualAccountsForLoan.LOAN_PORTFOLIO.getValue()), isNull()))
                 .thenReturn(loanPortfolio);
+        when(helper.getLinkedGLAccountForLoanProduct(eq(PRODUCT_ID), eq(AccrualAccountsForLoan.INCOME_FROM_CHARGE_OFF_FEES.getValue()),
+                isNull())).thenReturn(incomeFromChargeOffFees);
         when(deferredLiability.getId()).thenReturn(1L);
         when(feeIncome.getId()).thenReturn(2L);
         when(interestIncome.getId()).thenReturn(3L);
@@ -116,6 +120,7 @@ class AccrualBasedAccountingProcessorForLoanDeferredChargeTest {
         when(lossesWrittenOff.getId()).thenReturn(6L);
         when(fundSource.getId()).thenReturn(7L);
         when(loanPortfolio.getId()).thenReturn(8L);
+        when(incomeFromChargeOffFees.getId()).thenReturn(9L);
         when(loanCommonAccountingHelper.filterTaxPayments(any(), eq(false))).thenReturn(List.of());
         when(loanCommonAccountingHelper.sumTaxAmounts(any())).thenReturn(BigDecimal.ZERO);
     }
@@ -257,6 +262,27 @@ class AccrualBasedAccountingProcessorForLoanDeferredChargeTest {
     }
 
     @Test
+    void amortizedChargeAdjustmentOnChargedOffLoanDebitsFeeIncomeLikeNonAmortizedNotDeferredLiability() {
+        final LoanTransactionTypeDTO type = mockType(false, false, false, true, false, false);
+        final LoanChargeDTO chargeDTO = new LoanChargeDTO(55L, false, true, true);
+        final LoanTransactionDTO txn = transaction(type, new BigDecimal("7.00"), BigDecimal.ZERO, new BigDecimal("7.00"), List.of(),
+                chargeDTO);
+        underTest.createJournalEntriesForLoan(loanDto(List.of(txn), true, false));
+
+        verify(helper).createCreditJournalEntryForLoan(eq(office), eq(CURRENCY), eq(LOAN_ID), eq(TXN_ID), eq(TXN_DATE),
+                eq(new BigDecimal("7.00")), eq(incomeFromChargeOffFees));
+        verify(helper).createDebitJournalEntryForLoanCharges(eq(office), eq(CURRENCY),
+                eq(AccrualAccountsForLoan.INCOME_FROM_FEES.getValue()), eq(PRODUCT_ID), eq(55L), eq(LOAN_ID), eq(TXN_ID), eq(TXN_DATE),
+                eq(new BigDecimal("7.00")));
+        verify(helper, never()).createDebitJournalEntryForLoan(eq(office), eq(CURRENCY),
+                eq(AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue()), eq(PRODUCT_ID), isNull(), eq(LOAN_ID), eq(TXN_ID),
+                eq(TXN_DATE), eq(new BigDecimal("7.00")));
+        verify(helper, never()).createDebitJournalEntryForLoan(eq(office), eq(CURRENCY),
+                eq(AccrualAccountsForLoan.CHARGE_OFF_EXPENSE.getValue()), eq(PRODUCT_ID), isNull(), eq(LOAN_ID), eq(TXN_ID), eq(TXN_DATE),
+                eq(new BigDecimal("7.00")));
+    }
+
+    @Test
     void amortizedWaiveDebitsDeferredIncomeNotLossesWrittenOff() {
         final LoanTransactionTypeDTO type = mockType(false, false, false, false, true, false);
         final LoanChargeDTO chargeDTO = new LoanChargeDTO(55L, false, true, true);
@@ -267,6 +293,24 @@ class AccrualBasedAccountingProcessorForLoanDeferredChargeTest {
         verify(helper).createJournalEntriesForLoan(eq(office), eq(CURRENCY),
                 eq(AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue()), eq(AccrualAccountsForLoan.FEES_RECEIVABLE.getValue()),
                 eq(PRODUCT_ID), isNull(), eq(LOAN_ID), eq(TXN_ID), eq(TXN_DATE), eq(new BigDecimal("10.00")));
+    }
+
+    @Test
+    void amortizedWaiveOnChargedOffLoanPostsNoJournalEntries() {
+        final LoanTransactionTypeDTO type = mockType(false, false, false, false, true, false);
+        final LoanChargeDTO chargeDTO = new LoanChargeDTO(55L, false, true, true);
+        final LoanTransactionDTO txn = transaction(type, new BigDecimal("10.00"), BigDecimal.ZERO, new BigDecimal("10.00"), List.of(),
+                chargeDTO);
+        underTest.createJournalEntriesForLoan(loanDto(List.of(txn), true, false));
+
+        verify(helper, never()).createJournalEntriesForLoan(eq(office), eq(CURRENCY),
+                eq(AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue()), eq(AccrualAccountsForLoan.FEES_RECEIVABLE.getValue()),
+                eq(PRODUCT_ID), isNull(), eq(LOAN_ID), eq(TXN_ID), eq(TXN_DATE), eq(new BigDecimal("10.00")));
+        verify(helper, never()).createDebitJournalEntryForLoan(eq(office), eq(CURRENCY),
+                eq(AccrualAccountsForLoan.LOSSES_WRITTEN_OFF.getValue()), eq(PRODUCT_ID), isNull(), eq(LOAN_ID), eq(TXN_ID), eq(TXN_DATE),
+                eq(new BigDecimal("10.00")));
+        verify(helper, never()).createCreditJournalEntryForLoan(eq(office), eq(CURRENCY), eq(LOAN_ID), eq(TXN_ID), eq(TXN_DATE),
+                eq(new BigDecimal("10.00")), eq(feesReceivable));
     }
 
     @Test

@@ -38,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.command.core.CommandDispatcher;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.portfolio.calendar.data.CalendarData;
 import org.apache.fineract.portfolio.calendar.domain.CalendarEntityType;
 import org.apache.fineract.portfolio.calendar.exception.CalendarEntityTypeNotSupportedException;
@@ -118,8 +119,10 @@ public class MeetingsApiResource {
     public Collection<MeetingData> retrieveMeetings(@PathParam("entityType") final String entityType,
             @PathParam("entityId") final Long entityId, @QueryParam("limit") final Integer limit) {
 
+        // Bound the page the same way as every other list API: without this the request limit reaches the read
+        // service unchanged, and a missing or non-positive one asked the database for every meeting of the entity.
         return meetingReadService.retrieveMeetingsByEntity(entityId,
-                CalendarEntityType.valueOf(entityType.toUpperCase(Locale.ROOT)).getValue(), limit);
+                CalendarEntityType.valueOf(entityType.toUpperCase(Locale.ROOT)).getValue(), SearchParameters.pageLimit(limit));
     }
 
     @GET

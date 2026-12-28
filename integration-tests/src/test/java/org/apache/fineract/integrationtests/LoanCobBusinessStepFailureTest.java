@@ -88,7 +88,8 @@ public class LoanCobBusinessStepFailureTest extends FeignLoanTestBase {
             assertThat(getLoanDetails(failingLoanId).getLastClosedBusinessDate()).as("the failing loan must not be closed")
                     .isNotEqualTo(COB_DATE);
             LoanAccountLock lock = lockOf(failingLoanId).orElseThrow(() -> new AssertionError("the failing loan must stay locked"));
-            assertThat(lock.getError()).isEqualTo("Loan (id: " + failingLoanId + ") writing is failed");
+            assertThat(lock.getError()).as("the lock error must name the cause")
+                    .startsWith("Loan (id: " + failingLoanId + ") writing is failed: ");
             assertThat(lock.getStacktrace()).as("the lock must carry the business step's own failure")
                     .contains("JournalEntryInvalidException");
 

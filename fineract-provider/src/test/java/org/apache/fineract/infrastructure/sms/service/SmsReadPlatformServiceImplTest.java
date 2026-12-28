@@ -287,6 +287,26 @@ class SmsReadPlatformServiceImplTest {
         assertEquals(normalize(EXPECTED_WAITING_FOR_DELIVERY_REPORT_IDS_SQL), normalize(executedSql.get(0)));
     }
 
+    @Test
+    void retrieveAllDeliveredFiltersStatusAndHonorsLimitOnBothDialects() throws SQLException {
+        for (final SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            final SmsReadPlatformServiceImpl service = service(templates,
+                    messageRow(1L, null, 20L, null, SmsMessageStatusType.DELIVERED, "5551234", "Delivered", 7L, "Campaign"));
+            final List<SmsData> messages = service.retrieveAllDelivered(2);
+            assertEquals(SmsMessageStatusType.DELIVERED.getCode(), messages.get(0).getStatus().getCode());
+            assertTrue(normalize(executedSql.get(executedSql.size() - 1)).toLowerCase(java.util.Locale.ROOT).contains("limit "));
+            Mockito.verify(statement).setInt(1, SmsMessageStatusType.DELIVERED.getValue());
+            Mockito.reset(statement);
+        }
+    }
+
+    @Test
+    void retrieveAllDeliveredOmitsLimitWhenNull() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+        assertTrue(service.retrieveAllDelivered(null).isEmpty());
+        assertTrue(!normalize(executedSql.get(0)).toLowerCase(java.util.Locale.ROOT).contains("limit "));
+    }
+
     private static Object[] messageRow(final Long id, final Long groupId, final Long clientId, final Long staffId,
             final SmsMessageStatusType status, final String mobileNo, final String message, final Long providerId,
             final String campaignName) {

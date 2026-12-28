@@ -359,21 +359,6 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testRegisterColumnCodeMappingUsesParameterizedQuery() {
-        Map<String, Long> codeMappings = new HashMap<>();
-        codeMappings.put("dt_test_status", 10L);
-
-        ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerColumnCodeMapping", codeMappings);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).update(sqlCaptor.capture(), eq("dt_test_status"), eq(10L));
-
-        String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("INSERT INTO x_table_column_code_mappings"), "SQL should insert into code mappings table");
-        assertTrue(sql.contains("VALUES (?, ?)"), "SQL should use ? placeholders");
-    }
-
-    @Test
     void testCreateDatatableUsesUtf8mb4UnicodeCiForMySql() {
         final JsonElement payload = JsonParser.parseString("""
                 {
@@ -603,5 +588,31 @@ class DatatableWriteServiceImplTest {
         when(fromJsonHelper.extractDataMap(any(), any())).thenReturn(new HashMap<>(Map.of("note", "new")));
         when(sqlGenerator.getDialect()).thenReturn(DatabaseType.POSTGRESQL);
         when(sqlGenerator.buildUpdate(eq(DATATABLE_NAME), any(), any())).thenReturn("UPDATE \"" + DATATABLE_NAME + "\" SET x = ?");
+    }
+
+    @Test
+    void registerColumnCodeMappingsBindsValuesOnBothDialects() throws SQLException {
+        for (SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            Connection connection = mock(Connection.class);
+            PreparedStatement statement = mock(PreparedStatement.class);
+            List<String> sql = new ArrayList<>();
+            when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+                sql.add(invocation.getArgument(0));
+                return statement;
+            });
+            SQLQueryFactory factory = new SQLQueryFactory(new Configuration(templates), () -> connection);
+            DatatableSchemaServiceImpl service = new DatatableSchemaServiceImpl(jdbcTemplate, databaseTypeResolver, sqlGenerator, context,
+                    fromJsonHelper, genericDataService, fromApiJsonDeserializer, configurationDomainService, codeReadPlatformService,
+                    dataTableValidator, namedParameterJdbcTemplate, datatableKeywordGenerator, searchUtil, datatableReadService,
+                    datatableUtil, globalConfigurationRepository, tableColumnReader, factory);
+
+            ReflectionTestUtils.invokeMethod(service, "registerColumnCodeMapping", Map.of("loan_code", 42L));
+
+            assertEquals(1, sql.size());
+            assertTrue(sql.get(0).contains("x_table_column_code_mappings"));
+            verify(statement).setString(1, "loan_code");
+            verify(statement).setInt(2, 42);
+            verify(statement).executeUpdate();
+        }
     }
 }

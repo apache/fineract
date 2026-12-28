@@ -51,7 +51,7 @@ class InlineCOBSavingsItemListenerTest {
 
         new InlineCOBSavingsItemListener(lockingService, transactionTemplate).onSkipInWrite(5L, new RuntimeException("fail"));
 
-        verify(lockingService).updateLockError(eq(5L), eq(LockOwner.SAVINGS_INLINE_COB_PROCESSING), eq("Savings (id: 5) writing is failed"),
-                anyString());
+        verify(lockingService).updateLockError(eq(5L), eq(LockOwner.SAVINGS_INLINE_COB_PROCESSING),
+                eq("Savings (id: 5) writing is failed: RuntimeException: fail"), anyString());
     }
 }

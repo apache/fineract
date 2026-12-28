@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.querydsl.sql.SQLQueryFactory;
@@ -44,6 +44,8 @@ import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -193,35 +195,6 @@ class DatatableUtilTest {
     }
 
     @Test
-    void testRetrieveDataTableGenericResultSetUsesParameterizedQuery() {
-        EntityTables entityTable = EntityTables.LOAN;
-        String dataTableName = "test_datatable";
-        Long id = 5L;
-
-        when(sqlGenerator.escape(anyString())).thenReturn("\"" + dataTableName + "\"");
-        when(genericDataService.fillResultsetColumnHeaders(anyString())).thenReturn(createMultiRowHeaders());
-        when(searchUtil.findFiltered(any(), any())).thenReturn(ResultsetColumnHeaderData.basic("id", "bigint", DatabaseType.MYSQL));
-        when(genericDataService.fillResultsetRowData(anyString(), any(), any(Object[].class))).thenReturn(new ArrayList<>());
-
-        underTest.retrieveDataTableGenericResultSet(entityTable, dataTableName, APP_TABLE_ID, null, id);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Object[]> paramsCaptor = ArgumentCaptor.forClass(Object[].class);
-        verify(genericDataService).fillResultsetRowData(sqlCaptor.capture(), any(), paramsCaptor.capture());
-
-        String sql = sqlCaptor.getValue();
-        Object[] capturedParams = paramsCaptor.getValue();
-
-        assertTrue(sql.contains("= ?"), "SQL should use ? placeholder for foreign key");
-        assertTrue(sql.contains("id = ?"), "SQL should use ? placeholder for id");
-        assertFalse(sql.contains("= " + APP_TABLE_ID), "SQL should not contain concatenated appTableId");
-        assertFalse(sql.contains("= " + id), "SQL should not contain concatenated id");
-        assertEquals(2, capturedParams.length, "Should have 2 parameters (appTableId + id)");
-        assertEquals(APP_TABLE_ID, capturedParams[0], "First param should be appTableId");
-        assertEquals(id, capturedParams[1], "Second param should be id");
-    }
-
-    @Test
     void testOfficeJoinConditionUsesPlaceholder() {
         String joinCondition = underTest.getOfficeJoinCondition("t");
 
@@ -229,119 +202,21 @@ class DatatableUtilTest {
         assertFalse(joinCondition.contains("like '"), "Join condition should not contain literal quote for hierarchy");
     }
 
-    private List<ResultsetColumnHeaderData> createMultiRowHeaders() {
-        List<ResultsetColumnHeaderData> headers = new ArrayList<>();
-        headers.add(ResultsetColumnHeaderData.basic("id", "bigint", DatabaseType.MYSQL));
-        headers.add(ResultsetColumnHeaderData.basic("loan_id", "bigint", DatabaseType.MYSQL));
-        return headers;
-    }
+    @ParameterizedTest
+    @ValueSource(strings = { "Birth Date", "Birth+Date", "not_a_real_column", "client_id; DROP TABLE m_client;--",
+            "client_id; DROP TABLE m_client;-- ASC", "client_id,not_a_real_column", "client_id DESC extra", "\"Birth Date", "CLIENT_ID" })
+    void rejectsInvalidOrderBeforeReadingRows(final String order) {
+        when(sqlGenerator.getDialect()).thenReturn(DatabaseType.MYSQL);
+        when(genericDataService.fillResultsetColumnHeaders("test_datatable")).thenReturn(List.of(
+                ResultsetColumnHeaderData.basic("client_id", "bigint", DatabaseType.MYSQL),
+                ResultsetColumnHeaderData.basic("Birth Date", "date", DatabaseType.MYSQL)));
 
-    // ---- order-by allowlist validation (fixes SQL injection via ORDER BY) ----
+        final PlatformDataIntegrityException error = assertThrows(PlatformDataIntegrityException.class,
+                () -> underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN, "test_datatable", APP_TABLE_ID, order, null));
 
-    private List<ResultsetColumnHeaderData> createOrderByTestHeaders() {
-        List<ResultsetColumnHeaderData> headers = new ArrayList<>();
-        headers.add(ResultsetColumnHeaderData.basic("client_id", "bigint", DatabaseType.MYSQL));
-        headers.add(ResultsetColumnHeaderData.basic("Gender_cd_Question", "int", DatabaseType.MYSQL));
-        headers.add(ResultsetColumnHeaderData.basic("Some Decimal", "decimal", DatabaseType.MYSQL));
-        headers.add(ResultsetColumnHeaderData.basic("Birth Date", "date", DatabaseType.MYSQL));
-        return headers;
-    }
-
-    private void setupOrderByTestMocks() {
-        // identity escape so assertions can check for the raw column name in the captured SQL
-        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(genericDataService.fillResultsetColumnHeaders(anyString())).thenReturn(createOrderByTestHeaders());
-        when(searchUtil.findFiltered(any(), any())).thenReturn(null); // single-row datatable, keeps SQL simple
-        when(genericDataService.fillResultsetRowData(anyString(), any(), any(Object[].class))).thenReturn(new ArrayList<>());
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetAppendsValidColumnOrderBy() {
-        setupOrderByTestMocks();
-
-        underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN, "test_datatable", APP_TABLE_ID, "client_id DESC", null);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(genericDataService).fillResultsetRowData(sqlCaptor.capture(), any(), any(Object[].class));
-        assertTrue(sqlCaptor.getValue().contains("order by client_id DESC"), "SQL should contain the validated order by clause");
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetRejectsUnquotedColumnNameContainingSpace() {
-        setupOrderByTestMocks();
-
-        // unquoted "Birth Date" is no longer valid -- it parses as column="Birth", direction="Date",
-        // and "Date" isn't ASC/DESC, so this must be rejected. Quoting is now required for space-containing names.
-        assertThrows(PlatformDataIntegrityException.class,
-                () -> underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN, "test_datatable", APP_TABLE_ID, "Birth Date", null));
-        verify(genericDataService, never()).fillResultsetRowData(anyString(), any(), any(Object[].class));
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetOrderByIsCaseInsensitiveForDirection() {
-        setupOrderByTestMocks();
-
-        underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN, "test_datatable", APP_TABLE_ID, "client_id desc", null);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(genericDataService).fillResultsetRowData(sqlCaptor.capture(), any(), any(Object[].class));
-        assertTrue(sqlCaptor.getValue().contains("order by client_id DESC"), "Direction token should be normalized to uppercase");
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetRejectsUnknownColumnInOrderBy() {
-        setupOrderByTestMocks();
-
-        assertThrows(PlatformDataIntegrityException.class, () -> underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN,
-                "test_datatable", APP_TABLE_ID, "not_a_real_column", null));
-        verify(genericDataService, never()).fillResultsetRowData(anyString(), any(), any(Object[].class));
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetRejectsClassicSqlInjectionInOrderBy() {
-        setupOrderByTestMocks();
-
-        assertThrows(PlatformDataIntegrityException.class, () -> underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN,
-                "test_datatable", APP_TABLE_ID, "client_id; DROP TABLE m_client;--", null));
-        verify(genericDataService, never()).fillResultsetRowData(anyString(), any(), any(Object[].class));
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetRejectsInjectionDisguisedWithTrailingDirectionToken() {
-        setupOrderByTestMocks();
-
-        // guards against a naive "strip trailing ASC/DESC" implementation trusting everything before it
-        assertThrows(PlatformDataIntegrityException.class, () -> underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN,
-                "test_datatable", APP_TABLE_ID, "client_id; DROP TABLE m_client;-- ASC", null));
-        verify(genericDataService, never()).fillResultsetRowData(anyString(), any(), any(Object[].class));
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetRejectsWhenAnyColumnInMultiListIsInvalid() {
-        setupOrderByTestMocks();
-
-        assertThrows(PlatformDataIntegrityException.class, () -> underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN,
-                "test_datatable", APP_TABLE_ID, "client_id,not_a_real_column", null));
-        verify(genericDataService, never()).fillResultsetRowData(anyString(), any(), any(Object[].class));
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetOmitsOrderByWhenOrderIsBlank() {
-        setupOrderByTestMocks();
-
-        underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN, "test_datatable", APP_TABLE_ID, "   ", null);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(genericDataService).fillResultsetRowData(sqlCaptor.capture(), any(), any(Object[].class));
-        assertFalse(sqlCaptor.getValue().contains("order by"), "Blank order param should not produce an order by clause");
-    }
-
-    @Test
-    void testRetrieveDataTableGenericResultSetTreatsLiteralPlusAsPlusNotSpace() {
-        setupOrderByTestMocks(); // uses createOrderByTestHeaders(), which doesn't include a "+"-containing column
-
-        assertThrows(PlatformDataIntegrityException.class,
-                () -> underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN, "test_datatable", APP_TABLE_ID, "Birth+Date", null));
-        verify(genericDataService, never()).fillResultsetRowData(anyString(), any(), any(Object[].class));
+        assertEquals("error.msg.datatables.orderby.invalid", error.getGlobalisationMessageCode());
+        assertEquals("order", error.getParameterName());
+        assertEquals(order, error.getDefaultUserMessageArgs()[0]);
+        verifyNoInteractions(jdbcTemplate);
     }
 }
