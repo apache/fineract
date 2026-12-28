@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.SQLException;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseIndependentQueryService;
@@ -46,7 +47,7 @@ class GenericDataServiceImplReportErrorMessageTest {
     void setUp() {
         jdbcTemplate = mock(JdbcTemplate.class);
         service = new GenericDataServiceImpl(jdbcTemplate, mock(RoutingDataSource.class), mock(DatabaseIndependentQueryService.class),
-                mock(DatatableKeywordGenerator.class), mock(DatabaseTypeResolver.class));
+                mock(DatatableKeywordGenerator.class), mock(DatabaseTypeResolver.class), mock(SQLQueryFactory.class));
     }
 
     @Test
