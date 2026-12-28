@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.cob.COBBusinessStep;
 import org.apache.fineract.cob.data.BusinessStep;
 import org.apache.fineract.cob.data.BusinessStepDetail;
@@ -37,6 +38,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuild
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ConfigJobParameterServiceImpl implements ConfigJobParameterService {
@@ -67,10 +69,20 @@ public class ConfigJobParameterServiceImpl implements ConfigJobParameterService 
                 .orElseThrow(() -> new BusinessStepException(jobName + " is not a configurable business step job."));
         final List<String> availableBusinessStepNames = availableBusinessSteps(categoryService).stream()
                 .map(BusinessStepDetail::getStepName).toList();
-        final List<String> notValidBusinessStepNames = businessSteps.stream().map(BusinessStep::getStepName)
+        // A step that the job already has stays valid without a bean, for example when its module is disabled. Thus the
+        // list that GET returns can be sent back unchanged.
+        final List<String> configuredBusinessStepNames = batchBusinessStepRepository.findAllByJobName(jobName).stream()
+                .map(BatchBusinessStep::getStepName).toList();
+        final List<String> unavailableBusinessStepNames = businessSteps.stream().map(BusinessStep::getStepName)
                 .filter(businessStepName -> !availableBusinessStepNames.contains(businessStepName)).toList();
+        final List<String> notValidBusinessStepNames = unavailableBusinessStepNames.stream()
+                .filter(businessStepName -> !configuredBusinessStepNames.contains(businessStepName)).toList();
         if (!notValidBusinessStepNames.isEmpty()) {
             throw new BusinessStepException(notValidBusinessStepNames + " Business steps are not configurable for this job.");
+        }
+        if (!unavailableBusinessStepNames.isEmpty()) {
+            log.info("Business steps {} of job {} stay configured, but no business step is registered for them, "
+                    + "for example because their module is disabled. The job skips them.", unavailableBusinessStepNames, jobName);
         }
         batchBusinessStepRepository.deleteAllByJobName(jobName);
         businessSteps.forEach(newBusinessStepConfig -> {

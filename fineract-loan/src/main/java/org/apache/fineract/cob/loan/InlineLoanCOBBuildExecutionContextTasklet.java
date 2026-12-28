@@ -63,7 +63,8 @@ public class InlineLoanCOBBuildExecutionContextTasklet<T extends AbstractPersist
     private final Gson gson = GoogleGsonSerializerHelper.createSimpleGson();
 
     public Set<BusinessStepNameAndOrder> resolveBusinessSteps() {
-        return cobBusinessStepService.getCOBBusinessSteps(businessStepClass, cobJobName);
+        // Inline COB runs often. Thus the step configuration goes to the log at DEBUG level only.
+        return cobBusinessStepService.getCOBBusinessSteps(businessStepClass, cobJobName, false);
     }
 
     @Override
