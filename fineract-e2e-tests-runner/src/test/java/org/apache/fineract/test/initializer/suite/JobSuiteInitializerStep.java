@@ -21,6 +21,7 @@ package org.apache.fineract.test.initializer.suite;
 import static org.apache.fineract.client.feign.util.FeignCalls.executeVoid;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 
+import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.feign.FineractFeignClient;
@@ -38,6 +39,7 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
     public static final String EVERY_60_SECONDS = "0 0/1 * * * ?";
 
     private final FineractFeignClient fineractClient;
+    private List<Long> deactivatedJobIds = List.of();
 
     public JobSuiteInitializerStep(FineractFeignClient fineractClient) {
         log.debug("=== JobSuiteInitializerStep: Constructor called - bean is being created ===");
@@ -48,8 +50,26 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
     @Override
     public void initializeForSuite() throws InterruptedException {
         log.debug("=== JobSuiteInitializerStep.initializeForSuite() - START ===");
+        deactivateOtherJobs();
         enableAndExecuteEventJob();
         log.debug("=== JobSuiteInitializerStep.initializeForSuite() - COMPLETED successfully ===");
+    }
+
+    /**
+     * The event job needs a started scheduler, but a started scheduler also runs all the other active jobs on the real
+     * clock. After midnight in the tenant time zone, those jobs add transactions to the loans of the scenario in
+     * progress. Thus only the event job stays active. A scenario can start an inactive job through the API.
+     */
+    private void deactivateOtherJobs() {
+        deactivatedJobIds = ok(() -> fineractClient.schedulerJob().retrieveAllSchedulerJobs()).stream()
+                .filter(job -> Boolean.TRUE.equals(job.getActive()))
+                .filter(job -> !SEND_ASYNCHRONOUS_EVENTS_JOB_NAME.equals(job.getDisplayName())).map(GetJobsResponse::getJobId).toList();
+        deactivatedJobIds.forEach(jobId -> updateJobActive(jobId, false));
+        log.debug("Deactivated {} jobs for the suite", deactivatedJobIds.size());
+    }
+
+    private void updateJobActive(Long jobId, boolean active) {
+        executeVoid(() -> fineractClient.schedulerJob().updateJobDetail(jobId, new JobUpdateRequest().active(active)));
     }
 
     private void enableAndExecuteEventJob() throws InterruptedException {
@@ -118,6 +138,10 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
 
         // Reset cron expression to default
         updateExternalEventJobFrequency(EVERY_60_SECONDS);
+
+        // The scheduler is stopped, thus these jobs do not run before the next suite deactivates them again
+        deactivatedJobIds.forEach(jobId -> updateJobActive(jobId, true));
+        deactivatedJobIds = List.of();
         log.debug("=== JobSuiteInitializerStep.resetAfterSuite() - COMPLETED ===");
     }
 
