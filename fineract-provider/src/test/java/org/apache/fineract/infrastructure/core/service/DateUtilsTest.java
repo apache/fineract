@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonParser;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.MonthDay;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
@@ -45,6 +46,8 @@ import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerialize
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class DateUtilsTest {
 
@@ -57,6 +60,25 @@ public class DateUtilsTest {
     @AfterEach
     public void tearDown() {
         ThreadLocalContextUtil.reset();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "yyyy-MM-dd]", "dd/MM/yyyy", "yyyy-mm-dd" })
+    void invalidPatternMismatchedInputAndMissingMonthProduceValidationErrors(String pattern) {
+        String date = "2020-10-25";
+        assertThrows(PlatformApiDataValidationException.class, () -> DateUtils.parseLocalDate(date, pattern));
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> DateUtils.convertDateTimeStringToLocalDateTime(date, pattern, "en", LocalTime.MIN));
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> DateUtils.convertDateTimeStringToOffsetDateTime(date, pattern, "en", LocalTime.MIN));
+    }
+
+    @Test
+    void dateOnlyFiltersUseTheRequestedFallbackTime() {
+        LocalDateTime endOfDay = LocalDate.of(2020, 10, 25).atTime(LocalTime.MAX);
+        assertEquals(endOfDay, DateUtils.convertDateTimeStringToLocalDateTime("2020-10-25", "yyyy-MM-dd", "en", LocalTime.MAX));
+        assertEquals(endOfDay.atOffset(ZoneOffset.UTC),
+                DateUtils.convertDateTimeStringToOffsetDateTime("2020-10-25", "yyyy-MM-dd", "en", LocalTime.MAX));
     }
 
     @Test

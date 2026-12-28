@@ -31,7 +31,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
-import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
@@ -357,10 +356,9 @@ public final class DateUtils {
         if (stringDate == null) {
             return null;
         }
-        DateTimeFormatter formatter = getDateFormatter(format, locale);
         try {
-            return LocalDate.parse(stringDate, formatter);
-        } catch (final DateTimeParseException e) {
+            return LocalDate.parse(stringDate, getDateFormatter(format, locale));
+        } catch (final IllegalArgumentException | DateTimeException e) {
             final List<ApiParameterError> errors = List.of(ApiParameterError.parameterError("validation.msg.invalid.date.pattern",
                     "The parameter date (" + stringDate + ") format is invalid", "date", stringDate));
             throw new PlatformApiDataValidationException("validation.msg.validation.errors.exist", "Validation errors exist.", errors, e);
@@ -492,19 +490,17 @@ public final class DateUtils {
             return null;
         }
         final Locale locale = localeStr == null ? null : JsonParserHelper.localeFromString(localeStr);
-        DateTimeFormatter formatter = getDateFormatter(dateFormat, locale);
-        TemporalAccessor parsed = formatter.parse(dateTimeStr);
-
-        boolean hasTime = parsed.isSupported(ChronoField.HOUR_OF_DAY) && parsed.isSupported(ChronoField.MINUTE_OF_HOUR);
-
         try {
+            DateTimeFormatter formatter = getDateFormatter(dateFormat, locale);
+            TemporalAccessor parsed = formatter.parse(dateTimeStr);
+            boolean hasTime = parsed.isSupported(ChronoField.HOUR_OF_DAY) && parsed.isSupported(ChronoField.MINUTE_OF_HOUR);
             if (hasTime) {
                 return LocalDateTime.from(parsed);
             } else {
                 LocalDate date = LocalDate.from(parsed);
                 return LocalDateTime.of(date, fallbackTime);
             }
-        } catch (final DateTimeParseException e) {
+        } catch (final IllegalArgumentException | DateTimeException e) {
             final List<ApiParameterError> errors = List.of(ApiParameterError.parameterError("validation.msg.invalid.date.pattern",
                     "The parameter date (" + dateTimeStr + ") format is invalid", "date", dateTimeStr));
             throw new PlatformApiDataValidationException("validation.msg.validation.errors.exist", "Validation errors exist.", errors, e);
@@ -517,13 +513,11 @@ public final class DateUtils {
             return null;
         }
         final Locale locale = localeStr == null ? null : JsonParserHelper.localeFromString(localeStr);
-        DateTimeFormatter formatter = getDateFormatter(dateFormat, locale);
-        TemporalAccessor parsed = formatter.parse(dateTimeStr);
-
-        boolean hasTime = parsed.isSupported(ChronoField.HOUR_OF_DAY) && parsed.isSupported(ChronoField.MINUTE_OF_HOUR);
-        boolean hasOffset = parsed.isSupported(ChronoField.OFFSET_SECONDS);
-
         try {
+            DateTimeFormatter formatter = getDateFormatter(dateFormat, locale);
+            TemporalAccessor parsed = formatter.parse(dateTimeStr);
+            boolean hasTime = parsed.isSupported(ChronoField.HOUR_OF_DAY) && parsed.isSupported(ChronoField.MINUTE_OF_HOUR);
+            boolean hasOffset = parsed.isSupported(ChronoField.OFFSET_SECONDS);
             if (hasTime && hasOffset) {
                 return OffsetDateTime.from(parsed);
             } else if (hasTime) {
@@ -534,7 +528,7 @@ public final class DateUtils {
                 LocalDateTime localDateTime = LocalDateTime.of(date, fallbackTime);
                 return localDateTime.atOffset(ZoneOffset.UTC);
             }
-        } catch (final DateTimeParseException e) {
+        } catch (final IllegalArgumentException | DateTimeException e) {
             final List<ApiParameterError> errors = List.of(ApiParameterError.parameterError("validation.msg.invalid.date.pattern",
                     "The parameter date (" + dateTimeStr + ") format is invalid", "date", dateTimeStr));
             throw new PlatformApiDataValidationException("validation.msg.validation.errors.exist", "Validation errors exist.", errors, e);
