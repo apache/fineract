@@ -19,11 +19,14 @@
 package org.apache.fineract.infrastructure.entityaccess.service;
 
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.CaseBuilder;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.StringExpression;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -40,7 +43,13 @@ import org.apache.fineract.infrastructure.entityaccess.domain.FineractEntityToEn
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.domain.OfficeRepository;
 import org.apache.fineract.organisation.office.domain.OfficeRepositoryWrapper;
+import org.apache.fineract.query.QMCharge;
+import org.apache.fineract.query.QMEntityRelation;
 import org.apache.fineract.query.QMEntityToEntityMapping;
+import org.apache.fineract.query.QMOffice;
+import org.apache.fineract.query.QMProductLoan;
+import org.apache.fineract.query.QMRole;
+import org.apache.fineract.query.QMSavingsProduct;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -59,6 +68,14 @@ public class FineractEntityAccessReadServiceImpl implements FineractEntityAccess
     private static final Set<String> OFFICE_RELATION_CODE_NAMES = Set.of(FineractEntityAccessType.OFFICE_ACCESS_TO_LOAN_PRODUCTS.getStr(),
             FineractEntityAccessType.OFFICE_ACCESS_TO_SAVINGS_PRODUCTS.getStr(),
             FineractEntityAccessType.OFFICE_ACCESS_TO_CHARGES.getStr());
+    // m_entity_relation code names and entity types; the role relations have no FineractEntityAccessType
+    private static final String ROLE_ACCESS_TO_LOAN_PRODUCTS = "role_access_to_loan_products";
+    private static final String ROLE_ACCESS_TO_SAVINGS_PRODUCTS = "role_access_to_savings_products";
+    private static final int OFFICE_ENTITY_TYPE = 1;
+    private static final int LOAN_PRODUCT_ENTITY_TYPE = 2;
+    private static final int SAVINGS_PRODUCT_ENTITY_TYPE = 3;
+    private static final int CHARGE_ENTITY_TYPE = 4;
+    private static final int ROLE_ENTITY_TYPE = 5;
     private final FineractEntityRelationRepositoryWrapper fineractEntityRelationRepository;
     private final FineractEntityRelationRepository entityRelationRepository;
     private final FineractEntityToEntityMappingRepository fineractEntityToEntityMappingRepository;
@@ -106,18 +123,67 @@ public class FineractEntityAccessReadServiceImpl implements FineractEntityAccess
     }
 
     @Override
-    public Collection<FineractEntityToEntityMappingData> retrieveEntityToEntityMappings(Long mapId, Long fromId, Long toId) {
-
-        EntityToEntityMapper entityToEntityMapper = new EntityToEntityMapper();
-        String sql = entityToEntityMapper.schema();
-        final Collection<FineractEntityToEntityMappingData> mapTypes = this.jdbcTemplate.query(sql, entityToEntityMapper,
-                new Object[] { mapId, fromId, fromId, toId, toId });
+    @Transactional(readOnly = true)
+    public Collection<FineractEntityToEntityMappingData> retrieveEntityToEntityMappings(final Long mapId, final Long fromId,
+            final Long toId) {
+        final Collection<FineractEntityToEntityMappingData> mapTypes = fetchEntityToEntityMappings(mapId, fromId, toId);
         if (!isOfficeRelation(mapId)) {
             return mapTypes;
         }
         final Set<Long> visibleOfficeIds = Set
                 .copyOf(this.officeRepository.findIdsByHierarchyLike(this.context.authenticatedUser().getOffice().getHierarchy() + "%"));
         return mapTypes.stream().filter(mapping -> visibleOfficeIds.contains(mapping.getFromId())).toList();
+    }
+
+    /**
+     * Lists the mappings of one relation with the names of the mapped entities. A fromId or toId of 0 means "any"; a
+     * null id matches nothing, as in the native query this replaced.
+     */
+    List<FineractEntityToEntityMappingData> fetchEntityToEntityMappings(final Long mapId, final Long fromId, final Long toId) {
+        if (fromId == null || toId == null) {
+            return List.of();
+        }
+        final QMEntityToEntityMapping eem = new QMEntityToEntityMapping("eem");
+        final QMEntityRelation er = new QMEntityRelation("er");
+        final QMOffice o = new QMOffice("o");
+        final QMRole r = new QMRole("r");
+        final QMProductLoan lp = new QMProductLoan("lp");
+        final QMSavingsProduct sp = new QMSavingsProduct("sp");
+        final QMCharge charge = new QMCharge("charge");
+
+        final StringExpression fromName = new CaseBuilder()
+                .when(er.codeName.in(FineractEntityAccessType.OFFICE_ACCESS_TO_LOAN_PRODUCTS.getStr(),
+                        FineractEntityAccessType.OFFICE_ACCESS_TO_SAVINGS_PRODUCTS.getStr(),
+                        FineractEntityAccessType.OFFICE_ACCESS_TO_CHARGES.getStr()))
+                .then(o.name).when(er.codeName.in(ROLE_ACCESS_TO_LOAN_PRODUCTS, ROLE_ACCESS_TO_SAVINGS_PRODUCTS)).then(r.name)
+                .otherwise(Expressions.nullExpression(String.class));
+        final StringExpression toName = new CaseBuilder()
+                .when(er.codeName.in(FineractEntityAccessType.OFFICE_ACCESS_TO_LOAN_PRODUCTS.getStr(), ROLE_ACCESS_TO_LOAN_PRODUCTS))
+                .then(lp.name)
+                .when(er.codeName.in(FineractEntityAccessType.OFFICE_ACCESS_TO_SAVINGS_PRODUCTS.getStr(), ROLE_ACCESS_TO_SAVINGS_PRODUCTS))
+                .then(sp.name).when(er.codeName.eq(FineractEntityAccessType.OFFICE_ACCESS_TO_CHARGES.getStr())).then(charge.name)
+                .otherwise(Expressions.nullExpression(String.class));
+
+        final SQLQuery<Tuple> query = this.sqlQueryFactory
+                .select(eem.id, eem.relId, eem.fromId, eem.toId, eem.startDate, eem.endDate, fromName, toName).from(eem).innerJoin(er)
+                .on(eem.relId.eq(er.id)).leftJoin(o).on(er.fromEntityType.eq(OFFICE_ENTITY_TYPE).and(eem.fromId.eq(o.id))).leftJoin(r)
+                .on(er.fromEntityType.eq(ROLE_ENTITY_TYPE).and(eem.fromId.eq(r.id))).leftJoin(lp)
+                .on(er.toEntityType.eq(LOAN_PRODUCT_ENTITY_TYPE).and(eem.toId.eq(lp.id))).leftJoin(sp)
+                .on(er.toEntityType.eq(SAVINGS_PRODUCT_ENTITY_TYPE).and(eem.toId.eq(sp.id))).leftJoin(charge)
+                .on(er.toEntityType.eq(CHARGE_ENTITY_TYPE).and(eem.toId.eq(charge.id))).where(er.id.eq(mapId));
+        if (fromId != 0L) {
+            query.where(eem.fromId.eq(fromId));
+        }
+        if (toId != 0L) {
+            query.where(eem.toId.eq(toId));
+        }
+        return query.fetch().stream().map(row -> {
+            final Date startDate = row.get(eem.startDate);
+            final Date endDate = row.get(eem.endDate);
+            return FineractEntityToEntityMappingData.getRelatedEntities(row.get(eem.id), row.get(eem.relId), row.get(eem.fromId),
+                    row.get(eem.toId), startDate == null ? null : startDate.toLocalDate(), endDate == null ? null : endDate.toLocalDate(),
+                    row.get(fromName), row.get(toName));
+        }).toList();
     }
 
     private boolean isOfficeRelation(final Long mapId) {
@@ -139,76 +205,6 @@ public class FineractEntityAccessReadServiceImpl implements FineractEntityAccess
                     row.get(mapping.toId), startDate == null ? null : startDate.toLocalDate(),
                     endDate == null ? null : endDate.toLocalDate());
         }).toList();
-    }
-
-    private static final class EntityToEntityMapper implements RowMapper<FineractEntityToEntityMappingData> {
-
-        private static final String ENTITY_TO_ENTITY_SCHEMA = """
-                select eem.id as mapId,
-                eem.rel_id as relId,
-                eem.from_id as from_id,
-                eem.to_id as to_id,
-                eem.start_date as startDate,
-                eem.end_date as endDate,
-                case er.code_name
-                when 'office_access_to_loan_products' then
-                o.name
-                when 'office_access_to_savings_products' then
-                o.name
-                when 'office_access_to_fees/charges' then
-                o.name
-                when 'role_access_to_loan_products' then
-                r.name
-                when 'role_access_to_savings_products' then
-                r.name
-                end as from_name,
-                case er.code_name
-                when 'office_access_to_loan_products' then
-                lp.name
-                when 'office_access_to_savings_products' then
-                sp.name
-                when 'office_access_to_fees/charges' then
-                charge.name
-                when 'role_access_to_loan_products' then
-                lp.name
-                when 'role_access_to_savings_products' then
-                sp.name
-                end as to_name,
-                er.code_name
-                from m_entity_to_entity_mapping eem
-                join m_entity_relation er on eem.rel_id = er.id
-                left join m_office o on er.from_entity_type = 1 and eem.from_id = o.id
-                left join m_role r on er.from_entity_type = 5 and eem.from_id = r.id
-                left join m_product_loan lp on er.to_entity_type = 2 and eem.to_id = lp.id
-                left join m_savings_product sp on er.to_entity_type = 3 and eem.to_id = sp.id
-                left join m_charge charge on er.to_entity_type = 4 and eem.to_id = charge.id
-                where
-                er.id = ? and
-                ( ? = 0 or from_id = ? ) and
-                ( ? = 0 or to_id = ? )\s""";
-
-        EntityToEntityMapper() {}
-
-        private String schema() {
-            return ENTITY_TO_ENTITY_SCHEMA;
-        }
-
-        @Override
-        public FineractEntityToEntityMappingData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum)
-                throws SQLException {
-            final Long mapId = rs.getLong("mapId");
-            final Long relId = rs.getLong("relId");
-            final Long fromId = rs.getLong("from_id");
-            final Long toId = rs.getLong("to_id");
-            final String fromEntity = rs.getString("from_name");
-            final String toEntity = rs.getString("to_name");
-            final Date startDate = rs.getDate("startDate");
-            final Date endDate = rs.getDate("endDate");
-            final LocalDate startLocalDate = startDate != null ? startDate.toLocalDate() : null;
-            final LocalDate endLocalDate = endDate != null ? endDate.toLocalDate() : null;
-            return FineractEntityToEntityMappingData.getRelatedEntities(mapId, relId, fromId, toId, startLocalDate, endLocalDate,
-                    fromEntity, toEntity);
-        }
     }
 
     @Override

@@ -19,10 +19,13 @@
 package org.apache.fineract.infrastructure.entityaccess.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -58,7 +61,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -104,8 +106,8 @@ class FineractEntityAccessReadServiceImplTest {
         when(user.getOffice()).thenReturn(office);
         when(office.getHierarchy()).thenReturn(".2.");
         when(officeRepository.findIdsByHierarchyLike(".2.%")).thenReturn(List.of(2L, 5L));
-        when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class)))
-                .thenReturn(List.of(mapping(2L), mapping(3L), mapping(5L)));
+        underTest = spy(underTest);
+        doReturn(List.of(mapping(2L), mapping(3L), mapping(5L))).when(underTest).fetchEntityToEntityMappings(REL_ID, 0L, 0L);
     }
 
     @Test
@@ -122,6 +124,38 @@ class FineractEntityAccessReadServiceImplTest {
 
         assertThat(service.retrieveOneMapping(42L)).isEmpty();
         verify(statement).setLong(1, 42L);
+    }
+
+    @Test
+    void retrieveEntityToEntityMappingsBindsOnlyTheIdsThatFilter() throws Exception {
+        final PreparedStatement statement = mock(PreparedStatement.class);
+        final FineractEntityAccessReadServiceImpl service = serviceWithStatement(statement);
+
+        assertThat(service.fetchEntityToEntityMappings(REL_ID, 0L, 0L)).isEmpty();
+        verify(statement).setLong(anyInt(), eq(REL_ID));
+        verify(statement, never()).setLong(anyInt(), eq(0L));
+    }
+
+    @Test
+    void retrieveEntityToEntityMappingsFiltersByFromAndToId() throws Exception {
+        final PreparedStatement statement = mock(PreparedStatement.class);
+        final FineractEntityAccessReadServiceImpl service = serviceWithStatement(statement);
+
+        assertThat(service.fetchEntityToEntityMappings(REL_ID, 5L, 7L)).isEmpty();
+        verify(statement).setLong(anyInt(), eq(REL_ID));
+        verify(statement).setLong(anyInt(), eq(5L));
+        verify(statement).setLong(anyInt(), eq(7L));
+    }
+
+    @Test
+    void retrieveEntityToEntityMappingsMatchesNothingForANullId() {
+        final FineractEntityAccessReadServiceImpl service = new FineractEntityAccessReadServiceImpl(context, jdbcTemplate,
+                relationRepositoryWrapper, relationRepository, fineractEntityToEntityMappingRepository, officeRepository,
+                officeRepositoryWrapper, sqlQueryFactory);
+
+        assertThat(service.fetchEntityToEntityMappings(REL_ID, null, 0L)).isEmpty();
+        assertThat(service.fetchEntityToEntityMappings(REL_ID, 0L, null)).isEmpty();
+        verifyNoInteractions(sqlQueryFactory);
     }
 
     @Test
@@ -174,6 +208,16 @@ class FineractEntityAccessReadServiceImplTest {
     void hierarchyWithAncestorsListsEveryPrefix() {
         assertThat(FineractEntityAccessReadServiceImpl.hierarchyWithAncestors(".")).containsExactly(".");
         assertThat(FineractEntityAccessReadServiceImpl.hierarchyWithAncestors(".2.5.")).containsExactly(".", ".2.", ".2.5.");
+    }
+
+    private FineractEntityAccessReadServiceImpl serviceWithStatement(final PreparedStatement statement) throws Exception {
+        final Connection connection = mock(Connection.class);
+        final ResultSet resultSet = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(resultSet);
+        final SQLQueryFactory factory = new SQLQueryFactory(new Configuration(PostgreSQLTemplates.builder().build()), () -> connection);
+        return new FineractEntityAccessReadServiceImpl(context, jdbcTemplate, relationRepositoryWrapper, relationRepository,
+                fineractEntityToEntityMappingRepository, officeRepository, officeRepositoryWrapper, factory);
     }
 
     private void givenRelation(final String codeName) {
