@@ -24,11 +24,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
-import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationCalculationType;
 import org.apache.fineract.portfolio.charge.exception.LoanChargeNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.data.AmortizationAllocationMappingDTO;
@@ -47,7 +48,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleIns
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
-import org.apache.fineract.portfolio.loanaccount.util.EqualAmortizationUtil;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeFlatRecognition.WindowState;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
@@ -70,14 +71,26 @@ public class LoanDeferredChargeReadPlatformServiceImpl implements LoanDeferredCh
     @Transactional(readOnly = true)
     public LoanDeferredChargeAmortizationSchedule retrieveAmortizationSchedule(final Long loanId, final Long loanChargeId) {
         final Loan loan = requireLoanWithChargeAmortization(loanId);
-        final LoanCharge loanCharge = loanChargeRepository.findById(loanChargeId)
-                .orElseThrow(() -> new LoanChargeNotFoundException(loanChargeId));
-        if (loanCharge.getLoan() == null || loanCharge.hasNotLoanIdentifiedBy(loanId)) {
-            throw new LoanChargeNotFoundException(loanChargeId, loanId);
-        }
+        return buildAmortizationSchedule(loan, loanChargeId, () -> new LoanChargeNotFoundException(loanChargeId, loanId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LoanDeferredChargeAmortizationSchedule retrieveAmortizationSchedule(final Long loanId, final ExternalId loanChargeExternalId) {
+        final Loan loan = requireLoanWithChargeAmortization(loanId);
+        final Long loanChargeId = loanChargeRepository.findIdByExternalIdAndLoanId(loanChargeExternalId, loanId)
+                .orElseThrow(() -> new LoanChargeNotFoundException(loanChargeExternalId));
+        return buildAmortizationSchedule(loan, loanChargeId, () -> new LoanChargeNotFoundException(loanChargeExternalId));
+    }
+
+    /**
+     * The balance is read by loan and charge. An unknown charge, a charge of another loan and a charge without an open
+     * balance give the same error, so the response does not show whether the charge exists on another loan.
+     */
+    private LoanDeferredChargeAmortizationSchedule buildAmortizationSchedule(final Loan loan, final Long loanChargeId,
+            final Supplier<LoanChargeNotFoundException> notFound) {
         final LoanDeferredChargeBalance balance = loanDeferredChargeBalanceRepository
-                .findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(loanId, loanChargeId)
-                .orElseThrow(() -> new LoanChargeNotFoundException(loanChargeId, loanId));
+                .findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(loan.getId(), loanChargeId).orElseThrow(notFound);
         rejectEffectiveRateSchedule(balance);
         return new LoanDeferredChargeAmortizationSchedule(loanChargeId, buildPeriods(loan, List.of(balance)));
     }
@@ -186,20 +199,23 @@ public class LoanDeferredChargeReadPlatformServiceImpl implements LoanDeferredCh
         }
         carryNegativeAmountsBackwards(chargeActual);
 
-        // Plan uses the contractual window and the current installment rows. Adjustments are not fed into the FLAT
-        // split: that split can make a later period negative. The stored adjustment is taken from the last period
-        // backwards instead.
+        // Plan uses the contractual window and the current installment rows, or the stored remaining / days-left split
+        // after a window-end change. Full recognition keeps that stored split so projected history does not restate.
+        // Adjustments are not fed into the FLAT split: that split can make a later period negative. The stored
+        // adjustment is taken from the last period backwards instead.
         final List<BigDecimal> chargeProjected = zeroAmounts(installments.size());
         final LocalDate maturityDate = resolvePlanMaturityDate(loan, installments);
         final LocalDate windowEnd = LoanDeferredChargeAmortizationProcessingServiceImpl.resolveWindowEnd(balance, maturityDate);
+        final BigDecimal alreadyRecognized = LoanDeferredChargeFlatRecognition.recognizedFromMappings(mappings);
+        final WindowState window = LoanDeferredChargeFlatRecognition.planWindow(balance, windowEnd, mappings, alreadyRecognized);
         final LocalDate balanceDate = balance.getDate();
         final boolean invertedWindow = balanceDate != null && windowEnd != null && balanceDate.isAfter(windowEnd);
         final int invertedPlanIndex = invertedWindow ? installmentIndexForDate(installments, balanceDate) : -1;
-        final BigDecimal invertedPlanAmount = invertedWindow ? recognizable(balance, windowEnd, windowEnd, loan) : BigDecimal.ZERO;
+        final BigDecimal invertedPlanAmount = invertedWindow ? recognizable(balance, window, windowEnd, loan) : BigDecimal.ZERO;
         for (int i = 0; i < installments.size(); i++) {
             final LoanRepaymentScheduleInstallment installment = installments.get(i);
             final BigDecimal periodProjected = invertedWindow ? (i == invertedPlanIndex ? invertedPlanAmount : BigDecimal.ZERO)
-                    : projectedAmount(balance, windowEnd, installment.getFromDate(), installment.getDueDate(), loan);
+                    : projectedAmount(balance, window, installment.getFromDate(), installment.getDueDate(), loan);
             chargeProjected.set(i, periodProjected);
         }
         reduceFromLastPeriod(chargeProjected, MathUtil.nullToZero(balance.getAmountAdjustment()));
@@ -240,31 +256,20 @@ public class LoanDeferredChargeReadPlatformServiceImpl implements LoanDeferredCh
         }
     }
 
-    private BigDecimal projectedAmount(final LoanDeferredChargeBalance balance, final LocalDate windowEnd, final LocalDate fromDate,
+    private BigDecimal projectedAmount(final LoanDeferredChargeBalance balance, final WindowState window, final LocalDate fromDate,
             final LocalDate dueDate, final Loan loan) {
         if (fromDate == null || dueDate == null || !fromDate.isBefore(dueDate)) {
             return BigDecimal.ZERO;
         }
-        final BigDecimal atEnd = recognizable(balance, windowEnd, dueDate, loan);
-        final BigDecimal atStart = recognizable(balance, windowEnd, fromDate, loan);
+        final BigDecimal atEnd = recognizable(balance, window, dueDate, loan);
+        final BigDecimal atStart = recognizable(balance, window, fromDate, loan);
         return atEnd.subtract(atStart);
     }
 
-    private BigDecimal recognizable(final LoanDeferredChargeBalance balance, final LocalDate windowEnd, final LocalDate exclusiveEnd,
+    private BigDecimal recognizable(final LoanDeferredChargeBalance balance, final WindowState window, final LocalDate exclusiveEnd,
             final Loan loan) {
-        final LocalDate balanceDate = Objects.requireNonNull(balance.getDate());
-        final BigDecimal amount = Objects.requireNonNull(balance.getAmount());
-        final LocalDate resolvedWindowEnd = Objects.requireNonNull(windowEnd);
-        final LocalDate resolvedExclusiveEnd = Objects.requireNonNull(exclusiveEnd);
-        final MonetaryCurrency currency = Objects.requireNonNull(loan.getCurrency());
-        // A window with length recognizes nothing before the balance date. A zero-length window recognizes on that
-        // date.
-        if (balanceDate.isBefore(resolvedWindowEnd) && !resolvedExclusiveEnd.isAfter(balanceDate)) {
-            return BigDecimal.ZERO;
-        }
-        return EqualAmortizationUtil
-                .calculateTotalAmortizationTillDate(amount, balanceDate, List.of(), resolvedWindowEnd, resolvedExclusiveEnd, currency)
-                .getAmount();
+        return LoanDeferredChargeFlatRecognition.planRecognizable(balance, List.of(), window, exclusiveEnd,
+                Objects.requireNonNull(loan.getCurrency()));
     }
 
     private static int installmentIndexForDate(final List<LoanRepaymentScheduleInstallment> installments, final LocalDate date) {

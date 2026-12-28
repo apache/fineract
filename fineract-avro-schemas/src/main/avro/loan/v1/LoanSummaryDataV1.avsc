@@ -490,6 +490,30 @@
                 "null",
                 "bigdecimal"
             ]
+        },
+        {
+            "default": null,
+            "name": "totalDeferredChargeIncome",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
+        },
+        {
+            "default": null,
+            "name": "totalDeferredChargeIncomeRecognized",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
+        },
+        {
+            "default": null,
+            "name": "totalDeferredChargeIncomeUnrecognized",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
         }
     ]
 }

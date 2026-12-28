@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import java.util.List;
+import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.portfolio.loanaccount.data.LoanDeferredChargeAmortizationSchedule;
 import org.apache.fineract.portfolio.loanaccount.data.LoanDeferredChargeCombinedAmortizationSchedule;
 import org.apache.fineract.portfolio.loanaccount.data.LoanDeferredChargeDetails;
@@ -30,6 +31,8 @@ public interface LoanDeferredChargeReadPlatformService {
     List<LoanDeferredChargeDetails> retrieveDeferredCharges(Long loanId);
 
     LoanDeferredChargeAmortizationSchedule retrieveAmortizationSchedule(Long loanId, Long loanChargeId);
+
+    LoanDeferredChargeAmortizationSchedule retrieveAmortizationSchedule(Long loanId, ExternalId loanChargeExternalId);
 
     LoanDeferredChargeCombinedAmortizationSchedule retrieveCombinedAmortizationSchedule(Long loanId);
 

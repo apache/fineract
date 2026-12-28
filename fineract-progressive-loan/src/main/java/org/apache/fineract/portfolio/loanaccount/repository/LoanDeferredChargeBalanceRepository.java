@@ -49,6 +49,9 @@ public interface LoanDeferredChargeBalanceRepository
 
     Optional<LoanDeferredChargeBalance> findByLoanTransactionId(Long loanTransactionId);
 
+    @Query("SELECT b FROM LoanDeferredChargeBalance b WHERE b.loan.id = :loanId AND b.deleted = FALSE ORDER BY b.date, b.createdDate")
+    List<LoanDeferredChargeBalance> findAllByLoanIdAndDeletedFalse(@Param("loanId") Long loanId);
+
     /**
      * Open deferred charge balance whose DEFERRED_CHARGE base transaction is linked from {@code transactionId} (waive
      * or charge-adjustment). Mirrors capitalized-income {@code findBalanceForAdjustment}.

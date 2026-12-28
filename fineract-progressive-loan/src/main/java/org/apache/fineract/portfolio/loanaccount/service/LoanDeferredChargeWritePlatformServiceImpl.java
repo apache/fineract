@@ -44,6 +44,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelation;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationTypeEnum;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeWindowHistoryRepository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -57,6 +58,7 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
     private final LoanJournalEntryPoster journalEntryPoster;
     private final LoanAmortizationAllocationService loanAmortizationAllocationService;
     private final LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository;
+    private final LoanDeferredChargeWindowHistoryRepository loanDeferredChargeWindowHistoryRepository;
 
     @Override
     @Transactional
@@ -69,9 +71,9 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         if (loan != null && loan.isChargedOff()) {
             return;
         }
-        // Future-dated specified-due-date charges wait until due (e.g. a later COB run); never post a future
-        // DEFERRED_CHARGE.
-        if (loanCharge.isSpecifiedDueDate() && DateUtils.isAfter(loanCharge.getDueLocalDate(), DateUtils.getBusinessLocalDate())) {
+        // Never post a DEFERRED_CHARGE after the business date. Specified-due-date charges due later wait until due,
+        // unless an early-recognition event dates the Deferred Charge on or before the business date.
+        if (DateUtils.isAfter(transactionDate, DateUtils.getBusinessLocalDate())) {
             return;
         }
         // Open or closed: a closed (fully amortized) balance still means this charge was already deferred.
@@ -98,6 +100,9 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         balance.setCalculationType(loanCharge.getAmortizationCalculationType());
         balance.setIncomeType(loanCharge.getAmortizationIncomeType());
         balance.setWindowEndDate(resolveWindowEndDate(loanCharge, transactionDate));
+        final LocalDate maturityDate = loan.getMaturityDate();
+        final LocalDate appliedWindowEndDate = balance.resolveWindowEnd(maturityDate != null ? maturityDate : transactionDate);
+        balance.setAppliedWindowEndDate(appliedWindowEndDate);
         deferredChargeBalanceRepository.saveAndFlush(balance);
 
         journalEntryPoster.postJournalEntriesForLoanTransaction(deferredChargeTransaction, false, false);
@@ -133,14 +138,32 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
 
     @Override
     @Transactional
-    public void createDueSpecifiedDueDateDeferrals(final Loan loan, final LocalDate asOfDate) {
+    public void createDueSpecifiedDueDateDeferrals(final Loan loan, final LocalDate asOfDate, final boolean recognizeNotYetDueOnAsOfDate) {
+        createDueSpecifiedDueDateDeferrals(loan, asOfDate, recognizeNotYetDueOnAsOfDate, false);
+    }
+
+    @Override
+    @Transactional
+    public void createDueSpecifiedDueDateDeferrals(final Loan loan, final LocalDate asOfDate, final boolean recognizeNotYetDueOnAsOfDate,
+            final boolean skipChargesSubmittedAfterAsOfDate) {
         if (loan == null || asOfDate == null) {
             return;
         }
         for (final LoanCharge charge : loan.getCharges()) {
-            if (charge.isActive() && charge.isAmortized() && charge.isSpecifiedDueDate() && !charge.isWaived()
-                    && !DateUtils.isAfter(charge.getDueLocalDate(), asOfDate)) {
+            if (!charge.isActive() || !charge.isAmortized() || !charge.isSpecifiedDueDate() || charge.isWaived()
+                    || charge.getDueLocalDate() == null) {
+                continue;
+            }
+            if (!DateUtils.isAfter(charge.getDueLocalDate(), asOfDate)) {
                 createForEffectiveCharge(loan, charge, charge.getDueLocalDate());
+            } else if (recognizeNotYetDueOnAsOfDate) {
+                // Termination leaves a charge submitted after the termination date until its due date. Closure and
+                // charge-off still create that Deferred Charge dated the event date.
+                if (skipChargesSubmittedAfterAsOfDate && charge.getSubmittedOnDate() != null
+                        && DateUtils.isAfter(charge.getSubmittedOnDate(), asOfDate)) {
+                    continue;
+                }
+                createForEffectiveCharge(loan, charge, asOfDate);
             }
         }
     }
@@ -148,6 +171,8 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
     @Override
     @Transactional
     public void resetBalance(final Long loanId) {
+        // History rows reference the balance with ON DELETE RESTRICT; undo disbursal hard-deletes the balances.
+        loanDeferredChargeWindowHistoryRepository.deleteByLoanId(loanId);
         deferredChargeBalanceRepository.delete((root, _, criteriaBuilder) -> criteriaBuilder.equal(root.get("loan").get("id"), loanId));
     }
 
@@ -168,6 +193,13 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
     @Transactional
     public void applyChargeLifecycleAdjustment(final LoanCharge loanCharge, final LoanTransaction lifecycleTransaction,
             final BigDecimal adjustmentAmount) {
+        applyChargeLifecycleAdjustment(loanCharge, lifecycleTransaction, adjustmentAmount, false);
+    }
+
+    @Override
+    @Transactional
+    public void applyChargeLifecycleAdjustment(final LoanCharge loanCharge, final LoanTransaction lifecycleTransaction,
+            final BigDecimal adjustmentAmount, final boolean chargeOffDroppedTheWaivedFee) {
         if (loanCharge == null || !loanCharge.isAmortized() || loanCharge.getId() == null || lifecycleTransaction == null
                 || MathUtil.isEmpty(adjustmentAmount) || !MathUtil.isGreaterThanZero(adjustmentAmount)) {
             return;
@@ -179,14 +211,13 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         }
         final LoanDeferredChargeBalance balance = balanceOpt.get();
         final Loan loan = balance.getLoan();
-        // A waive dated on or before the charge-off date (existing due-date rule) replays the charge-off without the
-        // fee, so the waive itself clears the fee: open-loan balance path and normal waive journals.
-        if (loan != null && loan.isChargedOff() && !isClearedByLifecycleTransaction(loan, lifecycleTransaction)) {
-            // Charge-off already released unrecognized into charged_off. Waive does not touch the balance; charge
-            // adjustment reduces charged_off so recognized + charged_off + adjusted still equals the deferred amount.
-            if (lifecycleTransaction.isChargesWaiver()) {
-                return;
-            }
+        // A charged-off waive uses the open-loan path only when this waive dropped the fee from charge-off. The waive
+        // date is not used: after contract termination a due-date waive can be dated on or before charge-off while
+        // charge-off still includes the fee. Charge adjustment keeps the date rule.
+        if (loan != null && loan.isChargedOff()
+                && !isClearedByLifecycleTransaction(loan, lifecycleTransaction, chargeOffDroppedTheWaivedFee)) {
+            // Charge-off already released unrecognized into charged_off. Charge adjustment reduces charged_off so
+            // recognized + charged_off + adjusted still equals the deferred amount.
             if (!lifecycleTransaction.isChargeAdjustment()) {
                 return;
             }
@@ -210,11 +241,14 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         deferredChargeBalanceRepository.saveAndFlush(balance);
     }
 
-    private static boolean isClearedByLifecycleTransaction(final Loan loan, final LoanTransaction lifecycleTransaction) {
+    private static boolean isClearedByLifecycleTransaction(final Loan loan, final LoanTransaction lifecycleTransaction,
+            final boolean chargeOffDroppedTheWaivedFee) {
+        if (lifecycleTransaction.isChargesWaiver()) {
+            return chargeOffDroppedTheWaivedFee;
+        }
         final LocalDate transactionDate = lifecycleTransaction.getTransactionDate();
         final LocalDate chargedOffOn = loan.getChargedOffOnDate();
-        return DateUtils.isBefore(transactionDate, chargedOffOn)
-                || (lifecycleTransaction.isChargesWaiver() && DateUtils.isEqual(transactionDate, chargedOffOn));
+        return transactionDate != null && DateUtils.isBefore(transactionDate, chargedOffOn);
     }
 
     @Override
