@@ -20,11 +20,14 @@ include::{rootdir}/fineract-client/src/test/java/org/apache/fineract/client/test
 
 The API client is built as part of the standard overall Fineract Gradle build. The client JAR can be found in `fineract-client/build/libs` as `fineract-client.jar`.
 
-If you need to save time to incrementally work on making small changes to Swagger annotations in an IDE, you can execute e.g. the following line in root directory of the project to exclude non-require Gradle tasks:
+When you make small changes to Swagger annotations, a full build is not necessary. To generate only the client sources, run this command in the root directory of the project:
 
+[source,bash]
 ----
-./gradlew -x compileJava -x compileTest -x spotlessJava -x enhance resolve prepareInputYaml :fineract-client:buildJavaSdk
+./gradlew :fineract-client:buildJavaSdk :fineract-client-feign:buildJavaSdk
 ----
+
+The command writes the sources to `build/generated/temp-java` in each client module. It does not compile them and it does not build the client JAR.
 
 == Validate OpenAPI Spec File
 
