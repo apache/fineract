@@ -2154,23 +2154,23 @@ Feature: LoanReAging - Part3
       | Nr | Days | Date             | Paid date        | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late | Outstanding |
       |    |      | 01 January 2024  |                  | 100.0           |               |          | 0.0  |           | 0.0   | 0.0   |            |      |             |
       | 1  | 31   | 01 February 2024 | 01 February 2024 | 92.59           | 24.42         | 0.58     | 0.0  | 0.0       | 25.0  | 25.0  | 7.99       | 0.0  | 0.0         |
-      | 2  | 0    | 01 February 2024 |                  | 76.9            | 15.69         | 0.0      | 0.0  | 0.0       | 15.69 | 0.0   | 0.0        | 0.0  | 15.69       |
-      | 3  | 29   | 01 March 2024    |                  | 61.79           | 15.11         | 0.58     | 0.0  | 0.0       | 15.69 | 0.0   | 0.0        | 0.0  | 15.69       |
-      | 4  | 31   | 01 April 2024    |                  | 46.68           | 15.11         | 0.58     | 0.0  | 0.0       | 15.69 | 0.0   | 0.0        | 0.0  | 15.69       |
-      | 5  | 30   | 01 May 2024      |                  | 31.31           | 15.37         | 0.32     | 0.0  | 0.0       | 15.69 | 0.0   | 0.0        | 0.0  | 15.69       |
-      | 6  | 31   | 01 June 2024     |                  | 15.85           | 15.46         | 0.23     | 0.0  | 0.0       | 15.69 | 0.0   | 0.0        | 0.0  | 15.69       |
-      | 7  | 30   | 01 July 2024     |                  | 0.0             | 15.85         | 0.14     | 0.0  | 0.0       | 15.99 | 0.0   | 0.0        | 0.0  | 15.99       |
+      | 2  | 0    | 01 February 2024 |                  | 76.93           | 15.66         | 0.0      | 0.0  | 0.0       | 15.66 | 0.0   | 0.0        | 0.0  | 15.66       |
+      | 3  | 29   | 01 March 2024    |                  | 61.81           | 15.12         | 0.54     | 0.0  | 0.0       | 15.66 | 0.0   | 0.0        | 0.0  | 15.66       |
+      | 4  | 31   | 01 April 2024    |                  | 46.69           | 15.12         | 0.54     | 0.0  | 0.0       | 15.66 | 0.0   | 0.0        | 0.0  | 15.66       |
+      | 5  | 30   | 01 May 2024      |                  | 31.3            | 15.39         | 0.27     | 0.0  | 0.0       | 15.66 | 0.0   | 0.0        | 0.0  | 15.66       |
+      | 6  | 31   | 01 June 2024     |                  | 15.82           | 15.48         | 0.18     | 0.0  | 0.0       | 15.66 | 0.0   | 0.0        | 0.0  | 15.66       |
+      | 7  | 30   | 01 July 2024     |                  | 0.0             | 15.82         | 0.09     | 0.0  | 0.0       | 15.91 | 0.0   | 0.0        | 0.0  | 15.91       |
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
-      | 117.01        | 2.43     | 0.0  | 0.0       | 119.44 | 25.0  | 7.99       | 0.0  | 94.44       |
+      | 117.01        | 2.2      | 0.0  | 0.0       | 119.21 | 25.0  | 7.99       | 0.0  | 94.21       |
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 01 January 2024  | Disbursement     | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
       | 01 February 2024 | Repayment        | 25.0   | 24.42     | 0.58     | 0.0  | 0.0       | 75.58        | false    | false    |
       | 01 February 2024 | Chargeback       | 17.01  | 17.01     | 0.0      | 0.0  | 0.0       | 92.59        | false    | false    |
       | 01 February 2024 | Re-age           | 92.59  | 92.59     | 0.0      | 0.0  | 0.0       | 0.0          | false    | false    |
-#    When Loan Pay-off is made on "1 April 2024"
-#    Then Loan is closed with zero outstanding balance and it's all installments have obligations met //cause error 500
+    When Loan Pay-off is made on "1 April 2024"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
   @TestRailId:C4380 @AdvancedPaymentAllocation
   Scenario: Verify Loan re-aging trn with partial chargeback with custom payment alloc on re-age transaction date - interest bearing loan with default behaviour - UC6.2.1

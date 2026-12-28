@@ -113,6 +113,10 @@ public class ProgressiveLoanInterestScheduleModel {
         overdueCorrections.add(new OverdueBalanceCorrection(correctionDate, amount, affectedRpDueDate));
     }
 
+    public boolean hasOverdueCorrections() {
+        return !overdueCorrections.isEmpty();
+    }
+
     public boolean hasOverdueCorrectionsBeyondDate(final LocalDate targetDueDate) {
         return overdueCorrections.stream().anyMatch(oc -> oc.affectedRpDueDate().isAfter(targetDueDate));
     }
