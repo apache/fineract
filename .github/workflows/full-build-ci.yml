@@ -110,6 +110,14 @@ jobs:
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
+  run-unit-tests:
+    needs: build-core
+    uses: $/.github/workflows/build-unit-tests.yml
+    with:
+      upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
+    secrets:
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+
   run-integrations-tests-on-postgresql:
     needs: build-core
     uses: $/.github/workflows/build-postgresql.yml

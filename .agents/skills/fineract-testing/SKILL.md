@@ -78,7 +78,7 @@ IT-01 to IT-20 in `integration-feign.adoc` before writing one.
    block with `SchedulerJobHelper.stopSchedulerAndAwaitRunningJobs()`
    (`integration.adoc`, "Scheduler Jobs").
 9. Keep each test class self-contained, and undo any global configuration you change.
-   CI splits test classes across shards on each of PostgreSQL, MySQL and MariaDB
+   CI splits these test classes across shards on each of PostgreSQL, MySQL and MariaDB
    (`.github/workflows/build-postgresql.yml` and its MySQL and MariaDB variants), so no
    class can rely on another one having run.
 

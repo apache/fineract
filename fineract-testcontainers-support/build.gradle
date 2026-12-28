@@ -24,6 +24,7 @@ plugins {
 description = 'Shared Testcontainers support for Fineract modules'
 
 dependencies {
+    implementation 'org.junit.jupiter:junit-jupiter-api'
     implementation 'org.springframework:spring-test'
     implementation 'org.testcontainers:junit-jupiter'
 

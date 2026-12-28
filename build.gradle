@@ -788,9 +788,8 @@ configure(project.fineractJavaProjects) {
         testAnnotationProcessor 'org.projectlombok:lombok'
     }
 
+    // The plugin org.apache.fineract.database-tests selects the JUnit Platform and filters the tests by tag.
     test {
-        useJUnitPlatform()
-
         // Forked test JVMs get no explicit -Xmx otherwise, so each one would default to 25%
         // of the container's RAM -- 4g on a 16 GB CI runner, but 16g on a 64 GB workstation.
         // Pin it so the figure is the same everywhere. ':fineract-provider' holds its own
