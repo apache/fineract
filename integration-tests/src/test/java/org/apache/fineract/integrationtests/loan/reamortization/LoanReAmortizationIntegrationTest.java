@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetLoanProductsProductIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
@@ -927,6 +929,44 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
             assertNotNull(loanDetails.getStatus());
             verifyLoanStatus(loanId.get(), LoanStatus.CLOSED_OBLIGATIONS_MET);
             assertTrue(loanDetails.getStatus().getClosedObligationsMet(), "Loan status should be closedObligationsMet after pay-off");
+        });
+    }
+
+    @Test
+    public void reAmortizationOnSameDayAsLatePartialRepaymentPayoffTest() {
+        verifyPayoffAfterLatePartialRepayment(
+                loanIdValue -> reAmortizeLoan(loanIdValue, LoanReAmortizationInterestHandlingType.DEFAULT.name()));
+    }
+
+    @Test
+    public void reAgeOnSameDayAsLatePartialRepaymentPayoffTest() {
+        verifyPayoffAfterLatePartialRepayment(
+                loanIdValue -> reAge(loanIdValue, reAge("01 May 2026", RepaymentFrequencyType.MONTHS_STRING, 1, 3)));
+    }
+
+    private void verifyPayoffAfterLatePartialRepayment(Consumer<Long> action) {
+        AtomicLong overpaidLoanId = new AtomicLong();
+        runAt("01 March 2026", () -> {
+            Long loanProductId = createLoanProduct(create4IProgressive().interestRatePerPeriod(24.0));
+            for (AtomicLong id : List.of(loanId, overpaidLoanId)) {
+                id.set(applyAndApproveProgressiveLoan(sharedClient(), loanProductId, "01 March 2026", 600.0, 24.0, 4, null));
+                disburseLoan(id.get(), BigDecimal.valueOf(600.0), "01 March 2026");
+            }
+        });
+        runAt("12 April 2026", () -> {
+            for (AtomicLong id : List.of(loanId, overpaidLoanId)) {
+                makeLoanRepayment(id.get(), "repayment", "12 April 2026", 100.0);
+                action.accept(id.get());
+            }
+        });
+        runAt("03 May 2026", () -> {
+            // 500.00 principal and 23.38 interest, the same as without the re-amortization or re-age
+            assertEquals(523.38, getPrepayAmount(loanId.get(), "03 May 2026").getAmount().doubleValue());
+            verifyPrepayAmountByRepayment(loanId.get(), "03 May 2026");
+
+            makeLoanRepayment(overpaidLoanId.get(), "repayment", "03 May 2026", 700.0);
+            verifyLoanStatus(overpaidLoanId.get(), LoanStatus.OVERPAID);
+            assertEquals(176.62, getLoanDetails(overpaidLoanId.get()).getTotalOverpaid().doubleValue());
         });
     }
 
