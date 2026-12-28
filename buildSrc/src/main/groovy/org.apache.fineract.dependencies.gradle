@@ -66,12 +66,16 @@ dependencyManagement {
         dependency 'org.codehaus.janino:janino:3.1.12'
 
         dependency 'org.eclipse.persistence:org.eclipse.persistence.jpa:5.0.2'
-        dependency 'com.google.guava:guava:33.7.2-jre'
+        dependency 'com.google.guava:guava:33.8.0-jre'
         // Transitive via kafka-clients (spring-kafka); pinned for CVE-2026-108106 / CVE-2026-93451 (fixed in 1.1.10.9).
         // Remove once the Spring Boot BOM brings a kafka-clients that ships snappy-java >= 1.1.10.12.
         dependency 'org.xerial.snappy:snappy-java:1.1.10.12'
         dependency 'com.google.code.gson:gson:2.14.0'
         dependency 'com.google.googlejavaformat:google-java-format:2.0.0'
+        // Build-time only, transitive via error_prone_core -> google-java-format; pinned for GHSA-mg3c-47fx-jhgf (fixed in
+        // 0.31.0) and GHSA-cx98-gqcg-rp8q (fixed in 0.30.0). Remove once Error Prone is upgraded to 2.54.0 or later.
+        dependency 'org.commonmark:commonmark:0.33.0'
+        dependency 'org.commonmark:commonmark-ext-gfm-tables:0.33.0'
         dependency 'org.apache.commons:commons-collections4:4.5.0'
         dependency 'org.apache.commons:commons-compress:1.28.0'
         dependency ('software.amazon.msk:aws-msk-iam-auth:2.3.6') {
