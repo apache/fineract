@@ -225,7 +225,7 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
         final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
         final QSmsCampaign smc = new QSmsCampaign("smc");
         final SQLQuery<Tuple> query = selectSms(smo, smc).where(smo.statusEnum.eq(SmsMessageStatusType.FAILED.getValue()));
-        if (limit > 0) {
+        if (limit != null && limit > 0) {
             query.limit(limit);
         }
 
