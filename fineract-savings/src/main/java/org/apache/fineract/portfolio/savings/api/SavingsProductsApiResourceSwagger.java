@@ -237,21 +237,8 @@ final class SavingsProductsApiResourceSwagger {
 
         private PutSavingsProductsProductIdResponse() {}
 
-        static final class PutSavingsChanges {
-
-            private PutSavingsChanges() {}
-
-            @Schema(example = "Passbook Savings Lite.")
-            public String description;
-            @Schema(example = "5.73")
-            public Double interestRate;
-            @Schema(example = "en")
-            public String locale;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutSavingsChanges changes;
     }
 
     @Schema(description = "GetSavingsProductsResponse")

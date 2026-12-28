@@ -23,9 +23,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -78,13 +76,11 @@ public class FloatingRateWriteServiceImpl implements FloatingRateWriteService {
         try {
             final FloatingRate floatingRateForUpdate = this.floatingRateRepository.findOneWithNotFoundDetection(request.getId());
             validate(request);
-            final Map<String, Object> changes = applyChanges(floatingRateForUpdate, request);
-
-            if (!changes.isEmpty()) {
+            if (applyChanges(floatingRateForUpdate, request)) {
                 this.floatingRateRepository.save(floatingRateForUpdate);
             }
 
-            return FloatingRateUpdateResponse.builder().resourceId(request.getId()).changes(changes).build();
+            return FloatingRateUpdateResponse.builder().resourceId(request.getId()).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             handleDataIntegrityIssues(request.getName(), dve.getMostSpecificCause(), dve);
             return FloatingRateUpdateResponse.builder().build();
@@ -102,31 +98,31 @@ public class FloatingRateWriteServiceImpl implements FloatingRateWriteService {
         }
     }
 
-    private Map<String, Object> applyChanges(final FloatingRate floatingRate, final FloatingRateUpdateRequest request) {
-        final Map<String, Object> actualChanges = new LinkedHashMap<>(9);
+    private boolean applyChanges(final FloatingRate floatingRate, final FloatingRateUpdateRequest request) {
+        boolean changed = false;
 
         if (request.getName() != null && !request.getName().equals(floatingRate.getName())) {
             floatingRate.setName(request.getName());
-            actualChanges.put("name", request.getName());
+            changed = true;
         }
 
         if (request.getIsBaseLendingRate() != null && request.getIsBaseLendingRate() != floatingRate.isBaseLendingRate()) {
             floatingRate.setBaseLendingRate(request.getIsBaseLendingRate());
-            actualChanges.put("isBaseLendingRate", request.getIsBaseLendingRate());
+            changed = true;
         }
 
         if (request.getIsActive() != null && request.getIsActive() != floatingRate.isActive()) {
             floatingRate.setActive(request.getIsActive());
-            actualChanges.put("isActive", request.getIsActive());
+            changed = true;
         }
 
         final List<FloatingRatePeriod> newRatePeriods = buildRatePeriods(request.getRatePeriods());
         if (newRatePeriods != null && !newRatePeriods.isEmpty()) {
             floatingRate.replaceRatePeriods(newRatePeriods);
-            actualChanges.put("ratePeriods", request.getRatePeriods());
+            changed = true;
         }
 
-        return actualChanges;
+        return changed;
     }
 
     private List<FloatingRatePeriod> buildRatePeriods(final List<FloatingRatePeriodRequest> ratePeriodRequests) {

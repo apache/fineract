@@ -551,9 +551,8 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         submittedOnDate = dateFormat.format(todaysDate.getTime());
         PostRecurringDepositAccountsRequest updated = DepositRequestBuilders.recurringDepositAccount(clientId, recurringDepositProductId,
                 submittedOnDate, expectedFirstDepositOnDate, WHOLE_TERM);
-        var changes = recurringDepositHelper.updateApplication(recurringDepositAccountId, DepositRequestBuilders.asUpdate(updated))
-                .getChanges();
-        Assertions.assertNotNull(changes.getSubmittedOnDate(), "The update must report submittedOnDate as changed");
+        var response = recurringDepositHelper.updateApplication(recurringDepositAccountId, DepositRequestBuilders.asUpdate(updated));
+        Assertions.assertEquals(recurringDepositAccountId, response.getResourceId());
     }
 
     @Test

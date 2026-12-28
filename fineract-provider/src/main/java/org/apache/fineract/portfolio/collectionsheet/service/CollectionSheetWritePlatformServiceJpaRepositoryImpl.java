@@ -102,8 +102,8 @@ public class CollectionSheetWritePlatformServiceJpaRepositoryImpl implements Col
     @Override
     public GroupCommandResponse saveCollectionSheet(final GroupSaveCollectionSheetRequest request) {
         final Long groupId = request.getGroupId();
-        final CommandProcessingResult result = updateCollectionSheet(toLegacyCommand(request));
-        return GroupCommandResponse.builder().resourceId(groupId).groupId(groupId).changes(result.getChanges()).build();
+        updateCollectionSheet(toLegacyCommand(request));
+        return GroupCommandResponse.builder().resourceId(groupId).groupId(groupId).build();
     }
 
     /**

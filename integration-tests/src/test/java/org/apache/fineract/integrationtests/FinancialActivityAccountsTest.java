@@ -26,7 +26,6 @@ import org.apache.fineract.accounting.financialactivityaccount.exception.Duplica
 import org.apache.fineract.accounting.financialactivityaccount.exception.FinancialActivityAccountInvalidException;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetFinancialActivityAccountsResponse;
-import org.apache.fineract.client.models.PutFinancialActivityAccountsChanges;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignAccountHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignFinancialActivityAccountHelper;
@@ -78,10 +77,8 @@ public class FinancialActivityAccountsTest extends FeignIntegrationTest {
         Account newLiabilityTransferAccount = accountHelper.createLiabilityAccount();
         Assertions.assertNotNull(newLiabilityTransferAccount);
 
-        PutFinancialActivityAccountsChanges changes = financialActivityAccountHelper
-                .updateMapping(financialActivityAccountId, LIABILITY_TRANSFER_FINANCIAL_ACTIVITY_ID, newLiabilityTransferAccount)
-                .getChanges();
-        Assertions.assertEquals(newLiabilityTransferAccount.getAccountID().longValue(), changes.getGlAccountId());
+        financialActivityAccountHelper.updateMapping(financialActivityAccountId, LIABILITY_TRANSFER_FINANCIAL_ACTIVITY_ID,
+                newLiabilityTransferAccount);
 
         // Validate update works correctly
         assertFinancialActivityAccountCreation(financialActivityAccountId, LIABILITY_TRANSFER_FINANCIAL_ACTIVITY_ID,
@@ -129,9 +126,8 @@ public class FinancialActivityAccountsTest extends FeignIntegrationTest {
         Assertions.assertNotNull(financialActivityAccountId);
         assertFinancialActivityAccountCreation(financialActivityAccountId, CASH_AT_TELLER_FINANCIAL_ACTIVITY_ID, tellerCashAccount);
 
-        PutFinancialActivityAccountsChanges changes = financialActivityAccountHelper
-                .updateMapping(financialActivityAccountId, CASH_AT_TELLER_FINANCIAL_ACTIVITY_ID, replacementTellerCashAccount).getChanges();
-        Assertions.assertEquals(replacementTellerCashAccount.getAccountID().longValue(), changes.getGlAccountId());
+        financialActivityAccountHelper.updateMapping(financialActivityAccountId, CASH_AT_TELLER_FINANCIAL_ACTIVITY_ID,
+                replacementTellerCashAccount);
         assertFinancialActivityAccountCreation(financialActivityAccountId, CASH_AT_TELLER_FINANCIAL_ACTIVITY_ID,
                 replacementTellerCashAccount);
     }

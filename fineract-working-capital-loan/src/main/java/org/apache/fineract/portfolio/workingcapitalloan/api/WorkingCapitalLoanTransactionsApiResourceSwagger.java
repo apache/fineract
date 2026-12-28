@@ -22,7 +22,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 
 /**
@@ -329,9 +328,6 @@ public final class WorkingCapitalLoanTransactionsApiResourceSwagger {
         public Long subResourceId;
         @Schema(description = "External id of subResourceId after the adjustment: empty when the replacement inherited it")
         public String subResourceExternalId;
-        @Schema(example = "{}", description = "For command=adjust and adjustByDelta with a replacement, adjustedTransaction describes the reversed "
-                + "transaction (id included) and externalIdInherited tells whether its external id moved to the replacement")
-        public Map<String, Object> changes;
     }
 
     @Schema(description = "Transaction template for one command. Every command fills expectedAmount; the remaining fields "

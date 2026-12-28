@@ -7614,7 +7614,7 @@ public class ClientLoanIntegrationTest extends FeignLoanTestBase {
                 .dateFormat(DATETIME_PATTERN);
         PutSavingsAccountsAccountIdResponse response = ok(() -> FineractFeignClientHelper.getFineractFeignClient().savingsAccount()
                 .updateSavingsAccount(savingsId, request, (String) null));
-        return response.getChanges() != null && response.getChanges().getSubmittedOnDate() != null;
+        return response != null && response.getResourceId() != null;
     }
 
     private Long createSavingsProduct(final String minOpenningBalance) {

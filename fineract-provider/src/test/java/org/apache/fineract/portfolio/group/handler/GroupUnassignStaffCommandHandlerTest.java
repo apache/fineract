@@ -23,7 +23,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import java.util.HashMap;
 import org.apache.fineract.portfolio.group.command.GroupUnassignStaffCommand;
 import org.apache.fineract.portfolio.group.data.GroupUnassignStaffRequest;
 import org.apache.fineract.portfolio.group.data.GroupUnassignStaffResponse;
@@ -50,8 +49,7 @@ class GroupUnassignStaffCommandHandlerTest {
     @Test
     void shouldUnassignStaff() {
         GroupUnassignStaffRequest request = GroupUnassignStaffRequest.builder().groupId(1L).staffId(2L).build();
-        GroupUnassignStaffResponse expected = GroupUnassignStaffResponse.builder().resourceId(1L).groupId(1L).officeId(3L)
-                .changes(new HashMap<>()).build();
+        GroupUnassignStaffResponse expected = GroupUnassignStaffResponse.builder().resourceId(1L).groupId(1L).officeId(3L).build();
 
         when(service.unassignGroupStaff(any(GroupUnassignStaffRequest.class))).thenReturn(expected);
 

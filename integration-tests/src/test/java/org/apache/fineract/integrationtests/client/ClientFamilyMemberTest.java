@@ -109,7 +109,6 @@ public class ClientFamilyMemberTest extends FeignIntegrationTest {
         var response = ok(() -> familyMemberApi.updateClientFamilyMember(familyMemberId, clientId, new FamilyMemberUpdateRequest()
                 .firstName("Augusta").dateOfBirth("01 January 2000").dateFormat("dd MMMM yyyy").locale("en")));
 
-        assertEquals("Augusta", response.getChanges().get("firstName"));
         var updated = ok(() -> familyMemberApi.retrieveOneClientFamilyMember(familyMemberId, clientId));
         assertEquals("Augusta", updated.getFirstName());
         assertEquals(LocalDate.of(2000, 1, 1), updated.getDateOfBirth());
@@ -125,7 +124,6 @@ public class ClientFamilyMemberTest extends FeignIntegrationTest {
         var response = ok(() -> familyMemberApi.updateClientFamilyMember(familyMemberId, clientId,
                 new FamilyMemberUpdateRequest().relationshipId(relationshipId).maritalStatusId(0L).genderId(0L).professionId(0L).age(0L)));
 
-        assertEquals(relationshipId, ((Number) response.getChanges().get("relationshipId")).longValue());
         var updated = ok(() -> familyMemberApi.retrieveOneClientFamilyMember(familyMemberId, clientId));
         assertEquals(relationshipId, updated.getRelationshipId());
         assertEquals(0L, updated.getAge());

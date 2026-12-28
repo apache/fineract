@@ -56,13 +56,6 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
             PutLoansApprovedAmountResponse putLoansApprovedAmountResponse = modifyLoanApprovedAmount(loanId, sixHundred);
 
             Assertions.assertEquals(loanId, putLoansApprovedAmountResponse.getResourceId());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges().getNewApprovedAmount());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges().getOldApprovedAmount());
-            Assertions.assertEquals(sixHundred,
-                    putLoansApprovedAmountResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(thousand,
-                    putLoansApprovedAmountResponse.getChanges().getOldApprovedAmount().setScale(1, RoundingMode.HALF_UP));
         });
     }
 
@@ -175,13 +168,6 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
             PutLoansApprovedAmountResponse putLoansApprovedAmountResponse = modifyLoanApprovedAmount(loanId, fifteenHundred);
 
             Assertions.assertEquals(loanId, putLoansApprovedAmountResponse.getResourceId());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges().getNewApprovedAmount());
-            Assertions.assertNotNull(putLoansApprovedAmountResponse.getChanges().getOldApprovedAmount());
-            Assertions.assertEquals(fifteenHundred,
-                    putLoansApprovedAmountResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(thousand,
-                    putLoansApprovedAmountResponse.getChanges().getOldApprovedAmount().setScale(1, RoundingMode.HALF_UP));
         });
     }
 
@@ -291,8 +277,7 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
             Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "1 January 2024", 1000.0, 10.0, 4, null);
 
             // Reduce approved amount to $900
-            PutLoansApprovedAmountResponse modifyResponse = modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(900.0));
-            assertEquals(BigDecimal.valueOf(900.0), modifyResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+            modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(900.0));
 
             // Disburse $100 (should work as it's within approved amount)
             Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024"),
@@ -326,16 +311,13 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
             disburseLoan(loanId, BigDecimal.valueOf(300), "1 January 2024");
 
             // Increase approved amount to $1200
-            PutLoansApprovedAmountResponse increaseResponse = modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(1200.0));
-            assertEquals(BigDecimal.valueOf(1200.0),
-                    increaseResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+            modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(1200.0));
 
             // Second disbursement: $400 (total $700, within $1200)
             Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(400), "1 January 2024"));
 
             // Reduce approved amount to $800
-            PutLoansApprovedAmountResponse reduceResponse = modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(800.0));
-            assertEquals(BigDecimal.valueOf(800.0), reduceResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
+            modifyLoanApprovedAmount(loanId, BigDecimal.valueOf(800.0));
 
             // Third disbursement: $100 (total $800, within proposed $1000 × 150% = $1500)
             Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(100), "1 January 2024"));
@@ -499,19 +481,6 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
                     loanId, sixHundred);
 
             Assertions.assertEquals(loanId, putLoansAvailableDisbursementAmountResponse.getResourceId());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getNewApprovedAmount());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getOldApprovedAmount());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getOldAvailableDisbursementAmount());
-            Assertions.assertNotNull(putLoansAvailableDisbursementAmountResponse.getChanges().getNewAvailableDisbursementAmount());
-            Assertions.assertEquals(sevenHundred,
-                    putLoansAvailableDisbursementAmountResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(thousand,
-                    putLoansAvailableDisbursementAmountResponse.getChanges().getOldApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(sixHundred, putLoansAvailableDisbursementAmountResponse.getChanges().getNewAvailableDisbursementAmount()
-                    .setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(nineHundred, putLoansAvailableDisbursementAmountResponse.getChanges()
-                    .getOldAvailableDisbursementAmount().setScale(1, RoundingMode.HALF_UP));
         });
     }
 
@@ -648,14 +617,7 @@ public class LoanModifyApprovedAmountTest extends FeignLoanTestBase {
             PutLoansAvailableDisbursementAmountResponse putLoansAvailableDisbursementAmountResponse = modifyLoanAvailableDisbursementAmount(
                     loanId, BigDecimal.ZERO);
 
-            Assertions.assertEquals(eightHundred,
-                    putLoansAvailableDisbursementAmountResponse.getChanges().getNewApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(thousand,
-                    putLoansAvailableDisbursementAmountResponse.getChanges().getOldApprovedAmount().setScale(1, RoundingMode.HALF_UP));
-            Assertions.assertEquals(BigDecimal.ZERO,
-                    putLoansAvailableDisbursementAmountResponse.getChanges().getNewAvailableDisbursementAmount());
-            Assertions.assertEquals(twoHundred, putLoansAvailableDisbursementAmountResponse.getChanges().getOldAvailableDisbursementAmount()
-                    .setScale(1, RoundingMode.HALF_UP));
+            Assertions.assertEquals(loanId, putLoansAvailableDisbursementAmountResponse.getResourceId());
         });
     }
 

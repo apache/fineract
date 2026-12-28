@@ -1983,19 +1983,8 @@ public final class LoanProductsApiResourceSwagger {
 
         private PutLoanProductsProductIdResponse() {}
 
-        static final class PutLoanChanges {
-
-            private PutLoanChanges() {}
-
-            @Schema(example = "70,000.00")
-            public Double principal;
-            @Schema(example = "en_GB")
-            public String locale;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutLoanChanges changes;
     }
 
     @Schema(description = "GetLoanProductsChargeOffReasonOptions")

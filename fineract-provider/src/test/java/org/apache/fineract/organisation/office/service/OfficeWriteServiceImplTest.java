@@ -217,9 +217,9 @@ class OfficeWriteServiceImplTest {
 
         assertNotNull(response);
         assertEquals(2L, response.getOfficeId());
-        assertEquals("Renamed Branch", response.getChanges().get("name"));
-        assertEquals("2022-06-01", response.getChanges().get("openingDate"));
-        assertEquals("NEW-EXT", response.getChanges().get("externalId"));
+        assertEquals("Renamed Branch", branchOffice.getName());
+        assertEquals(LocalDate.of(2022, 6, 1), branchOffice.getOpeningLocalDate());
+        assertEquals("NEW-EXT", branchOffice.getExternalId().getValue());
         verify(officeRepositoryWrapper).saveAndFlush(branchOffice);
     }
 
@@ -251,10 +251,7 @@ class OfficeWriteServiceImplTest {
 
         assertNotNull(response);
         assertEquals(2L, response.getOfficeId());
-        assertEquals("French Branch", response.getChanges().get("name"));
-        assertEquals("15 août 2010", response.getChanges().get("openingDate"));
-        assertEquals("dd MMMM yyyy", response.getChanges().get("dateFormat"));
-        assertEquals("fr", response.getChanges().get("locale"));
+        assertEquals("French Branch", branchOffice.getName());
         assertEquals(LocalDate.of(2010, 8, 15), branchOffice.getOpeningLocalDate());
         verify(officeRepositoryWrapper).saveAndFlush(branchOffice);
     }

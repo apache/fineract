@@ -241,20 +241,6 @@ final class RescheduleLoansApiResourceSwagger {
 
         private PostUpdateRescheduleLoansResponse() {}
 
-        static final class PostUpdateRescheduleLoanChanges {
-
-            private PostUpdateRescheduleLoanChanges() {}
-
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "en")
-            public String dateFormat;
-            @Schema(example = "05/02/2022")
-            public String approvedOnDate;
-            @Schema(example = "1")
-            public Long approvedByUserId;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "12")
@@ -263,7 +249,6 @@ final class RescheduleLoansApiResourceSwagger {
         public Long loanId;
         @Schema(example = "12")
         public Long resourceId;
-        public PostUpdateRescheduleLoanChanges changes;
     }
 
 }

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.core.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.io.Serializable;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +42,8 @@ public class CommandProcessingResult implements Serializable {
     private final Long resourceId;
     private final Long subResourceId;
     private final String transactionId;
-    private final Map<String, Object> changes;
+    @JsonIgnore
+    private final transient Map<String, Object> changes;
     private final Map<String, Object> creditBureauReportData;
     private final String resourceIdentifier;
     private final Long productId;
@@ -150,6 +152,7 @@ public class CommandProcessingResult implements Serializable {
         this.officeId = officeId;
     }
 
+    @JsonIgnore
     public Map<String, Object> getChanges() {
         Map<String, Object> checkIfEmpty = null;
         if (this.changes != null && !this.changes.isEmpty()) {

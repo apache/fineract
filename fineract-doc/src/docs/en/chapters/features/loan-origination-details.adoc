@@ -252,10 +252,7 @@ Updatable fields: `name`, `status`, `originatorTypeId`, `channelTypeId`. Only ch
 ----
 {
   "resourceId": 13,
-  "resourceExternalId": "best-merchant-us-east",
-  "changes": {
-    "status": "PENDING"
-  }
+  "resourceExternalId": "best-merchant-us-east"
 }
 ----
 

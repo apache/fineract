@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.collateralmanagement.data;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.math.BigDecimal;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -38,20 +37,4 @@ public class ClientCollateralUpdateResponse implements Serializable {
     private Long resourceId;
 
     private Long clientId;
-
-    private Changes changes;
-
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class Changes implements Serializable {
-
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        private BigDecimal quantity;
-
-        private String locale;
-    }
 }

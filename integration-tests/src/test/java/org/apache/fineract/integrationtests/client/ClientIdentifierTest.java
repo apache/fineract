@@ -21,7 +21,6 @@ package org.apache.fineract.integrationtests.client;
 import java.time.LocalDate;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.ClientIdentifierCreateRequest;
-import org.apache.fineract.client.models.ClientIdentifierUpdateChanges;
 import org.apache.fineract.client.models.ClientIdentifierUpdateRequest;
 import org.apache.fineract.client.models.ClientIdentifierUpdateResponse;
 import org.apache.fineract.client.models.GetClientsClientIdIdentifiersResponse;
@@ -69,8 +68,6 @@ public class ClientIdentifierTest extends FeignIntegrationTest {
         ClientIdentifierUpdateResponse updateResponse = clientHelper.updateClientIdentifier(client.getClientId(), identifierId,
                 updateRequest);
         assertThat(updateResponse.getResourceId()).isEqualTo(identifierId);
-        assertThat(updateResponse.getChanges().getIssuanceDate()).isEqualTo(LocalDate.of(2024, 2, 1));
-        assertThat(updateResponse.getChanges().getExpiryDate()).isEqualTo(LocalDate.of(2034, 2, 1));
 
         GetClientsClientIdIdentifiersResponse updatedIdentifier = clientHelper.getClientIdentifier(client.getClientId(), identifierId);
         assertThat(updatedIdentifier.getDocumentKey()).isEqualTo(documentKey);
@@ -139,7 +136,6 @@ public class ClientIdentifierTest extends FeignIntegrationTest {
                 new ClientIdentifierUpdateRequest().documentKey(newDocumentKey));
 
         assertThat(response.getResourceId()).isEqualTo(identifierId);
-        assertThat(response.getChanges().getDocumentKey()).isEqualTo(newDocumentKey);
         assertThat(clientHelper.getClientIdentifier(client.getClientId(), identifierId).getDocumentKey()).isEqualTo(newDocumentKey);
     }
 
@@ -300,7 +296,6 @@ public class ClientIdentifierTest extends FeignIntegrationTest {
                 new ClientIdentifierUpdateRequest().documentKey(documentKey));
 
         assertThat(response.getResourceId()).isEqualTo(identifierId);
-        assertThat(response.getChanges()).isNotNull().isEqualTo(new ClientIdentifierUpdateChanges());
     }
 
     private Long createIdentifier(Long clientId) {

@@ -785,7 +785,6 @@ public final class WorkingCapitalLoanApiResourceSwagger {
 
         @Schema(example = "1")
         public Long resourceId;
-        public Object changes;
     }
 
     @Schema(description = "DeleteWorkingCapitalLoansLoanIdResponse")
@@ -818,7 +817,6 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         public Long subResourceId;
         @Schema(example = "95174ff9-1a75-4d72-a413-6f9b1cb988b7")
         public String subResourceExternalId;
-        public Object changes;
     }
 
     @Schema(description = "Request for state transition: approve, reject, undoapproval, disburse, undodisbursal")

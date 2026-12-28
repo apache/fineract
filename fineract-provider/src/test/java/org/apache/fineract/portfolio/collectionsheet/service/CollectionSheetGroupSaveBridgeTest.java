@@ -62,7 +62,6 @@ class CollectionSheetGroupSaveBridgeTest {
 
         assertThat(response.getGroupId()).isEqualTo(7L);
         assertThat(response.getResourceId()).isEqualTo(7L);
-        assertThat(response.getChanges()).containsEntry("note", "paid");
         verify(service).updateCollectionSheet(captor.capture());
         return captor.getValue();
     }

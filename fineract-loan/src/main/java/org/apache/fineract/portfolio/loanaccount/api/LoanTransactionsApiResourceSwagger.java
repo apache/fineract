@@ -445,27 +445,6 @@ public final class LoanTransactionsApiResourceSwagger {
 
         @Schema(description = "Derived transactions created with the refund (interest and/or fee refund)")
         public List<PostLoansLoanIdTransactionsSubResource> subResources;
-        public PostLoansLoanIdTransactionsResponse.PostLoansLoanIdTransactionsResponseChanges changes;
-
-        static final class PostLoansLoanIdTransactionsResponseChanges {
-
-            @Schema(example = "en_GB")
-            public String locale;
-            @Schema(example = "dd MMMM yyyy")
-            public String dateFormat;
-            @Schema(example = "28 June 2022")
-            public String transactionDate;
-            @Schema(example = "50,000.00")
-            public String transactionAmount;
-            @Schema(example = "An optional note about why your adjusting or changing the transaction.")
-            public String note;
-            @Schema(example = "95174ff9-1a75-4d72-a413-6f9b1cb988b7")
-            public String reversalExternalId;
-            @Schema(example = "1")
-            public Long paymentTypeId;
-            @Schema(example = "4ff9b1cb988b7")
-            public String externalId;
-        }
     }
 
     @Schema(description = "PostLoansLoanIdTransactionsTransactionIdRequest")
@@ -496,29 +475,6 @@ public final class LoanTransactionsApiResourceSwagger {
 
         private PutChargeTransactionChangesResponse() {}
 
-        static final class PutChargeTransactionChangesResponseChanges {
-
-            @Schema(example = "10.0")
-            public Double amount;
-            @Schema(example = "10.0")
-            public Double principalPortion;
-            @Schema(example = "10.0")
-            public Double interestPortion;
-            @Schema(example = "10.0")
-            public Double feeChargesPortion;
-            @Schema(example = "10.0")
-            public Double penaltyChargesPortion;
-            @Schema(example = "10.0")
-            public Double outstandingLoanBalance;
-            @Schema(example = "1")
-            public Long id;
-            @Schema(example = "95174ff9-1a75-4d72-a413-6f9b1cb988b7")
-            public String externalId;
-            @Schema(example = "28 June 2022")
-            public LocalDate date;
-
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "1")
@@ -533,7 +489,6 @@ public final class LoanTransactionsApiResourceSwagger {
         public Long subResourceId;
         @Schema(example = "95174ff9-1a75-4d72-a413-6f9b1cb988b7")
         public String subResourceExternalId;
-        public PutChargeTransactionChangesResponse.PutChargeTransactionChangesResponseChanges changes;
 
     }
 

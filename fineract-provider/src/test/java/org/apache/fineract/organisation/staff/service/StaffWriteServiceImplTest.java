@@ -19,7 +19,6 @@
 package org.apache.fineract.organisation.staff.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -71,10 +70,9 @@ class StaffWriteServiceImplTest {
     void updateStaffAppliesJoiningDate() {
         var request = StaffUpdateRequest.builder().id(1L).joiningDate("15 March 2021").dateFormat("dd MMMM yyyy").locale("en").build();
 
-        var response = service.updateStaff(request);
+        service.updateStaff(request);
 
         assertEquals(LocalDate.of(2021, 3, 15), staff.getJoiningDate());
-        assertEquals("15 March 2021", response.getChanges().get(StaffUpdateRequest.Fields.joiningDate));
         verify(staffRepository).saveAndFlush(staff);
     }
 
@@ -82,10 +80,9 @@ class StaffWriteServiceImplTest {
     void updateStaffIgnoresUnchangedJoiningDate() {
         var request = StaffUpdateRequest.builder().id(1L).joiningDate("20 September 2011").dateFormat("dd MMMM yyyy").locale("en").build();
 
-        var response = service.updateStaff(request);
+        service.updateStaff(request);
 
         assertEquals(LocalDate.of(2011, 9, 20), staff.getJoiningDate());
-        assertNull(response.getChanges());
         verify(staffRepository, never()).saveAndFlush(staff);
     }
 }

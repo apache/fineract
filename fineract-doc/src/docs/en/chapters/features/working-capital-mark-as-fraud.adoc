@@ -59,14 +59,10 @@ Response (`CommandProcessingResult`):
   "officeId": 1,
   "clientId": 5,
   "loanId": 12,
-  "resourceId": 12,
-  "changes": {
-    "fraud": true
-  }
+  "resourceId": 12
 }
 ----
 
-`changes` is empty when the flag already had the requested value.
 
 == Retrieval
 

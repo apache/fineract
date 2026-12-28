@@ -34,8 +34,8 @@ import org.apache.fineract.client.models.GroupCreateResponse;
 import org.apache.fineract.client.models.GroupDeleteResponse;
 import org.apache.fineract.client.models.GroupUpdateRequest;
 import org.apache.fineract.client.models.GroupUpdateResponse;
-import org.apache.fineract.client.models.PostGroupsGroupIdChanges;
 import org.apache.fineract.client.models.PostGroupsGroupIdRequest;
+import org.apache.fineract.client.models.PostGroupsGroupIdResponse;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.Utils;
 
@@ -144,19 +144,19 @@ public class FeignGroupHelper {
         postGroupCommand(groupId, DISASSOCIATE_CLIENTS_COMMAND, new PostGroupsGroupIdRequest().clientMembers(List.of(clientId)));
     }
 
-    /** Assigns a staff member to the group; returns the {@code changes} object (contains {@code staffId}). */
-    public PostGroupsGroupIdChanges assignStaff(Long groupId, Long staffId) {
+    /** Assigns a staff member to the group. */
+    public PostGroupsGroupIdResponse assignStaff(Long groupId, Long staffId) {
         return postGroupCommand(groupId, ASSIGN_STAFF_COMMAND, new PostGroupsGroupIdRequest().staffId(staffId));
     }
 
-    /** Assigns staff to the group and cascades it to member client accounts; returns the {@code changes} object. */
-    public PostGroupsGroupIdChanges assignStaffInheritStaffForClientAccounts(Long groupId, Long staffId) {
+    /** Assigns staff to the group and cascades it to member client accounts. */
+    public PostGroupsGroupIdResponse assignStaffInheritStaffForClientAccounts(Long groupId, Long staffId) {
         PostGroupsGroupIdRequest request = new PostGroupsGroupIdRequest().staffId(staffId).inheritStaffForClientAccounts(true);
         return postGroupCommand(groupId, ASSIGN_STAFF_COMMAND, request);
     }
 
-    private PostGroupsGroupIdChanges postGroupCommand(Long groupId, String command, PostGroupsGroupIdRequest request) {
-        return ok(() -> fineractClient.groups().handleCommandsGroup(groupId, request, Map.of("command", command))).getChanges();
+    private PostGroupsGroupIdResponse postGroupCommand(Long groupId, String command, PostGroupsGroupIdRequest request) {
+        return ok(() -> fineractClient.groups().handleCommandsGroup(groupId, request, Map.of("command", command)));
     }
 
     /**

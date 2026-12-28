@@ -279,20 +279,6 @@ final class SavingsAccountChargesApiResourceSwagger {
 
         private PutSavingsAccountsSavingsAccountIdChargesSavingsAccountChargeIdResponse() {}
 
-        static final class PutSavingsChanges {
-
-            private PutSavingsChanges() {}
-
-            @Schema(example = "27 March 2013")
-            public String dueDate;
-            @Schema(example = "dd MMMM yyyy")
-            public String dateFormat;
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "60.0")
-            public Float amount;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "1")
@@ -301,7 +287,6 @@ final class SavingsAccountChargesApiResourceSwagger {
         public Long savingsId;
         @Schema(example = "6")
         public Long resourceId;
-        public PutSavingsChanges changes;
     }
 
     @Schema(description = "PostSavingsAccountsSavingsAccountIdChargesSavingsAccountChargeIdRequest")

@@ -25,9 +25,7 @@ import jakarta.persistence.PersistenceException;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -170,8 +168,6 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
     public GroupAssignStaffResponse assignGroupStaff(final GroupAssignStaffRequest request) {
         this.context.authenticatedUser();
 
-        final Map<String, Object> actualChanges = new LinkedHashMap<>(5);
-
         final Group groupForUpdate = this.groupRepository.findOneWithNotFoundDetection(request.getGroupId());
 
         final Staff staff = this.staffRepository.findByOfficeHierarchyWithNotFoundDetection(request.getStaffId(),
@@ -204,18 +200,14 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
         }
         this.groupRepository.saveAndFlush(groupForUpdate);
 
-        actualChanges.put(GroupingTypesApiConstants.staffIdParamName, request.getStaffId());
-
         return GroupAssignStaffResponse.builder().resourceId(groupForUpdate.getId()).officeId(groupForUpdate.officeId())
-                .groupId(request.getGroupId()).changes(actualChanges).build();
+                .groupId(request.getGroupId()).build();
     }
 
     @Transactional
     @Override
     public GroupUnassignStaffResponse unassignGroupStaff(final GroupUnassignStaffRequest request) {
         this.context.authenticatedUser();
-
-        final Map<String, Object> actualChanges = new LinkedHashMap<>(9);
 
         final Group groupForUpdate = this.groupRepository.findOneWithNotFoundDetection(request.getGroupId());
         final Staff presentStaff = groupForUpdate.getStaff();
@@ -227,11 +219,10 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
         if (request.getStaffId() != null && request.getStaffId().equals(presentStaffId)) {
             groupForUpdate.unassignStaff();
             this.groupRepository.saveAndFlush(groupForUpdate);
-            actualChanges.put(GroupingTypesApiConstants.staffIdParamName, null);
         }
 
         return GroupUnassignStaffResponse.builder().resourceId(groupForUpdate.getId()).officeId(groupForUpdate.officeId())
-                .groupId(request.getGroupId()).changes(actualChanges).build();
+                .groupId(request.getGroupId()).build();
     }
 
     private void generateAccountNumber(Group newGroup) {
@@ -307,21 +298,17 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
     public GroupCommandResponse associateClientsToGroup(final GroupAssociateClientsRequest request) {
         final Group groupForUpdate = this.groupRepository.findOneWithNotFoundDetection(request.getGroupId());
         final Set<Client> clientMembers = assembleSetOfClients(groupForUpdate.officeId(), request.getClientMembers());
-        final Map<String, Object> actualChanges = new HashMap<>();
 
-        final List<String> changes = groupForUpdate.associateClients(clientMembers);
+        groupForUpdate.associateClients(clientMembers);
 
         if (groupForUpdate.isGroup()) {
             validateGroupRulesBeforeClientAssociation(groupForUpdate);
-        }
-        if (!changes.isEmpty()) {
-            actualChanges.put(GroupingTypesApiConstants.clientMembersParamName, changes);
         }
 
         this.groupRepository.saveAndFlush(groupForUpdate);
 
         return GroupCommandResponse.builder().resourceId(groupForUpdate.getId()).officeId(groupForUpdate.officeId())
-                .groupId(groupForUpdate.getId()).changes(actualChanges).build();
+                .groupId(groupForUpdate.getId()).build();
     }
 
     @Transactional
@@ -333,17 +320,13 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
         // check if any client has got group loans
         checkForActiveJLGLoans(groupForUpdate.getId(), clientMembers);
         validateForJLGSavings(groupForUpdate.getId(), clientMembers);
-        final Map<String, Object> actualChanges = new HashMap<>();
 
-        final List<String> changes = groupForUpdate.disassociateClients(clientMembers);
-        if (!changes.isEmpty()) {
-            actualChanges.put(GroupingTypesApiConstants.clientMembersParamName, changes);
-        }
+        groupForUpdate.disassociateClients(clientMembers);
 
         this.groupRepository.saveAndFlush(groupForUpdate);
 
         return GroupCommandResponse.builder().resourceId(groupForUpdate.getId()).officeId(groupForUpdate.officeId())
-                .groupId(groupForUpdate.getId()).changes(actualChanges).build();
+                .groupId(groupForUpdate.getId()).build();
     }
 
     @Transactional
@@ -452,12 +435,8 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
 
             this.context.validateAccessRights(groupHierarchy);
 
-            final Map<String, Object> changes = new HashMap<>();
-
             if (StringUtils.isNotBlank(name) && !Objects.equals(name, group.getName())) {
-
                 group.setName(name);
-                changes.put(GroupUpdateRequest.Fields.name, name);
             }
 
             // The DTO can't distinguish "not sent" from "sent as null", so null leaves externalId untouched; an
@@ -466,7 +445,6 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
                 final String newExternalId = externalId.isEmpty() ? null : externalId;
                 if (!Objects.equals(newExternalId, group.getExternalId())) {
                     group.setExternalId(newExternalId);
-                    changes.put(GroupUpdateRequest.Fields.externalId, newExternalId);
                 }
             }
 
@@ -476,8 +454,6 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
                     final Staff newStaff = this.staffRepository.findByOfficeHierarchyWithNotFoundDetection(staffId, groupHierarchy);
 
                     group.updateStaff(newStaff);
-
-                    changes.put(GroupUpdateRequest.Fields.staffId, staffId);
                 }
             }
 
@@ -501,8 +477,6 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
 
                     group.setParent(newParentGroup);
                     group.generateHierarchy();
-
-                    changes.put(GroupUpdateRequest.Fields.centerId, centerId);
                 }
             }
 
@@ -513,7 +487,6 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
                 submittedOnDate = DateUtils.parseLocalDate(submittedOnDateValue, dateFormat, locale);
                 if (!Objects.equals(submittedOnDate, group.getSubmittedOnDate())) {
                     group.setSubmittedOnDate(submittedOnDate);
-                    changes.put(GroupUpdateRequest.Fields.submittedOnDate, submittedOnDateValue);
                 }
             }
 
@@ -527,14 +500,12 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
                 }
                 if (!Objects.equals(activationDate, group.getActivationDate())) {
                     group.setActivationDate(activationDate);
-                    changes.put(GroupUpdateRequest.Fields.activationDate, activationDateValue);
                 }
             }
 
             this.groupRepository.saveAndFlush(group);
 
-            return GroupUpdateResponse.builder().resourceId(group.getId()).groupId(group.getId()).officeId(group.officeId())
-                    .changes(changes).build();
+            return GroupUpdateResponse.builder().resourceId(group.getId()).groupId(group.getId()).officeId(group.officeId()).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             handleGroupDataIntegrityIssuesTyped(name, externalId, dve.getMostSpecificCause(), dve, groupingType);
             return GroupUpdateResponse.builder().build();
@@ -703,17 +674,12 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
         final Set<Group> groupMembers = assembleSetOfChildGroups(centerForUpdate.officeId(), request.getGroupMembers());
         checkGroupMembersMeetingSyncWithCenterMeeting(centerId, groupMembers);
 
-        final Map<String, Object> actualChanges = new HashMap<>();
-
-        final List<String> changes = centerForUpdate.associateGroups(groupMembers);
-        if (!changes.isEmpty()) {
-            actualChanges.put(GroupingTypesApiConstants.groupMembersParamName, changes);
-        }
+        centerForUpdate.associateGroups(groupMembers);
 
         this.groupRepository.saveAndFlush(centerForUpdate);
 
         return GroupCommandResponse.builder().resourceId(centerForUpdate.getId()).officeId(centerForUpdate.officeId())
-                .groupId(centerForUpdate.getId()).changes(actualChanges).build();
+                .groupId(centerForUpdate.getId()).build();
     }
 
     @Transactional
@@ -722,17 +688,12 @@ public class GroupingTypesWritePlatformServiceJpaRepositoryImpl implements Group
         final Group centerForUpdate = this.groupRepository.findOneWithNotFoundDetection(request.getCenterId());
         final Set<Group> groupMembers = assembleSetOfChildGroups(centerForUpdate.officeId(), request.getGroupMembers());
 
-        final Map<String, Object> actualChanges = new HashMap<>();
-
-        final List<String> changes = centerForUpdate.disassociateGroups(groupMembers);
-        if (!changes.isEmpty()) {
-            actualChanges.put(GroupingTypesApiConstants.clientMembersParamName, changes);
-        }
+        centerForUpdate.disassociateGroups(groupMembers);
 
         this.groupRepository.saveAndFlush(centerForUpdate);
 
         return GroupCommandResponse.builder().resourceId(centerForUpdate.getId()).officeId(centerForUpdate.officeId())
-                .groupId(centerForUpdate.getId()).changes(actualChanges).build();
+                .groupId(centerForUpdate.getId()).build();
     }
 
     @Transactional

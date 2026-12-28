@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.Map;
 import org.apache.fineract.organisation.office.command.OfficeCreateCommand;
 import org.apache.fineract.organisation.office.command.OfficeUpdateCommand;
 import org.apache.fineract.organisation.office.data.OfficeCreateRequest;
@@ -76,15 +75,14 @@ class OfficeCommandHandlerTest {
         OfficeUpdateCommand command = new OfficeUpdateCommand();
         command.setPayload(request);
 
-        OfficeUpdateResponse expectedResponse = OfficeUpdateResponse.builder().officeId(3L).resourceId(3L)
-                .changes(Map.of("name", "Updated HQ")).build();
+        OfficeUpdateResponse expectedResponse = OfficeUpdateResponse.builder().officeId(3L).resourceId(3L).build();
         when(officeWriteService.updateOffice(request)).thenReturn(expectedResponse);
 
         OfficeUpdateResponse actualResponse = updateHandler.handle(command);
 
         assertNotNull(actualResponse);
         assertEquals(3L, actualResponse.getOfficeId());
-        assertEquals("Updated HQ", actualResponse.getChanges().get("name"));
+        assertEquals(3L, actualResponse.getResourceId());
         verify(officeWriteService).updateOffice(request);
     }
 

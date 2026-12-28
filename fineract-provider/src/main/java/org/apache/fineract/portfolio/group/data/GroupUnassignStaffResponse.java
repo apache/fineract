@@ -19,7 +19,6 @@
 
 package org.apache.fineract.portfolio.group.data;
 
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -34,5 +33,4 @@ public class GroupUnassignStaffResponse {
     private Long resourceId;
     private Long officeId;
     private Long groupId;
-    private Map<String, Object> changes;
 }

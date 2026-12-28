@@ -74,21 +74,6 @@ final class PostDatedChecksApiResourceSwagger {
 
         @Schema(example = "12")
         public Long resourceId;
-        public UpdateChangesResponse changes;
-
-        static final class UpdateChangesResponse {
-
-            private UpdateChangesResponse() {}
-
-            @Schema(example = "10000")
-            public BigDecimal amount;
-            @Schema(example = "AMANA")
-            public String bankName;
-            @Schema(example = "900800500600")
-            public Long accountNo;
-            @Schema(example = "2021-08-10")
-            public LocalDate date;
-        }
     }
 
     @Schema(description = "DeletePostDatedCheck")

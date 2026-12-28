@@ -753,8 +753,11 @@ public class BatchApiStepDef extends AbstractStepDef {
 
         PostLoansLoanIdTransactionsResponse loanTransactionResponse = fromJson(batchResponse.getBody(),
                 PostLoansLoanIdTransactionsResponse.class);
-        Double transactionAmountActual = Double
-                .valueOf(Objects.requireNonNull(Objects.requireNonNull(loanTransactionResponse.getChanges()).getTransactionAmount()));
+        Long loanId = Objects.requireNonNull(loanTransactionResponse.getLoanId());
+        Long transactionId = Objects.requireNonNull(loanTransactionResponse.getResourceId());
+        Double transactionAmountActual = ok(
+                () -> fineractFeignClient.loanTransactions().retrieveTransactionWithHttpInfo(loanId, transactionId, "", Map.of())).getData()
+                .getAmount().doubleValue();
 
         assertThat(transactionAmountActual)
                 .as(ErrorMessageHelper.wrongAmountInTransactionsAmount(transactionAmountActual, transactionAmountExpected))

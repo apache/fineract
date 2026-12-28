@@ -20,7 +20,6 @@ package org.apache.fineract.infrastructure.dataqueries.api;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
-import java.util.Map;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetRowData;
 
@@ -254,7 +253,6 @@ final class DatatablesApiResourceSwagger {
         public Long loanId;
         @Schema(example = "1")
         public Long resourceId;
-        public Map<String, Object> changes;
     }
 
     @Schema(description = "PutDataTablesAppTableIdDatatableIdResponse ")
@@ -278,7 +276,6 @@ final class DatatablesApiResourceSwagger {
          */
         @Schema(example = "1")
         public String transactionId;
-        public Map<String, Object> changes;
     }
 
     @Schema(description = "DeleteDataTablesDatatableAppTableIdResponse ")

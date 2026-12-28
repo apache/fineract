@@ -113,17 +113,8 @@ final class RolesApiResourceSwagger {
 
         }
 
-        static final class PutRolesRoleIdResponseChanges {
-
-            private PutRolesRoleIdResponseChanges() {}
-
-            @Schema(example = "some description(changed)")
-            public String description;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutRolesRoleIdResponseChanges changes;
 
     }
 
@@ -194,21 +185,8 @@ final class RolesApiResourceSwagger {
 
         }
 
-        static final class PutRolesRoleIdPermissionsResponsePermissionsChanges {
-
-            private PutRolesRoleIdPermissionsResponsePermissionsChanges() {
-
-            }
-
-            @Schema(example = "\"CREATE_GUARANTOR\":true,\n" + "    \"CREATE_CLIENT\":true")
-            public Map<String, Boolean> permissions;
-        }
-
         @Schema(example = "8")
         public Long resourceId;
-
-        @Schema
-        public PutRolesRoleIdPermissionsResponsePermissionsChanges changes;
     }
 
     @Schema(description = "DeleteRolesRoleIdResponse")

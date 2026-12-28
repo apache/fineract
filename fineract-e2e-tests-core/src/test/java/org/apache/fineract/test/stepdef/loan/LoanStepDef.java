@@ -1796,8 +1796,8 @@ public class LoanStepDef extends AbstractStepDef {
         PostLoansLoanIdResponse loanApproveResponse = ok(
                 () -> fineractClient.loans().handleCommandsLoan(loanId, approveRequest, Map.of("command", "approve")));
         testContext().set(TestContextKey.LOAN_APPROVAL_RESPONSE, loanApproveResponse);
-        assertThat(loanApproveResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_APPROVED);
-        assertThat(loanApproveResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_APPROVED);
+        assertThat(ok(() -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false"))).getStatus()
+                .getWaitingForDisbursal()).isTrue();
 
         eventCheckHelper.approveLoanEventCheck(loanApproveResponse);
     }
@@ -1811,8 +1811,8 @@ public class LoanStepDef extends AbstractStepDef {
         PostLoansLoanIdResponse loanRejectResponse = ok(
                 () -> fineractClient.loans().handleCommandsLoan(loanId, rejectRequest, Map.of("command", "reject")));
         testContext().set(TestContextKey.LOAN_REJECT_RESPONSE, loanRejectResponse);
-        assertThat(loanRejectResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_REJECTED);
-        assertThat(loanRejectResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_REJECTED);
+        assertThat(ok(() -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false"))).getStatus()
+                .getCode()).isEqualTo("loanStatusType.rejected");
 
         eventCheckHelper.loanRejectedEventCheck(loanRejectResponse);
     }
@@ -1826,8 +1826,8 @@ public class LoanStepDef extends AbstractStepDef {
         PostLoansLoanIdResponse loanWithdrawnResponse = ok(
                 () -> fineractClient.loans().handleCommandsLoan(loanId, withdawnRequest, Map.of("command", "withdrawnByApplicant")));
         testContext().set(TestContextKey.LOAN_WITHDRAWN_RESPONSE, loanWithdrawnResponse);
-        assertThat(loanWithdrawnResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_WITHDRAWN);
-        assertThat(loanWithdrawnResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_WITHDRAWN);
+        assertThat(ok(() -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false"))).getStatus()
+                .getCode()).isEqualTo("loanStatusType.withdrawn.by.client");
 
         eventCheckHelper.undoApproveLoanEventCheck(loanWithdrawnResponse);
     }
@@ -1842,8 +1842,8 @@ public class LoanStepDef extends AbstractStepDef {
         PostLoansLoanIdResponse loanApproveResponse = ok(
                 () -> fineractClient.loans().handleCommandsLoan(loanId, approveRequest, Map.of("command", "approve")));
         testContext().set(TestContextKey.LOAN_APPROVAL_SECOND_LOAN_RESPONSE, loanApproveResponse);
-        assertThat(loanApproveResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_APPROVED);
-        assertThat(loanApproveResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_APPROVED);
+        assertThat(ok(() -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false"))).getStatus()
+                .getWaitingForDisbursal()).isTrue();
     }
 
     @Then("Admin can successfully undone the loan approval")
@@ -1852,10 +1852,10 @@ public class LoanStepDef extends AbstractStepDef {
         long loanId = loanApproveResponse.getLoanId();
         PostLoansLoanIdRequest undoApprovalRequest = new PostLoansLoanIdRequest().note("");
 
-        PostLoansLoanIdResponse undoApprovalResponse = ok(
-                () -> fineractClient.loans().handleCommandsLoan(loanId, undoApprovalRequest, Map.of("command", "undoapproval")));
+        ok(() -> fineractClient.loans().handleCommandsLoan(loanId, undoApprovalRequest, Map.of("command", "undoapproval")));
         testContext().set(TestContextKey.LOAN_UNDO_APPROVAL_RESPONSE, loanApproveResponse);
-        assertThat(undoApprovalResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_SUBMITTED_AND_PENDING);
+        assertThat(ok(() -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false"))).getStatus()
+                .getPendingApproval()).isTrue();
     }
 
     @Then("Admin fails to approve the loan on {string} with {string} amount and expected disbursement date on {string} because of wrong date")
@@ -1896,15 +1896,10 @@ public class LoanStepDef extends AbstractStepDef {
         PostLoansLoanIdResponse loanDisburseResponse = ok(
                 () -> fineractClient.loans().handleCommandsLoan(loanId, disburseRequest, Map.of("command", "disburse")));
         testContext().set(TestContextKey.LOAN_DISBURSE_RESPONSE, loanDisburseResponse);
-        Long statusActual = loanDisburseResponse.getChanges().getStatus().getId();
 
         GetLoansLoanIdResponse loanDetails = ok(
                 () -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false")));
-        Long statusExpected = Long.valueOf(loanDetails.getStatus().getId());
-
-        assertThat(statusActual)//
-                .as(ErrorMessageHelper.wrongLoanStatus(resourceId, Math.toIntExact(statusActual), Math.toIntExact(statusExpected)))//
-                .isEqualTo(statusExpected);//
+        assertThat(loanDetails.getStatus().getActive()).isTrue();
         eventCheckHelper.disburseLoanEventCheck(loanId);
         eventCheckHelper.loanDisbursalTransactionEventCheck(loanDisburseResponse);
         eventCheckHelper.loanBalanceChangedEventCheck(loanId);
@@ -2045,15 +2040,9 @@ public class LoanStepDef extends AbstractStepDef {
         PostLoansLoanIdResponse loanDisburseResponse = ok(() -> fineractClient.loans().handleCommandsLoan(loanId, disburseRequest,
                 Map.of("command", "disburseWithoutAutoDownPayment")));
         testContext().set(TestContextKey.LOAN_DISBURSE_RESPONSE, loanDisburseResponse);
-        Long statusActual = loanDisburseResponse.getChanges().getStatus().getId();
-
         GetLoansLoanIdResponse loanDetails = ok(
                 () -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false")));
-        Long statusExpected = Long.valueOf(loanDetails.getStatus().getId());
-
-        assertThat(statusActual)//
-                .as(ErrorMessageHelper.wrongLoanStatus(resourceId, Math.toIntExact(statusActual), Math.toIntExact(statusExpected)))//
-                .isEqualTo(statusExpected);//
+        assertThat(loanDetails.getStatus().getActive()).isTrue();
         eventCheckHelper.disburseLoanEventCheck(loanId);
         eventCheckHelper.loanDisbursalTransactionEventCheck(loanDisburseResponse);
     }
@@ -2216,7 +2205,9 @@ public class LoanStepDef extends AbstractStepDef {
         PostLoansLoanIdResponse loanDisburseResponse = ok(
                 () -> fineractClient.loans().handleCommandsLoan(loanId, disburseRequest, Map.of("command", "disburse")));
         testContext().set(TestContextKey.LOAN_DISBURSE_SECOND_LOAN_RESPONSE, loanDisburseResponse);
-        assertThat(loanDisburseResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_ACTIVE);
+        GetLoansLoanIdResponse loanDetails = ok(
+                () -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false")));
+        assertThat(loanDetails.getStatus().getActive()).isTrue();
 
         eventCheckHelper.disburseLoanEventCheck(loanId);
         eventCheckHelper.loanDisbursalTransactionEventCheck(loanDisburseResponse);
@@ -2249,7 +2240,9 @@ public class LoanStepDef extends AbstractStepDef {
         PostLoansLoanIdResponse undoDisbursalResponse = ok(
                 () -> fineractClient.loans().handleCommandsLoan(loanId, undoDisbursalRequest, Map.of("command", "undodisbursal")));
         testContext().set(TestContextKey.LOAN_UNDO_DISBURSE_RESPONSE, undoDisbursalResponse);
-        assertThat(undoDisbursalResponse.getChanges().getStatus().getValue()).isEqualTo(LOAN_STATE_APPROVED);
+        GetLoansLoanIdResponse loanDetails = ok(
+                () -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false")));
+        assertThat(loanDetails.getStatus().getWaitingForDisbursal()).isTrue();
     }
 
     private void validateDisburseLoanWithInvalidDataFailure(final long loanId, final PostLoansLoanIdRequest disburseRequest,
@@ -3461,7 +3454,11 @@ public class LoanStepDef extends AbstractStepDef {
     public void transactionAmountCheck(double amountExpected) {
         PostLoansLoanIdTransactionsResponse paymentTransactionResponse = testContext()
                 .get(TestContextKey.LOAN_PAYMENT_TRANSACTION_RESPONSE);
-        Double amountActual = Double.valueOf(paymentTransactionResponse.getChanges().getTransactionAmount());
+        Long loanId = Objects.requireNonNull(paymentTransactionResponse.getLoanId());
+        Long transactionId = Objects.requireNonNull(paymentTransactionResponse.getResourceId());
+        Double amountActual = ok(
+                () -> fineractClient.loanTransactions().retrieveTransactionWithHttpInfo(loanId, transactionId, "", Map.of())).getData()
+                .getAmount().doubleValue();
         assertThat(amountActual).as(ErrorMessageHelper.wrongAmountInTransactionsResponse(amountActual, amountExpected))
                 .isEqualTo(amountExpected);
     }
@@ -5329,21 +5326,12 @@ public class LoanStepDef extends AbstractStepDef {
                 () -> fineractClient.loans().handleCommandsLoan(loanId, disburseRequest, Map.of("command", "disburse")));
         testContext().set(TestContextKey.LOAN_DISBURSE_RESPONSE, loanDisburseResponse);
         assertNotNull(loanDisburseResponse);
-        assertNotNull(loanDisburseResponse.getChanges());
-        assertNotNull(loanDisburseResponse.getChanges().getStatus());
-        final Long statusActual = loanDisburseResponse.getChanges().getStatus().getId();
-        assertNotNull(statusActual);
 
         final GetLoansLoanIdResponse loanDetails = ok(
                 () -> fineractClient.loans().retrieveOneLoan(loanId, Map.of("staffInSelectedOfficeOnly", "false")));
         assertNotNull(loanDetails);
         assertNotNull(loanDetails.getStatus());
-        final Long statusExpected = Long.valueOf(loanDetails.getStatus().getId());
-
-        String resourceId = String.valueOf(loanId);
-        assertThat(statusActual)
-                .as(ErrorMessageHelper.wrongLoanStatus(resourceId, Math.toIntExact(statusActual), Math.toIntExact(statusExpected)))
-                .isEqualTo(statusExpected);
+        assertThat(loanDetails.getStatus().getActive()).isTrue();
         eventCheckHelper.disburseLoanEventCheck(loanId);
         eventCheckHelper.loanDisbursalTransactionEventCheck(loanDisburseResponse);
     }

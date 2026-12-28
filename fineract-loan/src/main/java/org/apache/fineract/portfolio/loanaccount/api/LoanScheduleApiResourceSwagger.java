@@ -94,14 +94,6 @@ final class LoanScheduleApiResourceSwagger {
 
         private PostLoansLoanIdScheduleResponse() {}
 
-        static final class PostLoanChanges {
-
-            private PostLoanChanges() {}
-
-            @Schema(example = "[21, 22]")
-            public List<Long> removedEntityIds;
-        }
-
         @Schema(description = "A period of the schedule the calculateLoanSchedule command returns")
         static final class PostLoansLoanIdSchedulePeriod {
 
@@ -129,7 +121,6 @@ final class LoanScheduleApiResourceSwagger {
 
         @Schema(example = "1")
         public Long loanId;
-        public PostLoanChanges changes;
         @Schema(description = "Returned by the calculateLoanSchedule command: the schedule the variations produce")
         public List<PostLoansLoanIdSchedulePeriod> periods;
     }

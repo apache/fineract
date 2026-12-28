@@ -49,7 +49,6 @@ import org.apache.fineract.client.models.GetClientsResponse;
 import org.apache.fineract.client.models.GetObligeeData;
 import org.apache.fineract.client.models.PageClientSearchData;
 import org.apache.fineract.client.models.PagedRequestClientTextSearch;
-import org.apache.fineract.client.models.PostClientsClientIdChanges;
 import org.apache.fineract.client.models.PostClientsClientIdRequest;
 import org.apache.fineract.client.models.PostClientsClientIdResponse;
 import org.apache.fineract.client.models.PostClientsClientIdTransactionsTransactionIdResponse;
@@ -405,10 +404,10 @@ public class FeignClientHelper {
                 UNDO_COMMAND));
     }
 
-    /** Assigns a staff member to the client; returns the {@code changes} object. */
-    public PostClientsClientIdChanges assignStaffToClient(Long clientId, Long staffId) {
+    /** Assigns a staff member to the client. */
+    public PostClientsClientIdResponse assignStaffToClient(Long clientId, Long staffId) {
         PostClientsClientIdRequest request = new PostClientsClientIdRequest().staffId(staffId);
-        return ok(() -> fineractClient.clients().handleCommandClient(clientId, request, ASSIGN_STAFF_COMMAND)).getChanges();
+        return ok(() -> fineractClient.clients().handleCommandClient(clientId, request, ASSIGN_STAFF_COMMAND));
     }
 
     /** The staff id currently assigned to the client, or {@code null} if none. */

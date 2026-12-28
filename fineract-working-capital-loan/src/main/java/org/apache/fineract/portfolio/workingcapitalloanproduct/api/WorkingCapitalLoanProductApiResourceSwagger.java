@@ -738,19 +738,8 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
 
         private PutWorkingCapitalLoanProductsProductIdResponse() {}
 
-        static final class PutWorkingCapitalLoanProductChanges {
-
-            private PutWorkingCapitalLoanProductChanges() {}
-
-            @Schema(example = "Working Capital Product 1 Updated")
-            public String name;
-            @Schema(example = "en_GB")
-            public String locale;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutWorkingCapitalLoanProductChanges changes;
     }
 
     @Schema(description = "DeleteWorkingCapitalLoanProductsProductIdResponse")

@@ -33,7 +33,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.hooks.data.HookUpdateRequest;
-import org.apache.fineract.infrastructure.hooks.data.HookUpdateResponse;
 import org.apache.fineract.infrastructure.hooks.domain.Hook;
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
 import org.apache.fineract.infrastructure.hooks.domain.HookSchema;
@@ -81,13 +80,10 @@ class HookWritePlatformServiceImplTest {
 
     @Test
     void updateHookAppliesNewDisplayNameAndActiveFlag() {
-        final HookUpdateResponse response = service
-                .updateHook(HookUpdateRequest.builder().id(1L).displayName("Notify CRM v2").isActive(false).build());
+        service.updateHook(HookUpdateRequest.builder().id(1L).displayName("Notify CRM v2").isActive(false).build());
 
         assertEquals("Notify CRM v2", hook.getName());
         assertFalse(hook.getIsActive());
-        assertTrue(response.getChanges().containsKey(HookUpdateRequest.Fields.displayName));
-        assertTrue(response.getChanges().containsKey(HookUpdateRequest.Fields.isActive));
         verify(hookRepository).saveAndFlush(hook);
     }
 
@@ -125,12 +121,10 @@ class HookWritePlatformServiceImplTest {
         when(processorHelper.createWebHookService("https://example.com/hook")).thenReturn(webHookService);
         when(webHookService.sendEmptyRequest("https://example.com/hook")).thenReturn(call);
 
-        final HookUpdateResponse response = service
-                .updateHook(HookUpdateRequest.builder().id(1L).config(Map.of("Payload URL", "https://example.com/hook")).build());
+        service.updateHook(HookUpdateRequest.builder().id(1L).config(Map.of("Payload URL", "https://example.com/hook")).build());
 
         verify(processorHelper).assertUrlAllowed("https://example.com/hook");
         verify(call).execute();
-        assertTrue(response.getChanges().containsKey(HookUpdateRequest.Fields.config));
         verify(hookRepository).saveAndFlush(hook);
     }
 }

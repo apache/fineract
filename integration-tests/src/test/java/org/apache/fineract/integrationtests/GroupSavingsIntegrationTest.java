@@ -114,8 +114,7 @@ public class GroupSavingsIntegrationTest extends FeignSavingsTestBase {
 
         Long savingsId = submitGroupApplication(groupId, savingsProductId);
         assertNotNull(savingsHelper.updateGroupSavingsApplication(savingsId, groupId, savingsProductId, SUBMITTED_ON_DATE_PLUS_ONE)
-                .getChanges().getSubmittedOnDate());
-
+                .getResourceId());
         approveAndActivate(savingsId);
 
         SavingsAccountSummaryData summaryBefore = savingsHelper.getSavingsSummary(savingsId);

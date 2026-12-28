@@ -20,7 +20,6 @@ package org.apache.fineract.organisation.office.data;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -37,5 +36,4 @@ public class OfficeUpdateResponse implements Serializable {
 
     private Long officeId;
     private Long resourceId;
-    private Map<String, Object> changes;
 }

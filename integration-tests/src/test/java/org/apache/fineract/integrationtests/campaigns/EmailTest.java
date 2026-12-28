@@ -79,7 +79,6 @@ public class EmailTest extends FeignIntegrationTest {
 
         CommandProcessingResult updateResponse = emailHelper.updateEmail(emailId, new PutEmailRequest().emailMessage(updatedMessage));
         assertThat(updateResponse.getResourceId()).isEqualTo(emailId);
-        assertThat(updateResponse.getChanges().get("emailMessage")).isEqualTo(updatedMessage);
 
         // Assert: RETRIEVE after update
         EmailData updated = emailHelper.retrieveEmail(emailId);

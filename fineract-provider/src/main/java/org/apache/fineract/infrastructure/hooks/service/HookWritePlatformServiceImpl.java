@@ -25,7 +25,6 @@ import static org.apache.fineract.infrastructure.hooks.api.HookApiConstants.webT
 import jakarta.persistence.PersistenceException;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -124,50 +123,46 @@ public class HookWritePlatformServiceImpl implements HookWritePlatformService {
 
         try {
             var hook = hookRepository.findById(request.getId()).orElseThrow(() -> new HookNotFoundException(request.getId()));
-            var changes = new HashMap<String, Object>();
+            var changed = false;
 
             if (request.getDisplayName() != null && !Objects.equals(request.getDisplayName(), hook.getName())) {
-                changes.put(HookUpdateRequest.Fields.displayName, request.getDisplayName());
                 hook.setName(request.getDisplayName());
+                changed = true;
             }
             if (request.getIsActive() != null && !Objects.equals(request.getIsActive(), hook.getIsActive())) {
-                changes.put(HookUpdateRequest.Fields.isActive, request.getIsActive());
                 hook.setIsActive(request.getIsActive());
+                changed = true;
             }
             var optionalTemplateId = Optional.ofNullable(request.getTemplateId());
 
             if (optionalTemplateId.isPresent() && !Objects.equals(request.getTemplateId(),
                     Optional.ofNullable(hook.getTemplate()).map(AbstractPersistableCustom::getId).orElse(null))) {
-                changes.put(HookUpdateRequest.Fields.templateId, request.getTemplateId());
-
                 var ugdTemplate = ugdTemplateRepository.findById(request.getTemplateId()).orElse(null);
 
                 if (ugdTemplate == null) {
-                    changes.remove(HookUpdateRequest.Fields.templateId);
                     throw new TemplateNotFoundException(request.getTemplateId());
                 }
 
                 hook.setUgdTemplate(ugdTemplate);
+                changed = true;
             }
             if (Objects.nonNull(request.getEvents()) && !request.getEvents().isEmpty()) {
-                changes.put(HookUpdateRequest.Fields.events, request.getEvents());
-
                 hook.setEvents(hookEventMapper.map(request.getEvents()));
                 hook.getEvents().forEach(hookResource -> hookResource.setHook(hook));
+                changed = true;
             }
             if (Objects.nonNull(request.getConfig()) && !request.getConfig().isEmpty()) {
-                changes.put(HookUpdateRequest.Fields.config, request.getConfig());
-
                 hook.setConfig(assembleConfig(request.getConfig(), hook.getTemplate()));
                 hook.getConfig().forEach(hookConfiguration -> hookConfiguration.setHook(hook));
                 validatePayloadUrl(hook.getConfig());
+                changed = true;
             }
 
-            if (!changes.isEmpty()) {
+            if (changed) {
                 hookRepository.saveAndFlush(hook);
             }
 
-            return HookUpdateResponse.builder().resourceId(hook.getId()).changes(changes).build();
+            return HookUpdateResponse.builder().resourceId(hook.getId()).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleHookDataIntegrityIssues(request.getName(), dve.getMostSpecificCause(), dve);
         } catch (final PersistenceException dve) {

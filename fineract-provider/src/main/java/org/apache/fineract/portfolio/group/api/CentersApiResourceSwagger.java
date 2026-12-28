@@ -212,25 +212,12 @@ final class CentersApiResourceSwagger {
 
         private PutCentersCenterIdResponse() {}
 
-        static final class PutCentersChanges {
-
-            private PutCentersChanges() {}
-
-            @Schema(example = "First Center (No groups) - modified")
-            public String name;
-            @Schema(example = "externalId1")
-            public String externalId;
-            @Schema(example = "1")
-            public Long staffId;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "8")
         public Long groupId;
         @Schema(example = "8")
         public Long resourceId;
-        public PutCentersChanges changes;
     }
 
     @Schema(description = "DeleteCentersCenterIdResponse")
@@ -238,14 +225,8 @@ final class CentersApiResourceSwagger {
 
         private DeleteCentersCenterIdResponse() {}
 
-        static final class DeleteCentersChanges {
-
-            private DeleteCentersChanges() {}
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public DeleteCentersChanges changes;
     }
 
     @Schema(description = "PostCentersCenterIdRequest")
@@ -270,21 +251,12 @@ final class CentersApiResourceSwagger {
 
         private PostCentersCenterIdResponse() {}
 
-        static final class PostCentersCenterIdChanges {
-
-            private PostCentersCenterIdChanges() {}
-
-            @Schema(description = "Ids of the groups associated or disassociated by the command")
-            public List<String> groupMembers;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "1")
         public Long groupId;
         @Schema(example = "1")
         public Long resourceId;
-        public PostCentersCenterIdChanges changes;
     }
 
     @Schema(description = "GetCentersCenterIdAccountsResponse")

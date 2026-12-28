@@ -23,7 +23,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import java.util.HashMap;
 import org.apache.fineract.portfolio.group.command.GroupAssignStaffCommand;
 import org.apache.fineract.portfolio.group.data.GroupAssignStaffRequest;
 import org.apache.fineract.portfolio.group.data.GroupAssignStaffResponse;
@@ -51,8 +50,7 @@ class GroupAssignStaffCommandHandlerTest {
     void shouldAssignStaff() {
         GroupAssignStaffRequest request = GroupAssignStaffRequest.builder().groupId(1L).staffId(2L).inheritStaffForClientAccounts(true)
                 .build();
-        GroupAssignStaffResponse expected = GroupAssignStaffResponse.builder().resourceId(1L).groupId(1L).officeId(3L)
-                .changes(new HashMap<>()).build();
+        GroupAssignStaffResponse expected = GroupAssignStaffResponse.builder().resourceId(1L).groupId(1L).officeId(3L).build();
 
         when(service.assignGroupStaff(any(GroupAssignStaffRequest.class))).thenReturn(expected);
 

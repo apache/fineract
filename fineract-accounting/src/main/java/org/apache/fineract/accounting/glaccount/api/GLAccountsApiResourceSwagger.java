@@ -196,18 +196,8 @@ final class GLAccountsApiResourceSwagger {
 
         }
 
-        @Schema
-        public static final class PutGLAccountsResponsechangesSwagger {
-
-            private PutGLAccountsResponsechangesSwagger() {}
-
-            @Schema(example = "Cash at Bangalore")
-            public String name;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutGLAccountsResponsechangesSwagger changes;
     }
 
     @Schema(description = "DeleteGLAccountsResponse")
@@ -217,16 +207,8 @@ final class GLAccountsApiResourceSwagger {
 
         }
 
-        private static final class DeleteGLAccountsResponseChangesSwagger {
-
-            private DeleteGLAccountsResponseChangesSwagger() {}
-
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-
-        private DeleteGLAccountsResponseChangesSwagger changes;
     }
 
 }

@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.ChargeCreateRequest;
 import org.apache.fineract.client.models.ChargeData;
@@ -91,12 +90,8 @@ public class ChargeAmortizationConfigurationTest extends FeignIntegrationTest {
     public void numberOfDaysConfigurationCanBeChangedAndRemoved() {
         final Long chargeId = create(ChargeRequestBuilders.loanSpecifiedDueDateFee(AMOUNT));
 
-        final Map<String, Object> amortized = chargesHelper.updateCharge(chargeId, new ChargeUpdateRequest().locale(LOCALE)
-                .amortizationPeriodType("NUMBER_OF_DAYS").amortizationDays(30).amortizationIncomeType("INTEREST")).getChanges();
-        assertEquals("NUMBER_OF_DAYS", amortized.get("amortizationPeriodType"));
-        assertEquals(30, ((Number) amortized.get("amortizationDays")).intValue());
-        assertEquals("FLAT", amortized.get("amortizationCalculationType"));
-        assertEquals("INTEREST", amortized.get("amortizationIncomeType"));
+        chargesHelper.updateCharge(chargeId, new ChargeUpdateRequest().locale(LOCALE).amortizationPeriodType("NUMBER_OF_DAYS")
+                .amortizationDays(30).amortizationIncomeType("INTEREST"));
 
         ChargeData charge = chargesHelper.getCharge(chargeId);
         assertEquals("NUMBER_OF_DAYS", charge.getAmortizationPeriodType().getId());

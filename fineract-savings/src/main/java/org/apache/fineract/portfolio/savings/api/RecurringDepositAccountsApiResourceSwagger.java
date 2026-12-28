@@ -572,18 +572,6 @@ final class RecurringDepositAccountsApiResourceSwagger {
 
         private PutRecurringDepositAccountsAccountIdResponse() {}
 
-        static final class PutRecurringDepositAccountsChanges {
-
-            private PutRecurringDepositAccountsChanges() {}
-
-            @Schema(example = "6000")
-            public BigDecimal depositAmount;
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "02 June 2014")
-            public String submittedOnDate;
-        }
-
         @Schema(example = "2")
         public Long officeId;
         @Schema(example = "1")
@@ -592,7 +580,6 @@ final class RecurringDepositAccountsApiResourceSwagger {
         public Long savingsId;
         @Schema(example = "1")
         public Long resourceId;
-        public PutRecurringDepositAccountsChanges changes;
     }
 
     @Schema(description = "PostRecurringDepositAccountsAccountIdRequest")

@@ -21,7 +21,6 @@ package org.apache.fineract.portfolio.group.data;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -41,5 +40,4 @@ public class GroupCommandResponse implements Serializable {
     private Long officeId;
     private Long groupId;
     private Long clientId;
-    private Map<String, Object> changes;
 }

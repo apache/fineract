@@ -63,23 +63,8 @@ final class GlobalConfigurationApiResourceSwagger {
 
         private PutGlobalConfigurationsResponse() {}
 
-        static final class PutGlobalConfigurationsResponsechangesSwagger {
-
-            private PutGlobalConfigurationsResponsechangesSwagger() {}
-
-            @Schema(example = "true")
-            public boolean enabled;
-            @Schema(example = "2")
-            public Long value;
-            @Schema(example = "20 September 2011")
-            public String dateValue;
-            @Schema(example = "random text")
-            public String stringValue;
-        }
-
         @Schema(example = "4")
         public Long resourceId;
-        public PutGlobalConfigurationsResponsechangesSwagger changes;
     }
 
 }

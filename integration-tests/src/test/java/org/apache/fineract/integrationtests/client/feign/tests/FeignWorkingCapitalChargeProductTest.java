@@ -34,7 +34,6 @@ import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.ChargeCreateRequest;
 import org.apache.fineract.client.models.ChargeCreateResponse;
 import org.apache.fineract.client.models.ChargeData;
-import org.apache.fineract.client.models.ChargeUpdateResponse;
 import org.apache.fineract.client.models.EnumOptionData;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignBusinessDateHelper;
@@ -197,10 +196,7 @@ public class FeignWorkingCapitalChargeProductTest extends FeignIntegrationTest {
         final Long chargeId = createExpectingSuccess(WorkingCapitalLoanRequestBuilders.disbursementCharge(false, 20.0),
                 "amount is a maintainable parameter of a WC Disbursement charge");
 
-        final ChargeUpdateResponse updateResponse = chargesHelper.updateCharge(chargeId,
-                WorkingCapitalLoanRequestBuilders.updateChargeAmount(30.0));
-        assertNotNull(updateResponse.getChanges(), "PUT must report what it changed");
-        assertEquals(30.0, ((Number) updateResponse.getChanges().get("amount")).doubleValue(), "PUT must report the new amount");
+        chargesHelper.updateCharge(chargeId, WorkingCapitalLoanRequestBuilders.updateChargeAmount(30.0));
 
         final ChargeData charge = chargesHelper.getCharge(chargeId);
         assertEquals(30.0, charge.getAmount().doubleValue(), "the new amount must be persisted");
@@ -370,10 +366,7 @@ public class FeignWorkingCapitalChargeProductTest extends FeignIntegrationTest {
         final Long chargeId = createExpectingSuccess(WorkingCapitalLoanRequestBuilders.disbursementCharge(true, 20.0),
                 "a WC Disbursement penalty product must be maintainable after creation");
 
-        final ChargeUpdateResponse updateResponse = chargesHelper.updateCharge(chargeId,
-                WorkingCapitalLoanRequestBuilders.updateChargeAmount(30.0));
-        assertNotNull(updateResponse.getChanges(), "PUT must report what it changed");
-        assertEquals(30.0, ((Number) updateResponse.getChanges().get("amount")).doubleValue(), "PUT must report the new amount");
+        chargesHelper.updateCharge(chargeId, WorkingCapitalLoanRequestBuilders.updateChargeAmount(30.0));
 
         final ChargeData charge = chargesHelper.getCharge(chargeId);
         assertEquals(30.0, charge.getAmount().doubleValue(), "the new amount must be persisted");
@@ -388,9 +381,8 @@ public class FeignWorkingCapitalChargeProductTest extends FeignIntegrationTest {
                 WorkingCapitalLoanRequestBuilders.disbursementCharge(CALCULATION_PERCENT_OF_AMOUNT, false, 5.0),
                 "the {Disbursement, % Amount} product is the starting state of this update");
 
-        final ChargeUpdateResponse updateResponse = chargesHelper.updateCharge(chargeId,
+        chargesHelper.updateCharge(chargeId,
                 WorkingCapitalLoanRequestBuilders.updateChargeTimeAndCalculationType(TIME_TYPE_SPECIFIED_DUE_DATE, CALCULATION_FLAT));
-        assertNotNull(updateResponse.getChanges(), "PUT must report what it changed");
 
         final ChargeData charge = chargesHelper.getCharge(chargeId);
         assertId(TIME_TYPE_SPECIFIED_DUE_DATE, charge.getChargeTimeType().getId(), "chargeTimeType must be Specified due date (2)");
@@ -532,10 +524,8 @@ public class FeignWorkingCapitalChargeProductTest extends FeignIntegrationTest {
         final Long chargeId = createExpectingSuccess(WorkingCapitalLoanRequestBuilders.disbursementCharge(false, 20.0),
                 "the {Disbursement, Flat, Regular} product is the starting state of this update");
 
-        final ChargeUpdateResponse updateResponse = chargesHelper.updateCharge(chargeId,
-                WorkingCapitalLoanRequestBuilders.updateChargePaymentMode(PAYMENT_MODE_REGULAR));
+        chargesHelper.updateCharge(chargeId, WorkingCapitalLoanRequestBuilders.updateChargePaymentMode(PAYMENT_MODE_REGULAR));
 
-        assertNull(updateResponse.getChanges(), "Regular is already stored, so PUT must report no change");
         final ChargeData charge = chargesHelper.getCharge(chargeId);
         assertId(PAYMENT_MODE_REGULAR, charge.getChargePaymentMode().getId(), "Regular (0) stays the stored payment mode");
     }

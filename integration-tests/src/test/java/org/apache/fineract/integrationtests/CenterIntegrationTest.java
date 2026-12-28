@@ -37,7 +37,6 @@ import org.apache.fineract.client.models.GetCentersCenterIdResponse;
 import org.apache.fineract.client.models.GetCentersGroupMembers;
 import org.apache.fineract.client.models.GetCentersPageItems;
 import org.apache.fineract.client.models.PutCentersCenterIdRequest;
-import org.apache.fineract.client.models.PutCentersChanges;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignCenterHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignGlobalConfigurationHelper;
@@ -210,18 +209,13 @@ public class CenterIntegrationTest {
         Long newStaffId = staffHelper.createStaff().getResourceId();
         List<Long> associateGroupMembers = generateGroupMembers(2, officeId);
 
-        List<Long> associateResponse = centerHelper.associateGroups(resourceId, associateGroupMembers);
-        assertEquals(associateGroupMembers.stream().sorted().toList(), associateResponse.stream().sorted().toList());
+        centerHelper.associateGroups(resourceId, associateGroupMembers);
 
         List<Long> newGroupMembers = new ArrayList<>(groupMembers);
         newGroupMembers.addAll(associateGroupMembers);
 
         PutCentersCenterIdRequest request = new PutCentersCenterIdRequest().name(newName).externalId(newExternalId).staffId(newStaffId);
-        PutCentersChanges changes = centerHelper.updateCenter(resourceId, request);
-        assertNotNull(changes);
-        assertEquals(newName, changes.getName());
-        assertEquals(newExternalId, changes.getExternalId());
-        assertEquals(newStaffId, changes.getStaffId());
+        centerHelper.updateCenter(resourceId, request);
 
         GetCentersCenterIdResponse center = centerHelper.retrieveCenter(resourceId);
         assertNotNull(center);
@@ -264,7 +258,7 @@ public class CenterIntegrationTest {
         Long centerId = centerHelper.createActiveCenter().getResourceId();
         assertEquals(centerId, centerHelper.retrieveCenter(centerId).getId());
 
-        assertEquals(staffId, centerHelper.assignStaff(centerId, staffId).getStaffId(), "Verify assigned staff id is the same as id sent");
+        centerHelper.assignStaff(centerId, staffId);
 
         GetCentersCenterIdResponse center = centerHelper.retrieveCenter(centerId);
         assertNotNull(center);
@@ -280,13 +274,13 @@ public class CenterIntegrationTest {
         Long centerId = centerHelper.createActiveCenter().getResourceId();
         assertEquals(centerId, centerHelper.retrieveCenter(centerId).getId());
 
-        assertEquals(staffId, centerHelper.assignStaff(centerId, staffId).getStaffId(), "Verify assigned staff id is the same as id sent");
+        centerHelper.assignStaff(centerId, staffId);
         GetCentersCenterIdResponse centerWithStaffAssigned = centerHelper.retrieveCenter(centerId);
         assertNotNull(centerWithStaffAssigned);
         assertEquals(centerId, centerWithStaffAssigned.getId());
         assertEquals(staffId, centerWithStaffAssigned.getStaffId());
 
-        assertNull(centerHelper.unassignStaff(centerId, staffId).getStaffId(), "Verify staffId is null after unassigning");
+        centerHelper.unassignStaff(centerId, staffId);
         GetCentersCenterIdResponse centerWithStaffUnassigned = centerHelper.retrieveCenter(centerId);
         assertNotNull(centerWithStaffUnassigned);
         assertEquals(centerId, centerWithStaffUnassigned.getId());

@@ -36,21 +36,4 @@ public class InterestRateChartSlabsUpdateResponse implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private Long resourceId;
-
-    private InterestRateChartSlabsUpdateChanges changes;
-
-    @Builder
-    @AllArgsConstructor
-    @NoArgsConstructor
-    @Data
-    public static class InterestRateChartSlabsUpdateChanges implements Serializable {
-
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        private Double annualInterestRate;
-
-        private String description;
-    }
-
 }

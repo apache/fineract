@@ -195,23 +195,8 @@ final class RecurringDepositProductsApiResourceSwagger {
 
         private PutRecurringDepositProductsResponse() {}
 
-        static final class PutRecurringDepositProductsChanges {
-
-            private PutRecurringDepositProductsChanges() {}
-
-            @Schema(example = "Recurring deposit product new offerings")
-            public String description;
-            @Schema(example = "10 July 2022")
-            public String startDate;
-            @Schema(example = "10 July 2022")
-            public String closeDate;
-            @Schema(example = "5")
-            public Integer minDepositTerm;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutRecurringDepositProductsChanges changes;
     }
 
     @Schema(description = "GetRecurringDepositProductsResponse")

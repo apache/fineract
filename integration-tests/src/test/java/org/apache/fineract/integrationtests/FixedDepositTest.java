@@ -828,8 +828,8 @@ public class FixedDepositTest extends FeignDepositTestBase {
         submittedOnDate = dateFormat.format(todaysDate.getTime());
         PostFixedDepositAccountsRequest updated = DepositRequestBuilders.fixedDepositAccount(clientId, fixedDepositProductId,
                 submittedOnDate, WHOLE_TERM);
-        var changes = fixedDepositHelper.updateApplication(fixedDepositAccountId, DepositRequestBuilders.asUpdate(updated)).getChanges();
-        Assertions.assertNotNull(changes.getSubmittedOnDate(), "The update must report submittedOnDate as changed");
+        var response = fixedDepositHelper.updateApplication(fixedDepositAccountId, DepositRequestBuilders.asUpdate(updated));
+        Assertions.assertEquals(fixedDepositAccountId, response.getResourceId());
     }
 
     @Test

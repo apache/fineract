@@ -606,20 +606,7 @@ final class ProductsApiResourceSwagger {
 
         private PutProductsTypeProductIdResponse() {}
 
-        static final class PutProductsChanges {
-
-            private PutProductsChanges() {}
-
-            @Schema(example = "Share Product Description.")
-            public String description;
-            @Schema(example = "5.0")
-            public Double unitPrice;
-            @Schema(example = "en")
-            public String locale;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutProductsChanges changes;
     }
 }

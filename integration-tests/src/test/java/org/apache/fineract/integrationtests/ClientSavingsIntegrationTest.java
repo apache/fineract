@@ -744,7 +744,7 @@ public class ClientSavingsIntegrationTest extends FeignSavingsTestBase {
         savingsHelper.calculateInterest(savingsId);
         assertEquals(summaryBefore, savingsHelper.getSavingsSummary(savingsId));
 
-        assertNotNull(savingsHelper.updateWithHoldTaxStatus(savingsId, false).getChanges().getWithHoldTax());
+        assertNotNull(savingsHelper.updateWithHoldTaxStatus(savingsId, false).getResourceId());
 
         savingsHelper.postInterest(savingsId);
         SavingsAccountSummaryData summary = savingsHelper.getSavingsSummary(savingsId);
@@ -1337,8 +1337,8 @@ public class ClientSavingsIntegrationTest extends FeignSavingsTestBase {
 
     private Long submitAndUpdateApplication(Long clientId, Long savingsProductId) {
         Long savingsId = submitSavingsApplication(clientId, savingsProductId, SUBMITTED_ON_DATE).getSavingsId();
-        assertNotNull(savingsHelper.updateSavingsApplication(savingsId, clientId, savingsProductId, SUBMITTED_ON_DATE_PLUS_ONE).getChanges()
-                .getSubmittedOnDate());
+        assertNotNull(
+                savingsHelper.updateSavingsApplication(savingsId, clientId, savingsProductId, SUBMITTED_ON_DATE_PLUS_ONE).getResourceId());
         return savingsId;
     }
 

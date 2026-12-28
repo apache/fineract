@@ -1826,18 +1826,6 @@ final class LoansApiResourceSwagger {
 
         private PutLoansLoanIdResponse() {}
 
-        static final class PutLoansLoanIdChanges {
-
-            private PutLoansLoanIdChanges() {}
-
-            @Schema(example = "5000")
-            public Long principal;
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "false")
-            public Boolean fraud;
-        }
-
         @Schema(example = "2")
         public Long officeId;
         @Schema(example = "1")
@@ -1848,7 +1836,6 @@ final class LoansApiResourceSwagger {
         public Long resourceId;
         @Schema(example = "95174ff9-1a75-4d72-a413-6f9b1cb988b7")
         public String resourceExternalId;
-        public PutLoansLoanIdChanges changes;
     }
 
     @Schema(description = "DeleteLoansLoanIdResponse")
@@ -2032,24 +2019,6 @@ final class LoansApiResourceSwagger {
             public Boolean overpaid;
         }
 
-        static final class PostLoansLoanIdChanges {
-
-            private PostLoansLoanIdChanges() {}
-
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "dd MMMM yyyy")
-            public String dateFormat;
-            @Schema(example = "28 June 2022")
-            public String approvedOnDate;
-            @Schema(example = "Loan approval note")
-            public String note;
-            @Schema(description = "PostLoansLoanIdStatus")
-            public PostLoansLoanIdStatus status;
-            @Schema(example = "1000.00", description = "Undo last disbursal only: the tranche amount that was rolled back")
-            public BigDecimal disbursedAmount;
-        }
-
         @Schema(example = "2")
         public Long officeId;
         @Schema(example = "6")
@@ -2077,8 +2046,6 @@ final class LoansApiResourceSwagger {
 
         @Schema(description = "Additional secondary resources created by the command (e.g. interest and fee refunds)")
         public List<PostLoansLoanIdSubResource> subResources;
-        @Schema(description = "PostLoansLoanIdChanges")
-        public PostLoansLoanIdChanges changes;
     }
 
     @Schema(description = "PutLoansApprovedAmountRequest")
@@ -2097,18 +2064,6 @@ final class LoansApiResourceSwagger {
 
         private PutLoansApprovedAmountResponse() {}
 
-        static final class PutLoansApprovedAmountChanges {
-
-            private PutLoansApprovedAmountChanges() {}
-
-            @Schema(example = "1000")
-            public BigDecimal oldApprovedAmount;
-            @Schema(example = "1000")
-            public BigDecimal newApprovedAmount;
-            @Schema(example = "en_GB")
-            public String locale;
-        }
-
         @Schema(example = "3")
         public Long resourceId;
         @Schema(example = "95174ff9-1a75-4d72-a413-6f9b1cb988b7")
@@ -2119,9 +2074,6 @@ final class LoansApiResourceSwagger {
         public Long clientId;
         @Schema(example = "10")
         public Long groupId;
-
-        @Schema(description = "PutLoansApprovedAmountChanges")
-        public PutLoansApprovedAmountChanges changes;
     }
 
     @Schema(description = "PutLoansAvailableDisbursementAmountRequest")
@@ -2140,22 +2092,6 @@ final class LoansApiResourceSwagger {
 
         private PutLoansAvailableDisbursementAmountResponse() {}
 
-        static final class PutLoansAvailableDisbursementAmountChanges {
-
-            private PutLoansAvailableDisbursementAmountChanges() {}
-
-            @Schema(example = "1000")
-            public BigDecimal oldApprovedAmount;
-            @Schema(example = "1000")
-            public BigDecimal newApprovedAmount;
-            @Schema(example = "1000")
-            public BigDecimal oldAvailableDisbursementAmount;
-            @Schema(example = "1000")
-            public BigDecimal newAvailableDisbursementAmount;
-            @Schema(example = "en_GB")
-            public String locale;
-        }
-
         @Schema(example = "3")
         public Long resourceId;
         @Schema(example = "95174ff9-1a75-4d72-a413-6f9b1cb988b7")
@@ -2166,8 +2102,5 @@ final class LoansApiResourceSwagger {
         public Long clientId;
         @Schema(example = "10")
         public Long groupId;
-
-        @Schema(description = "PutLoansAvailableDisbursementAmountChanges")
-        public PutLoansAvailableDisbursementAmountChanges changes;
     }
 }

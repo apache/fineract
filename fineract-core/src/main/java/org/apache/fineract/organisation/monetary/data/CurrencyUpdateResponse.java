@@ -49,5 +49,4 @@ public class CurrencyUpdateResponse implements Serializable {
             ]
             """)
     private List<String> currencies;
-
 }

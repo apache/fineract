@@ -29,7 +29,6 @@ import org.apache.fineract.portfolio.collateralmanagement.data.CollateralProduct
 import org.apache.fineract.portfolio.collateralmanagement.data.CollateralProductDeleteResponse;
 import org.apache.fineract.portfolio.collateralmanagement.data.CollateralProductUpdateRequest;
 import org.apache.fineract.portfolio.collateralmanagement.data.CollateralProductUpdateResponse;
-import org.apache.fineract.portfolio.collateralmanagement.data.CollateralProductUpdateResponse.Changes;
 import org.apache.fineract.portfolio.collateralmanagement.domain.ClientCollateralManagement;
 import org.apache.fineract.portfolio.collateralmanagement.domain.CollateralManagementDomain;
 import org.apache.fineract.portfolio.collateralmanagement.domain.CollateralManagementRepositoryWrapper;
@@ -64,27 +63,22 @@ public class CollateralManagementWriteServiceImpl implements CollateralManagemen
         final ApplicationCurrency applicationCurrency = request.getCurrency() != null
                 ? this.applicationCurrencyRepository.findOneByCode(request.getCurrency())
                 : collateral.getCurrency();
-        final Changes changes = applyChanges(collateral, request, applicationCurrency);
+        applyChanges(collateral, request, applicationCurrency);
         this.collateralManagementRepositoryWrapper.update(collateral);
 
-        return CollateralProductUpdateResponse.builder().resourceId(request.getCollateralId()).changes(changes).build();
+        return CollateralProductUpdateResponse.builder().resourceId(request.getCollateralId()).build();
     }
 
-    private static Changes applyChanges(final CollateralManagementDomain collateral, final CollateralProductUpdateRequest request,
+    private static void applyChanges(final CollateralManagementDomain collateral, final CollateralProductUpdateRequest request,
             final ApplicationCurrency applicationCurrency) {
-        final Changes.ChangesBuilder changes = Changes.builder();
-
         if (request.getName() != null && !Objects.equals(collateral.getName(), request.getName())) {
             collateral.setName(request.getName().isEmpty() ? null : request.getName());
-            changes.name(collateral.getName());
         }
         if (request.getQuality() != null && !Objects.equals(collateral.getQuality(), request.getQuality())) {
             collateral.setQuality(request.getQuality());
-            changes.quality(collateral.getQuality());
         }
         if (request.getUnitType() != null && !Objects.equals(collateral.getUnitType(), request.getUnitType())) {
             collateral.setUnitType(request.getUnitType());
-            changes.unitType(collateral.getUnitType());
         }
 
         collateral.setCurrency(applicationCurrency);
@@ -92,15 +86,11 @@ public class CollateralManagementWriteServiceImpl implements CollateralManagemen
         if (request.getBasePrice() != null
                 && (collateral.getBasePrice() == null || collateral.getBasePrice().compareTo(request.getBasePrice()) != 0)) {
             collateral.setBasePrice(request.getBasePrice());
-            changes.basePrice(collateral.getBasePrice());
         }
         if (request.getPctToBase() != null
                 && (collateral.getPctToBase() == null || collateral.getPctToBase().compareTo(request.getPctToBase()) != 0)) {
             collateral.setPctToBase(request.getPctToBase());
-            changes.pctToBase(collateral.getPctToBase());
         }
-
-        return changes.build();
     }
 
     @Override

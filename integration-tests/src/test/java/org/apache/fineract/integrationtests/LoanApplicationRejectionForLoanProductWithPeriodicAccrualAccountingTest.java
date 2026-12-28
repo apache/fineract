@@ -62,7 +62,8 @@ public class LoanApplicationRejectionForLoanProductWithPeriodicAccrualAccounting
                 LoanRequestBuilders.rejectLoan("3 September 2022"));
 
         // Verify Loan application status is Rejected
-        assertEquals("Rejected", result.getChanges().getStatus().getValue());
+        loanDetails = getLoanDetails(loanId);
+        assertEquals("loanStatusType.rejected", loanDetails.getStatus().getCode());
 
     }
 

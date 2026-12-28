@@ -127,20 +127,8 @@ final class ReportsApiResourceSwagger {
 
         }
 
-        static final class PutReportResponseChanges {
-
-            private PutReportResponseChanges() {
-
-            }
-
-            @Schema(example = "Changed New Report")
-            public String reportName;
-            public Collection<ReportParameterData> reportParameters;
-        }
-
         @Schema(example = "132")
         public long resourceId;
-        public PutReportResponseChanges changes;
     }
 
     @Schema(description = "DeleteReportsResponse")

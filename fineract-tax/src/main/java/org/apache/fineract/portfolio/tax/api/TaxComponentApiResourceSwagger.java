@@ -168,28 +168,7 @@ final class TaxComponentApiResourceSwagger {
 
         private PutTaxesComponentsTaxComponentIdResponse() {}
 
-        static final class PutTaxesComponentsChanges {
-
-            private PutTaxesComponentsChanges() {}
-
-            @Schema(example = "15")
-            public Float percentage;
-            @Schema(example = "tax component 2")
-            public String name;
-            @Schema(example = "[2016, 4, 15]")
-            public LocalDate startDate;
-            @Schema(example = "2")
-            public Integer debitAccountType;
-            @Schema(example = "4")
-            public Long debitAccountId;
-            @Schema(example = "2")
-            public Integer creditAccountType;
-            @Schema(example = "4")
-            public Long creditAccountId;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutTaxesComponentsChanges changes;
     }
 }

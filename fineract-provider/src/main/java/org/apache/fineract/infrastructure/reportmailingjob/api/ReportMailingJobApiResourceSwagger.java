@@ -154,17 +154,8 @@ final class ReportMailingJobApiResourceSwagger {
 
         }
 
-        static final class PutReportMailingJobsResponseChanges {
-
-            private PutReportMailingJobsResponseChanges() {}
-
-            @Schema(example = "10-08-2016 23:30:00")
-            public ZonedDateTime startDateTime;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutReportMailingJobsResponseChanges changes;
     }
 
     @Schema(description = "DeleteReportMailingJobsRequest ")

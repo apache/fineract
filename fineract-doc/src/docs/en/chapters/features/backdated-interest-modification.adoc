@@ -94,12 +94,6 @@ then, the accounting entry for the reversed transaction and replayed transaction
 [source,json]
 ----
 {
-  "changes": {
-    "approvedByUserId": 1,
-    "approvedOnDate": "2024-01-01",
-    "dateFormat": "yyyy-MM-dd",
-    "locale": "en"
-  },
   "clientId": 186,
   "loanId": 188,
   "officeId": 1,

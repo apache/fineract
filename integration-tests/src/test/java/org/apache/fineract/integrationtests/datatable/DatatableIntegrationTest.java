@@ -554,7 +554,6 @@ public class DatatableIntegrationTest extends FeignLoanTestBase {
         PutDataTablesAppTableIdDatatableIdResponse updatedDatatableEntryResponse = updateDatatableEntry(datatableName, loanID, 1L,
                 secondEntryRequestJsonString);
         assertNotNull(updatedDatatableEntryResponse);
-        assertEquals(0, updatedDatatableEntryResponse.getChanges().size());
     }
 
     @Test
@@ -629,7 +628,6 @@ public class DatatableIntegrationTest extends FeignLoanTestBase {
         PutDataTablesAppTableIdResponse updatedDatatableEntryResponse = ok(() -> fineractClient().dataTables()
                 .updateDatatableEntryOnetoOne(datatableName, clientId.longValue(), datatableEntryUpdateJsonString));
         assertNotNull(updatedDatatableEntryResponse);
-        assertEquals(1, updatedDatatableEntryResponse.getChanges().size());
 
         // Read the Datatable entry generated with genericResultSet in true (default)
         items = readDatatableEntry(datatableName, clientId, genericResultSet, null);
@@ -825,15 +823,6 @@ public class DatatableIntegrationTest extends FeignLoanTestBase {
         assertEquals(2L, updatedDatatableEntryResponse.getResourceId());
 
         assertEquals(Long.valueOf(loanID), updatedDatatableEntryResponse.getLoanId());
-
-        assertEquals(null, updatedDatatableEntryResponse.getChanges().get("itsABoolean"));
-        assertEquals(null, updatedDatatableEntryResponse.getChanges().get("itsADate"));
-        assertEquals(null, updatedDatatableEntryResponse.getChanges().get("itsADecimal"));
-        assertEquals(null, updatedDatatableEntryResponse.getChanges().get("itsADatetime"));
-        assertEquals(null, updatedDatatableEntryResponse.getChanges().get(tst_tst_tst + "_cd_itsADropdown"));
-        assertEquals(null, updatedDatatableEntryResponse.getChanges().get("itsANumber"));
-        assertEquals(null, updatedDatatableEntryResponse.getChanges().get("itsAString"));
-        assertEquals(null, updatedDatatableEntryResponse.getChanges().get("itsAText"));
 
         items = readDatatableEntry(datatableName, loanID, genericResultSet, null);
         assertNotNull(items);
@@ -1167,7 +1156,6 @@ public class DatatableIntegrationTest extends FeignLoanTestBase {
                 () -> fineractClient().dataTables().updateDatatableEntryOnetoOne(datatableName, apptableId.longValue(), json));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("clientId", response.getClientId() == null ? null : response.getClientId().intValue());
-        result.put("changes", normalize(response.getChanges()));
         return result;
     }
 

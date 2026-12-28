@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.client.service;
 
 import jakarta.persistence.PersistenceException;
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -103,51 +102,51 @@ public class FamilyMemberWriteServiceImpl implements FamilyMemberWriteService {
         try {
             ClientFamilyMembers entity = findFamilyMemberForClient(request.getId(), request.getClientId());
 
-            var changes = new HashMap<String, Object>();
+            var changed = false;
 
             if (StringUtils.isNotEmpty(request.getFirstName())) {
                 entity.setFirstName(request.getFirstName());
-                changes.put(FamilyMemberUpdateRequest.Fields.firstName, request.getFirstName());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getMiddleName())) {
                 entity.setMiddleName(request.getMiddleName());
-                changes.put(FamilyMemberUpdateRequest.Fields.middleName, request.getMiddleName());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getLastName())) {
                 entity.setLastName(request.getLastName());
-                changes.put(FamilyMemberUpdateRequest.Fields.lastName, request.getLastName());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getQualification())) {
                 entity.setQualification(request.getQualification());
-                changes.put(FamilyMemberUpdateRequest.Fields.qualification, request.getQualification());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getMobileNumber())) {
                 entity.setMobileNumber(request.getMobileNumber());
-                changes.put(FamilyMemberUpdateRequest.Fields.mobileNumber, request.getMobileNumber());
+                changed = true;
             }
             if (request.getAge() != null) {
                 entity.setAge(request.getAge());
-                changes.put(FamilyMemberUpdateRequest.Fields.age, request.getAge());
+                changed = true;
             }
             if (request.getIsDependent() != null) {
                 entity.setIsDependent(request.getIsDependent());
-                changes.put(FamilyMemberUpdateRequest.Fields.isDependent, request.getIsDependent());
+                changed = true;
             }
             if (request.getRelationshipId() != null) {
                 entity.setRelationship(codeValueRepository.getReferenceById(request.getRelationshipId()));
-                changes.put(FamilyMemberUpdateRequest.Fields.relationshipId, request.getRelationshipId());
+                changed = true;
             }
             if (isProvided(request.getMaritalStatusId())) {
                 entity.setMaritalStatus(codeValueRepository.getReferenceById(request.getMaritalStatusId()));
-                changes.put(FamilyMemberUpdateRequest.Fields.maritalStatusId, request.getMaritalStatusId());
+                changed = true;
             }
             if (isProvided(request.getGenderId())) {
                 entity.setGender(codeValueRepository.getReferenceById(request.getGenderId()));
-                changes.put(FamilyMemberUpdateRequest.Fields.genderId, request.getGenderId());
+                changed = true;
             }
             if (isProvided(request.getProfessionId())) {
                 entity.setProfession(codeValueRepository.getReferenceById(request.getProfessionId()));
-                changes.put(FamilyMemberUpdateRequest.Fields.professionId, request.getProfessionId());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getDateOfBirth())) {
                 final Locale locale = StringUtils.isBlank(request.getLocale()) ? null
@@ -161,15 +160,13 @@ public class FamilyMemberWriteServiceImpl implements FamilyMemberWriteService {
                             errors);
                 }
                 entity.setDateOfBirth(dateOfBirth);
-                changes.put(FamilyMemberUpdateRequest.Fields.dateOfBirth, dateOfBirth);
+                changed = true;
             }
 
-            var response = FamilyMemberUpdateResponse.builder().resourceId(entity.getId()).clientId(request.getClientId());
-            if (!changes.isEmpty()) {
-                response.changes(changes);
+            if (changed) {
                 clientFamilyRepository.saveAndFlush(entity);
             }
-            return response.build();
+            return FamilyMemberUpdateResponse.builder().resourceId(entity.getId()).clientId(request.getClientId()).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleDataIntegrityIssues(dve.getMostSpecificCause(), dve);
         } catch (final PersistenceException dve) {

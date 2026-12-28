@@ -68,8 +68,7 @@ public class ClientCollateralIntegrationTest extends FeignIntegrationTest {
         final Long clientCollateralId = collateralHelper.createClientCollateral(clientID, collateralId).getResourceId();
         final ClientCollateralUpdateResponse response = collateralHelper.updateClientCollateralQuantity(clientID, clientCollateralId,
                 BigDecimal.ONE);
-        Assertions.assertEquals(0, BigDecimal.ONE.compareTo(response.getChanges().getQuantity()),
-                () -> "Expected quantity 1 but was " + response.getChanges().getQuantity());
+        Assertions.assertEquals(clientCollateralId, response.getResourceId());
     }
 
 }

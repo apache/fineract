@@ -34,8 +34,6 @@ import org.junit.jupiter.api.Test;
 
 public class ExternalEventConfigurationIntegrationTest extends FeignIntegrationTest {
 
-    private static final String EXTERNAL_EVENT_CONFIGURATIONS_KEY = "externalEventConfigurations";
-
     private FeignExternalEventConfigurationHelper externalEventConfigurationHelper;
 
     @BeforeAll
@@ -62,14 +60,7 @@ public class ExternalEventConfigurationIntegrationTest extends FeignIntegrationT
     public void updateExternalEventConfigurations() {
         final Map<String, Boolean> update = Map.of(CENTERS_CREATE_EVENT, true, CLIENT_ACTIVATE_EVENT, true);
 
-        final Map<String, Object> changes = externalEventConfigurationHelper.updateConfigurations(update).getChanges();
-
-        // The command nests the flags it changed one level down, under the same key the request used.
-        final Map<?, ?> changedFlags = (Map<?, ?>) changes.get(EXTERNAL_EVENT_CONFIGURATIONS_KEY);
-        Assertions.assertNotNull(changedFlags, "changes payload did not contain " + EXTERNAL_EVENT_CONFIGURATIONS_KEY);
-        Assertions.assertEquals(2, changedFlags.size());
-        Assertions.assertEquals(Boolean.valueOf(true), changedFlags.get(CENTERS_CREATE_EVENT));
-        Assertions.assertEquals(Boolean.valueOf(true), changedFlags.get(CLIENT_ACTIVATE_EVENT));
+        externalEventConfigurationHelper.updateConfigurations(update);
 
         final Map<String, Boolean> enabledByEventType = externalEventConfigurationHelper.retrieveEnabledByEventType();
         Assertions.assertEquals(Boolean.valueOf(true), enabledByEventType.get(CENTERS_CREATE_EVENT),

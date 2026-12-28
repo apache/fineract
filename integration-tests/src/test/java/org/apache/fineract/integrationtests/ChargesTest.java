@@ -22,7 +22,6 @@ import java.math.BigDecimal;
 import java.util.Calendar;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.apache.fineract.client.models.ChargeCreateRequest;
 import org.apache.fineract.client.models.ChargeCreateResponse;
@@ -165,12 +164,11 @@ public class ChargesTest extends FeignIntegrationTest {
         Assertions.assertNotNull(overdueFeeChargeId);
         verifyLoanChargeModifications(overdueFeeChargeId);
 
-        Map<String, Object> changes = chargesHelper.updateCharge(overdueFeeChargeId,
-                new ChargeUpdateRequest().locale(LOCALE).feeFrequency(FEE_FREQUENCY_YEARS).feeInterval(FEE_INTERVAL)).getChanges();
+        chargesHelper.updateCharge(overdueFeeChargeId,
+                new ChargeUpdateRequest().locale(LOCALE).feeFrequency(FEE_FREQUENCY_YEARS).feeInterval(FEE_INTERVAL));
         ChargeData chargeDataAfterChanges = chargesHelper.getCharge(overdueFeeChargeId);
-        Assertions.assertEquals(chargeDataAfterChanges.getFeeFrequency().getId(), longChange(changes, "feeFrequency"),
+        Assertions.assertEquals((long) FEE_FREQUENCY_YEARS, chargeDataAfterChanges.getFeeFrequency().getId(),
                 "Verifying Charge after Modification");
-
         verifyDeletion(overdueFeeChargeId);
     }
 
@@ -206,13 +204,11 @@ public class ChargesTest extends FeignIntegrationTest {
         Assertions.assertNotNull(withdrawalFeeChargeId);
 
         // Updating Charge-Calculation-Type to Withdrawal-Fee
-        Map<String, Object> changes = chargesHelper
-                .updateCharge(withdrawalFeeChargeId,
-                        new ChargeUpdateRequest().locale(LOCALE).chargeCalculationType(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue()))
-                .getChanges();
+        chargesHelper.updateCharge(withdrawalFeeChargeId,
+                new ChargeUpdateRequest().locale(LOCALE).chargeCalculationType(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue()));
         ChargeData chargeDataAfterChanges = chargesHelper.getCharge(withdrawalFeeChargeId);
-        Assertions.assertEquals(chargeDataAfterChanges.getChargeCalculationType().getId(), longChange(changes, "chargeCalculationType"),
-                "Verifying Charge after Modification");
+        Assertions.assertEquals(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue().longValue(),
+                chargeDataAfterChanges.getChargeCalculationType().getId(), "Verifying Charge after Modification");
         verifyDeletion(withdrawalFeeChargeId);
 
         // Testing Creation, Updation and Deletion of Charge for Annual Fee
@@ -292,40 +288,32 @@ public class ChargesTest extends FeignIntegrationTest {
     private void verifyLoanChargeModifications(Long chargeId) {
         verifyAmountModification(chargeId);
 
-        Map<String, Object> changes = chargesHelper.updateCharge(chargeId, percentageUpdate(ChargeCalculationType.PERCENT_OF_AMOUNT))
-                .getChanges();
+        chargesHelper.updateCharge(chargeId, percentageUpdate(ChargeCalculationType.PERCENT_OF_AMOUNT));
         ChargeData chargeDataAfterChanges = chargesHelper.getCharge(chargeId);
-        Assertions.assertEquals(chargeDataAfterChanges.getChargePaymentMode().getId(), longChange(changes, "chargePaymentMode"),
-                "Verifying Charge after Modification");
-        Assertions.assertEquals(chargeDataAfterChanges.getChargeCalculationType().getId(), longChange(changes, "chargeCalculationType"),
-                "Verifying Charge after Modification");
+        Assertions.assertEquals(ChargeCalculationType.PERCENT_OF_AMOUNT.getValue().longValue(),
+                chargeDataAfterChanges.getChargeCalculationType().getId(), "Verifying Charge after Modification");
 
         verifyCalculationTypeModification(chargeId, ChargeCalculationType.PERCENT_OF_AMOUNT_AND_INTEREST);
         verifyCalculationTypeModification(chargeId, ChargeCalculationType.PERCENT_OF_INTEREST);
     }
 
     private void verifyCalculationTypeModification(Long chargeId, ChargeCalculationType chargeCalculationType) {
-        Map<String, Object> changes = chargesHelper.updateCharge(chargeId, percentageUpdate(chargeCalculationType)).getChanges();
+        chargesHelper.updateCharge(chargeId, percentageUpdate(chargeCalculationType));
         ChargeData chargeDataAfterChanges = chargesHelper.getCharge(chargeId);
-        Assertions.assertEquals(chargeDataAfterChanges.getChargeCalculationType().getId(), longChange(changes, "chargeCalculationType"),
+        Assertions.assertEquals(chargeCalculationType.getValue().longValue(), chargeDataAfterChanges.getChargeCalculationType().getId(),
                 "Verifying Charge after Modification");
     }
 
     private void verifyAmountModification(Long chargeId) {
-        Map<String, Object> changes = chargesHelper.updateCharge(chargeId, new ChargeUpdateRequest().locale(LOCALE).amount(MODIFIED_AMOUNT))
-                .getChanges();
+        chargesHelper.updateCharge(chargeId, new ChargeUpdateRequest().locale(LOCALE).amount(MODIFIED_AMOUNT));
         ChargeData chargeDataAfterChanges = chargesHelper.getCharge(chargeId);
-        Assertions.assertEquals(0, chargeDataAfterChanges.getAmount().compareTo(new BigDecimal(String.valueOf(changes.get("amount")))),
+        Assertions.assertEquals(0, chargeDataAfterChanges.getAmount().compareTo(BigDecimal.valueOf(MODIFIED_AMOUNT)),
                 "Verifying Charge after Modification");
     }
 
     private void verifyDeletion(Long chargeId) {
         Long chargeIdAfterDeletion = chargesHelper.deleteCharge(chargeId).getResourceId();
         Assertions.assertEquals(chargeId, chargeIdAfterDeletion, "Verifying Charge ID after deletion");
-    }
-
-    private static Long longChange(Map<String, Object> changes, String parameterName) {
-        return ((Number) changes.get(parameterName)).longValue();
     }
 
     private static ChargeUpdateRequest percentageUpdate(ChargeCalculationType chargeCalculationType) {

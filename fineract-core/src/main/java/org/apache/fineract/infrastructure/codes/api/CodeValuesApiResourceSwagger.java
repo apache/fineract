@@ -104,21 +104,8 @@ public final class CodeValuesApiResourceSwagger {
 
         }
 
-        private static final class PutCodeValuechangesSwagger {
-
-            private PutCodeValuechangesSwagger() {}
-
-            @Schema(example = "Passport")
-            public String name;
-            @Schema(example = "Passport information")
-            public String description;
-            @Schema(example = "0")
-            public Integer position;
-        }
-
         @Schema(example = "4")
         public Long resourceId;
-        public PutCodeValuechangesSwagger changes;
     }
 
     @Schema(description = "DeleteCodeValueDataResponse")

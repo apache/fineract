@@ -18,12 +18,10 @@
  */
 package org.apache.fineract.portfolio.client.data;
 
-import java.time.LocalDate;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 
 @Builder
 @Data
@@ -34,25 +32,4 @@ public class ClientIdentifierUpdateResponse {
     private Long clientId;
     private Long officeId;
     private Long resourceId;
-    private ClientIdentifierUpdateChanges changes;
-
-    /**
-     * Same fields as the legacy {@code PutClientsClientIdIdentifiersIdentifierIdChanges}: only the ones that changed
-     * are set, the rest are left out of the JSON. Dates go out as {@code [yyyy, M, d]} arrays, like the legacy Gson
-     * result.
-     */
-    @JsonLocalDateArrayFormat
-    @Builder
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class ClientIdentifierUpdateChanges {
-
-        private Long documentTypeId;
-        private String documentKey;
-        private String description;
-        private String status;
-        private LocalDate issuanceDate;
-        private LocalDate expiryDate;
-    }
 }

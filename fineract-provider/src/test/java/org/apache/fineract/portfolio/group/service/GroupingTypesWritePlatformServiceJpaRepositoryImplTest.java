@@ -220,7 +220,6 @@ class GroupingTypesWritePlatformServiceJpaRepositoryImplTest {
         GroupUpdateResponse response = assertDoesNotThrow(() -> service.updateGroup(request));
 
         verify(group, never()).setParent(any());
-        assertThat(response.getChanges()).doesNotContainKey(GroupUpdateRequest.Fields.centerId);
     }
 
     @Test

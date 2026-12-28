@@ -342,20 +342,6 @@ final class SavingsAccountsApiResourceSwagger {
 
         private PutSavingsAccountsAccountIdResponse() {}
 
-        static final class PutSavingsAccountsChanges {
-
-            private PutSavingsAccountsChanges() {}
-
-            @Schema(example = "5.9999999999")
-            public Double nominalAnnualInterestRate;
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "01 March 2011")
-            public String submittedOnDate;
-            @Schema(example = "false")
-            public Boolean withHoldTax;
-        }
-
         @Schema(example = "2")
         public Long officeId;
         @Schema(example = "1")
@@ -364,7 +350,6 @@ final class SavingsAccountsApiResourceSwagger {
         public Long savingsId;
         @Schema(example = "1")
         public Long resourceId;
-        public PutSavingsAccountsChanges changes;
     }
 
     @Schema(description = "PostSavingsAccountsAccountIdRequest")
@@ -401,18 +386,12 @@ final class SavingsAccountsApiResourceSwagger {
 
         private PostSavingsAccountsAccountIdResponse() {}
 
-        static final class PostSavingsAccountsAccountIdChanges {
-
-            private PostSavingsAccountsAccountIdChanges() {}
-        }
-
         @Schema(example = "2")
         public Long officeId;
         @Schema(example = "8")
         public Long clientId;
         @Schema(example = "8")
         public Long resourceId;
-        public PostSavingsAccountsAccountIdChanges changes;
     }
 
     @Schema(description = "DeleteSavingsAccountsAccountIdResponse")

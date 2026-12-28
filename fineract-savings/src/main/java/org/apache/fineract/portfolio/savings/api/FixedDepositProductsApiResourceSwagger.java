@@ -191,23 +191,8 @@ final class FixedDepositProductsApiResourceSwagger {
 
         private PutFixedDepositProductsProductIdResponse() {}
 
-        static final class PutFixedDepositProductsChanges {
-
-            private PutFixedDepositProductsChanges() {}
-
-            @Schema(example = "Fixed deposit product new offerings")
-            public String description;
-            @Schema(example = "10 July 2022")
-            public String startDate;
-            @Schema(example = "10 July 2022")
-            public String closeDate;
-            @Schema(example = "5")
-            public Integer minDepositTerm;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutFixedDepositProductsChanges changes;
     }
 
     @Schema(description = "GetFixedDepositProductsResponse")

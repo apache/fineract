@@ -19,7 +19,6 @@
 package org.apache.fineract.investor.api;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.time.LocalDate;
 
 @SuppressWarnings({ "MemberName" })
 final class ExternalAssetOwnersApiResourceSwagger {
@@ -43,29 +42,11 @@ final class ExternalAssetOwnersApiResourceSwagger {
         @Schema(example = "36efeb06-d835-48a1-99eb-09bd1d348c2e", description = "loan external ID")
         public String subResourceExternalId;
 
-        public ExternalAssetOwnerTransferChangesData changes;
-
         @Schema(example = "yyyy-MM-dd")
         public String dateFormat;
 
         @Schema(example = "en")
         public String locale;
-
-        @Schema(description = "ExternalAssetOwnerTransferChangesData")
-        static final class ExternalAssetOwnerTransferChangesData {
-
-            @Schema(example = "[2023, 5, 23]")
-            public LocalDate settlementDate;
-
-            @Schema(example = "1234567890987654321abc")
-            public String ownerExternalId;
-
-            @Schema(example = "36efeb06-d835-48a1-99eb-09bd1d348c1e")
-            public String transferExternalId;
-
-            @Schema(example = "1.23456789")
-            public String purchasePriceRatio;
-        }
     }
 
     @Schema(description = "PostExternalAssetOwnerRequest")

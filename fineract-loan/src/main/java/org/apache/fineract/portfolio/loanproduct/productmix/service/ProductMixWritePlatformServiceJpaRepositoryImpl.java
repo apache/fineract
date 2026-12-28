@@ -21,7 +21,6 @@ package org.apache.fineract.portfolio.loanproduct.productmix.service;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,21 +76,14 @@ public class ProductMixWritePlatformServiceJpaRepositoryImpl implements ProductM
 
             final Set<Long> restrictedIds = Set.copyOf(restrictedProducts);
 
-            final List<Long> removedRestrictions = updateRestrictionsForProduct(productId, restrictedIds);
+            updateRestrictionsForProduct(productId, restrictedIds);
             final Map<Long, LoanProduct> restrictedProductsAsMap = getRestrictedProducts(restrictedIds);
             final List<ProductMix> productMixes = new ArrayList<>();
 
             createNewProductMix(restrictedProductsAsMap, productId, productMixes);
             this.productMixRepository.saveAll(productMixes);
 
-            final List<Long> removedRestrictedProductIds = removedRestrictions.isEmpty() ? List.of()
-                    : this.productMixRepository.findAllById(removedRestrictions).stream().map(ProductMix::getRestrictedProductId).toList();
-
-            final Map<String, Object> changes = new LinkedHashMap<>();
-            changes.put("restrictedProductsForMix", new ArrayList<>(restrictedProductsAsMap.keySet()));
-            changes.put("removedProductsForMix", removedRestrictedProductIds);
-
-            return ProductMixCreateResponse.builder().productId(productId).changes(changes).build();
+            return ProductMixCreateResponse.builder().productId(productId).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleDataIntegrityIssues(dve);
         }
@@ -105,7 +97,6 @@ public class ProductMixWritePlatformServiceJpaRepositoryImpl implements ProductM
 
             final Long productId = request.getProductId();
             final List<Long> restrictedProducts = request.getRestrictedProducts();
-            final Map<String, Object> changes = new LinkedHashMap<>();
 
             final List<ProductMix> existedProductMixes = new ArrayList<>(this.productMixRepository.findByProductId(productId));
             if (CollectionUtils.isEmpty(existedProductMixes)) {
@@ -113,11 +104,9 @@ public class ProductMixWritePlatformServiceJpaRepositoryImpl implements ProductM
             }
 
             if (restrictedProducts.isEmpty()) {
-                final List<Long> removedRestrictedProductIds = this.productMixRepository.findRestrictedProductIdsByProductId(productId);
                 this.productMixRepository.deleteAll(existedProductMixes);
-                changes.put("removedProductsForMix", removedRestrictedProductIds);
 
-                return ProductMixUpdateResponse.builder().productId(productId).changes(changes).build();
+                return ProductMixUpdateResponse.builder().productId(productId).build();
             }
 
             // updateRestrictedIds removes the ids it keeps, so this set must be mutable
@@ -127,14 +116,12 @@ public class ProductMixWritePlatformServiceJpaRepositoryImpl implements ProductM
             createNewProductMix(restrictedProductsAsMap, productId, existedProductMixes);
 
             this.productMixRepository.saveAll(existedProductMixes);
-            changes.put("restrictedProductsForMix", getProductIdsFromCollection(existedProductMixes));
 
             if (!CollectionUtils.isEmpty(productMixesToRemove)) {
                 this.productMixRepository.deleteAll(productMixesToRemove);
-                changes.put("removedProductsForMix", getProductIdsFromCollection(productMixesToRemove));
             }
 
-            return ProductMixUpdateResponse.builder().productId(productId).changes(changes).build();
+            return ProductMixUpdateResponse.builder().productId(productId).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleDataIntegrityIssues(dve);
         }
@@ -147,17 +134,15 @@ public class ProductMixWritePlatformServiceJpaRepositoryImpl implements ProductM
             this.context.authenticatedUser();
 
             final Long productId = request.getProductId();
-            final Map<String, Object> changes = new LinkedHashMap<>();
 
             final List<ProductMix> existedProductMixes = this.productMixRepository.findByProductId(productId);
             if (CollectionUtils.isEmpty(existedProductMixes)) {
                 throw new ProductMixNotFoundException(productId);
             }
 
-            changes.put("removedProductsForMix", getProductIdsFromCollection(existedProductMixes));
             this.productMixRepository.deleteAll(existedProductMixes);
 
-            return ProductMixDeleteResponse.builder().productId(productId).changes(changes).build();
+            return ProductMixDeleteResponse.builder().productId(productId).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleDataIntegrityIssues(dve);
         }
@@ -226,13 +211,5 @@ public class ProductMixWritePlatformServiceJpaRepositoryImpl implements ProductM
 
         existedProductMixes.removeAll(productMixesToRemove);
         return productMixesToRemove;
-    }
-
-    private List<Long> getProductIdsFromCollection(final List<ProductMix> collection) {
-        final List<Long> productIds = new ArrayList<>();
-        for (final ProductMix productMix : collection) {
-            productIds.add(productMix.getRestrictedProductId());
-        }
-        return productIds;
     }
 }

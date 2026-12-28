@@ -21,7 +21,6 @@ package org.apache.fineract.infrastructure.businessdate.data.api;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDate;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -42,5 +41,4 @@ public class BusinessDateUpdateResponse implements Serializable {
     private String description;
     private BusinessDateType type;
     private LocalDate date;
-    private Map<BusinessDateType, LocalDate> changes;
 }

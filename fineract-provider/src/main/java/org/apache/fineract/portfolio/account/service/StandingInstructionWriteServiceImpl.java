@@ -20,25 +20,20 @@ package org.apache.fineract.portfolio.account.service;
 
 import static org.apache.fineract.portfolio.account.AccountDetailConstants.transferTypeParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.STANDING_INSTRUCTION_RESOURCE_NAME;
-import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.allowPartialTransferParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.amountParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.instructionTypeParamName;
-import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.priorityParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.recurrenceFrequencyParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.recurrenceIntervalParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.recurrenceOnMonthDayParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.recurrenceTypeParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.statusParamName;
-import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.validFromParamName;
 import static org.apache.fineract.portfolio.account.api.StandingInstructionApiConstants.validTillParamName;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -127,10 +122,10 @@ public class StandingInstructionWriteServiceImpl implements StandingInstructionW
         final AccountTransferStandingInstruction standingInstruction = this.standingInstructionRepository.findById(request.getId())
                 .orElseThrow(() -> new StandingInstructionNotFoundException(request.getId()));
 
-        final Map<String, Object> changes = applyChanges(standingInstruction, request);
+        applyChanges(standingInstruction, request);
         validateDependencies(standingInstruction);
 
-        return StandingInstructionUpdateResponse.builder().resourceId(request.getId()).changes(changes).build();
+        return StandingInstructionUpdateResponse.builder().resourceId(request.getId()).build();
     }
 
     @Transactional
@@ -139,17 +134,14 @@ public class StandingInstructionWriteServiceImpl implements StandingInstructionW
         final AccountTransferStandingInstruction standingInstruction = this.standingInstructionRepository.findById(request.getId())
                 .orElseThrow(() -> new StandingInstructionNotFoundException(request.getId()));
         standingInstruction.delete();
-        final Map<String, Object> changes = new LinkedHashMap<>();
-        changes.put(statusParamName, StandingInstructionStatus.DELETED.getValue());
-        return StandingInstructionDeleteResponse.builder().resourceId(request.getId()).changes(changes).build();
+        return StandingInstructionDeleteResponse.builder().resourceId(request.getId()).build();
     }
 
     /**
-     * Applies the (partial) update request to the standing instruction, recording every value that actually changed.
-     * Only the values that are present in the request are touched.
+     * Applies the (partial) update request to the standing instruction. Only the values that are present in the request
+     * are touched.
      */
-    private Map<String, Object> applyChanges(final AccountTransferStandingInstruction instruction,
-            final StandingInstructionUpdateRequest request) {
+    private void applyChanges(final AccountTransferStandingInstruction instruction, final StandingInstructionUpdateRequest request) {
         if (StandingInstructionStatus.fromInt(instruction.getStatus()).isDeleted()) {
             final List<ApiParameterError> errors = new ArrayList<>();
             new DataValidatorBuilder(errors).resource(STANDING_INSTRUCTION_RESOURCE_NAME).reset().parameter(statusParamName)
@@ -157,74 +149,58 @@ public class StandingInstructionWriteServiceImpl implements StandingInstructionW
             throw new PlatformApiDataValidationException(errors);
         }
 
-        final Map<String, Object> actualChanges = new LinkedHashMap<>();
-
         final LocalDate validFrom = request.validFromAsDate();
         if (isChanged(validFrom, instruction.getValidFrom())) {
             instruction.setValidFrom(validFrom);
-            actualChanges.put(validFromParamName, validFrom);
         }
 
         final LocalDate validTill = request.validTillAsDate();
         if (isChanged(validTill, instruction.getValidTill())) {
             instruction.setValidTill(validTill);
-            actualChanges.put(validTillParamName, validTill);
         }
 
         final BigDecimal amount = request.getAmount();
         if (amount != null && (instruction.getAmount() == null || instruction.getAmount().compareTo(amount) != 0)) {
             instruction.setAmount(amount);
-            actualChanges.put(amountParamName, amount);
         }
 
         if (isChanged(request.getStatus(), instruction.getStatus())) {
             instruction.setStatus(request.getStatus());
-            actualChanges.put(statusParamName, request.getStatus());
         }
 
         if (isChanged(request.getPriority(), instruction.getPriority())) {
             instruction.setPriority(request.getPriority());
-            actualChanges.put(priorityParamName, request.getPriority());
         }
 
         if (isChanged(request.getInstructionType(), instruction.getInstructionType())) {
             instruction.setInstructionType(request.getInstructionType());
-            actualChanges.put(instructionTypeParamName, request.getInstructionType());
         }
 
         if (isChanged(request.getRecurrenceType(), instruction.getRecurrenceType())) {
             instruction.setRecurrenceType(request.getRecurrenceType());
-            actualChanges.put(recurrenceTypeParamName, request.getRecurrenceType());
         }
 
         if (isChanged(request.getRecurrenceFrequency(), instruction.getRecurrenceFrequency())) {
             instruction.setRecurrenceFrequency(request.getRecurrenceFrequency());
-            actualChanges.put(recurrenceFrequencyParamName, request.getRecurrenceFrequency());
         }
 
         final MonthDay recurrenceOnMonthDay = request.recurrenceOnMonthDayAsMonthDay();
         if (recurrenceOnMonthDay != null) {
             if (isChanged(recurrenceOnMonthDay.getDayOfMonth(), instruction.getRecurrenceOnDay())) {
                 instruction.setRecurrenceOnDay(recurrenceOnMonthDay.getDayOfMonth());
-                actualChanges.put(recurrenceOnMonthDayParamName, request.getRecurrenceOnMonthDay());
             }
             if (isChanged(recurrenceOnMonthDay.getMonthValue(), instruction.getRecurrenceOnMonth())) {
                 instruction.setRecurrenceOnMonth(recurrenceOnMonthDay.getMonthValue());
-                actualChanges.put(recurrenceOnMonthDayParamName, request.getRecurrenceOnMonthDay());
             }
         }
 
         if (isChanged(request.getRecurrenceInterval(), instruction.getRecurrenceInterval())) {
             instruction.setRecurrenceInterval(request.getRecurrenceInterval());
-            actualChanges.put(recurrenceIntervalParamName, request.getRecurrenceInterval());
         }
 
         if (isChanged(request.getAllowPartialTransfer(), instruction.isAllowPartialTransfer())) {
             instruction.setAllowPartialTransfer(request.getAllowPartialTransfer());
-            actualChanges.put(allowPartialTransferParamName, request.getAllowPartialTransfer());
         }
-
-        return actualChanges;
     }
 
     private static boolean isChanged(final Object requestValue, final Object currentValue) {
