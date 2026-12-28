@@ -88,8 +88,10 @@ public class WorkingCapitalLoanTransactionsApiResource {
             + "error.msg.wc.loan.transaction.already.undone.\n\n"
             + "undo of a credit balance refund restores the refunded overpayment; a loan that the refund closed becomes overpaid again. "
             + "adjust and adjustByDelta do not support a credit balance refund.\n\n"
-            + "chargeback books a CHARGEBACK of transactionAmount against the repayment in the path, on the business date. The "
-            + "principal is owed again. The loan must be active: a chargeback on a closed or overpaid loan fails with 400. The "
+            + "chargeback books a CHARGEBACK of transactionAmount against the repayment in the path, on the business date. An "
+            + "overpayment pays the chargeback back first and the rest becomes principal owed again; a closed or overpaid loan reopens "
+            + "when principal is owed again. A chargeback after the maturity date extends the amortization schedule to its date and "
+            + "starts a new delinquency range period and a new breach period on that date. The "
             + "chargebacks of one repayment cannot exceed its amount. A repayment that has an active "
             + "chargeback cannot be undone or adjusted until the chargeback is undone.";
 

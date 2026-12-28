@@ -62,6 +62,7 @@ class ProjectedAmortizationScheduleModelParserServiceGsonImplTest {
         assertEquals(1, restored.principalAdjustments().size());
         final PrincipalAdjustment adjustment = restored.principalAdjustments().getFirst();
         assertEquals(ADJUSTMENT_DATE, adjustment.date());
+        assertEquals(ADJUSTMENT_DATE, adjustment.refundDate());
         assertEquals(0, adjustment.amount().getAmount().compareTo(new BigDecimal("200")));
 
         final ProjectedPayment adjustedPayment = restored.projectedPayments().stream()
