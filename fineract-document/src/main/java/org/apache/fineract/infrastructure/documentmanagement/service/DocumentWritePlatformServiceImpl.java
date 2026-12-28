@@ -116,18 +116,12 @@ public class DocumentWritePlatformServiceImpl implements DocumentWritePlatformSe
             if (StringUtils.isNotEmpty(request.getFileName())) {
                 // these two only make sense if we have an actual file
 
-                if (request.getStream() != null && StringUtils.isNotEmpty(path) && !Strings.CI.equals(doc.getLocation(), path)) {
+                if (request.getStream() != null) {
                     final var previousLocation = doc.getLocation();
-                    final String storedPath;
-                    if (isKeyScopedStore()) {
-                        // upload first, so the previous object is only removed once the new one is stored
-                        storedPath = upload(path, request.getStream(), request.getType());
-                        if (!isSameLocation(previousLocation, storedPath)) {
-                            storeService.delete(previousLocation);
-                        }
-                    } else {
+                    // upload first, so the previous file is only removed once the new one is stored
+                    final var storedPath = upload(path, request.getStream(), request.getType());
+                    if (!isSameLocation(previousLocation, storedPath)) {
                         storeService.delete(previousLocation);
-                        storedPath = upload(path, request.getStream(), request.getType());
                     }
                     doc.setLocation(storedPath);
                     doc.setFileName(FilenameUtils.getName(path));
@@ -151,6 +145,9 @@ public class DocumentWritePlatformServiceImpl implements DocumentWritePlatformSe
             }
             if (Objects.requireNonNullElse(request.getSize(), 0L) > 1L && !Objects.equals(doc.getSize(), request.getSize())) {
                 doc.setSize(request.getSize());
+            }
+            if (StringUtils.isNotEmpty(request.getType()) && !Strings.CI.equals(doc.getType(), request.getType())) {
+                doc.setType(request.getType());
             }
             if (request.getIssuanceDate() != null && !Objects.equals(doc.getIssuanceDate(), request.getIssuanceDate())) {
                 doc.setIssuanceDate(request.getIssuanceDate());
