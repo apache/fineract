@@ -37,6 +37,23 @@ public interface LoanJournalEntryPoster {
     void postJournalEntriesForLoanTransaction(LoanTransaction loanTransaction, boolean isAccountTransfer, boolean isLoanToLoanTransfer);
 
     /**
+     * Reverses the journal entries of a loan transaction and posts them again, because the accounts that apply to the
+     * transaction changed.
+     *
+     * @param loanTransaction
+     *            the loan transaction, which is not reversed
+     */
+    void repostJournalEntriesForLoanTransaction(LoanTransaction loanTransaction);
+
+    /**
+     * @param loanTransaction
+     *            the loan transaction to examine
+     * @return true when the loan has accounting and the accounting is closed for the date of the transaction, so that
+     *         no journal entries can be posted for it
+     */
+    boolean isAccountingClosedFor(LoanTransaction loanTransaction);
+
+    /**
      * Create journal entries immediately for an external owner transfer
      *
      * @param loan

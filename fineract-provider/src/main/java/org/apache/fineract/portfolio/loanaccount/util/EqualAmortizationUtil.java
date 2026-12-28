@@ -40,9 +40,9 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
  * matches Capitalized Income–style callers that clamp {@code tillDate} to maturity ({@code = windowEndDate}) on COB and
  * closure; recognition does not require {@code tillDate >= balanceDate}.
  * <p>
- * {@code tillDate} and adjustment dates after the window end are clamped. Spreading only the remaining amount after a
- * maturity change is done by the caller (rebased {@code amount} / {@code balanceDate}), not by restating history inside
- * this util.
+ * {@code tillDate} and adjustment dates outside the window are clamped (before {@code balanceDate} → start; after
+ * window end → end). Spreading only the remaining amount after a maturity change is done by the caller (rebased
+ * {@code amount} / {@code balanceDate}), not by restating history inside this util.
  */
 public final class EqualAmortizationUtil {
 
@@ -81,7 +81,14 @@ public final class EqualAmortizationUtil {
                 .sorted(Comparator.comparing(AmortizationAdjustment::date)).toList();
         LocalDate periodStart = balanceDate;
         for (AmortizationAdjustment adjustment : sortedAdjustments) {
-            final LocalDate effectiveAdjustmentDate = adjustment.date().isAfter(windowEndDate) ? windowEndDate : adjustment.date();
+            // Clamp into the amortization window: before balanceDate has no deferred period; after window end is
+            // end-loaded.
+            LocalDate effectiveAdjustmentDate = adjustment.date();
+            if (effectiveAdjustmentDate.isBefore(balanceDate)) {
+                effectiveAdjustmentDate = balanceDate;
+            } else if (effectiveAdjustmentDate.isAfter(windowEndDate)) {
+                effectiveAdjustmentDate = windowEndDate;
+            }
             final long daysUntilWindowEnd = DateUtils.getDifferenceInDays(periodStart, windowEndDate);
             final long daysOfPeriod = DateUtils.getDifferenceInDays(periodStart, effectiveAdjustmentDate);
             final BigDecimal periodAmortization = daysUntilWindowEnd == 0L ? BigDecimal.ZERO

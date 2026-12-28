@@ -24,6 +24,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 
 import java.time.LocalDate;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class LoanTransactionTest {
@@ -51,6 +52,57 @@ class LoanTransactionTest {
     @Test
     void unsavedTransactionOnSameDateIsMadeAfter() {
         assertThat(transaction(DATE, null).isMadeAfter(saved)).isTrue();
+    }
+
+    @Test
+    void chargeAdjustmentOfDownPaymentFeeOfUndoneTrancheIsReversedWithIt() {
+        final LoanDisbursementDetails tranche = mock(LoanDisbursementDetails.class);
+        final LoanCharge downPaymentFee = mock(LoanCharge.class);
+        doReturn(true).when(downPaymentFee).isDownPaymentFeeOf(tranche);
+
+        assertThat(chargeAdjustmentOf(downPaymentFee).isWaiverPaymentOrAdjustmentOfChargeOfTranche(tranche)).isTrue();
+    }
+
+    @Test
+    void chargeAdjustmentOfTrancheDisbursementChargeOfUndoneTrancheIsReversedWithIt() {
+        final LoanDisbursementDetails tranche = mock(LoanDisbursementDetails.class);
+        final LoanCharge trancheFee = mock(LoanCharge.class);
+        doReturn(true).when(trancheFee).isTrancheDisbursementChargeOf(tranche);
+
+        assertThat(chargeAdjustmentOf(trancheFee).isWaiverPaymentOrAdjustmentOfChargeOfTranche(tranche)).isTrue();
+    }
+
+    @Test
+    void chargeAdjustmentOfChargeThatStaysOnTheLoanIsNotReversed() {
+        // Specified-due-date charge, or a tranche charge of another tranche: undo last keeps it, so keeps its
+        // adjustment.
+        final LoanDisbursementDetails tranche = mock(LoanDisbursementDetails.class);
+        final LoanCharge otherCharge = mock(LoanCharge.class);
+
+        assertThat(chargeAdjustmentOf(otherCharge).isWaiverPaymentOrAdjustmentOfChargeOfTranche(tranche)).isFalse();
+    }
+
+    @Test
+    void reversedChargeAdjustmentIsNotReversedAgain() {
+        final LoanDisbursementDetails tranche = mock(LoanDisbursementDetails.class);
+        final LoanCharge downPaymentFee = mock(LoanCharge.class);
+        doReturn(true).when(downPaymentFee).isDownPaymentFeeOf(tranche);
+        final LoanTransaction adjustment = chargeAdjustmentOf(downPaymentFee);
+        doReturn(false).when(adjustment).isChargeAdjustment();
+
+        assertThat(adjustment.isWaiverPaymentOrAdjustmentOfChargeOfTranche(tranche)).isFalse();
+    }
+
+    private static LoanTransaction chargeAdjustmentOf(final LoanCharge charge) {
+        final LoanTransactionRelation relation = mock(LoanTransactionRelation.class);
+        doReturn(LoanTransactionRelationTypeEnum.CHARGE_ADJUSTMENT).when(relation).getRelationType();
+        doReturn(charge).when(relation).getToCharge();
+        final LoanTransaction transaction = mock(LoanTransaction.class, CALLS_REAL_METHODS);
+        doReturn(true).when(transaction).isChargeAdjustment();
+        doReturn(false).when(transaction).isChargesWaiver();
+        doReturn(false).when(transaction).isChargePayment();
+        doReturn(Set.of(relation)).when(transaction).getLoanTransactionRelations();
+        return transaction;
     }
 
     private static LoanTransaction transaction(final LocalDate date, final Long id) {

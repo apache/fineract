@@ -115,6 +115,10 @@ class LoanAdjustmentServiceImplTest {
     @Mock
     private NoteRepository noteRepository;
     @Mock
+    private LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
+    @Mock
+    private LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
+    @Mock
     private LoanTransactionRepository loanTransactionRepository;
     @Mock
     private LoanTransactionRelationRepository loanTransactionRelationRepository;

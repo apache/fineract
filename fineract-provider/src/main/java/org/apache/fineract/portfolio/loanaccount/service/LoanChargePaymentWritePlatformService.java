@@ -104,6 +104,7 @@ public class LoanChargePaymentWritePlatformService {
     private final LoanAccountService loanAccountService;
     private final LoanJournalEntryPoster loanJournalEntryPoster;
     private final LoanChargeWriteHelper loanChargeWriteHelper;
+    private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
 
     @Transactional
     public CommandProcessingResult payLoanCharge(final Long loanId, Long loanChargeId, final JsonCommand command,
@@ -307,6 +308,12 @@ public class LoanChargePaymentWritePlatformService {
             final LocalDate transactionDate, final ExternalId txnExternalId, PaymentDetail paymentDetail) {
         businessEventNotifierService.notifyPreBusinessEvent(new LoanChargeAdjustmentPreBusinessEvent(loan));
 
+        // An amortized charge that is due already but not deferred by COB yet: defer it first, so that the charge
+        // adjustment reduces the deferred income.
+        if (loanCharge.isSpecifiedDueDate()) {
+            loanDeferredChargeWritePlatformService.createForEffectiveCharge(loan, loanCharge, loanCharge.getDueLocalDate());
+        }
+
         LoanTransaction loanChargeAdjustmentTransaction = LoanTransaction.chargeAdjustment(loan, transactionAmount, transactionDate,
                 txnExternalId, paymentDetail);
         LoanTransactionRelation loanTransactionRelation = LoanTransactionRelation.linkToCharge(loanChargeAdjustmentTransaction, loanCharge,
@@ -324,6 +331,8 @@ public class LoanChargePaymentWritePlatformService {
         }
         loan.addLoanTransaction(loanChargeAdjustmentTransaction);
         loanAccountService.saveLoanTransactionWithDataIntegrityViolationChecks(loanChargeAdjustmentTransaction);
+        loanDeferredChargeWritePlatformService.applyChargeLifecycleAdjustment(loanCharge, loanChargeAdjustmentTransaction,
+                transactionAmount);
         loanLifecycleStateMachine.determineAndTransition(loan, loan.getLastUserTransactionDate());
 
         loanAccountService.saveAndFlushLoanWithDataIntegrityViolationChecks(loan);
