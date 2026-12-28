@@ -236,6 +236,11 @@ class LoanInterestRecalculationCOBBusinessStepTest {
         givenBaseLendingRate(period(BUSINESS_DATE, false, true, YESTERDAY));
         givenFloatingRate(true, period(COB_DATE, true, true, YESTERDAY.minusDays(30)));
         assertSkipped();
+
+        // The base lending rate period is not active
+        givenBaseLendingRate(period(COB_DATE, false, false, YESTERDAY));
+        givenFloatingRate(true, period(COB_DATE, true, true, YESTERDAY.minusDays(30)));
+        assertSkipped();
     }
 
     private void assertRecalculated() {

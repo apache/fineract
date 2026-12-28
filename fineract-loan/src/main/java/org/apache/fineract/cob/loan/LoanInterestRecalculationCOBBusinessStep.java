@@ -111,7 +111,7 @@ public class LoanInterestRecalculationCOBBusinessStep implements LoanCOBBusiness
             return false;
         }
         final FloatingRate baseLendingRate = floatingRateRepository.retrieveBaseLendingRate();
-        return baseLendingRate != null && baseLendingRate.getFloatingRatePeriods().stream()
+        return baseLendingRate != null && baseLendingRate.getFloatingRatePeriods().stream().filter(FloatingRatePeriod::isActive)
                 .filter(basePeriod -> isAddedSince(basePeriod, changedSince)).anyMatch(basePeriod -> differentialPeriods.stream()
                         .anyMatch(period -> !DateUtils.isBefore(period.getFromDate(), basePeriod.getFromDate())));
     }
