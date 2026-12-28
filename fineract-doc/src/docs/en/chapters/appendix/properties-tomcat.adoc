@@ -4,6 +4,11 @@
 |===
 |Name |Env Variable |Default Value |Description
 
+|server.servlet.session.cookie.same-site
+|FINERACT_SERVER_SERVLET_SESSION_COOKIE_SAME_SITE
+|lax
+|The SameSite attribute of the session cookie, which the browser keeps after a login on the sign-in page: lax, strict or none. With lax, the browser does not send the cookie with requests that other sites start, except when the user follows a link. strict does not send it when another site links to Fineract either, so a user who comes from a client application through /oauth2/authorize has to log in again. none sends it everywhere.
+
 |server.tomcat.accept-count
 |FINERACT_SERVER_TOMCAT_ACCEPT_COUNT
 |100
