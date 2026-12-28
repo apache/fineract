@@ -34,11 +34,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.fineract.accounting.closure.domain.GLClosureRepository;
 import org.apache.fineract.accounting.journalentry.exception.JournalEntryInvalidException;
 import org.apache.fineract.accounting.journalentry.exception.JournalEntryInvalidException.GlJournalEntryInvalidReason;
@@ -47,12 +50,20 @@ import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDoma
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.jobs.exception.JobExecutionException;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
+import org.apache.fineract.organisation.office.domain.Office;
+import org.apache.fineract.portfolio.savings.SavingsCompoundingInterestPeriodType;
+import org.apache.fineract.portfolio.savings.SavingsInterestCalculationDaysInYearType;
+import org.apache.fineract.portfolio.savings.SavingsInterestCalculationType;
+import org.apache.fineract.portfolio.savings.SavingsPostingInterestPeriodType;
 import org.apache.fineract.portfolio.savings.data.SavingsAccrualData;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountAssembler;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepositoryWrapper;
+import org.apache.fineract.portfolio.savings.domain.SavingsAccountTransaction;
 import org.apache.fineract.portfolio.savings.domain.SavingsHelper;
+import org.apache.fineract.portfolio.savings.domain.interest.SavingsAccountTransactionDetailsForPostingPeriod;
 import org.apache.fineract.portfolio.savings.service.SavingsAccrualWritePlatformServiceImpl.ActiveAccrual;
 import org.apache.fineract.portfolio.savings.service.SavingsAccrualWritePlatformServiceImpl.PeriodAccrual;
 import org.apache.fineract.portfolio.savings.service.SavingsAccrualWritePlatformServiceImpl.PlannedAccrual;
@@ -70,8 +81,13 @@ class SavingsAccrualWritePlatformServiceImplTest {
     private static final LocalDate TILL_DATE = LocalDate.of(2026, 11, 10);
 
     private final SavingsAccountReadPlatformService readService = mock(SavingsAccountReadPlatformService.class);
+    private final SavingsAccountAssembler savingsAccountAssembler = mock(SavingsAccountAssembler.class);
+    private final SavingsAccountRepositoryWrapper savingsAccountRepository = mock(SavingsAccountRepositoryWrapper.class);
+    private final SavingsHelper savingsHelper = mock(SavingsHelper.class);
     private final ConfigurationDomainService configurationDomainService = mock(ConfigurationDomainService.class);
+    private final SavingsAccountDomainService savingsAccountDomainService = mock(SavingsAccountDomainService.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+    private final GLClosureRepository glClosureRepository = mock(GLClosureRepository.class);
     private final List<String> transactionLog = new ArrayList<>();
     private SavingsAccrualWritePlatformServiceImpl service;
 
@@ -88,9 +104,8 @@ class SavingsAccrualWritePlatformServiceImplTest {
         doAnswer(invocation -> transactionLog.add("commit")).when(transactionManager).commit(any());
         doAnswer(invocation -> transactionLog.add("rollback")).when(transactionManager).rollback(any());
 
-        service = spy(new SavingsAccrualWritePlatformServiceImpl(readService, mock(SavingsAccountAssembler.class),
-                mock(SavingsAccountRepositoryWrapper.class), mock(SavingsHelper.class), configurationDomainService,
-                mock(SavingsAccountDomainService.class), transactionManager, mock(GLClosureRepository.class)));
+        service = spy(new SavingsAccrualWritePlatformServiceImpl(readService, savingsAccountAssembler, savingsAccountRepository,
+                savingsHelper, configurationDomainService, savingsAccountDomainService, transactionManager, glClosureRepository));
     }
 
     @AfterEach
@@ -229,6 +244,76 @@ class SavingsAccrualWritePlatformServiceImplTest {
                 LocalDate.of(2026, 9, 1), TILL_DATE, TILL_DATE);
 
         assertThat(planned).isEmpty();
+    }
+
+    @Test
+    void averageDailyBalanceAccountGeneratesDailyAccruals() {
+        LocalDate fromDate = LocalDate.of(2025, 1, 1);
+        LocalDate tillDate = LocalDate.of(2025, 1, 3);
+        SavingsAccount savingsAccount = mockSavingsAccountForAccrual(fromDate, tillDate,
+                SavingsInterestCalculationType.AVERAGE_DAILY_BALANCE, SavingsCompoundingInterestPeriodType.DAILY,
+                SavingsPostingInterestPeriodType.MONTHLY);
+        SavingsAccrualData accrualData = new SavingsAccrualData(1L, "000000001", fromDate, false, false, SAVINGS_DEPOSIT);
+        when(savingsAccountAssembler.assembleFrom(1L, false)).thenReturn(savingsAccount);
+
+        service.addAccrualEntriesFor(accrualData, tillDate, 1, false, new MathContext(10, RoundingMode.HALF_EVEN));
+
+        ArgumentCaptor<SavingsAccountTransaction> txCaptor = ArgumentCaptor.forClass(SavingsAccountTransaction.class);
+        verify(savingsAccount, times(3)).addTransaction(txCaptor.capture());
+        assertThat(txCaptor.getAllValues()).extracting(SavingsAccountTransaction::getTransactionDate).containsExactly(fromDate,
+                fromDate.plusDays(1), tillDate);
+        assertThat(txCaptor.getAllValues()).allSatisfy(tx -> assertThat(tx.getAmount()).isPositive());
+    }
+
+    @Test
+    void anniversaryPostingAccountPostsNonZeroAccrualsUsingCompoundingPeriodType() {
+        LocalDate fromDate = LocalDate.of(2025, 1, 1);
+        LocalDate tillDate = LocalDate.of(2025, 1, 3);
+        SavingsAccount savingsAccount = mockSavingsAccountForAccrual(fromDate, tillDate, SavingsInterestCalculationType.DAILY_BALANCE,
+                SavingsCompoundingInterestPeriodType.DAILY, SavingsPostingInterestPeriodType.ANNIVERSARY_MONTHLY);
+        SavingsAccrualData accrualData = new SavingsAccrualData(1L, "000000001", fromDate, false, false, SAVINGS_DEPOSIT);
+        when(savingsAccountAssembler.assembleFrom(1L, false)).thenReturn(savingsAccount);
+
+        service.addAccrualEntriesFor(accrualData, tillDate, 1, false, new MathContext(10, RoundingMode.HALF_EVEN));
+
+        ArgumentCaptor<SavingsAccountTransaction> txCaptor = ArgumentCaptor.forClass(SavingsAccountTransaction.class);
+        verify(savingsAccount, times(3)).addTransaction(txCaptor.capture());
+        assertThat(txCaptor.getAllValues()).extracting(SavingsAccountTransaction::getTransactionDate).containsExactly(fromDate,
+                fromDate.plusDays(1), tillDate);
+        assertThat(txCaptor.getAllValues()).allSatisfy(tx -> assertThat(tx.getAmount()).isPositive());
+        verify(savingsAccount).getInterestCompoundingPeriodType();
+        verify(savingsAccount, never()).getInterestPostingPeriodType();
+    }
+
+    private SavingsAccount mockSavingsAccountForAccrual(LocalDate fromDate, LocalDate tillDate,
+            SavingsInterestCalculationType calculationType, SavingsCompoundingInterestPeriodType compoundingType,
+            SavingsPostingInterestPeriodType postingType) {
+        MonetaryCurrency currency = new MonetaryCurrency("USD", 2, null);
+        BigDecimal balance = new BigDecimal("10000.00");
+        SavingsAccountTransactionDetailsForPostingPeriod deposit = new SavingsAccountTransactionDetailsForPostingPeriod(1L, fromDate,
+                tillDate, balance, balance, currency, 1, true, false, false, false, false);
+        Office office = mock(Office.class);
+        when(office.getId()).thenReturn(1L);
+
+        SavingsAccount savingsAccount = mock(SavingsAccount.class);
+        when(savingsAccount.getId()).thenReturn(1L);
+        when(savingsAccount.findExistingTransactionIds()).thenReturn(Set.of());
+        when(savingsAccount.findExistingReversedTransactionIds()).thenReturn(Set.of());
+        when(savingsAccount.getManualPostingDates()).thenReturn(List.of());
+        when(savingsAccount.getInterestCalculationType()).thenReturn(calculationType.getValue());
+        when(savingsAccount.getInterestCompoundingPeriodType()).thenReturn(compoundingType.getValue());
+        when(savingsAccount.getInterestPostingPeriodType()).thenReturn(postingType.getValue());
+        when(savingsAccount.getInterestCalculationDaysInYearType())
+                .thenReturn(SavingsInterestCalculationDaysInYearType.DAYS_365.getValue());
+        when(savingsAccount.getCurrency()).thenReturn(currency);
+        when(savingsAccount.getEffectiveInterestRateAsFractionAccrual(any(), eq(tillDate))).thenReturn(new BigDecimal("0.10"));
+        when(savingsAccount.getMinBalanceForInterestCalculation()).thenReturn(BigDecimal.ZERO);
+        when(savingsAccount.toSavingsAccountTransactionDetailsForPostingPeriodList()).thenReturn(List.of(deposit));
+        when(savingsAccount.getNominalAnnualInterestRateOverdraft()).thenReturn(BigDecimal.ZERO);
+        when(savingsAccount.retrieveOrderedAccrualTransactions()).thenReturn(List.of());
+        when(savingsAccount.office()).thenReturn(office);
+        when(savingsHelper.fetchPostInterestTransactionIds(1L)).thenReturn(List.of());
+        return savingsAccount;
     }
 
     private static PeriodAccrual period(int month, int day, String interest, boolean missing) {

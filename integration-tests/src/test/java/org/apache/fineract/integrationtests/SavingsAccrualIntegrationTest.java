@@ -142,7 +142,7 @@ public class SavingsAccrualIntegrationTest extends FeignSavingsTestBase {
 
         final Long savingsProductId = savingsProductHelper.createSavingsProduct(SavingsRequestBuilders.withAccrualAccountingMappings(
                 SavingsRequestBuilders
-                        .savingsProduct(SavingsTestData.InterestCompoundingPeriodType.DAILY,
+                        .savingsProduct(SavingsTestData.InterestCompoundingPeriodType.MONTHLY,
                                 SavingsTestData.InterestPostingPeriodType.MONTHLY, SavingsTestData.InterestCalculationType.DAILY_BALANCE)
                         .nominalAnnualInterestRate(INTEREST_RATE)//
                         .accountingRule(SavingsTestData.AccountingRule.ACCRUAL_PERIODIC),
