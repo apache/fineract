@@ -139,62 +139,29 @@ public class ReportMailingJobReadPlatformServiceImpl implements ReportMailingJob
             throw new ReportMailingJobNotFoundException(reportMailingJobId);
         }
 
-        final Long id = row.get(rmj.id);
-        final String name = row.get(rmj.name);
-        final String description = row.get(rmj.description);
-        final ZonedDateTime startDateTime = toZonedDateTime(row.get(rmj.startDatetime));
-        final String recurrence = row.get(rmj.recurrence);
-        final LocalDate createdOnDate = toLocalDate(row.get(rmj.createdDate));
-        final LocalDate updatedOnDate = toLocalDate(row.get(rmj.lastmodifiedDate));
-        final String emailRecipients = row.get(rmj.emailRecipients);
-        final String emailSubject = row.get(rmj.emailSubject);
-        final String emailMessage = row.get(rmj.emailMessage);
         final String emailAttachmentFileFormatString = row.get(rmj.emailAttachmentFileFormat);
-        EnumOptionData emailAttachmentFileFormat = null;
+        final EnumOptionData emailAttachmentFileFormat = emailAttachmentFileFormatString != null
+                ? ReportMailingJobEmailAttachmentFileFormat.newInstance(emailAttachmentFileFormatString).toEnumOptionData()
+                : null;
 
-        if (emailAttachmentFileFormatString != null) {
-            ReportMailingJobEmailAttachmentFileFormat format = ReportMailingJobEmailAttachmentFileFormat
-                    .newInstance(emailAttachmentFileFormatString);
-            emailAttachmentFileFormat = format.toEnumOptionData();
-        }
-
-        final String stretchyReportParamMap = row.get(rmj.stretchyReportParamMap);
-        final ZonedDateTime previousRunDateTime = toZonedDateTime(row.get(rmj.previousRunDatetime));
-        final ZonedDateTime nextRunDateTime = toZonedDateTime(row.get(rmj.nextRunDatetime));
-        final String previousRunStatus = row.get(rmj.previousRunStatus);
-        final String previousRunErrorLog = row.get(rmj.previousRunErrorLog);
-        final String previousRunErrorMessage = row.get(rmj.previousRunErrorMessage);
-        final Integer numberOfRuns = row.get(rmj.numberOfRuns);
-        final boolean isActive = Boolean.TRUE.equals(row.get(rmj.isActive));
-        final String createdByUsername = row.get(cbu.username);
-        final String createdByFirstname = row.get(cbu.firstname);
-        final String createdByLastname = row.get(cbu.lastname);
-        final String updatedByUsername = row.get(mbu.username);
-        final String updatedByFirstname = row.get(mbu.firstname);
-        final String updatedByLastname = row.get(mbu.lastname);
-        final ReportMailingJobTimelineData timeline = new ReportMailingJobTimelineData().setCreatedOnDate(createdOnDate)
-                .setCreatedByUsername(createdByUsername).setCreatedByFirstname(createdByFirstname).setCreatedByLastname(createdByLastname)
-                .setUpdatedOnDate(updatedOnDate).setUpdatedByUsername(updatedByUsername).setUpdatedByFirstname(updatedByFirstname)
-                .setUpdatedByLastname(updatedByLastname);
-        final Long runAsUserId = row.get(rmj.runAsUserid);
+        final ReportMailingJobTimelineData timeline = new ReportMailingJobTimelineData()
+                .setCreatedOnDate(toLocalDate(row.get(rmj.createdDate))).setCreatedByUsername(row.get(cbu.username))
+                .setCreatedByFirstname(row.get(cbu.firstname)).setCreatedByLastname(row.get(cbu.lastname))
+                .setUpdatedOnDate(toLocalDate(row.get(rmj.lastmodifiedDate))).setUpdatedByUsername(row.get(mbu.username))
+                .setUpdatedByFirstname(row.get(mbu.firstname)).setUpdatedByLastname(row.get(mbu.lastname));
 
         final Integer reportIdValue = row.get(sr.id);
-        final Long reportId = reportIdValue != null ? reportIdValue.longValue() : null;
-        final String reportName = row.get(sr.reportName);
-        final String reportType = row.get(sr.reportType);
-        final String reportSubType = row.get(sr.reportSubtype);
-        final String reportCategory = row.get(sr.reportCategory);
-        final String reportSql = row.get(sr.reportSql);
-        final String reportDescription = row.get(sr.description);
-        final boolean coreReport = Boolean.TRUE.equals(row.get(sr.coreReport));
-        final boolean useReport = Boolean.TRUE.equals(row.get(sr.useReport));
+        final ReportData stretchyReport = new ReportData(reportIdValue != null ? reportIdValue.longValue() : null, row.get(sr.reportName),
+                row.get(sr.reportType), row.get(sr.reportSubtype), row.get(sr.reportCategory), row.get(sr.description),
+                row.get(sr.reportSql), Boolean.TRUE.equals(row.get(sr.coreReport)), Boolean.TRUE.equals(row.get(sr.useReport)), null);
 
-        final ReportData stretchyReport = new ReportData(reportId, reportName, reportType, reportSubType, reportCategory, reportDescription,
-                reportSql, coreReport, useReport, null);
-
-        return ReportMailingJobData.newInstance(id, name, description, startDateTime, recurrence, timeline, emailRecipients, emailSubject,
-                emailMessage, emailAttachmentFileFormat, stretchyReport, stretchyReportParamMap, previousRunDateTime, nextRunDateTime,
-                previousRunStatus, previousRunErrorLog, previousRunErrorMessage, numberOfRuns, isActive, runAsUserId);
+        return ReportMailingJobData.newInstance(row.get(rmj.id), row.get(rmj.name), row.get(rmj.description),
+                toZonedDateTime(row.get(rmj.startDatetime)), row.get(rmj.recurrence), timeline, row.get(rmj.emailRecipients),
+                row.get(rmj.emailSubject), row.get(rmj.emailMessage), emailAttachmentFileFormat, stretchyReport,
+                row.get(rmj.stretchyReportParamMap), toZonedDateTime(row.get(rmj.previousRunDatetime)),
+                toZonedDateTime(row.get(rmj.nextRunDatetime)), row.get(rmj.previousRunStatus), row.get(rmj.previousRunErrorLog),
+                row.get(rmj.previousRunErrorMessage), row.get(rmj.numberOfRuns), Boolean.TRUE.equals(row.get(rmj.isActive)),
+                row.get(rmj.runAsUserid));
     }
 
     private static ZonedDateTime toZonedDateTime(final Timestamp timestamp) {
