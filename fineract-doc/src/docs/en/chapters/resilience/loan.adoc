@@ -7,13 +7,13 @@ TBD
 .Retry-able service function `recalculateInterest`
 [source,java]
 ----
-include::{rootdir}/fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/service/LoanWritePlatformServiceJpaRepositoryImpl.java[lines=3217..3247]
+include::{rootdir}/fineract-loan/src/main/java/org/apache/fineract/portfolio/loanaccount/service/LoanWritePlatformServiceJpaRepositoryImpl.java[lines=3217..3247]
 ----
 
 .Fallback function `fallbackRecalculateInterest`
 [source,java]
 ----
-include::{rootdir}/fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/service/LoanWritePlatformServiceJpaRepositoryImpl.java[lines=3255..3266]
+include::{rootdir}/fineract-loan/src/main/java/org/apache/fineract/portfolio/loanaccount/service/LoanWritePlatformServiceJpaRepositoryImpl.java[lines=3255..3266]
 ----
 
 .Retry configuration for `recalculateInterest`

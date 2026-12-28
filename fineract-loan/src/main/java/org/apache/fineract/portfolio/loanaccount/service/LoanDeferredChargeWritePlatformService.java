@@ -59,4 +59,14 @@ public interface LoanDeferredChargeWritePlatformService {
      *         non-deleted (open or closed) balance
      */
     Optional<LoanTransaction> reverseForLoanCharge(Long loanChargeId);
+
+    /**
+     * Whether the given loan charge has a non-deleted (open or closed) deferred charge balance.
+     */
+    boolean hasBalance(Long loanChargeId);
+
+    /**
+     * Whether the given loan has a deferred charge balance that is not closed.
+     */
+    boolean hasOpenBalances(Long loanId);
 }

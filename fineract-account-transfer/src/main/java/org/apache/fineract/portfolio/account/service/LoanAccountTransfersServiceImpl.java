@@ -18,10 +18,18 @@
  */
 package org.apache.fineract.portfolio.account.service;
 
+import java.util.Collection;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.portfolio.account.domain.AccountTransferDetailRepository;
+import org.apache.fineract.portfolio.account.domain.AccountTransferDetails;
 import org.apache.fineract.portfolio.account.domain.AccountTransferRepository;
+import org.apache.fineract.portfolio.account.domain.AccountTransferStandingInstruction;
 import org.apache.fineract.portfolio.account.domain.AccountTransferTransaction;
+import org.apache.fineract.portfolio.account.domain.StandingInstructionRepository;
+import org.apache.fineract.portfolio.account.domain.StandingInstructionStatus;
+import org.apache.fineract.portfolio.account.exception.AccountTransferNotFoundException;
 import org.apache.fineract.portfolio.interestpauses.service.LoanAccountTransfersService;
+import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class LoanAccountTransfersServiceImpl implements LoanAccountTransfersService {
 
     private final AccountTransferRepository accountTransferRepository;
+    private final AccountTransferDetailRepository accountTransferDetailRepository;
+    private final StandingInstructionRepository standingInstructionRepository;
 
     @Override
     @Transactional
@@ -39,6 +49,24 @@ public class LoanAccountTransfersServiceImpl implements LoanAccountTransfersServ
         if (transferTransaction != null) {
             transferTransaction.updateToLoanTransaction(newLoanTransaction);
             this.accountTransferRepository.save(transferTransaction);
+        }
+    }
+
+    @Override
+    public LoanTransaction getLoanTransactionOfTransfer(final Long transferId) {
+        final AccountTransferDetails transferDetails = this.accountTransferDetailRepository.findById(transferId)
+                .orElseThrow(() -> new AccountTransferNotFoundException(transferId));
+        return transferDetails.getAccountTransferTransactions().get(0).getToLoanTransaction();
+    }
+
+    @Override
+    @Transactional
+    public void disableActiveStandingInstructions(final Loan loan) {
+        final Collection<AccountTransferStandingInstruction> accountTransferStandingInstructions = this.standingInstructionRepository
+                .findByLoanAccountAndStatus(loan, StandingInstructionStatus.ACTIVE.getValue());
+        for (AccountTransferStandingInstruction accountTransferStandingInstruction : accountTransferStandingInstructions) {
+            accountTransferStandingInstruction.updateStatus(StandingInstructionStatus.DISABLED.getValue());
+            this.standingInstructionRepository.save(accountTransferStandingInstruction);
         }
     }
 

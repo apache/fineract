@@ -60,6 +60,7 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.transaction
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
+import org.apache.fineract.portfolio.loanaccount.contract.LoanNoteWriteService;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
@@ -83,8 +84,6 @@ import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTr
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDownPaymentFeeEventNotifier.FeeState;
 import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -93,7 +92,7 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
 
     private final LoanTransactionValidator loanTransactionValidator;
     private final LoanAccountDomainService loanAccountDomainService;
-    private final NoteRepository noteRepository;
+    private final LoanNoteWriteService loanNoteWriteService;
     private final LoanTransactionRepository loanTransactionRepository;
     private final LoanAssembler loanAssembler;
     private final FromJsonHelper fromApiJsonHelper;
@@ -189,8 +188,7 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
             final String noteText = command.stringValueOfParameterNamed("note");
             if (StringUtils.isNotBlank(noteText)) {
                 changes.put("note", noteText);
-                final Note note = Note.loanTransactionNote(loan, loanTransaction, noteText);
-                this.noteRepository.save(note);
+                this.loanNoteWriteService.createLoanTransactionNote(loan, loanTransaction, noteText);
             }
             loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan,
                     loan.isInterestBearingAndInterestRecalculationEnabled(), true);
@@ -255,8 +253,7 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
             changes.put("note", noteText);
-            final Note note = Note.loanNote(loan, noteText);
-            this.noteRepository.save(note);
+            this.loanNoteWriteService.createLoanNote(loan, noteText);
         }
 
         loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, loan.isInterestBearingAndInterestRecalculationEnabled(),
@@ -328,8 +325,7 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
             changes.put("note", noteText);
-            final Note note = Note.loanNote(loan, noteText);
-            this.noteRepository.save(note);
+            this.loanNoteWriteService.createLoanNote(loan, noteText);
         }
         businessEventNotifierService.notifyPostBusinessEvent(new LoanCloseAsRescheduleBusinessEvent(loan));
 
@@ -545,8 +541,7 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         String noteText = command.stringValueOfParameterNamed(LoanApiConstants.noteParameterName);
         if (StringUtils.isNotBlank(noteText)) {
             changes.put(LoanApiConstants.noteParameterName, noteText);
-            final Note note = Note.loanTransactionNote(loan, chargeOffTransaction, noteText);
-            this.noteRepository.save(note);
+            this.loanNoteWriteService.createLoanTransactionNote(loan, chargeOffTransaction, noteText);
         }
 
         final LoanChargeOffBehaviour chargeOffBehaviour = loan.getLoanProductRelatedDetail().getChargeOffBehaviour();

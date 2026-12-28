@@ -127,6 +127,16 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         });
     }
 
+    @Override
+    public boolean hasBalance(final Long loanChargeId) {
+        return deferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(loanChargeId).isPresent();
+    }
+
+    @Override
+    public boolean hasOpenBalances(final Long loanId) {
+        return !deferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loanId).isEmpty();
+    }
+
     private static LocalDate resolveWindowEndDate(final LoanCharge loanCharge, final LocalDate windowStart) {
         if (loanCharge.getAmortizationPeriodType() != ChargeAmortizationPeriodType.NUMBER_OF_DAYS
                 || loanCharge.getAmortizationDays() == null) {

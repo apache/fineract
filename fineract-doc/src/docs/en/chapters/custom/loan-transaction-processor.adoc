@@ -13,7 +13,7 @@ Fineract has 7 built-in loan transaction processors:
 .Default Loan Transaction Processor configuration
 [source,java]
 ----
-include::{rootdir}/fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/starter/LoanAccountAutoStarter.java[lines=38..80]
+include::{rootdir}/fineract-loan/src/main/java/org/apache/fineract/portfolio/loanaccount/starter/LoanAccountAutoStarter.java[lines=43..135]
 ----
 
 All default processor implementations are enabled by default, but can also be prevented from being loaded into memory by a simple configuration in `application.properties`. Use the environment variables you see below in your Kubernetes and Docker Compose deployments to override the default behavior.
@@ -96,7 +96,7 @@ This is the default factory auto-configuration.
 .Loan Transaction Processor Factory Auto-Configuration
 [source,java]
 ----
-include::{rootdir}/fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/starter/LoanAccountAutoStarter.java[lines=81..87]
+include::{rootdir}/fineract-loan/src/main/java/org/apache/fineract/portfolio/loanaccount/starter/LoanAccountAutoStarter.java[lines=137..143]
 ----
 
 If you need then you can override this, e.g. because you want to set a different default processor then you can do so in your custom module's auto-configuration.

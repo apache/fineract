@@ -19,6 +19,8 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.lenient;
@@ -32,6 +34,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
@@ -120,6 +123,25 @@ class LoanDeferredChargeWritePlatformServiceImplTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(deferredChargeBalanceRepository.saveAndFlush(any(LoanDeferredChargeBalance.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Test
+    void hasBalanceIsTrueOnlyForAChargeWithANonDeletedBalance() {
+        when(deferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(10L))
+                .thenReturn(Optional.of(new LoanDeferredChargeBalance()));
+        when(deferredChargeBalanceRepository.findByLoanChargeIdAndDeletedFalse(11L)).thenReturn(Optional.empty());
+
+        assertTrue(underTest.hasBalance(10L));
+        assertFalse(underTest.hasBalance(11L));
+    }
+
+    @Test
+    void hasOpenBalancesIsTrueOnlyForALoanWithABalanceThatIsNotClosed() {
+        when(deferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
+        when(deferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(2L)).thenReturn(List.of());
+
+        assertTrue(underTest.hasOpenBalances(1L));
+        assertFalse(underTest.hasOpenBalances(2L));
     }
 
     @Test
