@@ -20,6 +20,7 @@ package org.apache.fineract.investor.domain;
 
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -82,6 +83,12 @@ public interface ExternalAssetOwnerTransferRepository
     List<ExternalAssetOwnerTransfer> findAllByLoanIdAndSettlementDateAndStatusInAndEffectiveDateToGreaterThanEqual(
             @Param("loanId") Long loanId, @Param("settlementDate") LocalDate settlementDate,
             @Param("statuses") Collection<ExternalTransferStatus> statuses, @Param("effectiveDateTo") LocalDate effectiveDateTo);
+
+    @Query("SELECT MAX(e.settlementDate) FROM ExternalAssetOwnerTransfer e WHERE e.loanId = :loanId AND e.status IN :statuses"
+            + " AND e.settlementDate <= :date AND e.createdDate < :createdBefore")
+    Optional<LocalDate> findLatestSettlementDateUntil(@Param("loanId") Long loanId,
+            @Param("statuses") Collection<ExternalTransferStatus> statuses, @Param("date") LocalDate date,
+            @Param("createdBefore") OffsetDateTime createdBefore);
 
     @Query("select max(e.id) from ExternalAssetOwnerTransfer e where e.externalId = :externalTransferId")
     Optional<Long> findLastByExternalIdOrderByIdDesc(@Param("externalTransferId") ExternalId externalTransferId);
