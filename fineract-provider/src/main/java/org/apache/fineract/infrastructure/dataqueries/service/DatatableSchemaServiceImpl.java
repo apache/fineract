@@ -845,18 +845,19 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
 
     private void registerColumnCodeMapping(final Map<String, Long> codeMappings) {
         if (codeMappings != null && !codeMappings.isEmpty()) {
-            final String sql = "INSERT INTO x_table_column_code_mappings (column_alias_name, code_id) VALUES (?, ?)";
+            final QXTableColumnCodeMappings mapping = new QXTableColumnCodeMappings("mapping");
             for (final Map.Entry<String, Long> mapEntry : codeMappings.entrySet()) {
-                this.jdbcTemplate.update(sql, mapEntry.getKey(), mapEntry.getValue());
+                final Integer codeId = mapEntry.getValue() == null ? null : Math.toIntExact(mapEntry.getValue());
+                this.queryFactory.insert(mapping).set(mapping.columnAliasName, mapEntry.getKey()).set(mapping.codeId, codeId).execute();
             }
         }
     }
 
     private void deleteColumnCodeMapping(final List<String> columnNames) {
         if (columnNames != null && !columnNames.isEmpty()) {
-            final String sql = "DELETE FROM x_table_column_code_mappings WHERE column_alias_name = ?";
+            final QXTableColumnCodeMappings xTableColumnCodeMappings = new QXTableColumnCodeMappings("xTableColumnCodeMappings");
             for (final String columnName : columnNames) {
-                this.jdbcTemplate.update(sql, columnName);
+                queryFactory.delete(xTableColumnCodeMappings).where(xTableColumnCodeMappings.columnAliasName.eq(columnName)).execute();
             }
         }
     }
@@ -1076,9 +1077,9 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     private int getDatatableRowCount(final String datatableName) {
-        final String sql = "select count(*) from " + sqlGenerator.escape(datatableName);
-        Integer count = this.jdbcTemplate.queryForObject(sql, Integer.class); // NOSONAR
-        return count == null ? 0 : count;
+        final Expression<Object> table = Expressions.template(Object.class, sqlGenerator.escape(datatableName));
+        final Long count = queryFactory.select(Wildcard.count).from(table).fetchOne();
+        return count == null ? 0 : Math.toIntExact(count);
     }
 
     private boolean hasNonNullValues(final String datatableName, final String columnName) {

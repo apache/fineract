@@ -18,13 +18,23 @@
  */
 package org.apache.fineract.infrastructure.core.service.migration;
 
+import static org.apache.fineract.query.tenantstore.QTenantServerConnections.tenantServerConnections;
+
+import com.querydsl.core.QueryException;
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLTemplates;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;
 import liquibase.database.DatabaseConnection;
+import liquibase.database.core.MySQLDatabase;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.exception.CustomChangeException;
 import liquibase.exception.SetupException;
@@ -44,13 +54,6 @@ public class TenantReadOnlyPasswordEncryptionTask implements CustomTaskChange, A
 
     private static DatabasePasswordEncryptor databasePasswordEncryptor;
 
-    private static final String SELECT_READ_ONLY_PASSWORDS = """
-            SELECT id, readonly_schema_password
-            FROM tenant_server_connections
-            WHERE readonly_schema_password IS NOT NULL
-              AND readonly_schema_password <> ''
-            """;
-
     private static final String UPDATE_READ_ONLY_PASSWORD = """
             UPDATE tenant_server_connections
             SET readonly_schema_password = ?,
@@ -61,29 +64,27 @@ public class TenantReadOnlyPasswordEncryptionTask implements CustomTaskChange, A
             """;
 
     @Override
-    public void execute(Database database) throws CustomChangeException {
+    public void execute(final Database database) throws CustomChangeException {
         if (databasePasswordEncryptor == null) {
             throw new CustomChangeException("DatabasePasswordEncryptor is not initialized");
         }
 
         try {
-            DatabaseConnection connection = database.getConnection();
+            final DatabaseConnection connection = database.getConnection();
 
             if (!(connection instanceof JdbcConnection dbConn)) {
                 throw new CustomChangeException(
                         "Expected Liquibase JdbcConnection but got " + (connection == null ? "null" : connection.getClass().getName()));
             }
 
-            try (PreparedStatement selectStatement = dbConn.prepareStatement(SELECT_READ_ONLY_PASSWORDS);
-                    PreparedStatement updateStatement = dbConn.prepareStatement(UPDATE_READ_ONLY_PASSWORD);
-                    ResultSet rs = selectStatement.executeQuery()) {
+            try (PreparedStatement updateStatement = dbConn.prepareStatement(UPDATE_READ_ONLY_PASSWORD)) {
+                final List<Tuple> passwords = fetchReadOnlyPasswords(database, dbConn.getUnderlyingConnection());
+                final String masterPasswordHash = databasePasswordEncryptor.getMasterPasswordHash();
 
-                String masterPasswordHash = databasePasswordEncryptor.getMasterPasswordHash();
-
-                while (rs.next()) {
-                    long id = rs.getLong("id");
-                    String readOnlySchemaPassword = rs.getString("readonly_schema_password");
-                    String encryptedPassword = databasePasswordEncryptor.encrypt(readOnlySchemaPassword);
+                for (final Tuple row : passwords) {
+                    final long id = row.get(tenantServerConnections.id);
+                    final String readOnlySchemaPassword = row.get(tenantServerConnections.readonlySchemaPassword);
+                    final String encryptedPassword = databasePasswordEncryptor.encrypt(readOnlySchemaPassword);
 
                     updateStatement.setString(1, encryptedPassword);
                     updateStatement.setString(2, masterPasswordHash);
@@ -91,13 +92,27 @@ public class TenantReadOnlyPasswordEncryptionTask implements CustomTaskChange, A
                     updateStatement.executeUpdate();
                 }
             }
-        } catch (CustomChangeException e) {
+        } catch (final CustomChangeException e) {
             throw e;
-        } catch (SQLException e) {
-            throw new CustomChangeException("Failed to encrypt tenant read-only database passwords", e);
-        } catch (Exception e) {
-            throw new CustomChangeException("Unexpected error while encrypting tenant read-only database passwords", e);
+        } catch (final Exception e) {
+            throw encryptionFailure(e);
         }
+    }
+
+    private static CustomChangeException encryptionFailure(final Exception failure) {
+        final Throwable cause = failure instanceof QueryException ? failure.getCause() : failure;
+        if (cause instanceof SQLException sqlException) {
+            return new CustomChangeException("Failed to encrypt tenant read-only database passwords", sqlException);
+        }
+        return new CustomChangeException("Unexpected error while encrypting tenant read-only database passwords", failure);
+    }
+
+    static List<Tuple> fetchReadOnlyPasswords(final Database database, final Connection connection) {
+        final SQLTemplates templates = database instanceof MySQLDatabase ? MySQLTemplates.DEFAULT : PostgreSQLTemplates.DEFAULT;
+        return new SQLQuery<>(connection, templates).select(tenantServerConnections.id, tenantServerConnections.readonlySchemaPassword)
+                .from(tenantServerConnections)
+                .where(tenantServerConnections.readonlySchemaPassword.isNotNull(), tenantServerConnections.readonlySchemaPassword.ne(""))
+                .fetch();
     }
 
     @Override

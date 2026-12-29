@@ -92,6 +92,84 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     }
 
     @Test
+    public void testAverageDailyBalanceAccruesOneDayAtATimeAcrossMissedJobDays() {
+        runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+
+            final PostSavingsProductsRequest product = withMappings(
+                    accrualProduct(SavingsTestData.InterestCompoundingPeriodType.MONTHLY, SavingsTestData.InterestPostingPeriodType.MONTHLY,
+                            SavingsTestData.InterestCalculationType.AVERAGE_DAILY_BALANCE, INTEREST_RATE),
+                    accounts);
+
+            final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
+            assertNotNull(savingsProductId, "Failed to create average daily balance savings product.");
+
+            final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
+            deposit(savingsAccountId, AMOUNT, startDateString());
+
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+
+            final List<SavingsAccountTransactionData> accrualTransactions = savingsTransactionHelper
+                    .getAccrualTransactions(savingsAccountId);
+            verifyDailyAccruals(accrualTransactions, INTEREST_RATE);
+
+            final List<String> firstRun = accrualDatesAndAmounts(accrualTransactions);
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+            assertEquals(firstRun, accrualDatesAndAmounts(savingsTransactionHelper.getAccrualTransactions(savingsAccountId)),
+                    "Re-running the accrual job changed the accrual transactions.");
+        });
+    }
+
+    @Test
+    public void testAnniversaryPostingAccruesOneDayAtATime() {
+        runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+
+            final PostSavingsProductsRequest product = withMappings(accrualProduct(SavingsTestData.InterestCompoundingPeriodType.MONTHLY,
+                    SavingsTestData.InterestPostingPeriodType.ANNIVERSARY_MONTHLY, SavingsTestData.InterestCalculationType.DAILY_BALANCE,
+                    INTEREST_RATE), accounts);
+
+            final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
+            assertNotNull(savingsProductId, "Failed to create anniversary posting savings product.");
+
+            final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
+            deposit(savingsAccountId, AMOUNT, startDateString());
+
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+
+            verifyDailyAccruals(savingsTransactionHelper.getAccrualTransactions(savingsAccountId), INTEREST_RATE);
+        });
+    }
+
+    @Test
+    public void testDailyCompoundingWithMonthlyPostingCompoundsEachDay() {
+        runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
+            final AccrualAccounts accounts = createDistinctAccrualAccounts();
+
+            final PostSavingsProductsRequest product = withMappings(
+                    accrualProduct(SavingsTestData.InterestCompoundingPeriodType.DAILY, SavingsTestData.InterestPostingPeriodType.MONTHLY,
+                            SavingsTestData.InterestCalculationType.DAILY_BALANCE, INTEREST_RATE),
+                    accounts);
+
+            final Long savingsProductId = savingsProductHelper.createSavingsProduct(product).getResourceId();
+            assertNotNull(savingsProductId, "Failed to create daily compounding savings product.");
+
+            final Long savingsAccountId = createActiveSavingsAccount(savingsProductId);
+            deposit(savingsAccountId, AMOUNT, startDateString());
+
+            schedulerHelper.executeAndAwaitJob(ACCRUAL_JOB);
+
+            final List<SavingsAccountTransactionData> accrualTransactions = savingsTransactionHelper
+                    .getAccrualTransactions(savingsAccountId);
+            verifyDailyAccrualDates(accrualTransactions);
+
+            final List<SavingsAccountTransactionData> byDate = accrualTransactions.stream()
+                    .sorted(Comparator.comparing(SavingsAccountTransactionData::getDate)).toList();
+            verifyDailyCompounding(byDate, INTEREST_RATE);
+        });
+    }
+
+    @Test
     public void testNegativeAccrualPostsCorrectJournalEntries() {
         runAtWithSavingsCleanup(BUSINESS_DATE, () -> {
             final PostSavingsProductsRequest product = withMappings(accrualProduct(OVERDRAFT_INTEREST_RATE).allowOverdraft(true), accounts)
@@ -635,12 +713,15 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
 
     /** Ordered the way the server does it: the annual rate becomes a daily one before it is applied. */
     private BigDecimal dailyInterest(final Double interestRate) {
+        return dailyInterestOn(new BigDecimal(AMOUNT), interestRate);
+    }
+
+    private BigDecimal dailyInterestOn(final BigDecimal balance, final Double interestRate) {
         final BigDecimal interestRateAsFraction = BigDecimal.valueOf(interestRate).divide(PERCENT);
         final BigDecimal multiplicand = BigDecimal.ONE
                 .divide(BigDecimal.valueOf(SavingsTestData.InterestCalculationDaysInYearType.DAYS_365), MathContext.DECIMAL64);
         final BigDecimal dailyInterestRate = interestRateAsFraction.multiply(multiplicand, MathContext.DECIMAL64);
-        return new BigDecimal(AMOUNT).multiply(dailyInterestRate, MathContext.DECIMAL64).setScale(DIGITS_AFTER_DECIMAL,
-                RoundingMode.HALF_EVEN);
+        return balance.multiply(dailyInterestRate, MathContext.DECIMAL64).setScale(DIGITS_AFTER_DECIMAL, RoundingMode.HALF_EVEN);
     }
 
     private List<JournalEntryTransactionItem> journalEntriesOf(final SavingsAccountTransactionData transaction) {
@@ -760,10 +841,49 @@ public class SavingsAccrualAccountingIntegrationTest extends FeignSavingsTestBas
     }
 
     private PostSavingsProductsRequest accrualProduct(final Double nominalAnnualInterestRate) {
-        return SavingsRequestBuilders
-                .savingsProduct(SavingsTestData.InterestCompoundingPeriodType.MONTHLY, SavingsTestData.InterestPostingPeriodType.MONTHLY,
-                        SavingsTestData.InterestCalculationType.DAILY_BALANCE)
+        return accrualProduct(SavingsTestData.InterestCompoundingPeriodType.MONTHLY, SavingsTestData.InterestPostingPeriodType.MONTHLY,
+                SavingsTestData.InterestCalculationType.DAILY_BALANCE, nominalAnnualInterestRate);
+    }
+
+    private PostSavingsProductsRequest accrualProduct(final int interestCompoundingPeriodType, final int interestPostingPeriodType,
+            final int interestCalculationType, final Double nominalAnnualInterestRate) {
+        return SavingsRequestBuilders.savingsProduct(interestCompoundingPeriodType, interestPostingPeriodType, interestCalculationType)
                 .nominalAnnualInterestRate(nominalAnnualInterestRate)//
                 .accountingRule(SavingsTestData.AccountingRule.ACCRUAL_PERIODIC);
+    }
+
+    private void verifyDailyAccruals(final List<SavingsAccountTransactionData> accrualTransactions, final Double interestRate) {
+        assertFalse(accrualTransactions.isEmpty(), "No accrual transactions were found.");
+        verifyEveryAccrualIsOneDayOfInterest(accrualTransactions, interestRate);
+        verifyDailyAccrualDates(accrualTransactions);
+    }
+
+    private void verifyDailyAccrualDates(final List<SavingsAccountTransactionData> accrualTransactions) {
+        assertFalse(accrualTransactions.isEmpty(), "No accrual transactions were found.");
+        assertTrue(accrualTransactions.stream().noneMatch(accrual -> Boolean.TRUE.equals(accrual.getReversed())),
+                "Some accrual transactions were reversed.");
+        final List<LocalDate> dates = accrualTransactions.stream().map(SavingsAccountTransactionData::getDate).sorted().toList();
+        assertEquals(dates.stream().distinct().count(), dates.size(), "More than one accrual was booked for a day.");
+        assertEquals(TODAY.minusDays(DAYS_TO_SUBTRACT), dates.get(0), "The activation day was not accrued.");
+        for (int i = 1; i < dates.size(); i++) {
+            assertEquals(dates.get(i - 1).plusDays(1), dates.get(i), "Accrual dates skip a day before " + dates.get(i));
+        }
+        assertEquals(TODAY, dates.get(dates.size() - 1), "The last accrual date should be the business date.");
+        assertEquals(DAYS_TO_SUBTRACT + 1, dates.size(), "Expected one daily accrual for each day from activation to the business date.");
+    }
+
+    private void verifyDailyCompounding(final List<SavingsAccountTransactionData> accrualTransactions, final Double interestRate) {
+        BigDecimal accrued = BigDecimal.ZERO;
+        for (SavingsAccountTransactionData accrual : accrualTransactions) {
+            final BigDecimal expected = dailyInterestOn(new BigDecimal(AMOUNT).add(accrued), interestRate);
+            SavingsTestValidators.verifyAmount(expected, accrual.getAmount(), "Verifying the accrual of " + accrual.getDate());
+            accrued = accrued.add(expected);
+        }
+    }
+
+    private List<String> accrualDatesAndAmounts(final List<SavingsAccountTransactionData> accrualTransactions) {
+        return accrualTransactions.stream()
+                .map(accrual -> accrual.getDate() + "=" + accrual.getAmount().stripTrailingZeros().toPlainString()).sorted()
+                .collect(Collectors.toList());
     }
 }

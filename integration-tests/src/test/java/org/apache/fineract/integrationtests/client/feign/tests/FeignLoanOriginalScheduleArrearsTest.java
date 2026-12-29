@@ -35,11 +35,7 @@ public class FeignLoanOriginalScheduleArrearsTest extends FeignLoanTestBase {
     void ageingJobUsesOriginalScheduleAndEachLoansRepaymentAndWaiverTotals() {
         runAt("01 January 2026", () -> {
             Long clientId = createClient("01 January 2026");
-            PostLoanProductsRequest product = fourInstallmentsCumulativeWithInterestRecalculation().numberOfRepayments(2)
-                    .interestRatePerPeriod(12.0).amortizationType(LoanTestData.AmortizationType.EQUAL_PRINCIPAL)
-                    .interestCalculationPeriodType(LoanTestData.InterestCalculationPeriodType.DAILY).isArrearsBasedOnOriginalSchedule(true)
-                    .graceOnArrearsAgeing(3).enableAccrualActivityPosting(false);
-            Long productId = createLoanProduct(product);
+            Long productId = createLoanProduct(originalScheduleProductWithThreeDaysGrace());
             Long principalRepaidLoanId = createLoan(clientId, productId, 2000.0);
             Long interestRepaidLoanId = createLoan(clientId, productId, 3000.0);
 
@@ -76,6 +72,42 @@ public class FeignLoanOriginalScheduleArrearsTest extends FeignLoanTestBase {
             schedulerHelper.executeAndAwaitJob("Update Loan Arrears Ageing");
             expected.forEach(this::assertArrears);
         });
+    }
+
+    @Test
+    void ageingJobCountsAnInstalmentOnlyAfterItsGraceWindowHasPassed() {
+        runAt("01 January 2026", () -> {
+            Long clientId = createClient("01 January 2026");
+            Long loanId = createLoan(clientId, createLoanProduct(originalScheduleProductWithThreeDaysGrace()), 1000.0);
+
+            List<GetLoansLoanIdRepaymentPeriod> periods = getLoanDetails(loanId).getRepaymentSchedule().getPeriods();
+            GetLoansLoanIdRepaymentPeriod firstPeriod = periods.get(1);
+            GetLoansLoanIdRepaymentPeriod secondPeriod = periods.get(2);
+            assertThat(firstPeriod.getDueDate()).isEqualTo(LocalDate.of(2026, 2, 1));
+            assertThat(secondPeriod.getDueDate()).isEqualTo(LocalDate.of(2026, 3, 1));
+
+            // Cutoff is 04 March - 3 days = 01 March. Only instalments due before the cutoff count, so the second
+            // instalment
+            // (due exactly on the cutoff) is still inside its grace window. Grace 0 or 2 would count it here.
+            updateBusinessDate("04 March 2026");
+            schedulerHelper.executeAndAwaitJob("Update Loan Arrears Ageing");
+            assertArrears(
+                    new ExpectedArrears(loanId, firstPeriod.getPrincipalDue(), firstPeriod.getInterestDue(), firstPeriod.getDueDate()));
+
+            // Cutoff moves to 02 March, so the second instalment is now past its grace window. Grace 4 would still
+            // leave it out.
+            updateBusinessDate("05 March 2026");
+            schedulerHelper.executeAndAwaitJob("Update Loan Arrears Ageing");
+            assertArrears(new ExpectedArrears(loanId, firstPeriod.getPrincipalDue().add(secondPeriod.getPrincipalDue()),
+                    firstPeriod.getInterestDue().add(secondPeriod.getInterestDue()), firstPeriod.getDueDate()));
+        });
+    }
+
+    private PostLoanProductsRequest originalScheduleProductWithThreeDaysGrace() {
+        return fourInstallmentsCumulativeWithInterestRecalculation().numberOfRepayments(2).interestRatePerPeriod(12.0)
+                .amortizationType(LoanTestData.AmortizationType.EQUAL_PRINCIPAL)
+                .interestCalculationPeriodType(LoanTestData.InterestCalculationPeriodType.DAILY).isArrearsBasedOnOriginalSchedule(true)
+                .graceOnArrearsAgeing(3).enableAccrualActivityPosting(false);
     }
 
     private Long createLoan(Long clientId, Long productId, double principal) {

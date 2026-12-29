@@ -830,6 +830,7 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         return switch (transaction.getTypeOf()) {
             case DISCOUNT_FEE_ADJUSTMENT -> undoDiscountFeeAdjustment(loan, transaction, command);
             case CHARGEBACK -> undoChargeback(loan, transaction, command);
+            case CREDIT_BALANCE_REFUND -> undoCreditBalanceRefund(loan, transaction, command);
             // A recovery payment never entered the balance, so the generic undo (which rewinds an allocation and
             // replays the schedule) does not apply: it has its own reversal, allowed while the loan is written off.
             case RECOVERY_REPAYMENT -> recoveryPaymentWriteService.undoRecoveryPayment(loan, transaction, command);
@@ -1547,29 +1548,56 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
             transactionReprocessingService.reprocessTransactions(loan);
         }
 
+        return completeUndoOfOverpaymentConsumer(loan, chargeback, oldStatus, command);
+    }
+
+    /**
+     * Undoes a credit balance refund. The history is always replayed without it: the refunded amount becomes
+     * overpayment again, the principal that the refund made due again is removed, and later refunds and chargebacks get
+     * a new split.
+     */
+    private CommandProcessingResult undoCreditBalanceRefund(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction refund,
+            final JsonCommand command) {
+        validator.validateUndoTransaction(command, loan, refund);
+
+        final LoanStatus oldStatus = loan.getLoanStatus();
+        reverseTransaction(refund, externalIdFactory
+                .create(command.stringValueOfParameterNamedAllowingNull(WorkingCapitalLoanConstants.reversalExternalIdParamName)));
+        transactionReprocessingService.reprocessTransactions(loan);
+
+        return completeUndoOfOverpaymentConsumer(loan, refund, oldStatus, command);
+    }
+
+    /**
+     * Completes the undo of a transaction that used the overpayment: a chargeback or a credit balance refund. The
+     * caller reversed the transaction and corrected the balance and the amortization schedule before this call.
+     */
+    private CommandProcessingResult completeUndoOfOverpaymentConsumer(final WorkingCapitalLoan loan,
+            final WorkingCapitalLoanTransaction undoneTransaction, final LoanStatus oldStatus, final JsonCommand command) {
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
         breachScheduleService.syncChargebackAmounts(loan);
         breachScheduleService.recalculatePastDueAmount(loan);
-        accountingProcessor.postReversalJournalEntries(loan, chargeback);
+        accountingProcessor.postReversalJournalEntries(loan, undoneTransaction);
 
-        final LocalDate reversedOnDate = chargeback.getReversedOnDate();
+        final LocalDate reversedOnDate = undoneTransaction.getReversedOnDate();
         stateMachine.determineAndTransition(loan, reversedOnDate);
         breachScheduleService.rederiveNearBreachIfReopened(loan, oldStatus);
-        // A chargeback can stop the overpayment. Then the undo makes the loan overpaid again, and the state machine
-        // sets the overpaid-on date to the undo date. A later repayment can also make the loan overpaid again before
-        // the undo. In both cases the undo can move the start of the overpaid period back, and the guarded
+        // The undone transaction can stop the overpayment. Then the undo makes the loan overpaid again, and the state
+        // machine sets the overpaid-on date to the undo date. A later repayment can also make the loan overpaid again
+        // before the undo. In both cases the undo can move the start of the overpaid period back, and the guarded
         // recalculation does not see this when the transactions have the same date as the undo. Thus, find the date
         // again without the guard.
         transactionProcessor.rederiveOverpaidOnDate(loan);
         transactionProcessor.recalculateSettlementDates(loan);
-        // COB can post an amortization adjustment while the chargeback is active. If the undo settles the loan, COB
-        // does not process the loan again. Thus, recognize the remaining discount fee here, on the undo date.
+        // COB can post an amortization adjustment while the transaction is active. If the undo settles the loan, COB
+        // does not process the loan again. Thus, recognize the remaining discount fee and charge income here.
         transactionProcessor.triggerInlineAmortizationIfLoanClosed(loan, reversedOnDate);
+        chargeAccrualService.accrueOnClosure(loan, transactionProcessor.closureIncomeDate(loan, reversedOnDate));
 
         final Map<String, Object> changes = new LinkedHashMap<>();
         changes.put("reversed", true);
-        changes.put(WorkingCapitalLoanConstants.reversalExternalIdParamName, reversalExternalId);
+        changes.put(WorkingCapitalLoanConstants.reversalExternalIdParamName, undoneTransaction.getReversalExternalId());
         changes.put("reversedOnDate", reversedOnDate);
         changes.put("status", loan.getLoanStatus());
         handleNote(loan, command, changes);
@@ -1577,12 +1605,12 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
 
         delinquencyClassificationService.classifyDelinquencyOnFinalState(loan,
                 loan.getLoanStatus() != oldStatus ? WorkingCapitalLoanDelinquencyClassificationMode.ALWAYS : delinquencyClassification);
-        adjustTransactionEventPublisher.publishReversal(loan.getId(), chargeback);
+        adjustTransactionEventPublisher.publishReversal(loan.getId(), undoneTransaction);
         notifyBalanceChanged(loan);
         notifyStatusChanged(loan, oldStatus);
 
-        return new CommandProcessingResultBuilder().withCommandId(command.commandId()).withEntityId(chargeback.getId())
-                .withEntityExternalId(chargeback.getExternalId()).withOfficeId(loan.getOfficeId()).withClientId(loan.getClientId())
+        return new CommandProcessingResultBuilder().withCommandId(command.commandId()).withEntityId(undoneTransaction.getId())
+                .withEntityExternalId(undoneTransaction.getExternalId()).withOfficeId(loan.getOfficeId()).withClientId(loan.getClientId())
                 .withLoanId(loan.getId()).withLoanExternalId(loan.getExternalId()).with(changes).build();
     }
 

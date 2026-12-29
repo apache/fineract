@@ -94,7 +94,8 @@ public class GenericDataServiceImpl implements GenericDataService {
             return new GenericResultsetData(columnHeaders, resultsetDataRows);
         } catch (DataAccessException e) {
             log.error("Reporting error: {}", e.getMessage());
-            throw ErrorHandler.getMappable(e, "error.msg.report.unknown.data.integrity.issue", e.getClass().getName(), null, e);
+            throw ErrorHandler.getMappable(e, "error.msg.report.unknown.data.integrity.issue",
+                    "The report could not be generated because of a database error.", null, e);
         }
     }
 
@@ -120,7 +121,8 @@ public class GenericDataServiceImpl implements GenericDataService {
             return new GenericResultsetData(columnHeaders, resultsetDataRows);
         } catch (DataAccessException e) {
             log.error("Reporting error: {}", e.getMessage());
-            throw ErrorHandler.getMappable(e, "error.msg.report.unknown.data.integrity.issue", e.getClass().getName(), null, e);
+            throw ErrorHandler.getMappable(e, "error.msg.report.unknown.data.integrity.issue",
+                    "The report could not be generated because of a database error.", null, e);
         }
     }
 
@@ -182,7 +184,7 @@ public class GenericDataServiceImpl implements GenericDataService {
     }
 
     @NonNull
-    private static List<ResultsetRowData> fillResultsetRowData(SqlRowSet rs, List<ResultsetColumnHeaderData> columnHeaders) {
+    static List<ResultsetRowData> fillResultsetRowData(final SqlRowSet rs, final List<ResultsetColumnHeaderData> columnHeaders) {
         final SqlRowSetMetaData rsmd = rs.getMetaData();
         final List<ResultsetRowData> resultsetDataRows = new ArrayList<>();
         while (rs.next()) {

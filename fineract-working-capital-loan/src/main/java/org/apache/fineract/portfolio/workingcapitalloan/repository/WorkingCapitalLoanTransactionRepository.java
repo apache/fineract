@@ -222,15 +222,15 @@ public interface WorkingCapitalLoanTransactionRepository extends JpaRepository<W
     LocalDate findLatestActiveTransactionDateWithDuePortion(@Param("wcLoanId") Long wcLoanId,
             @Param("transactionTypes") List<LoanTransactionType> transactionTypes);
 
-    /** Whether the loan carries a non-reversed transaction of the given type dated exactly on {@code date}. */
+    /** Whether the loan carries a non-reversed transaction of the given type dated after {@code date}. */
     @Query("""
             SELECT CASE WHEN COUNT(t) > 0 THEN TRUE ELSE FALSE END FROM WorkingCapitalLoanTransaction t
             WHERE t.wcLoan.id = :wcLoanId
             AND t.reversed = FALSE
             AND t.transactionType = :transactionType
-            AND t.transactionDate = :date
+            AND t.transactionDate > :date
             """)
-    boolean existsActiveTransactionOn(@Param("wcLoanId") Long wcLoanId, @Param("transactionType") LoanTransactionType transactionType,
+    boolean existsActiveTransactionAfter(@Param("wcLoanId") Long wcLoanId, @Param("transactionType") LoanTransactionType transactionType,
             @Param("date") LocalDate date);
 
     /**

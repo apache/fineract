@@ -178,6 +178,7 @@ public class EmailApiResource {
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = EmailData.class)))
     @AlternativeOperationId("retrieveOne_1")
     public String retrieveOne(@PathParam("resourceId") final Long resourceId, @Context final UriInfo uriInfo) {
+        context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
         final EmailData emailMessage = readPlatformService.retrieveOne(resourceId);
 

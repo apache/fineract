@@ -46,4 +46,19 @@ public interface LoanDeferredChargeBalanceRepository
     Optional<LoanDeferredChargeBalance> findByLoanIdAndLoanTransactionIdAndDeletedFalseAndClosedFalse(Long loanId, Long loanTransactionId);
 
     Optional<LoanDeferredChargeBalance> findByLoanTransactionId(Long loanTransactionId);
+
+    /**
+     * Open deferred charge balance whose DEFERRED_CHARGE base transaction is linked from {@code transactionId} (waive
+     * or charge-adjustment). Mirrors capitalized-income {@code findBalanceForAdjustment}.
+     */
+    @Query("""
+            SELECT b FROM LoanDeferredChargeBalance b, LoanTransaction lt, LoanTransactionRelation ltr
+            WHERE lt.loan.id = b.loan.id
+              AND ltr.fromTransaction.id = :transactionId
+              AND ltr.toTransaction.id = lt.id
+              AND b.loanTransaction.id = lt.id
+              AND b.deleted = false
+              AND b.closed = false
+            """)
+    LoanDeferredChargeBalance findBalanceForAdjustment(@Param("transactionId") Long transactionId);
 }

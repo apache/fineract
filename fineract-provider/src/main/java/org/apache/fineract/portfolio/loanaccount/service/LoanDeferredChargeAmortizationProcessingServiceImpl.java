@@ -22,6 +22,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
@@ -45,6 +47,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationT
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.util.EqualAmortizationUtil;
+import org.apache.fineract.portfolio.loanaccount.util.EqualAmortizationUtil.AmortizationAdjustment;
 import org.jspecify.annotations.NonNull;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,12 +86,15 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                     // EFFECTIVE_RATE recognition is out of scope for this COB step; leave unrecognized untouched.
                     continue;
                 }
-                final List<LoanTransaction> adjustments = loanTransactionRepository.findAdjustments(balance.getLoanTransaction());
+                final List<LoanTransaction> adjustmentTxns = loanTransactionRepository.findAdjustments(balance.getLoanTransaction());
                 final BigDecimal alreadyAmortizedAmount = loanAmortizationAllocationService
                         .calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(), loan.getId());
-                if (MathUtil.isZero(balance.getUnrecognizedAmount()) && adjustments.isEmpty()) {
+                // Waive after charge-off folds charged_off into amount_adjustment without an ADJUSTMENT relation; U=0
+                // and no linked adjustments means there is nothing left for COB to recognize or claw back.
+                if (MathUtil.isZero(balance.getUnrecognizedAmount()) && adjustmentTxns.isEmpty()) {
                     continue;
                 }
+                final List<AmortizationAdjustment> adjustments = adjustmentsForBalance(balance, adjustmentTxns);
                 final LocalDate windowEnd = resolveWindowEnd(balance, maturityDate);
                 final BigDecimal grossAmortizedAmount = loanAmortizationAllocationService
                         .calculateGrossAmortizedAmount(balance.getLoanTransaction().getId(), loan.getId());
@@ -100,10 +106,8 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                 if (DateUtils.isAfter(effectiveTillDate, windowEnd)) {
                     effectiveTillDate = windowEnd;
                 }
-                final BigDecimal amortizationTillDate = EqualAmortizationUtil
-                        .calculateTotalAmortizationTillDate(balance.getAmount(), balance.getDate(),
-                                EqualAmortizationUtil.toAdjustments(adjustments), windowEnd, effectiveTillDate, loan.getCurrency())
-                        .getAmount();
+                final BigDecimal amortizationTillDate = EqualAmortizationUtil.calculateTotalAmortizationTillDate(balance.getAmount(),
+                        balance.getDate(), adjustments, windowEnd, effectiveTillDate, loan.getCurrency()).getAmount();
                 if (alreadyAmortizedAmount.compareTo(amortizationTillDate) > 0) {
                     amortizationAmount = alreadyAmortizedAmount.subtract(amortizationTillDate);
                     amortizationType = AmortizationType.AM_ADJ;
@@ -113,7 +117,9 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                 }
                 balance.setUnrecognizedAmount(MathUtil.subtract(balance.getAmount(), balance.getAmountAdjustment(), amortizationTillDate));
             } else {
-                amortizationAmount = balance.getAmount().subtract(balance.getUnrecognizedAmount());
+                // Reverse only previously recognized income (not amount − unrecognized, which includes adjustments).
+                amortizationAmount = loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(),
+                        loan.getId());
                 amortizationType = AmortizationType.AM_ADJ;
                 balance.setClosed(true);
             }
@@ -133,6 +139,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
         }
 
         final LocalDate transactionDate = getFinalDeferredChargeAmortizationTransactionDate(loan);
+        final LocalDate maturityDate = loan.getMaturityDate() != null ? loan.getMaturityDate() : transactionDate;
         final AmortizationBuckets buckets = new AmortizationBuckets();
         for (final LoanDeferredChargeBalance balance : balances) {
             BigDecimal amortizationAmount;
@@ -141,17 +148,32 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                 if (balance.getCalculationType() == ChargeAmortizationCalculationType.EFFECTIVE_RATE) {
                     continue;
                 }
-                // Waive posts Dr deferred / Cr receivable for the waived amount but does not yet reduce
-                // unrecognizedAmount. Release only the non-waived remainder; leave the waived part in unrecognized so
-                // undo-waive after reopen can still recognize it. A later closure subtracts amountWaived again.
-                final BigDecimal unrecognized = MathUtil.nullToZero(balance.getUnrecognizedAmount());
-                final BigDecimal amountWaived = balance.getLoanCharge() == null ? BigDecimal.ZERO
-                        : MathUtil.nullToZero(balance.getLoanCharge().getAmountWaived(loan.getCurrency()).getAmount());
-                amortizationAmount = MathUtil.subtractToZero(unrecognized, amountWaived);
-                amortizationType = AmortizationType.AM;
-                balance.setUnrecognizedAmount(MathUtil.subtractToZero(unrecognized, amortizationAmount));
+                // Charge-off already released remaining unrecognized (and may have linked ADJUSTMENT after that). Do
+                // not recalculate AM/AM_ADJ on closure — that would claw back fee income a second time.
+                if (loan.isChargedOff()) {
+                    continue;
+                }
+                // Recalculate to window end (same approach as capitalized income / buy-down fee on closure) so a
+                // waive or charge adjustment after partial recognition can reverse excess recognized income, not only
+                // release remaining unrecognized.
+                final List<LoanTransaction> adjustmentTxns = loanTransactionRepository.findAdjustments(balance.getLoanTransaction());
+                final List<AmortizationAdjustment> adjustments = adjustmentsForBalance(balance, adjustmentTxns);
+                final BigDecimal alreadyAmortizedAmount = loanAmortizationAllocationService
+                        .calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(), loan.getId());
+                final LocalDate windowEnd = resolveWindowEnd(balance, maturityDate);
+                final BigDecimal amortizationTillDate = EqualAmortizationUtil.calculateTotalAmortizationTillDate(balance.getAmount(),
+                        balance.getDate(), adjustments, windowEnd, windowEnd, loan.getCurrency()).getAmount();
+                if (alreadyAmortizedAmount.compareTo(amortizationTillDate) > 0) {
+                    amortizationAmount = alreadyAmortizedAmount.subtract(amortizationTillDate);
+                    amortizationType = AmortizationType.AM_ADJ;
+                } else {
+                    amortizationAmount = amortizationTillDate.subtract(alreadyAmortizedAmount);
+                    amortizationType = AmortizationType.AM;
+                }
+                balance.setUnrecognizedAmount(BigDecimal.ZERO);
             } else {
-                amortizationAmount = balance.getAmount().subtract(balance.getUnrecognizedAmount());
+                amortizationAmount = loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(),
+                        loan.getId());
                 amortizationType = AmortizationType.AM_ADJ;
                 balance.setClosed(true);
             }
@@ -168,6 +190,22 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
         reverseDeferredChargeActivityAfter(loan, chargeOffDate);
         loanDeferredChargeWritePlatformService.createDueSpecifiedDueDateDeferrals(loan, chargeOffDate);
         processDeferredChargeAmortizationTillDate(loan, chargeOffDate, true);
+        storeWindowEndBeforeChargeOff(loan, chargeOffDate);
+    }
+
+    /**
+     * The charge-off can shorten the loan (ACCELERATE_MATURITY). A later settlement against the charge-off needs the
+     * window end that the catch-up amortization used.
+     */
+    private void storeWindowEndBeforeChargeOff(final Loan loan, final LocalDate chargeOffDate) {
+        final LocalDate maturityDate = loan.getMaturityDate() != null ? loan.getMaturityDate() : chargeOffDate;
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository
+                .findAllByLoanIdAndDeletedFalseAndClosedFalse(loan.getId());
+        if (balances.isEmpty()) {
+            return;
+        }
+        balances.forEach(balance -> balance.setChargeOffWindowEndDate(resolveWindowEnd(balance, maturityDate)));
+        loanDeferredChargeBalanceRepository.saveAll(balances);
     }
 
     /**
@@ -265,17 +303,15 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                 if (balance.getCalculationType() == ChargeAmortizationCalculationType.EFFECTIVE_RATE) {
                     continue;
                 }
-                // Same as closure: waive already cleared receivable via deferred liability but does not reduce
-                // unrecognizedAmount yet — release only the non-waived remainder and leave the waived part.
-                final BigDecimal unrecognized = MathUtil.nullToZero(balance.getUnrecognizedAmount());
-                final BigDecimal amountWaived = balance.getLoanCharge() == null ? BigDecimal.ZERO
-                        : MathUtil.nullToZero(balance.getLoanCharge().getAmountWaived(loan.getCurrency()).getAmount());
-                amortizationAmount = MathUtil.subtractToZero(unrecognized, amountWaived);
+                // Waives and charge adjustments made before the charge-off already reduced unrecognized. A partly paid
+                // and then waived charge releases only its paid part here.
+                amortizationAmount = MathUtil.nullToZero(balance.getUnrecognizedAmount());
                 amortizationType = AmortizationType.AM;
                 balance.setChargedOffAmount(amortizationAmount);
-                balance.setUnrecognizedAmount(MathUtil.subtractToZero(unrecognized, amortizationAmount));
+                balance.setUnrecognizedAmount(BigDecimal.ZERO);
             } else {
-                amortizationAmount = balance.getAmount().subtract(balance.getUnrecognizedAmount());
+                amortizationAmount = loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(),
+                        loan.getId());
                 amortizationType = AmortizationType.AM_ADJ;
                 balance.setClosed(true);
             }
@@ -290,24 +326,63 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
     @Transactional
     public void processDeferredChargeAmortizationOnLoanUndoChargeOff(@NonNull final LoanTransaction chargeOffTransaction) {
         final Loan loan = chargeOffTransaction.getLoan();
+        reverseAmortizationOfChargeOff(loan, chargeOffTransaction,
+                transaction -> isRelatedToChargeOffOrItsReplay(transaction, chargeOffTransaction));
+        restoreBalancesAfterChargeOff(loan, balance -> waivedAmountWithoutAdjustment(loan, balance));
+    }
 
-        loan.getLoanTransactions().stream()
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationOnChargeOffLift(@NonNull final LoanTransaction liftedChargeOff) {
+        final Loan loan = liftedChargeOff.getLoan();
+        reverseAmortizationOfChargeOff(loan, liftedChargeOff, transaction -> isRelatedToChargeOffOrItsReplay(transaction, liftedChargeOff));
+        // A waive that caused this replay is not linked yet. Its own lifecycle adjustment changes the balance later, so
+        // fold only the waives made after the charge-off.
+        restoreBalancesAfterChargeOff(loan, balance -> waivedAmountWithoutAdjustment(loan, balance)
+                .min(waivedAmountAfter(loan, balance, liftedChargeOff.getTransactionDate())));
+    }
+
+    /**
+     * Reverses the amortization RELATED to the charge-off. The flush is necessary because a replay runs with flush mode
+     * COMMIT: without it, the queries for the recognized amount still count the reversed transactions.
+     */
+    private void reverseAmortizationOfChargeOff(final Loan loan, final LoanTransaction chargeOffTransaction,
+            final Predicate<LoanTransaction> relatedToChargeOff) {
+        final List<LoanTransaction> amortizations = loan.getLoanTransactions().stream()
                 .filter(transaction -> transaction.isDeferredChargeAmortization() || transaction.isDeferredChargeAmortizationAdjustment())
                 .filter(transaction -> transaction.getTransactionDate().equals(chargeOffTransaction.getTransactionDate())
-                        && isRelatedToChargeOffOrItsReplay(transaction, chargeOffTransaction))
-                .forEach(transaction -> {
-                    transaction.reverse();
-                    journalEntryPoster.postJournalEntriesForLoanTransaction(transaction, false, false);
-                    final LoanAdjustTransactionBusinessEvent.Data data = new LoanAdjustTransactionBusinessEvent.Data(transaction);
-                    businessEventNotifierService.notifyPostBusinessEvent(new LoanAdjustTransactionBusinessEvent(data));
-                });
+                        && relatedToChargeOff.test(transaction))
+                .toList();
+        if (amortizations.isEmpty()) {
+            return;
+        }
+        amortizations.forEach(transaction -> {
+            transaction.reverse();
+            journalEntryPoster.postJournalEntriesForLoanTransaction(transaction, false, false);
+            final LoanAdjustTransactionBusinessEvent.Data data = new LoanAdjustTransactionBusinessEvent.Data(transaction);
+            businessEventNotifierService.notifyPostBusinessEvent(new LoanAdjustTransactionBusinessEvent(data));
+        });
+        loanTransactionRepository.flush();
+    }
+
+    private void restoreBalancesAfterChargeOff(final Loan loan, final Function<LoanDeferredChargeBalance, BigDecimal> amountToFold) {
 
         final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository
                 .findAllByLoanIdAndDeletedFalseAndClosedFalse(loan.getId());
         for (final LoanDeferredChargeBalance balance : balances) {
+            final BigDecimal chargedOff = MathUtil.nullToZero(balance.getChargedOffAmount());
+            // Waive after charge-off left the balance untouched; the waived amount gets no further recognition. Fold it
+            // into amount_adjustment so tillDate/COB does not restore amortization. The rest (e.g. the paid part of the
+            // charge) goes back to unrecognized.
+            final BigDecimal folded = MathUtil.isGreaterThanZero(chargedOff) ? chargedOff.min(amountToFold.apply(balance))
+                    : BigDecimal.ZERO;
+            balance.setAmountAdjustment(MathUtil.nullToZero(balance.getAmountAdjustment()).add(folded));
+            // The charged-off amount is negative when a charge adjustment also took back recognized income. The
+            // subsequent amortization reverses that income, thus nothing is left to recognize.
             balance.setUnrecognizedAmount(
-                    MathUtil.add(balance.getUnrecognizedAmount(), MathUtil.nullToZero(balance.getChargedOffAmount())));
+                    MathUtil.negativeToZero(MathUtil.add(balance.getUnrecognizedAmount(), chargedOff.subtract(folded))));
             balance.setChargedOffAmount(BigDecimal.ZERO);
+            balance.setChargeOffWindowEndDate(null);
         }
         loanDeferredChargeBalanceRepository.saveAll(balances);
     }
@@ -338,6 +413,201 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
 
     @Override
     @Transactional
+    public void processDeferredChargeAmortizationOnChargeOffReplay(@NonNull final LoanTransaction oldChargeOff,
+            @NonNull final LoanTransaction newChargeOff) {
+        final Loan loan = oldChargeOff.getLoan();
+
+        reverseAmortizationOfChargeOff(loan, oldChargeOff,
+                transaction -> transaction.getLoanTransactionRelations().stream()
+                        .anyMatch(rel -> LoanTransactionRelationTypeEnum.RELATED.equals(rel.getRelationType())
+                                && oldChargeOff.equals(rel.getToTransaction())));
+
+        final AmortizationBuckets buckets = new AmortizationBuckets();
+        final AmortizationBuckets catchUp = new AmortizationBuckets();
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId());
+        for (final LoanDeferredChargeBalance balance : balances) {
+            if (balance.isDeleted()) {
+                buckets.add(balance, loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(),
+                        loan.getId()), AmortizationType.AM_ADJ);
+                balance.setClosed(true);
+            } else if (balance.getCalculationType() == ChargeAmortizationCalculationType.EFFECTIVE_RATE
+                    || MathUtil.isGreaterThanZero(waivedAmountWithoutAdjustment(loan, balance))
+                    || hasChargeAdjustmentInProgress(loan, balance, newChargeOff)) {
+                // The waive or changed charge adjustment that caused this replay is not linked yet. Its own lifecycle
+                // adjustment settles the balance.
+                balance.setUnrecognizedAmount(MathUtil
+                        .negativeToZero(MathUtil.add(balance.getUnrecognizedAmount(), MathUtil.nullToZero(balance.getChargedOffAmount()))));
+                balance.setChargedOffAmount(BigDecimal.ZERO);
+            } else {
+                settleBalanceOnChargeOff(loan, balance, newChargeOff, buckets, catchUp);
+            }
+        }
+        loanDeferredChargeBalanceRepository.saveAll(balances);
+        saveAmortizationTransactions(loan, newChargeOff.getTransactionDate(), true, catchUp, null);
+        saveAmortizationTransactions(loan, newChargeOff.getTransactionDate(), true, buckets, newChargeOff);
+    }
+
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(@NonNull final LoanTransaction lifecycleTransaction) {
+        final Loan loan = lifecycleTransaction.getLoan();
+        if (!loan.isChargedOff() || lifecycleTransaction.getId() == null
+                || DateUtils.isAfter(lifecycleTransaction.getTransactionDate(), loan.getChargedOffOnDate())) {
+            return;
+        }
+        final LoanTransaction chargeOffTransaction = loan.findChargedOffTransaction();
+        if (chargeOffTransaction == null || !isAdjustedBeforeChargeOff(lifecycleTransaction, chargeOffTransaction)) {
+            return;
+        }
+        final LoanDeferredChargeBalance balance = loanDeferredChargeBalanceRepository
+                .findBalanceForAdjustment(lifecycleTransaction.getId());
+        if (balance == null) {
+            return;
+        }
+        if (lifecycleTransaction.isChargeAdjustment()) {
+            // The replay ran before the changed charge adjustment was linked: settle now.
+            processDeferredChargeAmortizationOnChargeOffReplay(chargeOffTransaction, chargeOffTransaction);
+            return;
+        }
+        if (balance.getCalculationType() == ChargeAmortizationCalculationType.EFFECTIVE_RATE) {
+            return;
+        }
+        final AmortizationBuckets buckets = new AmortizationBuckets();
+        final AmortizationBuckets catchUp = new AmortizationBuckets();
+        settleBalanceOnChargeOff(loan, balance, chargeOffTransaction, buckets, catchUp);
+        loanDeferredChargeBalanceRepository.save(balance);
+        saveAmortizationTransactions(loan, chargeOffTransaction.getTransactionDate(), true, catchUp, null);
+        saveAmortizationTransactions(loan, chargeOffTransaction.getTransactionDate(), true, buckets, chargeOffTransaction);
+    }
+
+    /**
+     * Settles a balance against the charge-off, when no amortization is RELATED to that charge-off for the balance:
+     * reverses the income recognized above the charge-off date target or recognizes the income missing below it, then
+     * releases the rest of the deferred income. The missing income goes to {@code catchUp}. It is not RELATED to the
+     * charge-off, because it is fee income and not a part of the release.
+     * <p>
+     * Only adjustments made before the charge-off reduce the release. A charge adjustment made after the charge-off
+     * debits fee income instead of deferred income, so its amount must be released too. The amount to recognize is
+     * negative when the waives and charge adjustments together are above the charge amount.
+     */
+    private void settleBalanceOnChargeOff(final Loan loan, final LoanDeferredChargeBalance balance,
+            final LoanTransaction chargeOffTransaction, final AmortizationBuckets buckets, final AmortizationBuckets catchUp) {
+        final List<LoanTransaction> linkedAdjustments = loanTransactionRepository.findAdjustments(balance.getLoanTransaction());
+        final BigDecimal adjustedAfterChargeOff = linkedAdjustments.stream()
+                .filter(adjustment -> !isAdjustedBeforeChargeOff(adjustment, chargeOffTransaction)).map(LoanTransaction::getAmount)
+                .map(MathUtil::nullToZero).reduce(BigDecimal.ZERO, BigDecimal::add);
+        final BigDecimal amountToRecognize = balance.getAmount().subtract(MathUtil.nullToZero(balance.getAmountAdjustment()))
+                .add(adjustedAfterChargeOff);
+
+        BigDecimal recognized = loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(),
+                loan.getId());
+        final BigDecimal amortizationTillChargeOff = calculateAmortizationTillChargeOff(loan, balance, chargeOffTransaction,
+                linkedAdjustments).min(amountToRecognize);
+        if (recognized.compareTo(amortizationTillChargeOff) < 0) {
+            catchUp.add(balance, amortizationTillChargeOff.subtract(recognized), AmortizationType.AM);
+            recognized = amortizationTillChargeOff;
+        } else if (recognized.compareTo(amortizationTillChargeOff) > 0 && amountToRecognize.compareTo(balance.getAmount()) < 0) {
+            buckets.add(balance, recognized.subtract(amortizationTillChargeOff), AmortizationType.AM_ADJ);
+            recognized = amortizationTillChargeOff;
+        }
+        buckets.add(balance, amountToRecognize.subtract(recognized), AmortizationType.AM);
+        balance.setChargedOffAmount(MathUtil.subtract(balance.getAmount(), MathUtil.nullToZero(balance.getAmountAdjustment()), recognized));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+    }
+
+    private BigDecimal calculateAmortizationTillChargeOff(final Loan loan, final LoanDeferredChargeBalance balance,
+            final LoanTransaction chargeOffTransaction, final List<LoanTransaction> linkedAdjustments) {
+        final LocalDate chargeOffDate = chargeOffTransaction.getTransactionDate();
+        final LocalDate maturityDate = loan.getMaturityDate() != null ? loan.getMaturityDate() : chargeOffDate;
+        final LocalDate windowEnd = balance.getChargeOffWindowEndDate() != null ? balance.getChargeOffWindowEndDate()
+                : resolveWindowEnd(balance, maturityDate);
+        LocalDate tillDatePlusOne = chargeOffDate.plusDays(1);
+        if (DateUtils.isAfter(tillDatePlusOne, windowEnd)) {
+            tillDatePlusOne = windowEnd;
+        }
+        final List<AmortizationAdjustment> adjustments = adjustmentsForBalance(balance, linkedAdjustments,
+                adjustment -> isAdjustedBeforeChargeOff(adjustment, chargeOffTransaction));
+        return EqualAmortizationUtil.calculateTotalAmortizationTillDate(balance.getAmount(), balance.getDate(), adjustments, windowEnd,
+                tillDatePlusOne, loan.getCurrency()).getAmount();
+    }
+
+    /**
+     * True when the waive or charge adjustment debits deferred income, because the charge-off does not include its
+     * amount. A waive dated on the charge-off date always does. A charge adjustment dated on that date does only when
+     * it was made before the charge-off.
+     */
+    static boolean isAdjustedBeforeChargeOff(final LoanTransaction adjustment, final LoanTransaction chargeOffTransaction) {
+        if (!DateUtils.isEqual(adjustment.getTransactionDate(), chargeOffTransaction.getTransactionDate())) {
+            return DateUtils.isBefore(adjustment.getTransactionDate(), chargeOffTransaction.getTransactionDate());
+        }
+        if (!adjustment.isChargeAdjustment()) {
+            return true;
+        }
+        final Long adjustmentId = originalTransactionId(adjustment);
+        final Long chargeOffId = originalTransactionId(chargeOffTransaction);
+        return adjustmentId != null && chargeOffId != null && adjustmentId < chargeOffId;
+    }
+
+    /**
+     * A reverse-replay gives the transaction a new id. The id of the first transaction of the REPLAYED chain keeps the
+     * order in which the transactions were made.
+     */
+    private static Long originalTransactionId(final LoanTransaction transaction) {
+        LoanTransaction cursor = transaction;
+        LoanTransaction replayedFrom = transaction;
+        while (replayedFrom != null) {
+            cursor = replayedFrom;
+            replayedFrom = cursor.getLoanTransactionRelations().stream()
+                    .filter(rel -> LoanTransactionRelationTypeEnum.REPLAYED.equals(rel.getRelationType()))
+                    .map(LoanTransactionRelation::getToTransaction).findFirst().orElse(null);
+        }
+        return cursor.getId();
+    }
+
+    /**
+     * True when the charge has a charge adjustment that is dated before the charge-off and has no ADJUSTMENT relation
+     * yet. A charge adjustment dated before the deferral can stay without the relation, so it is not in progress.
+     */
+    private static boolean hasChargeAdjustmentInProgress(final Loan loan, final LoanDeferredChargeBalance balance,
+            final LoanTransaction chargeOffTransaction) {
+        return balance.getLoanCharge() != null && loan.getLoanTransactions().stream().filter(LoanTransaction::isChargeAdjustment)
+                .filter(adjustment -> !DateUtils.isBefore(adjustment.getTransactionDate(), balance.getDate())
+                        && DateUtils.isBefore(adjustment.getTransactionDate(), chargeOffTransaction.getTransactionDate()))
+                .filter(adjustment -> adjustment.getLoanTransactionRelations().stream()
+                        .anyMatch(rel -> LoanTransactionRelationTypeEnum.CHARGE_ADJUSTMENT.equals(rel.getRelationType())
+                                && balance.getLoanCharge().equals(rel.getToCharge())))
+                .anyMatch(adjustment -> adjustment.getLoanTransactionRelations().stream()
+                        .noneMatch(rel -> LoanTransactionRelationTypeEnum.ADJUSTMENT.equals(rel.getRelationType())));
+    }
+
+    private static BigDecimal waivedAmountAfter(final Loan loan, final LoanDeferredChargeBalance balance, final LocalDate chargeOffDate) {
+        return loan.getLoanTransactions().stream().filter(LoanTransaction::isChargesWaiver)
+                .filter(waive -> DateUtils.isAfter(waive.getTransactionDate(), chargeOffDate))
+                .filter(waive -> waive.getLoanChargesPaid().stream()
+                        .anyMatch(paidBy -> paidBy.getLoanCharge().equals(balance.getLoanCharge())))
+                .map(LoanTransaction::getAmount).map(MathUtil::nullToZero).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Waived amount of the charge that no ADJUSTMENT relation represents: the waive is still in progress, or it is
+     * dated after the charge-off and did not change the balance.
+     */
+    private BigDecimal waivedAmountWithoutAdjustment(final Loan loan, final LoanDeferredChargeBalance balance) {
+        if (balance.getLoanCharge() == null) {
+            return BigDecimal.ZERO;
+        }
+        final BigDecimal waived = MathUtil.nullToZero(balance.getLoanCharge().getAmountWaived(loan.getCurrency()).getAmount());
+        if (!MathUtil.isGreaterThanZero(waived)) {
+            return BigDecimal.ZERO;
+        }
+        final BigDecimal linkedWaives = loanTransactionRepository.findAdjustments(balance.getLoanTransaction()).stream()
+                .filter(LoanTransaction::isChargesWaiver).map(LoanTransaction::getAmount).map(MathUtil::nullToZero)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return MathUtil.subtractToZero(waived, linkedWaives);
+    }
+
+    @Override
+    @Transactional
     public void processDeferredChargeAmortizationForDeletedBalances(@NonNull final Loan loan, @NonNull final LocalDate transactionDate,
             final boolean addJournal) {
         final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId())
@@ -348,7 +618,9 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
 
         final AmortizationBuckets buckets = new AmortizationBuckets();
         for (final LoanDeferredChargeBalance balance : balances) {
-            final BigDecimal amortizationAmount = balance.getAmount().subtract(balance.getUnrecognizedAmount());
+            // Reverse recognized income only — amount − unrecognized would also count adjustments.
+            final BigDecimal amortizationAmount = loanAmortizationAllocationService
+                    .calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(), loan.getId());
             balance.setClosed(true);
             buckets.add(balance, amortizationAmount, AmortizationType.AM_ADJ);
         }
@@ -359,7 +631,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
     /**
      * Builds AM / AM_ADJ transactions from the gross mapping totals of this run (not income-type nets). Each mapping is
      * attached to the matching transaction type so allocation rows are never dropped when AM and AM_ADJ cancel in a
-     * net. Up to two transactions per run when both directions exist (tech-lead: two is fine when types differ).
+     * net. Up to two transactions per run when both directions exist and the types differ.
      */
     private void saveAmortizationTransactions(final Loan loan, final LocalDate transactionDate, final boolean addJournal,
             final AmortizationBuckets buckets, final LoanTransaction chargeOffTransaction) {
@@ -397,6 +669,31 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
         final BusinessEvent<?> event = isAmortization ? new LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent(transaction)
                 : new LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent(transaction);
         businessEventNotifierService.notifyPostBusinessEvent(event);
+    }
+
+    /**
+     * FLAT util segments from ADJUSTMENT relations, plus any balance {@code amount_adjustment} not yet represented by
+     * those relations (e.g. charged_off folded into amount_adjustment on undo charge-off after a waive that did not
+     * touch the deferred balance).
+     */
+    static List<AmortizationAdjustment> adjustmentsForBalance(final LoanDeferredChargeBalance balance,
+            final List<LoanTransaction> adjustmentTxns) {
+        return adjustmentsForBalance(balance, adjustmentTxns, _ -> true);
+    }
+
+    private static List<AmortizationAdjustment> adjustmentsForBalance(final LoanDeferredChargeBalance balance,
+            final List<LoanTransaction> adjustmentTxns, final Predicate<LoanTransaction> included) {
+        final List<AmortizationAdjustment> adjustments = new ArrayList<>(
+                EqualAmortizationUtil.toAdjustments(adjustmentTxns.stream().filter(included).toList()));
+        BigDecimal linkedTotal = BigDecimal.ZERO;
+        for (final LoanTransaction adjustmentTxn : adjustmentTxns) {
+            linkedTotal = linkedTotal.add(MathUtil.nullToZero(adjustmentTxn.getAmount()));
+        }
+        final BigDecimal unpaired = MathUtil.negativeToZero(MathUtil.nullToZero(balance.getAmountAdjustment()).subtract(linkedTotal));
+        if (MathUtil.isGreaterThanZero(unpaired)) {
+            adjustments.add(new AmortizationAdjustment(balance.getDate(), unpaired));
+        }
+        return adjustments;
     }
 
     /**

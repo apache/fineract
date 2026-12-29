@@ -1251,6 +1251,8 @@ public final class LoanProductDataValidator {
             }
         }
 
+        validateRestFrequencyTypeForProgressiveLoan(element, baseDataValidator, loanProduct, frequencyType);
+
         if (!frequencyType.isSameAsRepayment()) {
             if (loanProduct == null || this.fromApiJsonHelper
                     .parameterExists(LoanProductConstants.recalculationRestFrequencyIntervalParameterName, element)) {
@@ -1378,6 +1380,36 @@ public final class LoanProductDataValidator {
                         "When the pre-close interest calculation strategy is set to `Till Rest Frequency Date` "
                                 + "the frequency of outstanding principal calculation must be `Daily` or `Same as repayment period`.");
             }
+        }
+    }
+
+    /**
+     * The progressive interest calculation supports only the daily and the same as repayment period rest frequencies.
+     * For an update, the values that are not in the request come from the loan product. An update request that contains
+     * none of the related parameters is not checked. Thus, a user can change other parameters of an existing product.
+     */
+    private void validateRestFrequencyTypeForProgressiveLoan(final JsonElement element, final DataValidatorBuilder baseDataValidator,
+            final LoanProduct loanProduct, final RecalculationFrequencyType restFrequencyType) {
+        final boolean isLoanScheduleTypePassed = this.fromApiJsonHelper.parameterExists(LoanProductConstants.LOAN_SCHEDULE_TYPE, element);
+        if (loanProduct != null && !isLoanScheduleTypePassed
+                && !this.fromApiJsonHelper.parameterExists(LoanProductConstants.recalculationRestFrequencyTypeParameterName, element)
+                && !this.fromApiJsonHelper.parameterExists(LoanProductConstants.IS_INTEREST_RECALCULATION_ENABLED_PARAMETER_NAME,
+                        element)) {
+            return;
+        }
+
+        String loanScheduleType = LoanScheduleType.CUMULATIVE.name();
+        if (isLoanScheduleTypePassed) {
+            loanScheduleType = this.fromApiJsonHelper.extractStringNamed(LoanProductConstants.LOAN_SCHEDULE_TYPE, element);
+        } else if (loanProduct != null) {
+            loanScheduleType = loanProduct.getLoanProductRelatedDetail().getLoanScheduleType().name();
+        }
+
+        if (LoanScheduleType.PROGRESSIVE.name().equals(loanScheduleType)
+                && (restFrequencyType == RecalculationFrequencyType.WEEKLY || restFrequencyType == RecalculationFrequencyType.MONTHLY)) {
+            baseDataValidator.reset().parameter(LoanProductConstants.recalculationRestFrequencyTypeParameterName).failWithCode(
+                    "recalculation.rest.frequency.type.not.supported.for.loan.schedule.type.progressive",
+                    restFrequencyType + " recalculation rest frequency type is not supported for Progressive loan schedule type");
         }
     }
 

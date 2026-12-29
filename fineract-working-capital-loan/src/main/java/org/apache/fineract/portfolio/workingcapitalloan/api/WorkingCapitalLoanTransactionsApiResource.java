@@ -86,6 +86,8 @@ public class WorkingCapitalLoanTransactionsApiResource {
             + "leaves the external id on the reversed transaction.\n\n"
             + "undo, adjust and adjustByDelta on a transaction that is already reversed fail with 403 "
             + "error.msg.wc.loan.transaction.already.undone.\n\n"
+            + "undo of a credit balance refund restores the refunded overpayment; a loan that the refund closed becomes overpaid again. "
+            + "adjust and adjustByDelta do not support a credit balance refund.\n\n"
             + "chargeback books a CHARGEBACK of transactionAmount against the repayment in the path, on the business date. The "
             + "principal is owed again. The loan must be active: a chargeback on a closed or overpaid loan fails with 400. The "
             + "chargebacks of one repayment cannot exceed its amount. A repayment that has an active "

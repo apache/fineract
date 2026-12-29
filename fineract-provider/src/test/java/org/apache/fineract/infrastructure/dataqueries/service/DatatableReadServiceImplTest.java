@@ -26,8 +26,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import com.google.gson.JsonObject;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.apache.fineract.TestConfiguration;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
@@ -102,10 +102,10 @@ public class DatatableReadServiceImplTest {
 
         when(genericDataService.fillResultsetColumnHeaders("table")).thenReturn(List.of(cf1, rc1, rc2));
 
-        List<JsonObject> results = underTest.queryDataTable("table", "cf1", "vf1", "rc1,rc2");
+        List<Map<String, Object>> results = underTest.queryDataTable("table", "cf1", "vf1", "rc1,rc2");
 
-        assertEquals("value1", results.get(0).get("rc1").getAsString());
-        assertEquals("value2", results.get(0).get("rc2").getAsString());
+        assertEquals("value1", results.get(0).get("rc1"));
+        assertEquals("value2", results.get(0).get("rc2"));
     }
 
     @Test

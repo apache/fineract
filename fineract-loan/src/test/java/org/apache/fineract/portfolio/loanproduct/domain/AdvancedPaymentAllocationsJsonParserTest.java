@@ -36,11 +36,14 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -200,6 +203,51 @@ class AdvancedPaymentAllocationsJsonParserTest {
         Mockito.verify(advancedPaymentAllocationsValidator, times(1))
                 .validatePairOfOrderAndPaymentAllocationType(createPaymentAllocationTypeList());
         Mockito.verifyNoMoreInteractions(advancedPaymentAllocationsValidator);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "transactionType, advanced-payment-strategy.with.not.valid.transaction.type",
+            "futureInstallmentAllocationRule, advanced-payment-strategy.with.not.valid.future.installment.allocation.rule",
+            "paymentAllocationOrder, advanced-payment-strategy.without.payment.allocation.order" })
+    public void testMissingKeyGivesValidationError(String missingKey, String expectedCode) throws JsonProcessingException {
+        // given
+        List<String> allocationRule = EnumSet.allOf(PaymentAllocationType.class).stream().map(Enum::name).toList();
+        Map<String, Object> incompleteEntry = createPaymentAllocationEntry("REPAYMENT", "NEXT_INSTALLMENT", allocationRule);
+        incompleteEntry.remove(missingKey);
+        JsonCommand command = createJsonCommand(Map.of("paymentAllocation",
+                List.of(createPaymentAllocationEntry("DEFAULT", "NEXT_INSTALLMENT", allocationRule), incompleteEntry)));
+
+        // when
+        PlatformApiDataValidationException exception = assembleRulesWithRealValidatorExpectingError(command);
+
+        // then
+        Assertions.assertEquals(expectedCode, exception.getErrors().get(0).getUserMessageGlobalisationCode());
+        Assertions.assertEquals(missingKey, exception.getErrors().get(0).getParameterName());
+    }
+
+    @Test
+    public void testMissingOrderGivesValidationError() throws JsonProcessingException {
+        // given
+        List<Map<String, Object>> orderWithMissingValue = new ArrayList<>();
+        for (Pair<Integer, PaymentAllocationType> pair : createPaymentAllocationTypeList()) {
+            orderWithMissingValue.add(pair.getLeft() == 1 ? Map.of("paymentAllocationRule", pair.getRight().name())
+                    : Map.of("paymentAllocationRule", pair.getRight().name(), "order", pair.getLeft()));
+        }
+        Map<String, Object> entry = createPaymentAllocationEntry("DEFAULT", "NEXT_INSTALLMENT", List.of());
+        entry.put("paymentAllocationOrder", orderWithMissingValue);
+        JsonCommand command = createJsonCommand(Map.of("paymentAllocation", List.of(entry)));
+
+        // when
+        PlatformApiDataValidationException exception = assembleRulesWithRealValidatorExpectingError(command);
+
+        // then
+        Assertions.assertEquals("advanced-payment-strategy.invalid.order", exception.getErrors().get(0).getUserMessageGlobalisationCode());
+    }
+
+    private static PlatformApiDataValidationException assembleRulesWithRealValidatorExpectingError(JsonCommand command) {
+        AdvancedPaymentAllocationsJsonParser parser = new AdvancedPaymentAllocationsJsonParser(new AdvancedPaymentAllocationsValidator());
+        return Assertions.assertThrows(PlatformApiDataValidationException.class,
+                () -> parser.assembleLoanProductPaymentAllocationRules(command, ADVANCED_PAYMENT_ALLOCATION_STRATEGY));
     }
 
     public Map<String, Object> createPaymentAllocationEntry(String transactionType, String futureInstallmentAllocation,

@@ -24,24 +24,33 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.fineract.infrastructure.core.service.StringUtil;
+import org.apache.fineract.infrastructure.hooks.api.HookApiConstants;
 import org.apache.fineract.infrastructure.hooks.data.HookData;
 import org.apache.fineract.infrastructure.hooks.data.HookDetailsData;
+import org.apache.fineract.infrastructure.hooks.data.HookEntityData;
 import org.apache.fineract.infrastructure.hooks.data.HookEventData;
 import org.apache.fineract.infrastructure.hooks.data.HookFieldData;
 import org.apache.fineract.infrastructure.hooks.data.HookGroupingData;
 import org.apache.fineract.infrastructure.hooks.data.HookTemplateData;
 import org.apache.fineract.infrastructure.hooks.domain.Hook;
-import org.apache.fineract.infrastructure.hooks.domain.HookEventResultSetExtractor;
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
 import org.apache.fineract.infrastructure.hooks.exception.HookNotFoundException;
 import org.apache.fineract.query.QMHook;
+import org.apache.fineract.query.QMHookRegisteredEvents;
 import org.apache.fineract.query.QMHookSchema;
 import org.apache.fineract.query.QMHookTemplates;
+import org.apache.fineract.query.QMPermission;
 import org.apache.fineract.query.QMTemplate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.cache.annotation.Cacheable;
@@ -59,7 +68,9 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     private static final QMHookTemplates TEMPLATE = new QMHookTemplates("s");
     private static final QMHookSchema SCHEMA = new QMHookSchema("hs");
     private static final QMHook HOOK = new QMHook("h");
+    private static final QMHookRegisteredEvents EVENT = new QMHookRegisteredEvents("re");
     private static final QMTemplate UGD_TEMPLATE = new QMTemplate("tp");
+    private static final QMPermission PERMISSION = new QMPermission("p");
 
     private final JdbcTemplate jdbcTemplate;
     private final HookRepository hookRepository;
@@ -68,7 +79,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     @Override
     @Transactional(readOnly = true)
     public Collection<HookData> retrieveAllHooks() {
-        final HookMapper rm = new HookMapper(jdbcTemplate);
+        final HookMapper rm = new HookMapper(jdbcTemplate, queryFactory);
 
         return queryFactory
                 .select(HOOK.id, TEMPLATE.name, HOOK.name, HOOK.isActive, HOOK.createdDate, HOOK.lastmodifiedDate, HOOK.ugdTemplateId,
@@ -101,7 +112,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
             throw new HookNotFoundException(hookId);
         }
 
-        return mapTupleToHookData(new HookMapper(jdbcTemplate), row);
+        return mapTupleToHookData(new HookMapper(jdbcTemplate, queryFactory), row);
     }
 
     @Override
@@ -131,16 +142,40 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     }
 
     private List<HookGroupingData> getTemplateForEvents() {
-        final String sql = "select p.grouping, p.entity_name, p.action_name from m_permission p "
-                + " where p.action_name NOT LIKE '%CHECKER%' AND p.action_name NOT LIKE '%READ%' " + " order by p.grouping, p.entity_name ";
-        final HookEventResultSetExtractor extractor = new HookEventResultSetExtractor();
-        return jdbcTemplate.query(sql, extractor);
+        final List<Tuple> rows = queryFactory.select(PERMISSION.grouping, PERMISSION.entityName, PERMISSION.actionName).from(PERMISSION)
+                .where(PERMISSION.actionName.notLike("%CHECKER%"), PERMISSION.actionName.notLike("%READ%"))
+                .orderBy(PERMISSION.grouping.asc(), PERMISSION.entityName.asc()).fetch();
+
+        final Map<String, Map<String, List<String>>> groupToEntityMapping = new HashMap<>();
+        for (final Tuple row : rows) {
+            final String groupingName = row.get(PERMISSION.grouping);
+            final String entityName = row.get(PERMISSION.entityName);
+            final String actionName = row.get(PERMISSION.actionName);
+            groupToEntityMapping.computeIfAbsent(groupingName, k -> new HashMap<>()).computeIfAbsent(entityName, k -> new ArrayList<>())
+                    .add(actionName);
+        }
+
+        final List<HookGroupingData> groupings = new ArrayList<>();
+        for (final Map.Entry<String, Map<String, List<String>>> groupingEntry : groupToEntityMapping.entrySet()) {
+            final List<HookEntityData> entities = new ArrayList<>();
+            for (final Map.Entry<String, List<String>> entityEntry : groupingEntry.getValue().entrySet()) {
+                final List<String> actions = new ArrayList<>(entityEntry.getValue());
+                Collections.sort(actions);
+                entities.add(HookEntityData.builder().name(entityEntry.getKey()).actions(actions).build());
+            }
+            entities.sort(Comparator.comparing(HookEntityData::getName));
+            groupings.add(HookGroupingData.builder().name(groupingEntry.getKey()).entities(entities).build());
+        }
+
+        groupings.sort(Comparator.comparing(HookGroupingData::getName));
+        return groupings;
     }
 
     @RequiredArgsConstructor
     private static final class HookMapper {
 
         private final JdbcTemplate jdbcTemplate;
+        private final SQLQueryFactory queryFactory;
 
         private HookData toHookData(final Long id, final String name, final String displayname, final boolean isActive,
                 final LocalDate createdAt, final LocalDate updatedAt, final Long templateId, final String templateName) {
@@ -152,11 +187,9 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
         }
 
         private List<HookEventData> retrieveEvents(final Long hookId) {
-
-            final HookEventMapper rm = new HookEventMapper();
-            final String sql = "select " + rm.schema() + " where h.id= ?";
-
-            return jdbcTemplate.query(sql, rm, hookId); // NOSONAR
+            return queryFactory.select(EVENT.actionName, EVENT.entityName).from(HOOK).innerJoin(EVENT).on(HOOK.id.eq(EVENT.hookId))
+                    .where(HOOK.id.eq(hookId)).fetch().stream()
+                    .map(row -> HookEventData.instance(row.get(EVENT.actionName), row.get(EVENT.entityName))).toList();
         }
 
         private List<HookFieldData> retrieveConfig(final Long hookId) {
@@ -165,20 +198,6 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
             final String sql = "select " + rm.schema() + " where h.id= ? order by hc.field_name";
 
             return jdbcTemplate.query(sql, rm, hookId); // NOSONAR
-        }
-    }
-
-    private static final class HookEventMapper implements RowMapper<HookEventData> {
-
-        private String schema() {
-            return " re.action_name, re.entity_name from m_hook h inner join m_hook_registered_events re on h.id = re.hook_id ";
-        }
-
-        @Override
-        public HookEventData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final String actionName = rs.getString("action_name");
-            final String entityName = rs.getString("entity_name");
-            return HookEventData.instance(actionName, entityName);
         }
     }
 
@@ -192,7 +211,7 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
         public HookFieldData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
             final String fieldName = rs.getString("field_name");
             final String fieldValue = rs.getString("field_value");
-            return HookFieldData.fromConfig(fieldName, fieldValue);
+            return HookFieldData.fromConfig(fieldName, maskSecret(fieldName, fieldValue));
         }
     }
 
@@ -222,6 +241,10 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
                             row.get(SCHEMA.fieldName), row.get(SCHEMA.optional), row.get(SCHEMA.placeholder)))
                     .toList();
         }
+    }
+
+    static String maskSecret(final String fieldName, final String fieldValue) {
+        return fieldValue != null && HookApiConstants.isSecretField(fieldName) ? StringUtil.maskValue(fieldValue) : fieldValue;
     }
 
 }

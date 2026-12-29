@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.search.data;
 
 import java.util.Arrays;
+import java.util.function.Predicate;
 import org.apache.fineract.portfolio.search.SearchConstants.SearchSupportedResources;
 
 public class SearchConditions {
@@ -122,6 +123,22 @@ public class SearchConditions {
 
     public String getHierarchy() {
         return this.hierarchy;
+    }
+
+    /**
+     * Returns these conditions with every resource deselected whose entity the given predicate cannot read. The
+     * predicate receives the entity name of a read permission, such as {@code CLIENT} for {@code READ_CLIENT}.
+     */
+    public SearchConditions restrictTo(final Predicate<String> canRead) {
+        return new SearchConditions(this.searchQuery, this.searchResource, selected(this.clientSearch, canRead, "CLIENT"),
+                selected(this.groupSearch, canRead, "GROUP"), selected(this.loanSeach, canRead, "LOAN"),
+                selected(this.savingSeach, canRead, "SAVINGSACCOUNT"), selected(this.shareSeach, canRead, "SHAREACCOUNT"),
+                selected(this.clientIdentifierSearch, canRead, "CLIENTIDENTIFIER"), selected(this.loanTransactionSearch, canRead, "LOAN"),
+                selected(this.savingTransactionSearch, canRead, "SAVINGSACCOUNT"), this.exactMatch, this.hierarchy);
+    }
+
+    private static boolean selected(final Boolean search, final Predicate<String> canRead, final String entity) {
+        return Boolean.TRUE.equals(search) && canRead.test(entity);
     }
 
     private boolean isResourceSelected(final String searchResource, final SearchSupportedResources supportedResource) {

@@ -46,6 +46,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 
 class TwoFactorAuthenticationFilterTest {
@@ -84,7 +85,7 @@ class TwoFactorAuthenticationFilterTest {
     @Test
     void sessionKeepsItsTenantOnTheNextRequest() throws Exception {
         final var login = new UsernamePasswordAuthenticationToken(user, null, List.of());
-        login.setDetails(new TenantAuthenticationDetails("user", "first", null));
+        login.setDetails(new TenantAuthenticationDetails("user", "first"));
         SecurityContextHolder.getContext().setAuthentication(login);
         filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
 
@@ -95,8 +96,8 @@ class TwoFactorAuthenticationFilterTest {
         request.addParameter("tenantId", "first");
         final MockHttpServletResponse response = new MockHttpServletResponse();
         final AtomicReference<String> seen = new AtomicReference<>();
-        new TenantAwareAuthenticationFilter(mock(BearerTokenResolver.class), tenantDetailsService).doFilter(request, response,
-                (req, res) -> seen.set(ThreadLocalContextUtil.getTenant().getTenantIdentifier()));
+        new TenantAwareAuthenticationFilter(mock(BearerTokenResolver.class), tenantDetailsService, mock(JwtDecoder.class)).doFilter(request,
+                response, (req, res) -> seen.set(ThreadLocalContextUtil.getTenant().getTenantIdentifier()));
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(seen.get()).isEqualTo("first");

@@ -78,6 +78,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -101,6 +102,9 @@ public class LoanAccrualsProcessingServiceImplTest {
 
     @Mock
     private LoanStatus loanStatus;
+
+    @Mock
+    private InterestScheduleModelRepositoryWrapper interestScheduleModelRepositoryWrapper;
 
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
@@ -155,7 +159,8 @@ public class LoanAccrualsProcessingServiceImplTest {
                 journalEntryPoster);
         loanPeriodicAccrualService = new LoanPeriodicAccrualServiceImpl(externalIdFactory, businessEventNotifierService,
                 configurationDomainService, loanRepositoryWrapper, loanTransactionRepository, loanScheduleFactory, null, null,
-                loanChargeService, loanBalanceService, journalEntryPoster, loanAccrualTransactionService);
+                loanChargeService, loanBalanceService, journalEntryPoster, loanAccrualTransactionService,
+                interestScheduleModelRepositoryWrapper);
         ReflectionTestUtils.setField(accrualsProcessingService, "loanAccrualTransactionService", loanAccrualTransactionService);
         ReflectionTestUtils.setField(accrualsProcessingService, "loanPeriodicAccrualService", loanPeriodicAccrualService);
         ReflectionTestUtils.setField(accrualsProcessingService, "loanAccrualReprocessingService",
@@ -240,6 +245,29 @@ public class LoanAccrualsProcessingServiceImplTest {
 
         // Then
         assertThat(result).isEqualByComparingTo("12.34");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, true, false, true", // overdue progressive loan with interest recalculation
+            "true, true, true, false", // no overdue installment
+            "true, false, false, false", // no interest recalculation
+            "false, true, false, false" }) // cumulative loan
+    void updateInterestOfOverdueInstallments_ShouldOnlyRecalculateOverdueProgressiveLoan(final boolean progressive,
+            final boolean interestRecalculation, final boolean obligationsMet, final boolean recalculated) {
+        // Given
+        final LocalDate tillDate = LocalDate.of(2026, 5, 1);
+        final LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getDueDate()).thenReturn(LocalDate.of(2026, 4, 1));
+        when(installment.isObligationsMet()).thenReturn(obligationsMet);
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+        when(loan.isProgressiveSchedule()).thenReturn(progressive);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(interestRecalculation);
+
+        // When
+        ReflectionTestUtils.invokeMethod(loanPeriodicAccrualService, "updateInterestOfOverdueInstallments", loan, tillDate);
+
+        // Then
+        verify(interestScheduleModelRepositoryWrapper, times(recalculated ? 1 : 0)).getSavedModel(loan, tillDate);
     }
 
     /**

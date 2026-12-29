@@ -121,7 +121,9 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
             Pair<ChangedTransactionDetail, ProgressiveLoanInterestScheduleModel> result = advancedProcessor
                     .reprocessProgressiveLoanTransactions(disbursementDate, currentDate, loanTransactions, currency, installments, charges);
             if (!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
-                modelRepository.writeInterestScheduleModel(getLoan(loanTransactions, installments, charges), result.getRight());
+                final Loan loan = getLoan(loanTransactions, installments, charges);
+                modelRepository.writeInterestScheduleModel(loan, result.getRight());
+                updateInterestRecalculatedOn(loan);
             }
             return result.getLeft();
         } else {
@@ -311,8 +313,15 @@ public class LoanTransactionProcessingServiceImpl implements LoanTransactionProc
         advancedProcessor.applyTransactionChanges(progressiveContext);
         if (!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             modelRepository.writeInterestScheduleModel(loan, model);
+            updateInterestRecalculatedOn(loan);
         }
         return result;
+    }
+
+    private static void updateInterestRecalculatedOn(final Loan loan) {
+        if (loan.isInterestBearingAndInterestRecalculationEnabled() && !loan.isNpa()) {
+            loan.setInterestRecalculatedOn(DateUtils.getBusinessLocalDate());
+        }
     }
 
     private Money getTotalRefundInterestAmount(Loan loan) {

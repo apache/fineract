@@ -25,8 +25,10 @@ import static org.mockito.Mockito.when;
 
 import jakarta.servlet.FilterChain;
 import java.time.Instant;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exceptionmapper.DatabaseUnavailableSupport;
 import org.apache.fineract.infrastructure.core.filters.DatabaseUnavailableFilter;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.service.TenantAwareJpaPlatformUserDetailsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
@@ -50,8 +52,8 @@ class OAuth2ResourceServerDatabaseDownTest {
     void databaseDownDuringUserLookupIsServiceUnavailable() throws Exception {
         final TenantAwareJpaPlatformUserDetailsService userDetailsService = mock(TenantAwareJpaPlatformUserDetailsService.class);
         when(userDetailsService.loadUserByUsername(anyString())).thenThrow(new CannotCreateTransactionException("no connection"));
-        final Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("mifos").issuedAt(Instant.now())
-                .expiresAt(Instant.now().plusSeconds(60)).build();
+        final Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("mifos").claim("tenant", "default")
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
         final JwtAuthenticationProvider provider = new JwtAuthenticationProvider(token -> jwt);
         provider.setJwtAuthenticationConverter(new FineractJwtAuthenticationTokenConverter(userDetailsService));
         final BearerTokenAuthenticationFilter bearerFilter = new BearerTokenAuthenticationFilter(new ProviderManager(provider));
@@ -62,10 +64,12 @@ class OAuth2ResourceServerDatabaseDownTest {
         request.addHeader("Authorization", "Bearer token");
         final MockHttpServletResponse response = new MockHttpServletResponse();
 
+        ThreadLocalContextUtil.setTenant(FineractPlatformTenant.builder().tenantIdentifier("default").build());
         try {
             new DatabaseUnavailableFilter().doFilter(request, response, securityChain);
         } finally {
             SecurityContextHolder.clearContext();
+            ThreadLocalContextUtil.reset();
         }
 
         assertThat(response.getStatus()).isEqualTo(503);

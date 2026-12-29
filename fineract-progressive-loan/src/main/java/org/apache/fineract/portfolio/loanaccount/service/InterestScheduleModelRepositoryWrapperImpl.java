@@ -54,6 +54,13 @@ public class InterestScheduleModelRepositoryWrapperImpl implements InterestSched
     @Transactional
     @Override
     public ProgressiveLoanInterestScheduleModel writeInterestScheduleModel(Loan loan, ProgressiveLoanInterestScheduleModel model) {
+        return writeInterestScheduleModel(loan, model, ThreadLocalContextUtil.getBusinessDate());
+    }
+
+    @Transactional
+    @Override
+    public ProgressiveLoanInterestScheduleModel writeInterestScheduleModel(Loan loan, ProgressiveLoanInterestScheduleModel model,
+            LocalDate calculatedTillDate) {
         if (model == null) {
             return null;
         }
@@ -65,7 +72,7 @@ public class InterestScheduleModelRepositoryWrapperImpl implements InterestSched
                 plm.setJsonModelVersion(ProgressiveLoanInterestScheduleModel.getModelVersion());
                 return plm;
             });
-            progressiveLoanModel.setBusinessDate(ThreadLocalContextUtil.getBusinessDate());
+            progressiveLoanModel.setBusinessDate(calculatedTillDate);
             progressiveLoanModel.setLastModifiedDate(DateUtils.getAuditOffsetDateTime());
             progressiveLoanModel.setJsonModel(jsonModel);
             progressiveLoanModel.setJsonModelVersion(ProgressiveLoanInterestScheduleModel.getModelVersion());
@@ -121,20 +128,20 @@ public class InterestScheduleModelRepositoryWrapperImpl implements InterestSched
     private Optional<ProgressiveLoanInterestScheduleModel> savedModelForDate(Loan loan, LocalDate businessDate,
             boolean updateInstallments) {
         Optional<ProgressiveLoanModel> progressiveLoanModel = findOneByLoanId(loan.getId());
-        Optional<ProgressiveLoanInterestScheduleModel> savedModel;
-        if (progressiveLoanModel.isPresent()) {
-            savedModel = extractModel(progressiveLoanModel);
-            if (savedModel.isPresent() && progressiveLoanModel.get().getBusinessDate().isBefore(businessDate)) {
-                ProgressiveTransactionCtx ctx = new ProgressiveTransactionCtx(loan.getCurrency(), loan.getRepaymentScheduleInstallments(),
-                        Set.of(), new MoneyHolder(loan.getTotalOverpaidAsMoney()), new ChangedTransactionDetail(), savedModel.get(),
-                        loan.getActiveLoanTermVariations());
-                ctx.setChargedOff(loan.isChargedOff());
-                ctx.setWrittenOff(loan.isClosedWrittenOff());
-                ctx.setContractTerminated(loan.isTerminatedEarly());
+        Optional<ProgressiveLoanInterestScheduleModel> savedModel = extractModel(progressiveLoanModel);
+        if (savedModel.isPresent()) {
+            ProgressiveTransactionCtx ctx = new ProgressiveTransactionCtx(loan.getCurrency(), loan.getRepaymentScheduleInstallments(),
+                    Set.of(), new MoneyHolder(loan.getTotalOverpaidAsMoney()), new ChangedTransactionDetail(), savedModel.get(),
+                    loan.getActiveLoanTermVariations());
+            ctx.setChargedOff(loan.isChargedOff());
+            ctx.setWrittenOff(loan.isClosedWrittenOff());
+            ctx.setContractTerminated(loan.isTerminatedEarly());
+            if (progressiveLoanModel.get().getBusinessDate().isBefore(businessDate)) {
                 advancedPaymentScheduleTransactionProcessor.recalculateInterestForDate(businessDate, ctx, updateInstallments);
             }
-        } else {
-            savedModel = Optional.empty();
+            if (updateInstallments) {
+                advancedPaymentScheduleTransactionProcessor.updateOverdueInstallmentsAtMaturity(businessDate, ctx);
+            }
         }
         return savedModel;
     }

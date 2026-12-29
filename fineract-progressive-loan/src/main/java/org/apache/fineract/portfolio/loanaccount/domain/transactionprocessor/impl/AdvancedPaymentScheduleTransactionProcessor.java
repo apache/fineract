@@ -2110,18 +2110,34 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
     }
 
     public void recalculateInterestForDate(LocalDate targetDate, ProgressiveTransactionCtx ctx, boolean updateInstallments) {
-        if (ctx.getInstallments() != null && !ctx.getInstallments().isEmpty()) {
-            Loan loan = ctx.getInstallments().getFirst().getLoan();
-            if (isInterestRecalculationSupported(ctx, loan) && !loan.isNpa()
-                    && !loan.getLoanInterestRecalculationDetails().disallowInterestCalculationOnPastDue()) {
-
-                boolean modelHasUpdates = emiCalculator.recalculateModelOverdueAmountsTillDate(ctx.getModel(), targetDate,
-                        ctx.isPrepayAttempt());
-                if (modelHasUpdates && updateInstallments) {
-                    updateInstallmentsPrincipalAndInterestByModel(ctx);
-                }
+        if (isOverdueInterestRecalculated(ctx)) {
+            boolean modelHasUpdates = emiCalculator.recalculateModelOverdueAmountsTillDate(ctx.getModel(), targetDate,
+                    ctx.isPrepayAttempt());
+            if (modelHasUpdates && updateInstallments) {
+                updateInstallmentsPrincipalAndInterestByModel(ctx);
             }
         }
+    }
+
+    /**
+     * Updates the installments of an unpaid loan with the amounts of the model when the target date is on or after the
+     * maturity date. From the maturity date, the recalculation of a current model finds no change. Installments that
+     * are behind the model would keep too little interest.
+     */
+    public void updateOverdueInstallmentsAtMaturity(LocalDate targetDate, ProgressiveTransactionCtx ctx) {
+        if (!DateUtils.isBefore(targetDate, ctx.getModel().getMaturityDate()) && isOverdueInterestRecalculated(ctx)
+                && ctx.getInstallments().stream().anyMatch(this::isNotObligationsMet)) {
+            updateInstallmentsPrincipalAndInterestByModel(ctx);
+        }
+    }
+
+    private boolean isOverdueInterestRecalculated(ProgressiveTransactionCtx ctx) {
+        if (ctx.getInstallments() == null || ctx.getInstallments().isEmpty()) {
+            return false;
+        }
+        Loan loan = ctx.getInstallments().getFirst().getLoan();
+        return isInterestRecalculationSupported(ctx, loan) && !loan.isNpa()
+                && !loan.getLoanInterestRecalculationDetails().disallowInterestCalculationOnPastDue();
     }
 
     private void updateInstallmentsPrincipalAndInterestByModel(ProgressiveTransactionCtx ctx) {

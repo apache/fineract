@@ -246,7 +246,7 @@ public class LoanTransactionWritePlatformServiceImpl implements LoanTransactionW
         // disable all active standing orders linked to this loan if status changes to closed
         loanAccountDomainService.disableStandingInstructionsLinkedToClosedLoan(loan);
 
-        loanAccountDomainService.updateAndSavePostDatedChecksForIndividualAccount(loan, newInterestPaymentWaiverTransaction);
+        loanAccountDomainService.updateAndSavePostDatedChecksForIndividualAccount(loan);
         loanAccountDomainService.updateAndSaveLoanCollateralTransactionsForIndividualAccounts(loan, newInterestPaymentWaiverTransaction);
 
         // Finished Notification
@@ -781,10 +781,7 @@ public class LoanTransactionWritePlatformServiceImpl implements LoanTransactionW
         // changes to closed
         loanAccountDomainService.disableStandingInstructionsLinkedToClosedLoan(loan);
         //// Mark Post Dated Check as paid., Do we need this for refund?
-        loanAccountDomainService.updateAndSavePostDatedChecksForIndividualAccount(loan, refundTransaction);
-        for (final LoanTransaction derivedTransaction : derivedTransactions) {
-            loanAccountDomainService.updateAndSavePostDatedChecksForIndividualAccount(loan, derivedTransaction);
-        }
+        loanAccountDomainService.updateAndSavePostDatedChecksForIndividualAccount(loan);
         // Collateral management
         loanAccountDomainService.updateAndSaveLoanCollateralTransactionsForIndividualAccounts(loan, refundTransaction);
         for (final LoanTransaction derivedTransaction : derivedTransactions) {
@@ -976,7 +973,7 @@ public class LoanTransactionWritePlatformServiceImpl implements LoanTransactionW
         loanAccountDomainService.setLoanDelinquencyTag(loan, transactionDate);
         loanAccountDomainService.disableStandingInstructionsLinkedToClosedLoan(loan);
 
-        loanAccountDomainService.updateAndSavePostDatedChecksForIndividualAccount(loan, derivedRefundTxn);
+        loanAccountDomainService.updateAndSavePostDatedChecksForIndividualAccount(loan);
         loanAccountDomainService.updateAndSaveLoanCollateralTransactionsForIndividualAccounts(loan, derivedRefundTxn);
 
         loanAccrualsProcessingService.processAccrualsOnInterestRecalculation(loan, loan.isInterestBearingAndInterestRecalculationEnabled(),

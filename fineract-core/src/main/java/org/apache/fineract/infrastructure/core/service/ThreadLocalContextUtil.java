@@ -112,14 +112,13 @@ public final class ThreadLocalContextUtil {
         Map<BusinessDateType, LocalDate> businessDates = getBusinessDates();
         HashMap<BusinessDateType, LocalDate> dates = businessDates instanceof HashMap ? (HashMap<BusinessDateType, LocalDate>) businessDates
                 : new HashMap<>(businessDates);
-        return new FineractContext(getDataSourceContext(), getTenant(), getAuthToken(), dates, getActionContext());
+        return new FineractContext(getDataSourceContext(), getTenant(), dates, getActionContext());
     }
 
     public static void init(final FineractContext fineractContext) {
         Assert.notNull(fineractContext, "FineractContext cannot be null during synchronisation!");
         setDataSourceContext(fineractContext.getContextHolder());
         setTenant(fineractContext.getTenantContext());
-        setAuthToken(fineractContext.getAuthTokenContext());
         setBusinessDates(fineractContext.getBusinessDateContext());
         setActionContext(fineractContext.getActionContext());
     }
