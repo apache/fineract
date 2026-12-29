@@ -162,6 +162,8 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanCounterServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationEventService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeReadPlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadServiceImpl;
@@ -877,6 +879,15 @@ public class LoanAccountConfiguration {
         return new LoanDeferredChargeAmortizationProcessingServiceImpl(loanTransactionRepository, loanDeferredChargeBalanceRepository,
                 businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService,
                 loanDeferredChargeWritePlatformService, externalAssetOwnerTransferRepository);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanDeferredChargeReadPlatformService.class)
+    public LoanDeferredChargeReadPlatformService loanDeferredChargeReadPlatformService(final LoanRepositoryWrapper loanRepository,
+            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository, final LoanChargeRepository loanChargeRepository,
+            final LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository) {
+        return new LoanDeferredChargeReadPlatformServiceImpl(loanRepository, loanDeferredChargeBalanceRepository, loanChargeRepository,
+                loanAmortizationAllocationMappingRepository);
     }
 
     @Bean
