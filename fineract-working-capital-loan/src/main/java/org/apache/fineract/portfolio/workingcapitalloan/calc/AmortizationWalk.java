@@ -234,6 +234,7 @@ final class AmortizationWalk {
         BigDecimal rateInForce = basePeriodPaymentRate;
         AmortizationParams.Solved projection = plan.solved();
         boolean projectionStale = false;
+        boolean rateChangedWhilePaidOff = false;
 
         for (int dayIndex = 1; dayIndex <= ProjectedAmortizationScheduleModel.MAX_CALCULABLE_TOTAL_DAYS; dayIndex++) {
             final LocalDate date = dateOfDay(dayIndex);
@@ -244,7 +245,10 @@ final class AmortizationWalk {
                 final RateChange change = rateChanges.get(nextRateChange++);
                 if (normalize(balance).signum() <= 0) {
                     // Nothing left to re-price. A loan that went square before the change took effect is simply not
-                    // affected by it, and the walk is about to end anyway.
+                    // affected by it. The rate is still the one in force when a chargeback makes principal owed again,
+                    // so the projection is solved at it on the first day after that chargeback.
+                    rateInForce = change.periodPaymentRate();
+                    rateChangedWhilePaidOff = true;
                     continue;
                 }
                 plan.changeRateTo(change.periodPaymentRate(), balance, discountFee.subtract(aggregatedNormalizedExpected, mc), collected);
@@ -252,6 +256,7 @@ final class AmortizationWalk {
                 projection = plan.solved();
                 rateChangeSolves.put(change.effectiveDate(), projection);
                 projectionStale = false;
+                rateChangedWhilePaidOff = false;
                 rateStartDay = dayIndex;
             }
             final BigDecimal paid = paymentsByDate.get(date);
@@ -276,9 +281,14 @@ final class AmortizationWalk {
             // record for are always a run from the start, so the last of them is the position everything after
             // continues from, and one solve from there re-prices the whole tail - identically to solving on every one
             // of them, at a fraction of the cost.
-            if (projectionStale && !settled) {
-                final BigDecimal unearnedFee = discountFee.subtract(aggregatedHighPrecisionActual, mc);
-                if (balance.signum() > 0 && unearnedFee.signum() > 0) {
+            //
+            // The exception is a rate change that came while the loan was paid off. It changes the instalment itself.
+            // It is solved on the first day that owes principal again, settled or not, and also without an unearned
+            // fee.
+            final boolean solveAtChangedRate = rateChangedWhilePaidOff && normalize(balance).signum() > 0;
+            if (solveAtChangedRate || (projectionStale && !settled)) {
+                final BigDecimal unearnedFee = MathUtil.negativeToZero(discountFee.subtract(aggregatedHighPrecisionActual, mc));
+                if (balance.signum() > 0 && (solveAtChangedRate || unearnedFee.signum() > 0)) {
                     try {
                         projection = isPaymentDriven()
                                 ? AmortizationParams.solveFromKnownPayment(amortizationType, balance, unearnedFee,
@@ -306,6 +316,7 @@ final class AmortizationWalk {
                     }
                 }
                 projectionStale = false;
+                rateChangedWhilePaidOff = rateChangedWhilePaidOff && !solveAtChangedRate;
             }
             final AmortizationParams.Solved rate = projection;
 
