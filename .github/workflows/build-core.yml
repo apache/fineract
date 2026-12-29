@@ -55,7 +55,9 @@ jobs:
       - name: Build Fineract
         uses: $/.github/actions/setup-and-build-fineract
         with:
-          cache-read-only: false
+          # All branches share 10 GB of cache, and only the pull request itself can read what it saves. Pull requests
+          # use the cache of develop and save nothing, otherwise they push the cache of develop out.
+          cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
 
       - name: Pack workspace
         run: |
