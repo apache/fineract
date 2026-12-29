@@ -125,17 +125,16 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     @Transactional(readOnly = true)
     public HookDetailsData retrieveNewHookDetails(final String templateName) {
         final TemplateMapper rm = new TemplateMapper(queryFactory);
-        final String sql;
-        List<HookTemplateData> templateData;
+        final List<Tuple> rows;
 
         if (templateName == null) {
-            sql = "select " + rm.schema() + " order by s.name";
-            templateData = jdbcTemplate.query(sql, rm); // NOSONAR
+            rows = queryFactory.select(TEMPLATE.id, TEMPLATE.name).from(TEMPLATE).orderBy(TEMPLATE.name.asc()).fetch();
         } else {
-            sql = "select " + rm.schema() + " where s.name = ? order by s.name";
-            templateData = jdbcTemplate.query(sql, rm, templateName); // NOSONAR
+            rows = queryFactory.select(TEMPLATE.id, TEMPLATE.name).from(TEMPLATE).where(TEMPLATE.name.eq(templateName))
+                    .orderBy(TEMPLATE.name.asc()).fetch();
         }
 
+        final List<HookTemplateData> templateData = rows.stream().map(rm::map).toList();
         final List<HookGroupingData> events = getTemplateForEvents();
 
         return HookDetailsData.builder().templates(templateData).groupings(events).build();
@@ -193,7 +192,6 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
         }
 
         private List<HookFieldData> retrieveConfig(final Long hookId) {
-
             final HookConfigMapper rm = new HookConfigMapper();
             final String sql = "select " + rm.schema() + " where h.id= ? order by hc.field_name";
 
@@ -216,19 +214,13 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     }
 
     @RequiredArgsConstructor
-    private static final class TemplateMapper implements RowMapper<HookTemplateData> {
+    private static final class TemplateMapper {
 
         private final SQLQueryFactory queryFactory;
 
-        private String schema() {
-            return " s.id, s.name from m_hook_templates s ";
-        }
-
-        @Override
-        public HookTemplateData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final String name = rs.getString("name");
+        private HookTemplateData map(final Tuple row) {
+            final Long id = row.get(TEMPLATE.id).longValue();
+            final String name = row.get(TEMPLATE.name);
             final List<HookFieldData> schema = retrieveSchema(id);
 
             return HookTemplateData.instance(id, name, schema);
@@ -237,8 +229,9 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
         private List<HookFieldData> retrieveSchema(final Long templateId) {
             return queryFactory.select(SCHEMA.fieldType, SCHEMA.fieldName, SCHEMA.placeholder, SCHEMA.optional).from(TEMPLATE)
                     .innerJoin(SCHEMA).on(TEMPLATE.id.eq(SCHEMA.hookTemplateId)).where(TEMPLATE.id.eq(templateId.intValue()))
-                    .orderBy(SCHEMA.fieldName.asc()).fetch().stream().map(row -> HookFieldData.fromSchema(row.get(SCHEMA.fieldType),
-                            row.get(SCHEMA.fieldName), row.get(SCHEMA.optional), row.get(SCHEMA.placeholder)))
+                    .orderBy(SCHEMA.fieldName.asc()).fetch().stream()
+                    .map(row -> HookFieldData.fromSchema(row.get(SCHEMA.fieldType), row.get(SCHEMA.fieldName), row.get(SCHEMA.optional),
+                            row.get(SCHEMA.placeholder)))
                     .toList();
         }
     }
@@ -246,5 +239,4 @@ public class HookReadPlatformServiceImpl implements HookReadPlatformService {
     static String maskSecret(final String fieldName, final String fieldValue) {
         return fieldValue != null && HookApiConstants.isSecretField(fieldName) ? StringUtil.maskValue(fieldValue) : fieldValue;
     }
-
 }
