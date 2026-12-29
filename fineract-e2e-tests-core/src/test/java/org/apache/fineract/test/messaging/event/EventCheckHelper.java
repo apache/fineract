@@ -897,15 +897,28 @@ public class EventCheckHelper {
     }
 
     public void workingCapitalLoanBalanceChangedEventChargesCheck(final Long loanId, final List<Map<String, String>> expectedCharges) {
-        workingCapitalLoanEventPayloadCheck(WorkingCapitalLoanBalanceChangedEvent.class, loanId, event -> {
-            final List<WorkingCapitalLoanChargeDataV1> eventCharges = event.getCharges();
-            assertThat(eventCharges).isNotNull().hasSize(expectedCharges.size());
-            IntStream.range(0, expectedCharges.size()).forEach(i -> {
-                final WorkingCapitalLoanChargeDataV1 actual = eventCharges.get(i);
-                expectedCharges.get(i).forEach((column, expectedValue) -> assertAmountEquals("charges[" + i + "]." + column,
-                        chargeAmountOf(actual, column), new BigDecimal(expectedValue)));
-            });
-        });
+        waitForTransactionCommit();
+        // The store can hold the event of an earlier action on the same loan. Thus, wait for the event that has the
+        // expected charges.
+        eventAssertion.assertLatestEventMeeting(WorkingCapitalLoanBalanceChangedEvent.class, loanId,
+                event -> chargesMatch(event.getCharges(), expectedCharges)).extractingData(event -> {
+                    final List<WorkingCapitalLoanChargeDataV1> eventCharges = event.getCharges();
+                    assertThat(eventCharges).isNotNull().hasSize(expectedCharges.size());
+                    IntStream.range(0, expectedCharges.size()).forEach(i -> {
+                        final WorkingCapitalLoanChargeDataV1 actual = eventCharges.get(i);
+                        expectedCharges.get(i).forEach((column, expectedValue) -> assertAmountEquals("charges[" + i + "]." + column,
+                                chargeAmountOf(actual, column), new BigDecimal(expectedValue)));
+                    });
+                    return null;
+                });
+    }
+
+    private boolean chargesMatch(final List<WorkingCapitalLoanChargeDataV1> charges, final List<Map<String, String>> expectedCharges) {
+        return charges != null && charges.size() == expectedCharges.size() && IntStream.range(0, expectedCharges.size())
+                .allMatch(i -> expectedCharges.get(i).entrySet().stream().allMatch(expected -> {
+                    final BigDecimal actual = chargeAmountOf(charges.get(i), expected.getKey());
+                    return actual != null && actual.compareTo(new BigDecimal(expected.getValue())) == 0;
+                }));
     }
 
     private BigDecimal chargeAmountOf(final WorkingCapitalLoanChargeDataV1 charge, final String columnName) {
@@ -913,6 +926,7 @@ public class EventCheckHelper {
             case "amount" -> charge.getAmount();
             case "amountWaived" -> charge.getAmountWaived();
             case "amountWrittenOff" -> charge.getAmountWrittenOff();
+            case "amountChargedBack" -> charge.getAmountChargedBack();
             case "amountAccrued" -> charge.getAmountAccrued();
             case "amountUnrecognized" -> charge.getAmountUnrecognized();
             default -> throw new IllegalArgumentException("Unsupported charge amount column: " + columnName);
@@ -1049,6 +1063,8 @@ public class EventCheckHelper {
             case "totalChargeback" -> summary.getTotalChargeback();
             case "totalChargebackReversed" -> summary.getTotalChargebackReversed();
             case "principalChargedBack" -> summary.getPrincipalChargedBack();
+            case "feeChargedBack" -> summary.getFeeChargedBack();
+            case "penaltyChargedBack" -> summary.getPenaltyChargedBack();
             case "totalRepaymentTransaction" -> summary.getTotalRepaymentTransaction();
             case "totalRepaymentTransactionReversed" -> summary.getTotalRepaymentTransactionReversed();
             case "totalPayment" -> summary.getTotalPayment();

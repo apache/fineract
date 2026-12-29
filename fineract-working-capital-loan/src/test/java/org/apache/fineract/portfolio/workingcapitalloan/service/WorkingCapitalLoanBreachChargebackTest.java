@@ -77,6 +77,8 @@ class WorkingCapitalLoanBreachChargebackTest {
     @Mock
     private WorkingCapitalLoanChargebackAfterMaturityResolver chargebackAfterMaturityResolver;
     @Mock
+    private WorkingCapitalLoanChargedBackChargeTracker chargedBackChargeTracker;
+    @Mock
     private WorkingCapitalLoanBreachScheduleRepository repository;
     @Mock
     private WorkingCapitalLoanBreachScheduleMapper mapper;
@@ -112,7 +114,7 @@ class WorkingCapitalLoanBreachChargebackTest {
                 nearBreachActionRepository, transactionRepository, balanceRepository, businessEventNotifierService,
                 new WorkingCapitalLoanActiveBreachResetResolver(breachActionRepository),
                 new WorkingCapitalLoanNearBreachRederivation(nearBreachEvaluationService, businessEventNotifierService),
-                chargebackAfterMaturityResolver);
+                chargebackAfterMaturityResolver, chargedBackChargeTracker);
         when(breach.getBreachAmount()).thenReturn(BASE);
         when(breach.getBreachAmountCalculationType()).thenReturn(WorkingCapitalBreachAmountCalculationType.FLAT);
         when(breach.getBreachFrequency()).thenReturn(30);
@@ -262,6 +264,19 @@ class WorkingCapitalLoanBreachChargebackTest {
         postChargeback(20, "50");
 
         assertPeriod(1, "80", "0", "80", null);
+    }
+
+    /** Near the end of the loan: 30 of principal and 20 of a charged-back fee are left. */
+    @Test
+    void theMinimumPaymentIncludesTheOutstandingChargedBackCharges() {
+        addPeriod(1, "0", null);
+        principalOutstanding("30");
+        when(balance.hasChargedBackCharges()).thenReturn(true);
+        when(chargedBackChargeTracker.outstanding(LOAN_ID)).thenReturn(new BigDecimal("20"));
+
+        postChargeback(20, "50");
+
+        assertPeriod(1, "50", "0", "50", null);
     }
 
     @Test

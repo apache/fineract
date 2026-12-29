@@ -53,10 +53,10 @@ public interface WorkingCapitalLoanDelinquencyRangeScheduleRepository
             WHERE s.loan.id = :loanId
               AND (s.minPaymentCriteriaMet IS NULL OR s.minPaymentCriteriaMet = FALSE)
               AND s.expectedAmount IS NOT NULL
-              AND s.expectedAmount > COALESCE(s.paidAmount, 0) + :principalOutstanding
+              AND s.expectedAmount > COALESCE(s.paidAmount, 0) + :remainingBalance
             ORDER BY s.periodNumber ASC""")
     List<WorkingCapitalLoanDelinquencyRangeSchedule> findOpenPeriodsExceedingRemainingBalanceCap(@Param("loanId") Long loanId,
-            @Param("principalOutstanding") BigDecimal principalOutstanding);
+            @Param("remainingBalance") BigDecimal remainingBalance);
 
     Optional<WorkingCapitalLoanDelinquencyRangeSchedule> findByLoanIdAndFromDateLessThanEqualAndToDateGreaterThanEqual(Long loanId,
             LocalDate date, LocalDate date2);

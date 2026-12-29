@@ -441,6 +441,32 @@ class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorkingCapital
                 eq(TXN_ID), any(), eq(new BigDecimal("120")), isNull());
     }
 
+    @ParameterizedTest(name = "chargedOff={0}")
+    @ValueSource(booleans = { false, true })
+    void testChargebackDebitsTheAccountsOfTheFeesAndPenalties(final boolean isChargedOff) {
+        stubAllGLAccounts();
+        when(txn.getTypeOf()).thenReturn(LoanTransactionType.CHARGEBACK);
+        when(txn.getTransactionAmount()).thenReturn(new BigDecimal("65"));
+        when(allocation.getPrincipalPortion()).thenReturn(new BigDecimal("50"));
+        when(allocation.getFeeChargesPortion()).thenReturn(new BigDecimal("10"));
+        when(allocation.getPenaltyChargesPortion()).thenReturn(new BigDecimal("5"));
+        when(allocation.getOverpaymentPortion()).thenReturn(BigDecimal.ZERO);
+
+        processor.postJournalEntries(loan, txn, allocation, isChargedOff);
+
+        final GLAccount principalAccount = isChargedOff ? chargeOffExpenseGLAccount : loanPortfolioGLAccount;
+        final GLAccount feesAccount = isChargedOff ? incomeFromChargeOffFeesGLAccount : feesReceivableGLAccount;
+        final GLAccount penaltiesAccount = isChargedOff ? incomeFromChargeOffPenaltyGLAccount : penaltiesReceivableGLAccount;
+        verify(helper).createDebitJournalEntryForWorkingCapitalLoan(eq(office), eq(CURRENCY_CODE), eq(principalAccount), eq(LOAN_ID),
+                eq(TXN_ID), any(), eq(new BigDecimal("50")), isNull());
+        verify(helper).createDebitJournalEntryForWorkingCapitalLoan(eq(office), eq(CURRENCY_CODE), eq(feesAccount), eq(LOAN_ID), eq(TXN_ID),
+                any(), eq(BigDecimal.TEN), isNull());
+        verify(helper).createDebitJournalEntryForWorkingCapitalLoan(eq(office), eq(CURRENCY_CODE), eq(penaltiesAccount), eq(LOAN_ID),
+                eq(TXN_ID), any(), eq(new BigDecimal("5")), isNull());
+        verify(helper).createCreditJournalEntryForWorkingCapitalLoan(eq(office), eq(CURRENCY_CODE), eq(fundSourceGLAccount), eq(LOAN_ID),
+                eq(TXN_ID), any(), eq(new BigDecimal("65")), isNull());
+    }
+
     @ParameterizedTest(name = "fraud={0}")
     @ValueSource(booleans = { false, true })
     void testChargebackOnChargedOffLoanExpensesThePrincipal(final boolean isFraud) {
@@ -841,7 +867,7 @@ class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorkingCapital
         if (type == LoanTransactionType.CHARGE_ADJUSTMENT) {
             mockChargeAdjustmentRelation(false);
         }
-        if (type == LoanTransactionType.CREDIT_BALANCE_REFUND || type == LoanTransactionType.CHARGEBACK) {
+        if (type == LoanTransactionType.CREDIT_BALANCE_REFUND) {
             // A refund debits only the overpayment and principal legs, and credits the fund source with their total.
             lenient().when(allocation.getPrincipalPortion()).thenReturn(new BigDecimal("500"));
             lenient().when(allocation.getOverpaymentPortion()).thenReturn(new BigDecimal("60"));

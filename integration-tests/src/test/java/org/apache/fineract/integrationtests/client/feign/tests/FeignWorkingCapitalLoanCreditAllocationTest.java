@@ -221,10 +221,9 @@ public class FeignWorkingCapitalLoanCreditAllocationTest extends FeignIntegratio
             FeignWorkingCapitalLoanHelper.assertEqualBigDecimal(amount,
                     wcLoanHelper.getLoanDetails(noRuleLoanId).getBalance().getPrincipalChargedBack(), "no rule");
 
-            // The rule based split is not available yet.
-            final CallFailedRuntimeException failure = wcLoanHelper.chargebackExpectingFailure(ruleBasedLoanId, ruleBasedRepaymentId,
-                    WorkingCapitalLoanRequestBuilders.chargeback(amount));
-            assertFailure(failure, 403, "error.msg.wc.loan.chargeback.credit.allocation.strategy.not.supported");
+            wcLoanHelper.chargeback(ruleBasedLoanId, ruleBasedRepaymentId, WorkingCapitalLoanRequestBuilders.chargeback(amount));
+            FeignWorkingCapitalLoanHelper.assertEqualBigDecimal(amount,
+                    wcLoanHelper.getLoanDetails(ruleBasedLoanId).getBalance().getPrincipalChargedBack(), "rule based, no charge paid");
         });
     }
 

@@ -5793,6 +5793,10 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
             case "feeWaived" -> balance.getFeeWaived();
             case "penaltyWaived" -> balance.getPenaltyWaived();
             case "principalChargedBack" -> balance.getPrincipalChargedBack();
+            case "feeChargedBack" -> balance.getFeeChargedBack();
+            case "penaltyChargedBack" -> balance.getPenaltyChargedBack();
+            case "feeOutstanding" -> balance.getFeeOutstanding();
+            case "penaltyOutstanding" -> balance.getPenaltyOutstanding();
             default -> throw new IllegalArgumentException("Unknown balance field: " + field);
         };
         assertNotNull(actual, "Balance field " + field + " should not be null");

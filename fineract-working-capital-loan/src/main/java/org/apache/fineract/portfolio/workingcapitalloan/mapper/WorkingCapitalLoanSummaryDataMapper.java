@@ -41,11 +41,13 @@ public interface WorkingCapitalLoanSummaryDataMapper {
     @Mapping(target = "principalOutstanding", source = "balance.principalOutstanding", qualifiedByName = "nullToZero")
     // Fee
     @Mapping(target = "fee", source = "balance.fee", qualifiedByName = "nullToZero")
+    @Mapping(target = "feeChargedBack", source = "balance.feeChargedBack", qualifiedByName = "nullToZero")
     @Mapping(target = "feePaid", source = "balance.feePaid", qualifiedByName = "nullToZero")
     @Mapping(target = "feeWaived", source = "balance.feeWaived", qualifiedByName = "nullToZero")
     @Mapping(target = "feeOutstanding", source = "balance.feeOutstanding", qualifiedByName = "nullToZero")
     // Penalty
     @Mapping(target = "penalty", source = "balance.penalty", qualifiedByName = "nullToZero")
+    @Mapping(target = "penaltyChargedBack", source = "balance.penaltyChargedBack", qualifiedByName = "nullToZero")
     @Mapping(target = "penaltyPaid", source = "balance.penaltyPaid", qualifiedByName = "nullToZero")
     @Mapping(target = "penaltyWaived", source = "balance.penaltyWaived", qualifiedByName = "nullToZero")
     @Mapping(target = "penaltyOutstanding", source = "balance.penaltyOutstanding", qualifiedByName = "nullToZero")

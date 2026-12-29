@@ -143,6 +143,10 @@ public class WorkingCapitalLoanChargeAccrualService {
         // nothing further is recognized on a debt the borrower no longer owes. Income recognized before the waiver
         // is not unwound here.
         //
+        // The amount charged back is not part of the target: the income of the charge was recognized once, and a
+        // chargeback only makes the paid amount due again. A waiver of it lowers the target, but the target only ever
+        // adds income, so the income that is already recognized stays.
+        //
         // Chasing a target rather than gating on "already accrued": undoing a waiver raises the target again, so the
         // next run tops the recognized income back up instead of leaving it unrecognized forever.
         final BigDecimal target = MathUtil.subtractToZero(charge.getAmount(), charge.getAmountWaived());
@@ -170,6 +174,19 @@ public class WorkingCapitalLoanChargeAccrualService {
 
     public BigDecimal getAccruedAmount(final WorkingCapitalLoanCharge charge) {
         return MathUtil.nullToZero(relationRepository.fetchTransactionAmountForCharge(charge, LoanTransactionType.ACCRUAL));
+    }
+
+    /**
+     * The part of a waiver that has no accrual and gets none: the waiver lowers the accrual target of the charge below
+     * the amount that the charge would accrue without it.
+     *
+     * @param waivedBefore
+     *            the amount of the charge that earlier waivers took
+     */
+    public BigDecimal calculateUnaccruedWaivedAmount(final WorkingCapitalLoanCharge charge, final BigDecimal waivedBefore,
+            final BigDecimal waivedAmount) {
+        final BigDecimal notAccruedBeforeWaiver = MathUtil.subtractToZero(charge.getAmount(), waivedBefore, getAccruedAmount(charge));
+        return MathUtil.min(waivedAmount, notAccruedBeforeWaiver, true);
     }
 
     private boolean isRealTimeChargeAccrual() {

@@ -60,4 +60,13 @@ public interface WorkingCapitalLoanChargePaidByRepository extends JpaRepository<
             order by paidBy.id asc
             """)
     List<WorkingCapitalLoanChargePaidBy> findByTransactionIdIn(@Param("transactionIds") List<Long> transactionIds);
+
+    /** The payments of the given charges by non-reversed transactions, the latest payment first. */
+    @Query("""
+            select paidBy from WorkingCapitalLoanChargePaidBy paidBy
+            join fetch paidBy.wcLoanTransaction transaction
+            where paidBy.wcLoanCharge.id in :chargeIds and transaction.reversed = false
+            order by transaction.transactionDate desc, transaction.id desc
+            """)
+    List<WorkingCapitalLoanChargePaidBy> findActiveByChargeIdInLatestFirst(@Param("chargeIds") List<Long> chargeIds);
 }
