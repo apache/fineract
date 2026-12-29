@@ -839,6 +839,10 @@ configure(project.fineractJavaProjects) {
     // https://github.com/spotbugs/spotbugs-gradle-plugin/issues/242
     spotbugsMain {
         reports {
+            // CI reads this report to show the violations on the pull request
+            xml {
+                enabled = true
+            }
             html {
                 enabled = true
                 stylesheet = 'fancy-hist.xsl'
@@ -847,6 +851,10 @@ configure(project.fineractJavaProjects) {
     }
     spotbugsTest {
         reports {
+            // CI reads this report to show the violations on the pull request
+            xml {
+                enabled = true
+            }
             html {
                 enabled = true
                 stylesheet = 'fancy-hist.xsl'
