@@ -1877,6 +1877,10 @@ public abstract class AbstractCumulativeLoanScheduleGenerator implements LoanSch
             map.put(mapEntry.getKey(), value);
         }
 
+        // Offsetting movements must not split the interest period. Compounding dates still require a split
+        // even when the principal does not change.
+        map.values().removeIf(Money::isZero);
+
         for (Map.Entry<LocalDate, Money> mapEntry : params.getCompoundingMap().entrySet()) {
             Money value = mapEntry.getValue();
             if (!map.containsKey(mapEntry.getKey())) {
