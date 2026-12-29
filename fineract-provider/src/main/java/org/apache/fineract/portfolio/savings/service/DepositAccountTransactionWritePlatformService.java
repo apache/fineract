@@ -227,8 +227,9 @@ public class DepositAccountTransactionWritePlatformService {
                     .findBySavingsAccountAndReversedFalseOrderByCreatedDateAsc(account);
         }
 
-        account.validateAccountBalanceConstraints(SavingsApiConstants.waiveChargeTransactionAction, depositAccountOnHoldTransactions,
-                false);
+        account.validateAccountBalanceConstraints(SavingsApiConstants.waiveChargeTransactionAction, depositAccountOnHoldTransactions, false,
+                this.configurationDomainService.isForceWithdrawalOnSavingsAccountEnabled(),
+                this.configurationDomainService.getForceWithdrawalOnSavingsAccountLimit());
 
         this.savingAccountRepositoryWrapper.saveAndFlush(account);
 
@@ -325,7 +326,8 @@ public class DepositAccountTransactionWritePlatformService {
         }
 
         account.validateAccountBalanceConstraints("." + SavingsAccountTransactionType.PAY_CHARGE.getCode(),
-                depositAccountOnHoldTransactions, false);
+                depositAccountOnHoldTransactions, false, this.configurationDomainService.isForceWithdrawalOnSavingsAccountEnabled(),
+                this.configurationDomainService.getForceWithdrawalOnSavingsAccountLimit());
 
         this.savingAccountRepositoryWrapper.saveAndFlush(account);
 
