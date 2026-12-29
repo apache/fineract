@@ -147,6 +147,33 @@ class ShareAccountDataSerializerTest {
         assertEquals("Transaction", changes.get(ShareAccountApiConstants.requestedshares_paramname));
     }
 
+    /**
+     * A share count sent as JSON null reaches the update path, because the parameter is present. Everything after the
+     * notNull error unboxes it - ShareAccountTransaction computes its amount as
+     * shareValue.multiply(BigDecimal.valueOf(totalShares)) - so the request answered HTTP 500 with a
+     * NullPointerException instead of the error that had just been recorded. The create path already guards it.
+     */
+    @Test
+    void updateWithAnExplicitlyNullShareCountIsReportedAndNotCrashed() {
+        when(product.getMinimumClientShares()).thenReturn(10L);
+        when(product.getMaximumClientShares()).thenReturn(1000L);
+
+        PlatformApiDataValidationException e = assertThrows(PlatformApiDataValidationException.class,
+                () -> serializer.validateAndUpdate(command(updateBody("null")), account));
+
+        assertSingleError(e, CANNOT_BE_BLANK);
+    }
+
+    @Test
+    void updateStillRejectsAShareCountBelowTheProductMinimum() {
+        when(product.getMinimumClientShares()).thenReturn(10L);
+
+        PlatformApiDataValidationException e = assertThrows(PlatformApiDataValidationException.class,
+                () -> serializer.validateAndUpdate(command(updateBody("5")), account));
+
+        assertSingleError(e, "validation.msg.sharesaccount.requestedShares.client.can.not.purchase.shares.lessthan.product.definition");
+    }
+
     @Test
     void updateWithoutSharesIsStillAllowed() {
         String json = "{\"externalId\":\"ext-1\",\"locale\":\"en\"}";
