@@ -288,6 +288,36 @@ class SmsReadPlatformServiceImplTest {
     }
 
     @Test
+    void retrieveAllWaitingForDeliveryReportWithAfterIdOrdersAndFiltersOnBothDialects() throws SQLException {
+        for (final SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            final SmsReadPlatformServiceImpl service = service(templates, new Object[] { 201L });
+            // Clear after stubbing connection.prepareStatement(anyString()), which invokes the prior stub with "".
+            executedSql.clear();
+
+            final Page<Long> firstPage = service.retrieveAllWaitingForDeliveryReport(5, null);
+            assertEquals(List.of(201L), firstPage.getPageItems());
+            final String firstSql = normalize(executedSql.get(0)).toLowerCase(java.util.Locale.ROOT);
+            assertTrue(firstSql.contains("order by smo.id asc"), () -> "Unexpected firstSql: " + firstSql);
+            assertTrue(!firstSql.contains("smo.id > ?"), () -> "Unexpected firstSql: " + firstSql);
+            verify(statement).setInt(1, SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
+            verify(statement).setLong(2, 5L);
+            Mockito.reset(statement);
+
+            executedSql.clear();
+            when(statement.executeQuery()).thenReturn(resultSet(new Object[] { 201L }));
+            final Page<Long> nextPage = service.retrieveAllWaitingForDeliveryReport(5, 200L);
+            assertEquals(List.of(201L), nextPage.getPageItems());
+            final String nextSql = normalize(executedSql.get(0)).toLowerCase(java.util.Locale.ROOT);
+            assertTrue(nextSql.contains("smo.id > ?"), () -> "Unexpected nextSql: " + nextSql);
+            assertTrue(nextSql.contains("order by smo.id asc"), () -> "Unexpected nextSql: " + nextSql);
+            verify(statement).setInt(1, SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
+            verify(statement).setLong(2, 200L);
+            verify(statement).setLong(3, 5L);
+            Mockito.reset(statement);
+        }
+    }
+
+    @Test
     void retrieveAllDeliveredFiltersStatusAndHonorsLimitOnBothDialects() throws SQLException {
         for (final SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
             final SmsReadPlatformServiceImpl service = service(templates,

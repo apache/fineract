@@ -45,5 +45,7 @@ public interface SmsReadPlatformService {
 
     Page<Long> retrieveAllWaitingForDeliveryReport(Integer limit);
 
+    Page<Long> retrieveAllWaitingForDeliveryReport(Integer limit, Long afterId);
+
     List<Long> retrieveAllPending(Integer limit);
 }

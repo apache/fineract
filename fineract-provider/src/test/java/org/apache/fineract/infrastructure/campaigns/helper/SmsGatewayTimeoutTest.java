@@ -122,7 +122,7 @@ class SmsGatewayTimeoutTest {
 
     @Test
     void deliveryReportJobGivesUp() throws Exception {
-        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(any())).thenReturn(new Page<>(List.of(1L), 1));
+        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(any(), any())).thenReturn(new Page<>(List.of(1L), 1));
         GetDeliveryReportsFromSmsGatewayTasklet tasklet = new GetDeliveryReportsFromSmsGatewayTasklet(smsReadPlatformService,
                 smsConfigUtils, smsMessageRepository);
 
