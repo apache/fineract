@@ -86,6 +86,19 @@ class ClientDatatableImportServiceTest {
     }
 
     @Test
+    void mandatoryColumnsAreRecognizedWithOrWithoutTheAsterisk() throws IOException {
+        try (Workbook workbook = template()) {
+            Sheet sheet = workbook.getSheetAt(0);
+            Row header = sheet.getRow(TemplatePopulateImportConstants.ROWHEADER_INDEX);
+            header.getCell(FIRST).setCellValue("dt_extra.note");
+            header.getCell(FIRST + 5).setCellValue(" dt_children.child_name * ");
+
+            assertThat(service.readHeader(sheet, FIRST, LegalForm.PERSON)).extracting(ClientDatatableImportService.Column::index)
+                    .contains(FIRST, FIRST + 5);
+        }
+    }
+
+    @Test
     void filledInColumnsAreSentAsTheCreateClientDatatables() throws IOException {
         try (Workbook workbook = template()) {
             Sheet sheet = workbook.getSheetAt(0);

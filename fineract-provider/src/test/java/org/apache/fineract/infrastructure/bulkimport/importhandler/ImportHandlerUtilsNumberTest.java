@@ -141,6 +141,8 @@ class ImportHandlerUtilsNumberTest {
         assertThat(ImportHandlerUtils.readAsDigits(2, row, "Mobile number")).isEqualTo("96170123456");
         row.createCell(2).setCellValue("+96170123456");
         assertThat(ImportHandlerUtils.readAsDigits(2, row, "Mobile number")).isEqualTo("96170123456");
+        row.createCell(2).setCellValue("+00123");
+        assertThat(ImportHandlerUtils.readAsDigits(2, row, "Mobile number")).isEqualTo("00123");
         row.createCell(2).setCellValue(" ");
         assertThat(ImportHandlerUtils.readAsDigits(2, row, "Mobile number")).isNull();
     }
@@ -159,6 +161,9 @@ class ImportHandlerUtilsNumberTest {
         assertThatThrownBy(() -> ImportHandlerUtils.readAsDigits(2, row, "Mobile number")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Mobile number must contain digits only");
         row.createCell(2).setCellValue("+961 70");
+        assertThatThrownBy(() -> ImportHandlerUtils.readAsDigits(2, row, "Mobile number"))
+                .hasMessage("Mobile number must contain digits only");
+        row.createCell(2).setCellValue("++123");
         assertThatThrownBy(() -> ImportHandlerUtils.readAsDigits(2, row, "Mobile number"))
                 .hasMessage("Mobile number must contain digits only");
     }
