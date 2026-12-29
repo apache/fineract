@@ -381,7 +381,7 @@ public class LoanProductUpdateUtil {
                 actualChanges.put(LoanProductConstants.minimumGuaranteeFromOwnFundsParamName,
                         loanProduct.getLoanProductGuaranteeDetails().getMinimumGuaranteeFromOwnFunds());
             } else {
-                loanProduct.setLoanProductRelatedDetail(null);
+                loanProduct.setLoanProductGuaranteeDetails(null);
             }
 
         } else if (loanProduct.isHoldGuaranteeFunds()) {

@@ -20,6 +20,9 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,12 +30,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonParser;
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductGuaranteeDetails;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -97,6 +103,44 @@ class LoanProductUpdateUtilTest {
         assertFalse(changes.containsKey("externalId"));
         assertFalse(changes.containsKey("accountingRule"));
         verify(loanProduct, never()).setExternalId(any());
+    }
+
+    @Test
+    void switchingOffHoldGuaranteeFundsKeepsLoanTermsAndClearsGuaranteeDetails() {
+        final LoanProductRelatedDetail loanTerms = mock(LoanProductRelatedDetail.class);
+        final LoanProduct product = productHoldingGuaranteeFunds(loanTerms);
+
+        final Map<String, Object> changes = underTest.update(product, command("{\"holdGuaranteeFunds\": false}"), null, null);
+
+        assertEquals(false, changes.get("holdGuaranteeFunds"));
+        assertFalse(product.isHoldGuaranteeFunds());
+        assertSame(loanTerms, product.getLoanProductRelatedDetail());
+        assertNull(product.getLoanProductGuaranteeDetails());
+    }
+
+    @Test
+    void holdGuaranteeFundsCanBeSwitchedOnAgainAfterBeingSwitchedOff() {
+        final LoanProductRelatedDetail loanTerms = mock(LoanProductRelatedDetail.class);
+        final LoanProduct product = productHoldingGuaranteeFunds(loanTerms);
+        final LoanProductGuaranteeDetails newDetails = new LoanProductGuaranteeDetails(BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ONE);
+        when(guaranteeDetailsAssembler.createFrom(any())).thenReturn(newDetails);
+
+        underTest.update(product, command("{\"holdGuaranteeFunds\": false}"), null, null);
+        final Map<String, Object> changes = underTest.update(product, command("{\"holdGuaranteeFunds\": true}"), null, null);
+
+        assertEquals(BigDecimal.TEN, changes.get("mandatoryGuarantee"));
+        assertTrue(product.isHoldGuaranteeFunds());
+        assertSame(newDetails, product.getLoanProductGuaranteeDetails());
+        assertSame(product, newDetails.getLoanProduct());
+        assertSame(loanTerms, product.getLoanProductRelatedDetail());
+    }
+
+    private static LoanProduct productHoldingGuaranteeFunds(final LoanProductRelatedDetail loanTerms) {
+        final LoanProduct product = new LoanProduct();
+        product.setLoanProductRelatedDetail(loanTerms);
+        product.setHoldGuaranteeFunds(true);
+        product.setLoanProductGuaranteeDetails(new LoanProductGuaranteeDetails(BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ZERO));
+        return product;
     }
 
     private static JsonCommand command(final String json) {
