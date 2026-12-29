@@ -112,8 +112,8 @@ public class GLAccountReadPlatformServiceImpl implements GLAccountReadPlatformSe
         final boolean runningBalanceRequired = associationParametersData.isRunningBalanceRequired();
         final SQLQuery<GLAccountData> query = glAccountQuery(runningBalanceRequired).where(accGlAccount.id.eq(glAccountId));
         if (runningBalanceRequired) {
-            query.leftJoin(BALANCE_ENTRY).on(BALANCE_ENTRY.accountId.eq(accGlAccount.id))
-                    .where(BALANCE_ENTRY.isRunningBalanceCalculated.isTrue())
+            query.leftJoin(BALANCE_ENTRY)
+                    .on(BALANCE_ENTRY.accountId.eq(accGlAccount.id).and(BALANCE_ENTRY.isRunningBalanceCalculated.isTrue()))
                     .orderBy(BALANCE_ENTRY.entryDate.desc(), BALANCE_ENTRY.id.desc()).limit(1);
         }
         final GLAccountData account = query.fetchOne();
