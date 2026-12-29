@@ -50,6 +50,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 public class ChargeAmortizationStepDef extends AbstractStepDef {
 
     static final String CHARGE_ID = "chargeAmortizationChargeId";
+    static final String CHARGE_IDS = "chargeAmortizationChargeIds";
     static final String CHARGE_NAME = "chargeAmortizationChargeName";
     static final String CHARGE_NAMES = "chargeAmortizationChargeNames";
     private static final String CURRENCY_CODE = "EUR";
@@ -76,6 +77,12 @@ public class ChargeAmortizationStepDef extends AbstractStepDef {
             testContext().set(CHARGE_NAMES, chargeNames);
         }
         chargeNames.add(chargeName);
+        List<Long> chargeIds = testContext().get(CHARGE_IDS);
+        if (chargeIds == null) {
+            chargeIds = new ArrayList<>();
+            testContext().set(CHARGE_IDS, chargeIds);
+        }
+        chargeIds.add(chargeId);
     }
 
     @When("Admin creates a loan fee in {string} currency with {string} charge time type")

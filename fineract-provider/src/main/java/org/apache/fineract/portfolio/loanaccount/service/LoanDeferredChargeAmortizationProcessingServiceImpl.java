@@ -33,6 +33,8 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustT
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.investor.data.ExternalTransferStatus;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferRepository;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationIncomeType;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationPeriodType;
@@ -54,6 +56,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class LoanDeferredChargeAmortizationProcessingServiceImpl implements LoanDeferredChargeAmortizationProcessingService {
 
+    private static final List<ExternalTransferStatus> SETTLED_SALE_STATUSES = List.of(ExternalTransferStatus.ACTIVE,
+            ExternalTransferStatus.ACTIVE_INTERMEDIATE);
+
     private final LoanTransactionRepository loanTransactionRepository;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
     private final BusinessEventNotifierService businessEventNotifierService;
@@ -61,6 +66,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
     private final ExternalIdFactory externalIdFactory;
     private final LoanAmortizationAllocationService loanAmortizationAllocationService;
     private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
+    private final ExternalAssetOwnerTransferRepository externalAssetOwnerTransferRepository;
 
     @Override
     @Transactional
@@ -138,7 +144,54 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
             return;
         }
 
-        final LocalDate transactionDate = getFinalDeferredChargeAmortizationTransactionDate(loan);
+        releaseRemainingDeferredChargeIncome(loan, getFinalDeferredChargeAmortizationTransactionDate(loan), addJournal, balances);
+    }
+
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationOnLoanSale(@NonNull final Loan loan, @NonNull final LocalDate transactionDate,
+            final boolean addJournal) {
+        // Transfer may run before the daily deferred-charge COB step. Create due specified-due-date deferrals first so
+        // a charge that becomes effective on the settlement date is released on that date.
+        loanDeferredChargeWritePlatformService.createDueSpecifiedDueDateDeferrals(loan, transactionDate);
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId());
+        if (balances.isEmpty()) {
+            return;
+        }
+        releaseRemainingDeferredChargeIncome(loan, transactionDate, addJournal, balances);
+    }
+
+    @Override
+    @Transactional
+    public void processDeferredChargeAmortizationAfterLoanSale(@NonNull final Loan loan, @NonNull final LocalDate settlementDate,
+            @NonNull final LocalDate transactionDate, final boolean addJournal) {
+        // The sale did not create deferrals on a charged-off loan. Create the ones that were due on the settlement
+        // date.
+        loanDeferredChargeWritePlatformService.createDueSpecifiedDueDateDeferrals(loan, settlementDate);
+        final List<LoanDeferredChargeBalance> balances = loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId())
+                .stream().filter(balance -> isIncludedInSale(balance, settlementDate)).toList();
+        if (balances.isEmpty()) {
+            return;
+        }
+        releaseRemainingDeferredChargeIncome(loan, transactionDate, addJournal, balances);
+    }
+
+    /**
+     * A sale includes the charges that were on the loan and effective on the settlement date. The submitted date is
+     * necessary because a charge added after the sale can have an earlier due date.
+     */
+    private static boolean isIncludedInSale(final LoanDeferredChargeBalance balance, final LocalDate settlementDate) {
+        final LocalDate submittedOnDate = balance.getLoanCharge() == null ? null : balance.getLoanCharge().getSubmittedOnDate();
+        return !DateUtils.isAfter(balance.getDate(), settlementDate)
+                && (submittedOnDate == null || !DateUtils.isAfter(submittedOnDate, settlementDate));
+    }
+
+    /**
+     * Recalculates each open FLAT balance to its window end and posts AM or AM_ADJ against already recognized income.
+     * Non-deleted balances stay open with unrecognized 0 so a later reopen or post-sale COB keeps the one-shot.
+     */
+    private void releaseRemainingDeferredChargeIncome(final Loan loan, final LocalDate transactionDate, final boolean addJournal,
+            final List<LoanDeferredChargeBalance> balances) {
         final LocalDate maturityDate = loan.getMaturityDate() != null ? loan.getMaturityDate() : transactionDate;
         final AmortizationBuckets buckets = new AmortizationBuckets();
         for (final LoanDeferredChargeBalance balance : balances) {
@@ -149,7 +202,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                     continue;
                 }
                 // Charge-off already released remaining unrecognized (and may have linked ADJUSTMENT after that). Do
-                // not recalculate AM/AM_ADJ on closure — that would claw back fee income a second time.
+                // not recalculate AM/AM_ADJ — that would claw back fee income a second time.
                 if (loan.isChargedOff()) {
                     continue;
                 }
@@ -489,6 +542,9 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
      * Only adjustments made before the charge-off reduce the release. A charge adjustment made after the charge-off
      * debits fee income instead of deferred income, so its amount must be released too. The amount to recognize is
      * negative when the waives and charge adjustments together are above the charge amount.
+     * <p>
+     * A sale before the charge-off recognized the remaining income already. That income stays fee income: only the part
+     * above the amount to recognize is reversed.
      */
     private void settleBalanceOnChargeOff(final Loan loan, final LoanDeferredChargeBalance balance,
             final LoanTransaction chargeOffTransaction, final AmortizationBuckets buckets, final AmortizationBuckets catchUp) {
@@ -501,8 +557,11 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
 
         BigDecimal recognized = loanAmortizationAllocationService.calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(),
                 loan.getId());
-        final BigDecimal amortizationTillChargeOff = calculateAmortizationTillChargeOff(loan, balance, chargeOffTransaction,
-                linkedAdjustments).min(amountToRecognize);
+        BigDecimal amortizationTillChargeOff = calculateAmortizationTillChargeOff(loan, balance, chargeOffTransaction, linkedAdjustments);
+        if (recognized.compareTo(amortizationTillChargeOff) > 0 && isReleasedBySaleBeforeChargeOff(loan, balance, chargeOffTransaction)) {
+            amortizationTillChargeOff = recognized;
+        }
+        amortizationTillChargeOff = amortizationTillChargeOff.min(amountToRecognize);
         if (recognized.compareTo(amortizationTillChargeOff) < 0) {
             catchUp.add(balance, amortizationTillChargeOff.subtract(recognized), AmortizationType.AM);
             recognized = amortizationTillChargeOff;
@@ -513,6 +572,19 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
         buckets.add(balance, amountToRecognize.subtract(recognized), AmortizationType.AM);
         balance.setChargedOffAmount(MathUtil.subtract(balance.getAmount(), MathUtil.nullToZero(balance.getAmountAdjustment()), recognized));
         balance.setUnrecognizedAmount(BigDecimal.ZERO);
+    }
+
+    /**
+     * Uses the transfer history and not the current owner, because a buyback does not reverse the release of the sale.
+     * The creation time is necessary because a loan can be charged off and then sold on the same date. That sale
+     * releases nothing.
+     */
+    private boolean isReleasedBySaleBeforeChargeOff(final Loan loan, final LoanDeferredChargeBalance balance,
+            final LoanTransaction chargeOffTransaction) {
+        return originalTransaction(chargeOffTransaction).getCreatedDate()
+                .flatMap(chargeOffCreatedDate -> externalAssetOwnerTransferRepository.findLatestSettlementDateUntil(loan.getId(),
+                        SETTLED_SALE_STATUSES, chargeOffTransaction.getTransactionDate(), chargeOffCreatedDate))
+                .filter(settlementDate -> isIncludedInSale(balance, settlementDate)).isPresent();
     }
 
     private BigDecimal calculateAmortizationTillChargeOff(final Loan loan, final LoanDeferredChargeBalance balance,
@@ -543,16 +615,16 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
         if (!adjustment.isChargeAdjustment()) {
             return true;
         }
-        final Long adjustmentId = originalTransactionId(adjustment);
-        final Long chargeOffId = originalTransactionId(chargeOffTransaction);
+        final Long adjustmentId = originalTransaction(adjustment).getId();
+        final Long chargeOffId = originalTransaction(chargeOffTransaction).getId();
         return adjustmentId != null && chargeOffId != null && adjustmentId < chargeOffId;
     }
 
     /**
-     * A reverse-replay gives the transaction a new id. The id of the first transaction of the REPLAYED chain keeps the
-     * order in which the transactions were made.
+     * A reverse-replay gives the transaction a new id. The id and the creation time of the first transaction of the
+     * REPLAYED chain keep the order in which the transactions were made.
      */
-    private static Long originalTransactionId(final LoanTransaction transaction) {
+    private static LoanTransaction originalTransaction(final LoanTransaction transaction) {
         LoanTransaction cursor = transaction;
         LoanTransaction replayedFrom = transaction;
         while (replayedFrom != null) {
@@ -561,7 +633,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
                     .filter(rel -> LoanTransactionRelationTypeEnum.REPLAYED.equals(rel.getRelationType()))
                     .map(LoanTransactionRelation::getToTransaction).findFirst().orElse(null);
         }
-        return cursor.getId();
+        return cursor;
     }
 
     /**

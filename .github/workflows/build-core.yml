@@ -8,6 +8,10 @@ on:
         required: false
         default: false
         type: boolean
+    outputs:
+      tests:
+        description: The value is "true" if the change needs the test jobs
+        value: ${{ jobs.build-core.outputs.tests }}
     secrets:
       DEVELOCITY_ACCESS_KEY:
         required: false
@@ -19,6 +23,8 @@ jobs:
   build-core:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    outputs:
+      tests: ${{ steps.detect.outputs.tests }}
 
     env:
       TZ: Asia/Kolkata
@@ -31,6 +37,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
+
+      # A pull request run checks out the merge commit. Its first parent is the target branch.
+      # This step is in this job because a separate job waits for one more runner.
+      - name: Detect changed areas
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            ./scripts/detect-ci-changes.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
+          else
+            echo 'tests=true' | tee -a "$GITHUB_OUTPUT"
+          fi
 
       - name: Build Fineract
         uses: $/.github/actions/setup-and-build-fineract

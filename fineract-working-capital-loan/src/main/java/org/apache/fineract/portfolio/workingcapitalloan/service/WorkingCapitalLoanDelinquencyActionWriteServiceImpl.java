@@ -90,6 +90,7 @@ public class WorkingCapitalLoanDelinquencyActionWriteServiceImpl implements Work
             if (!rangeScheduleService.hasSchedule(workingCapitalLoanId)) {
                 rangeScheduleService.generateInitialPeriod(workingCapitalLoan);
             }
+            rangeScheduleService.startPeriodsAtChargebacksAfterMaturity(workingCapitalLoan);
             rangeScheduleService.recalculateBaseExpectedAmount(workingCapitalLoan);
             classification = rangeScheduleService.reprocessSchedulePeriods(workingCapitalLoan);
         } else if (DelinquencyAction.PAUSE.equals(action.getAction())) {

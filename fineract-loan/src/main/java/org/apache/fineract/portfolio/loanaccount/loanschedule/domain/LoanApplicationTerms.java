@@ -1412,10 +1412,10 @@ public final class LoanApplicationTerms {
         Money interestBroughtForwardDueToGrace = cumulatingInterestPaymentDueToGrace.copy();
 
         Money interestForInstallment = calculateTotalInterestPerInstallmentWithoutGrace(calculator, mc);
-        if (isInterestPaymentGraceApplicableForThisPeriod(periodNumber)) {
-            interestBroughtForwardDueToGrace = interestBroughtForwardDueToGrace.plus(interestForInstallment);
+        if (isInterestFreeGracePeriod(periodNumber)) {
             interestForInstallment = interestForInstallment.zero();
-        } else if (isInterestFreeGracePeriod(periodNumber)) {
+        } else if (isInterestPaymentGraceApplicableForThisPeriod(periodNumber)) {
+            interestBroughtForwardDueToGrace = interestBroughtForwardDueToGrace.plus(interestForInstallment);
             interestForInstallment = interestForInstallment.zero();
         } else if (isFirstPeriodAfterInterestPaymentGracePeriod(periodNumber)) {
             interestForInstallment = cumulatingInterestPaymentDueToGrace.plus(interestForInstallment);

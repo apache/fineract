@@ -23,10 +23,12 @@ jobs:
 
     strategy:
       fail-fast: false
+      # The ASF policy limits a workflow run to 20 concurrent jobs. full-build-ci.yml starts more matrices.
+      max-parallel: 10
       matrix:
         # Define the number of shards (1-based indexing)
-        shard_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
-        total_shards: [20]
+        shard_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        total_shards: [10]
 
     env:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
@@ -125,67 +127,57 @@ jobs:
           curl -f -k --retry 30 --retry-all-errors --connect-timeout 10 --retry-delay 10 \
             https://localhost:8443/fineract-provider/actuator/health
 
+      # The cucumber task takes one path, so the features of this shard go into one directory.
+      # Cucumber runs features in the order of their paths. The numbered directories keep the
+      # order from split-features.sh, which puts the @Order features first.
+      - name: Collect the features of shard ${{ matrix.shard_index }}
+        env:
+          FEATURE_LIST: feature_shard_${{ matrix.shard_index }}.txt
+        run: |
+          index=0
+          while IFS= read -r feature_file || [ -n "$feature_file" ]; do
+            [ -z "$feature_file" ] && continue
+            index=$((index + 1))
+            target_dir="fineract-e2e-tests-runner/build/e2e-shard/$(printf '%03d' "$index")"
+            mkdir -p "$target_dir"
+            cp "fineract-e2e-tests-runner/$feature_file" "$target_dir/"
+          done < "$FEATURE_LIST"
+          echo "Collected $index features"
+
+      # One Gradle call and one Cucumber JVM run all features of the shard, thus the test data
+      # initialization also runs one time. Cucumber continues after a failed scenario and lists
+      # all failed scenarios at the end of the output.
       - name: Execute tests for shard ${{ matrix.shard_index }}
         id: tests
+        env:
+          ALLURE_RESULTS: allure-results-shard-${{ matrix.shard_index }}
         run: |
-          # Initialize failure flag
-          FAILED=0
-
-          # Create necessary directories
-          mkdir -p "allure-results-shard-${{ matrix.shard_index }}"
-          mkdir -p "allure-results-merged"
-
-          # Read feature files from the shard file
-          if [ ! -s "feature_shard_${{ matrix.shard_index }}.txt" ]; then
+          if [ ! -d fineract-e2e-tests-runner/build/e2e-shard ]; then
             echo "No features to test in this shard. Skipping..."
             exit 0
           fi
 
-          # Read each feature file path and run tests one by one
-          while IFS= read -r feature_file || [ -n "$feature_file" ]; do
-            # Skip empty lines
-            [ -z "$feature_file" ] && continue
+          mkdir -p "$ALLURE_RESULTS"
 
-            # Create a safe filename for the results
-            safe_name=$(echo "$feature_file" | tr '/' '-' | tr ' ' '_')
+          ./gradlew --no-daemon --console=plain \
+            :fineract-e2e-tests-runner:cucumber \
+            -Pcucumber.features=build/e2e-shard \
+            -Dallure.results.directory="$ALLURE_RESULTS" \
+            allureReport \
+            -x buildJavaSdk \
+            -x :fineract-client:buildJavaSdk \
+            -x :fineract-client-feign:buildJavaSdk \
+            -x :fineract-avro-schemas:buildJavaSdk
 
-            echo "::group::Testing feature: $feature_file"
-
-            # Run tests with individual allure results directory
-            if ! ./gradlew --no-daemon --console=plain \
-              :fineract-e2e-tests-runner:cucumber \
-              -Pcucumber.features="$feature_file" \
-              -Dallure.results.directory="allure-results-shard-${{ matrix.shard_index }}/$safe_name" \
-              allureReport \
-              -x buildJavaSdk \
-              -x :fineract-client:buildJavaSdk \
-              -x :fineract-client-feign:buildJavaSdk \
-              -x :fineract-avro-schemas:buildJavaSdk; then
-
-              echo "::error::Test failed for $feature_file"
-              FAILED=1
-            fi
-
-            echo "::endgroup::"
-
-            # Copy the results to a merged directory
-            if [ -d "allure-results-shard-${{ matrix.shard_index }}/$safe_name" ]; then
-              cp -r "allure-results-shard-${{ matrix.shard_index }}/$safe_name/." "allure-results-merged/" || true
-            fi
-          done < "feature_shard_${{ matrix.shard_index }}.txt"
-
-          # Generate individual report for this shard
-          if [ -d "allure-results-merged" ] && [ "$(ls -A allure-results-merged)" ]; then
-            echo "Generating Allure report..."
-            mkdir -p "allure-report-shard-${{ matrix.shard_index }}"
-            ./fineract-e2e-tests-runner/build/allure/commandline/bin/allure generate "allure-results-merged" --clean -o "allure-report-shard-${{ matrix.shard_index }}" || \
-              echo "::warning::Failed to generate Allure report for shard ${{ matrix.shard_index }}"
-          fi
-
-          # Exit with failure status if any test failed
-          if [ "$FAILED" -eq 1 ]; then
-            echo "::error::Some tests failed in this shard"
-            exit 1
+      - name: Generate Allure report
+        if: ${{ failure() || inputs.upload_artifacts }}
+        env:
+          ALLURE_RESULTS: allure-results-shard-${{ matrix.shard_index }}
+          ALLURE_REPORT: allure-report-shard-${{ matrix.shard_index }}
+        run: |
+          if [ -d "$ALLURE_RESULTS" ] && [ "$(ls -A "$ALLURE_RESULTS")" ]; then
+            ./fineract-e2e-tests-runner/build/allure/commandline/bin/allure generate "$ALLURE_RESULTS" --clean -o "$ALLURE_REPORT" || \
+              echo "::warning::Failed to generate the Allure report"
           fi
 
       - name: Collect Docker logs
@@ -212,7 +204,6 @@ jobs:
           name: allure-results-shard-${{ matrix.shard_index }}-attempt-${{ github.run_attempt }}
           path: |
             allure-results-shard-${{ matrix.shard_index }}
-            allure-results-merged
             **/build/allure-results
             **/build/reports/tests/test
             **/build/test-results/test

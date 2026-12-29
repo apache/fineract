@@ -75,6 +75,8 @@ class WorkingCapitalLoanBreachChargebackTest {
     private static final LocalDate START = LocalDate.of(2026, 1, 1);
 
     @Mock
+    private WorkingCapitalLoanChargebackAfterMaturityResolver chargebackAfterMaturityResolver;
+    @Mock
     private WorkingCapitalLoanBreachScheduleRepository repository;
     @Mock
     private WorkingCapitalLoanBreachScheduleMapper mapper;
@@ -109,7 +111,8 @@ class WorkingCapitalLoanBreachChargebackTest {
         underTest = new WorkingCapitalLoanBreachScheduleServiceImpl(repository, mapper, loanRepository, breachActionRepository,
                 nearBreachActionRepository, transactionRepository, balanceRepository, businessEventNotifierService,
                 new WorkingCapitalLoanActiveBreachResetResolver(breachActionRepository),
-                new WorkingCapitalLoanNearBreachRederivation(nearBreachEvaluationService, businessEventNotifierService));
+                new WorkingCapitalLoanNearBreachRederivation(nearBreachEvaluationService, businessEventNotifierService),
+                chargebackAfterMaturityResolver);
         when(breach.getBreachAmount()).thenReturn(BASE);
         when(breach.getBreachAmountCalculationType()).thenReturn(WorkingCapitalBreachAmountCalculationType.FLAT);
         when(breach.getBreachFrequency()).thenReturn(30);
@@ -317,6 +320,7 @@ class WorkingCapitalLoanBreachChargebackTest {
 
     private void principalOutstanding(final String amount) {
         when(balance.getPrincipalOutstanding()).thenReturn(new BigDecimal(amount));
+        when(balance.getTotalOutstanding()).thenReturn(new BigDecimal(amount));
     }
 
     private void businessDate(final int day) {

@@ -3,7 +3,7 @@ name: Fineract CI
 on:
   # A merge to develop does not start this workflow. The schedule starts the full suite and the
   # DockerHub publish on the last develop commit every 8 hours: 00:23, 08:23 and 16:23 UTC.
-  # A push to a release branch starts the full suite.
+  # A push to a release branch starts the full suite without the MySQL integration and database unit tests.
   schedule:
     - cron: '23 */8 * * *'
   push:
@@ -55,6 +55,8 @@ jobs:
           echo "To enable automatic CI runs for this private repository, set the repository variable ENABLE_PRIVATE_REPOSITORY_CI to true."
           echo "Manual workflow_dispatch runs are still allowed."
 
+  # All other jobs need this job, thus its condition applies to them too.
+  # Its "tests" output tells if the change needs the test jobs.
   build-core:
     # Scheduled runs occur only in apache/fineract. Forks do not use runners for them.
     if: >-
@@ -74,6 +76,7 @@ jobs:
 
   build-embeddable-progressive-loan-jar:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-progressive-loan.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -82,6 +85,7 @@ jobs:
 
   build-docker-image:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-docker.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -104,14 +108,27 @@ jobs:
 
   run-cucumber-tests:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-cucumber.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
-  run-integrations-tests-on-postgresql:
+  run-unit-tests:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
+    uses: $/.github/workflows/build-unit-tests.yml
+    with:
+      upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
+    secrets:
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+
+  run-integrations-tests-on-postgresql:
+    # Starts after the fast checks, to limit concurrent jobs and to not use runners for a change that
+    # fails them.
+    needs: [build-core, run-quality-checks, run-unit-tests]
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-postgresql.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -119,7 +136,16 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-integrations-tests-on-mysql:
-    needs: build-core
+    # Run only on develop and on 1.* release tags. Pull requests and other branches skip this job.
+    needs: [build-core, run-quality-checks, run-unit-tests]
+    if: >-
+      ${{
+        needs.build-core.outputs.tests == 'true' &&
+        (
+          (github.ref_type == 'branch' && github.ref_name == 'develop') ||
+          (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
+        )
+      }}
     uses: $/.github/workflows/build-mysql.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -127,7 +153,9 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-integrations-tests-on-mariadb:
-    needs: build-core
+    # Starts after the PostgreSQL tests pass, to limit concurrent jobs. The E2E tests use the free runners.
+    needs: [build-core, run-quality-checks, run-unit-tests, run-integrations-tests-on-postgresql]
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-mariadb.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -135,7 +163,8 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-e2e-tests:
-    needs: build-core
+    needs: [build-core, run-quality-checks, run-unit-tests]
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-e2e-tests.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -144,6 +173,7 @@ jobs:
 
   run-war-smoke-test:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-war-smoke.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -152,12 +182,14 @@ jobs:
 
   run-liquibase-only-on-postgresql:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/liquibase-only-postgresql.yml
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-messaging-smoke-tests:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/smoke-messaging.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -166,6 +198,7 @@ jobs:
 
   run-api-backward-compatibility:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/verify-api-backward-compatibility.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -174,6 +207,7 @@ jobs:
 
   run-generated-client-api-method-compatibility:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/verify-generated-client-api-method-compatibility.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -182,12 +216,14 @@ jobs:
 
   run-liquibase-backward-compatibility:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/verify-liquibase-backward-compatibility.yml
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-liquibase-ddl-safety:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/verify-liquibase-ddl-safety.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -196,6 +232,7 @@ jobs:
 
   run-liquibase-dml-safety:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/verify-liquibase-dml-safety.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -204,6 +241,7 @@ jobs:
 
   run-regression-safety-db-changes:
     needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/regression-safety-db-changes.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}

@@ -554,7 +554,7 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
         final List<PrincipalPayment> preservedPayments = currentModel.snapshotActualPayments().stream()
                 .map(payment -> new PrincipalPayment(payment.effectiveDate(), payment.amount().getAmount(), null, null)).toList();
         final List<PrincipalAdjustment> preservedAdjustments = currentModel.snapshotPrincipalAdjustments().stream()
-                .map(adjustment -> new PrincipalAdjustment(adjustment.date(), adjustment.amount().getAmount())).toList();
+                .map(adjustment -> new PrincipalAdjustment(adjustment.effectiveDate(), adjustment.amount().getAmount())).toList();
 
         return writeReconstructed(loan, preservedPayments, preservedAdjustments, preservedChargebacks(currentModel),
                 ScheduleFrequency.of(currentModel));
@@ -660,7 +660,7 @@ public class WorkingCapitalLoanAmortizationScheduleWriteServiceImpl implements W
         // Preserve principal re-injected by an over-refund CBR: restating from a fresh model would otherwise drop the
         // CBR-date overlay, leaving the schedule out of step with the loan balance that still owns the adjustment.
         final List<PrincipalAdjustment> preservedAdjustments = currentModel.snapshotPrincipalAdjustments().stream()
-                .map(adjustment -> new PrincipalAdjustment(adjustment.date(), adjustment.amount().getAmount())).toList();
+                .map(adjustment -> new PrincipalAdjustment(adjustment.effectiveDate(), adjustment.amount().getAmount())).toList();
 
         writeReconstructed(loan, preservedPayments, preservedAdjustments, preservedChargebacks(currentModel),
                 ScheduleFrequency.of(currentModel));

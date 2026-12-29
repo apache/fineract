@@ -231,6 +231,7 @@ public class WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl implements 
         transactionReprocessingService.reprocessTransactions(loan);
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
 
         final LocalDate reversedOnDate = waiverTransaction.getReversedOnDate();
         final LoanStatus oldStatus = loan.getLoanStatus();
@@ -480,6 +481,7 @@ public class WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl implements 
         // balance the replay above leaves behind.
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
 
         // Restoring the outstanding can reopen a loan the adjustment had closed, so re-run the status transition.
         final LocalDate reversedOnDate = adjustmentTransaction.getReversedOnDate();
@@ -562,7 +564,8 @@ public class WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl implements 
     private CommandProcessingResult completeUndoOfOverpaymentConsumer(final WorkingCapitalLoan loan,
             final WorkingCapitalLoanTransaction undoneTransaction, final LoanStatus oldStatus, final JsonCommand command) {
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
-                .reprocessSchedulePeriods(loan);
+                .reprocessSchedulePeriodsAfterChargeback(loan);
+        breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
         breachScheduleService.syncChargebackAmounts(loan);
         breachScheduleService.recalculatePastDueAmount(loan);
         accountingProcessor.postReversalJournalEntries(loan, undoneTransaction);
@@ -715,6 +718,12 @@ public class WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl implements 
         WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = WorkingCapitalLoanDelinquencyClassificationMode.NONE;
         if (!isAccountingOnly) {
             breachScheduleService.applyRepaymentUndo(loan, transaction.getTransactionDate(), transaction.getTransactionAmount());
+            if (!replacementReplayed) {
+                // This sets the amounts from all saved repayments. A replayed replacement is already saved, and the
+                // caller applies it to the breach schedule afterwards, so here it would count twice. The caller makes
+                // the same call after that.
+                breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
+            }
             delinquencyClassification = delinquencyRangeScheduleService.reprocessSchedulePeriods(loan);
         }
 

@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -50,6 +51,12 @@ class OutboundClientConventionTest {
     @BeforeAll
     static void importClasses() {
         classes = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS).importPackages(BASE);
+    }
+
+    // The imported classes use much heap. All the test classes of this module run in one JVM, thus release them.
+    @AfterAll
+    static void releaseClasses() {
+        classes = null;
     }
 
     /**

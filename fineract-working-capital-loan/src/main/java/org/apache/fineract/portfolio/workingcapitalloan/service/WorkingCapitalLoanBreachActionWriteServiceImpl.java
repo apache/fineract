@@ -87,6 +87,7 @@ public class WorkingCapitalLoanBreachActionWriteServiceImpl implements WorkingCa
             if (!breachScheduleService.hasSchedule(workingCapitalLoanId)) {
                 breachScheduleService.generateInitialPeriod(workingCapitalLoan);
             }
+            breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(workingCapitalLoan);
             breachScheduleService.recalculateMinimumPayment(workingCapitalLoan);
             breachScheduleService.reprocessBreachSchedule(workingCapitalLoan);
         }

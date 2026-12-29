@@ -469,6 +469,7 @@ public class WorkingCapitalLoanDisbursementWriteServiceImpl implements WorkingCa
         // The principal change moves the remaining-balance cap, so the delinquency schedule must be re-derived.
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
         breachScheduleService.recalculateMinimumPayment(loan);
         loanRepository.saveAndFlush(loan);
         delinquencyClassificationService.classifyDelinquencyOnFinalState(loan, delinquencyClassification);
@@ -580,6 +581,7 @@ public class WorkingCapitalLoanDisbursementWriteServiceImpl implements WorkingCa
         // balance the replay above leaves behind.
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
                 .reprocessSchedulePeriods(loan);
+        breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
 
         final LoanStatus oldStatus = loan.getLoanStatus();
 

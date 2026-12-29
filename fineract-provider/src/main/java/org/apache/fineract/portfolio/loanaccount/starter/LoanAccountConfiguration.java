@@ -35,6 +35,8 @@ import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChe
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferRepository;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepository;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepositoryWrapper;
 import org.apache.fineract.organisation.monetary.domain.ApplicationCurrencyRepositoryWrapper;
@@ -160,6 +162,8 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanCounterServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationEventService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeReadPlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadServiceImpl;
@@ -870,10 +874,20 @@ public class LoanAccountConfiguration {
             final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
             final BusinessEventNotifierService businessEventNotifierService, final LoanJournalEntryPoster journalEntryPoster,
             final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService,
-            final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService) {
+            final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService,
+            final ExternalAssetOwnerTransferRepository externalAssetOwnerTransferRepository) {
         return new LoanDeferredChargeAmortizationProcessingServiceImpl(loanTransactionRepository, loanDeferredChargeBalanceRepository,
                 businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService,
-                loanDeferredChargeWritePlatformService);
+                loanDeferredChargeWritePlatformService, externalAssetOwnerTransferRepository);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanDeferredChargeReadPlatformService.class)
+    public LoanDeferredChargeReadPlatformService loanDeferredChargeReadPlatformService(final LoanRepositoryWrapper loanRepository,
+            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository, final LoanChargeRepository loanChargeRepository,
+            final LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository) {
+        return new LoanDeferredChargeReadPlatformServiceImpl(loanRepository, loanDeferredChargeBalanceRepository, loanChargeRepository,
+                loanAmortizationAllocationMappingRepository);
     }
 
     @Bean
@@ -881,9 +895,10 @@ public class LoanAccountConfiguration {
     public LoanDeferredChargeAmortizationEventService loanDeferredChargeAmortizationEventService(
             final BusinessEventNotifierService businessEventNotifierService,
             final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService,
-            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository) {
+            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
+            final ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository) {
         return new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, loanDeferredChargeAmortizationProcessingService,
-                loanDeferredChargeBalanceRepository);
+                loanDeferredChargeBalanceRepository, externalAssetOwnerTransferLoanMappingRepository);
     }
 
     @Bean

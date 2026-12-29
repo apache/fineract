@@ -236,7 +236,10 @@ public class FeignWorkingCapitalLoanChargebackMinimumPaymentTest extends FeignWo
         });
     }
 
-    /** The backdated repayment pays 20 of the chargeback with an overpayment, and these 20 must not count two times. */
+    /**
+     * The backdated repayment pays 20 of the chargeback with an overpayment, and these 20 must not count two times. It
+     * also pays the loan off before the chargeback, so a new period starts on the chargeback date.
+     */
     @Test
     void overpaymentOfABackdatedRepaymentCountsOnce() {
         runAt(START, () -> {
@@ -249,10 +252,15 @@ public class FeignWorkingCapitalLoanChargebackMinimumPaymentTest extends FeignWo
             repay(loanId, "2026-01-21", "10 January 2026", 520);
 
             assertPrincipalOutstanding(loanId, 30);
-            assertDelinquency(loanId, 1, 1050, 1020, 30);
-            assertBreach(loanId, 1, 1050, 1020, 30);
+            assertDelinquency(loanId, 1, 1000, 1020, 0);
+            assertBreach(loanId, 1, 1000, 1020, 0);
+            assertDelinquency(loanId, 2, 30, 0, 30);
+            assertBreach(loanId, 2, 30, 0, 30);
 
             undoWcTransaction(loanId, chargebackId);
+
+            assertEquals(1, wcLoanHelper.getDelinquencyRangeSchedule(loanId).size(), "delinquency periods after the undo");
+            assertEquals(1, getBreachSchedule(loanId).size(), "breach periods after the undo");
 
             assertDelinquency(loanId, 1, 1000, 1020, 0);
             assertBreach(loanId, 1, 1000, 1020, 0);

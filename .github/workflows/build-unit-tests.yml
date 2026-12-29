@@ -1,0 +1,167 @@
+name: Fineract Unit tests
+
+on:
+  workflow_call:
+    inputs:
+      upload_artifacts:
+        description: Upload reports and logs even when the job succeeds
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      DEVELOCITY_ACCESS_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  # The tests that need no running Fineract server and do not depend on the database engine. They run once.
+  unit:
+    name: Unit Tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    env:
+      TZ: Asia/Kolkata
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+
+    steps:
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+
+      - name: Download workspace
+        id: download-workspace
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: fineract-workspace-${{ github.run_id }}
+          path: .
+
+      - name: Extract workspace
+        if: steps.download-workspace.outcome == 'success'
+        run: tar -xf fineract-workspace.tar
+
+      - name: Checkout
+        if: steps.download-workspace.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Build workspace fallback
+        if: steps.download-workspace.outcome != 'success'
+        uses: $/.github/actions/setup-and-build-fineract
+        with:
+          cache-read-only: false
+
+      - name: Setup Gradle and Validate Wrapper
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+
+      - name: Apply Gradle memory budget
+        uses: $/.github/actions/gradle-memory-budget
+        with:
+          max-heap: '4g'
+          workers-max: '2'
+
+      # The tests of the included build are not part of the root 'test' task, thus the command names them.
+      - name: Run unit tests
+        run: ./gradlew --no-daemon --console=plain --continue test :fineract-querydsl-gradle-plugin:test -PdatabaseTests=exclude -x :integration-tests:test -x :twofactor-tests:test -x :oauth2-tests:test -x :oauth2-twofactor-tests:test -x :fineract-e2e-tests-runner:test -x checkstyleJmh -x checkstyleMain -x checkstyleTest -x spotlessCheck -x spotlessApply -x spotbugsMain -x spotbugsTest -x javadoc -x javadocJar -x modernizer -x buildJavaSdk
+
+      - name: Archive test results
+        if: ${{ failure() || inputs.upload_artifacts }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-unit-attempt-${{ github.run_attempt }}
+          path: '**/build/reports/'
+          if-no-files-found: ignore
+          retention-days: 5
+          compression-level: 9
+
+  # The tests that extend DatabaseContainerTest. They start their own database container, once per engine.
+  database:
+    name: Database Unit Tests (${{ matrix.engine }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # MySQL runs only on develop and on 1.* release tags. Pull requests and other branches skip it.
+        engine: >-
+          ${{
+            fromJSON(
+              (
+                (github.ref_type == 'branch' && github.ref_name == 'develop') ||
+                (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
+              ) && '["postgresql", "mysql", "mariadb"]' || '["postgresql", "mariadb"]'
+            )
+          }}
+
+    env:
+      TZ: Asia/Kolkata
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+      ORG_GRADLE_PROJECT_testDatabaseEngine: ${{ matrix.engine }}
+
+    steps:
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+
+      - name: Download workspace
+        id: download-workspace
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: fineract-workspace-${{ github.run_id }}
+          path: .
+
+      - name: Extract workspace
+        if: steps.download-workspace.outcome == 'success'
+        run: tar -xf fineract-workspace.tar
+
+      - name: Checkout
+        if: steps.download-workspace.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Build workspace fallback
+        if: steps.download-workspace.outcome != 'success'
+        uses: $/.github/actions/setup-and-build-fineract
+        with:
+          cache-read-only: false
+
+      - name: Setup Gradle and Validate Wrapper
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+
+      - name: Apply Gradle memory budget
+        uses: $/.github/actions/gradle-memory-budget
+        with:
+          max-heap: '4g'
+          workers-max: '2'
+
+      - name: Run database unit tests
+        run: ./gradlew --no-daemon --console=plain --continue test -PdatabaseTests=only -x :integration-tests:test -x :twofactor-tests:test -x :oauth2-tests:test -x :oauth2-twofactor-tests:test -x :fineract-e2e-tests-runner:test -x checkstyleJmh -x checkstyleMain -x checkstyleTest -x spotlessCheck -x spotlessApply -x spotbugsMain -x spotbugsTest -x javadoc -x javadocJar -x modernizer -x buildJavaSdk
+
+      - name: Archive test results
+        if: ${{ failure() || inputs.upload_artifacts }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-database-unit-${{ matrix.engine }}-attempt-${{ github.run_attempt }}
+          path: '**/build/reports/'
+          if-no-files-found: ignore
+          retention-days: 5
+          compression-level: 9

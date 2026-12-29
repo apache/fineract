@@ -27,10 +27,12 @@ import org.apache.fineract.infrastructure.event.business.BusinessEventListener;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanWaiveChargeUndoBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
@@ -50,6 +52,7 @@ public class LoanDeferredChargeAmortizationEventService {
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
+    private final ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository;
 
     @PostConstruct
     public void addListeners() {
@@ -61,6 +64,24 @@ public class LoanDeferredChargeAmortizationEventService {
         businessEventNotifierService.addPreBusinessEventListener(LoanChargeOffPreBusinessEvent.class, new LoanChargeOffPreEventListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanAdjustTransactionBusinessEvent.class,
                 new LoanAdjustTransactionListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanWaiveChargeUndoBusinessEvent.class,
+                new LoanWaiveChargeUndoListener());
+    }
+
+    /**
+     * Sold loans stay ACTIVE. When an undo restores unrecognized income that the sale released, the next COB run would
+     * reverse part of the sale release and start daily amortization again. Release the restored income on the business
+     * date instead, while the loan is still sold.
+     */
+    private void releaseRestoredIncomeOnSoldLoan(final Loan loan) {
+        if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization() || loan.isChargedOff() || !loan.getStatus().isActive()) {
+            return;
+        }
+        externalAssetOwnerTransferLoanMappingRepository.findByLoanId(loan.getId()).ifPresent(mapping -> {
+            log.debug("Release restored deferred charge income on sold loan {}", loan.getId());
+            loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationAfterLoanSale(loan,
+                    mapping.getOwnerTransfer().getSettlementDate(), DateUtils.getBusinessLocalDate(), true);
+        });
     }
 
     private boolean shouldReleaseOnClosure(final Loan loan) {
@@ -147,6 +168,7 @@ public class LoanDeferredChargeAmortizationEventService {
                     && !(loan.isChargedOff() || status.isClosedObligationsMet() || status.isClosedWrittenOff() || status.isOverpaid())) {
                 log.debug("Loan undo charge-off on deferred charge amortization for loan {}", loan.getId());
                 loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanUndoChargeOff(loanTransaction);
+                releaseRestoredIncomeOnSoldLoan(loan);
             }
         }
     }
@@ -154,7 +176,8 @@ public class LoanDeferredChargeAmortizationEventService {
     /**
      * Charge-off reverse-replay replaces the charge-off transaction. Reverse RELATED deferred-charge release on the old
      * charge-off and re-release against the new one when still applicable. When the replay leaves nothing to charge
-     * off, only reverse the release.
+     * off, only reverse the release. Undo of a waive or a charge adjustment on a sold loan releases the restored income
+     * again.
      */
     private final class LoanAdjustTransactionListener implements BusinessEventListener<LoanAdjustTransactionBusinessEvent> {
 
@@ -162,8 +185,18 @@ public class LoanDeferredChargeAmortizationEventService {
         public void onBusinessEvent(final LoanAdjustTransactionBusinessEvent event) {
             final LoanTransaction oldTransaction = event.get().getTransactionToAdjust();
             final LoanTransaction newTransaction = event.get().getNewTransactionDetail();
+            if (oldTransaction == null) {
+                return;
+            }
+            // A reverse-replay also sends this event, but it does not change the deferred balance. Only a manual undo
+            // or change does.
+            if (oldTransaction.isManuallyAdjustedOrReversed()
+                    && (oldTransaction.getTypeOf().isWaiveCharges() || oldTransaction.getTypeOf().isChargeAdjustment())) {
+                releaseRestoredIncomeOnSoldLoan(oldTransaction.getLoan());
+                return;
+            }
             // Old charge-off is already reversed here, so use typeOf (isChargeOff excludes reversed).
-            if (oldTransaction == null || !oldTransaction.getTypeOf().isChargeOff()) {
+            if (!oldTransaction.getTypeOf().isChargeOff()) {
                 return;
             }
             final Loan loan = oldTransaction.getLoan();
@@ -184,6 +217,14 @@ public class LoanDeferredChargeAmortizationEventService {
             log.debug("Replay deferred charge amortization after charge-off reverse-replay for loan {}", loan.getId());
             loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargeOffReplay(oldTransaction,
                     newTransaction);
+        }
+    }
+
+    private final class LoanWaiveChargeUndoListener implements BusinessEventListener<LoanWaiveChargeUndoBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanWaiveChargeUndoBusinessEvent event) {
+            releaseRestoredIncomeOnSoldLoan(event.get().getLoan());
         }
     }
 }

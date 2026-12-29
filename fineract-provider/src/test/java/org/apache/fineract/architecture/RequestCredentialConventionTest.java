@@ -36,6 +36,7 @@ import org.apache.fineract.infrastructure.hooks.event.HookEvent;
 import org.apache.fineract.infrastructure.hooks.event.HookPayloadRedactor;
 import org.apache.fineract.infrastructure.security.data.TenantAuthenticationDetails;
 import org.apache.fineract.infrastructure.security.filter.TenantAwareAuthenticationFilter;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,12 @@ class RequestCredentialConventionTest {
     @BeforeAll
     static void importClasses() {
         classes = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS).importPackages(BASE);
+    }
+
+    // The imported classes use much heap. All the test classes of this module run in one JVM, thus release them.
+    @AfterAll
+    static void releaseClasses() {
+        classes = null;
     }
 
     @Test

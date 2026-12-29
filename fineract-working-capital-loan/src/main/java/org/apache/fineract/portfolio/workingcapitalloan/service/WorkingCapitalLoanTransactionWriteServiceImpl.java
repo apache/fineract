@@ -271,13 +271,17 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
 
         stateMachine.determineAndTransition(loan, transactionDate);
         final boolean reopened = loan.getLoanStatus() != oldStatus && loan.getLoanStatus() == LoanStatus.ACTIVE;
+        // A chargeback after the maturity date starts a new delinquency range period and a new breach period.
+        delinquencyRangeScheduleService.startPeriodsAtChargebacksAfterMaturity(loan);
+        breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
         if (reopened) {
             // A closed or overpaid loan stopped its delinquency and breach periods at closure; the reopened loan needs
-            // them up to the business date again, as when a charge reopens it.
+            // them up to the business date again, as when a charge reopens it. The periods started above already
+            // contain it, so this is for a chargeback that is not after the maturity date.
             generateDelinquencyAndBreachPeriodsUpTo(loan, transactionDate);
         }
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = delinquencyRangeScheduleService
-                .reprocessSchedulePeriods(loan);
+                .reprocessSchedulePeriodsAfterChargeback(loan);
         breachScheduleService.applyChargeback(loan, transactionDate);
         breachScheduleService.recalculatePastDueAmount(loan);
         breachScheduleService.rederiveNearBreachIfReopened(loan, oldStatus);
