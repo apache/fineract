@@ -36,6 +36,8 @@ concurrency:
 permissions:
   contents: read
 
+# The ASF policy allows at most 20 concurrent jobs in a workflow run. The needs below and the max-parallel
+# values of the called workflows keep every run within this limit. Count again when you add a job.
 jobs:
   private-repository-ci-disabled:
     if: >-
@@ -137,10 +139,14 @@ jobs:
 
   run-integrations-tests-on-mysql:
     # Run only on develop and on 1.* release tags. Pull requests and other branches skip this job.
-    needs: [build-core, run-quality-checks, run-unit-tests]
+    # Starts after the MariaDB tests, also when they fail, to limit concurrent jobs.
+    needs: [build-core, run-quality-checks, run-unit-tests, run-integrations-tests-on-mariadb]
     if: >-
       ${{
+        !cancelled() &&
         needs.build-core.outputs.tests == 'true' &&
+        needs.run-quality-checks.result == 'success' &&
+        needs.run-unit-tests.result == 'success' &&
         (
           (github.ref_type == 'branch' && github.ref_name == 'develop') ||
           (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
@@ -222,8 +228,9 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-liquibase-backward-compatibility:
-    needs: build-core
-    if: ${{ needs.build-core.outputs.tests == 'true' }}
+    # Starts after the regression safety check, also when it fails, to limit concurrent jobs.
+    needs: [build-core, run-regression-safety-db-changes]
+    if: ${{ !cancelled() && needs.build-core.result == 'success' && needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/verify-liquibase-backward-compatibility.yml
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
@@ -238,8 +245,9 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-liquibase-dml-safety:
-    needs: build-core
-    if: ${{ needs.build-core.outputs.tests == 'true' }}
+    # Starts after the DDL check, also when it fails, to limit concurrent jobs.
+    needs: [build-core, run-liquibase-ddl-safety]
+    if: ${{ !cancelled() && needs.build-core.result == 'success' && needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/verify-liquibase-dml-safety.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}

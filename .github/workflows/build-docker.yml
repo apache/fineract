@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      # No other job waits for this one. One at a time keeps the workflow run within 20 concurrent jobs.
+      max-parallel: 1
       matrix:
         db_type: [mariadb, postgresql]
         include:
