@@ -21,6 +21,8 @@
 # because the business date, the jobs and the global configuration belong to a tenant. Features that change a setting of
 # the whole server run at the end, on their own.
 #
+# Features wait in one queue, and a free worker takes the next ones.
+#
 # Usage: run-e2e-workers.sh <file with feature paths> <tenant>...
 # Feature paths are relative to fineract-e2e-tests-runner, as split-features.sh writes them. The first tenant is
 # "default" in the usual setup; add the others with add-e2e-tenants.sh. The connection is configured with the same
@@ -47,6 +49,7 @@ if [ ! -f "$JAVA_ARGS_FILE" ]; then
   exit 1
 fi
 mkdir -p "$WORK_DIR"
+rm -rf "$WORK_DIR"/*.input
 rm -f "$WORK_DIR"/*.features "$WORK_DIR"/*.log "$WORK_DIR"/*.xml
 
 # The number of steps, with a scenario outline counted once for each example, stands for the duration of a feature
@@ -70,46 +73,53 @@ while IFS= read -r feature || [ -n "$feature" ]; do
   if grep -q -- "$SERVER_WIDE_TAG" "$RUNNER_DIR/$feature"; then
     server_wide+=("$feature")
   else
-    printf '%s\t%s\n' "$(weigh "$RUNNER_DIR/$feature")" "$feature" >> "$weighted"
+    group=2
+    if grep -qE '^[[:space:]]*@Order' "$RUNNER_DIR/$feature"; then group=1; fi
+    printf '%s\t%s\t%s\n' "$group" "$(weigh "$RUNNER_DIR/$feature")" "$feature" >> "$weighted"
   fi
 done < "$FEATURE_LIST"
 
-# Longest feature first, always to the worker with the least work
-loads=()
-for i in "${!TENANTS[@]}"; do
-  loads[i]=0
-  : > "$WORK_DIR/worker-$i.features"
-done
-while IFS=$'\t' read -r weight feature; do
-  least=0
-  for i in "${!loads[@]}"; do
-    if [ "${loads[i]}" -lt "${loads[least]}" ]; then least=$i; fi
-  done
-  loads[least]=$((loads[least] + weight))
-  echo "$feature" >> "$WORK_DIR/worker-$least.features"
-done < <(sort -t $'\t' -k1,1nr -k2,2 "$weighted")
+# The queue has one batch of features in each line. The @Order features come first, then the longest ones. A worker takes
+# the next batch when it is free, so no worker waits long at the end. Starting Cucumber takes about ten seconds, thus
+# short features share a batch.
+QUEUE="$WORK_DIR/queue"
+NEXT="$WORK_DIR/queue.next"
+echo 1 > "$NEXT"
+sort -t $'\t' -k1,1n -k2,2nr -k3,3 "$weighted" | awk -F '\t' -v workers=${#TENANTS[@]} '
+  { group[NR] = $1; weight[NR] = $2; feature[NR] = $3; total += $2 }
+  END {
+    limit = total / (workers * 8)
+    for (i = 1; i <= NR; i++) {
+      if (i > 1 && (group[i] != group[i - 1] || load + weight[i] > limit)) { printf "\n"; load = 0 }
+      printf "%s%s", (load ? "\t" : ""), feature[i]
+      load += weight[i]
+    }
+    if (NR) printf "\n"
+  }' > "$QUEUE"
+
+# Prints the next batch, one feature in each line, and nothing when the queue is empty
+next_batch() {
+  (
+    flock 9
+    number=$(cat "$NEXT")
+    echo $((number + 1)) > "$NEXT"
+    sed -n "${number}p" "$QUEUE" | tr '\t' '\n'
+  ) 9> "$WORK_DIR/queue.lock"
+}
 
 run_cucumber() {
   local name=$1 tenant=$2 features=$3
   local database=fineract_$tenant
-  local index=0 group feature target
+  local index=0 feature target
   local input_dir=$WORK_DIR/$name.input
   rm -rf "$input_dir"
-  [ -s "$features" ] || return 0
-  # Cucumber runs features in the order of their paths, so numbered directories put the @Order features first
-  for group in ordered other; do
-    while IFS= read -r feature; do
-      if grep -qE '^[[:space:]]*@Order' "$RUNNER_DIR/$feature"; then
-        [ "$group" = ordered ] || continue
-      else
-        [ "$group" = other ] || continue
-      fi
-      index=$((index + 1))
-      target=$input_dir/$(printf '%03d' "$index")
-      mkdir -p "$target"
-      cp "$RUNNER_DIR/$feature" "$target/"
-    done < "$features"
-  done
+  # Cucumber runs features in the order of their paths, so numbered directories keep the order of the list
+  while IFS= read -r feature; do
+    index=$((index + 1))
+    target=$input_dir/$(printf '%03d' "$index")
+    mkdir -p "$target"
+    cp "$RUNNER_DIR/$feature" "$target/"
+  done < "$features"
   (
     cd "$RUNNER_DIR"
     TEST_TENANT_ID=$tenant TESTDB_NAME=$database "$JAVA_BIN" ${E2E_WORKER_JAVA_OPTS:--Xmx1g} \
@@ -120,18 +130,37 @@ run_cucumber() {
   ) > "$WORK_DIR/$name.log" 2>&1
 }
 
+# Runs batches until the queue is empty. Only the first one creates the test data, if INITIALIZATION_ENABLED is set.
+run_worker() {
+  local worker=$1 tenant=$2
+  local batch=0 result=0 name
+  while true; do
+    name=worker-$worker-$(printf '%02d' $((batch + 1)))
+    next_batch > "$WORK_DIR/$name.features"
+    if [ ! -s "$WORK_DIR/$name.features" ]; then
+      rm "$WORK_DIR/$name.features"
+      break
+    fi
+    batch=$((batch + 1))
+    run_cucumber "$name" "$tenant" "$WORK_DIR/$name.features" || result=1
+    export INITIALIZATION_ENABLED=false
+  done
+  echo "Worker $worker ran $batch batches"
+  return $result
+}
+
+echo "$(wc -l < "$weighted") features in $(wc -l < "$QUEUE") batches for ${#TENANTS[@]} workers"
 status=0
 pids=()
 for i in "${!TENANTS[@]}"; do
-  echo "Worker $i: tenant ${TENANTS[i]}, $(wc -l < "$WORK_DIR/worker-$i.features") features, weight ${loads[i]}"
-  run_cucumber "worker-$i" "${TENANTS[i]}" "$WORK_DIR/worker-$i.features" &
+  run_worker "$i" "${TENANTS[i]}" &
   pids[i]=$!
 done
 for i in "${!TENANTS[@]}"; do
   if wait "${pids[i]}"; then
     echo "Worker $i passed after ${SECONDS}s"
   else
-    echo "Worker $i FAILED after ${SECONDS}s, see $WORK_DIR/worker-$i.log"
+    echo "Worker $i FAILED after ${SECONDS}s, see $WORK_DIR/worker-$i-*.log"
     status=1
   fi
 done
@@ -140,7 +169,7 @@ if [ ${#server_wide[@]} -gt 0 ]; then
   printf '%s\n' "${server_wide[@]}" > "$WORK_DIR/server-wide.features"
   echo "Server-wide: ${#server_wide[@]} features on their own"
   # The test data of this tenant exists already if its worker had features
-  if [ -s "$WORK_DIR/worker-0.features" ]; then export INITIALIZATION_ENABLED=false; fi
+  if [ -f "$WORK_DIR/worker-0-01.log" ]; then export INITIALIZATION_ENABLED=false; fi
   if ! run_cucumber server-wide "${TENANTS[0]}" "$WORK_DIR/server-wide.features"; then
     echo "Server-wide features FAILED, see $WORK_DIR/server-wide.log"
     status=1
