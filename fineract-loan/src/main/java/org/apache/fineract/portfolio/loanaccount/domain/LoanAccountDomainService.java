@@ -88,7 +88,18 @@ public interface LoanAccountDomainService {
             LocalDate transactionDate, BigDecimal transactionAmount, PaymentDetail paymentDetail, ExternalId txnExternalId,
             Boolean interestRefundCalculationOverride, Boolean feeRefundCalculationOverride);
 
-    void updateAndSavePostDatedChecksForIndividualAccount(Loan loan, LoanTransaction transaction);
+    /**
+     * Updates the post-dated checks after a new transaction. A pending check becomes paid if its installment is fully
+     * paid. This applies to all the installments of the loan, because a backdated transaction can also change which
+     * installments the later transactions pay.
+     */
+    void updateAndSavePostDatedChecksForIndividualAccount(Loan loan);
+
+    /**
+     * Updates the post-dated checks after the reversal or the replacement of a transaction. A paid check becomes
+     * pending again if its installment is not fully paid.
+     */
+    void updateAndSavePostDatedChecksAfterAdjustment(Loan loan);
 
     LoanTransaction applyInterestRefund(Loan loan, LoanRefundRequestData loanRefundRequest);
 
