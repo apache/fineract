@@ -28,8 +28,8 @@ import static org.mockito.Mockito.when;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.List;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityDataTableChecksTemplateData;
 import org.apache.fineract.infrastructure.dataqueries.data.StatusEnum;
@@ -62,14 +62,14 @@ class EntityDatatableChecksReadPlatformServiceImplTest {
     @Mock
     private SavingsProductReadPlatformService savingsProductReadPlatformService;
     @Mock
-    private PaginationHelper paginationHelper;
+    private SQLQueryFactory queryFactory;
 
     private EntityDatatableChecksReadPlatformServiceImpl underTest;
 
     @BeforeEach
     void setUp() {
         underTest = new EntityDatatableChecksReadPlatformServiceImpl(jdbcTemplate, sqlGenerator, entityDatatableChecksRepository,
-                datatableReadService, loanProductReadPlatformService, savingsProductReadPlatformService, paginationHelper);
+                datatableReadService, loanProductReadPlatformService, savingsProductReadPlatformService, queryFactory);
         when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         when(sqlGenerator.alias(anyString(), any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(sqlGenerator.formatValue(any(), anyString())).thenAnswer(invocation -> "'" + invocation.getArgument(1) + "'");
