@@ -20,6 +20,7 @@ package org.apache.fineract.batch.command.internal;
 
 import static org.apache.fineract.batch.command.CommandStrategyUtils.relativeUrlWithoutVersion;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Splitter;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.List;
@@ -45,6 +46,7 @@ import org.springframework.stereotype.Component;
 public class CreateDatatableEntryCommandStrategy implements CommandStrategy {
 
     private final DatatablesApiResource datatablesApiResource;
+    private final ObjectMapper objectMapper;
 
     @Override
     public BatchResponse execute(BatchRequest request, @SuppressWarnings("unused") UriInfo uriInfo) {
@@ -55,7 +57,8 @@ public class CreateDatatableEntryCommandStrategy implements CommandStrategy {
 
         // Calls 'createDatatableEntry' function from 'DatatablesApiResource' to create a datatable entry on an existing
         // loan
-        final String responseBody = datatablesApiResource.createDatatableEntry(datatableName, loanId, request.getBody());
+        final String responseBody = BatchJsonBody.write(objectMapper,
+                datatablesApiResource.createDatatableEntry(datatableName, loanId, request.getBody()));
 
         // Create the response after datatable entry is successfully created
         return new BatchResponse().setRequestId(request.getRequestId()).setStatusCode(HttpStatus.SC_OK).setBody(responseBody)

@@ -20,6 +20,7 @@ package org.apache.fineract.batch.command.internal;
 
 import static org.apache.fineract.batch.command.CommandStrategyUtils.relativeUrlWithoutVersion;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Splitter;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.List;
@@ -45,6 +46,7 @@ import org.springframework.stereotype.Component;
 public class UpdateDatatableEntryOneToManyCommandStrategy implements CommandStrategy {
 
     private final DatatablesApiResource datatablesApiResource;
+    private final ObjectMapper objectMapper;
 
     @Override
     public BatchResponse execute(BatchRequest request, @SuppressWarnings("unused") UriInfo uriInfo) {
@@ -63,7 +65,8 @@ public class UpdateDatatableEntryOneToManyCommandStrategy implements CommandStra
 
         // Calls 'updateDatatableEntryOneToMany' function from
         // 'DatatablesApiResource' to update a datatable entry on an existing entity in a one-many relationship
-        responseBody = datatablesApiResource.updateDatatableEntryOneToMany(datatableName, entityId, datatableEntryId, request.getBody());
+        responseBody = BatchJsonBody.write(objectMapper,
+                datatablesApiResource.updateDatatableEntryOneToMany(datatableName, entityId, datatableEntryId, request.getBody()));
 
         response.setStatusCode(HttpStatus.SC_OK);
         // Sets the body of the response after datatable entry is successfully

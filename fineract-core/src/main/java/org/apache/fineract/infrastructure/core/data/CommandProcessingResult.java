@@ -150,6 +150,11 @@ public class CommandProcessingResult implements Serializable {
         this.officeId = officeId;
     }
 
+    /** The changes as stored: unlike getChanges(), an empty map is not turned into null. */
+    public Map<String, Object> rawChanges() {
+        return this.changes;
+    }
+
     public Map<String, Object> getChanges() {
         Map<String, Object> checkIfEmpty = null;
         if (this.changes != null && !this.changes.isEmpty()) {
