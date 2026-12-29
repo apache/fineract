@@ -194,9 +194,14 @@ public class BulkImportWorkbookPopulatorServiceImpl implements BulkImportWorkboo
             throw new PlatformApiDataValidationException(List.of(ApiParameterError.parameterError("error.msg.dateformat.mandatory",
                     "The parameter dateFormat is mandatory", "dateFormat")));
         }
+        if (entityType == null) {
+            throw new GeneralPlatformDomainRuleException("error.msg.given.entity.type.null", "Given Entity type is null");
+        }
         WorkbookPopulator populator = null;
-        final Workbook workbook = new HSSFWorkbook();
-        if (entityType != null) {
+        // buildResponse(..) writes the workbook into the byte array of the response, so nothing reads it afterwards.
+        // It was never closed - not on the unknown-entity path, not when a populator threw, and not on success - so
+        // every template download left the POIFS file system of an HSSFWorkbook behind.
+        try (Workbook workbook = new HSSFWorkbook()) {
             if (entityType.trim().equalsIgnoreCase(GlobalEntityType.CLIENTS_PERSON.toString())
                     || entityType.trim().equalsIgnoreCase(GlobalEntityType.CLIENTS_ENTITY.toString())) {
                 populator = populateClientWorkbook(entityType, officeId, staffId);
@@ -239,8 +244,10 @@ public class BulkImportWorkbookPopulatorServiceImpl implements BulkImportWorkboo
             }
             populator.populate(workbook, dateFormat);
             return buildResponse(workbook, entityType);
-        } else {
-            throw new GeneralPlatformDomainRuleException("error.msg.given.entity.type.null", "Given Entity type is null");
+        } catch (final IOException e) {
+            LOG.error("Could not close the {} template workbook", entityType, e);
+            throw new GeneralPlatformDomainRuleException("error.msg.io.exception",
+                    "IO exception occurred while building the template: " + e.getMessage(), e);
         }
     }
 
