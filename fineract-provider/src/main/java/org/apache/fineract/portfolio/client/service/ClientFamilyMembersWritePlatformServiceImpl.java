@@ -66,24 +66,6 @@ public class ClientFamilyMembersWritePlatformServiceImpl implements ClientFamily
 
     @Override
     public CommandProcessingResult addClientFamilyMember(final Client client, final JsonCommand command) {
-
-        Long relationshipId = null;
-        CodeValue relationship = null;
-        CodeValue maritalStatus = null;
-        Long maritalStatusId = null;
-        Long genderId = null;
-        CodeValue gender = null;
-        Long professionId = null;
-        CodeValue profession = null;
-        String firstName = "";
-        String middleName = "";
-        String lastName = "";
-        String qualification = "";
-        LocalDate dateOfBirth = null;
-        String mobileNumber = "";
-        Long age = null;
-        Boolean isDependent = false;
-
         this.context.authenticatedUser();
 
         // Client
@@ -96,6 +78,22 @@ public class ClientFamilyMembersWritePlatformServiceImpl implements ClientFamily
         JsonArray familyMembers = command.arrayOfParameterNamed("familyMembers");
 
         for (JsonElement members : familyMembers) {
+            Long relationshipId = null;
+            CodeValue relationship = null;
+            CodeValue maritalStatus = null;
+            Long maritalStatusId = null;
+            Long genderId = null;
+            CodeValue gender = null;
+            Long professionId = null;
+            CodeValue profession = null;
+            String firstName = "";
+            String middleName = "";
+            String lastName = "";
+            String qualification = "";
+            LocalDate dateOfBirth = null;
+            String mobileNumber = "";
+            Long age = null;
+            Boolean isDependent = false;
 
             apiJsonDeserializer.validateForCreate(members.toString());
 
