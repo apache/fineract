@@ -38,10 +38,10 @@ import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 
 /**
- * Runs {@link ReportMailingJobConfigurationReadPlatformService#retrieveReportMailingJobConfiguration(String)} through
- * the Spring proxy against a real database, so the query factory's {@code SpringConnectionProvider} fails here, as in
- * production, if the service is not transactional, and checks that the QueryDSL query returns the row the native query
- * it replaced returns.
+ * Runs {@link ReportMailingJobConfigurationReadPlatformService} methods through the Spring proxy against a real
+ * database, so the query factory's {@code SpringConnectionProvider} fails here, as in production, if the service is not
+ * transactional, and checks that the QueryDSL queries return the same rows as an independent native SQL reference
+ * query.
  */
 @RequiredArgsConstructor
 @TestConstructor(autowireMode = AutowireMode.ALL)
@@ -53,6 +53,7 @@ class ReportMailingJobConfigurationReadPlatformServiceDatabaseTest extends Query
     private static final String SMTP_PORT_VALUE = "5870";
     private static final int SMTP_USER_ID = 990_602;
     private static final String SMTP_USER_NAME = "TEST_SMTP_USERNAME";
+    private static final String SMTP_USER_VALUE = "test-user";
 
     private final ReportMailingJobConfigurationReadPlatformService service;
     private final JdbcTemplate jdbcTemplate;
@@ -60,7 +61,7 @@ class ReportMailingJobConfigurationReadPlatformServiceDatabaseTest extends Query
     @BeforeEach
     void insertConfigurations() {
         insertConfiguration(SMTP_PORT_ID, SMTP_PORT_NAME, SMTP_PORT_VALUE);
-        insertConfiguration(SMTP_USER_ID, SMTP_USER_NAME, "test-user");
+        insertConfiguration(SMTP_USER_ID, SMTP_USER_NAME, SMTP_USER_VALUE);
     }
 
     @AfterEach
@@ -77,14 +78,19 @@ class ReportMailingJobConfigurationReadPlatformServiceDatabaseTest extends Query
     }
 
     @Test
-    void returnsTheSameRowAsTheJdbcTemplatePath() {
-        final ReportMailingJobConfigurationData configuration = service.retrieveReportMailingJobConfiguration(SMTP_PORT_NAME);
-        final Collection<ReportMailingJobConfigurationData> all = service.retrieveAllReportMailingJobConfigurations();
+    void retrievesAllConfigurationsMatchingNativeSqlReference() {
+        final List<ReportMailingJobConfigurationData> expected = jdbcTemplate.query(
+                "select rmjc.id, rmjc.name, rmjc.value from m_report_mailing_job_configuration rmjc",
+                (rs, rowNum) -> ReportMailingJobConfigurationData.newInstance(rs.getInt("id"), rs.getString("name"),
+                        rs.getString("value")));
 
-        assertThat(all).filteredOn(candidate -> SMTP_PORT_NAME.equals(candidate.getName()))
+        final Collection<ReportMailingJobConfigurationData> actual = service.retrieveAllReportMailingJobConfigurations();
+
+        assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(actual)
                 .extracting(ReportMailingJobConfigurationData::getId, ReportMailingJobConfigurationData::getName,
                         ReportMailingJobConfigurationData::getValue)
-                .containsExactly(tuple(configuration.getId(), configuration.getName(), configuration.getValue()));
+                .contains(tuple(SMTP_PORT_ID, SMTP_PORT_NAME, SMTP_PORT_VALUE), tuple(SMTP_USER_ID, SMTP_USER_NAME, SMTP_USER_VALUE));
     }
 
     @Test
