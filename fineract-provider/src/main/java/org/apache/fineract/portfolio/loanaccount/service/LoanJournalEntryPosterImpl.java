@@ -141,13 +141,19 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
 
         boolean wasChargedOffAtTransactionTime = loan.isChargedOff();
         if (loan.isChargedOff() && loan.getChargedOffOnDate() != null) {
-            // If transaction date is before charge-off date, treat as non-charged-off. Same for an amortized waive
-            // dated on that date: the replayed charge-off no longer includes the fee, so the waive clears it. Same also
-            // for an amortized charge adjustment made on that date before the charge-off, and for the fee income
-            // recognized up to that date, which is not a part of the charge-off release.
-            if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate())
+            // An amortized waive is a charged-off no-op unless apply linked it to the Deferred Charge. That link is
+            // written only when the fee left the current charge-off, including a second waive after undo waive. The
+            // waive date is not used: after contract termination a due-date waive can fall on or before charge-off
+            // while charge-off still includes the fee. Other transactions dated before charge-off stay non-charged-off.
+            // Same for an amortized charge adjustment made on the charge-off date before the charge-off, and for the
+            // fee income recognized up to that date, which is not a part of the charge-off release.
+            if (isAmortizedChargeWaive(loanTransaction)) {
+                if (isLinkedToDeferredCharge(loanTransaction)) {
+                    wasChargedOffAtTransactionTime = false;
+                }
+            } else if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate())
                     || (loanTransaction.getTransactionDate().isEqual(loan.getChargedOffOnDate())
-                            && (isAmortizedChargeWaive(loanTransaction) || isAmortizedChargeAdjustmentBeforeChargeOff(loanTransaction)
+                            && (isAmortizedChargeAdjustmentBeforeChargeOff(loanTransaction)
                                     || isDeferredChargeCatchUpAmortization(loanTransaction)))) {
                 wasChargedOffAtTransactionTime = false;
             }

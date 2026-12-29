@@ -626,3 +626,378 @@ Feature: Deferred charge read APIs and loan summary fields
     Then Combined deferred charge schedule by loan external id periods have the following projected and actual amounts:
       | period | projected | actual |
       | 1      | 10.0      | 1.0    |
+
+  Scenario: Verify lengthening maturity keeps recognized income and spreads the remaining plan over the new periods
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" and repayment every 5 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 6.0        | 4.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    When Admin creates and approves Loan reschedule with the following data:
+      | rescheduleFromDate | submittedOnDate | adjustedDueDate | graceOnPrincipal | graceOnInterest | extraTerms | newInterestRate |
+      | 06 January 2026    | 04 January 2026 | 31 January 2026 |                  |                 |            |                 |
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 6.0        | 4.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 6.0    |
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 6.15       | 3.85         | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 6.15   |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    When Loan Pay-off is made on "05 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify the deferred charge schedule after contract termination includes catch-up and the release
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" and repayment every 5 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    And Admin successfully terminates loan contract on "04 January 2026"
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 10.0       | 0.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 10.0   |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    And Loan summary deferred charge totals match the deferred charges list
+    When Loan Pay-off is made on "04 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify re-age that lengthens maturity keeps elapsed projected income and spreads the remainder over the new periods
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" with 3 repayments every 30 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 0.33       | 9.67         | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 3.33      | 0.33   |
+      | 2      | 3.34      | 0.0    |
+      | 3      | 3.33      | 0.0    |
+    When Admin creates a Loan re-aging transaction with the following data:
+      | frequencyNumber | frequencyType | startDate     | numberOfInstallments | reAgeInterestHandling            |
+      | 1               | MONTHS        | 01 March 2026 | 3                    | EQUAL_AMORTIZATION_FULL_INTEREST |
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 0.33       | 9.67         | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 0.33      | 0.33   |
+      | 2      | 4.63      | 0.0    |
+      | 3      | 2.56      | 0.0    |
+      | 4      | 2.48      | 0.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 0.41       | 9.59         | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 0.33      | 0.33   |
+      | 2      | 4.63      | 0.08   |
+      | 3      | 2.56      | 0.0    |
+      | 4      | 2.48      | 0.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    And Loan summary deferred charge totals match the deferred charges list
+    When Loan Pay-off is made on "05 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify re-age that shortens maturity keeps recognized income and spreads the remainder over the shorter periods
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" with 3 repayments every 30 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin creates a Loan re-aging transaction with the following data:
+      | frequencyNumber | frequencyType | startDate       | numberOfInstallments | reAgeInterestHandling            |
+      | 1               | MONTHS        | 01 February 2026 | 2                    | EQUAL_AMORTIZATION_FULL_INTEREST |
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 0.33       | 9.67         | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 0.33      | 0.33   |
+      | 2      | 4.84      | 0.0    |
+      | 3      | 4.83      | 0.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 0.5        | 9.5          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 0.33      | 0.33   |
+      | 2      | 4.84      | 0.17   |
+      | 3      | 4.83      | 0.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    And Loan summary deferred charge totals match the deferred charges list
+    When Loan Pay-off is made on "05 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify undo re-age restores the contractual periods and the remaining plan on the restored window
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" with 3 repayments every 30 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin creates a Loan re-aging transaction with the following data:
+      | frequencyNumber | frequencyType | startDate     | numberOfInstallments | reAgeInterestHandling            |
+      | 1               | MONTHS        | 01 March 2026 | 3                    | EQUAL_AMORTIZATION_FULL_INTEREST |
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin successfully undo Loan re-aging transaction
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 0.41       | 9.59         | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    When Admin sets the business date to "06 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 0.52       | 9.48         | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 3.31      | 0.52   |
+      | 2      | 3.34      | 0.0    |
+      | 3      | 3.35      | 0.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    And Loan summary deferred charge totals match the deferred charges list
+    When Loan Pay-off is made on "06 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify undo contract termination restores unrecognized income and the daily schedule
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" and repayment every 5 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    And Admin successfully terminates loan contract on "04 January 2026"
+    And Admin successfully undoes loan contract termination
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 8.0        | 2.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 8.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    When Admin sets the business date to "06 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 10.0       | 0.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 10.0   |
+    And Loan summary deferred charge totals match the deferred charges list
+    When Loan Pay-off is made on "06 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify NUMBER_OF_DAYS projected plan stays on the stored window when maturity is extended
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" with 3 repayments every 30 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 1.0        | 9.0          | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 1.0    |
+      | 2      | 0.0       | 0.0    |
+      | 3      | 0.0       | 0.0    |
+    When Admin creates and approves Loan reschedule with the following data:
+      | rescheduleFromDate | submittedOnDate | adjustedDueDate  | graceOnPrincipal | graceOnInterest | extraTerms | newInterestRate |
+      | 31 January 2026    | 02 January 2026 | 15 February 2026 |                  |                 |            |                 |
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 1.0        | 9.0          | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 1.0    |
+      | 2      | 0.0       | 0.0    |
+      | 3      | 0.0       | 0.0    |
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 2.0        | 8.0          | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 2.0    |
+      | 2      | 0.0       | 0.0    |
+      | 3      | 0.0       | 0.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    And Loan summary deferred charge totals match the deferred charges list
+    When Loan Pay-off is made on "03 January 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  Scenario: Verify charge-off with accelerate maturity remaps the contractual plan onto the shortened installments
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge | chargeOffBehaviour   |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        | ACCELERATE_MATURITY  |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" with 3 repayments every 30 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "15 February 2026"
+    And Admin runs inline COB job for Loan
+    And Admin does charge-off the loan on "15 February 2026"
+    Then Loan marked as charged-off on "15 February 2026"
+    And Loan has the following maturity data:
+      | actualMaturityDate | expectedMaturityDate |
+      | 15 February 2026   | 15 February 2026     |
+    And Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 5.11       | 0.0          | 4.89       | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 6.67      | 0.0    |
+      | 2      | 3.33      | 10.0   |
+    And Deferred charge schedule actual amounts add up to recognized plus charged off
+    And Loan summary deferred charge totals match the deferred charges list
+
+  Scenario: Verify the deferred charge schedule keeps the remaining-window plan after income is fully recognized
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" with 3 repayments every 30 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Loan
+    When Admin creates a Loan re-aging transaction with the following data:
+      | frequencyNumber | frequencyType | startDate     | numberOfInstallments | reAgeInterestHandling            |
+      | 1               | MONTHS        | 01 March 2026 | 3                    | EQUAL_AMORTIZATION_FULL_INTEREST |
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 0.33      | 0.33   |
+      | 2      | 4.63      | 0.08   |
+      | 3      | 2.56      | 0.0    |
+      | 4      | 2.48      | 0.0    |
+    When Admin sets the business date to "01 June 2026"
+    And Admin runs inline COB job for Loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 10.0       | 0.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 0.33      | 0.33   |
+      | 2      | 4.63      | 4.63   |
+      | 3      | 2.56      | 2.56   |
+      | 4      | 2.48      | 2.48   |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    When Loan Pay-off is made on "01 June 2026"
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"

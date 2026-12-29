@@ -35,11 +35,9 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
-import org.apache.fineract.portfolio.charge.exception.LoanChargeNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.data.LoanDeferredChargeAmortizationSchedule;
 import org.apache.fineract.portfolio.loanaccount.data.LoanDeferredChargeCombinedAmortizationSchedule;
 import org.apache.fineract.portfolio.loanaccount.data.LoanDeferredChargeDetails;
-import org.apache.fineract.portfolio.loanaccount.service.LoanChargeReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.springframework.stereotype.Component;
@@ -54,7 +52,6 @@ public class LoanDeferredChargeApiResource {
     private final PlatformSecurityContext context;
     private final LoanDeferredChargeReadPlatformService loanDeferredChargeReadPlatformService;
     private final LoanReadPlatformService loanReadPlatformService;
-    private final LoanChargeReadPlatformService loanChargeReadPlatformService;
 
     @Path("/{loanId}/deferred-charges")
     @GET
@@ -133,7 +130,8 @@ public class LoanDeferredChargeApiResource {
             @PathParam("loanId") @Parameter(description = "loanId") final Long loanId,
             @PathParam("loanChargeExternalId") @Parameter(description = "loanChargeExternalId") final String loanChargeExternalId) {
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
-        return loanDeferredChargeReadPlatformService.retrieveAmortizationSchedule(loanId, resolveLoanChargeId(loanChargeExternalId));
+        return loanDeferredChargeReadPlatformService.retrieveAmortizationSchedule(loanId,
+                produceLoanChargeExternalId(loanChargeExternalId));
     }
 
     @GET
@@ -146,20 +144,16 @@ public class LoanDeferredChargeApiResource {
             @PathParam("loanChargeExternalId") @Parameter(description = "loanChargeExternalId", required = true) final String loanChargeExternalId) {
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
         return loanDeferredChargeReadPlatformService.retrieveAmortizationSchedule(resolveLoanId(loanExternalId),
-                resolveLoanChargeId(loanChargeExternalId));
+                produceLoanChargeExternalId(loanChargeExternalId));
     }
 
     private Long resolveLoanId(final String loanExternalId) {
         return loanReadPlatformService.getResolvedLoanId(ExternalIdFactory.produce(loanExternalId));
     }
 
-    private Long resolveLoanChargeId(final String loanChargeExternalId) {
+    private static ExternalId produceLoanChargeExternalId(final String loanChargeExternalId) {
         final ExternalId externalId = ExternalIdFactory.produce(loanChargeExternalId);
         externalId.throwExceptionIfEmpty();
-        final Long loanChargeId = loanChargeReadPlatformService.retrieveLoanChargeIdByExternalId(externalId);
-        if (loanChargeId == null) {
-            throw new LoanChargeNotFoundException(externalId);
-        }
-        return loanChargeId;
+        return externalId;
     }
 }
