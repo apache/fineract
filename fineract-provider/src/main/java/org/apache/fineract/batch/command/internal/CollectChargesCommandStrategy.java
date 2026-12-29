@@ -23,11 +23,14 @@ import static org.apache.fineract.batch.command.CommandStrategyUtils.relativeUrl
 import com.google.common.base.Splitter;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.batch.command.CommandStrategy;
+import org.apache.fineract.batch.command.CommandStrategyUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.api.MutableUriInfo;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
 import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.loanaccount.api.LoanChargesApiConstants;
@@ -60,23 +63,32 @@ public class CollectChargesCommandStrategy implements CommandStrategy {
 
     @Override
     public BatchResponse execute(BatchRequest request, final UriInfo uriInfo) {
-
+        final MutableUriInfo parameterizedUriInfo = new MutableUriInfo(uriInfo);
         final BatchResponse response = new BatchResponse();
         final String responseBody;
 
         response.setRequestId(request.getRequestId());
         response.setHeaders(request.getHeaders());
-
-        final List<String> pathParameters = Splitter.on('/').splitToList(relativeUrlWithoutVersion(request));
+        final String relativeUrl = relativeUrlWithoutVersion(request);
+        // Expected pattern - loans\/\d+\/charges
+        final List<String> pathParameters = Splitter.on('/').splitToList(relativeUrl);
 
         // Pluck out the loanId out of the relative path
         final Long loanId = Long.parseLong(pathParameters.get(1));
 
+        Map<String, String> queryParameters;
+        if (relativeUrl.indexOf('?') > 0) {
+            queryParameters = CommandStrategyUtils.getQueryParameters(relativeUrl);
+
+            // Add the query parameters sent in the relative URL to UriInfo
+            CommandStrategyUtils.addQueryParametersToUriInfo(parameterizedUriInfo, queryParameters);
+        }
+
         // Calls 'retrieveAllLoanCharges' function from
         // 'LoanChargesApiResource' to Collect
         // Charges for a loan
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        responseBody = toApiJsonSerializer.serialize(settings, loanChargesApiResource.retrieveAllLoanCharges(loanId, uriInfo),
+        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(parameterizedUriInfo.getQueryParameters());
+        responseBody = toApiJsonSerializer.serialize(settings, loanChargesApiResource.retrieveAllLoanCharges(loanId, parameterizedUriInfo),
                 LoanChargesApiConstants.LOAN_CHARGE_RESPONSE_DATA_PARAMETERS);
 
         response.setStatusCode(HttpStatus.SC_OK);

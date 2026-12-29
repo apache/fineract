@@ -63,7 +63,8 @@ public class GetSavingsAccountByIdCommandStrategy implements CommandStrategy {
         }
 
         String staffInSelectedOfficeOnly = null;
-        String chargeStatus = null;
+        // the resource's @DefaultValue does not apply when it is called directly
+        String chargeStatus = "all";
         String associations = null;
         if (!queryParameters.isEmpty()) {
             if (queryParameters.containsKey("staffInSelectedOfficeOnly")) {
@@ -78,9 +79,9 @@ public class GetSavingsAccountByIdCommandStrategy implements CommandStrategy {
         }
 
         SavingsAccountData savingsAccountData = savingsAccountsApiResource.retrieveOne(savingsAccountId,
-                Boolean.parseBoolean(staffInSelectedOfficeOnly), chargeStatus, associations, uriInfo);
+                Boolean.parseBoolean(staffInSelectedOfficeOnly), chargeStatus, associations, parameterizedUriInfo);
 
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
+        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(parameterizedUriInfo.getQueryParameters());
         final String responseBody = toApiJsonSerializer.serialize(settings, savingsAccountData,
                 SavingsApiSetConstants.SAVINGS_ACCOUNT_RESPONSE_DATA_PARAMETERS);
 
