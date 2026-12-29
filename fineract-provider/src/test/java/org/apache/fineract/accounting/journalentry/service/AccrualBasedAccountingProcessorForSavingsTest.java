@@ -89,47 +89,85 @@ class AccrualBasedAccountingProcessorForSavingsTest {
 
     @Test
     void interestChargedOnAnOverdrawnAccountIsDebitedToTheOverdraftPortfolio() {
-        when(helper.getOfficeById(OFFICE_ID)).thenReturn(office);
+        postOverdraftInterest(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO);
 
-        processor.createJournalEntriesForSavings(savingsWith(overdraftInterest(BigDecimal.TEN, BigDecimal.TEN)));
-
-        verify(helper).createCashBasedJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE,
-                AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL.getValue(), AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
-                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, BigDecimal.TEN, false);
-        verifyNoMoreEntries(1);
+        verifyDebit(AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL, BigDecimal.TEN);
+        verifyCredit(AccrualAccountsForSavings.INCOME_FROM_INTEREST, BigDecimal.TEN);
+        verifyEntries(1, 1);
     }
 
     @Test
     void interestThatTakesAnAccountIntoOverdraftIsSplitBetweenTheBalanceAndTheOverdraftPortfolio() {
-        when(helper.getOfficeById(OFFICE_ID)).thenReturn(office);
-
         // 10 of interest on a balance of 4: 4 comes out of the balance and 6 is overdrawn
-        processor.createJournalEntriesForSavings(savingsWith(overdraftInterest(BigDecimal.TEN, new BigDecimal("6"))));
+        postOverdraftInterest(BigDecimal.TEN, new BigDecimal("6"), BigDecimal.ZERO);
 
-        verify(helper).createCashBasedJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE,
-                AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL.getValue(), AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
-                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, new BigDecimal("6"), false);
-        verify(helper).createCashBasedJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE,
-                AccrualAccountsForSavings.SAVINGS_CONTROL.getValue(), AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
-                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, new BigDecimal("4"), false);
-        verifyNoMoreEntries(2);
+        verifyDebit(AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL, new BigDecimal("6"));
+        verifyDebit(AccrualAccountsForSavings.SAVINGS_CONTROL, new BigDecimal("4"));
+        verifyCredit(AccrualAccountsForSavings.INCOME_FROM_INTEREST, BigDecimal.TEN);
+        verifyEntries(2, 1);
     }
 
     @Test
     void overdraftInterestCoveredByTheBalanceIsDebitedToSavingsControl() {
-        when(helper.getOfficeById(OFFICE_ID)).thenReturn(office);
+        postOverdraftInterest(BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ZERO);
 
-        processor.createJournalEntriesForSavings(savingsWith(overdraftInterest(BigDecimal.TEN, BigDecimal.ZERO)));
-
-        verify(helper).createCashBasedJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE,
-                AccrualAccountsForSavings.SAVINGS_CONTROL.getValue(), AccrualAccountsForSavings.INCOME_FROM_INTEREST.getValue(),
-                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, BigDecimal.TEN, false);
-        verifyNoMoreEntries(1);
+        verifyDebit(AccrualAccountsForSavings.SAVINGS_CONTROL, BigDecimal.TEN);
+        verifyCredit(AccrualAccountsForSavings.INCOME_FROM_INTEREST, BigDecimal.TEN);
+        verifyEntries(1, 1);
     }
 
-    private void verifyNoMoreEntries(final int expected) {
-        verify(helper, times(expected)).createCashBasedJournalEntriesAndReversalsForSavings(any(), any(), any(), any(), any(), any(), any(),
+    @Test
+    void accruedOverdraftInterestClearsInterestReceivableInsteadOfBeingIncomeAgain() {
+        // more is accrued than posted, as when the accruals run past the posting period
+        postOverdraftInterest(BigDecimal.TEN, BigDecimal.TEN, new BigDecimal("10.33"));
+
+        verifyDebit(AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL, BigDecimal.TEN);
+        verifyCredit(AccrualAccountsForSavings.INTEREST_RECEIVABLE, BigDecimal.TEN);
+        verifyEntries(1, 1);
+    }
+
+    @Test
+    void overdraftInterestAccruedOnlyInPartIsIncomeForTheRest() {
+        postOverdraftInterest(BigDecimal.TEN, BigDecimal.TEN, new BigDecimal("7"));
+
+        verifyDebit(AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL, BigDecimal.TEN);
+        verifyCredit(AccrualAccountsForSavings.INTEREST_RECEIVABLE, new BigDecimal("7"));
+        verifyCredit(AccrualAccountsForSavings.INCOME_FROM_INTEREST, new BigDecimal("3"));
+        verifyEntries(1, 2);
+    }
+
+    @Test
+    void postingsAheadOfTheAccrualsLeaveNothingToClear() {
+        // earlier postings used more than the accruals hold, as when interest is posted before it is accrued
+        postOverdraftInterest(BigDecimal.TEN, BigDecimal.TEN, new BigDecimal("-5"));
+
+        verifyDebit(AccrualAccountsForSavings.OVERDRAFT_PORTFOLIO_CONTROL, BigDecimal.TEN);
+        verifyCredit(AccrualAccountsForSavings.INCOME_FROM_INTEREST, BigDecimal.TEN);
+        verifyEntries(1, 1);
+    }
+
+    private void postOverdraftInterest(final BigDecimal amount, final BigDecimal overdraftAmount, final BigDecimal unpostedAccrued) {
+        when(helper.getOfficeById(OFFICE_ID)).thenReturn(office);
+        when(helper.getUnpostedAccruedOverdraftInterest(SAVINGS_PRODUCT_ID, SAVINGS_ID)).thenReturn(unpostedAccrued);
+
+        processor.createJournalEntriesForSavings(savingsWith(overdraftInterest(amount, overdraftAmount)));
+    }
+
+    private void verifyDebit(final AccrualAccountsForSavings account, final BigDecimal amount) {
+        verify(helper).createAccrualBasedDebitJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE, account.getValue(),
+                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, amount, false);
+    }
+
+    private void verifyCredit(final AccrualAccountsForSavings account, final BigDecimal amount) {
+        verify(helper).createAccrualBasedCreditJournalEntriesAndReversalsForSavings(office, CURRENCY_CODE, account.getValue(),
+                SAVINGS_PRODUCT_ID, null, SAVINGS_ID, TRANSACTION_ID, POSTING_DATE, amount, false);
+    }
+
+    private void verifyEntries(final int debits, final int credits) {
+        verify(helper, times(debits)).createAccrualBasedDebitJournalEntriesAndReversalsForSavings(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any());
+        verify(helper, times(credits)).createAccrualBasedCreditJournalEntriesAndReversalsForSavings(any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any());
     }
 
     private static SavingsDTO savingsWith(final SavingsTransactionDTO transaction) {
