@@ -89,8 +89,13 @@ jobs:
           max-heap: '4g'
           workers-max: '2'
 
+      # The images of the other services download while Gradle builds the Fineract image
       - name: Build the image
-        run: ./gradlew --no-daemon --console=plain :fineract-provider:jibDockerBuild -Djib.to.image=$IMAGE_NAME -x test -x cucumber -x buildJavaSdk
+        run: |
+          docker compose -f "$COMPOSE_FILE" pull --quiet db localstack mock-oauth2-server &
+          pull=$!
+          ./gradlew --no-daemon --console=plain :fineract-provider:jibDockerBuild -Djib.to.image=$IMAGE_NAME -x test -x cucumber -x buildJavaSdk
+          wait "$pull" || echo "::warning::Failed to download the images early, the next step tries again"
 
       - name: Prepare database driver plugins
         run: ./gradlew --no-daemon --console=plain :fineract-provider:copyDatabaseDriverPlugins
@@ -111,7 +116,7 @@ jobs:
         run: docker ps
 
       - name: Wait for Fineract to be ready
-        run: curl -f -k --retry 60 --retry-all-errors --connect-timeout 30 --retry-delay 30 https://localhost:8443/fineract-provider/actuator/health
+        run: curl -f -k --retry 360 --retry-all-errors --connect-timeout 30 --retry-delay 5 https://localhost:8443/fineract-provider/actuator/health
 
       - name: Generate test class list
         run: |
@@ -126,7 +131,7 @@ jobs:
           FINERACT_AUTH_MODE=basic
 
           wait_for_fineract() {
-            curl -f -k --retry 60 --retry-all-errors --connect-timeout 30 --retry-delay 30 https://localhost:8443/fineract-provider/actuator/health
+            curl -f -k --retry 360 --retry-all-errors --connect-timeout 30 --retry-delay 5 https://localhost:8443/fineract-provider/actuator/health
           }
 
           configure_sms_gateway_host() {
