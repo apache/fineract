@@ -70,6 +70,10 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
 
         this.context.authenticatedUser();
 
+        if (codeId == null || codeId < Integer.MIN_VALUE || codeId > Integer.MAX_VALUE) {
+            return new ArrayList<>();
+        }
+
         return queryFactory.select(cv.id, cv.codeValue, cv.codeDescription, cv.orderPosition, cv.isActive, cv.isMandatory).from(cv)
                 .innerJoin(this.code).on(cv.codeId.eq(this.code.id)).where(this.code.id.eq(codeId.intValue()))
                 .orderBy(cv.orderPosition.asc()).fetch().stream()
@@ -83,6 +87,11 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
     public CodeValueData retrieveCodeValue(final Long codeValueId) {
 
         this.context.authenticatedUser();
+
+        if (codeValueId == null || codeValueId < Integer.MIN_VALUE || codeValueId > Integer.MAX_VALUE) {
+            throw new CodeValueNotFoundException(codeValueId);
+        }
+
         CodeValueData codeValueData = new CodeValueData();
 
         // returns null if nothing found does not throw.
