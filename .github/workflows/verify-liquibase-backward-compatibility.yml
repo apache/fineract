@@ -10,8 +10,41 @@ permissions:
   contents: read
 
 jobs:
-  liquibase-backward-compatibility-check:
+  # This job uses the same changelog detection as regression-safety-db-changes.yml.
+  detect-db-changes:
     if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    outputs:
+      has_liquibase_changes: ${{ steps.check.outputs.has_changes }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect Liquibase changes
+        id: check
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch origin "$BASE_REF" --no-tags
+          MERGE_BASE=$(git merge-base "origin/$BASE_REF" HEAD)
+          CHANGES=$(git diff --name-only "$MERGE_BASE"..HEAD -- '**/db/changelog/**/*.xml')
+
+          if [ -n "$CHANGES" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "Liquibase changes detected:"
+            echo "$CHANGES"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "No Liquibase changes detected."
+          fi
+
+  liquibase-backward-compatibility-check:
+    needs: detect-db-changes
+    if: ${{ needs.detect-db-changes.outputs.has_liquibase_changes == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
 
