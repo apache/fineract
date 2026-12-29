@@ -25,8 +25,6 @@ import static org.apache.fineract.query.QMProvisioningCriteriaDefinition.mProvis
 
 import com.querydsl.core.Tuple;
 import com.querydsl.sql.SQLQueryFactory;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -41,14 +39,12 @@ import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
 import org.apache.fineract.portfolio.loanproduct.service.LoanProductReadPlatformService;
 import org.apache.fineract.query.QAccGlAccount;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 public class ProvisioningCriteriaReadPlatformServiceImpl implements ProvisioningCriteriaReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
     private final ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService;
     private final LoanProductReadPlatformService loanProductReadPlatformService;
     private final GLAccountReadPlatformService glAccountReadPlatformService;
@@ -148,21 +144,8 @@ public class ProvisioningCriteriaReadPlatformServiceImpl implements Provisioning
         return value == null ? 0L : value;
     }
 
-    private String retrieveCriteriaName(Long criteriaId) {
-        ProvisioningCriteriaNameRowMapper rowMapper = new ProvisioningCriteriaNameRowMapper();
-        final String sql = "select " + rowMapper.schema() + " from m_provisioning_criteria pc where pc.id = ?";
-        return this.jdbcTemplate.queryForObject(sql, rowMapper, new Object[] { criteriaId }); // NOSONAR
-    }
-
-    private static final class ProvisioningCriteriaNameRowMapper implements RowMapper<String> {
-
-        @Override
-        public String mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            return rs.getString("criteriaName");
-        }
-
-        private String schema() {
-            return " pc.criteria_name as criteriaName";
-        }
+    private String retrieveCriteriaName(final Long criteriaId) {
+        return DataAccessUtils.requiredSingleResult(queryFactory.select(mProvisioningCriteria.criteriaName).from(mProvisioningCriteria)
+                .where(mProvisioningCriteria.id.eq(criteriaId)).fetch());
     }
 }

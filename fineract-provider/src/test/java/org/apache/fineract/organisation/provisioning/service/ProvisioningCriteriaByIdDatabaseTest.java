@@ -24,7 +24,7 @@ import static org.apache.fineract.query.QMProvisioningCriteria.mProvisioningCrit
 import static org.apache.fineract.query.QMProvisioningCriteriaDefinition.mProvisioningCriteriaDefinition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
@@ -37,18 +37,19 @@ import org.apache.fineract.portfolio.loanproduct.service.LoanProductReadPlatform
 import org.apache.fineract.test.querydsl.QuerydslDatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 @TestConstructor(autowireMode = AutowireMode.ALL)
-@Import(ProvisioningCriteriaByIdDatabaseTest.ServiceConfiguration.class)
+@Import(ProvisioningCriteriaReadPlatformServiceImpl.class)
+@MockitoBean(types = { ProvisioningCategoryReadPlatformService.class, LoanProductReadPlatformService.class,
+        GLAccountReadPlatformService.class })
 @Transactional
 class ProvisioningCriteriaByIdDatabaseTest extends QuerydslDatabaseTest {
 
@@ -61,19 +62,7 @@ class ProvisioningCriteriaByIdDatabaseTest extends QuerydslDatabaseTest {
 
     private final ProvisioningCriteriaReadPlatformService service;
     private final SQLQueryFactory queryFactory;
-
-    @Configuration
-    static class ServiceConfiguration {
-
-        // A bean, so that the service's own @Transactional runs.
-        @Bean
-        ProvisioningCriteriaReadPlatformService provisioningCriteriaReadPlatformService(final JdbcTemplate jdbcTemplate,
-                final SQLQueryFactory queryFactory) {
-            final LoanProductReadPlatformService loanProducts = mock(LoanProductReadPlatformService.class);
-            return new ProvisioningCriteriaReadPlatformServiceImpl(jdbcTemplate, mock(ProvisioningCategoryReadPlatformService.class),
-                    loanProducts, mock(GLAccountReadPlatformService.class), loanProducts, queryFactory);
-        }
-    }
+    private final LoanProductReadPlatformService loanProducts;
 
     @BeforeEach
     void insertFixtures() {
@@ -96,7 +85,9 @@ class ProvisioningCriteriaByIdDatabaseTest extends QuerydslDatabaseTest {
         TestTransaction.flagForCommit();
         TestTransaction.end();
         try {
-            assertThat(service.retrieveProvisioningCriteria(CRITERIA).getDefinitions()).hasSize(2);
+            final ProvisioningCriteriaData criteria = service.retrieveProvisioningCriteria(OTHER_CRITERIA);
+            assertThat(criteria.getCriteriaName()).isEqualTo("Other criteria");
+            assertThat(criteria.getDefinitions()).extracting(ProvisioningCriteriaDefinitionData::getId).containsExactly(9703L);
         } finally {
             TestTransaction.start();
             queryFactory.delete(mProvisioningCriteriaDefinition).where(mProvisioningCriteriaDefinition.id.in(9701L, 9702L, 9703L))
@@ -135,8 +126,15 @@ class ProvisioningCriteriaByIdDatabaseTest extends QuerydslDatabaseTest {
     }
 
     @Test
-    void throwsNotFoundForAMissingCriteria() {
-        assertThrows(ProvisioningCriteriaNotFoundException.class, () -> service.retrieveProvisioningCriteria(9599L));
+    void rejectsMissingCriteriaBeforeLookingUpLoanProducts() {
+        final Long criteriaId = 9599L;
+        final ProvisioningCriteriaNotFoundException exception = assertThrows(ProvisioningCriteriaNotFoundException.class,
+                () -> service.retrieveProvisioningCriteria(criteriaId));
+
+        assertThat(exception.getGlobalisationMessageCode()).isEqualTo("error.msg.provisioning.criteria.id.invalid");
+        assertThat(exception.getDefaultUserMessageArgs()).containsExactly(criteriaId);
+        assertThat(exception).hasCauseInstanceOf(EmptyResultDataAccessException.class);
+        verifyNoInteractions(loanProducts);
     }
 
     private void insertCategory(final long id, final String name) {

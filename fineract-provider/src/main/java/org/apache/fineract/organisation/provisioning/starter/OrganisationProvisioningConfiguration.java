@@ -42,7 +42,6 @@ import org.apache.fineract.portfolio.loanproduct.service.LoanProductReadPlatform
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 @Configuration
 public class OrganisationProvisioningConfiguration {
@@ -73,12 +72,13 @@ public class OrganisationProvisioningConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(ProvisioningCriteriaReadPlatformService.class)
-    public ProvisioningCriteriaReadPlatformService provisioningCriteriaReadPlatformService(JdbcTemplate jdbcTemplate,
-            ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService,
-            LoanProductReadPlatformService loanProductReadPlatformService, GLAccountReadPlatformService glAccountReadPlatformService,
-            LoanProductReadPlatformService loanProductReaPlatformService, SQLQueryFactory queryFactory) {
-        return new ProvisioningCriteriaReadPlatformServiceImpl(jdbcTemplate, provisioningCategoryReadPlatformService,
-                loanProductReadPlatformService, glAccountReadPlatformService, loanProductReaPlatformService, queryFactory);
+    public ProvisioningCriteriaReadPlatformService provisioningCriteriaReadPlatformService(
+            final ProvisioningCategoryReadPlatformService provisioningCategoryReadPlatformService,
+            final LoanProductReadPlatformService loanProductReadPlatformService,
+            final GLAccountReadPlatformService glAccountReadPlatformService,
+            final LoanProductReadPlatformService loanProductReaPlatformService, final SQLQueryFactory queryFactory) {
+        return new ProvisioningCriteriaReadPlatformServiceImpl(provisioningCategoryReadPlatformService, loanProductReadPlatformService,
+                glAccountReadPlatformService, loanProductReaPlatformService, queryFactory);
     }
 
     @Bean
