@@ -89,6 +89,44 @@ class ConfigJobParameterServiceImplTest {
         verify(batchBusinessStepRepository, never()).deleteAllByJobName(any());
     }
 
+    @Test
+    void rejectsDuplicateOrderValues() {
+        when(dataParser.parseUpdate(command)).thenReturn(List.of(step("APPLY_CHARGE", 1L), step("LOAN_CLOSE", 1L)));
+
+        assertThatThrownBy(() -> underTest.updateStepConfigByJobName(command, JOB_NAME)).isInstanceOf(BusinessStepException.class)
+                .hasMessage("Business steps must not have duplicate order values.");
+        verify(batchBusinessStepRepository, never()).deleteAllByJobName(any());
+    }
+
+    @Test
+    void rejectsNullZeroAndNegativeOrders() {
+        for (final Long invalidOrder : new Long[] { null, 0L, -1L }) {
+            when(dataParser.parseUpdate(command)).thenReturn(List.of(step("APPLY_CHARGE", invalidOrder)));
+
+            assertThatThrownBy(() -> underTest.updateStepConfigByJobName(command, JOB_NAME)).isInstanceOf(BusinessStepException.class)
+                    .hasMessage("Business step order must be a positive number.");
+        }
+        verify(batchBusinessStepRepository, never()).deleteAllByJobName(any());
+    }
+
+    @Test
+    void rejectsBlankStepName() {
+        when(dataParser.parseUpdate(command)).thenReturn(List.of(step("  ", 1L)));
+
+        assertThatThrownBy(() -> underTest.updateStepConfigByJobName(command, JOB_NAME)).isInstanceOf(BusinessStepException.class)
+                .hasMessage("Business step name must not be blank.");
+        verify(batchBusinessStepRepository, never()).deleteAllByJobName(any());
+    }
+
+    @Test
+    void rejectsDuplicateStepNames() {
+        when(dataParser.parseUpdate(command)).thenReturn(List.of(step("APPLY_CHARGE", 1L), step("APPLY_CHARGE", 2L)));
+
+        assertThatThrownBy(() -> underTest.updateStepConfigByJobName(command, JOB_NAME)).isInstanceOf(BusinessStepException.class)
+                .hasMessage("Business steps must not contain duplicate step names.");
+        verify(batchBusinessStepRepository, never()).deleteAllByJobName(any());
+    }
+
     private static BusinessStep step(String stepName, Long order) {
         BusinessStep step = new BusinessStep();
         step.setStepName(stepName);
