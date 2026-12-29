@@ -886,7 +886,18 @@ public abstract class AbstractCumulativeLoanScheduleGenerator implements LoanSch
                     } else if (scheduleParams.getLoanRepaymentScheduleTransactionProcessor() != null) {
                         LocalDate applicableDate = getNextRestScheduleDate(transactionDate.minusDays(1), loanApplicationTerms,
                                 holidayDetailDTO);
-                        if (DateUtils.isBefore(applicableDate, scheduledDueDate)) {
+                        // On the disbursement date there is no installment yet. For strategies that pay interest
+                        // before principal in advance, let the first installment be created before allocating the
+                        // repayment. Otherwise the entire amount is treated as principal at the first rest date.
+                        boolean repaymentOnDisbursementDate = scheduleParams.isFirstPeriod()
+                                && DateUtils.isEqual(transactionDate, scheduleParams.getPeriodStartDate())
+                                && DateUtils.isEqual(transactionDate, loanApplicationTerms.getExpectedDisbursementDate())
+                                && detail.getTransaction().isRepayment();
+                        boolean interestBeforePrincipal = scheduleParams.getLoanRepaymentScheduleTransactionProcessor()
+                                .isInterestBeforePrincipalForPaymentInAdvance();
+                        boolean restFrequencyUsesRepaymentPeriod = loanApplicationTerms.getRecalculationFrequencyType().isSameAsRepayment();
+                        if (DateUtils.isBefore(applicableDate, scheduledDueDate)
+                                && !(repaymentOnDisbursementDate && interestBeforePrincipal && restFrequencyUsesRepaymentPeriod)) {
                             List<LoanTransaction> currentTransactions = createCurrentTransactionList(detail);
                             Money unprocessed = scheduleParams.getLoanRepaymentScheduleTransactionProcessor()
                                     .handleRepaymentSchedule(currentTransactions, currency, scheduleParams.getInstallments(), loanCharges);
