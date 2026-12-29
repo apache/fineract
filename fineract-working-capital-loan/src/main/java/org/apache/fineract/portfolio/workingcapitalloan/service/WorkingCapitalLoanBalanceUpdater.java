@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.workingcapitalloan.service;
 
+import java.math.BigDecimal;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAllocationPlan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBalance;
@@ -47,5 +48,30 @@ public class WorkingCapitalLoanBalanceUpdater {
         balance.setFeePaid(MathUtil.nullToZero(balance.getFeePaid()).add(plan.feeChargesPortion()));
         balance.setPenaltyPaid(MathUtil.nullToZero(balance.getPenaltyPaid()).add(plan.penaltyChargesPortion()));
         balance.setOverpaymentAmount(MathUtil.nullToZero(balance.getOverpaymentAmount()).add(plan.overpaymentPortion()));
+    }
+
+    public void applyDiscountChange(final WorkingCapitalLoanBalance balance, final BigDecimal discountAmount, final boolean isAdjustment) {
+        if (isAdjustment) {
+            balance.setTotalDiscountFeeAdjustment(balance.getTotalDiscountFeeAdjustment().add(discountAmount));
+            balance.setPrincipal(balance.getPrincipal().subtract(discountAmount));
+
+            // Clamp against the total principal due (principal + any over-refund principal adjustment), not the bare
+            // principal: an adjustment still owed must not be treated as overpaid just because the discount reduced the
+            // principal below what was paid. Identical to the previous principal-only clamp when there is no
+            // adjustment.
+            final BigDecimal totalPrincipalDue = balance.getTotalPrincipalDue();
+            final BigDecimal diff = totalPrincipalDue.subtract(balance.getPrincipalPaid());
+            if (MathUtil.isLessThanOrEqualZero(diff)) {
+                balance.setPrincipalPaid(totalPrincipalDue);
+                if (MathUtil.isLessThanZero(diff)) {
+                    balance.setOverpaymentAmount(balance.getOverpaymentAmount().add(diff.negate()));
+                } else {
+                    balance.setOverpaymentAmount(BigDecimal.ZERO);
+                }
+            }
+        } else {
+            balance.setTotalDiscountFee(balance.getTotalDiscountFee().add(discountAmount));
+            balance.setPrincipal(balance.getPrincipal().add(discountAmount));
+        }
     }
 }

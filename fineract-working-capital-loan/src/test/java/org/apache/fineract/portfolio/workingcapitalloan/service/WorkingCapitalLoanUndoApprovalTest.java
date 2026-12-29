@@ -84,7 +84,7 @@ public class WorkingCapitalLoanUndoApprovalTest {
     private JsonCommand command;
 
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl writePlatformService;
+    private WorkingCapitalLoanApprovalWriteServiceImpl writePlatformService;
 
     @BeforeEach
     public void setUp() {

@@ -62,7 +62,7 @@ class WorkingCapitalLoanRateChangeSnapshotTest {
     private ProjectedAmortizationScheduleModel model;
 
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl service;
+    private WorkingCapitalLoanPeriodPaymentRateWriteServiceImpl service;
 
     @BeforeEach
     void setBusinessDate() {

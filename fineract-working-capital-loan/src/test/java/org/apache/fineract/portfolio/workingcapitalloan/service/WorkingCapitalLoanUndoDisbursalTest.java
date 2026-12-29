@@ -122,7 +122,7 @@ public class WorkingCapitalLoanUndoDisbursalTest {
     @Mock
     private PlatformSecurityContext context;
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl writePlatformService;
+    private WorkingCapitalLoanDisbursementWriteServiceImpl writePlatformService;
 
     @BeforeEach
     public void setUp() {

@@ -171,7 +171,7 @@ class WorkingCapitalLoanAdjustTransactionExternalIdTest {
     @Mock
     private Office office;
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl writePlatformService;
+    private WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl writePlatformService;
 
     @BeforeEach
     void setUp() {

@@ -88,6 +88,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Every Working Capital loan transaction that can change the loan status classifies delinquency once, at the end: after
@@ -158,6 +159,10 @@ class WorkingCapitalLoanDelinquencyClassificationOrderTest {
     private WorkingCapitalLoanTransactionFinder transactionFinder;
     @Mock
     private WorkingCapitalLoanChargeWaiverDomainService chargeWaiverDomainService;
+    @Mock
+    private WorkingCapitalLoanBalanceUpdater balanceUpdater;
+    @Mock
+    private WorkingCapitalLoanChargeWritePlatformService chargeWritePlatformService;
 
     @Mock
     private WorkingCapitalLoan loan;
@@ -179,6 +184,29 @@ class WorkingCapitalLoanDelinquencyClassificationOrderTest {
 
     @BeforeEach
     void setUp() {
+        final WorkingCapitalLoanDisbursementWriteService disbursementWriteService = new WorkingCapitalLoanDisbursementWriteServiceImpl(
+                context, loanRepository, validator, stateMachine, fromApiJsonHelper, noteRepository, externalIdFactory,
+                transactionRepository, allocationRepository, paymentDetailService, balanceRepository, balanceUpdater,
+                amortizationScheduleWriteService, codeValueRepository, businessEventNotifierService, accountingProcessor,
+                relationRepository, rateChangeRepository, transactionReprocessingService, adjustTransactionEventPublisher, chargeRepository,
+                delinquencyRangeScheduleService, delinquencyClassificationService, breachScheduleService, transactionProcessor,
+                chargeAccrualService);
+        ReflectionTestUtils.setField(writePlatformService, "disbursementWriteService", disbursementWriteService);
+        final WorkingCapitalLoanTransactionWriteService transactionWriteService = new WorkingCapitalLoanTransactionWriteServiceImpl(context,
+                loanRepository, validator, stateMachine, fromApiJsonHelper, noteRepository, externalIdFactory, transactionRepository,
+                allocationRepository, paymentDetailService, balanceRepository, amortizationScheduleWriteService, codeValueRepository,
+                businessEventNotifierService, accountingProcessor, relationRepository, delinquencyRangeScheduleService,
+                delinquencyClassificationService, breachScheduleService, transactionProcessor, chargeAccrualService, transactionFinder);
+        ReflectionTestUtils.setField(writePlatformService, "transactionWriteService", transactionWriteService);
+        final WorkingCapitalLoanTransactionAdjustmentWriteService transactionAdjustmentWriteService = new WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl(
+                context, loanRepository, validator, stateMachine, fromApiJsonHelper, noteRepository, externalIdFactory,
+                transactionRepository, paymentDetailService, balanceRepository, balanceUpdater, recoveryPaymentWriteService,
+                amortizationScheduleWriteService, codeValueRepository, businessEventNotifierService, accountingProcessor,
+                relationRepository, discountFeeAmortizationService, transactionReprocessingService, adjustTransactionEventPublisher,
+                chargeRepository, delinquencyRangeScheduleService, delinquencyClassificationService, breachScheduleService,
+                transactionProcessor, chargeAccrualService, chargeWaiverDomainService, chargeWritePlatformService);
+        ReflectionTestUtils.setField(writePlatformService, "transactionAdjustmentWriteService", transactionAdjustmentWriteService);
+
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "UTC", null));
         ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE)));
