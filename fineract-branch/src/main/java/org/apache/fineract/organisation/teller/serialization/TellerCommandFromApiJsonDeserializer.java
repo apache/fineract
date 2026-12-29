@@ -192,7 +192,7 @@ public final class TellerCommandFromApiJsonDeserializer {
         final JsonElement element = this.fromApiJsonHelper.parse(json);
 
         final BigDecimal txnAmount = this.fromApiJsonHelper.extractBigDecimalWithLocaleNamed(TXN_AMOUNT, element);
-        baseDataValidator.reset().parameter(TXN_AMOUNT).value(txnAmount).notNull();
+        baseDataValidator.reset().parameter(TXN_AMOUNT).value(txnAmount).notNull().positiveAmount();
 
         final LocalDate txnDate = this.fromApiJsonHelper.extractLocalDateNamed(TXN_DATE, element);
         baseDataValidator.reset().parameter(TXN_DATE).value(txnDate).notNull();

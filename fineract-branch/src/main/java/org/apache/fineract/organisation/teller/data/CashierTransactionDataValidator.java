@@ -66,6 +66,14 @@ public class CashierTransactionDataValidator {
     }
 
     public void validateSettleCashAndCashOutTransactions(final Long cashierId, String currencyCode, final BigDecimal transactionAmount) {
+        // A missing or negative amount would always be within the cash in hand
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        new DataValidatorBuilder(dataValidationErrors).resource(TellerCommandFromApiJsonDeserializer.TELLER)
+                .parameter(TellerCommandFromApiJsonDeserializer.TXN_AMOUNT).value(transactionAmount).notNull().zeroOrPositiveAmount();
+        if (!dataValidationErrors.isEmpty()) {
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+
         final SearchParameters searchParameters = SearchParameters.builder().build();
         final CashierTransactionsWithSummaryData cashierTxnWithSummary = this.tellerManagementReadPlatformService
                 .retrieveCashierTransactionsWithSummary(cashierId, false, null, null, currencyCode, searchParameters);

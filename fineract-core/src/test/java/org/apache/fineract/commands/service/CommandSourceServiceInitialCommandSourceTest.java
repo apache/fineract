@@ -96,6 +96,17 @@ class CommandSourceServiceInitialCommandSourceTest {
     }
 
     @Test
+    void doesNotMarkACommandWithoutTheSanitizedKeysAsSanitized() {
+        final String json = "{\"roles\": [1, 2]}";
+
+        final CommandSource source = underTest.getInitialCommandSource(wrapper(json, Set.of("password", "repeatPassword")), command(json),
+                mock(AppUser.class), "key-1");
+
+        assertEquals(json, source.getCommandAsJson());
+        assertFalse(source.isSanitized());
+    }
+
+    @Test
     void storesAnEmptyObjectWhenTheCommandHasNoJson() {
         final CommandSource source = underTest.getInitialCommandSource(wrapper(null, null), command(null), mock(AppUser.class), null);
 

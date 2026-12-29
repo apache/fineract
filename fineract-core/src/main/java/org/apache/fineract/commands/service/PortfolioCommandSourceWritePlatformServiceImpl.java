@@ -139,6 +139,7 @@ public class PortfolioCommandSourceWritePlatformServiceImpl implements Portfolio
         AppUser appUser = this.context.authenticatedUser();
         String permissionCode = commandSource.getPermissionCode();
         appUser.validateHasCheckerPermissionTo(permissionCode);
+        validateMakerInCheckerOfficeScope(commandSource.getMaker());
         if (!configurationService.isSameMakerCheckerEnabled() && !appUser.isCheckerSuperUser()) {
             AppUser maker = commandSource.getMaker();
             if (maker == null) {
@@ -149,6 +150,17 @@ public class PortfolioCommandSourceWritePlatformServiceImpl implements Portfolio
             }
         }
         return commandSource;
+    }
+
+    /**
+     * A checker may only approve, reject or delete requests made in the checker's own office or an office below it.
+     * Approving runs the request as the checker, and not every command checks the office of what it changes, so without
+     * this a checker of one branch could apply a request made in another branch.
+     */
+    private void validateMakerInCheckerOfficeScope(final AppUser maker) {
+        if (maker != null && maker.getOffice() != null) {
+            this.context.validateAccessRights(maker.getOffice().getHierarchy());
+        }
     }
 
     private void validateIsUpdateAllowed() {

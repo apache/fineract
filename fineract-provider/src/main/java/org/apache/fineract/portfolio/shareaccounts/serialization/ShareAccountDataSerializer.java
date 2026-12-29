@@ -700,6 +700,7 @@ public class ShareAccountDataSerializer {
                     if (jsonObject.has("chargeId")) {
                         final Long id = jsonObject.get("chargeId").getAsLong();
                         BigDecimal amount = jsonObject.get("amount").getAsBigDecimal();
+                        validateChargeAmountNotNegative(amount);
                         final Charge charge = this.chargeRepository.findOneWithNotFoundDetection(id);
                         if (!currencyCode.equals(charge.getCurrencyCode())) {
                             final String errorMessage = "Charge and Share Account must have the same currency.";
@@ -1108,6 +1109,14 @@ public class ShareAccountDataSerializer {
         handleRedeemSharesChargeTransactions(account, transaction);
         actualChanges.put(ShareAccountApiConstants.requestedshares_paramname, transaction);
         return actualChanges;
+    }
+
+    private static void validateChargeAmountNotNegative(final BigDecimal amount) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        new DataValidatorBuilder(dataValidationErrors).resource("sharesaccount").parameter("amount").value(amount).zeroOrPositiveAmount();
+        if (!dataValidationErrors.isEmpty()) {
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
     }
 
     private void validateChargeAmountNotZero(BigDecimal amount) {

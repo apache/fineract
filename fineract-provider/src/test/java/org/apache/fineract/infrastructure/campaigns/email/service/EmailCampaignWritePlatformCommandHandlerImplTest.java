@@ -63,6 +63,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -153,6 +155,70 @@ class EmailCampaignWritePlatformCommandHandlerImplTest {
 
     private CommandProcessingResult update(final String json) {
         return service.update(CAMPAIGN_ID, command(json));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "Selected", "Named", "Attached" })
+    void createWithAReportTheUserMayNotRunIsRejected(final String deniedReport) {
+        lenient().when(businessRule.getReportName()).thenReturn("Selected");
+        lenient().when(stretchyReport.getReportName()).thenReturn("Attached");
+        denyReport(deniedReport);
+
+        assertThrows(NoAuthorizationException.class, () -> service.create(command("""
+                {"campaignName": "Newsletter", "campaignType": 1, "businessRuleId": 3, "stretchyReportId": 4,
+                 "paramValue": "{\\"reportName\\":\\"Named\\"}", "emailSubject": "Hello", "emailMessage": "Dear client",
+                 "dateFormat": "dd MMMM yyyy", "locale": "en"}
+                """)));
+
+        verify(emailCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"businessRuleId\": 7, \"locale\": \"en\"}",
+            "{\"paramValue\": \"{\\\"reportName\\\":\\\"Restricted\\\"}\"}" })
+    void updateToAReportTheUserMayNotRunIsRejected(final String json) {
+        existing(DIRECT_CAMPAIGN);
+        lenient().when(otherBusinessRule.getReportName()).thenReturn("Restricted");
+        denyReport("Restricted");
+
+        assertThrows(NoAuthorizationException.class, () -> update(json));
+
+        verify(emailCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"businessRuleId\": 7, \"locale\": \"en\"}", "{\"paramValue\": \"{\\\"officeId\\\":2}\"}",
+            "{\"emailMessage\": \"Hi there\"}" })
+    void updateOfACampaignWithAnAttachedReportTheUserMayNotRunIsRejected(final String json) {
+        existingWithAttachedReport();
+        denyReport("Attached");
+
+        assertThrows(NoAuthorizationException.class, () -> update(json));
+
+        verify(emailCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void renamingACampaignDoesNotNeedPermissionForItsReports() {
+        final EmailCampaign campaign = existingWithAttachedReport();
+        denyReport("Attached");
+
+        update("{\"campaignName\": \"Renamed\"}");
+
+        assertEquals("Renamed", campaign.getCampaignName());
+    }
+
+    private EmailCampaign existingWithAttachedReport() {
+        lenient().when(stretchyReport.getReportName()).thenReturn("Attached");
+        return existing("""
+                {"campaignName": "Newsletter", "campaignType": 1, "businessRuleId": 3, "stretchyReportId": 4,
+                 "paramValue": "{\\"officeId\\":1}", "emailSubject": "Hello", "emailMessage": "Dear client",
+                 "dateFormat": "dd MMMM yyyy", "locale": "en"}
+                """);
+    }
+
+    private void denyReport(final String reportName) {
+        lenient().when(currentUser.hasNotPermissionForReport(reportName)).thenReturn(true);
     }
 
     @Test
