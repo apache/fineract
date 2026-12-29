@@ -190,6 +190,12 @@ jobs:
             -x :fineract-client-feign:buildJavaSdk \
             -x :fineract-avro-schemas:buildJavaSdk
 
+      - name: Summarize the tests
+        if: ${{ !cancelled() && hashFiles('.github/scripts/test-summary.py') != '' }}
+        env:
+          TEST_SUITE: E2E Tests (Shard ${{ matrix.shard_index }} of ${{ matrix.total_shards }})
+        run: .github/scripts/test-summary.py "$TEST_SUITE" '**/build/reports/cucumber/report.xml'
+
       - name: Generate Allure report
         if: ${{ failure() || inputs.upload_artifacts }}
         env:

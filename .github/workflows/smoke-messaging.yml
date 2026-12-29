@@ -112,6 +112,12 @@ jobs:
       - name: Run Smoke Test with Remote COB
         run: ./gradlew --no-daemon --console=plain :integration-tests:cleanTest :integration-tests:test --tests "org.apache.fineract.integrationtests.investor.externalassetowner.InitiateExternalAssetOwnerTransferTest.saleActiveLoanToExternalAssetOwnerAndBuybackADayLater" -x buildJavaSdk
 
+      - name: Summarize the tests
+        if: ${{ !cancelled() && hashFiles('.github/scripts/test-summary.py') != '' }}
+        env:
+          TEST_SUITE: Messaging Smoke Test (${{ matrix.messaging }})
+        run: .github/scripts/test-summary.py "$TEST_SUITE" '**/build/test-results/test/*.xml'
+
       - name: Collect Docker logs
         if: ${{ failure() || inputs.upload_artifacts }}
         run: |
