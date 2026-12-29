@@ -20,18 +20,26 @@ package org.apache.fineract.infrastructure.event.external.producer.kafka;
 
 import static org.apache.fineract.infrastructure.core.diagnostics.performance.MeasuringUtil.measure;
 
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.event.external.exception.AcknowledgementTimeoutException;
+import org.apache.fineract.infrastructure.event.external.exception.ExternalEventSendException;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventMessage;
 import org.apache.fineract.infrastructure.event.external.producer.ExternalEventProducer;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventSendResult;
+import org.apache.kafka.common.InvalidRecordException;
+import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.SerializationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -51,25 +59,13 @@ public class KafkaExternalEventProducer implements ExternalEventProducer {
     private FineractProperties fineractProperties;
 
     @Override
-    public void sendEvents(Map<Long, List<byte[]>> partitions) throws AcknowledgementTimeoutException {
-        FineractProperties.FineractExternalEventsProducerKafkaProperties kafkaProperties = fineractProperties.getEvents().getExternal()
-                .getProducer().getKafka();
-        String topicName = kafkaProperties.getTopic().getName();
-        List<CompletableFuture<SendResult<Long, byte[]>>> sendResults = new ArrayList<>();
+    public Map<Long, ExternalEventSendResult> sendEvents(Map<Long, List<ExternalEventMessage>> partitions)
+            throws AcknowledgementTimeoutException {
+        Map<Long, ExternalEventSendResult> results = new HashMap<>();
         measure(() -> {
-            Set<Long> keys = partitions.keySet();
-            for (Map.Entry<Long, List<byte[]>> entry : partitions.entrySet()) {
-                for (byte[] message : entry.getValue()) {
-                    sendResults.add(externalEventsKafkaTemplate.send(topicName, entry.getKey(), message));
-                }
-            }
-
-            try {
-                CompletableFuture<Void> allOf = CompletableFuture.allOf(sendResults.toArray(new CompletableFuture[0]));
-                allOf.get(kafkaProperties.getTimeoutInSeconds(), TimeUnit.SECONDS);
-            } catch (Exception exception) {
-                throw new RuntimeException("Could not send the messages", exception);
-            }
+            Map<Long, CompletableFuture<SendResult<Long, byte[]>>> pendingResults = send(partitions, results);
+            waitForAcknowledgements(pendingResults.values());
+            pendingResults.forEach((eventId, pendingResult) -> results.put(eventId, toResult(pendingResult)));
         }, timeTaken -> {
             if (log.isDebugEnabled()) {
                 int eventCount = partitions.values().stream().map(Collection::size).reduce(0, Integer::sum);
@@ -77,5 +73,60 @@ public class KafkaExternalEventProducer implements ExternalEventProducer {
                 log.debug("Sent messages with {} msg/s", msgPerSec);
             }
         });
+        return results;
+    }
+
+    private Map<Long, CompletableFuture<SendResult<Long, byte[]>>> send(Map<Long, List<ExternalEventMessage>> partitions,
+            Map<Long, ExternalEventSendResult> results) {
+        String topicName = getKafkaProperties().getTopic().getName();
+        Map<Long, CompletableFuture<SendResult<Long, byte[]>>> pendingResults = new HashMap<>();
+        for (Map.Entry<Long, List<ExternalEventMessage>> entry : partitions.entrySet()) {
+            for (ExternalEventMessage message : entry.getValue()) {
+                try {
+                    pendingResults.put(message.getEventId(),
+                            externalEventsKafkaTemplate.send(topicName, entry.getKey(), message.getPayload()));
+                } catch (RuntimeException e) {
+                    ExternalEventSendResult result = toFailedResult(e);
+                    results.put(message.getEventId(), result);
+                    if (result.status() == ExternalEventSendResult.Status.RETRY) {
+                        // During an outage every further send could block for max.block.ms. The events left out have no
+                        // result, so they are sent again
+                        return pendingResults;
+                    }
+                }
+            }
+        }
+        return pendingResults;
+    }
+
+    private void waitForAcknowledgements(Collection<CompletableFuture<SendResult<Long, byte[]>>> pendingResults) {
+        try {
+            CompletableFuture.allOf(pendingResults.toArray(new CompletableFuture[0])).get(getKafkaProperties().getTimeoutInSeconds(),
+                    TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ExternalEventSendException("Interrupted while waiting for the acknowledgement of the events", e);
+        } catch (ExecutionException | TimeoutException e) {
+            log.debug("Not all events were acknowledged, the result of each event is evaluated separately", e);
+        }
+    }
+
+    private ExternalEventSendResult toResult(CompletableFuture<SendResult<Long, byte[]>> pendingResult) {
+        return pendingResult.handle((ack, error) -> error == null ? ExternalEventSendResult.sent() : toFailedResult(error))
+                .getNow(ExternalEventSendResult.retry(new TimeoutException("The event was not acknowledged in time")));
+    }
+
+    /**
+     * Only errors caused by the record itself are a rejection. RetriableException is not usable for this decision, as
+     * for example authentication and authorization errors are not retriable either, but they affect every record.
+     */
+    private ExternalEventSendResult toFailedResult(Throwable error) {
+        boolean rejected = ExceptionUtils.getThrowableList(error).stream().anyMatch(
+                e -> e instanceof RecordTooLargeException || e instanceof SerializationException || e instanceof InvalidRecordException);
+        return rejected ? ExternalEventSendResult.rejected(error) : ExternalEventSendResult.retry(error);
+    }
+
+    private FineractProperties.FineractExternalEventsProducerKafkaProperties getKafkaProperties() {
+        return fineractProperties.getEvents().getExternal().getProducer().getKafka();
     }
 }

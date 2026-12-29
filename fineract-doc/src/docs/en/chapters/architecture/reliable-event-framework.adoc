@@ -114,7 +114,7 @@ Not null.
 |Enum text representing the status of the external event.
 
 Not null, indexed.
-|`TO_BE_SENT`, `SENT`
+|`TO_BE_SENT`, `SENT`, `FAILED`
 
 |`sent_at`
 |timestamp
@@ -134,6 +134,11 @@ Not null.
 
 Not null, indexed.
 |`2022-09-05`
+
+|`error_message`
+|text
+|The reason why the event could not be sent. Only filled when the status is `FAILED`.
+|`RecordTooLargeException: The message is 1500320 bytes when serialized which is larger than 1048576`
 |===
 
 The above database table contains the unsent events which later on will be sent by an asynchronous event processor.
@@ -251,10 +256,32 @@ The events stored in the database will be picked up and sent by a regularly exec
 
 This job is a Fineract job, scheduled to run for every minute and will pick a number of events ordered by business date first and `id` second. Those events will be put onto the downstream message channel in that order.
 
-=== Purging events
-The events database table is going to grow continuously. That's why Fineract has a purging functionality in place that's gonna delete old and already sent events.
+==== Events that cannot be sent
+The job handles two kinds of errors differently:
 
-It's implemented as a Fineract job and is disabled by default. It's called TBD.
+* Errors that can go away, for example when the message broker is not available, does not acknowledge an event in time or refuses the credentials. The affected events stay in the `TO_BE_SENT` status and the job fails, so that the problem is visible in the job history. The next run sends the events again. Later events of the same aggregate are sent again too, even if they were already delivered, so consumers can receive an event more than once. Events without an aggregate root id are treated as one group.
+* Errors caused by the event itself, for example when it is larger than the message broker accepts or when it cannot be serialized. Sending such an event again cannot succeed, so it gets the `FAILED` status with the reason in the `error_message` column, and the job logs an error with the id, the type and the aggregate root id of the event. The other events are still sent, and the job does not fail because of the event.
+
+IMPORTANT: An event in the `FAILED` status is never delivered, while the later events of the same aggregate are. Consumers see a gap for that aggregate. Monitor the log or the `FAILED` status if your consumers rely on receiving every event.
+
+Once the cause is fixed, for example by raising the size limit of the message broker and of the producer, a failed event can be queued again:
+[source,sql]
+----
+UPDATE m_external_event SET status = 'TO_BE_SENT', error_message = NULL WHERE id = <id of the event>;
+----
+
+NOTE: A requeued event is delivered after the later events of the same aggregate that were already sent. Consumers that apply events as state changes must compare the `id` attribute and not overwrite newer state with an older event.
+
+With Kafka, the size limit is the `max.message.bytes` setting of the topic and the `max.request.size` property of the producer. The producer property is set through `FINERACT_EXTERNAL_EVENTS_KAFKA_PRODUCER_EXTRA_PROPERTIES`. A value set there replaces the default one, so keep the default properties in it, for example `linger.ms=10|batch.size=16384|max.request.size=2097152`.
+
+NOTE: Only the Kafka producer can tell which event caused an error of the message channel. With ActiveMQ, an event that the broker rejects still fails the job and stays in the `TO_BE_SENT` status. Events that cannot be serialized are handled the same way for both.
+
+An own implementation of `ExternalEventProducer` returns a result for each event it was given. An event without a result is sent again. A producer that cannot tell the events apart can throw an exception instead, in which case all of them are sent again.
+
+=== Purging events
+The events database table is going to grow continuously. That's why Fineract has a purging functionality in place that's gonna delete old and already sent events. Events in the `FAILED` status are kept.
+
+It's implemented as a Fineract job and is disabled by default. It's called `Purge External Events`.
 
 == Usage
 Using the event framework is quite simple. First, it has to be enabled through properties or environment variable.

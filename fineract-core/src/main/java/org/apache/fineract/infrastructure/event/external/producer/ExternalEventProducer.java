@@ -25,10 +25,16 @@ import org.apache.fineract.infrastructure.event.external.exception.Acknowledgeme
 public interface ExternalEventProducer {
 
     /**
-     * Sends the created ExternalEvents
+     * Sends the created ExternalEvents and reports the result of each of them.
+     *
+     * An event must only be reported as {@link ExternalEventSendResult.Status#REJECTED} if the event itself is the
+     * problem, because it is not sent again. An outage or any other error that can affect healthy events is a
+     * {@link ExternalEventSendResult.Status#RETRY}. A producer that cannot tell the events apart can throw an exception
+     * instead, in which case all of them are sent again.
      *
      * @param partitions
      *            The value is list of external events belong to the same key, serialized into byte array
+     * @return the results by event id. An event without a result is sent again.
      */
-    void sendEvents(Map<Long, List<byte[]>> partitions) throws AcknowledgementTimeoutException;
+    Map<Long, ExternalEventSendResult> sendEvents(Map<Long, List<ExternalEventMessage>> partitions) throws AcknowledgementTimeoutException;
 }
