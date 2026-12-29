@@ -68,11 +68,11 @@ jobs:
         uses: $/.github/actions/gradle-memory-budget
         with:
           max-heap: '4g'
-          workers-max: '2'
+          workers-max: '4'
 
       # The tests of the included build are not part of the root 'test' task, thus the command names them.
       - name: Run unit tests
-        run: ./gradlew --no-daemon --console=plain --continue test :fineract-querydsl-gradle-plugin:test -PdatabaseTests=exclude -x :integration-tests:test -x :twofactor-tests:test -x :oauth2-tests:test -x :oauth2-twofactor-tests:test -x :fineract-e2e-tests-runner:test -x checkstyleJmh -x checkstyleMain -x checkstyleTest -x spotlessCheck -x spotlessApply -x spotbugsMain -x spotbugsTest -x javadoc -x javadocJar -x modernizer -x buildJavaSdk
+        run: ./gradlew --no-daemon --console=plain --continue test :fineract-querydsl-gradle-plugin:test -PdatabaseTests=exclude -PtestForks=3 -x :integration-tests:test -x :twofactor-tests:test -x :oauth2-tests:test -x :oauth2-twofactor-tests:test -x :fineract-e2e-tests-runner:test -x checkstyleJmh -x checkstyleMain -x checkstyleTest -x spotlessCheck -x spotlessApply -x spotbugsMain -x spotbugsTest -x javadoc -x javadocJar -x modernizer -x buildJavaSdk
 
       - name: Summarize the tests
         if: ${{ !cancelled() && hashFiles('.github/scripts/test-summary.py') != '' }}
