@@ -129,7 +129,7 @@ public class AppUserReadPlatformServiceImpl implements AppUserReadPlatformServic
 
         AppUserData retUser = AppUserData.instance(user.getId(), user.getUsername(), user.getEmail(), user.getOffice().getId(),
                 user.getOffice().getName(), user.getFirstname(), user.getLastname(), availableRoles, selectedUserRoles, linkedStaff,
-                user.getPasswordNeverExpires());
+                user.getPasswordNeverExpires(), !user.isAccountNonLocked());
 
         return retUser;
     }
@@ -153,15 +153,16 @@ public class AppUserReadPlatformServiceImpl implements AppUserReadPlatformServic
             final Long officeId = JdbcSupport.getLong(rs, "officeId");
             final String officeName = rs.getString("officeName");
             final Boolean passwordNeverExpire = rs.getBoolean("passwordNeverExpires");
+            final Boolean accountLocked = !rs.getBoolean("accountNonLocked");
             final Collection<RoleData> selectedRoles = this.roleReadPlatformService.retrieveAppUserRoles(id);
 
             final StaffData linkedStaff = LinkedStaffMapper.map(rs);
             return AppUserData.instance(id, username, email, officeId, officeName, firstname, lastname, null, selectedRoles, linkedStaff,
-                    passwordNeverExpire);
+                    passwordNeverExpire, accountLocked);
         }
 
         private String schema() {
-            return " u.id as id, u.username as username, u.firstname as firstname, u.lastname as lastname, u.email as email, u.password_never_expires as passwordNeverExpires, "
+            return " u.id as id, u.username as username, u.firstname as firstname, u.lastname as lastname, u.email as email, u.password_never_expires as passwordNeverExpires, u.nonlocked as accountNonLocked, "
                     + " u.office_id as officeId, o.name as officeName, " + LinkedStaffMapper.SCHEMA + " from m_appuser u "
                     + " join m_office o on o.id = u.office_id left join m_staff s on s.id = u.staff_id left join m_office so on so.id = s.office_id"
                     + " where o.hierarchy like ? and u.is_deleted=false order by u.username";

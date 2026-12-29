@@ -22,6 +22,7 @@ import java.util.Collection;
 import org.apache.fineract.infrastructure.security.domain.PlatformUserRepository;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -42,6 +43,15 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long>, JpaSpec
     AppUser findAppUserByName(@Param("username") String username);
 
     Collection<AppUser> findByOfficeId(Long officeId);
+
+    /**
+     * Writes the unlocked state to the database, whatever is stored there. Saving the entity is not enough: it only
+     * writes the values that changed since the user was read, so an account that a failed login locked in the meantime
+     * would stay locked.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update AppUser appUser set appUser.accountNonLocked = true, appUser.failedLoginAttempts = 0 where appUser.id = :id")
+    void unlock(@Param("id") Long id);
 
     @Query("Select appUser from AppUser appUser where appUser.email = :email and appUser.enabled = true and appUser.deleted = false")
     AppUser findActiveUserByEmail(@Param("email") String email);

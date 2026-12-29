@@ -101,7 +101,7 @@ class SecurityApiGsonEquivalenceTest {
                 .officeName("Branch").isLoanOfficer(true).isActive(true).externalId("external-staff").mobileNo("123")
                 .joiningDate(LocalDate.of(2011, 9, 20)).build();
         AppUserData user = AppUserData.instance(12L, "officer", "officer@example.org", 2L, "Branch", "First", "Last", List.of(role()),
-                List.of(role()), staff, false);
+                List.of(role()), staff, false, true);
         OfficeData office = new OfficeData(2L, "Branch", "Branch", new ExternalId("branch-id"), LocalDate.of(2026, 11, 9), ".1.2.", 1L,
                 "Head office", null);
         AppUserData template = AppUserData.template(user, List.of(office));
@@ -116,7 +116,7 @@ class SecurityApiGsonEquivalenceTest {
     void userTemplateWithDropdownOfficesMatchesGson() throws Exception {
         // the users resource takes its allowed offices from OfficeReadPlatformService.retrieveAllOfficesForDropdown
         AppUserData user = AppUserData.instance(12L, "officer", "officer@example.org", 2L, "Branch", "First", "Last", List.of(role()),
-                List.of(role()), null, false);
+                List.of(role()), null, false, false);
         AppUserData template = AppUserData.template(user,
                 List.of(OfficeData.dropdown(1L, "Head Office", "Head Office"), OfficeData.dropdown(2L, "Branch", "....Branch")));
         assertThat(viaJacksonWithDateArrays(template)).isEqualTo(viaGson(template));
