@@ -29,19 +29,14 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.Accessors;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.accounting.glaccount.domain.GLAccount;
 import org.apache.fineract.accounting.journalentry.domain.JournalEntryType;
-import org.apache.fineract.accounting.rule.api.AccountingRuleJsonInputParams;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.organisation.office.domain.Office;
 
@@ -83,83 +78,6 @@ public class AccountingRule extends AbstractPersistableCustom<Long> {
 
     @Column(name = "allow_multiple_debits", nullable = false)
     private boolean allowMultipleDebitEntries;
-
-    public static AccountingRule fromJson(final Office office, final GLAccount accountToDebit, final GLAccount accountToCredit,
-            final JsonCommand command, final boolean allowMultipleCreditEntries, final boolean allowMultipleDebitEntries) {
-        final String name = command.stringValueOfParameterNamed(AccountingRuleJsonInputParams.NAME.getValue());
-        final String description = command.stringValueOfParameterNamed(AccountingRuleJsonInputParams.DESCRIPTION.getValue());
-        final boolean systemDefined = false;
-        return new AccountingRule().setOffice(office).setAccountToDebit(accountToDebit).setAccountToCredit(accountToCredit).setName(name)
-                .setDescription(StringUtils.trim(description)).setSystemDefined(systemDefined)
-                .setAllowMultipleCreditEntries(allowMultipleCreditEntries).setAllowMultipleDebitEntries(allowMultipleDebitEntries);
-    }
-
-    public Map<String, Object> update(final JsonCommand command) {
-        final Map<String, Object> actualChanges = new LinkedHashMap<>(10);
-        handlePropertyUpdate(command, actualChanges, AccountingRuleJsonInputParams.OFFICE_ID.getValue(),
-                this.office == null ? 0L : this.office.getId());
-        handlePropertyUpdate(command, actualChanges, AccountingRuleJsonInputParams.ACCOUNT_TO_DEBIT.getValue(),
-                this.accountToDebit == null ? 0L : this.accountToDebit.getId());
-        handlePropertyUpdate(command, actualChanges, AccountingRuleJsonInputParams.ACCOUNT_TO_CREDIT.getValue(),
-                this.accountToCredit == null ? 0L : this.accountToCredit.getId());
-        handlePropertyUpdate(command, actualChanges, AccountingRuleJsonInputParams.NAME.getValue(), this.name);
-        handlePropertyUpdate(command, actualChanges, AccountingRuleJsonInputParams.DESCRIPTION.getValue(), this.description);
-        handlePropertyUpdate(command, actualChanges, AccountingRuleJsonInputParams.SYSTEM_DEFINED.getValue(), this.systemDefined);
-        handlePropertyUpdate(command, actualChanges, AccountingRuleJsonInputParams.ALLOW_MULTIPLE_CREDIT_ENTRIES.getValue(),
-                this.allowMultipleCreditEntries);
-        handlePropertyUpdate(command, actualChanges, AccountingRuleJsonInputParams.ALLOW_MULTIPLE_DEBIT_ENTRIES.getValue(),
-                this.allowMultipleDebitEntries);
-        return actualChanges;
-    }
-
-    private void handlePropertyUpdate(final JsonCommand command, final Map<String, Object> actualChanges, final String paramName,
-            final String propertyToBeUpdated) {
-        if (command.isChangeInStringParameterNamed(paramName, propertyToBeUpdated)) {
-            final String newValue = command.stringValueOfParameterNamed(paramName);
-            actualChanges.put(paramName, newValue);
-            // now update actual property
-            if (paramName.equals(AccountingRuleJsonInputParams.DESCRIPTION.getValue())) {
-                this.description = newValue;
-            } else if (paramName.equals(AccountingRuleJsonInputParams.NAME.getValue())) {
-                this.name = newValue;
-            }
-        }
-    }
-
-    private void handlePropertyUpdate(final JsonCommand command, final Map<String, Object> actualChanges, final String paramName,
-            final boolean propertyToBeUpdated) {
-        if (command.isChangeInBooleanParameterNamed(paramName, propertyToBeUpdated)) {
-            final Boolean newValue = command.booleanObjectValueOfParameterNamed(paramName);
-            actualChanges.put(paramName, newValue);
-            // now update actual property
-            if (paramName.equals(AccountingRuleJsonInputParams.SYSTEM_DEFINED.getValue())) {
-                this.systemDefined = newValue;
-            } else if (paramName.equals(AccountingRuleJsonInputParams.ALLOW_MULTIPLE_CREDIT_ENTRIES.getValue())) {
-                if (this.accountToCredit == null) {
-                    this.allowMultipleCreditEntries = newValue;
-                }
-            } else if (paramName.equals(AccountingRuleJsonInputParams.ALLOW_MULTIPLE_DEBIT_ENTRIES.getValue())
-                    && this.accountToDebit == null) {
-                this.allowMultipleDebitEntries = newValue;
-            }
-        }
-    }
-
-    private void handlePropertyUpdate(final JsonCommand command, final Map<String, Object> actualChanges, final String paramName,
-            final Long propertyToBeUpdated) {
-        if (command.isChangeInLongParameterNamed(paramName, propertyToBeUpdated)) {
-            final Long newValue = command.longValueOfParameterNamed(paramName);
-            actualChanges.put(paramName, newValue);
-            // now update actual property
-            if (paramName.equals(AccountingRuleJsonInputParams.ACCOUNT_TO_CREDIT.getValue())) {
-                // do nothing as this is a nested property
-            } else if (paramName.equals(AccountingRuleJsonInputParams.ACCOUNT_TO_DEBIT.getValue())) {
-                // do nothing as this is a nested property
-            } else if (paramName.equals(AccountingRuleJsonInputParams.OFFICE_ID.getValue())) {
-                // do nothing as this is a nested property
-            }
-        }
-    }
 
     public void updateAccountingRuleForTags(final List<AccountingTagRule> debitAccountingTagRules) {
         for (final AccountingTagRule accountingTagRule : debitAccountingTagRules) {

@@ -93,6 +93,28 @@ public class AccountingRuleIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
+    void updateChangesNameDescriptionAndDebitAccount() {
+        final Account accountToCredit = accountHelper.createIncomeAccount();
+        final Account accountToDebit = accountHelper.createExpenseAccount();
+        final Account newAccountToDebit = accountHelper.createExpenseAccount();
+        final Long ruleId = requireNonNull(
+                AccountRuleHelper.createAccountRule(headOfficeId(), accountToCredit, accountToDebit).getResourceId(),
+                "Missing accounting rule ID");
+        final String newName = Utils.uniqueRandomStringGenerator("ACCOUNTRULE_RENAMED_", 5);
+
+        ok(() -> fineractClient().accountingRules().updateAccountingRule(ruleId, new AccountRuleRequest().name(newName)
+                .description("Updated description").accountToDebit(newAccountToDebit.getAccountID().longValue())));
+
+        final AccountingRuleData rule = ok(() -> fineractClient().accountingRules().retreiveAccountingRule(ruleId));
+        assertEquals(newName, rule.getName());
+        assertEquals("Updated description", rule.getDescription());
+        assertEquals(List.of(newAccountToDebit.getAccountID().longValue()),
+                requireNonNull(rule.getDebitAccounts(), "Missing debit accounts").stream().map(GLAccountDataForLookup::getId).toList());
+        assertEquals(List.of(accountToCredit.getAccountID().longValue()),
+                requireNonNull(rule.getCreditAccounts(), "Missing credit accounts").stream().map(GLAccountDataForLookup::getId).toList());
+    }
+
+    @Test
     void taggedAccountsAreUsedForAssociationsAndJournalEntryValidation() {
         final long officeId = headOfficeId();
         final Long debitTag = createAccountTag();
