@@ -25,7 +25,7 @@ We need a lot of help besides code changes. For example, we also welcome wiki ed
 Here's how to run the set of relatively fast and independent Fineract tests:
 
 ```bash
-./gradlew test -x :twofactor-tests:test -x :oauth2-tests:test -x :integration-tests:test -x :fineract-e2e-tests-runner:test
+./gradlew test -x :twofactor-tests:test -x :oauth2-tests:test -x :oauth2-twofactor-tests:test -x :integration-tests:test -x :fineract-e2e-tests-runner:test
 ```
 
 This runs over 1,500 tests and completes in ~5 minutes on decent hardware.
@@ -146,7 +146,7 @@ docker compose -f docker-compose-postgresql-test.yml down -v
 Integration test runs such as
 ```bash
 ./gradlew --no-daemon --console=plain test -x :twofactor-tests:test \
-  -x :oauth2-tests:test -x :fineract-e2e-tests-runner:test
+  -x :oauth2-tests:test -x :oauth2-twofactor-tests:test -x :fineract-e2e-tests-runner:test
 ```
 in `.github/workflows/run-integration-test-sequentially-postgresql.yml` often take an hour or longer to complete.
 If you notice the `:integration-tests:test` task taking significantly less time, say, one minute, gradle may be skipping it.
