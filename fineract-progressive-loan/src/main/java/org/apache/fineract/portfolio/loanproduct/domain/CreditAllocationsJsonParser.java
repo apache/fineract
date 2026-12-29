@@ -91,7 +91,7 @@ public class CreditAllocationsJsonParser {
                     allocationType = Enums.getIfPresent(AllocationType.class, creditAllocationRule).orNull();
                 }
                 return Pair.of(asIntegerOrNull(map.get("order")), allocationType);
-            }).sorted(Comparator.comparing(Pair::getLeft)).toList();
+            }).sorted(Comparator.comparing(Pair::getLeft, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
             creditAllocationsValidator.validatePairOfOrderAndCreditAllocationType(parsedListWithOrder);
             return parsedListWithOrder.stream().map(Pair::getRight).toList();
         } else {

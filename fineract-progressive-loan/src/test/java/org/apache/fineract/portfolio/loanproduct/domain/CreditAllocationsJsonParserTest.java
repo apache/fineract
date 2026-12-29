@@ -206,6 +206,23 @@ public class CreditAllocationsJsonParserTest {
         Assertions.assertNull(parseSingleEntry(arrayStrategyEntry).allocationStrategy());
     }
 
+    @Test
+    public void testParseCreditAllocationOrderWithNullOrderSortsNullLastWithoutNpe() throws JsonProcessingException {
+        Map<String, Object> creditAllocationEntry = new HashMap<>();
+        creditAllocationEntry.put("transactionType", "CHARGEBACK");
+        List<Map<String, Object>> creditAllocationOrder = new ArrayList<>();
+        Map<String, Object> missingOrderEntry = new HashMap<>();
+        missingOrderEntry.put("creditAllocationRule", AllocationType.PRINCIPAL.name());
+        creditAllocationOrder.add(missingOrderEntry);
+        creditAllocationOrder.add(Map.of("creditAllocationRule", AllocationType.PENALTY.name(), "order", 1));
+        creditAllocationEntry.put("creditAllocationOrder", creditAllocationOrder);
+
+        parseSingleEntry(creditAllocationEntry);
+
+        Mockito.verify(creditAllocationsValidator).validatePairOfOrderAndCreditAllocationType(
+                List.of(Pair.of(1, AllocationType.PENALTY), Pair.of(null, AllocationType.PRINCIPAL)));
+    }
+
     /**
      * Parses a request with a single credit allocation entry and returns the parsed request handed to the validator,
      * checking that the returned rule is built from it.

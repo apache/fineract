@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.loanproduct.domain;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.apache.commons.lang3.tuple.Pair;
@@ -60,6 +61,11 @@ public class AdvancedPaymentAllocationsValidator {
         if (rules.size() != 12) {
             raiseValidationError("advanced-payment-strategy.each_payment_allocation_order.must.contain.12.entries",
                     "Each provided payment allocation must contain exactly 12 allocation rules, but " + rules.size() + " were provided");
+        }
+
+        if (rules.stream().map(Pair::getRight).anyMatch(Objects::isNull)) {
+            raiseValidationError("advanced-payment-strategy.invalid.payment.allocation.rule",
+                    "Payment allocation rule must be a valid payment allocation type");
         }
 
         List<PaymentAllocationType> deduped = rules.stream().map(Pair::getRight).distinct().toList();

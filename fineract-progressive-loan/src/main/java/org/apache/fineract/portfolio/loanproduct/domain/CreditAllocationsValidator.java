@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.loanproduct.domain;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.IntStream;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
@@ -56,6 +57,11 @@ public class CreditAllocationsValidator {
         if (rules.size() != 4) {
             raiseValidationError("advanced-payment-strategy.each_credit_allocation_order.must.contain.4.entries",
                     "Each provided credit allocation must contain exactly 4 allocation rules, but " + rules.size() + " were provided");
+        }
+
+        if (rules.stream().map(Pair::getRight).anyMatch(Objects::isNull)) {
+            raiseValidationError("advanced-payment-strategy.invalid.credit.allocation.rule",
+                    "Credit allocation rule must be a valid allocation type");
         }
 
         List<AllocationType> deduped = rules.stream().map(Pair::getRight).distinct().toList();
