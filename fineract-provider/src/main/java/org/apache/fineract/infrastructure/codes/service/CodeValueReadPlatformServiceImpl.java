@@ -64,8 +64,10 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
+    // The suffix tells this apart from retrieveCodeValuesByCode(..), which keys the same cache on the code *name*:
+    // with the shared 'cv' suffix a code named "7" and the code with id 7 answered each other's values.
     @Override
-    @Cacheable(value = "code_values", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#codeId+'cv')")
+    @Cacheable(value = "code_values", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#codeId+'cv_by_code_id')")
     public Collection<CodeValueData> retrieveAllCodeValues(final Long codeId) {
 
         this.context.authenticatedUser();
