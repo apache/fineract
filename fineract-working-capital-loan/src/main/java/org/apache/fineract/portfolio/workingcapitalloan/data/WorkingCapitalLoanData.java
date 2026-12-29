@@ -107,6 +107,8 @@ public class WorkingCapitalLoanData implements Serializable {
     private StringEnumOptionData delinquencyStartType;
     private Integer breachGraceDays;
     private StringEnumOptionData breachStartType;
+    private Boolean chargebackRaisesDelinquencyMinimumPayment;
+    private Boolean chargebackRaisesBreachMinimumPayment;
     private BigDecimal totalPaymentVolume;
     private BigDecimal annualEir;
     private BigDecimal paymentAmount;

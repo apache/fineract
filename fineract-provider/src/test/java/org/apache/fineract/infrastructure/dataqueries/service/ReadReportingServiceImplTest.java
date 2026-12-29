@@ -24,16 +24,24 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.querydsl.sql.SQLQueryFactory;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
 import org.apache.fineract.infrastructure.dataqueries.data.GenericResultsetData;
+import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
+import org.apache.fineract.infrastructure.dataqueries.data.ResultsetRowData;
 import org.apache.fineract.infrastructure.report.service.ReportParameterTypeResolver;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlInjectionPreventerService;
@@ -105,7 +113,7 @@ public class ReadReportingServiceImplTest {
 
         when(genericDataService.replace(anyString(), anyString(), anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         when(sqlGenerator.currentBusinessDate()).thenReturn("2024-01-01");
-        when(sqlGenerator.currentTenantDateTime()).thenReturn("2024-01-01 00:00:00");
+        when(sqlGenerator.currentBusinessDateTime()).thenReturn("2024-01-01 00:00:00");
 
         Map<String, String> queryParams = new HashMap<>();
         queryParams.put("officeId", "1");
@@ -157,6 +165,45 @@ public class ReadReportingServiceImplTest {
         assertEquals(Long.valueOf(7L), boundParamsFor(Map.of("officeId", "7"))[0]);
     }
 
+    // FINERACT-3426: a report that asks for today twice - CURDATE() for the date, NOW() for the timestamp - used to be
+    // answered from two clocks, the business date for one and the tenant's own date for the other. On a tenant whose
+    // business date is not the tenant date, a row could fall between the two.
+    @Test
+    public void nowAndCurdateAreAnsweredFromTheSameToday() {
+        final String reportSql = "select c.id from m_client c where c.activation_date "
+                + "between DATE_SUB(CURDATE(), INTERVAL 12 DAY) and DATE(NOW() - INTERVAL 1 DAY)";
+        SqlRowSet rowSet = mock(SqlRowSet.class);
+        when(rowSet.next()).thenReturn(true);
+        when(rowSet.getString("the_sql")).thenReturn(reportSql);
+        when(jdbcTemplate.queryForRowSet(anyString(), eq("ClientTrendsByDay"))).thenReturn(rowSet);
+        when(sqlInjectionPreventerService.quoteIdentifier(anyString())).thenAnswer(call -> call.getArgument(0));
+        when(reportParameterTypeResolver.loadParamFormatTypes("ClientTrendsByDay")).thenReturn(Map.of());
+
+        AppUser appUser = mock(AppUser.class);
+        Office office = mock(Office.class);
+        when(context.authenticatedUser()).thenReturn(appUser);
+        when(appUser.getOffice()).thenReturn(office);
+        when(appUser.getId()).thenReturn(1L);
+        when(office.getHierarchy()).thenReturn(".");
+
+        when(sqlGenerator.currentBusinessDate()).thenReturn("DATE '2026-03-05'");
+        when(sqlGenerator.currentBusinessDateTime()).thenReturn("TIMESTAMP '2026-03-05 09:15:00'");
+        when(genericDataService.wrapSQL(anyString())).thenAnswer(call -> call.getArgument(0));
+        when(genericDataService.replace(anyString(), anyString(), anyString())).thenAnswer(call -> call.getArgument(0));
+        // the report declares no parameters, so the bound array is empty: an Object[] matcher, not a single any()
+        when(genericDataService.fillGenericResultSet(anyString(), any(Object[].class))).thenReturn(mock(GenericResultsetData.class));
+
+        readReportingService.retrieveGenericResultset("ClientTrendsByDay", "report", new HashMap<>());
+
+        ArgumentCaptor<String> ranSql = ArgumentCaptor.forClass(String.class);
+        verify(genericDataService).fillGenericResultSet(ranSql.capture(), any(Object[].class));
+        assertEquals(
+                "select c.id from m_client c where c.activation_date "
+                        + "between DATE_SUB(DATE '2026-03-05', INTERVAL 12 DAY) and DATE(TIMESTAMP '2026-03-05 09:15:00' - INTERVAL 1 DAY)",
+                ranSql.getValue());
+        verify(sqlGenerator, never()).currentTenantDateTime();
+    }
+
     /** Serves {@link #CASCADED_REPORT_SQL} for {@link #CASCADED_REPORT_NAME} with the given declared format types. */
     private void stubCascadedReport(Map<String, String> paramFormatTypes) {
         SqlRowSet rowSet = mock(SqlRowSet.class);
@@ -174,7 +221,7 @@ public class ReadReportingServiceImplTest {
         when(office.getHierarchy()).thenReturn(".");
 
         when(sqlGenerator.currentBusinessDate()).thenReturn("'2024-01-01'");
-        when(sqlGenerator.currentTenantDateTime()).thenReturn("'2024-01-01 00:00:00'");
+        when(sqlGenerator.currentBusinessDateTime()).thenReturn("'2024-01-01 00:00:00'");
 
         // pass the SQL through untouched so the assertions are about the bound values, not the rewriting
         when(genericDataService.wrapSQL(anyString())).thenAnswer(call -> call.getArgument(0));
@@ -188,5 +235,48 @@ public class ReadReportingServiceImplTest {
         ArgumentCaptor<Object[]> captor = ArgumentCaptor.forClass(Object[].class);
         verify(genericDataService).fillGenericResultSet(anyString(), captor.capture());
         return captor.getValue();
+    }
+
+    /**
+     * Rows come straight from {@code ResultSet#getObject}, so a cell holds the column's native JDBC type and only a
+     * text column is ever actually a {@code String}. The PDF export used to cast every value to {@code String}, which
+     * threw {@link ClassCastException} for any report carrying a number, a flag or a date - which is nearly all of
+     * them. Each value must be rendered instead.
+     */
+    @Test
+    public void testPdfCellRowsRenderNonTextColumnsInsteadOfCastingThem() {
+        final List<ResultsetColumnHeaderData> columnHeaders = List.of(column("client_id", "bigint"), column("principal", "numeric"),
+                column("disbursed_on", "date"), column("is_active", "boolean"), column("display_name", "varchar"));
+        final List<ResultsetRowData> data = List.of(ResultsetRowData
+                .create(Arrays.asList(42L, new BigDecimal("1500.75"), LocalDate.of(2026, 3, 14), Boolean.TRUE, "Alice Example")));
+
+        final List<List<String>> cellRows = readReportingService.buildReportCellRows(columnHeaders, data);
+
+        assertEquals(List.of("client_id", "principal", "disbursed_on", "is_active", "display_name"), cellRows.get(0));
+        assertEquals(List.of("42", "1500.75", "2026-03-14", "true", "Alice Example"), cellRows.get(1));
+    }
+
+    /**
+     * A NULL has to leave an empty cell behind rather than no cell at all. Contributing nothing pulls every later value
+     * in the row one column to the left, so the export still produces a well formed document while reporting each
+     * figure under the wrong heading. That silent wrongness is the more dangerous of the two defects, since nothing in
+     * the output signals it.
+     */
+    @Test
+    public void testPdfCellRowsKeepColumnAlignmentWhenValuesAreNull() {
+        final List<ResultsetColumnHeaderData> columnHeaders = List.of(column("client_id", "bigint"), column("closed_on", "date"),
+                column("principal", "numeric"));
+        final List<ResultsetRowData> data = List.of(ResultsetRowData.create(Arrays.asList(7L, null, new BigDecimal("250.00"))));
+
+        final List<List<String>> cellRows = readReportingService.buildReportCellRows(columnHeaders, data);
+
+        final List<String> dataRow = cellRows.get(1);
+        assertEquals(columnHeaders.size(), dataRow.size(), "a NULL must still occupy a cell, or every later value shifts a column left");
+        assertEquals("", dataRow.get(1));
+        assertEquals("250.00", dataRow.get(2), "the principal must stay under its own heading rather than move under closed_on");
+    }
+
+    private static ResultsetColumnHeaderData column(final String name, final String type) {
+        return ResultsetColumnHeaderData.basic(name, type, DatabaseType.POSTGRESQL);
     }
 }

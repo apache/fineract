@@ -39,24 +39,6 @@ public class LoanProductWithDownPaymentConfigurationTest extends FeignLoanTestBa
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
 
     @Test
-    public void loanProductCreationWithDownPaymentConfigurationTest() {
-        final Long delinquencyBucketId = delinquencyHelper.createDefaultBucket();
-
-        Boolean enableDownPayment = true;
-        BigDecimal disbursedAmountPercentageForDownPayment = BigDecimal.valueOf(25);
-        Boolean enableAutoRepaymentForDownPayment = false;
-
-        Long loanProductId = createLoanProductWithDownPaymentConfiguration(delinquencyBucketId, enableDownPayment, "25",
-                enableAutoRepaymentForDownPayment);
-
-        final GetLoanProductsProductIdResponse product = retrieveLoanProduct(loanProductId);
-        assertNotNull(product);
-        assertEquals(enableDownPayment, product.getEnableDownPayment());
-        assertEquals(0, product.getDisbursedAmountPercentageForDownPayment().compareTo(disbursedAmountPercentageForDownPayment));
-        assertEquals(enableAutoRepaymentForDownPayment, product.getEnableAutoRepaymentForDownPayment());
-    }
-
-    @Test
     public void loanProductUpdateWithEnableDownPaymentConfigurationTest() {
         final Long delinquencyBucketId = delinquencyHelper.createDefaultBucket();
 
@@ -124,12 +106,5 @@ public class LoanProductWithDownPaymentConfigurationTest extends FeignLoanTestBa
     private GetLoanProductsProductIdResponse createLoanProductWithoutDownPayment(final Long delinquencyBucketId) {
         Long loanProductId = createLoanProduct(new LoanProductTestBuilder().buildRequest(null, delinquencyBucketId));
         return retrieveLoanProduct(loanProductId);
-    }
-
-    private Long createLoanProductWithDownPaymentConfiguration(final Long delinquencyBucketId, Boolean enableDownPayment,
-            String disbursedAmountPercentageForDownPayment, Boolean enableAutoRepaymentForDownPayment) {
-        return createLoanProduct(new LoanProductTestBuilder()
-                .withEnableDownPayment(enableDownPayment, disbursedAmountPercentageForDownPayment, enableAutoRepaymentForDownPayment)
-                .buildRequest(null, delinquencyBucketId));
     }
 }

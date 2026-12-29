@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.infrastructure.entityaccess.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -25,6 +27,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.apache.fineract.infrastructure.entityaccess.data.FineractEntityRelationData;
 import org.apache.fineract.infrastructure.entityaccess.data.FineractEntityToEntityMappingData;
@@ -37,11 +40,13 @@ import org.apache.fineract.infrastructure.entityaccess.domain.FineractEntityToEn
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.domain.OfficeRepository;
 import org.apache.fineract.organisation.office.domain.OfficeRepositoryWrapper;
+import org.apache.fineract.query.QMEntityToEntityMapping;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FineractEntityAccessReadServiceImpl implements FineractEntityAccessReadService {
@@ -50,6 +55,7 @@ public class FineractEntityAccessReadServiceImpl implements FineractEntityAccess
 
     private final PlatformSecurityContext context;
     private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory sqlQueryFactory;
     private static final Set<String> OFFICE_RELATION_CODE_NAMES = Set.of(FineractEntityAccessType.OFFICE_ACCESS_TO_LOAN_PRODUCTS.getStr(),
             FineractEntityAccessType.OFFICE_ACCESS_TO_SAVINGS_PRODUCTS.getStr(),
             FineractEntityAccessType.OFFICE_ACCESS_TO_CHARGES.getStr());
@@ -64,9 +70,10 @@ public class FineractEntityAccessReadServiceImpl implements FineractEntityAccess
             final FineractEntityRelationRepositoryWrapper fineractEntityRelationRepository,
             final FineractEntityRelationRepository entityRelationRepository,
             final FineractEntityToEntityMappingRepository fineractEntityToEntityMappingRepository, final OfficeRepository officeRepository,
-            final OfficeRepositoryWrapper officeRepositoryWrapper) {
+            final OfficeRepositoryWrapper officeRepositoryWrapper, final SQLQueryFactory sqlQueryFactory) {
         this.context = context;
         this.jdbcTemplate = jdbcTemplate;
+        this.sqlQueryFactory = sqlQueryFactory;
         this.fineractEntityRelationRepository = fineractEntityRelationRepository;
         this.entityRelationRepository = entityRelationRepository;
         this.fineractEntityToEntityMappingRepository = fineractEntityToEntityMappingRepository;
@@ -119,41 +126,19 @@ public class FineractEntityAccessReadServiceImpl implements FineractEntityAccess
     }
 
     @Override
-    public Collection<FineractEntityToEntityMappingData> retrieveOneMapping(Long mapId) {
-        GetOneEntityMapper entityMapper = new GetOneEntityMapper();
-        String sql = entityMapper.schema();
-        final Collection<FineractEntityToEntityMappingData> mapTypes = this.jdbcTemplate.query(sql, entityMapper, new Object[] { mapId });
-        return mapTypes;
-    }
-
-    private static final class GetOneEntityMapper implements RowMapper<FineractEntityToEntityMappingData> {
-
-        private static final String GET_ONE_ENTITY_SCHEMA = """
-                select eem.rel_id as relId,
-                eem.from_id as fromId,eem.to_Id as toId,eem.start_date as startDate,eem.end_date as endDate
-                from m_entity_to_entity_mapping eem
-                where eem.id= ?\s""";
-
-        GetOneEntityMapper() {}
-
-        private String schema() {
-            return GET_ONE_ENTITY_SCHEMA;
-        }
-
-        @Override
-        public FineractEntityToEntityMappingData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum)
-                throws SQLException {
-
-            final Long relId = rs.getLong("relId");
-            final Long fromId = rs.getLong("fromId");
-            final Long toId = rs.getLong("toId");
-            final Date startDate = rs.getDate("startDate");
-            final Date endDate = rs.getDate("endDate");
-            final LocalDate startLocalDate = startDate != null ? startDate.toLocalDate() : null;
-            final LocalDate endLocalDate = endDate != null ? endDate.toLocalDate() : null;
-            return FineractEntityToEntityMappingData.getRelatedEntities(relId, fromId, toId, startLocalDate, endLocalDate);
-        }
-
+    @Transactional(readOnly = true)
+    public Collection<FineractEntityToEntityMappingData> retrieveOneMapping(final Long mapId) {
+        final QMEntityToEntityMapping mapping = new QMEntityToEntityMapping("eem");
+        final List<Tuple> rows = this.sqlQueryFactory
+                .select(mapping.relId, mapping.fromId, mapping.toId, mapping.startDate, mapping.endDate).from(mapping)
+                .where(mapping.id.eq(mapId)).fetch();
+        return rows.stream().map(row -> {
+            final Date startDate = row.get(mapping.startDate);
+            final Date endDate = row.get(mapping.endDate);
+            return FineractEntityToEntityMappingData.getRelatedEntities(row.get(mapping.relId), row.get(mapping.fromId),
+                    row.get(mapping.toId), startDate == null ? null : startDate.toLocalDate(),
+                    endDate == null ? null : endDate.toLocalDate());
+        }).toList();
     }
 
     private static final class EntityToEntityMapper implements RowMapper<FineractEntityToEntityMappingData> {

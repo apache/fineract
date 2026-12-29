@@ -131,7 +131,9 @@ public class WorkingCapitalLoanApplicationReadPlatformServiceImpl implements Wor
                         .creditAllocation(product.getCreditAllocation()) //
                         .breach(product.getBreach()) //
                         .nearBreach(product.getNearBreach()) //
-                        .breachGraceDays(product.getBreachGraceDays()); //
+                        .breachGraceDays(product.getBreachGraceDays()) //
+                        .chargebackRaisesDelinquencyMinimumPayment(product.getChargebackRaisesDelinquencyMinimumPayment()) //
+                        .chargebackRaisesBreachMinimumPayment(product.getChargebackRaisesBreachMinimumPayment()); //
             }
         }
         if (clientId != null) {

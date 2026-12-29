@@ -35,6 +35,8 @@ import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChe
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferRepository;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepository;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepositoryWrapper;
 import org.apache.fineract.organisation.monetary.domain.ApplicationCurrencyRepositoryWrapper;
@@ -389,11 +391,14 @@ public class LoanAccountConfiguration {
             ExternalIdFactory externalIdFactory, LoanAccrualsProcessingService loanAccrualsProcessingService,
             LoanChargeValidator loanChargeValidator, LoanScheduleService loanScheduleService,
             ReprocessLoanTransactionsService reprocessLoanTransactionsService, LoanJournalEntryPoster loanJournalEntryPoster,
-            LoanChargeWriteHelper loanChargeWriteHelper, LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository) {
+            LoanChargeWriteHelper loanChargeWriteHelper, LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
+            LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService,
+            LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService) {
         return new LoanChargeWaiverWritePlatformService(loanChargeApiJsonValidator, loanAssembler, businessEventNotifierService,
                 loanTransactionRepository, loanRepositoryWrapper, loanAccountDomainService, loanUtilService, loanChargeReadPlatformService,
                 loanLifecycleStateMachine, externalIdFactory, loanAccrualsProcessingService, loanChargeValidator, loanScheduleService,
-                reprocessLoanTransactionsService, loanJournalEntryPoster, loanChargeWriteHelper, loanDeferredChargeBalanceRepository);
+                reprocessLoanTransactionsService, loanJournalEntryPoster, loanChargeWriteHelper, loanDeferredChargeBalanceRepository,
+                loanDeferredChargeWritePlatformService, loanDeferredChargeAmortizationProcessingService);
     }
 
     @Bean
@@ -410,13 +415,13 @@ public class LoanAccountConfiguration {
             LoanDownPaymentTransactionValidator loanDownPaymentTransactionValidator, LoanChargeValidator loanChargeValidator,
             LoanScheduleService loanScheduleService, ReprocessLoanTransactionsService reprocessLoanTransactionsService,
             LoanAccountService loanAccountService, LoanJournalEntryPoster loanJournalEntryPoster,
-            LoanChargeWriteHelper loanChargeWriteHelper) {
+            LoanChargeWriteHelper loanChargeWriteHelper, LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService) {
         return new LoanChargePaymentWritePlatformService(loanChargeApiJsonValidator, loanAssembler, businessEventNotifierService,
                 accountTransfersWritePlatformService, loanAccountDomainService, loanTransactionWritePlatformService, loanUtilService,
                 loanLifecycleStateMachine, accountAssociationsReadPlatformService, fromApiJsonHelper, externalIdFactory,
                 accountTransferDetailRepository, paymentDetailWritePlatformService, noteRepository, loanDownPaymentTransactionValidator,
                 loanChargeValidator, loanScheduleService, reprocessLoanTransactionsService, loanAccountService, loanJournalEntryPoster,
-                loanChargeWriteHelper);
+                loanChargeWriteHelper, loanDeferredChargeWritePlatformService);
     }
 
     @Bean
@@ -866,9 +871,12 @@ public class LoanAccountConfiguration {
             final LoanTransactionRepository loanTransactionRepository,
             final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
             final BusinessEventNotifierService businessEventNotifierService, final LoanJournalEntryPoster journalEntryPoster,
-            final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService) {
+            final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService,
+            final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService,
+            final ExternalAssetOwnerTransferRepository externalAssetOwnerTransferRepository) {
         return new LoanDeferredChargeAmortizationProcessingServiceImpl(loanTransactionRepository, loanDeferredChargeBalanceRepository,
-                businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService);
+                businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService,
+                loanDeferredChargeWritePlatformService, externalAssetOwnerTransferRepository);
     }
 
     @Bean
@@ -876,9 +884,10 @@ public class LoanAccountConfiguration {
     public LoanDeferredChargeAmortizationEventService loanDeferredChargeAmortizationEventService(
             final BusinessEventNotifierService businessEventNotifierService,
             final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService,
-            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository) {
+            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
+            final ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository) {
         return new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, loanDeferredChargeAmortizationProcessingService,
-                loanDeferredChargeBalanceRepository);
+                loanDeferredChargeBalanceRepository, externalAssetOwnerTransferLoanMappingRepository);
     }
 
     @Bean

@@ -120,7 +120,7 @@ Feature: LoanDelinquency - Part2
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type        | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
       | 01 June 2024     | Disbursement            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       |
-      | 14 August 2024   | Accrual                 | 12.18  | 0.0       | 12.18    | 0.0  | 0.0       | 0.0          |
+      | 14 August 2024   | Accrual                 | 14.11  | 0.0       | 14.11    | 0.0  | 0.0       | 0.0          |
       | 15 August 2024   | Repayment               | 337.23 | 331.4     | 5.83     | 0.0  | 0.0       | 668.6        |
     Then Loan has the following LOAN level next payment due data:
       | classification | nextPaymentDueDate | nextPaymentAmount |

@@ -79,6 +79,12 @@ public abstract class QuerydslCodegen extends DefaultTask {
     public abstract ListProperty<String> getPgCatalogViews();
 
     @Input
+    public abstract Property<String> getTenantStoreChangelog();
+
+    @Input
+    public abstract ListProperty<String> getTenantStoreTables();
+
+    @Input
     public abstract Property<String> getPostgresImage();
 
     @Input
@@ -114,6 +120,8 @@ public abstract class QuerydslCodegen extends DefaultTask {
                     p.getSchema().set(getSchema());
                     p.getInformationSchemaViews().set(getInformationSchemaViews());
                     p.getPgCatalogViews().set(getPgCatalogViews());
+                    p.getTenantStoreChangelog().set(getTenantStoreChangelog());
+                    p.getTenantStoreTables().set(getTenantStoreTables());
                     p.getPostgresImage().set(getPostgresImage());
                     p.getTypeMappings().set(getTypeMappings());
                     p.getOutputDirectory().set(getOutputDirectory());

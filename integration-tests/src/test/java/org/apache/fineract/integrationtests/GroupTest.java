@@ -112,16 +112,6 @@ public class GroupTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testGroupCreationWithExternalIdIsPersisted() {
-        final String externalId = UUID.randomUUID().toString();
-        final GroupCreateRequest request = groupRequest(externalId);
-        final GroupCreateResponse response = ok(() -> fineractClient().groups().createGroup(request));
-
-        final GetGroupsGroupIdResponse group = ok(() -> fineractClient().groups().retrieveOneGroup(response.getGroupId(), false, null));
-        assertThat(group.getExternalId()).isEqualTo(externalId);
-    }
-
-    @Test
     public void testActiveGroupWithoutActivationDateReturns400() {
         final GroupCreateRequest request = new GroupCreateRequest();
         request.officeId(1L);

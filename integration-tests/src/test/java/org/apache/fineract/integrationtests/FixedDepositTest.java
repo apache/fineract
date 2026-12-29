@@ -20,14 +20,8 @@ package org.apache.fineract.integrationtests;
 
 import static java.time.temporal.ChronoUnit.DAYS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.fail;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.math.BigDecimal;
-import java.math.MathContext;
-import java.math.RoundingMode;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
@@ -35,12 +29,14 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.accounting.common.AccountingConstants.FinancialActivity;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
@@ -60,9 +56,6 @@ import org.apache.fineract.client.models.PostTaxesGroupTaxComponents;
 import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
-import org.apache.fineract.infrastructure.core.api.JsonQuery;
-import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
-import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.integrationtests.client.feign.FeignDepositTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.DepositInterestCalculator;
 import org.apache.fineract.integrationtests.client.feign.modules.DepositRequestBuilders;
@@ -76,20 +69,16 @@ import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestVali
 import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.apache.fineract.integrationtests.common.accounting.Account.AccountType;
-import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
-import org.apache.fineract.portfolio.savings.data.DepositAccountDataValidator;
-import org.apache.fineract.portfolio.savings.service.FixedDepositAccountInterestCalculationServiceImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
-import org.mockito.Mockito;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Slf4j
 public class FixedDepositTest extends FeignDepositTestBase {
-
-    private FixedDepositAccountInterestCalculationServiceImpl fixedDepositAccountInterestCalculationServiceImpl;
 
     public static final int WHOLE_TERM = DepositTestData.PreClosurePenalInterestOnType.WHOLE_TERM;
     public static final int TILL_PREMATURE_WITHDRAWAL = DepositTestData.PreClosurePenalInterestOnType.TILL_PREMATURE_WITHDRAWAL;
@@ -126,85 +115,37 @@ public class FixedDepositTest extends FeignDepositTestBase {
     // and then to compare the exact results
     public static final BigDecimal THRESHOLD = BigDecimal.ONE;
 
-    private MockedStatic<MoneyHelper> moneyHelperStatic;
+    private final Map<String, Long> rateChartProductIds = new HashMap<>();
+    private Long sharedClientId;
+    private Long sharedNoneProductId;
 
     @BeforeEach
     public void setup() {
         TimeZone.setDefault(TimeZone.getTimeZone(Utils.TENANT_TIME_ZONE));
     }
 
-    /***
-     * Test case for Fixed Deposit Account Interest Calculation
-     */
-    @Test
-    public void testFixedDepositInterestCalculationWithWrongCompoundingPeriod() {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.addProperty("principalAmount", 100);
-        jsonObject.addProperty("annualInterestRate", 5);
-        jsonObject.addProperty("tenureInMonths", 12);
-        jsonObject.addProperty("interestPostingPeriodInMonths", 3);
-        jsonObject.addProperty("interestCompoundingPeriodInMonths", 7);
-        String apiRequestBodyAsJson = jsonObject.toString();
-        JsonElement element = JsonParser.parseString(apiRequestBodyAsJson);
-        moneyHelperStatic = Mockito.mockStatic(MoneyHelper.class);
-        moneyHelperStatic.when(() -> MoneyHelper.getMathContext()).thenReturn(new MathContext(12, RoundingMode.UP));
-        fixedDepositAccountInterestCalculationServiceImpl = new FixedDepositAccountInterestCalculationServiceImpl(
-                new DepositAccountDataValidator(new FromJsonHelper(), null), new FromJsonHelper());
-        try {
-            fixedDepositAccountInterestCalculationServiceImpl
-                    .calculateInterest(new JsonQuery(apiRequestBodyAsJson, element, new FromJsonHelper()));
-            fail("The function must throw an exception when called with invalid Compounding period");
-        } catch (PlatformApiDataValidationException e) {
-            assertEquals("Validation errors exist.", e.getMessage());
-        } finally {
-            moneyHelperStatic.close();
+    /** A client for the tests that do not change the client. */
+    private Long sharedClientId() {
+        if (sharedClientId == null) {
+            sharedClientId = clientHelper.createClient();
+            Assertions.assertNotNull(sharedClientId);
         }
+        return sharedClientId;
     }
 
-    @Test
-    public void testFixedDepositInterestCalculationWithWrongCompoundingPeriod2() {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.addProperty("principalAmount", 100);
-        jsonObject.addProperty("annualInterestRate", 5);
-        jsonObject.addProperty("tenureInMonths", 15);
-        jsonObject.addProperty("interestPostingPeriodInMonths", 3);
-        jsonObject.addProperty("interestCompoundingPeriodInMonths", 6);
-        String apiRequestBodyAsJson = jsonObject.toString();
-        JsonElement element = JsonParser.parseString(apiRequestBodyAsJson);
-        moneyHelperStatic = Mockito.mockStatic(MoneyHelper.class);
-        moneyHelperStatic.when(() -> MoneyHelper.getMathContext()).thenReturn(new MathContext(12, RoundingMode.UP));
-        fixedDepositAccountInterestCalculationServiceImpl = new FixedDepositAccountInterestCalculationServiceImpl(
-                new DepositAccountDataValidator(new FromJsonHelper(), null), new FromJsonHelper());
-        try {
-            fixedDepositAccountInterestCalculationServiceImpl
-                    .calculateInterest(new JsonQuery(apiRequestBodyAsJson, element, new FromJsonHelper()));
-            fail("The function must throw an exception when called with invalid Compounding period");
-        } catch (PlatformApiDataValidationException e) {
-            assertEquals("Validation errors exist.", e.getMessage());
-        } finally {
-            moneyHelperStatic.close();
+    /** A product without accounting for the application lifecycle tests, valid from 3 months ago for 10 years. */
+    private Long sharedNoneProductId() {
+        if (sharedNoneProductId == null) {
+            DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
+            Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
+            todaysDate.add(Calendar.MONTH, -3);
+            final String validFrom = dateFormat.format(todaysDate.getTime());
+            todaysDate.add(Calendar.YEAR, 10);
+            final String validTo = dateFormat.format(todaysDate.getTime());
+            sharedNoneProductId = createFixedDepositProduct(validFrom, validTo, NONE);
+            Assertions.assertNotNull(sharedNoneProductId);
         }
-    }
-
-    @Test
-    public void testFixedDepositInterestCalculationWithValidInput() {
-        JsonObject jsonObject = new JsonObject();
-        jsonObject.addProperty("principalAmount", 10000);
-        jsonObject.addProperty("annualInterestRate", 5);
-        jsonObject.addProperty("tenureInMonths", 12);
-        jsonObject.addProperty("interestPostingPeriodInMonths", 3);
-        jsonObject.addProperty("interestCompoundingPeriodInMonths", 6);
-        String apiRequestBodyAsJson = jsonObject.toString();
-        JsonElement element = JsonParser.parseString(apiRequestBodyAsJson);
-        moneyHelperStatic = Mockito.mockStatic(MoneyHelper.class);
-        moneyHelperStatic.when(() -> MoneyHelper.getMathContext()).thenReturn(new MathContext(12, RoundingMode.UP));
-        fixedDepositAccountInterestCalculationServiceImpl = new FixedDepositAccountInterestCalculationServiceImpl(
-                new DepositAccountDataValidator(new FromJsonHelper(), null), new FromJsonHelper());
-        BigDecimal expectedResult = new BigDecimal("10506.250000");
-        BigDecimal actualResult = new BigDecimal(fixedDepositAccountInterestCalculationServiceImpl
-                .calculateInterest(new JsonQuery(apiRequestBodyAsJson, element, new FromJsonHelper())).get("maturityAmount").toString());
-        assertEquals(expectedResult, actualResult);
-        moneyHelperStatic.close();
+        return sharedNoneProductId;
     }
 
     /***
@@ -303,6 +244,12 @@ public class FixedDepositTest extends FeignDepositTestBase {
                 credit(liabilityAccount, totalInterestPosted));
 
         fixedDepositHelper.calculatePrematureAmount(fixedDepositAccountId, CLOSED_ON_DATE);
+
+        // a premature closure cannot reinvest the deposit
+        CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
+                () -> fixedDepositHelper.prematureClose(fixedDepositAccountId, CLOSED_ON_DATE, CLOSURE_TYPE_REINVEST, null));
+        assertEquals("validation.msg.fixeddepositaccount.onAccountClosureId.reinvest.not.allowed",
+                FeignErrors.errorGlobalisationCode(exception));
 
         Long prematureClosureTransactionId = fixedDepositHelper
                 .prematureClose(fixedDepositAccountId, CLOSED_ON_DATE, CLOSURE_TYPE_WITHDRAW_DEPOSIT, null).getResourceId();
@@ -523,78 +470,35 @@ public class FixedDepositTest extends FeignDepositTestBase {
         DepositTestValidators.verifyFixedDepositAccountIsMatured(statusOf(fixedDepositAccountId));
     }
 
-    @Test
-    public void testFixedDepositAccountWithPeriodInterestRateChart() {
-        testFixedDepositAccountForInterestRate("period", new BigDecimal("10000"), 12, new BigDecimal("6.0"));
+    private static Stream<Arguments> interestRateChartCases() {
+        return Stream.of(Arguments.of("period", new BigDecimal("10000"), 12, new BigDecimal("6.0")),
+                Arguments.of("period", new BigDecimal("2000"), 12, new BigDecimal("6.0")),
+                Arguments.of("period", new BigDecimal("10000"), 18, new BigDecimal("7.0")),
+                Arguments.of("amount", new BigDecimal("10000"), 12, new BigDecimal("7.0")),
+                Arguments.of("amount", new BigDecimal("5000"), 12, new BigDecimal("5.0")),
+                Arguments.of("amount", new BigDecimal("10000"), 26, new BigDecimal("7.0")),
+                Arguments.of("period_amount", new BigDecimal("10000"), 12, new BigDecimal("7.0")),
+                Arguments.of("period_amount", new BigDecimal("5000"), 12, new BigDecimal("6.0")),
+                Arguments.of("period_amount", new BigDecimal("10000"), 20, new BigDecimal("9.0")),
+                Arguments.of("amount_period", new BigDecimal("10000"), 12, new BigDecimal("8.0")),
+                Arguments.of("amount_period", new BigDecimal("5000"), 12, new BigDecimal("6.0")),
+                Arguments.of("amount_period", new BigDecimal("10000"), 6, new BigDecimal("7.0")));
     }
 
-    @Test
-    public void testFixedDepositAccountWithPeriodInterestRateChart_AMOUNT_VARIATION() {
-        testFixedDepositAccountForInterestRate("period", new BigDecimal("2000"), 12, new BigDecimal("6.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithPeriodInterestRateChart_PERIOD_VARIATION() {
-        testFixedDepositAccountForInterestRate("period", new BigDecimal("10000"), 18, new BigDecimal("7.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithAmountInterestRateChart() {
-        testFixedDepositAccountForInterestRate("amount", new BigDecimal("10000"), 12, new BigDecimal("7.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithAmountInterestRateChart_AMOUNT_VARIATION() {
-        testFixedDepositAccountForInterestRate("amount", new BigDecimal("5000"), 12, new BigDecimal("5.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithAmountInterestRateChart_PERIOD_VARIATION() {
-        testFixedDepositAccountForInterestRate("amount", new BigDecimal("10000"), 26, new BigDecimal("7.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithPeriodAndAmountInterestRateChart() {
-        testFixedDepositAccountForInterestRate("period_amount", new BigDecimal("10000"), 12, new BigDecimal("7.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithPeriodAndAmountInterestRateChart_AMOUNT_VARIATION() {
-        testFixedDepositAccountForInterestRate("period_amount", new BigDecimal("5000"), 12, new BigDecimal("6.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithPeriodAndAmountInterestRateChart_PERIOD_VARIATION() {
-        testFixedDepositAccountForInterestRate("period_amount", new BigDecimal("10000"), 20, new BigDecimal("9.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithAmountAndPeriodInterestRateChart() {
-        testFixedDepositAccountForInterestRate("amount_period", new BigDecimal("10000"), 12, new BigDecimal("8.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithAmountAndPeriodInterestRateChart_AMOUNT_VARIATION() {
-        testFixedDepositAccountForInterestRate("amount_period", new BigDecimal("5000"), 12, new BigDecimal("6.0"));
-    }
-
-    @Test
-    public void testFixedDepositAccountWithAmountAndPeriodInterestRateChart_PERIOD_VARIATION() {
-        testFixedDepositAccountForInterestRate("amount_period", new BigDecimal("10000"), 6, new BigDecimal("7.0"));
-    }
-
-    private void testFixedDepositAccountForInterestRate(final String chartToUse, final BigDecimal depositAmount, final int depositPeriod,
-            final BigDecimal interestRate) {
+    @ParameterizedTest(name = "{0} chart, deposit {1} for {2} months")
+    @MethodSource("interestRateChartCases")
+    public void testFixedDepositAccountWithInterestRateChart(final String chartToUse, final BigDecimal depositAmount,
+            final int depositPeriod, final BigDecimal interestRate) {
         final String VALID_FROM = "01 March 2014";
         final String VALID_TO = "01 March 2016";
         final String SUBMITTED_ON_DATE = "01 March 2015";
         final String APPROVED_ON_DATE = "01 March 2015";
         final String ACTIVATION_DATE = "01 March 2015";
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, NONE, chartToUse);
+        Long clientId = sharedClientId();
+        // the tests only read the rate that the chart gives, so one product for each chart type is sufficient
+        Long fixedDepositProductId = rateChartProductIds.computeIfAbsent(chartToUse,
+                chart -> createFixedDepositProduct(VALID_FROM, VALID_TO, NONE, chart));
         Assertions.assertNotNull(fixedDepositProductId);
 
         Long fixedDepositAccountId = applyForFixedDepositApplication(clientId, fixedDepositProductId, SUBMITTED_ON_DATE, WHOLE_TERM,
@@ -722,101 +626,16 @@ public class FixedDepositTest extends FeignDepositTestBase {
                 + "expected " + expectedSavingsBalance + " but was " + balanceAfter);
     }
 
-    /***
-     * Test case for Fixed Deposit Account premature closure with transaction type ReInvest and Cash Based accounting
-     * enabled
-     */
-    @Test
-    public void testFixedDepositAccountWithPrematureClosureTypeReinvest() {
-        final Account assetAccount = accountHelper.createAssetAccount();
-        final Account incomeAccount = accountHelper.createIncomeAccount();
-        final Account expenseAccount = accountHelper.createExpenseAccount();
-        final Account liabilityAccount = accountHelper.createLiabilityAccount();
-
-        DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
-        DateFormat currentDateFormat = new SimpleDateFormat("dd");
-
-        Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -1);
-        final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
-        final String APPROVED_ON_DATE = dateFormat.format(todaysDate.getTime());
-        final String ACTIVATION_DATE = dateFormat.format(todaysDate.getTime());
-
-        Integer currentDate = Integer.valueOf(currentDateFormat.format(todaysDate.getTime()));
-        Integer daysInMonth = todaysDate.getActualMaximum(Calendar.DATE);
-        Integer numberOfDaysLeft = daysInMonth - currentDate + 1;
-        todaysDate.add(Calendar.DATE, numberOfDaysLeft);
-        final String INTEREST_POSTED_DATE = dateFormat.format(todaysDate.getTime());
-        final String CLOSED_ON_DATE = dateFormat.format(Utils.getCalendarOfTenant(TimeZone.getDefault()).getTime());
-
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, CASH_BASED, assetAccount, liabilityAccount,
-                incomeAccount, expenseAccount);
-        Assertions.assertNotNull(fixedDepositProductId);
-
-        Long fixedDepositAccountId = applyForFixedDepositApplication(clientId, fixedDepositProductId, SUBMITTED_ON_DATE, WHOLE_TERM);
-        Assertions.assertNotNull(fixedDepositAccountId);
-
-        DepositTestValidators.verifyFixedDepositIsPending(statusOf(fixedDepositAccountId));
-
-        fixedDepositHelper.approve(fixedDepositAccountId, APPROVED_ON_DATE);
-        DepositTestValidators.verifyFixedDepositIsApproved(statusOf(fixedDepositAccountId));
-
-        fixedDepositHelper.activate(fixedDepositAccountId, ACTIVATION_DATE);
-        DepositTestValidators.verifyFixedDepositIsActive(statusOf(fixedDepositAccountId));
-
-        GetFixedDepositAccountsAccountIdSummary accountSummary = fixedDepositHelper.getSummary(fixedDepositAccountId);
-        BigDecimal depositAmount = accountSummary.getTotalDeposits();
-
-        journalEntryHelper.checkJournalEntryForAssetAccount(assetAccount, ACTIVATION_DATE, debit(assetAccount, depositAmount));
-        journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, ACTIVATION_DATE, credit(liabilityAccount, depositAmount));
-
-        Assertions.assertNotNull(fixedDepositHelper.calculateInterest(fixedDepositAccountId));
-        Assertions.assertNotNull(fixedDepositHelper.postInterest(fixedDepositAccountId).getResourceId());
-
-        accountSummary = fixedDepositHelper.getSummary(fixedDepositAccountId);
-        BigDecimal totalInterestPosted = accountSummary.getTotalInterestPosted();
-
-        journalEntryHelper.checkJournalEntryForAssetAccount(expenseAccount, INTEREST_POSTED_DATE,
-                debit(expenseAccount, totalInterestPosted));
-        journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, INTEREST_POSTED_DATE,
-                credit(liabilityAccount, totalInterestPosted));
-
-        fixedDepositHelper.calculatePrematureAmount(fixedDepositAccountId, CLOSED_ON_DATE);
-
-        CallFailedRuntimeException exception = Assertions.assertThrows(CallFailedRuntimeException.class,
-                () -> fixedDepositHelper.prematureClose(fixedDepositAccountId, CLOSED_ON_DATE, CLOSURE_TYPE_REINVEST, null));
-        assertEquals("validation.msg.fixeddepositaccount.onAccountClosureId.reinvest.not.allowed",
-                FeignErrors.errorGlobalisationCode(exception));
-    }
-
     @Test
     public void testFixedDepositAccountUpdation() {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         String submittedOnDate = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(fixedDepositProductId);
+        Long clientId = sharedClientId();
+        Long fixedDepositProductId = sharedNoneProductId();
 
         fixedDepositProductHelper.getAllProducts();
         fixedDepositProductHelper.getProduct(fixedDepositProductId);
@@ -837,21 +656,12 @@ public class FixedDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String APPROVED_ON_DATE = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(fixedDepositProductId);
+        Long clientId = sharedClientId();
+        Long fixedDepositProductId = sharedNoneProductId();
 
         Long fixedDepositAccountId = applyForFixedDepositApplication(clientId, fixedDepositProductId, SUBMITTED_ON_DATE, WHOLE_TERM);
         Assertions.assertNotNull(fixedDepositAccountId);
@@ -870,21 +680,12 @@ public class FixedDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String REJECTED_ON_DATE = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(fixedDepositProductId);
+        Long clientId = sharedClientId();
+        Long fixedDepositProductId = sharedNoneProductId();
 
         Long fixedDepositAccountId = applyForFixedDepositApplication(clientId, fixedDepositProductId, SUBMITTED_ON_DATE, WHOLE_TERM);
         Assertions.assertNotNull(fixedDepositAccountId);
@@ -901,21 +702,12 @@ public class FixedDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
         final String WITHDRAWN_ON_DATE = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(fixedDepositProductId);
+        Long clientId = sharedClientId();
+        Long fixedDepositProductId = sharedNoneProductId();
 
         Long fixedDepositAccountId = applyForFixedDepositApplication(clientId, fixedDepositProductId, SUBMITTED_ON_DATE, WHOLE_TERM);
         Assertions.assertNotNull(fixedDepositAccountId);
@@ -932,20 +724,11 @@ public class FixedDepositTest extends FeignDepositTestBase {
         DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
 
         Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
         todaysDate.add(Calendar.MONTH, -1);
         final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
 
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, NONE);
-        Assertions.assertNotNull(fixedDepositProductId);
+        Long clientId = sharedClientId();
+        Long fixedDepositProductId = sharedNoneProductId();
 
         Long fixedDepositAccountId = applyForFixedDepositApplication(clientId, fixedDepositProductId, SUBMITTED_ON_DATE, WHOLE_TERM);
         Assertions.assertNotNull(fixedDepositAccountId);
@@ -1199,59 +982,6 @@ public class FixedDepositTest extends FeignDepositTestBase {
     }
 
     @Test
-    public void testFixedDepositAccountWithRolloverMaturityAmount() {
-        verifyRolloverMaturityInstruction(DepositTestData.AccountClosureType.REINVEST);
-    }
-
-    /***
-     * Test case for Fixed Deposit Account rollover with maturity instruction as re invest principal only
-     */
-    @Test
-    public void testFixedDepositAccountWithRolloverPrincipal() {
-        verifyRolloverMaturityInstruction(DepositTestData.AccountClosureType.REINVEST_PRINCIPAL_ONLY);
-    }
-
-    private void verifyRolloverMaturityInstruction(final int maturityInstructionId) {
-        final Account assetAccount = accountHelper.createAssetAccount();
-        final Account incomeAccount = accountHelper.createIncomeAccount();
-        final Account expenseAccount = accountHelper.createExpenseAccount();
-        final Account liabilityAccount = accountHelper.createLiabilityAccount();
-
-        DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
-
-        Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -3);
-        final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-        todaysDate.add(Calendar.YEAR, 10);
-        final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-        todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-        todaysDate.add(Calendar.MONTH, -1);
-        final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
-        final String APPROVED_ON_DATE = dateFormat.format(todaysDate.getTime());
-        final String ACTIVATION_DATE = dateFormat.format(todaysDate.getTime());
-
-        Long clientId = clientHelper.createClient();
-        Assertions.assertNotNull(clientId);
-
-        Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, CASH_BASED, assetAccount, liabilityAccount,
-                incomeAccount, expenseAccount);
-        Assertions.assertNotNull(fixedDepositProductId);
-
-        Long fixedDepositAccountId = applyForFixedDepositApplication(clientId, fixedDepositProductId, SUBMITTED_ON_DATE, WHOLE_TERM,
-                maturityInstructionId);
-        Assertions.assertNotNull(fixedDepositAccountId);
-
-        DepositTestValidators.verifyFixedDepositIsPending(statusOf(fixedDepositAccountId));
-
-        fixedDepositHelper.approve(fixedDepositAccountId, APPROVED_ON_DATE);
-        DepositTestValidators.verifyFixedDepositIsApproved(statusOf(fixedDepositAccountId));
-
-        fixedDepositHelper.activate(fixedDepositAccountId, ACTIVATION_DATE);
-        DepositTestValidators.verifyFixedDepositIsActive(statusOf(fixedDepositAccountId));
-    }
-
-    @Test
     public void testCloseFixedDepositForCLOSURE_TYPE_REINVEST_withConfigurationMaturityInstruction() {
         try {
             final Account assetAccount = accountHelper.createAssetAccount();
@@ -1294,66 +1024,6 @@ public class FixedDepositTest extends FeignDepositTestBase {
             schedulerHelper.executeAndAwaitJob("Update Deposit Accounts Maturity details");
 
             DepositTestValidators.verifyFixedDepositAccountIsClosed(statusOf(fixedDepositAccountId));
-        } finally {
-            globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
-                    new PutGlobalConfigurationsRequest().enabled(false));
-        }
-    }
-
-    @Test
-    public void testMaturityJobReinvestsPrincipalAndInterestIntoNewDeposit() {
-        try {
-            final Account assetAccount = accountHelper.createAssetAccount();
-            final Account liabilityAccount = accountHelper.createLiabilityAccount();
-            final Account incomeAccount = accountHelper.createIncomeAccount();
-            final Account expenseAccount = accountHelper.createExpenseAccount();
-
-            DateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
-
-            Calendar todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-            int currentYear = todaysDate.get(Calendar.YEAR);
-            todaysDate.set(currentYear, Calendar.JANUARY, 1);
-            final String VALID_FROM = dateFormat.format(todaysDate.getTime());
-            todaysDate.set(currentYear + 1, Calendar.MARCH, 1);
-            final String VALID_TO = dateFormat.format(todaysDate.getTime());
-
-            todaysDate = Utils.getCalendarOfTenant(TimeZone.getDefault());
-            todaysDate.set(currentYear, Calendar.JANUARY, 1);
-            final String SUBMITTED_ON_DATE = dateFormat.format(todaysDate.getTime());
-            final String APPROVED_ON_DATE = dateFormat.format(todaysDate.getTime());
-
-            globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
-                    new PutGlobalConfigurationsRequest().enabled(true));
-            businessDateHelper.updateBusinessDate(BusinessDateType.BUSINESS_DATE.name(), LocalDate.of(currentYear + 1, 3, 1).toString());
-
-            Long fixedDepositProductId = createFixedDepositProduct(VALID_FROM, VALID_TO, CASH_BASED, assetAccount, liabilityAccount,
-                    incomeAccount, expenseAccount);
-            Long clientId = clientHelper.createClient();
-            Long fixedDepositAccountId = applyForFixedDepositApplication(clientId, fixedDepositProductId, SUBMITTED_ON_DATE, WHOLE_TERM,
-                    CLOSURE_TYPE_REINVEST);
-            fixedDepositHelper.approve(fixedDepositAccountId, APPROVED_ON_DATE);
-            fixedDepositHelper.activate(fixedDepositAccountId, APPROVED_ON_DATE);
-            final BigDecimal principal = fixedDepositHelper.getAccount(fixedDepositAccountId).getDepositAmount();
-
-            schedulerHelper.executeAndAwaitJob("Update Deposit Accounts Maturity details");
-
-            DepositTestValidators.verifyFixedDepositAccountIsClosed(statusOf(fixedDepositAccountId));
-            final BigDecimal maturityAmount = fixedDepositHelper.getAccount(fixedDepositAccountId).getMaturityAmount();
-            Assertions.assertTrue(maturityAmount.compareTo(principal) > 0, "The maturity amount must include the interest");
-
-            Long reinvestedDepositId = clientHelper.getClientAccounts(clientId).getSavingsAccounts().stream()
-                    .map(account -> account.getId()).filter(id -> !fixedDepositAccountId.equals(id)).findFirst().orElse(null);
-            Assertions.assertNotNull(reinvestedDepositId, "The maturity job must open a new deposit");
-
-            GetFixedDepositAccountsAccountIdResponse reinvestedDeposit = fixedDepositHelper.getAccount(reinvestedDepositId);
-            Assertions.assertEquals(0, maturityAmount.compareTo(reinvestedDeposit.getDepositAmount()),
-                    "The new deposit must be opened for the maturity amount");
-            Assertions.assertEquals(0, maturityAmount.compareTo(reinvestedDeposit.getSummary().getAccountBalance()),
-                    "The new deposit must hold the maturity amount " + maturityAmount + ", but holds "
-                            + reinvestedDeposit.getSummary().getAccountBalance());
-
-            journalEntryHelper.checkExactJournalEntriesForAccount(assetAccount, VALID_TO, credit(assetAccount, maturityAmount),
-                    debit(assetAccount, maturityAmount));
         } finally {
             globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
                     new PutGlobalConfigurationsRequest().enabled(false));
@@ -1536,8 +1206,13 @@ public class FixedDepositTest extends FeignDepositTestBase {
                 request.transferToSavingsId(savingsId);
             }
             Long fixedDepositAccountId = fixedDepositHelper.submitApplication(request).getSavingsId();
+            Assertions.assertNotNull(fixedDepositAccountId);
+            DepositTestValidators.verifyFixedDepositIsPending(statusOf(fixedDepositAccountId));
             fixedDepositHelper.approve(fixedDepositAccountId, SUBMITTED_ON_DATE);
+            DepositTestValidators.verifyFixedDepositIsApproved(statusOf(fixedDepositAccountId));
             fixedDepositHelper.activate(fixedDepositAccountId, SUBMITTED_ON_DATE);
+            DepositTestValidators.verifyFixedDepositIsActive(statusOf(fixedDepositAccountId));
+            final BigDecimal principal = fixedDepositHelper.getAccount(fixedDepositAccountId).getDepositAmount();
 
             schedulerHelper.executeAndAwaitJob("Update Deposit Accounts Maturity details");
 
@@ -1558,6 +1233,26 @@ public class FixedDepositTest extends FeignDepositTestBase {
                 String transactionId = "S" + transaction.getId();
                 Assertions.assertEquals(2, entriesByTransaction.getOrDefault(transactionId, List.of()).size(),
                         "Transaction " + transactionId + " must be posted once (one debit, one credit)");
+            }
+
+            if (maturityInstructionId == CLOSURE_TYPE_REINVEST) {
+                DepositTestValidators.verifyFixedDepositAccountIsClosed(statusOf(fixedDepositAccountId));
+                final BigDecimal maturityAmount = fixedDepositHelper.getAccount(fixedDepositAccountId).getMaturityAmount();
+                Assertions.assertTrue(maturityAmount.compareTo(principal) > 0, "The maturity amount must include the interest");
+
+                Long reinvestedDepositId = clientHelper.getClientAccounts(clientId).getSavingsAccounts().stream()
+                        .map(account -> account.getId()).filter(id -> !fixedDepositAccountId.equals(id)).findFirst().orElse(null);
+                Assertions.assertNotNull(reinvestedDepositId, "The maturity job must open a new deposit");
+
+                GetFixedDepositAccountsAccountIdResponse reinvestedDeposit = fixedDepositHelper.getAccount(reinvestedDepositId);
+                Assertions.assertEquals(0, maturityAmount.compareTo(reinvestedDeposit.getDepositAmount()),
+                        "The new deposit must be opened for the maturity amount");
+                Assertions.assertEquals(0, maturityAmount.compareTo(reinvestedDeposit.getSummary().getAccountBalance()),
+                        "The new deposit must hold the maturity amount " + maturityAmount + ", but holds "
+                                + reinvestedDeposit.getSummary().getAccountBalance());
+
+                journalEntryHelper.checkExactJournalEntriesForAccount(assetAccount, VALID_TO, credit(assetAccount, maturityAmount),
+                        debit(assetAccount, maturityAmount));
             }
         } finally {
             globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,

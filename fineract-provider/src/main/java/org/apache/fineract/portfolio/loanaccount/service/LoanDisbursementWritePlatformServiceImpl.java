@@ -1297,18 +1297,18 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
     }
 
     /**
-     * Reverse disbursement, down payment, accruals, and repayments at disbursal for the undone tranche, and the waivers
-     * and charge payments of its tranche charges and down payment fees. Also deactivates every tranche charge of that
-     * disbursement detail (matched by tranche id, not by date) and reverses its deferred charge through the balance
-     * link when amortization is enabled. Returns the ids of the reversed transactions. After deferred reverses, adjusts
-     * deleted balances only so * already recognized income for the undone charge is corrected without amortizing
-     * remaining charges.
+     * Reverse disbursement, down payment, accruals, and repayments at disbursal for the undone tranche, and the
+     * waivers, charge payments and charge adjustments of its tranche charges and down payment fees. Also deactivates
+     * every tranche disbursement charge and down payment fee of that disbursement detail (matched by tranche id, not by
+     * date) and reverses its deferred charge through the balance link when amortization is enabled. Returns the ids of
+     * the reversed transactions. After deferred reverses, adjusts deleted balances only so already recognized income
+     * for the undone charge is corrected without amortizing remaining charges.
      */
     private List<Long> reverseExistingTransactionsTillLastDisbursal(Loan loan, final LoanTransaction lastDisbursalTransaction,
             final LoanDisbursementDetails undoneTranche) {
         // Matched by the tranche itself, not by date: tranches of the same day share the date.
         for (final LoanCharge charge : loan.getCharges()) {
-            if (charge.isTrancheDisbursementChargeOf(undoneTranche)) {
+            if (charge.isTrancheDisbursementChargeOf(undoneTranche) || charge.isDownPaymentFeeOf(undoneTranche)) {
                 charge.resetPaidAmount(loan.getCurrency());
                 charge.setActive(false);
                 loanDeferredChargeWritePlatformService.reverseForLoanCharge(charge.getId())
@@ -1322,7 +1322,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
             final boolean isOfTheLastDisbursal = !DateUtils.isBefore(transaction.getTransactionDate(),
                     lastDisbursalTransaction.getTransactionDate()) && transaction.getId().compareTo(lastDisbursalTransaction.getId()) >= 0
                     && transaction.isAllowTypeTransactionAtTheTimeOfLastUndo();
-            if (isOfTheLastDisbursal || transaction.isWaiverOrPaymentOfChargeOfTranche(undoneTranche)) {
+            if (isOfTheLastDisbursal || transaction.isWaiverPaymentOrAdjustmentOfChargeOfTranche(undoneTranche)) {
                 loanChargeValidator.validateRepaymentTypeTransactionNotBeforeAChargeRefund(transaction.getLoan(), transaction, "reversed");
                 transaction.reverse();
                 journalEntryPoster.postJournalEntriesForLoanTransaction(transaction, false, false);

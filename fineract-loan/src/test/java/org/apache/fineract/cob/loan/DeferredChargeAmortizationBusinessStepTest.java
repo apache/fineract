@@ -19,17 +19,14 @@
 package org.apache.fineract.cob.loan;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
-import java.util.Set;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
@@ -62,7 +59,22 @@ class DeferredChargeAmortizationBusinessStepTest {
 
         underTest.execute(loan);
 
-        verify(loanDeferredChargeWritePlatformService, never()).createForEffectiveCharge(any(), any(), any());
+        verify(loanDeferredChargeWritePlatformService, never()).createDueSpecifiedDueDateDeferrals(any(), any());
+        verify(loanDeferredChargeAmortizationProcessingService, never()).processDeferredChargeAmortizationTillDate(any(), any(),
+                org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void chargedOffLoan_noop() {
+        final Loan loan = org.mockito.Mockito.mock(Loan.class);
+        final LoanProductRelatedDetail detail = org.mockito.Mockito.mock(LoanProductRelatedDetail.class);
+        when(loan.getLoanProductRelatedDetail()).thenReturn(detail);
+        when(detail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isChargedOff()).thenReturn(true);
+
+        underTest.execute(loan);
+
+        verify(loanDeferredChargeWritePlatformService, never()).createDueSpecifiedDueDateDeferrals(any(), any());
         verify(loanDeferredChargeAmortizationProcessingService, never()).processDeferredChargeAmortizationTillDate(any(), any(),
                 org.mockito.ArgumentMatchers.anyBoolean());
     }
@@ -71,23 +83,9 @@ class DeferredChargeAmortizationBusinessStepTest {
     void createsDueSpecifiedDueDateThenAmortizes() {
         final Loan loan = org.mockito.Mockito.mock(Loan.class);
         final LoanProductRelatedDetail detail = org.mockito.Mockito.mock(LoanProductRelatedDetail.class);
-        final LoanCharge dueCharge = org.mockito.Mockito.mock(LoanCharge.class);
-        final LoanCharge futureCharge = org.mockito.Mockito.mock(LoanCharge.class);
         when(loan.getLoanProductRelatedDetail()).thenReturn(detail);
         when(detail.isEnableChargeAmortization()).thenReturn(true);
-        when(loan.getCharges()).thenReturn(Set.of(dueCharge, futureCharge));
-
-        when(dueCharge.isActive()).thenReturn(true);
-        when(dueCharge.isAmortized()).thenReturn(true);
-        when(dueCharge.isSpecifiedDueDate()).thenReturn(true);
-        when(dueCharge.isWaived()).thenReturn(false);
-        when(dueCharge.getDueLocalDate()).thenReturn(BUSINESS_DATE.minusDays(1));
-
-        when(futureCharge.isActive()).thenReturn(true);
-        when(futureCharge.isAmortized()).thenReturn(true);
-        when(futureCharge.isSpecifiedDueDate()).thenReturn(true);
-        when(futureCharge.isWaived()).thenReturn(false);
-        when(futureCharge.getDueLocalDate()).thenReturn(BUSINESS_DATE.plusDays(5));
+        when(loan.isChargedOff()).thenReturn(false);
 
         try (MockedStatic<DateUtils> dateUtils = mockStatic(DateUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             dateUtils.when(DateUtils::getBusinessLocalDate).thenReturn(BUSINESS_DATE);
@@ -95,8 +93,7 @@ class DeferredChargeAmortizationBusinessStepTest {
             underTest.execute(loan);
         }
 
-        verify(loanDeferredChargeWritePlatformService).createForEffectiveCharge(loan, dueCharge, BUSINESS_DATE.minusDays(1));
-        verify(loanDeferredChargeWritePlatformService, never()).createForEffectiveCharge(eq(loan), eq(futureCharge), any());
+        verify(loanDeferredChargeWritePlatformService).createDueSpecifiedDueDateDeferrals(loan, BUSINESS_DATE);
         verify(loanDeferredChargeAmortizationProcessingService).processDeferredChargeAmortizationTillDate(loan, BUSINESS_DATE, true);
     }
 }

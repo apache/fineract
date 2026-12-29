@@ -32,6 +32,8 @@ import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockserver.integration.ClientAndServer;
 import org.mockserver.junit.jupiter.MockServerExtension;
 import org.mockserver.junit.jupiter.MockServerSettings;
@@ -73,81 +75,17 @@ public class CampaignsTest extends FeignIntegrationTest {
         this.campaignsHelper = new FeignSmsCampaignHelper(fineractClient());
     }
 
-    @Test
-    public void testSupportedActionsForCampaignWithTriggerTypeAsDirect() {
+    @ParameterizedTest(name = "{0}, trigger type {1}")
+    @CsvSource({ NON_TRIGGERED_REPORT_NAME + "," + DIRECT_TRIGGER_TYPE, NON_TRIGGERED_REPORT_NAME + "," + SCHEDULED_TRIGGER_TYPE,
+            TRIGGERED_REPORT_NAME + "," + TRIGGERED_TRIGGER_TYPE })
+    public void testSupportedActionsForCampaign(String reportName, long triggerType) {
         BusinessDateHelper.runAt(DateTimeFormatter.ofPattern(DATE_FORMAT).format(Utils.getLocalDateOfTenant()), () -> {
             // creating new campaign
-            Long campaignId = this.campaignsHelper.createCampaign(NON_TRIGGERED_REPORT_NAME, DIRECT_TRIGGER_TYPE);
+            Long campaignId = this.campaignsHelper.createCampaign(reportName, triggerType);
             assertEquals(campaignId, this.campaignsHelper.retrieveCampaign(campaignId).getId(), "ERROR IN CREATING THE CAMPAIGN");
 
             // updating campaign
-            Long updatedCampaignId = this.campaignsHelper.updateCampaign(campaignId, NON_TRIGGERED_REPORT_NAME, DIRECT_TRIGGER_TYPE);
-            assertEquals(campaignId, updatedCampaignId);
-
-            // activating campaign
-            Long activatedCampaignId = this.campaignsHelper.performAction(campaignId, ACTIVATE_COMMAND);
-            assertEquals(activatedCampaignId, campaignId);
-
-            // closing campaign
-            Long closedCampaignId = this.campaignsHelper.performAction(campaignId, CLOSE_COMMAND);
-            assertEquals(closedCampaignId, campaignId);
-
-            // reactivating campaign
-            Long reactivateCampaignId = this.campaignsHelper.performAction(campaignId, REACTIVATE_COMMAND);
-            assertEquals(reactivateCampaignId, campaignId);
-
-            // closing campaign again for deletion
-            closedCampaignId = this.campaignsHelper.performAction(campaignId, CLOSE_COMMAND);
-            assertEquals(closedCampaignId, campaignId);
-
-            // deleting campaign
-            Long deletedCampaignId = this.campaignsHelper.deleteCampaign(campaignId);
-            assertEquals(deletedCampaignId, campaignId);
-        });
-    }
-
-    @Test
-    public void testSupportedActionsForCampaignWithTriggerTypeAsScheduled() {
-        BusinessDateHelper.runAt(DateTimeFormatter.ofPattern(DATE_FORMAT).format(Utils.getLocalDateOfTenant()), () -> {
-            // creating new campaign
-            Long campaignId = this.campaignsHelper.createCampaign(NON_TRIGGERED_REPORT_NAME, SCHEDULED_TRIGGER_TYPE);
-            assertEquals(campaignId, this.campaignsHelper.retrieveCampaign(campaignId).getId(), "ERROR IN CREATING THE CAMPAIGN");
-
-            // updating campaign
-            Long updatedCampaignId = this.campaignsHelper.updateCampaign(campaignId, NON_TRIGGERED_REPORT_NAME, SCHEDULED_TRIGGER_TYPE);
-            assertEquals(campaignId, updatedCampaignId);
-
-            // activating campaign
-            Long activatedCampaignId = this.campaignsHelper.performAction(campaignId, ACTIVATE_COMMAND);
-            assertEquals(activatedCampaignId, campaignId);
-
-            // closing campaign
-            Long closedCampaignId = this.campaignsHelper.performAction(campaignId, CLOSE_COMMAND);
-            assertEquals(closedCampaignId, campaignId);
-
-            // reactivating campaign
-            Long reactivateCampaignId = this.campaignsHelper.performAction(campaignId, REACTIVATE_COMMAND);
-            assertEquals(reactivateCampaignId, campaignId);
-
-            // closing campaign again for deletion
-            closedCampaignId = this.campaignsHelper.performAction(campaignId, CLOSE_COMMAND);
-            assertEquals(closedCampaignId, campaignId);
-
-            // deleting campaign
-            Long deletedCampaignId = this.campaignsHelper.deleteCampaign(campaignId);
-            assertEquals(deletedCampaignId, campaignId);
-        });
-    }
-
-    @Test
-    public void testSupportedActionsForCampaignWithTriggerTypeAsTriggered() {
-        BusinessDateHelper.runAt(DateTimeFormatter.ofPattern(DATE_FORMAT).format(Utils.getLocalDateOfTenant()), () -> {
-            // creating new campaign
-            Long campaignId = this.campaignsHelper.createCampaign(TRIGGERED_REPORT_NAME, TRIGGERED_TRIGGER_TYPE);
-            assertEquals(campaignId, this.campaignsHelper.retrieveCampaign(campaignId).getId(), "ERROR IN CREATING THE CAMPAIGN");
-
-            // updating campaign
-            Long updatedCampaignId = this.campaignsHelper.updateCampaign(campaignId, TRIGGERED_REPORT_NAME, TRIGGERED_TRIGGER_TYPE);
+            Long updatedCampaignId = this.campaignsHelper.updateCampaign(campaignId, reportName, triggerType);
             assertEquals(campaignId, updatedCampaignId);
 
             // activating campaign

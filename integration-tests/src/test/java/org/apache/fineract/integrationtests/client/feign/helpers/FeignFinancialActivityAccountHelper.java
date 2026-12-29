@@ -22,6 +22,7 @@ import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 
 import java.util.List;
+import java.util.Optional;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.DeleteFinancialActivityAccountsResponse;
@@ -48,6 +49,21 @@ public class FeignFinancialActivityAccountHelper {
 
     public PostFinancialActivityAccountsResponse createMapping(PostFinancialActivityAccountsRequest request) {
         return ok(() -> fineractClient.mappingFinancialActivitiesToAccounts().createGLAccountMappingFinancialActivityAccount(request));
+    }
+
+    /**
+     * Maps the financial activity to a new asset account, unless a mapping exists. Only one mapping is possible for
+     * each financial activity.
+     *
+     * @return the id of the new mapping, which the caller must delete, or empty when a mapping existed before
+     */
+    public Optional<Long> createAssetAccountMappingIfAbsent(Integer financialActivityId, FeignAccountHelper accountHelper) {
+        boolean alreadyMapped = getAllMappings().stream()
+                .anyMatch(mapping -> financialActivityId.equals(mapping.getFinancialActivityData().getId()));
+        if (alreadyMapped) {
+            return Optional.empty();
+        }
+        return Optional.of(createMapping(financialActivityId, accountHelper.createAssetAccount()).getResourceId());
     }
 
     public CallFailedRuntimeException createMappingExpectingError(Integer financialActivityId, Account glAccount) {

@@ -18,8 +18,25 @@
  */
 
 def databaseEngine = providers.gradleProperty('testDatabaseEngine').getOrElse('postgresql')
+
+// Tests that extend DatabaseContainerTest have the JUnit tag "database" and run against 'testDatabaseEngine'.
+//   include (default): run them together with the other tests
+//   only:              run only them
+//   exclude:           run all the other tests
+def databaseTests = providers.gradleProperty('databaseTests').getOrElse('include')
+if (!(databaseTests in ['include', 'only', 'exclude'])) {
+    throw new GradleException("Expected include, only or exclude for databaseTests, got ${databaseTests}")
+}
+
 pluginManager.withPlugin('java') {
     tasks.named('test', Test) {
         systemProperty 'fineract.test.database', databaseEngine
+        useJUnitPlatform {
+            if (databaseTests == 'only') {
+                includeTags 'database'
+            } else if (databaseTests == 'exclude') {
+                excludeTags 'database'
+            }
+        }
     }
 }

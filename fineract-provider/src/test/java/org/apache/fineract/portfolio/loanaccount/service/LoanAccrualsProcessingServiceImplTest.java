@@ -78,6 +78,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -101,6 +102,9 @@ public class LoanAccrualsProcessingServiceImplTest {
 
     @Mock
     private LoanStatus loanStatus;
+
+    @Mock
+    private InterestScheduleModelRepositoryWrapper interestScheduleModelRepositoryWrapper;
 
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
@@ -155,7 +159,8 @@ public class LoanAccrualsProcessingServiceImplTest {
                 journalEntryPoster);
         loanPeriodicAccrualService = new LoanPeriodicAccrualServiceImpl(externalIdFactory, businessEventNotifierService,
                 configurationDomainService, loanRepositoryWrapper, loanTransactionRepository, loanScheduleFactory, null, null,
-                loanChargeService, loanBalanceService, journalEntryPoster, loanAccrualTransactionService);
+                loanChargeService, loanBalanceService, journalEntryPoster, loanAccrualTransactionService,
+                interestScheduleModelRepositoryWrapper);
         ReflectionTestUtils.setField(accrualsProcessingService, "loanAccrualTransactionService", loanAccrualTransactionService);
         ReflectionTestUtils.setField(accrualsProcessingService, "loanPeriodicAccrualService", loanPeriodicAccrualService);
         ReflectionTestUtils.setField(accrualsProcessingService, "loanAccrualReprocessingService",
@@ -240,6 +245,29 @@ public class LoanAccrualsProcessingServiceImplTest {
 
         // Then
         assertThat(result).isEqualByComparingTo("12.34");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, true, false, true", // overdue progressive loan with interest recalculation
+            "true, true, true, false", // no overdue installment
+            "true, false, false, false", // no interest recalculation
+            "false, true, false, false" }) // cumulative loan
+    void updateInterestOfOverdueInstallments_ShouldOnlyRecalculateOverdueProgressiveLoan(final boolean progressive,
+            final boolean interestRecalculation, final boolean obligationsMet, final boolean recalculated) {
+        // Given
+        final LocalDate tillDate = LocalDate.of(2026, 5, 1);
+        final LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getDueDate()).thenReturn(LocalDate.of(2026, 4, 1));
+        when(installment.isObligationsMet()).thenReturn(obligationsMet);
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+        when(loan.isProgressiveSchedule()).thenReturn(progressive);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(interestRecalculation);
+
+        // When
+        ReflectionTestUtils.invokeMethod(loanPeriodicAccrualService, "updateInterestOfOverdueInstallments", loan, tillDate);
+
+        // Then
+        verify(interestScheduleModelRepositoryWrapper, times(recalculated ? 1 : 0)).getSavedModel(loan, tillDate);
     }
 
     /**
@@ -631,6 +659,41 @@ public class LoanAccrualsProcessingServiceImplTest {
         accrualsProcessingService.addPeriodicAccruals(tillDate, loan);
 
         assertThat(second.getFeeAccrued(currency).getAmount()).isEqualByComparingTo(expectedFeeAccrued);
+    }
+
+    @Test
+    @DisplayName("COB accrues a plain down payment fee but leaves an amortized one to the deferred charge amortization")
+    void addPeriodicAccruals_ShouldSkipAmortizedDownPaymentFee() {
+        MonetaryCurrency currency = new MonetaryCurrency("USD", 2, null);
+        LocalDate disbursementDate = LocalDate.of(2024, 1, 1);
+        LoanRepaymentScheduleInstallment downPayment = new LoanRepaymentScheduleInstallment(loan, 1, disbursementDate, disbursementDate,
+                BigDecimal.valueOf(250), BigDecimal.ZERO, BigDecimal.valueOf(17), BigDecimal.ZERO, false, null, null);
+        downPayment.setDownPayment(true);
+        LoanRepaymentScheduleInstallment regular = new LoanRepaymentScheduleInstallment(loan, 2, disbursementDate,
+                LocalDate.of(2024, 1, 31), BigDecimal.valueOf(750), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, false, null, null);
+        givenInterestBearingRealTimeProgressiveLoan(currency, List.of(downPayment, regular));
+        when(configurationDomainService.isPlChargeAccrualRealTime()).thenReturn(false);
+        when(loan.isInterestBearing()).thenReturn(false);
+        LoanCharge amortizedFee = downPaymentFee(1L, disbursementDate, BigDecimal.TEN, currency);
+        when(amortizedFee.isAmortized()).thenReturn(true);
+        LoanCharge plainFee = downPaymentFee(2L, disbursementDate, BigDecimal.valueOf(7), currency);
+        when(loan.getLoanCharges()).thenReturn(Set.of(amortizedFee, plainFee));
+        when(loan.getLoanCharges(any())).thenReturn(List.of());
+        when(loanChargeService.fetchLoanChargesById(loan, 2L)).thenReturn(plainFee);
+
+        accrualsProcessingService.addPeriodicAccruals(LocalDate.of(2024, 1, 2), loan);
+
+        ArgumentCaptor<LoanTransaction> accrual = ArgumentCaptor.forClass(LoanTransaction.class);
+        verify(loanTransactionRepository).save(accrual.capture());
+        assertThat(accrual.getValue().getFeeChargesPortion()).isEqualByComparingTo("7");
+        assertThat(downPayment.getFeeAccrued(currency).getAmount()).isEqualByComparingTo("7");
+    }
+
+    private LoanCharge downPaymentFee(final Long id, final LocalDate dueDate, final BigDecimal amount, final MonetaryCurrency currency) {
+        LoanCharge fee = realTimeAccruedCharge(id, false, dueDate, dueDate, amount, currency);
+        when(fee.isDueAtDownPayment()).thenReturn(true);
+        when(loanTransactionRepository.findChargeAccrualAmount(fee)).thenReturn(BigDecimal.ZERO);
+        return fee;
     }
 
     private void givenRealTimeProgressiveLoanWithAccruals(final List<LoanRepaymentScheduleInstallment> installments,

@@ -1466,12 +1466,13 @@ public class SchedulerJobsTestResults extends FeignLoanTestBase {
 
             addSpecifiedDueDateCharge(loanId, penalty, penaltyCharge1AddedDate, "10");
 
-            SchedulerJobHelper.updateSchedulerStatus(true);
+            SchedulerJobHelper.startSchedulerWithoutMissedJobs();
             SchedulerJobHelper.updateSchedulerJob(16L, new JobUpdateRequest().active(true).cronExpression("0/1 * * * * ?"));
             Thread.sleep(2000);
             GetLoansLoanIdResponse loanDetails = loanHelper.getLoanDetails(loanId, "transactions");
             assertEquals(LocalDate.of(2022, 9, 5), loanDetails.getTransactions().get(1).getDate());
         } finally {
+            SchedulerJobHelper.stopSchedulerAndAwaitRunningJobs();
             globalConfigurationHelper.updateGlobalConfiguration(GlobalConfigurationConstants.ENABLE_BUSINESS_DATE,
                     new PutGlobalConfigurationsRequest().enabled(false));
             SchedulerJobHelper.updateSchedulerJob(16L, new JobUpdateRequest().cronExpression("0 2 0 1/1 * ? *"));

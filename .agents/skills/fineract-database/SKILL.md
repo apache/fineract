@@ -46,6 +46,8 @@ its own `parts` directory, its own numbering and its own master changelog:
 1. PostgreSQL is the supported database; MySQL and MariaDB are deprecated but still
    supported (`persistence.adoc`, "Database support"). CI runs the integration tests on all
    three (`.github/workflows/build-postgresql.yml` and its MySQL and MariaDB variants).
+   The MySQL integration tests and database unit tests run only on develop and on `1.*`
+   release tags, not on pull requests.
 2. The contexts are `mysql`, `postgresql`, `tenant_db`, `tenant_store_db` and the active
    Spring profiles. Never use `initial_switch` (`persistence.adoc`, "Database schema
    migration"). The includes in `db.changelog-master.xml` already set `tenant_db` or
@@ -182,4 +184,6 @@ Some changes need a row that the code expects to exist. Insert it in the same ch
    `createPGDB` and `bootRun`) and read the log for the changesets that ran. Then start it on
    a database that develop created, to check the upgrade.
 3. If you wrote a changeset for one database only, check the other one too, or watch the
-   MySQL and MariaDB jobs in CI: the PostgreSQL run cannot catch it.
+   MariaDB jobs in CI: the PostgreSQL run cannot catch it. The MySQL integration tests
+   and database unit tests do not run on pull requests, so run a MySQL-specific change
+   locally on MySQL.

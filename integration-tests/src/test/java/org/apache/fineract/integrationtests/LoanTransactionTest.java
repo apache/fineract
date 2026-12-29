@@ -88,11 +88,13 @@ public class LoanTransactionTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testGetLoanTransactionTemplateForCapitalizedIncomeWithOverAppliedAmount() {
+    public void testGetLoanTransactionTemplatesForCapitalizedIncomeProduct() {
         Long clientId = createClient();
-        codeHelper.retrieveCodeByName(LoanTransactionApiConstants.CAPITALIZED_INCOME_CLASSIFICATION_CODE);
         codeHelper.createCodeValue(
                 codeHelper.retrieveCodeByName(LoanTransactionApiConstants.CAPITALIZED_INCOME_CLASSIFICATION_CODE).getId(),
+                new PostCodeValuesDataRequest().name(Utils.uniqueRandomStringGenerator("CLASS_", 6)).isActive(true).position(10));
+        final GetCodesResponse buyDownFeeCode = codeHelper.retrieveCodeByName(LoanTransactionApiConstants.BUY_DOWN_FEE_CLASSIFICATION_CODE);
+        codeHelper.createCodeValue(buyDownFeeCode.getId(),
                 new PostCodeValuesDataRequest().name(Utils.uniqueRandomStringGenerator("CLASS_", 6)).isActive(true).position(10));
 
         final Long loanProductId = createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
@@ -105,18 +107,43 @@ public class LoanTransactionTest extends FeignLoanTestBase {
         final String loanExternalIdStr = UUID.randomUUID().toString();
 
         runAt("20 December 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6,
+            final Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6,
                     (request) -> request.externalId(loanExternalIdStr));
             disburseLoan(loanId, BigDecimal.valueOf(230), "20 December 2024");
 
-            final GetLoansLoanIdTransactionsTemplateResponse transactionTemplate = retrieveTransactionTemplate(loanId,
+            final GetLoansLoanIdTransactionsTemplateResponse capitalizedIncomeTemplate = retrieveTransactionTemplate(loanId,
                     capitalizedIncomeCommand, DATETIME_PATTERN, "20 December 2024", "en");
 
-            assertNotNull(transactionTemplate);
-            assertEquals("loanTransactionType." + capitalizedIncomeCommand, transactionTemplate.getType().getCode());
-            assertEquals(0, BigDecimal.valueOf(transactionTemplate.getAmount()).compareTo(new BigDecimal("415")));
-            assertThat(transactionTemplate.getPaymentTypeOptions().size() > 0);
-            assertThat(transactionTemplate.getClassificationOptions().size() > 0);
+            assertNotNull(capitalizedIncomeTemplate);
+            assertEquals("loanTransactionType." + capitalizedIncomeCommand, capitalizedIncomeTemplate.getType().getCode());
+            assertEquals(0, BigDecimal.valueOf(capitalizedIncomeTemplate.getAmount()).compareTo(new BigDecimal("415")));
+            assertThat(capitalizedIncomeTemplate.getPaymentTypeOptions()).isNotEmpty();
+            assertThat(capitalizedIncomeTemplate.getClassificationOptions()).isNotEmpty();
+
+            final GetLoansLoanIdTransactionsTemplateResponse buyDownFeeTemplate = retrieveTransactionTemplate(loanId, buyDownFeeCommand,
+                    DATETIME_PATTERN, "20 December 2024", "en");
+
+            assertNotNull(buyDownFeeTemplate);
+            assertEquals("loanTransactionType." + buyDownFeeCommand, buyDownFeeTemplate.getType().getCode());
+            assertEquals(0, BigDecimal.valueOf(buyDownFeeTemplate.getAmount()).compareTo(BigDecimal.ZERO));
+            assertThat(buyDownFeeTemplate.getPaymentTypeOptions()).isNotEmpty();
+            assertThat(buyDownFeeTemplate.getClassificationOptions()).isNotEmpty();
+
+            PostLoansLoanIdTransactionsResponse loanTransactionResponse = executeLoanTransaction(loanId,
+                    new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN).transactionDate("20 December 2024").locale("en")
+                            .transactionAmount(150.0),
+                    capitalizedIncomeCommand);
+            assertNotNull(loanTransactionResponse);
+            final Long transactionId = loanTransactionResponse.getResourceId();
+            assertNotNull(transactionId);
+            log.info("Loan Id {} with transaction id {}", loanId, transactionId);
+
+            final GetLoansLoanIdTransactionsTemplateResponse adjustmentTemplate = retrieveTransactionTemplate(loanId,
+                    capitalizedIncomeAdjustmentCommand, DATETIME_PATTERN, "20 December 2024", "en", transactionId);
+
+            assertNotNull(adjustmentTemplate);
+            assertEquals("loanTransactionType." + capitalizedIncomeAdjustmentCommand, adjustmentTemplate.getType().getCode());
+            assertEquals(0, BigDecimal.valueOf(adjustmentTemplate.getAmount()).compareTo(new BigDecimal("150")));
         });
     }
 
@@ -145,43 +172,7 @@ public class LoanTransactionTest extends FeignLoanTestBase {
             assertNotNull(transactionTemplate);
             assertEquals("loanTransactionType." + capitalizedIncomeCommand, transactionTemplate.getType().getCode());
             assertEquals(0, BigDecimal.valueOf(transactionTemplate.getAmount()).compareTo(new BigDecimal("200")));
-            assertThat(transactionTemplate.getPaymentTypeOptions().size() > 0);
-        });
-    }
-
-    @Test
-    public void testGetLoanTransactionTemplateForCapitalizedIncomeAdjustment() {
-        Long clientId = createClient();
-
-        final Long loanProductId = createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                .deferredIncomeLiabilityAccountId(deferredIncomeLiabilityAccount().getAccountID().longValue())
-                .incomeFromCapitalizationAccountId(feeIncomeAccount().getAccountID().longValue())
-                .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE));
-
-        final String loanExternalIdStr = UUID.randomUUID().toString();
-
-        runAt("20 December 2024", () -> {
-            final Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6,
-                    (request) -> request.externalId(loanExternalIdStr));
-            disburseLoan(loanId, BigDecimal.valueOf(230), "20 December 2024");
-
-            PostLoansLoanIdTransactionsResponse loanTransactionResponse = executeLoanTransaction(loanId,
-                    new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN).transactionDate("20 December 2024").locale("en")
-                            .transactionAmount(150.0),
-                    capitalizedIncomeCommand);
-            assertNotNull(loanTransactionResponse);
-            final Long transactionId = loanTransactionResponse.getResourceId();
-            assertNotNull(transactionId);
-            log.info("Loan Id {} with transaction id {}", loanId, transactionId);
-
-            final GetLoansLoanIdTransactionsTemplateResponse transactionTemplate = retrieveTransactionTemplate(loanId,
-                    capitalizedIncomeAdjustmentCommand, DATETIME_PATTERN, "20 December 2024", "en", transactionId);
-
-            assertNotNull(transactionTemplate);
-            assertEquals("loanTransactionType." + capitalizedIncomeAdjustmentCommand, transactionTemplate.getType().getCode());
-            assertEquals(0, BigDecimal.valueOf(transactionTemplate.getAmount()).compareTo(new BigDecimal("150")));
+            assertThat(transactionTemplate.getPaymentTypeOptions()).isNotEmpty();
         });
     }
 
@@ -221,38 +212,6 @@ public class LoanTransactionTest extends FeignLoanTestBase {
             assertNotNull(transactionTemplate);
             assertEquals("loanTransactionType." + buyDownFeeAdjustmentCommand, transactionTemplate.getType().getCode());
             assertEquals(0, BigDecimal.valueOf(transactionTemplate.getAmount()).compareTo(new BigDecimal("150")));
-        });
-    }
-
-    @Test
-    public void testGetLoanTransactionTemplateForBuyDownFee() {
-        Long clientId = createClient();
-        final GetCodesResponse code = codeHelper.retrieveCodeByName(LoanTransactionApiConstants.BUY_DOWN_FEE_CLASSIFICATION_CODE);
-        codeHelper.createCodeValue(code.getId(),
-                new PostCodeValuesDataRequest().name(Utils.uniqueRandomStringGenerator("CLASS_", 6)).isActive(true).position(10));
-
-        final Long loanProductId = createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                .deferredIncomeLiabilityAccountId(deferredIncomeLiabilityAccount().getAccountID().longValue())
-                .incomeFromCapitalizationAccountId(feeIncomeAccount().getAccountID().longValue())
-                .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE));
-
-        final String loanExternalIdStr = UUID.randomUUID().toString();
-
-        runAt("20 December 2024", () -> {
-            Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6,
-                    (request) -> request.externalId(loanExternalIdStr));
-            disburseLoan(loanId, BigDecimal.valueOf(230), "20 December 2024");
-
-            final GetLoansLoanIdTransactionsTemplateResponse transactionTemplate = retrieveTransactionTemplate(loanId, buyDownFeeCommand,
-                    DATETIME_PATTERN, "20 December 2024", "en");
-
-            assertNotNull(transactionTemplate);
-            assertEquals("loanTransactionType." + buyDownFeeCommand, transactionTemplate.getType().getCode());
-            assertEquals(0, BigDecimal.valueOf(transactionTemplate.getAmount()).compareTo(BigDecimal.ZERO));
-            assertThat(transactionTemplate.getPaymentTypeOptions().size() > 0);
-            assertThat(transactionTemplate.getClassificationOptions().size() > 0);
         });
     }
 }

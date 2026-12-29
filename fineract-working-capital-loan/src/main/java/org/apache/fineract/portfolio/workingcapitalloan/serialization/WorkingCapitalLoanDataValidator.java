@@ -1290,9 +1290,9 @@ public class WorkingCapitalLoanDataValidator {
     }
 
     /**
-     * Validates a chargeback of {@code originalTransaction}: it must be a repayment that is still active, on a loan
-     * that is active, closed (obligations met) or overpaid, and the new amount together with the chargebacks already
-     * booked against it ({@code alreadyChargedBack}) cannot exceed the repayment's amount.
+     * Validates a chargeback of {@code originalTransaction}: it must be a repayment that is still active, on an active
+     * loan, and the new amount together with the chargebacks already booked against it ({@code alreadyChargedBack})
+     * cannot exceed the repayment's amount.
      */
     public void validateChargeback(final String json, final WorkingCapitalLoan loan,
             final WorkingCapitalLoanTransaction originalTransaction, final BigDecimal alreadyChargedBack) {
@@ -1321,10 +1321,9 @@ public class WorkingCapitalLoanDataValidator {
         final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
                 .resource(WorkingCapitalLoanConstants.RESOURCE_NAME);
 
-        // Charged-off loans stay active and take chargebacks; written-off loans are closed and do not.
-        final LoanStatus loanStatus = loan.getLoanStatus();
-        if (!(LoanStatus.ACTIVE.equals(loanStatus) || LoanStatus.CLOSED_OBLIGATIONS_MET.equals(loanStatus)
-                || LoanStatus.OVERPAID.equals(loanStatus))) {
+        // A charged-off loan stays active, so it accepts a chargeback. A paid off loan (closed or overpaid) does not.
+        // Its schedules ended on the payoff date, and a chargeback after that date is not supported yet.
+        if (!LoanStatus.ACTIVE.equals(loan.getLoanStatus())) {
             baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.loanStatusParamName)
                     .failWithCode("chargeback.not.allowed.for.loan.status");
         }

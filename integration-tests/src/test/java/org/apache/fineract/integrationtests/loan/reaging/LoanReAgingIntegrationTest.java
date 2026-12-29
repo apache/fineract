@@ -744,7 +744,7 @@ public class LoanReAgingIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testReAgeTemplate_WithMixOfPastAndFutureInstallments() {
+    public void testReAgeTemplate_PastAndFutureInstallmentCounts() {
         AtomicLong createdLoanId = new AtomicLong();
 
         runAt("01 January 2023", () -> {
@@ -771,172 +771,62 @@ public class LoanReAgingIntegrationTest extends FeignLoanTestBase {
             approveLoan(loanId, approveLoanRequest(amount, "01 January 2023"));
             disburseLoan(loanId, BigDecimal.valueOf(1000.0), "01 January 2023");
             createdLoanId.set(loanId);
+
+            // Newly disbursed loan: all installments are in the future
+            GetLoansLoanIdTransactionsTemplateResponse templateData = getReAgeTemplate(loanId);
+
+            assertNotNull(templateData, "ReAge template should not be null");
+            assertEquals(1, templateData.getNumberOfPastInstallments(),
+                    "Should have 1 past installment (downpayment on same day counts as past)");
+            assertEquals(3, templateData.getNumberOfFutureInstallments(), "Should have 3 future installments");
+            assertNotNull(templateData.getNextInstallmentDueDate(), "nextInstallmentDueDate should not be null");
+            assertEquals(LocalDate.of(2023, 2, 1), templateData.getNextInstallmentDueDate(),
+                    "Next installment due date should be February 1");
+            assertNotNull(templateData.getCalculatedStartDate(), "calculatedStartDate should not be null");
+            assertEquals(LocalDate.of(2023, 2, 1), templateData.getCalculatedStartDate(),
+                    "Calculated start date should be business date + 1 month");
         });
 
+        // Mix of past and future installments
         runAt("15 February 2023", () -> {
-            long loanId = createdLoanId.get();
-
-            GetLoansLoanIdTransactionsTemplateResponse templateData = getReAgeTemplate(loanId);
+            GetLoansLoanIdTransactionsTemplateResponse templateData = getReAgeTemplate(createdLoanId.get());
 
             assertNotNull(templateData, "ReAge template should not be null");
-
-            Integer numberOfPastInstallments = templateData.getNumberOfPastInstallments();
-            Integer numberOfFutureInstallments = templateData.getNumberOfFutureInstallments();
-            LocalDate nextInstallmentDueDate = templateData.getNextInstallmentDueDate();
-            LocalDate calculatedStartDate = templateData.getCalculatedStartDate();
-
-            assertEquals(2, numberOfPastInstallments, "Should have 2 past installments (Jan 1 downpayment and Feb 1)");
-            assertEquals(2, numberOfFutureInstallments, "Should have 2 future installments (Mar 1 and Apr 1)");
-            assertNotNull(nextInstallmentDueDate, "nextInstallmentDueDate should not be null");
-            assertEquals(LocalDate.of(2023, 3, 1), nextInstallmentDueDate, "Next installment due date should be March 1");
-            assertNotNull(calculatedStartDate, "calculatedStartDate should not be null");
-            assertEquals(LocalDate.of(2023, 3, 15), calculatedStartDate, "Calculated start date should be business date + 1 month");
-        });
-    }
-
-    @Test
-    public void testReAgeTemplate_NewlyDisbursedLoan_AllFutureInstallments() {
-        runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-
-            int numberOfRepayments = 3;
-            int repaymentEvery = 1;
-
-            PostLoanProductsRequest product = createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation()
-                    .numberOfRepayments(numberOfRepayments).repaymentEvery(repaymentEvery).installmentAmountInMultiplesOf(null)
-                    .enableDownPayment(true).disbursedAmountPercentageForDownPayment(BigDecimal.valueOf(25))
-                    .enableAutoRepaymentForDownPayment(true).repaymentFrequencyType(RepaymentFrequencyType.MONTHS.longValue());
-
-            Long loanProductId = createLoanProduct(product);
-
-            double amount = 1000.0;
-
-            PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, "01 January 2023", amount, numberOfRepayments)
-                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)
-                    .repaymentEvery(repaymentEvery).loanTermFrequency(numberOfRepayments)
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS).loanTermFrequencyType(RepaymentFrequencyType.MONTHS);
-
-            Long loanId = applyForLoan(applicationRequest);
-            approveLoan(loanId, approveLoanRequest(amount, "01 January 2023"));
-            disburseLoan(loanId, BigDecimal.valueOf(1000.0), "01 January 2023");
-
-            GetLoansLoanIdTransactionsTemplateResponse templateData = getReAgeTemplate(loanId);
-
-            assertNotNull(templateData, "ReAge template should not be null");
-
-            Integer numberOfPastInstallments = templateData.getNumberOfPastInstallments();
-            Integer numberOfFutureInstallments = templateData.getNumberOfFutureInstallments();
-            LocalDate nextInstallmentDueDate = templateData.getNextInstallmentDueDate();
-            LocalDate calculatedStartDate = templateData.getCalculatedStartDate();
-
-            assertEquals(1, numberOfPastInstallments, "Should have 1 past installment (downpayment on same day counts as past)");
-            assertEquals(3, numberOfFutureInstallments, "Should have 3 future installments");
-            assertNotNull(nextInstallmentDueDate, "nextInstallmentDueDate should not be null");
-            assertEquals(LocalDate.of(2023, 2, 1), nextInstallmentDueDate, "Next installment due date should be February 1");
-            assertNotNull(calculatedStartDate, "calculatedStartDate should not be null");
-            assertEquals(LocalDate.of(2023, 2, 1), calculatedStartDate, "Calculated start date should be business date + 1 month");
-        });
-    }
-
-    @Test
-    public void testReAgeTemplate_InstallmentDueOnBusinessDate_CountsAsPast() {
-        AtomicLong createdLoanId = new AtomicLong();
-
-        runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-
-            int numberOfRepayments = 3;
-            int repaymentEvery = 1;
-
-            PostLoanProductsRequest product = createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation()
-                    .numberOfRepayments(numberOfRepayments).repaymentEvery(repaymentEvery).installmentAmountInMultiplesOf(null)
-                    .enableDownPayment(true).disbursedAmountPercentageForDownPayment(BigDecimal.valueOf(25))
-                    .enableAutoRepaymentForDownPayment(true).repaymentFrequencyType(RepaymentFrequencyType.MONTHS.longValue());
-
-            Long loanProductId = createLoanProduct(product);
-
-            double amount = 1000.0;
-
-            PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, "01 January 2023", amount, numberOfRepayments)
-                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)
-                    .repaymentEvery(repaymentEvery).loanTermFrequency(numberOfRepayments)
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS).loanTermFrequencyType(RepaymentFrequencyType.MONTHS);
-
-            Long loanId = applyForLoan(applicationRequest);
-            approveLoan(loanId, approveLoanRequest(amount, "01 January 2023"));
-            disburseLoan(loanId, BigDecimal.valueOf(1000.0), "01 January 2023");
-            createdLoanId.set(loanId);
+            assertEquals(2, templateData.getNumberOfPastInstallments(), "Should have 2 past installments (Jan 1 downpayment and Feb 1)");
+            assertEquals(2, templateData.getNumberOfFutureInstallments(), "Should have 2 future installments (Mar 1 and Apr 1)");
+            assertNotNull(templateData.getNextInstallmentDueDate(), "nextInstallmentDueDate should not be null");
+            assertEquals(LocalDate.of(2023, 3, 1), templateData.getNextInstallmentDueDate(), "Next installment due date should be March 1");
+            assertNotNull(templateData.getCalculatedStartDate(), "calculatedStartDate should not be null");
+            assertEquals(LocalDate.of(2023, 3, 15), templateData.getCalculatedStartDate(),
+                    "Calculated start date should be business date + 1 month");
         });
 
+        // Installment due on the business date counts as past
         runAt("01 March 2023", () -> {
-            long loanId = createdLoanId.get();
-
-            GetLoansLoanIdTransactionsTemplateResponse templateData = getReAgeTemplate(loanId);
+            GetLoansLoanIdTransactionsTemplateResponse templateData = getReAgeTemplate(createdLoanId.get());
 
             assertNotNull(templateData, "ReAge template should not be null");
-
-            Integer numberOfPastInstallments = templateData.getNumberOfPastInstallments();
-            Integer numberOfFutureInstallments = templateData.getNumberOfFutureInstallments();
-            LocalDate nextInstallmentDueDate = templateData.getNextInstallmentDueDate();
-            LocalDate calculatedStartDate = templateData.getCalculatedStartDate();
-
-            assertEquals(3, numberOfPastInstallments,
+            assertEquals(3, templateData.getNumberOfPastInstallments(),
                     "Should have 3 past installments (downpayment Jan 1, Feb 1, and Mar 1 - due on business date counts as past)");
-            assertEquals(1, numberOfFutureInstallments, "Should have 1 future installment (Apr 1)");
-            assertNotNull(nextInstallmentDueDate, "nextInstallmentDueDate should not be null");
-            assertEquals(LocalDate.of(2023, 4, 1), nextInstallmentDueDate, "Next installment due date should be April 1");
-            assertNotNull(calculatedStartDate, "calculatedStartDate should not be null");
-            assertEquals(LocalDate.of(2023, 4, 1), calculatedStartDate, "Calculated start date should be business date + 1 month");
-        });
-    }
-
-    @Test
-    public void testReAgeTemplate_AllInstallmentsPast_NoFutureInstallments() {
-        AtomicLong createdLoanId = new AtomicLong();
-
-        runAt("01 January 2023", () -> {
-            Long clientId = createClient();
-
-            int numberOfRepayments = 3;
-            int repaymentEvery = 1;
-
-            PostLoanProductsRequest product = createOnePeriod30DaysLongNoInterestPeriodicAccrualProductWithAdvancedPaymentAllocation()
-                    .numberOfRepayments(numberOfRepayments).repaymentEvery(repaymentEvery).installmentAmountInMultiplesOf(null)
-                    .enableDownPayment(true).disbursedAmountPercentageForDownPayment(BigDecimal.valueOf(25))
-                    .enableAutoRepaymentForDownPayment(true).repaymentFrequencyType(RepaymentFrequencyType.MONTHS.longValue());
-
-            Long loanProductId = createLoanProduct(product);
-
-            double amount = 1000.0;
-
-            PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, "01 January 2023", amount, numberOfRepayments)
-                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)
-                    .repaymentEvery(repaymentEvery).loanTermFrequency(numberOfRepayments)
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS).loanTermFrequencyType(RepaymentFrequencyType.MONTHS);
-
-            Long loanId = applyForLoan(applicationRequest);
-            approveLoan(loanId, approveLoanRequest(amount, "01 January 2023"));
-            disburseLoan(loanId, BigDecimal.valueOf(1000.0), "01 January 2023");
-            createdLoanId.set(loanId);
+            assertEquals(1, templateData.getNumberOfFutureInstallments(), "Should have 1 future installment (Apr 1)");
+            assertNotNull(templateData.getNextInstallmentDueDate(), "nextInstallmentDueDate should not be null");
+            assertEquals(LocalDate.of(2023, 4, 1), templateData.getNextInstallmentDueDate(), "Next installment due date should be April 1");
+            assertNotNull(templateData.getCalculatedStartDate(), "calculatedStartDate should not be null");
+            assertEquals(LocalDate.of(2023, 4, 1), templateData.getCalculatedStartDate(),
+                    "Calculated start date should be business date + 1 month");
         });
 
+        // All installments are past, no future installments
         runAt("15 April 2023", () -> {
-            long loanId = createdLoanId.get();
-
-            GetLoansLoanIdTransactionsTemplateResponse templateData = getReAgeTemplate(loanId);
+            GetLoansLoanIdTransactionsTemplateResponse templateData = getReAgeTemplate(createdLoanId.get());
 
             assertNotNull(templateData, "ReAge template should not be null");
-
-            Integer numberOfPastInstallments = templateData.getNumberOfPastInstallments();
-            Integer numberOfFutureInstallments = templateData.getNumberOfFutureInstallments();
-            LocalDate nextInstallmentDueDate = templateData.getNextInstallmentDueDate();
-            LocalDate calculatedStartDate = templateData.getCalculatedStartDate();
-
-            assertEquals(4, numberOfPastInstallments, "Should have 4 past installments (all installments are past due)");
-            assertEquals(0, numberOfFutureInstallments, "Should have 0 future installments");
-            assertNull(nextInstallmentDueDate, "nextInstallmentDueDate should be null when no future installments");
-            assertNotNull(calculatedStartDate, "calculatedStartDate should still be computed");
-            assertEquals(LocalDate.of(2023, 5, 15), calculatedStartDate, "Calculated start date should be business date + 1 month");
+            assertEquals(4, templateData.getNumberOfPastInstallments(), "Should have 4 past installments (all installments are past due)");
+            assertEquals(0, templateData.getNumberOfFutureInstallments(), "Should have 0 future installments");
+            assertNull(templateData.getNextInstallmentDueDate(), "nextInstallmentDueDate should be null when no future installments");
+            assertNotNull(templateData.getCalculatedStartDate(), "calculatedStartDate should still be computed");
+            assertEquals(LocalDate.of(2023, 5, 15), templateData.getCalculatedStartDate(),
+                    "Calculated start date should be business date + 1 month");
         });
     }
 
@@ -1129,142 +1019,11 @@ public class LoanReAgingIntegrationTest extends FeignLoanTestBase {
 
             checkMaturityDates(loanId, LocalDate.of(2026, 7, 28), LocalDate.of(2026, 7, 28));
         });
-    }
-
-    @Test
-    public void test_LoanReAge_RepeatedReAge_COBAccrualDoesNotFail() {
-        AtomicLong createdLoanId = new AtomicLong();
-
-        runAt("28 January 2026", () -> {
-            Long clientId = createClient();
-
-            int numberOfRepayments = 6;
-            int repaymentEvery = 1;
-
-            PostLoanProductsRequest product = create4IProgressive() //
-                    .numberOfRepayments(numberOfRepayments) //
-                    .repaymentEvery(repaymentEvery) //
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS_L); //
-
-            Long loanProductId = createLoanProduct(product);
-
-            double amount = 1000.0;
-
-            PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, "28 January 2026", amount, numberOfRepayments)//
-                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)//
-                    .repaymentEvery(repaymentEvery)//
-                    .loanTermFrequency(numberOfRepayments)//
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS)//
-                    .loanTermFrequencyType(RepaymentFrequencyType.MONTHS)//
-                    .interestRatePerPeriod(BigDecimal.valueOf(10.0))//
-                    .interestCalculationPeriodType(InterestCalculationPeriodType.DAILY);
-
-            Long loanId = applyForLoan(applicationRequest);
-
-            approveLoan(loanId, approveLoanRequest(amount, "28 January 2026"));
-
-            disburseLoan(loanId, BigDecimal.valueOf(amount), "28 January 2026");
-
-            createdLoanId.set(loanId);
-
-            reAgeLoan(loanId, RepaymentFrequencyType.MONTHS_STRING, 1, "28 February 2026", 6, null);
-        });
-
-        runAt("29 January 2026", () -> {
-            long loanId = createdLoanId.get();
-            reAgeLoan(loanId, RepaymentFrequencyType.MONTHS_STRING, 1, "28 February 2026", 6, null);
-        });
-
-        runAt("30 January 2026", () -> {
-            long loanId = createdLoanId.get();
-            reAgeLoan(loanId, RepaymentFrequencyType.MONTHS_STRING, 1, "28 February 2026", 6, null);
-        });
-
-        runAt("31 January 2026", () -> {
-            long loanId = createdLoanId.get();
-            reAgeLoan(loanId, RepaymentFrequencyType.MONTHS_STRING, 1, "28 February 2026", 6, null);
-        });
 
         runAt("01 February 2026", () -> {
             long loanId = createdLoanId.get();
 
-            // Execute inline COB - this should not fail with NoSuchElementException
-            executeInlineCOB(loanId);
-
-            // Verify loan schedule still has 8 periods (1 disbursement + 1 stub + 6 re-aged)
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            List<GetLoansLoanIdRepaymentPeriod> periods = loanDetails.getRepaymentSchedule().getPeriods();
-
-            assertEquals(8, periods.size(), "Expected 8 periods (1 disbursement + 1 stub + 6 re-aged) but got " + periods.size());
-
-            // Verify loan is still active (COB did not crash)
-            assertEquals(LoanStatus.ACTIVE.getValue(), loanDetails.getStatus().getId().intValue());
-        });
-    }
-
-    @Test
-    public void test_LoanReAge_RepeatedReAge_PreviewShowsCorrectPeriods() {
-        AtomicLong createdLoanId = new AtomicLong();
-
-        runAt("28 January 2026", () -> {
-            Long clientId = createClient();
-
-            int numberOfRepayments = 6;
-            int repaymentEvery = 1;
-
-            PostLoanProductsRequest product = create4IProgressive() //
-                    .numberOfRepayments(numberOfRepayments) //
-                    .repaymentEvery(repaymentEvery) //
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS_L); //
-
-            Long loanProductId = createLoanProduct(product);
-
-            double amount = 1000.0;
-
-            PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, "28 January 2026", amount, numberOfRepayments)//
-                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)//
-                    .repaymentEvery(repaymentEvery)//
-                    .loanTermFrequency(numberOfRepayments)//
-                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS)//
-                    .loanTermFrequencyType(RepaymentFrequencyType.MONTHS)//
-                    .interestRatePerPeriod(BigDecimal.valueOf(10.0))//
-                    .interestCalculationPeriodType(InterestCalculationPeriodType.DAILY);
-
-            Long loanId = applyForLoan(applicationRequest);
-
-            approveLoan(loanId, approveLoanRequest(amount, "28 January 2026"));
-
-            disburseLoan(loanId, BigDecimal.valueOf(amount), "28 January 2026");
-
-            createdLoanId.set(loanId);
-
-            reAgeLoan(loanId, RepaymentFrequencyType.MONTHS_STRING, 1, "28 February 2026", 6, null);
-        });
-
-        runAt("29 January 2026", () -> {
-            long loanId = createdLoanId.get();
-            reAgeLoan(loanId, RepaymentFrequencyType.MONTHS_STRING, 1, "28 February 2026", 6, null);
-        });
-
-        runAt("30 January 2026", () -> {
-            long loanId = createdLoanId.get();
-            reAgeLoan(loanId, RepaymentFrequencyType.MONTHS_STRING, 1, "28 February 2026", 6, null);
-        });
-
-        runAt("31 January 2026", () -> {
-            long loanId = createdLoanId.get();
-            reAgeLoan(loanId, RepaymentFrequencyType.MONTHS_STRING, 1, "28 February 2026", 6, null);
-
-            // Verify actual schedule has 8 periods
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            List<GetLoansLoanIdRepaymentPeriod> periods = loanDetails.getRepaymentSchedule().getPeriods();
-
-            assertEquals(8, periods.size(), "Expected 8 periods (1 disbursement + 1 stub + 6 re-aged) but got " + periods.size());
-        });
-
-        runAt("01 February 2026", () -> {
-            long loanId = createdLoanId.get();
-
+            // The preview is read-only, so check it before the COB
             LoanScheduleData preview = previewReAgeSchedule(loanId, Map.of(//
                     "frequencyType", RepaymentFrequencyType.MONTHS_STRING, //
                     "frequencyNumber", 1, //
@@ -1277,6 +1036,18 @@ public class LoanReAgingIntegrationTest extends FeignLoanTestBase {
             assertNotNull(preview.getPeriods(), "Preview response should contain periods");
             assertEquals(8, preview.getPeriods().size(),
                     "Preview should have 8 periods (1 disbursement + 1 stub + 6 re-aged) but got " + preview.getPeriods().size());
+
+            // Execute inline COB - this should not fail with NoSuchElementException
+            executeInlineCOB(loanId);
+
+            // Verify loan schedule still has 8 periods (1 disbursement + 1 stub + 6 re-aged)
+            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
+            List<GetLoansLoanIdRepaymentPeriod> periods = loanDetails.getRepaymentSchedule().getPeriods();
+
+            assertEquals(8, periods.size(), "Expected 8 periods (1 disbursement + 1 stub + 6 re-aged) but got " + periods.size());
+
+            // Verify loan is still active (COB did not crash)
+            assertEquals(LoanStatus.ACTIVE.getValue(), loanDetails.getStatus().getId().intValue());
         });
     }
 

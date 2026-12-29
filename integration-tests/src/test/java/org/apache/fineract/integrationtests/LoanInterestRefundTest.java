@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.AdvancedPaymentData;
@@ -56,6 +57,10 @@ import org.apache.fineract.portfolio.loanproduct.domain.PaymentAllocationType;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Slf4j
 public class LoanInterestRefundTest extends FeignLoanTestBase {
@@ -67,8 +72,9 @@ public class LoanInterestRefundTest extends FeignLoanTestBase {
         client = clientHelper.createClient(ClientRequestBuilders.defaultClient());
     }
 
-    @Test
-    public void verifyInterestRefundNotCreatedForPayoutRefundWhenTypesAreEmpty() {
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "PayoutRefund, Payout Refund", "MerchantIssuedRefund, Merchant Issued Refund" })
+    public void verifyInterestRefundNotCreatedWhenTypesAreEmpty(String transactionType, String transactionTypeName) {
         AtomicReference<Long> loanIdRef = new AtomicReference<>();
         runAt("1 January 2021", () -> {
             Long loanProduct = createLoanProduct(create4IProgressive().daysInMonthType(DaysInMonthType.ACTUAL) //
@@ -82,38 +88,13 @@ public class LoanInterestRefundTest extends FeignLoanTestBase {
         });
         runAt("22 January 2021", () -> {
             Long loanId = loanIdRef.get();
-            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, "PayoutRefund",
+            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, transactionType,
                     "22 January 2021", 1000.0);
             Assertions.assertNotNull(postLoansLoanIdTransactionsResponse);
             Assertions.assertNotNull(postLoansLoanIdTransactionsResponse.getResourceId());
 
             verifyTransactions(loanId, transaction(1000.0, "Disbursement", "01 January 2021"),
-                    transaction(1000.0, "Payout Refund", "22 January 2021"));
-        });
-    }
-
-    @Test
-    public void verifyInterestRefundNotCreatedForMerchantIssuedRefundWhenTypesAreEmpty() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-        runAt("1 January 2021", () -> {
-            Long loanProduct = createLoanProduct(create4IProgressive().daysInMonthType(DaysInMonthType.ACTUAL) //
-                    .daysInYearType(DaysInYearType.ACTUAL) //
-                    .recalculationRestFrequencyType(RecalculationRestFrequencyType.DAILY) //
-            );
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct, "1 January 2021", 1000.0, 9.9, 12, null);
-            Assertions.assertNotNull(loanId);
-            loanIdRef.set(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(1000), "1 January 2021");
-        });
-        runAt("22 January 2021", () -> {
-            Long loanId = loanIdRef.get();
-            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, "MerchantIssuedRefund",
-                    "22 January 2021", 1000.0);
-            Assertions.assertNotNull(postLoansLoanIdTransactionsResponse);
-            Assertions.assertNotNull(postLoansLoanIdTransactionsResponse.getResourceId());
-
-            verifyTransactions(loanId, transaction(1000.0, "Disbursement", "01 January 2021"),
-                    transaction(1000.0, "Merchant Issued Refund", "22 January 2021"));
+                    transaction(1000.0, transactionTypeName, "22 January 2021"));
         });
     }
 
@@ -225,13 +206,19 @@ public class LoanInterestRefundTest extends FeignLoanTestBase {
         });
     }
 
-    @Test
-    public void verifyInterestRefundCreatedForPayoutRefund() {
+    private static Stream<Arguments> interestRefundCreatedCases() {
+        return Stream.of(Arguments.of("PayoutRefund", SupportedInterestRefundTypesItem.PAYOUT_REFUND, "Payout Refund"),
+                Arguments.of("MerchantIssuedRefund", SupportedInterestRefundTypesItem.MERCHANT_ISSUED_REFUND, "Merchant Issued Refund"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("interestRefundCreatedCases")
+    public void verifyInterestRefundCreated(String transactionType, String supportedInterestRefundType, String transactionTypeName) {
         AtomicReference<Long> loanIdRef = new AtomicReference<>();
         runAt("1 January 2021", () -> {
             Long loanProduct = createLoanProduct(create4IProgressive().daysInMonthType(DaysInMonthType.ACTUAL) //
                     .daysInYearType(DaysInYearType.ACTUAL) //
-                    .addSupportedInterestRefundTypesItem(SupportedInterestRefundTypesItem.PAYOUT_REFUND) //
+                    .addSupportedInterestRefundTypesItem(supportedInterestRefundType) //
                     .recalculationRestFrequencyType(RecalculationRestFrequencyType.DAILY) //
             );
             Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct, "1 January 2021", 1000.0, 9.99, 12, null);
@@ -241,30 +228,33 @@ public class LoanInterestRefundTest extends FeignLoanTestBase {
         });
         runAt("22 January 2021", () -> {
             Long loanId = loanIdRef.get();
-            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, "PayoutRefund",
+            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, transactionType,
                     "22 January 2021", 1000.0);
             Assertions.assertNotNull(postLoansLoanIdTransactionsResponse);
             Assertions.assertNotNull(postLoansLoanIdTransactionsResponse.getResourceId());
 
             verifyTransactions(loanId, //
                     transaction(1000.0, "Disbursement", "01 January 2021"), //
-                    transaction(1000.0, "Payout Refund", "22 January 2021"), //
+                    transaction(1000.0, transactionTypeName, "22 January 2021"), //
                     transaction(5.75, "Interest Refund", "22 January 2021"), //
                     transaction(5.75, "Accrual", "22 January 2021")); //
 
-            checkTransactionWasNotReverseReplayed(postLoansLoanIdTransactionsResponse.getLoanId(),
-                    postLoansLoanIdTransactionsResponse.getResourceId());
-            checkTransactionWasNotReverseReplayed(postLoansLoanIdTransactionsResponse.getLoanId(),
-                    postLoansLoanIdTransactionsResponse.getSubResourceId());
+            // Check the journal entries for the payout refund only.
+            if ("PayoutRefund".equals(transactionType)) {
+                checkTransactionWasNotReverseReplayed(postLoansLoanIdTransactionsResponse.getLoanId(),
+                        postLoansLoanIdTransactionsResponse.getResourceId());
+                checkTransactionWasNotReverseReplayed(postLoansLoanIdTransactionsResponse.getLoanId(),
+                        postLoansLoanIdTransactionsResponse.getSubResourceId());
 
-            verifyTRJournalEntries(postLoansLoanIdTransactionsResponse.getResourceId(), //
-                    journalEntry(1000, getAccounts().getFundSource(), "DEBIT"), //
-                    journalEntry(5.75, getAccounts().getInterestReceivableAccount(), "CREDIT"), //
-                    journalEntry(994.25, getAccounts().getLoansReceivableAccount(), "CREDIT"));
+                verifyTRJournalEntries(postLoansLoanIdTransactionsResponse.getResourceId(), //
+                        journalEntry(1000, getAccounts().getFundSource(), "DEBIT"), //
+                        journalEntry(5.75, getAccounts().getInterestReceivableAccount(), "CREDIT"), //
+                        journalEntry(994.25, getAccounts().getLoansReceivableAccount(), "CREDIT"));
 
-            verifyTRJournalEntries(postLoansLoanIdTransactionsResponse.getSubResourceId(),
-                    journalEntry(5.75, getAccounts().getInterestIncomeAccount(), "DEBIT"), //
-                    journalEntry(5.75, getAccounts().getLoansReceivableAccount(), "CREDIT")); //
+                verifyTRJournalEntries(postLoansLoanIdTransactionsResponse.getSubResourceId(),
+                        journalEntry(5.75, getAccounts().getInterestIncomeAccount(), "DEBIT"), //
+                        journalEntry(5.75, getAccounts().getLoansReceivableAccount(), "CREDIT")); //
+            }
         });
     }
 
@@ -277,35 +267,6 @@ public class LoanInterestRefundTest extends FeignLoanTestBase {
                 }
             });
         }
-    }
-
-    @Test
-    public void verifyInterestRefundCreatedForMerchantIssuedRefund() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-        runAt("1 January 2021", () -> {
-            Long loanProduct = createLoanProduct(create4IProgressive().daysInMonthType(DaysInMonthType.ACTUAL) //
-                    .daysInYearType(DaysInYearType.ACTUAL) //
-                    .addSupportedInterestRefundTypesItem(SupportedInterestRefundTypesItem.MERCHANT_ISSUED_REFUND) //
-                    .recalculationRestFrequencyType(RecalculationRestFrequencyType.DAILY) //
-            );
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct, "1 January 2021", 1000.0, 9.99, 12, null);
-            Assertions.assertNotNull(loanId);
-            loanIdRef.set(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(1000), "1 January 2021");
-        });
-        runAt("22 January 2021", () -> {
-            Long loanId = loanIdRef.get();
-            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, "MerchantIssuedRefund",
-                    "22 January 2021", 1000.0);
-            Assertions.assertNotNull(postLoansLoanIdTransactionsResponse);
-            Assertions.assertNotNull(postLoansLoanIdTransactionsResponse.getResourceId());
-
-            verifyTransactions(loanId, transaction(1000.0, "Disbursement", "01 January 2021"), //
-                    transaction(1000.0, "Merchant Issued Refund", "22 January 2021"), //
-                    transaction(5.75, "Accrual", "22 January 2021"), //
-                    transaction(5.75, "Interest Refund", "22 January 2021") //
-            );
-        });
     }
 
     @Test
@@ -351,8 +312,9 @@ public class LoanInterestRefundTest extends FeignLoanTestBase {
         });
     }
 
-    @Test
-    public void verifyFullMerchantIssuedRefundOnDay0HighInterest12month() {
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "MerchantIssuedRefund, Merchant Issued Refund", "Repayment, Repayment" })
+    public void verifyFullRepaymentOnDay0HighInterest12month(String transactionType, String transactionTypeName) {
         runAt("1 January 2021", () -> {
             Long loanProduct = createLoanProduct(create4IProgressive().daysInMonthType(DaysInMonthType.ACTUAL) //
                     .daysInYearType(DaysInYearType.ACTUAL) //
@@ -362,13 +324,13 @@ public class LoanInterestRefundTest extends FeignLoanTestBase {
             Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct, "1 January 2021", 1000.0, 26.0, 12, null);
             Assertions.assertNotNull(loanId);
             disburseLoan(loanId, BigDecimal.valueOf(1000), "1 January 2021");
-            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, "MerchantIssuedRefund",
+            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, transactionType,
                     "1 January 2021", 1000.0);
             Assertions.assertNotNull(postLoansLoanIdTransactionsResponse);
             Assertions.assertNotNull(postLoansLoanIdTransactionsResponse.getResourceId());
 
             verifyTransactions(loanId, transaction(1000.0, "Disbursement", "01 January 2021"), //
-                    transaction(1000.0, "Merchant Issued Refund", "01 January 2021") //
+                    transaction(1000.0, transactionTypeName, "01 January 2021") //
             );
             verifyRepaymentSchedule(loanId, installment(1000.0, null, "01 January 2021"), //
                     fullyRepaidInstallment(95.48, 0.0, "01 February 2021"), //
@@ -383,72 +345,6 @@ public class LoanInterestRefundTest extends FeignLoanTestBase {
                     fullyRepaidInstallment(95.48, 0.0, "01 November 2021"), //
                     fullyRepaidInstallment(45.2, 0.0, "01 December 2021"), //
                     fullyRepaidInstallment(0.0, 0.0, "01 January 2022") //
-            );
-        });
-    }
-
-    @Test
-    public void verifyRepaymentDay0HighInterest12month() {
-        runAt("1 January 2021", () -> {
-            Long loanProduct = createLoanProduct(create4IProgressive().daysInMonthType(DaysInMonthType.ACTUAL) //
-                    .daysInYearType(DaysInYearType.ACTUAL) //
-                    .addSupportedInterestRefundTypesItem(SupportedInterestRefundTypesItem.MERCHANT_ISSUED_REFUND) //
-                    .recalculationRestFrequencyType(RecalculationRestFrequencyType.DAILY) //
-            );
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct, "1 January 2021", 1000.0, 26.0, 12, null);
-            Assertions.assertNotNull(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(1000), "1 January 2021");
-            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, "Repayment",
-                    "1 January 2021", 1000.0);
-            Assertions.assertNotNull(postLoansLoanIdTransactionsResponse);
-            Assertions.assertNotNull(postLoansLoanIdTransactionsResponse.getResourceId());
-
-            verifyTransactions(loanId, transaction(1000.0, "Disbursement", "01 January 2021"), //
-                    transaction(1000.0, "Repayment", "01 January 2021") //
-            );
-            verifyRepaymentSchedule(loanId, installment(1000.0, null, "01 January 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 February 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 March 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 April 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 May 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 June 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 July 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 August 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 September 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 October 2021"), //
-                    fullyRepaidInstallment(95.48, 0.0, "01 November 2021"), //
-                    fullyRepaidInstallment(45.2, 0.0, "01 December 2021"), //
-                    fullyRepaidInstallment(0.0, 0.0, "01 January 2022") //
-            );
-        });
-    }
-
-    @Test
-    public void verifyUC01() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-        runAt("1 January 2021", () -> {
-            Long loanProduct = createLoanProduct(create4IProgressive().daysInMonthType(DaysInMonthType.ACTUAL) //
-                    .daysInYearType(DaysInYearType.ACTUAL) //
-                    .addSupportedInterestRefundTypesItem(SupportedInterestRefundTypesItem.PAYOUT_REFUND) //
-                    .addSupportedInterestRefundTypesItem(SupportedInterestRefundTypesItem.MERCHANT_ISSUED_REFUND) //
-                    .recalculationRestFrequencyType(RecalculationRestFrequencyType.DAILY) //
-            );
-            Long loanId = applyAndApproveProgressiveLoan(client.getClientId(), loanProduct, "1 January 2021", 1000.0, 9.99, 12, null);
-            Assertions.assertNotNull(loanId);
-            loanIdRef.set(loanId);
-            disburseLoan(loanId, BigDecimal.valueOf(1000), "1 January 2021");
-        });
-        runAt("22 January 2021", () -> {
-            Long loanId = loanIdRef.get();
-            PostLoansLoanIdTransactionsResponse postLoansLoanIdTransactionsResponse = makeLoanRepayment(loanId, "PayoutRefund",
-                    "22 January 2021", 1000.0);
-            Assertions.assertNotNull(postLoansLoanIdTransactionsResponse);
-            Assertions.assertNotNull(postLoansLoanIdTransactionsResponse.getResourceId());
-
-            verifyTransactions(loanId, transaction(1000.0, "Disbursement", "01 January 2021"), //
-                    transaction(1000.0, "Payout Refund", "22 January 2021"), //
-                    transaction(5.75, "Accrual", "22 January 2021"), //
-                    transaction(5.75, "Interest Refund", "22 January 2021") //
             );
         });
     }

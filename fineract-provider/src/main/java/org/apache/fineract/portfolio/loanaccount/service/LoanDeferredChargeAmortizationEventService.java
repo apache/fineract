@@ -19,21 +19,31 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import jakarta.annotation.PostConstruct;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.event.business.BusinessEventListener;
+import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanWaiveChargeUndoBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 
 /**
- * Releases remaining deferred-charge income on loan closure. {@link LoanCloseBusinessEvent} is registered as a
- * <em>post</em> listener (same as {@link LoanAccrualEventService}): {@code closeLoan} fires the pre-event while the
- * loan is still ACTIVE, so a pre listener never sees a closed status. Pay-off / write-off / overpayment go through
- * {@link LoanBalanceChangedBusinessEvent}. Charge-off listeners are out of scope here.
+ * Releases remaining deferred-charge income on loan closure and charge-off. {@link LoanCloseBusinessEvent} is
+ * registered as a <em>post</em> listener (same as {@link LoanAccrualEventService}): {@code closeLoan} fires the
+ * pre-event while the loan is still ACTIVE, so a pre listener never sees a closed status. Pay-off / write-off /
+ * overpayment go through {@link LoanBalanceChangedBusinessEvent}. Charge-off uses Pre / Post / Undo listeners, the same
+ * as {@link LoanCapitalizedIncomeAmortizationEventService}.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -42,21 +52,55 @@ public class LoanDeferredChargeAmortizationEventService {
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
+    private final ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository;
 
     @PostConstruct
     public void addListeners() {
         businessEventNotifierService.addPostBusinessEventListener(LoanCloseBusinessEvent.class, new LoanCloseListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanBalanceChangedBusinessEvent.class, new LoanBalanceChangedListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanChargeOffPostBusinessEvent.class, new LoanChargeOffEventListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanUndoChargeOffBusinessEvent.class,
+                new LoanUndoChargeOffEventListener());
+        businessEventNotifierService.addPreBusinessEventListener(LoanChargeOffPreBusinessEvent.class, new LoanChargeOffPreEventListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanAdjustTransactionBusinessEvent.class,
+                new LoanAdjustTransactionListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanWaiveChargeUndoBusinessEvent.class,
+                new LoanWaiveChargeUndoListener());
+    }
+
+    /**
+     * Sold loans stay ACTIVE. When an undo restores unrecognized income that the sale released, the next COB run would
+     * reverse part of the sale release and start daily amortization again. Release the restored income on the business
+     * date instead, while the loan is still sold.
+     */
+    private void releaseRestoredIncomeOnSoldLoan(final Loan loan) {
+        if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization() || loan.isChargedOff() || !loan.getStatus().isActive()) {
+            return;
+        }
+        externalAssetOwnerTransferLoanMappingRepository.findByLoanId(loan.getId()).ifPresent(mapping -> {
+            log.debug("Release restored deferred charge income on sold loan {}", loan.getId());
+            loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationAfterLoanSale(loan,
+                    mapping.getOwnerTransfer().getSettlementDate(), DateUtils.getBusinessLocalDate(), true);
+        });
     }
 
     private boolean shouldReleaseOnClosure(final Loan loan) {
         if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
             return false;
         }
+        // Charge-off already released remaining unrecognized; closure must not recalculate AM/AM_ADJ against that
+        // release.
+        if (loan.isChargedOff()) {
+            return false;
+        }
         final LoanStatus status = loan.getStatus();
         if (!(status.isClosedObligationsMet() || status.isClosedWrittenOff() || status.isOverpaid())) {
             return false;
         }
+        return hasOpenBalances(loan);
+    }
+
+    private boolean hasOpenBalances(final Loan loan) {
         return !loanDeferredChargeBalanceRepository.findAllByLoanIdAndClosedFalse(loan.getId()).isEmpty();
     }
 
@@ -82,6 +126,105 @@ public class LoanDeferredChargeAmortizationEventService {
                 log.debug("Loan balance change on deferred charge amortization for closed loan {}", loan.getId());
                 loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanClosure(loan, true);
             }
+        }
+    }
+
+    private final class LoanChargeOffEventListener implements BusinessEventListener<LoanChargeOffPostBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanChargeOffPostBusinessEvent event) {
+            final LoanTransaction loanTransaction = event.get();
+            final Loan loan = loanTransaction.getLoan();
+            if (loan.getLoanProductRelatedDetail().isEnableChargeAmortization() && loan.isChargedOff() && loanTransaction.isChargeOff()
+                    && hasOpenBalances(loan)) {
+                log.debug("Loan charge-off on deferred charge amortization for loan {}", loan.getId());
+                loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanChargeOff(loan, loanTransaction);
+            }
+        }
+    }
+
+    private final class LoanChargeOffPreEventListener implements BusinessEventListener<LoanChargeOffPreBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanChargeOffPreBusinessEvent event) {
+            final Loan loan = event.get();
+            if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+                return;
+            }
+            final LocalDate chargeOffDate = event.getChargeOffDate() != null ? event.getChargeOffDate() : DateUtils.getBusinessLocalDate();
+            log.debug("Loan pre charge-off deferred charge amortization for loan {} through {}", loan.getId(), chargeOffDate);
+            loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationBeforeChargeOff(loan, chargeOffDate);
+        }
+    }
+
+    private final class LoanUndoChargeOffEventListener implements BusinessEventListener<LoanUndoChargeOffBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanUndoChargeOffBusinessEvent event) {
+            final LoanTransaction loanTransaction = event.get();
+            final Loan loan = loanTransaction.getLoan();
+            final LoanStatus status = loan.getStatus();
+            if (loan.getLoanProductRelatedDetail().isEnableChargeAmortization() && loanTransaction.getTypeOf().isChargeOff()
+                    && !(loan.isChargedOff() || status.isClosedObligationsMet() || status.isClosedWrittenOff() || status.isOverpaid())) {
+                log.debug("Loan undo charge-off on deferred charge amortization for loan {}", loan.getId());
+                loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanUndoChargeOff(loanTransaction);
+                releaseRestoredIncomeOnSoldLoan(loan);
+            }
+        }
+    }
+
+    /**
+     * Charge-off reverse-replay replaces the charge-off transaction. Reverse RELATED deferred-charge release on the old
+     * charge-off and re-release against the new one when still applicable. When the replay leaves nothing to charge
+     * off, only reverse the release. Undo of a waive or a charge adjustment on a sold loan releases the restored income
+     * again.
+     */
+    private final class LoanAdjustTransactionListener implements BusinessEventListener<LoanAdjustTransactionBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanAdjustTransactionBusinessEvent event) {
+            final LoanTransaction oldTransaction = event.get().getTransactionToAdjust();
+            final LoanTransaction newTransaction = event.get().getNewTransactionDetail();
+            if (oldTransaction == null) {
+                return;
+            }
+            // A reverse-replay also sends this event, but it does not change the deferred balance. Only a manual undo
+            // or change does.
+            if (oldTransaction.isManuallyAdjustedOrReversed()
+                    && (oldTransaction.getTypeOf().isWaiveCharges() || oldTransaction.getTypeOf().isChargeAdjustment())) {
+                releaseRestoredIncomeOnSoldLoan(oldTransaction.getLoan());
+                return;
+            }
+            // Old charge-off is already reversed here, so use typeOf (isChargeOff excludes reversed).
+            if (!oldTransaction.getTypeOf().isChargeOff()) {
+                return;
+            }
+            final Loan loan = oldTransaction.getLoan();
+            if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+                return;
+            }
+            if (newTransaction == null || newTransaction.isReversed()) {
+                // The replay left nothing to charge off, so the loan is not charged off anymore.
+                if (!loan.isChargedOff()) {
+                    log.debug("Lift of charge-off on deferred charge amortization for loan {}", loan.getId());
+                    loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargeOffLift(oldTransaction);
+                }
+                return;
+            }
+            if (!newTransaction.getTypeOf().isChargeOff()) {
+                return;
+            }
+            log.debug("Replay deferred charge amortization after charge-off reverse-replay for loan {}", loan.getId());
+            loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargeOffReplay(oldTransaction,
+                    newTransaction);
+        }
+    }
+
+    private final class LoanWaiveChargeUndoListener implements BusinessEventListener<LoanWaiveChargeUndoBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanWaiveChargeUndoBusinessEvent event) {
+            releaseRestoredIncomeOnSoldLoan(event.get().getLoan());
         }
     }
 }

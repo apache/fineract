@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import org.apache.fineract.infrastructure.businessdate.service.BusinessDateReadPlatformService;
 import org.apache.fineract.infrastructure.core.config.ApiAuthorizationRules;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.domain.FineractRequestContextHolder;
 import org.apache.fineract.infrastructure.core.filters.CallerIpTrackingFilter;
 import org.apache.fineract.infrastructure.core.filters.CorrelationHeaderFilter;
@@ -34,6 +35,7 @@ import org.apache.fineract.infrastructure.core.filters.IdempotencyStoreFilter;
 import org.apache.fineract.infrastructure.core.filters.IdempotencyStoreHelper;
 import org.apache.fineract.infrastructure.core.filters.RequestResponseFilter;
 import org.apache.fineract.infrastructure.core.service.MDCWrapper;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.instancemode.filter.FineractInstanceModeApiFilter;
 import org.apache.fineract.infrastructure.jobs.filter.LoanCOBApiFilter;
 import org.apache.fineract.infrastructure.jobs.filter.LoanCOBFilterHelper;
@@ -47,6 +49,7 @@ import org.apache.fineract.infrastructure.security.filter.TenantAwareAuthenticat
 import org.apache.fineract.infrastructure.security.filter.TwoFactorAuthenticationFilter;
 import org.apache.fineract.infrastructure.security.service.AuthTenantDetailsService;
 import org.apache.fineract.infrastructure.security.service.TemporaryPasswordAwareAuthenticationProvider;
+import org.apache.fineract.infrastructure.security.service.TemporaryPasswordLoginService;
 import org.apache.fineract.infrastructure.security.service.TenantAwareJpaPlatformUserDetailsService;
 import org.apache.fineract.infrastructure.security.service.TwoFactorService;
 import org.apache.fineract.useradministration.domain.AppUser;
@@ -78,6 +81,10 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
@@ -103,6 +110,9 @@ public class AuthorizationServerConfig {
     public static final String TENANT_ID = "tenantId";
     @Autowired
     private TenantAwareJpaPlatformUserDetailsService userDetailsService;
+
+    @Autowired
+    private TemporaryPasswordLoginService temporaryPasswordLoginService;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -169,7 +179,7 @@ public class AuthorizationServerConfig {
 
     @Bean
     @Order(3)
-    public SecurityFilterChain protectedEndpoints(HttpSecurity http) throws Exception {
+    public SecurityFilterChain protectedEndpoints(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
         http
                 // TODO: Make it configurable
                 .csrf(AbstractHttpConfigurer::disable).authorizeHttpRequests(auth -> {
@@ -189,7 +199,7 @@ public class AuthorizationServerConfig {
                 .formLogin(form -> form.loginPage("/login").authenticationDetailsSource(tenantAuthDetailsSource()).permitAll())
                 .oauth2ResourceServer(
                         resourceServer -> resourceServer.jwt(jwt -> jwt.jwtAuthenticationConverter(authenticationConverter())))
-                .addFilterAfter(tenantAwareAuthenticationFilter(), SecurityContextHolderFilter.class)//
+                .addFilterAfter(tenantAwareAuthenticationFilter(jwtDecoder), SecurityContextHolderFilter.class)//
                 .addFilterAfter(businessDateFilter(), TenantAwareAuthenticationFilter.class) //
                 .addFilterAfter(requestResponseFilter(), ExceptionTranslationFilter.class) //
                 .addFilterAfter(correlationHeaderFilter(), RequestResponseFilter.class) //
@@ -223,8 +233,8 @@ public class AuthorizationServerConfig {
     }
 
     @Bean
-    public OncePerRequestFilter tenantAwareAuthenticationFilter() {
-        return new TenantAwareAuthenticationFilter(resolver(), tenantDetailsService);
+    public OncePerRequestFilter tenantAwareAuthenticationFilter(JwtDecoder jwtDecoder) {
+        return new TenantAwareAuthenticationFilter(resolver(), tenantDetailsService, jwtDecoder);
     }
 
     @Bean
@@ -244,7 +254,8 @@ public class AuthorizationServerConfig {
 
     @Bean
     public DaoAuthenticationProvider customAuthenticationProvider() {
-        DaoAuthenticationProvider authProvider = new TemporaryPasswordAwareAuthenticationProvider(userDetailsService);
+        DaoAuthenticationProvider authProvider = new TemporaryPasswordAwareAuthenticationProvider(userDetailsService,
+                temporaryPasswordLoginService);
         authProvider.setPasswordEncoder(passwordEncoder());
         return authProvider;
     }
@@ -272,10 +283,10 @@ public class AuthorizationServerConfig {
     @Scope("prototype")
     public AuthenticationDetailsSource<HttpServletRequest, TenantAuthenticationDetails> tenantAuthDetailsSource() {
         return request -> {
-            String tenantId = request.getParameter(TENANT_ID);
+            // Set by TenantAwareAuthenticationFilter
+            FineractPlatformTenant tenant = ThreadLocalContextUtil.getTenant();
             String username = request.getParameter(UsernamePasswordAuthenticationFilter.SPRING_SECURITY_FORM_USERNAME_KEY); // "username"
-            String password = request.getParameter(UsernamePasswordAuthenticationFilter.SPRING_SECURITY_FORM_PASSWORD_KEY); // "password"
-            return new TenantAuthenticationDetails(username, tenantId, password);
+            return new TenantAuthenticationDetails(username, tenant == null ? null : tenant.getTenantIdentifier());
         };
     }
 
@@ -284,6 +295,9 @@ public class AuthorizationServerConfig {
         return context -> {
             UsernamePasswordAuthenticationToken authentication = context.getPrincipal();
             TenantAuthenticationDetails details = (TenantAuthenticationDetails) authentication.getDetails();
+            if (details == null || details.getTenantId() == null) {
+                throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, "No tenant for the sign-in", null));
+            }
             AppUser appUser = (AppUser) authentication.getPrincipal();
             List<String> roles = appUser.getRoles().stream().map(Role::getName).toList();
             List<String> scope = appUser.getAuthorities().stream().map(GrantedAuthority::getAuthority).collect(Collectors.toList());

@@ -44,85 +44,76 @@ import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.common.Utils;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 @Slf4j
 public class LoanChargeRoundingTest extends FeignLoanTestBase {
+
+    private static final String ROUNDED_TO_ZERO_CODE = "error.msg.loanCharge.cannot.be.added.as.amount.rounded.to.zero";
 
     private Long clientId;
 
     private static final String DATE = "01 January 2026";
     private static final String LATER_DATE = "01 June 2026";
 
-    @BeforeEach
-    public void setup() {
+    @BeforeAll
+    public void createSharedClient() {
         clientId = createClient();
     }
 
-    /** FLAT CHARGE **/
+    /** FLAT, PERCENTAGE OF AMOUNT AND PERCENTAGE OF AMOUNT + INTEREST CHARGES ON ONE APPROVED LOAN **/
     @Test
-    public void shouldApplyRoundingRules_forFlatCharge() {
+    public void shouldApplyRoundingRules_forChargesOnApprovedLoan() {
         runAt(DATE, () -> {
 
             Long productId = createLoanProduct(0, 1);
 
             Long loanId = applyAndApproveLoan(productId, 10000.0, 1);
 
-            ChargeCreateResponse chargeResponse = createFlatCharge(19.8);
+            // Flat charge that rounds to zero
+            ChargeCreateResponse flatZeroCharge = createFlatCharge(0.5);
+            assertNotNull(flatZeroCharge.getResourceId());
+            assertAddChargeFailsAsRoundedToZero(loanId, flatZeroCharge.getResourceId(), DATE, 0.5);
 
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), DATE, 19.8);
+            // Percentage of amount charge that rounds to zero
+            ChargeCreateResponse percentageZeroCharge = createPercentageOfAmountCharge(0.005);
+            assertNotNull(percentageZeroCharge.getResourceId());
+            assertAddChargeFailsAsRoundedToZero(loanId, percentageZeroCharge.getResourceId(), DATE, 0.005);
 
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
+            assertNoChargesPersisted(loanId, flatZeroCharge.getResourceId(), percentageZeroCharge.getResourceId());
 
-            BigDecimal expectedChargeAmount = applyRoundingRules(new BigDecimal("19.8"), 0, 1);
+            BigDecimal principal = getLoanPrincipal(loanId);
 
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-        });
-    }
+            // Flat charge
+            ChargeCreateResponse flatCharge = createFlatCharge(19.8);
+            assertNotNull(flatCharge.getResourceId());
+            addLoanCharge(loanId, flatCharge.getResourceId(), DATE, 19.8);
+            assertBigDecimalEquals(applyRoundingRules(new BigDecimal("19.8"), 0, 1),
+                    getLoanChargeAmount(loanId, flatCharge.getResourceId()));
 
-    @Test
-    public void shouldRoundUpFlatCharge_whenValueIsAboveHalf() {
-        runAt(DATE, () -> {
+            // Flat charge that rounds up
+            ChargeCreateResponse flatRoundUpCharge = createFlatCharge(0.6);
+            assertNotNull(flatRoundUpCharge.getResourceId());
+            addLoanCharge(loanId, flatRoundUpCharge.getResourceId(), DATE, 0.6);
+            BigDecimal flatRoundUpAmount = getLoanChargeAmount(loanId, flatRoundUpCharge.getResourceId());
+            assertBigDecimalEquals(applyRoundingRules(new BigDecimal("0.6"), 0, 1), flatRoundUpAmount);
+            assertBigDecimalEquals(BigDecimal.ONE, flatRoundUpAmount);
 
-            Long productId = createLoanProduct(0, 1);
+            // Percentage of amount charge that rounds up
+            ChargeCreateResponse percentageRoundUpCharge = createPercentageOfAmountCharge(0.006);
+            assertNotNull(percentageRoundUpCharge.getResourceId());
+            addLoanCharge(loanId, percentageRoundUpCharge.getResourceId(), DATE, 0.006);
+            BigDecimal percentageRoundUpAmount = getLoanChargeAmount(loanId, percentageRoundUpCharge.getResourceId());
+            assertBigDecimalEquals(calculateExpectedPercentageCharge(principal.toPlainString(), "0.00006", 0, 1), percentageRoundUpAmount);
+            assertBigDecimalEquals(BigDecimal.ONE, percentageRoundUpAmount);
 
-            Long loanId = applyAndApproveLoan(productId, 10000.0, 1);
-
-            ChargeCreateResponse chargeResponse = createFlatCharge(0.6);
-
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), DATE, 0.6);
-
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
-
-            BigDecimal expectedChargeAmount = applyRoundingRules(new BigDecimal("0.6"), 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-            assertBigDecimalEquals(BigDecimal.ONE, actualChargeAmount);
-        });
-    }
-
-    @Test
-    public void shouldFailToAddFlatCharge_whenAmountRoundsToZero() {
-        runAt(DATE, () -> {
-
-            Long productId = createLoanProduct(0, 1);
-
-            Long loanId = applyAndApproveLoan(productId, 10000.0, 1);
-
-            ChargeCreateResponse chargeResponse = createFlatCharge(0.5);
-            assertNotNull(chargeResponse.getResourceId());
-
-            PostLoansLoanIdChargesRequest request = buildLoanChargeRequest(chargeResponse.getResourceId(), DATE, 0.5);
-
-            CallFailedRuntimeException exception = loanHelper.addLoanChargeExpectingError(loanId, request);
-
-            assertEquals(403, exception.getStatus());
-            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.cannot.be.added.as.amount.rounded.to.zero");
-
-            assertNoChargesPersisted(loanId, chargeResponse.getResourceId());
+            // Percentage of amount + interest charge before interest accrual
+            ChargeCreateResponse amountPlusInterestCharge = createPercentageOfAmountPlusInterestCharge(2.536);
+            assertNotNull(amountPlusInterestCharge.getResourceId());
+            addLoanCharge(loanId, amountPlusInterestCharge.getResourceId(), DATE, 2.536);
+            assertBigDecimalEquals(calculateExpectedPercentageCharge(principal.toPlainString(), "0.02536", 0, 1),
+                    getLoanChargeAmount(loanId, amountPlusInterestCharge.getResourceId()));
         });
     }
 
@@ -151,77 +142,9 @@ public class LoanChargeRoundingTest extends FeignLoanTestBase {
         });
     }
 
+    /** PERCENTAGE OF AMOUNT + INTEREST AND PERCENTAGE OF INTEREST AFTER INTEREST ACCRUAL VIA COB **/
     @Test
-    public void shouldRoundUpPercentageOfAmountCharge_whenValueIsAboveHalf() {
-        runAt(DATE, () -> {
-
-            Long productId = createLoanProduct(0, 1);
-
-            Long loanId = applyAndApproveLoan(productId, 10000.0, 1);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfAmountCharge(0.006);
-
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), DATE, 0.006);
-
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
-
-            BigDecimal principal = getLoanPrincipal(loanId);
-
-            BigDecimal expectedChargeAmount = calculateExpectedPercentageCharge(principal.toPlainString(), "0.00006", 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-            assertBigDecimalEquals(BigDecimal.ONE, actualChargeAmount);
-        });
-    }
-
-    @Test
-    public void shouldFailToAddPercentageOfAmountCharge_whenRoundedToZero() {
-        runAt(DATE, () -> {
-            Long productId = createLoanProduct(0, 1);
-
-            Long loanId = applyAndApproveLoan(productId, 10000.0, 1);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfAmountCharge(0.005);
-            assertNotNull(chargeResponse.getResourceId());
-
-            PostLoansLoanIdChargesRequest request = buildLoanChargeRequest(chargeResponse.getResourceId(), DATE, 0.005);
-
-            CallFailedRuntimeException exception = loanHelper.addLoanChargeExpectingError(loanId, request);
-
-            assertEquals(403, exception.getStatus());
-            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.cannot.be.added.as.amount.rounded.to.zero");
-
-            assertNoChargesPersisted(loanId, chargeResponse.getResourceId());
-        });
-    }
-
-    /** PERCENTAGE OF AMOUNT + INTEREST CHARGE **/
-    @Test
-    public void shouldApplyRoundingRules_forPercentageOfAmountPlusInterestCharge_beforeInterestAccrual() {
-        runAt(DATE, () -> {
-
-            Long productId = createLoanProduct(0, 1);
-
-            Long loanId = applyAndApproveLoan(productId, 10000.0, 1);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfAmountPlusInterestCharge(2.536);
-
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), DATE, 2.536);
-
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
-
-            BigDecimal principal = getLoanPrincipal(loanId);
-
-            BigDecimal expectedChargeAmount = calculateExpectedPercentageCharge(principal.toPlainString(), "0.02536", 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-        });
-    }
-
-    @Test
-    public void shouldApplyRoundingRules_forPercentageOfAmountPlusInterestCharge_afterInterestAccrualViaCOB() {
+    public void shouldApplyRoundingRules_forInterestBasedCharges_afterInterestAccrualViaCOB() {
         AtomicReference<Long> loanIdRef = new AtomicReference<>();
 
         runAt(DATE, () -> {
@@ -234,23 +157,26 @@ public class LoanChargeRoundingTest extends FeignLoanTestBase {
 
             BigDecimal totalInterest = executeCobAndGetTotalInterest(loanId);
 
-            ChargeCreateResponse chargeResponse = createPercentageOfAmountPlusInterestCharge(2.536);
-
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), LATER_DATE, 2.536);
-
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
-
+            // Percentage of amount + interest charge
+            ChargeCreateResponse amountPlusInterestCharge = createPercentageOfAmountPlusInterestCharge(2.536);
+            assertNotNull(amountPlusInterestCharge.getResourceId());
+            addLoanCharge(loanId, amountPlusInterestCharge.getResourceId(), LATER_DATE, 2.536);
             BigDecimal base = new BigDecimal("10000").add(totalInterest);
+            assertBigDecimalEquals(calculateExpectedPercentageCharge(base.toPlainString(), "0.02536", 0, 1),
+                    getLoanChargeAmount(loanId, amountPlusInterestCharge.getResourceId()));
 
-            BigDecimal expectedChargeAmount = calculateExpectedPercentageCharge(base.toPlainString(), "0.02536", 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
+            // Percentage of interest charge
+            totalInterest = getTotalInterest(loanId);
+            ChargeCreateResponse interestCharge = createPercentageOfInterestCharge(2.536);
+            assertNotNull(interestCharge.getResourceId());
+            addLoanCharge(loanId, interestCharge.getResourceId(), LATER_DATE, 2.536);
+            assertBigDecimalEquals(calculateExpectedPercentageCharge(totalInterest.toPlainString(), "0.02536", 0, 1),
+                    getLoanChargeAmount(loanId, interestCharge.getResourceId()));
         });
     }
 
     @Test
-    public void shouldRoundUpPercentageOfAmountPlusInterestCharge_whenValueIsAboveHalf() {
+    public void shouldRoundInterestBasedCharges_onSmallLoan_afterInterestAccrualViaCOB() {
         AtomicReference<Long> loanIdRef = new AtomicReference<>();
 
         runAt(DATE, () -> {
@@ -263,137 +189,41 @@ public class LoanChargeRoundingTest extends FeignLoanTestBase {
 
             BigDecimal totalInterest = executeCobAndGetTotalInterest(loanId);
 
-            ChargeCreateResponse chargeResponse = createPercentageOfAmountPlusInterestCharge(0.56);
+            // Percentage of amount + interest charge that rounds to zero
+            ChargeCreateResponse amountPlusInterestZeroCharge = createPercentageOfAmountPlusInterestCharge(0.38);
+            assertNotNull(amountPlusInterestZeroCharge.getResourceId());
+            assertAddChargeFailsAsRoundedToZero(loanId, amountPlusInterestZeroCharge.getResourceId(), DATE, 0.38);
 
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), LATER_DATE, 0.56);
+            // Percentage of interest charge that rounds to zero
+            ChargeCreateResponse interestZeroCharge = createPercentageOfInterestCharge(1.68);
+            assertNotNull(interestZeroCharge.getResourceId());
+            assertAddChargeFailsAsRoundedToZero(loanId, interestZeroCharge.getResourceId(), DATE, 1.68);
 
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
+            assertNoChargesPersisted(loanId, amountPlusInterestZeroCharge.getResourceId(), interestZeroCharge.getResourceId());
 
+            // Percentage of amount + interest charge that rounds up
+            ChargeCreateResponse amountPlusInterestCharge = createPercentageOfAmountPlusInterestCharge(0.56);
+            assertNotNull(amountPlusInterestCharge.getResourceId());
+            addLoanCharge(loanId, amountPlusInterestCharge.getResourceId(), LATER_DATE, 0.56);
+            BigDecimal amountPlusInterestAmount = getLoanChargeAmount(loanId, amountPlusInterestCharge.getResourceId());
             BigDecimal base = new BigDecimal("100").add(totalInterest);
+            assertBigDecimalEquals(calculateExpectedPercentageCharge(base.toPlainString(), "0.0056", 0, 1), amountPlusInterestAmount);
+            assertBigDecimalEquals(BigDecimal.ONE, amountPlusInterestAmount);
 
-            BigDecimal expectedChargeAmount = calculateExpectedPercentageCharge(base.toPlainString(), "0.0056", 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-            assertBigDecimalEquals(BigDecimal.ONE, actualChargeAmount);
+            // Percentage of interest charge that rounds up
+            totalInterest = getTotalInterest(loanId);
+            ChargeCreateResponse interestCharge = createPercentageOfInterestCharge(2.068);
+            assertNotNull(interestCharge.getResourceId());
+            addLoanCharge(loanId, interestCharge.getResourceId(), LATER_DATE, 2.068);
+            BigDecimal interestAmount = getLoanChargeAmount(loanId, interestCharge.getResourceId());
+            assertBigDecimalEquals(calculateExpectedPercentageCharge(totalInterest.toPlainString(), "0.02068", 0, 1), interestAmount);
+            assertBigDecimalEquals(BigDecimal.ONE, interestAmount);
         });
     }
 
+    /** PERCENTAGE OF TRANCHE DISBURSEMENT AND PERCENTAGE OF DISBURSEMENT ON ONE MULTI-TRANCHE LOAN */
     @Test
-    public void shouldFailToAddPercentageOfAmountPlusInterestCharge_whenRoundedToZero() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-
-        runAt(DATE, () -> {
-            loanIdRef.set(createAndDisburseProgressiveLoan(100.0, 0, 1));
-        });
-
-        runAt(LATER_DATE, () -> {
-
-            Long loanId = loanIdRef.get();
-
-            executeCobAndGetTotalInterest(loanId);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfAmountPlusInterestCharge(0.38);
-            assertNotNull(chargeResponse.getResourceId());
-
-            PostLoansLoanIdChargesRequest request = buildLoanChargeRequest(chargeResponse.getResourceId(), DATE, 0.38);
-
-            CallFailedRuntimeException exception = loanHelper.addLoanChargeExpectingError(loanId, request);
-
-            assertEquals(403, exception.getStatus());
-            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.cannot.be.added.as.amount.rounded.to.zero");
-
-            assertNoChargesPersisted(loanId, chargeResponse.getResourceId());
-        });
-    }
-
-    /** PERCENTAGE OF INTEREST **/
-    @Test
-    public void shouldApplyRoundingRules_forPercentageOfInterestCharge() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-
-        runAt(DATE, () -> {
-            loanIdRef.set(createAndDisburseProgressiveLoan(10000.0, 0, 1));
-        });
-
-        runAt(LATER_DATE, () -> {
-
-            Long loanId = loanIdRef.get();
-
-            BigDecimal totalInterest = executeCobAndGetTotalInterest(loanId);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfInterestCharge(2.536);
-
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), LATER_DATE, 2.536);
-
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
-
-            BigDecimal expectedChargeAmount = calculateExpectedPercentageCharge(totalInterest.toPlainString(), "0.02536", 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-        });
-    }
-
-    @Test
-    public void shouldRoundUpPercentageOfInterestCharge_whenValueIsAboveHalf() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-
-        runAt(DATE, () -> {
-            loanIdRef.set(createAndDisburseProgressiveLoan(100.0, 0, 1));
-        });
-
-        runAt(LATER_DATE, () -> {
-
-            Long loanId = loanIdRef.get();
-
-            BigDecimal totalInterest = executeCobAndGetTotalInterest(loanId);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfInterestCharge(2.068);
-
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), LATER_DATE, 2.068);
-
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
-
-            BigDecimal expectedChargeAmount = calculateExpectedPercentageCharge(totalInterest.toPlainString(), "0.02068", 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-            assertBigDecimalEquals(BigDecimal.ONE, actualChargeAmount);
-        });
-    }
-
-    @Test
-    public void shouldFailToAddPercentageOfInterestCharge_whenRoundedToZero() {
-        AtomicReference<Long> loanIdRef = new AtomicReference<>();
-
-        runAt(DATE, () -> {
-            loanIdRef.set(createAndDisburseProgressiveLoan(100.0, 0, 1));
-        });
-
-        runAt(LATER_DATE, () -> {
-
-            Long loanId = loanIdRef.get();
-
-            executeCobAndGetTotalInterest(loanId);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfInterestCharge(1.68);
-            assertNotNull(chargeResponse.getResourceId());
-
-            PostLoansLoanIdChargesRequest request = buildLoanChargeRequest(chargeResponse.getResourceId(), DATE, 1.68);
-
-            CallFailedRuntimeException exception = loanHelper.addLoanChargeExpectingError(loanId, request);
-
-            assertEquals(403, exception.getStatus());
-            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.cannot.be.added.as.amount.rounded.to.zero");
-
-            assertNoChargesPersisted(loanId, chargeResponse.getResourceId());
-        });
-    }
-
-    /** PERCENTAGE OF TRANCHE DISBURSEMENT */
-    @Test
-    public void shouldApplyRoundingRules_forPercentageOfTrancheDisbursementCharge() {
+    public void shouldApplyRoundingRules_forDisbursementChargesOnMultiTrancheLoan() {
         runAt(DATE, () -> {
 
             Long productId = createMultiDisbursementLoanProduct(0, 1);
@@ -404,16 +234,36 @@ public class LoanChargeRoundingTest extends FeignLoanTestBase {
 
             Long loanId = applyAndApproveMultiTrancheLoan(productId, disbursements);
 
-            ChargeCreateResponse chargeResponse = createPercentageOfTrancheDisbursementCharge(0.5);
-            assertNotNull(chargeResponse.getResourceId());
+            // Tranche charge where one tranche rounds to zero
+            ChargeCreateResponse trancheOneZeroCharge = createPercentageOfTrancheDisbursementCharge(0.09);
+            assertNotNull(trancheOneZeroCharge.getResourceId());
+            assertAddChargeFailsAsRoundedToZero(loanId, trancheOneZeroCharge.getResourceId(), DATE, 0.09);
 
-            addLoanCharge(loanId, chargeResponse.getResourceId(), DATE, 0.5);
+            // Tranche charge where all tranches round to zero
+            ChargeCreateResponse trancheAllZeroCharge = createPercentageOfTrancheDisbursementCharge(0.04);
+            assertNotNull(trancheAllZeroCharge.getResourceId());
+            assertAddChargeFailsAsRoundedToZero(loanId, trancheAllZeroCharge.getResourceId(), DATE, 0.04);
 
-            List<GetLoansLoanIdLoanChargeData> charges = getLoanChargeData(loanId);
-            assertNotNull(charges);
-            assertEquals(2, charges.size());
+            // Disbursement charge that rounds to zero
+            ChargeCreateResponse disbursementZeroCharge = createPercentageOfDisbursementCharge(0.04);
+            assertNotNull(disbursementZeroCharge.getResourceId());
+            assertAddChargeFailsAsRoundedToZero(loanId, disbursementZeroCharge.getResourceId(), DATE, 0.04);
 
-            List<BigDecimal> actualAmounts = extractAndSortAmounts(charges);
+            List<GetLoansLoanIdLoanChargeData> chargesAfterRejections = getLoanChargeData(loanId);
+            assertTrue(chargesAfterRejections == null || chargesAfterRejections.isEmpty(),
+                    "Expected no charges since rounded amount becomes 0");
+            assertNoChargesPersisted(loanId, trancheOneZeroCharge.getResourceId(), trancheAllZeroCharge.getResourceId(),
+                    disbursementZeroCharge.getResourceId());
+
+            // Tranche charge
+            ChargeCreateResponse trancheCharge = createPercentageOfTrancheDisbursementCharge(0.5);
+            assertNotNull(trancheCharge.getResourceId());
+            addLoanCharge(loanId, trancheCharge.getResourceId(), DATE, 0.5);
+
+            List<GetLoansLoanIdLoanChargeData> trancheCharges = getLoanChargesByChargeId(loanId, trancheCharge.getResourceId());
+            assertEquals(2, trancheCharges.size());
+
+            List<BigDecimal> actualAmounts = extractAndSortAmounts(trancheCharges);
             assertTrue(actualAmounts.stream().allMatch(amount -> amount.compareTo(BigDecimal.ZERO) > 0));
 
             List<BigDecimal> expectedAmounts = calculateExpectedTrancheCharges(disbursements, "0.005", 0, 1);
@@ -421,152 +271,25 @@ public class LoanChargeRoundingTest extends FeignLoanTestBase {
             assertFalse(expectedAmounts.isEmpty());
             assertEquals(expectedAmounts.size(), actualAmounts.size());
             assertBigDecimalListEquals(expectedAmounts, actualAmounts);
-        });
-    }
 
-    @Test
-    public void shouldFailToAddPercentageOfTrancheDisbursementCharge_whenAnyTrancheRoundsToZero() {
-        runAt(DATE, () -> {
+            // Disbursement charge
+            ChargeCreateResponse disbursementCharge = createPercentageOfDisbursementCharge(0.5);
+            assertNotNull(disbursementCharge.getResourceId());
+            addLoanCharge(loanId, disbursementCharge.getResourceId(), DATE, 0.5);
+            assertEquals(1, getLoanChargesByChargeId(loanId, disbursementCharge.getResourceId()).size());
+            assertBigDecimalEquals(calculateExpectedPercentageCharge("615", "0.005", 0, 1),
+                    getLoanChargeAmount(loanId, disbursementCharge.getResourceId()));
 
-            Long productId = createMultiDisbursementLoanProduct(0, 1);
+            // Disbursement charge that rounds up
+            ChargeCreateResponse disbursementRoundUpCharge = createPercentageOfDisbursementCharge(0.09);
+            assertNotNull(disbursementRoundUpCharge.getResourceId());
+            addLoanCharge(loanId, disbursementRoundUpCharge.getResourceId(), DATE, 0.09);
+            assertEquals(1, getLoanChargesByChargeId(loanId, disbursementRoundUpCharge.getResourceId()).size());
+            BigDecimal disbursementRoundUpAmount = getLoanChargeAmount(loanId, disbursementRoundUpCharge.getResourceId());
+            assertBigDecimalEquals(calculateExpectedPercentageCharge("615", "0.0009", 0, 1), disbursementRoundUpAmount);
+            assertBigDecimalEquals(BigDecimal.ONE, disbursementRoundUpAmount);
 
-            List<PostLoansDisbursementData> disbursements = List.of(
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 January 2026").principal(new BigDecimal("615")),
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 February 2026").principal(new BigDecimal("385")));
-
-            Long loanId = applyAndApproveMultiTrancheLoan(productId, disbursements);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfTrancheDisbursementCharge(0.09);
-            assertNotNull(chargeResponse.getResourceId());
-
-            PostLoansLoanIdChargesRequest request = buildLoanChargeRequest(chargeResponse.getResourceId(), DATE, 0.09);
-
-            CallFailedRuntimeException exception = loanHelper.addLoanChargeExpectingError(loanId, request);
-
-            assertEquals(403, exception.getStatus());
-            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.cannot.be.added.as.amount.rounded.to.zero");
-
-            List<GetLoansLoanIdLoanChargeData> charges = getLoanChargeData(loanId);
-            assertTrue(charges == null || charges.isEmpty(), "Expected no charges since rounded amount becomes 0");
-
-            assertNoChargesPersisted(loanId, chargeResponse.getResourceId());
-        });
-    }
-
-    @Test
-    public void shouldFailToAddAnyCharges_whenAllRoundedChargesBecomeZero_forPercentageOfTrancheDisbursementCharge() {
-        runAt(DATE, () -> {
-
-            Long productId = createMultiDisbursementLoanProduct(0, 1);
-
-            List<PostLoansDisbursementData> disbursements = List.of(
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 January 2026").principal(new BigDecimal("615")),
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 February 2026").principal(new BigDecimal("385")));
-
-            Long loanId = applyAndApproveMultiTrancheLoan(productId, disbursements);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfTrancheDisbursementCharge(0.04);
-            assertNotNull(chargeResponse.getResourceId());
-
-            PostLoansLoanIdChargesRequest request = buildLoanChargeRequest(chargeResponse.getResourceId(), DATE, 0.04);
-
-            CallFailedRuntimeException exception = loanHelper.addLoanChargeExpectingError(loanId, request);
-
-            assertEquals(403, exception.getStatus());
-            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.cannot.be.added.as.amount.rounded.to.zero");
-
-            List<GetLoansLoanIdLoanChargeData> charges = getLoanChargeData(loanId);
-            assertTrue(charges == null || charges.isEmpty(), "Expected no charges since rounded amount becomes 0");
-
-            assertNoChargesPersisted(loanId, chargeResponse.getResourceId());
-        });
-    }
-
-    /** PERCENTAGE OF DISBURSEMENT */
-    @Test
-    public void shouldApplyRoundingRules_forPercentageOfDisbursementCharge() {
-        runAt(DATE, () -> {
-
-            Long productId = createMultiDisbursementLoanProduct(0, 1);
-
-            List<PostLoansDisbursementData> disbursements = List.of(
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 January 2026").principal(new BigDecimal("615")),
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 February 2026").principal(new BigDecimal("385")));
-
-            Long loanId = applyAndApproveMultiTrancheLoan(productId, disbursements);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfDisbursementCharge(0.5);
-
-            assertNotNull(chargeResponse.getResourceId());
-            addLoanCharge(loanId, chargeResponse.getResourceId(), DATE, 0.5);
-
-            List<GetLoansLoanIdLoanChargeData> charges = getLoanChargeData(loanId);
-
-            assertNotNull(charges);
-            assertEquals(1, charges.size());
-
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
-
-            BigDecimal expectedChargeAmount = calculateExpectedPercentageCharge("615", "0.005", 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-        });
-    }
-
-    @Test
-    public void shouldRoundUpPercentageOfDisbursementCharge_whenValueIsAboveHalf() {
-        runAt(DATE, () -> {
-
-            Long productId = createMultiDisbursementLoanProduct(0, 1);
-
-            List<PostLoansDisbursementData> disbursements = List.of(
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 January 2026").principal(new BigDecimal("615")),
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 February 2026").principal(new BigDecimal("385")));
-
-            Long loanId = applyAndApproveMultiTrancheLoan(productId, disbursements);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfDisbursementCharge(0.09);
-            assertNotNull(chargeResponse.getResourceId());
-
-            addLoanCharge(loanId, chargeResponse.getResourceId(), DATE, 0.09);
-
-            List<GetLoansLoanIdLoanChargeData> charges = getLoanChargeData(loanId);
-
-            assertNotNull(charges);
-            assertEquals(1, charges.size());
-
-            BigDecimal actualChargeAmount = getLoanChargeAmount(loanId, chargeResponse.getResourceId());
-
-            BigDecimal expectedChargeAmount = calculateExpectedPercentageCharge("615", "0.0009", 0, 1);
-
-            assertBigDecimalEquals(expectedChargeAmount, actualChargeAmount);
-            assertBigDecimalEquals(BigDecimal.ONE, actualChargeAmount);
-        });
-    }
-
-    @Test
-    public void shouldFailToAddPercentageOfDisbursementCharge_whenRoundedToZero() {
-        runAt(DATE, () -> {
-
-            Long productId = createMultiDisbursementLoanProduct(0, 1);
-
-            List<PostLoansDisbursementData> disbursements = List.of(
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 January 2026").principal(new BigDecimal("615")),
-                    new PostLoansDisbursementData().expectedDisbursementDate("01 February 2026").principal(new BigDecimal("385")));
-
-            Long loanId = applyAndApproveMultiTrancheLoan(productId, disbursements);
-
-            ChargeCreateResponse chargeResponse = createPercentageOfDisbursementCharge(0.04);
-            assertNotNull(chargeResponse.getResourceId());
-
-            PostLoansLoanIdChargesRequest request = buildLoanChargeRequest(chargeResponse.getResourceId(), DATE, 0.04);
-
-            CallFailedRuntimeException exception = loanHelper.addLoanChargeExpectingError(loanId, request);
-
-            assertEquals(403, exception.getStatus());
-            assertErrorGlobalisationCode(exception, "error.msg.loanCharge.cannot.be.added.as.amount.rounded.to.zero");
-
-            assertNoChargesPersisted(loanId, chargeResponse.getResourceId());
+            assertEquals(4, getLoanChargeData(loanId).size());
         });
     }
 
@@ -767,7 +490,10 @@ public class LoanChargeRoundingTest extends FeignLoanTestBase {
 
     private BigDecimal executeCobAndGetTotalInterest(Long loanId) {
         executeInlineCOB(loanId);
+        return getTotalInterest(loanId);
+    }
 
+    private BigDecimal getTotalInterest(Long loanId) {
         GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
 
         BigDecimal totalInterest = loanDetails.getRepaymentSchedule().getPeriods().stream()
@@ -778,11 +504,27 @@ public class LoanChargeRoundingTest extends FeignLoanTestBase {
         return totalInterest;
     }
 
-    private void assertNoChargesPersisted(Long loanId, Long chargeId) {
+    private void assertAddChargeFailsAsRoundedToZero(Long loanId, Long chargeId, String dueDate, Double amount) {
+        PostLoansLoanIdChargesRequest request = buildLoanChargeRequest(chargeId, dueDate, amount);
+
+        CallFailedRuntimeException exception = loanHelper.addLoanChargeExpectingError(loanId, request);
+
+        assertEquals(403, exception.getStatus());
+        assertErrorGlobalisationCode(exception, ROUNDED_TO_ZERO_CODE);
+    }
+
+    private List<GetLoansLoanIdLoanChargeData> getLoanChargesByChargeId(Long loanId, Long chargeId) {
+        List<GetLoansLoanIdLoanChargeData> charges = getLoanChargeData(loanId);
+        assertNotNull(charges);
+        return charges.stream().filter(c -> Objects.equals(c.getChargeId(), chargeId)).toList();
+    }
+
+    private void assertNoChargesPersisted(Long loanId, Long... chargeIds) {
         List<GetLoansLoanIdLoanChargeData> charges = getLoanChargeData(loanId);
 
-        boolean chargeExists = charges != null && charges.stream().anyMatch(c -> Objects.equals(c.getChargeId(), chargeId));
-
-        assertFalse(chargeExists, "Expected charge not to persist since rounded amount becomes 0");
+        for (Long chargeId : chargeIds) {
+            boolean chargeExists = charges != null && charges.stream().anyMatch(c -> Objects.equals(c.getChargeId(), chargeId));
+            assertFalse(chargeExists, "Expected charge " + chargeId + " not to persist since rounded amount becomes 0");
+        }
     }
 }

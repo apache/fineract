@@ -152,6 +152,12 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         public Integer breachGraceDays;
         @Schema(example = "DISBURSEMENT", description = "Breach start type: LOAN_CREATION or DISBURSEMENT")
         public String breachStartType;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the delinquency range period that "
+                + "contains the chargeback date. True when not given")
+        public Boolean chargebackRaisesDelinquencyMinimumPayment;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the breach period that "
+                + "contains the chargeback date. True when not given")
+        public Boolean chargebackRaisesBreachMinimumPayment;
 
         // Configurable attributes
         public PostAllowAttributeOverrides allowAttributeOverrides;
@@ -396,6 +402,12 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         @Schema(example = "0", description = "Number of days to shift the start of the first breach schedule period after disbursement")
         public Integer breachGraceDays;
         public StringEnumOptionData breachStartType;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the delinquency range period that "
+                + "contains the chargeback date")
+        public Boolean chargebackRaisesDelinquencyMinimumPayment;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the breach period that "
+                + "contains the chargeback date")
+        public Boolean chargebackRaisesBreachMinimumPayment;
 
         // Configurable attributes
         public GetConfigurableAttributes allowAttributeOverrides;
@@ -512,6 +524,12 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
 
         private GetWorkingCapitalLoanProductsTemplateResponse() {}
 
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the delinquency range period that "
+                + "contains the chargeback date: the default of a new product")
+        public Boolean chargebackRaisesDelinquencyMinimumPayment;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the breach period that "
+                + "contains the chargeback date: the default of a new product")
+        public Boolean chargebackRaisesBreachMinimumPayment;
         public List<FundData> fundOptions;
         public List<PaymentTypeData> paymentTypeOptions;
         public List<ChargeData> chargeOptions;
@@ -622,6 +640,12 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         @Schema(example = "0", description = "Number of days to shift the start of the first breach schedule period after disbursement")
         public Integer breachGraceDays;
         public StringEnumOptionData breachStartType;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the delinquency range period that "
+                + "contains the chargeback date")
+        public Boolean chargebackRaisesDelinquencyMinimumPayment;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the breach period that "
+                + "contains the chargeback date")
+        public Boolean chargebackRaisesBreachMinimumPayment;
 
         // Configurable attributes
         public GetWorkingCapitalLoanProductsResponse.GetConfigurableAttributes allowAttributeOverrides;
@@ -730,6 +754,12 @@ public final class WorkingCapitalLoanProductApiResourceSwagger {
         public Integer breachGraceDays;
         @Schema(example = "DISBURSEMENT", description = "Breach start type: LOAN_CREATION or DISBURSEMENT")
         public String breachStartType;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the delinquency range period that "
+                + "contains the chargeback date. A change applies only to loans created after it")
+        public Boolean chargebackRaisesDelinquencyMinimumPayment;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the breach period that "
+                + "contains the chargeback date. A change applies only to loans created after it")
+        public Boolean chargebackRaisesBreachMinimumPayment;
 
         // Configurable attributes
         public PostWorkingCapitalLoanProductsRequest.PostAllowAttributeOverrides allowAttributeOverrides;

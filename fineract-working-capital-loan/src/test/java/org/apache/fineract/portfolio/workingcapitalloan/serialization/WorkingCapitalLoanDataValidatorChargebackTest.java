@@ -63,9 +63,9 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 /**
- * Pins the rules of a chargeback request: it is taken against an active repayment, on an active, closed (obligations
- * met) or overpaid loan, for a positive amount in the currency's scale that, with the chargebacks already booked
- * against that repayment, does not exceed it. It takes no transaction date.
+ * Pins the rules of a chargeback request: it is taken against an active repayment, on an active loan, for a positive
+ * amount in the currency's scale that, with the chargebacks already booked against that repayment, does not exceed it.
+ * It takes no transaction date.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -175,14 +175,8 @@ class WorkingCapitalLoanDataValidatorChargebackTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = LoanStatus.class, names = { "ACTIVE", "CLOSED_OBLIGATIONS_MET", "OVERPAID" })
-    void shouldAcceptLoanStatus(final LoanStatus status) {
-        when(loan.getLoanStatus()).thenReturn(status);
-        assertDoesNotThrow(() -> validate(body("10.00"), BigDecimal.ZERO));
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = LoanStatus.class, names = { "CLOSED_WRITTEN_OFF", "APPROVED", "SUBMITTED_AND_PENDING_APPROVAL" })
+    @EnumSource(value = LoanStatus.class, names = { "CLOSED_OBLIGATIONS_MET", "OVERPAID", "CLOSED_WRITTEN_OFF", "APPROVED",
+            "SUBMITTED_AND_PENDING_APPROVAL" })
     void shouldRejectLoanStatus(final LoanStatus status) {
         when(loan.getLoanStatus()).thenReturn(status);
         assertRejected(body("10.00"), BigDecimal.ZERO, "chargeback.not.allowed.for.loan.status");

@@ -214,7 +214,7 @@ public enum ChargeTimeType {
      * Whether the income of a loan fee with this charge time type can be amortized.
      */
     public boolean isAllowedChargeAmortizationTime() {
-        return isTimeOfDisbursement() || isTrancheDisbursement() || isSpecifiedDueDate();
+        return isTimeOfDisbursement() || isTrancheDisbursement() || isSpecifiedDueDate() || isTimeOfDownPayment();
     }
 
     public boolean isAllowedLoanChargeTime() {

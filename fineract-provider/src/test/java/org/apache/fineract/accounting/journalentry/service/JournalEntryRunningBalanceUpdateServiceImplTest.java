@@ -20,7 +20,6 @@ package org.apache.fineract.accounting.journalentry.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -55,7 +54,6 @@ import org.apache.fineract.accounting.journalentry.domain.JournalEntryType;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.domain.OfficeRepositoryWrapper;
 import org.apache.fineract.useradministration.domain.AppUser;
@@ -91,9 +89,9 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);
+    private final PreparedStatement openingBalances = mock(PreparedStatement.class);
     private final ResultSet resultSet = mock(ResultSet.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
-    private final DatabaseSpecificSQLGenerator sqlGenerator = mock(DatabaseSpecificSQLGenerator.class);
     private final FromJsonHelper fromJsonHelper = mock(FromJsonHelper.class);
     private final JsonCommand command = mock(JsonCommand.class);
     private final PlatformSecurityContext platformSecurityContext = mock(PlatformSecurityContext.class);
@@ -111,11 +109,10 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
     @Test
     void passesNullWhenAllEntriesAreCalculated() throws SQLException {
-        JournalEntryRunningBalanceUpdateService service = service(PostgreSQLTemplates.builder().build(), null);
+        final JournalEntryRunningBalanceUpdateService service = service(PostgreSQLTemplates.builder().build(), null);
 
         service.updateRunningBalance();
 
-        verify(jdbcTemplate).queryForList(anyString(), (Object) isNull(), (Object) isNull());
         verify(jdbcTemplate).query(anyString(), any(RowMapper.class), (Object) isNull());
     }
 
@@ -214,8 +211,8 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
         assertEquals(EXPECTED_OFFICE_DATE_SQL, executedSql.get(0));
         verify(statement).setBoolean(1, false);
         verify(statement).setLong(2, OFFICE_ID);
-        verify(statement).setDate(2, Date.valueOf(earliestEntryDate));
-        verify(statement).setDate(4, Date.valueOf(earliestEntryDate));
+        verify(openingBalances).setDate(2, Date.valueOf(earliestEntryDate));
+        verify(openingBalances).setDate(4, Date.valueOf(earliestEntryDate));
     }
 
     private void assertUpdatesOrganizationRunningBalanceBatch(SQLTemplates templates) throws SQLException {
@@ -244,30 +241,32 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
                 null, null, null, null, null, null, null, null, null, null, null);
     }
 
-    private void assertUpdatesFrom(SQLTemplates templates) throws SQLException {
-        LocalDate entryDate = LocalDate.of(2026, 3, 14);
-        JournalEntryRunningBalanceUpdateService service = service(templates, Date.valueOf(entryDate));
+    private void assertUpdatesFrom(final SQLTemplates templates) throws SQLException {
+        final LocalDate entryDate = LocalDate.of(2026, 3, 14);
+        final JournalEntryRunningBalanceUpdateService service = service(templates, Date.valueOf(entryDate));
 
         service.updateRunningBalance();
 
         assertEquals(EXPECTED_SQL, executedSql.get(0));
         verify(statement).setBoolean(1, false);
-        verify(jdbcTemplate).queryForList(anyString(), eq(entryDate), eq(entryDate));
         verify(jdbcTemplate).query(anyString(), any(RowMapper.class), eq(entryDate));
     }
 
-    private JournalEntryRunningBalanceUpdateService service(SQLTemplates templates, Date minEntryDate) throws SQLException {
+    private JournalEntryRunningBalanceUpdateService service(final SQLTemplates templates, final Date minEntryDate) throws SQLException {
         executedSql.clear();
+        when(openingBalances.executeQuery()).thenAnswer(invocation -> mock(ResultSet.class));
         when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
             final String sql = invocation.getArgument(0);
             executedSql.add(sql);
-            return statement;
+            return switch (sql) {
+                case EXPECTED_SQL, EXPECTED_OFFICE_DATE_SQL, EXPECTED_OFFICE_UPDATE_SQL, EXPECTED_UPDATE_SQL -> statement;
+                default -> openingBalances;
+            };
         });
         when(statement.executeQuery()).thenReturn(resultSet);
         when(statement.executeBatch()).thenReturn(new int[] { 1 });
         when(resultSet.next()).thenReturn(true, false);
         when(resultSet.getDate(1)).thenReturn(minEntryDate);
-        when(sqlGenerator.limit(anyInt(), anyInt())).thenReturn("");
         when(fromJsonHelper.extractLongNamed(eq(JournalEntryJsonInputParams.OFFICE_ID.getValue()), any())).thenReturn(OFFICE_ID);
 
         AppUser user = mock(AppUser.class);
@@ -276,6 +275,6 @@ class JournalEntryRunningBalanceUpdateServiceImplTest {
 
         return new JournalEntryRunningBalanceUpdateServiceImpl(jdbcTemplate,
                 new SQLQueryFactory(new Configuration(templates), () -> connection), mock(OfficeRepositoryWrapper.class),
-                mock(JournalEntryDataValidator.class), fromJsonHelper, sqlGenerator, platformSecurityContext);
+                mock(JournalEntryDataValidator.class), fromJsonHelper, platformSecurityContext);
     }
 }

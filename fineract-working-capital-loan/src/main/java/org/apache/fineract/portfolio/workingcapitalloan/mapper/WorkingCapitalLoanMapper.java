@@ -81,6 +81,8 @@ public interface WorkingCapitalLoanMapper {
     @Mapping(target = "delinquencyStartType", source = "loanProductRelatedDetails", qualifiedByName = "delinquencyStartTypeData")
     @Mapping(target = "breachGraceDays", source = "loanProductRelatedDetails.breachGraceDays")
     @Mapping(target = "breachStartType", source = "loanProductRelatedDetails", qualifiedByName = "breachStartTypeData")
+    @Mapping(target = "chargebackRaisesDelinquencyMinimumPayment", source = "loanProductRelatedDetails", qualifiedByName = "chargebackRaisesDelinquencyMinimumPaymentData")
+    @Mapping(target = "chargebackRaisesBreachMinimumPayment", source = "loanProductRelatedDetails", qualifiedByName = "chargebackRaisesBreachMinimumPaymentData")
     @Mapping(target = "breachStartDate", ignore = true)
     @Mapping(target = "breachEffectiveStartDate", ignore = true)
     @Mapping(target = "delinquencyStartDate", ignore = true)
@@ -146,6 +148,16 @@ public interface WorkingCapitalLoanMapper {
     @Named("breachStartTypeData")
     default StringEnumOptionData breachStartTypeData(final WorkingCapitalLoanProductRelatedDetails detail) {
         return (detail != null && detail.getBreachStartType() != null) ? detail.getBreachStartType().toStringEnumOptionData() : null;
+    }
+
+    @Named("chargebackRaisesDelinquencyMinimumPaymentData")
+    default boolean chargebackRaisesDelinquencyMinimumPaymentData(final WorkingCapitalLoanProductRelatedDetails detail) {
+        return detail != null && detail.isChargebackRaisesDelinquencyMinimumPayment();
+    }
+
+    @Named("chargebackRaisesBreachMinimumPaymentData")
+    default boolean chargebackRaisesBreachMinimumPaymentData(final WorkingCapitalLoanProductRelatedDetails detail) {
+        return detail != null && detail.isChargebackRaisesBreachMinimumPayment();
     }
 
     @Named("amortizationTypeData")

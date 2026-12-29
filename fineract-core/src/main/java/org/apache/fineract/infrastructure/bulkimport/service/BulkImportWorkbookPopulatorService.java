@@ -24,6 +24,8 @@ import org.apache.fineract.infrastructure.bulkimport.data.LookupMode;
 public interface BulkImportWorkbookPopulatorService {
 
     /**
+     * Returns the bulk import template of the given entity type.
+     *
      * @param lookupMode
      *            controls whether tenant-wide lookup sheets (clients, offices) and their in-sheet dropdown/VLOOKUP
      *            machinery are embedded in the template (see {@link LookupMode}). Honoured by templates that opt in

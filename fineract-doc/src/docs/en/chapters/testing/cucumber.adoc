@@ -171,15 +171,15 @@ mysql -u root -pmysql fineract_default -e \
 [source,bash]
 ----
 # Start Fineract with test profile enabled for E2E
-./gradlew bootRun -Dspring.profiles.active=test
+SPRING_PROFILES_ACTIVE=test ./gradlew bootRun
 ----
 
-IMPORTANT: When running E2E tests that hit endpoints/APIs backed by beans annotated with `@Profile(FineractProfiles.TEST)`, the provider startup must include `-Dspring.profiles.active=test`. Without this, test-profile-only components are not loaded.
+IMPORTANT: Some E2E tests use endpoints from beans that have the `@Profile(FineractProfiles.TEST)` annotation. For these tests, set the environment variable `SPRING_PROFILES_ACTIVE=test` when you start Fineract. Without this variable, Fineract does not load these beans. Do not use `-Dspring.profiles.active=test` with `bootRun`. Gradle keeps that property and does not send it to Fineract.
 
 Wait for Fineract to be fully started. You can verify by checking:
 [source,bash]
 ----
-curl -k https://localhost:8443/actuator/health
+curl -k https://localhost:8443/fineract-provider/actuator/health
 ----
 
 ==== Step 2: Enable Business Date (if needed)
@@ -211,7 +211,7 @@ INITIALIZATION_ENABLED=true ../gradlew cucumber
 *Run Specific Feature File*:
 [source,bash]
 ----
-../gradlew cucumber -Pcucumber.features="src/test/resources/features/Loan.feature"
+../gradlew cucumber -Pcucumber.features="src/test/resources/features/Loan-Part1.feature"
 ----
 
 *Run Tests by Tag*:
@@ -253,11 +253,11 @@ INITIALIZATION_ENABLED=true \
 # Single feature
 ../gradlew cucumber -Pcucumber.features="src/test/resources/features/Client.feature"
 
-# Multiple features
-../gradlew cucumber -Pcucumber.features="src/test/resources/features/Client.feature:src/test/resources/features/Loan.feature"
+# Multiple features: "cucumber.features" accepts only one path, thus use the tags of the features
+../gradlew cucumber -Pcucumber.tags="@ClientFeature or @LoanFeature"
 
 # Specific scenario by line number
-../gradlew cucumber -Pcucumber.features="src/test/resources/features/Loan.feature:45"
+../gradlew cucumber -Pcucumber.features="src/test/resources/features/Loan-Part1.feature:5"
 ----
 
 ==== Tag-Based Execution
@@ -274,10 +274,10 @@ INITIALIZATION_ENABLED=true \
 ../gradlew cucumber -Pcucumber.tags="@Smoke or @TestRailId:C16"
 
 # Exclude tags
-../gradlew cucumber -Pcucumber.tags="not @ignore"
+../gradlew cucumber -Pcucumber.tags="not @Skip"
 
 # Complex tag expression
-../gradlew cucumber -Pcucumber.tags="@Smoke and not @ignore"
+../gradlew cucumber -Pcucumber.tags="@Smoke and not @Skip"
 ----
 
 ==== Report Generation
@@ -439,7 +439,7 @@ cd fineract-e2e-tests-runner
 [source,bash]
 ----
 # Verify Fineract is running
-curl -k https://localhost:8443/actuator/health
+curl -k https://localhost:8443/fineract-provider/actuator/health
 
 # Check if port is in use
 netstat -tulpn | grep 8443

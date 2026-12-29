@@ -18,98 +18,113 @@
  */
 package org.apache.fineract.infrastructure.reportmailingjob.service;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.time.ZonedDateTime;
-import java.util.ArrayList;
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Order;
+import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeSet;
+import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.Page;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJobRunHistoryData;
-import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import org.apache.fineract.query.QMReportMailingJobRunHistory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class ReportMailingJobRunHistoryReadPlatformServiceImpl implements ReportMailingJobRunHistoryReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final ReportMailingJobRunHistoryMapper reportMailingJobRunHistoryMapper;
-    private final ColumnValidator columnValidator;
-    private final PaginationHelper paginationHelper;
+    private static final QMReportMailingJobRunHistory RUN_HISTORY = new QMReportMailingJobRunHistory("rmjrh");
 
-    @Autowired
-    public ReportMailingJobRunHistoryReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, final ColumnValidator columnValidator,
-            DatabaseSpecificSQLGenerator sqlGenerator, PaginationHelper paginationHelper) {
-        this.jdbcTemplate = jdbcTemplate;
-        this.sqlGenerator = sqlGenerator;
-        this.reportMailingJobRunHistoryMapper = new ReportMailingJobRunHistoryMapper();
-        this.columnValidator = columnValidator;
-        this.paginationHelper = paginationHelper;
-    }
+    /**
+     * Supported {@code orderBy} values for report mailing job run history, accepting both the underlying column names
+     * and the former native SQL aliases in any case.
+     */
+    private static final Map<String, Expression<?>> ORDER_BY_COLUMNS = Map.ofEntries(Map.entry("id", RUN_HISTORY.id),
+            Map.entry("job_id", RUN_HISTORY.jobId), Map.entry("reportmailingjobid", RUN_HISTORY.jobId),
+            Map.entry("start_datetime", RUN_HISTORY.startDatetime), Map.entry("startdatetime", RUN_HISTORY.startDatetime),
+            Map.entry("end_datetime", RUN_HISTORY.endDatetime), Map.entry("enddatetime", RUN_HISTORY.endDatetime),
+            Map.entry("status", RUN_HISTORY.status), Map.entry("error_message", RUN_HISTORY.errorMessage),
+            Map.entry("errormessage", RUN_HISTORY.errorMessage), Map.entry("error_log", RUN_HISTORY.errorLog),
+            Map.entry("errorlog", RUN_HISTORY.errorLog));
+
+    private final SQLQueryFactory queryFactory;
 
     @Override
+    @Transactional(readOnly = true)
     public Page<ReportMailingJobRunHistoryData> retrieveRunHistoryByJobId(final Long reportMailingJobId,
             final SearchParameters searchParameters) {
-        final StringBuilder sqlStringBuilder = new StringBuilder(200);
-        final List<Object> queryParameters = new ArrayList<>();
-
-        sqlStringBuilder.append("select " + sqlGenerator.calcFoundRows() + " ");
-        sqlStringBuilder.append(this.reportMailingJobRunHistoryMapper.reportMailingJobRunHistorySchema());
+        final SQLQuery<Tuple> query = queryFactory.select(RUN_HISTORY.id, RUN_HISTORY.jobId, RUN_HISTORY.startDatetime,
+                RUN_HISTORY.endDatetime, RUN_HISTORY.status, RUN_HISTORY.errorMessage, RUN_HISTORY.errorLog).from(RUN_HISTORY);
+        final SQLQuery<Long> countQuery = queryFactory.select(RUN_HISTORY.id.count()).from(RUN_HISTORY);
 
         if (reportMailingJobId != null) {
-            sqlStringBuilder.append(" where rmjrh.job_id = ? ");
-            queryParameters.add(reportMailingJobId);
+            query.where(RUN_HISTORY.jobId.eq(reportMailingJobId));
+            countQuery.where(RUN_HISTORY.jobId.eq(reportMailingJobId));
         }
 
-        if (searchParameters.hasOrderBy()) {
-            sqlStringBuilder.append(" order by ").append(searchParameters.getOrderBy());
-            this.columnValidator.validateSqlInjection(sqlStringBuilder.toString(), searchParameters.getOrderBy());
-            if (searchParameters.hasSortOrder()) {
-                sqlStringBuilder.append(" ").append(searchParameters.getSortOrder());
-                this.columnValidator.validateSqlInjection(sqlStringBuilder.toString(), searchParameters.getSortOrder());
+        if (searchParameters != null) {
+            if (searchParameters.hasOrderBy()) {
+                final Expression<?> column = orderByColumn(searchParameters.getOrderBy());
+                final Order order = searchParameters.hasSortOrder() ? parseSortOrder(searchParameters.getSortOrder()) : Order.ASC;
+                query.orderBy(orderSpecifier(order, column));
+            }
+
+            if (searchParameters.hasLimit()) {
+                query.limit(searchParameters.getLimit());
+                if (searchParameters.hasOffset()) {
+                    query.offset(searchParameters.getOffset());
+                }
             }
         }
 
-        if (searchParameters.hasLimit()) {
-            sqlStringBuilder.append(" ");
-            if (searchParameters.hasOffset()) {
-                sqlStringBuilder.append(sqlGenerator.limit(searchParameters.getLimit(), searchParameters.getOffset()));
-            } else {
-                sqlStringBuilder.append(sqlGenerator.limit(searchParameters.getLimit()));
-            }
-        }
+        final List<ReportMailingJobRunHistoryData> history = query.fetch().stream()
+                .map(ReportMailingJobRunHistoryReadPlatformServiceImpl::toRunHistoryData).toList();
+        final Long total = countQuery.fetchOne();
 
-        return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlStringBuilder.toString(), queryParameters.toArray(),
-                this.reportMailingJobRunHistoryMapper);
+        return new Page<>(history, total == null ? 0 : Math.toIntExact(total));
     }
 
-    private static final class ReportMailingJobRunHistoryMapper implements RowMapper<ReportMailingJobRunHistoryData> {
-
-        private String reportMailingJobRunHistorySchema() {
-            return "rmjrh.id, rmjrh.job_id as reportMailingJobId, rmjrh.start_datetime as startDateTime, "
-                    + "rmjrh.end_datetime as endDateTime, rmjrh.status, rmjrh.error_message as errorMessage, "
-                    + "rmjrh.error_log as errorLog " + "from m_report_mailing_job_run_history rmjrh";
+    private static Expression<?> orderByColumn(final String orderBy) {
+        final Expression<?> column = ORDER_BY_COLUMNS.get(orderBy.toLowerCase(Locale.ROOT));
+        if (column == null) {
+            throw new PlatformApiDataValidationException(List.of(ApiParameterError.parameterError(
+                    "validation.msg.reportmailingjob.runhistory.orderBy.value.is.not.supported", "The orderBy value '" + orderBy
+                            + "' is not supported. The supported orderBy values are " + new TreeSet<>(ORDER_BY_COLUMNS.keySet()),
+                    "orderBy", orderBy)));
         }
+        return column;
+    }
 
-        @Override
-        public ReportMailingJobRunHistoryData mapRow(ResultSet rs, int rowNum) throws SQLException {
-            final Long id = JdbcSupport.getLong(rs, "id");
-            final Long reportMailingJobId = JdbcSupport.getLong(rs, "reportMailingJobId");
-            final ZonedDateTime startDateTime = JdbcSupport.getDateTime(rs, "startDateTime");
-            final ZonedDateTime endDateTime = JdbcSupport.getDateTime(rs, "endDateTime");
-            final String status = rs.getString("status");
-            final String errorMessage = rs.getString("errorMessage");
-            final String errorLog = rs.getString("errorLog");
+    private static Order parseSortOrder(final String sortOrder) {
+        return switch (sortOrder.toUpperCase(Locale.ROOT)) {
+            case "ASC" -> Order.ASC;
+            case "DESC" -> Order.DESC;
+            default -> throw new PlatformApiDataValidationException(
+                    List.of(ApiParameterError.parameterError("validation.msg.reportmailingjob.runhistory.sortOrder.value.is.not.supported",
+                            "The sortOrder value '" + sortOrder + "' is not supported. The supported sortOrder values are ASC, DESC",
+                            "sortOrder", sortOrder)));
+        };
+    }
 
-            return ReportMailingJobRunHistoryData.newInstance(id, reportMailingJobId, startDateTime, endDateTime, status, errorMessage,
-                    errorLog);
-        }
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static OrderSpecifier<?> orderSpecifier(final Order order, final Expression<?> column) {
+        return new OrderSpecifier(order, column);
+    }
+
+    private static ReportMailingJobRunHistoryData toRunHistoryData(final Tuple row) {
+        return ReportMailingJobRunHistoryData.newInstance(row.get(RUN_HISTORY.id), row.get(RUN_HISTORY.jobId),
+                JdbcSupport.toZonedDateTime(row.get(RUN_HISTORY.startDatetime)),
+                JdbcSupport.toZonedDateTime(row.get(RUN_HISTORY.endDatetime)), row.get(RUN_HISTORY.status),
+                row.get(RUN_HISTORY.errorMessage), row.get(RUN_HISTORY.errorLog));
     }
 }

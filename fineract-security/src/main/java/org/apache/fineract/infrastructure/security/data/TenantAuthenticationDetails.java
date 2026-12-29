@@ -29,5 +29,4 @@ public class TenantAuthenticationDetails {
 
     private String userName;
     private String tenantId;
-    private String password;
 }

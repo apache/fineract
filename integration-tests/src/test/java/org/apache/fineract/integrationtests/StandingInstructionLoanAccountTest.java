@@ -84,7 +84,7 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void standingInstructionCreatedAtDisbursementIsListedByLoanAccount() {
+    public void undoDisbursalRequiresDeletingStandingInstruction() {
         runAt("01 March 2023", () -> {
             Long clientId = createClient();
             Long loanId = createDisbursedLoanWithStandingInstruction(clientId);
@@ -97,41 +97,6 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
             List<GetPageItemsStandingInstructionSwagger> withTransferType = listStandingInstructions(LOAN_REPAYMENT, null, loanId);
             assertEquals(1, withTransferType.size());
             assertEquals(loanId, withTransferType.get(0).getToAccount().getId());
-
-            List<GetPageItemsStandingInstructionSwagger> withClient = listStandingInstructions(null, clientId, loanId);
-            assertEquals(1, withClient.size());
-        });
-    }
-
-    @Test
-    public void standingInstructionJobPaysLoanDuesAndHistoryIsListedByLoanAccount() {
-        Long[] ids = new Long[2];
-        runAt("01 March 2023", () -> {
-            ids[0] = createClient();
-            ids[1] = createDisbursedLoanWithStandingInstruction(ids[0]);
-        });
-        Long loanId = ids[1];
-
-        runAt("31 March 2023", () -> {
-            SchedulerJobHelper.executeAndAwaitJob("Execute Standing Instruction");
-
-            GetLoansLoanIdResponse loan = getLoanDetails(loanId);
-            assertTrue(loan.getStatus().getClosedObligationsMet(), "Loan should be repaid by the standing instruction");
-
-            RetrieveAllStandingInstructionHistoryQueryParams queryParams = new RetrieveAllStandingInstructionHistoryQueryParams()
-                    .fromAccountId(loanId).fromAccountType(LOAN_ACCOUNT_TYPE);
-            List<GetStandingInstructionHistoryPageItemsResponse> history = List.copyOf(
-                    ok(() -> client.standingInstructionsHistory().retrieveAllStandingInstructionHistory(queryParams)).getPageItems());
-            assertEquals(1, history.size());
-            assertEquals(0, BigDecimal.valueOf(1000).compareTo(BigDecimal.valueOf(history.get(0).getAmount())));
-        });
-    }
-
-    @Test
-    public void undoDisbursalRequiresDeletingStandingInstruction() {
-        runAt("01 March 2023", () -> {
-            Long clientId = createClient();
-            Long loanId = createDisbursedLoanWithStandingInstruction(clientId);
 
             List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, loanId);
 
@@ -160,50 +125,57 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
         });
     }
 
+    /**
+     * Three loans share one run of the global standing instruction job: a fully disbursed loan, a loan with a second
+     * tranche, and a loan whose second tranche is undone.
+     */
     @Test
-    public void secondTrancheOfLoanWithStandingInstructionIsDisbursed() {
-        Long[] ids = new Long[1];
+    public void standingInstructionJobPaysLoanDues() {
+        Long[] loanIds = new Long[3];
         runAt("10 March 2023", () -> {
-            Long clientId = createClient();
-            ids[0] = createDisbursedLoanWithStandingInstruction(clientId, 600);
+            loanIds[0] = createDisbursedLoanWithStandingInstruction(createClient());
 
-            disburseLoan(ids[0], BigDecimal.valueOf(400), "10 March 2023");
+            // A second tranche keeps the standing instruction active
+            Long trancheClientId = createClient();
+            loanIds[1] = createDisbursedLoanWithStandingInstruction(trancheClientId, 600);
 
-            assertEquals(0, BigDecimal.valueOf(1000).compareTo(getLoanDetails(ids[0]).getSummary().getPrincipalDisbursed()));
-            List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, ids[0]);
-            assertEquals(1, instructions.size());
-            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), instructions.get(0).getStatus().getId());
+            disburseLoan(loanIds[1], BigDecimal.valueOf(400), "10 March 2023");
+
+            assertEquals(0, BigDecimal.valueOf(1000).compareTo(getLoanDetails(loanIds[1]).getSummary().getPrincipalDisbursed()));
+            List<GetPageItemsStandingInstructionSwagger> trancheInstructions = listStandingInstructions(null, trancheClientId, loanIds[1]);
+            assertEquals(1, trancheInstructions.size());
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), trancheInstructions.get(0).getStatus().getId());
+
+            // Undo of the last disbursal keeps the standing instruction
+            Long undoClientId = createClient();
+            loanIds[2] = createDisbursedLoanWithStandingInstruction(undoClientId, 600);
+            Long instructionId = listStandingInstructions(null, undoClientId, loanIds[2]).get(0).getId();
+            disburseLoan(loanIds[2], BigDecimal.valueOf(400), "10 March 2023");
+
+            undoLastDisbursement(loanIds[2]);
+
+            assertEquals(0, BigDecimal.valueOf(600).compareTo(getLoanDetails(loanIds[2]).getSummary().getPrincipalDisbursed()));
+            List<GetPageItemsStandingInstructionSwagger> undoInstructions = listStandingInstructions(null, undoClientId, loanIds[2]);
+            assertEquals(1, undoInstructions.size());
+            assertEquals(instructionId, undoInstructions.get(0).getId());
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), undoInstructions.get(0).getStatus().getId());
         });
 
         runAt("31 March 2023", () -> {
             SchedulerJobHelper.executeAndAwaitJob("Execute Standing Instruction");
 
-            assertTrue(getLoanDetails(ids[0]).getStatus().getClosedObligationsMet(), "The instruction should repay both tranches");
-        });
-    }
+            GetLoansLoanIdResponse loan = getLoanDetails(loanIds[0]);
+            assertTrue(loan.getStatus().getClosedObligationsMet(), "Loan should be repaid by the standing instruction");
 
-    @Test
-    public void undoLastDisbursalKeepsTheStandingInstruction() {
-        Long[] ids = new Long[1];
-        runAt("10 March 2023", () -> {
-            Long clientId = createClient();
-            ids[0] = createDisbursedLoanWithStandingInstruction(clientId, 600);
-            Long instructionId = listStandingInstructions(null, clientId, ids[0]).get(0).getId();
-            disburseLoan(ids[0], BigDecimal.valueOf(400), "10 March 2023");
+            RetrieveAllStandingInstructionHistoryQueryParams queryParams = new RetrieveAllStandingInstructionHistoryQueryParams()
+                    .fromAccountId(loanIds[0]).fromAccountType(LOAN_ACCOUNT_TYPE);
+            List<GetStandingInstructionHistoryPageItemsResponse> history = List.copyOf(
+                    ok(() -> client.standingInstructionsHistory().retrieveAllStandingInstructionHistory(queryParams)).getPageItems());
+            assertEquals(1, history.size());
+            assertEquals(0, BigDecimal.valueOf(1000).compareTo(BigDecimal.valueOf(history.get(0).getAmount())));
 
-            undoLastDisbursement(ids[0]);
-
-            assertEquals(0, BigDecimal.valueOf(600).compareTo(getLoanDetails(ids[0]).getSummary().getPrincipalDisbursed()));
-            List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, ids[0]);
-            assertEquals(1, instructions.size());
-            assertEquals(instructionId, instructions.get(0).getId());
-            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), instructions.get(0).getStatus().getId());
-        });
-
-        runAt("31 March 2023", () -> {
-            SchedulerJobHelper.executeAndAwaitJob("Execute Standing Instruction");
-
-            assertTrue(getLoanDetails(ids[0]).getStatus().getClosedObligationsMet(), "The instruction should repay the first tranche");
+            assertTrue(getLoanDetails(loanIds[1]).getStatus().getClosedObligationsMet(), "The instruction should repay both tranches");
+            assertTrue(getLoanDetails(loanIds[2]).getStatus().getClosedObligationsMet(), "The instruction should repay the first tranche");
         });
     }
 

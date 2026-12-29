@@ -25,18 +25,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
+import org.apache.fineract.client.models.AdvancedPaymentData;
 import org.apache.fineract.client.models.ChargeUpdateRequest;
 import org.apache.fineract.client.models.GetLoanProductsProductIdResponse;
 import org.apache.fineract.client.models.LoanProductChargeData;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PutLoanProductsProductIdRequest;
 import org.apache.fineract.test.data.AccountingRule;
+import org.apache.fineract.test.data.ChargeOffBehaviour;
 import org.apache.fineract.test.data.accounttype.AccountTypeResolver;
 import org.apache.fineract.test.data.accounttype.DefaultAccountType;
 import org.apache.fineract.test.factory.LoanProductsRequestFactory;
@@ -60,6 +63,9 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
     private static final String ATTACH_CHARGE = "attachCharge";
     private static final String MULTI_DISBURSE = "multiDisburse";
     private static final String IN_ARREARS_TOLERANCE = "inArrearsTolerance";
+    private static final String ENABLE_DOWN_PAYMENT = "enableDownPayment";
+    private static final String CHARGE_OFF_BEHAVIOUR = "chargeOffBehaviour";
+    private static final String PRINCIPAL_BEFORE_FEE = "principalBeforeFee";
 
     private final FineractFeignClient fineractClient;
     private final LoanProductsRequestFactory loanProductsRequestFactory;
@@ -148,6 +154,9 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
                 .deferredIncomeLiabilityAccountId(deferredIncomeLiabilityAccountId(data)) //
                 .charges(Boolean.parseBoolean(cell(data, ATTACH_CHARGE)) ? List.of(new LoanProductChargeData().id(createdChargeId()))
                         : List.of());
+        if (accountingRule != null && accountingRule.startsWith("ACCRUAL")) {
+            request.chargeOffReasonToExpenseAccountMappings(loanProductsRequestFactory.defaultChargeOffReasonToExpenseAccountMappings());
+        }
         if (Boolean.parseBoolean(cell(data, MULTI_DISBURSE))) {
             // Expected tranches so TRANCHE_DISBURSEMENT charges are created per tranche at submit.
             request.multiDisburseLoan(true).disallowExpectedDisbursements(false).maxTrancheCount(10);
@@ -156,7 +165,29 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
         if (inArrearsTolerance != null) {
             request.inArrearsTolerance(Integer.valueOf(inArrearsTolerance));
         }
+        if (Boolean.parseBoolean(cell(data, ENABLE_DOWN_PAYMENT))) {
+            request.enableDownPayment(true).enableAutoRepaymentForDownPayment(true)
+                    .disbursedAmountPercentageForDownPayment(new BigDecimal("25"));
+        }
+        final String chargeOffBehaviour = cell(data, CHARGE_OFF_BEHAVIOUR);
+        if (chargeOffBehaviour != null) {
+            request.chargeOffBehaviour(ChargeOffBehaviour.valueOf(chargeOffBehaviour).value);
+        }
+        if (Boolean.parseBoolean(cell(data, PRINCIPAL_BEFORE_FEE))) {
+            request.getPaymentAllocation().forEach(LoanProductChargeAmortizationStepDef::allocatePrincipalBeforeFee);
+        }
         return request;
+    }
+
+    private static void allocatePrincipalBeforeFee(final AdvancedPaymentData allocation) {
+        allocation.getPaymentAllocationOrder().forEach(order -> {
+            final String rule = order.getPaymentAllocationRule();
+            if (rule.endsWith("_FEE")) {
+                order.setPaymentAllocationRule(rule.replace("_FEE", "_PRINCIPAL"));
+            } else if (rule.endsWith("_PRINCIPAL")) {
+                order.setPaymentAllocationRule(rule.replace("_PRINCIPAL", "_FEE"));
+            }
+        });
     }
 
     private PutLoanProductsProductIdRequest updateRequest(final Map<String, String> data) {

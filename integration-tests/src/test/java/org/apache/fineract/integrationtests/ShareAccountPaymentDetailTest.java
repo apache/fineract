@@ -50,7 +50,6 @@ import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -64,21 +63,22 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     private static final String REDEEMED = "purchasedSharesType.redeemed";
     private static final String APPLIED = "purchasedSharesStatusType.applied";
 
-    private static FeignShareAccountHelper shareAccountHelper;
+    private FeignShareAccountHelper shareAccountHelper;
 
+    // the client, GL accounts, payment types and products are shared; each test makes its own savings and share
+    // accounts
     private Long clientId;
     private Account shareReference;
     private Account fundSource;
     private Long mappedPaymentTypeId;
     private Long unmappedPaymentTypeId;
+    private Long savingsProductId;
+    private Long mappedShareProductId;
+    private Long unmappedShareProductId;
 
     @BeforeAll
-    public static void setupShareAccountHelper() {
+    public void setupShareFixture() {
         shareAccountHelper = new FeignShareAccountHelper(FineractFeignClientHelper.getFineractFeignClient());
-    }
-
-    @BeforeEach
-    public void setup() {
         clientId = createClient();
         shareReference = accountHelper.createAssetAccount("Share Reference " + Utils.uniqueRandomStringGenerator("", 8));
         fundSource = accountHelper.createAssetAccount("Bank " + Utils.uniqueRandomStringGenerator("", 8));
@@ -89,7 +89,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     @Test
     public void purchaseWithPaymentDetail_persistsAndReadsBackPaymentDetail() {
         runAt(DATE, () -> {
-            Long shareAccountId = createActiveShareAccount(createShareProduct(false));
+            Long shareAccountId = createActiveShareAccount(unmappedShareProduct());
 
             GetAccountsPurchasedShares purchase = purchase(shareAccountId,
                     sharesRequest(5L).paymentTypeId(mappedPaymentTypeId).accountNumber("ACC-2105").checkNumber("CHK-2105")
@@ -109,7 +109,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     @Test
     public void purchaseWithoutPaymentDetail_remainsCompatible() {
         runAt(DATE, () -> {
-            Long shareAccountId = createActiveShareAccount(createShareProduct(true));
+            Long shareAccountId = createActiveShareAccount(mappedShareProduct());
 
             GetAccountsPurchasedShares purchase = purchase(shareAccountId, sharesRequest(5L));
 
@@ -121,7 +121,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     @Test
     public void purchaseWithMappedPaymentType_debitsFundSourceAccount() {
         runAt(DATE, () -> {
-            Long shareAccountId = createActiveShareAccount(createShareProduct(true));
+            Long shareAccountId = createActiveShareAccount(mappedShareProduct());
 
             GetAccountsPurchasedShares purchase = purchase(shareAccountId, sharesRequest(5L).paymentTypeId(mappedPaymentTypeId));
 
@@ -132,7 +132,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     @Test
     public void purchaseWithUnmappedPaymentType_debitsShareReferenceAccount() {
         runAt(DATE, () -> {
-            Long shareAccountId = createActiveShareAccount(createShareProduct(true));
+            Long shareAccountId = createActiveShareAccount(mappedShareProduct());
 
             GetAccountsPurchasedShares purchase = purchase(shareAccountId, sharesRequest(5L).paymentTypeId(unmappedPaymentTypeId));
 
@@ -143,7 +143,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     @Test
     public void redeemWithMappedPaymentType_creditsFundSourceAccount() {
         runAt(DATE, () -> {
-            Long shareAccountId = createActiveShareAccount(createShareProduct(true));
+            Long shareAccountId = createActiveShareAccount(mappedShareProduct());
 
             shareAccountHelper.redeemShares(shareAccountId,
                     sharesRequest(5L).paymentTypeId(mappedPaymentTypeId).receiptNumber("RC-REDEEM"));
@@ -157,7 +157,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     @Test
     public void paymentDetailWithoutPaymentType_isRejected() {
         runAt(DATE, () -> {
-            Long shareAccountId = createActiveShareAccount(createShareProduct(false));
+            Long shareAccountId = createActiveShareAccount(unmappedShareProduct());
 
             CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
                     () -> shareAccountHelper.applyAdditionalShares(shareAccountId, sharesRequest(5L).accountNumber("ACC-2105")));
@@ -170,7 +170,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     @Test
     public void approveOrRejectAdditionalSharesWithPaymentDetail_isRejected() {
         runAt(DATE, () -> {
-            Long shareAccountId = createActiveShareAccount(createShareProduct(false));
+            Long shareAccountId = createActiveShareAccount(unmappedShareProduct());
             shareAccountHelper.applyAdditionalShares(shareAccountId, sharesRequest(5L));
             Set<Long> applications = Set.of(latestTransaction(shareAccountId, PURCHASED).getId());
             CallFailedRuntimeException approve = assertThrows(CallFailedRuntimeException.class,
@@ -190,7 +190,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     public void applicationWithMappedPaymentType_debitsFundSourceAccount() {
         runAt(DATE, () -> {
             Long shareAccountId = shareAccountHelper.applyShareAccount(
-                    shareAccountRequest(createShareProduct(true)).paymentTypeId(mappedPaymentTypeId).receiptNumber("RC-APPLY"));
+                    shareAccountRequest(mappedShareProduct()).paymentTypeId(mappedPaymentTypeId).receiptNumber("RC-APPLY"));
             shareAccountHelper.approve(shareAccountId, DATE, "approved", SavingsTestData.DATETIME_PATTERN, "en");
 
             GetAccountsPurchasedShares application = latestTransaction(shareAccountId, PURCHASED);
@@ -204,7 +204,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     public void rejectedApplicationWithMappedPaymentType_creditsFundSourceAccount() {
         runAt(DATE, () -> {
             Long shareAccountId = shareAccountHelper
-                    .applyShareAccount(shareAccountRequest(createShareProduct(true)).paymentTypeId(mappedPaymentTypeId));
+                    .applyShareAccount(shareAccountRequest(mappedShareProduct()).paymentTypeId(mappedPaymentTypeId));
             shareAccountHelper.reject(shareAccountId, null);
             GetAccountsPurchasedShares application = latestTransaction(shareAccountId, PURCHASED);
 
@@ -217,7 +217,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     public void modifiedApplication_keepsPaymentDetail() {
         runAt(DATE, () -> {
             Long shareAccountId = shareAccountHelper.applyShareAccount(
-                    shareAccountRequest(createShareProduct(true)).paymentTypeId(mappedPaymentTypeId).receiptNumber("RC-APPLY"));
+                    shareAccountRequest(mappedShareProduct()).paymentTypeId(mappedPaymentTypeId).receiptNumber("RC-APPLY"));
             GetAccountsPurchasedShares application = latestTransaction(shareAccountId, PURCHASED);
             shareAccountHelper.update(shareAccountId, new PutAccountsTypeAccountIdRequest().requestedShares(25));
             GetAccountsPurchasedShares newApplication = latestTransaction(shareAccountId, PURCHASED);
@@ -290,7 +290,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
         assertEquals(400, create.getStatus());
         assertTrue(create.getMessage().contains("duplicate.paymentType"));
 
-        Long shareProductId = createShareProduct(true);
+        Long shareProductId = mappedShareProduct();
         CallFailedRuntimeException update = assertThrows(CallFailedRuntimeException.class,
                 () -> updateMappings(shareProductId, duplicates));
         assertEquals(400, update.getStatus());
@@ -315,7 +315,7 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
     @Test
     public void closeWithMappedPaymentType_creditsFundSourceAccount() {
         runAt(DATE, () -> {
-            Long shareAccountId = createActiveShareAccount(createShareProduct(true));
+            Long shareAccountId = createActiveShareAccount(mappedShareProduct());
 
             shareAccountHelper.close(shareAccountId,
                     new PostAccountsTypeAccountIdRequest().closedDate(DATE).dateFormat(SavingsTestData.DATETIME_PATTERN).locale("en")
@@ -375,7 +375,17 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
 
     /** A share application for 20 shares with the mandatory fields filled in; callers add what their test is about. */
     private AccountRequest shareAccountRequest(Long shareProductId) {
-        Long savingsProductId = savingsProductHelper.createSavingsProduct(new PostSavingsProductsRequest()//
+        Long savingsAccountId = createApproveActivateSavings(clientId, sharedSavingsProductId(), DATE);
+
+        return new AccountRequest().clientId(clientId).productId(shareProductId).savingsAccountId(savingsAccountId).requestedShares(20L)
+                .submittedDate(DATE).applicationDate(DATE).dateFormat(SavingsTestData.DATETIME_PATTERN).locale("en");
+    }
+
+    private Long sharedSavingsProductId() {
+        if (savingsProductId != null) {
+            return savingsProductId;
+        }
+        savingsProductId = savingsProductHelper.createSavingsProduct(new PostSavingsProductsRequest()//
                 .locale(SavingsTestData.LOCALE)//
                 .name(Utils.uniqueRandomStringGenerator("SAVINGS_", 6))//
                 .shortName(Utils.uniqueRandomStringGenerator("", 4))//
@@ -388,10 +398,23 @@ public class ShareAccountPaymentDetailTest extends FeignSavingsTestBase {
                 .interestCompoundingPeriodType(SavingsTestData.InterestCompoundingPeriodType.DAILY)//
                 .interestCalculationType(SavingsTestData.InterestCalculationType.AVERAGE_DAILY_BALANCE)//
                 .interestPostingPeriodType(SavingsTestData.InterestPostingPeriodType.DAILY)).getResourceId();
-        Long savingsAccountId = createApproveActivateSavings(clientId, savingsProductId, DATE);
+        return savingsProductId;
+    }
 
-        return new AccountRequest().clientId(clientId).productId(shareProductId).savingsAccountId(savingsAccountId).requestedShares(20L)
-                .submittedDate(DATE).applicationDate(DATE).dateFormat(SavingsTestData.DATETIME_PATTERN).locale("en");
+    /** A share product with the fund source mapping of the mapped payment type. The tests do not change it. */
+    private Long mappedShareProduct() {
+        if (mappedShareProductId == null) {
+            mappedShareProductId = createShareProduct(true);
+        }
+        return mappedShareProductId;
+    }
+
+    /** A share product without fund source mappings. The tests do not change it. */
+    private Long unmappedShareProduct() {
+        if (unmappedShareProductId == null) {
+            unmappedShareProductId = createShareProduct(false);
+        }
+        return unmappedShareProductId;
     }
 
     private Long createShareProduct(boolean withFundSourceMapping) {

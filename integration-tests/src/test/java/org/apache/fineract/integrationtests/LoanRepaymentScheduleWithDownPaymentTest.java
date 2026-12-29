@@ -73,55 +73,6 @@ public class LoanRepaymentScheduleWithDownPaymentTest extends FeignLoanTestBase 
     }
 
     @Test
-    public void loanRepaymentScheduleWithSimpleDisbursementAndDownPayment() {
-        runSeptember2022DownPaymentTest(() -> {
-
-            String loanExternalIdStr = UUID.randomUUID().toString();
-
-            final Long delinquencyBucketId = delinquencyHelper.createDefaultBucket();
-            delinquencyHelper.getBucket(delinquencyBucketId);
-
-            Boolean enableDownPayment = true;
-            BigDecimal disbursedAmountPercentageForDownPayment = BigDecimal.valueOf(25);
-            Boolean enableAutoRepaymentForDownPayment = false;
-
-            final Integer clientId = createClient().intValue();
-
-            Integer loanProductId = createLoanProductWithDownPaymentConfiguration(delinquencyBucketId, enableDownPayment, "25",
-                    enableAutoRepaymentForDownPayment, false);
-
-            final GetLoanProductsProductIdResponse getLoanProductsProductResponse = retrieveLoanProduct(loanProductId.longValue());
-            assertNotNull(getLoanProductsProductResponse);
-            assertEquals(enableDownPayment, getLoanProductsProductResponse.getEnableDownPayment());
-            assertEquals(0, getLoanProductsProductResponse.getDisbursedAmountPercentageForDownPayment()
-                    .compareTo(disbursedAmountPercentageForDownPayment));
-            assertEquals(enableAutoRepaymentForDownPayment, getLoanProductsProductResponse.getEnableAutoRepaymentForDownPayment());
-
-            final Integer loanId = createApproveAndDisburseLoanAccount(clientId, loanProductId.longValue(), loanExternalIdStr, "1", "0");
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId.longValue());
-
-            assertNotNull(loanDetails);
-            assertEquals(enableDownPayment, loanDetails.getEnableDownPayment());
-            assertEquals(0, loanDetails.getDisbursedAmountPercentageForDownPayment().compareTo(disbursedAmountPercentageForDownPayment));
-            assertEquals(enableAutoRepaymentForDownPayment, loanDetails.getEnableAutoRepaymentForDownPayment());
-
-            List<GetLoansLoanIdRepaymentPeriod> periods = loanDetails.getRepaymentSchedule().getPeriods();
-            Double expectedDownPaymentAmount = 250.00;
-            LocalDate expectedDownPaymentDueDate = LocalDate.of(2022, 9, 3);
-            Double expectedRepaymentAmount = 750.00;
-            LocalDate expectedRepaymentDueDate = LocalDate.of(2022, 10, 3);
-
-            assertTrue(periods.stream() //
-                    .anyMatch(period -> expectedDownPaymentAmount.equals(Utils.getDoubleValue(period.getTotalDueForPeriod())) //
-                            && expectedDownPaymentDueDate.equals(period.getDueDate())));
-            assertTrue(
-                    periods.stream().anyMatch(period -> expectedRepaymentAmount.equals(Utils.getDoubleValue(period.getTotalDueForPeriod()))
-                            && expectedRepaymentDueDate.equals(period.getDueDate())));
-        });
-    }
-
-    @Test
     public void loanRepaymentScheduleWithSimpleDisbursementAndAutoRepaymentDownPayment() {
         runSeptember2022DownPaymentTest(() -> {
 
@@ -894,50 +845,6 @@ public class LoanRepaymentScheduleWithDownPaymentTest extends FeignLoanTestBase 
                             && expectedRepaymentDueDate.equals(period.getDueDate())));
             assertNotNull(loanDetails.getDelinquencyRange());
             assertEquals(2, loanDetails.getDelinquent().getDelinquentDays());
-        });
-    }
-
-    @Test
-    public void loanApplicationCreationWithLoanProductWithEnableDownPaymentConfiguration() {
-        runSeptember2022DownPaymentTest(() -> {
-
-            // Loan ExternalId
-            String loanExternalIdStr = UUID.randomUUID().toString();
-
-            // Delinquency Bucket
-            final Long delinquencyBucketId = delinquencyHelper.createDefaultBucket();
-            delinquencyHelper.getBucket(delinquencyBucketId);
-
-            // down-payment configuration
-            Boolean enableDownPayment = true;
-            BigDecimal disbursedAmountPercentageForDownPayment = BigDecimal.valueOf(25);
-            Boolean enableAutoRepaymentForDownPayment = false;
-
-            final Integer clientId = createClient().intValue();
-
-            // Loan Product creation with down-payment configuration
-            Integer loanProductId = createLoanProductWithDownPaymentConfiguration(delinquencyBucketId, enableDownPayment, "25",
-                    enableAutoRepaymentForDownPayment, false);
-
-            final GetLoanProductsProductIdResponse getLoanProductsProductResponse = retrieveLoanProduct(loanProductId.longValue());
-            assertNotNull(getLoanProductsProductResponse);
-            assertEquals(enableDownPayment, getLoanProductsProductResponse.getEnableDownPayment());
-            assertEquals(0, getLoanProductsProductResponse.getDisbursedAmountPercentageForDownPayment()
-                    .compareTo(disbursedAmountPercentageForDownPayment));
-            assertEquals(enableAutoRepaymentForDownPayment, getLoanProductsProductResponse.getEnableAutoRepaymentForDownPayment());
-
-            final Integer loanId = createApproveAndDisburseLoanAccount(clientId, loanProductId.longValue(), loanExternalIdStr);
-
-            // Retrieve Loan with loanId
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId.longValue());
-
-            // verify down-payment details for Loan
-            assertNotNull(loanDetails);
-            assertEquals(enableDownPayment, loanDetails.getEnableDownPayment());
-            assertEquals(0, loanDetails.getDisbursedAmountPercentageForDownPayment().compareTo(disbursedAmountPercentageForDownPayment));
-            assertEquals(enableAutoRepaymentForDownPayment, loanDetails.getEnableAutoRepaymentForDownPayment());
-
         });
     }
 

@@ -27,6 +27,7 @@ import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.services.TellerCashManagementApi.RetrieveAllCashiersForTellerQueryParams;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.CashierData;
+import org.apache.fineract.client.models.GetTellersTellerIdCashiersCashiersIdSummaryAndTransactionsResponse;
 import org.apache.fineract.client.models.GetTellersTellerIdCashiersCashiersIdTransactionsResponse;
 import org.apache.fineract.client.models.PostTellersRequest;
 import org.apache.fineract.client.models.PostTellersResponse;
@@ -116,5 +117,11 @@ public class FeignTellerHelper {
             String currencyCode, int offset, int limit) {
         return ok(() -> fineractClient.tellerCashManagement().retrieveCashierTransactions(tellerId, cashierId, currencyCode, offset, limit,
                 null, null));
+    }
+
+    public GetTellersTellerIdCashiersCashiersIdSummaryAndTransactionsResponse retrieveCashierTransactionsWithSummary(Long tellerId,
+            Long cashierId, String currencyCode, int offset, int limit) {
+        return ok(() -> fineractClient.tellerCashManagement().retrieveCashierTransactionsWithSummary(tellerId, cashierId, currencyCode,
+                offset, limit, null, null));
     }
 }

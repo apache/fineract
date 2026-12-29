@@ -44,6 +44,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -64,6 +65,7 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.support.ui.WebDriverWait;
 
 /**
  * Runs against a server with OAuth2 and two-factor authentication enabled: an OAuth2 access token alone reaches only
@@ -126,6 +128,19 @@ public class OAuth2TwoFactorAuthenticationTest {
         expect200(() -> fineractClient.offices().retrieveOneOfficeWithHttpInfo(1L, twoFactorAuthentication));
     }
 
+    @Test
+    public void testSessionKeepsItsTenantAfterTwofactor() throws IOException, MessagingException {
+        Map<String, String> session = Map.of("Cookie", loginAndGetSessionCookie());
+        expect200(() -> fineractClient.twoFactor().requestTokenWithHttpInfo("email", false, session));
+        String token = readToken(0);
+        PostTwoFactorValidateResponse accessToken = expect200(() -> fineractClient.twoFactor().validateWithHttpInfo(token, session));
+
+        Map<String, String> twoFactorSession = Map.of("Cookie", session.get("Cookie"), TFA_TOKEN_HEADER, accessToken.getToken());
+        expect200(() -> fineractClient.offices().retrieveOneOfficeWithHttpInfo(1L, twoFactorSession));
+        // the first request replaces the authentication of the session
+        expect200(() -> fineractClient.offices().retrieveOneOfficeWithHttpInfo(1L, twoFactorSession));
+    }
+
     private void awaitSpringBootActuatorHealthyUp() throws InterruptedException {
         final int maxAttempts = 10;
         Integer lastStatus = null;
@@ -164,10 +179,7 @@ public class OAuth2TwoFactorAuthenticationTest {
             // created inside the try, so the callback server is stopped even when the browser does not start
             driver = getWebDriver();
             driver.get(url);
-            driver.findElement(By.name("username")).sendKeys("mifos");
-            driver.findElement(By.name("password")).sendKeys("password");
-            driver.findElement(By.name("tenantId")).sendKeys("default");
-            driver.findElement(By.cssSelector("button[type='submit'], input[type='submit']")).click();
+            submitLogin(driver);
             return futureToken.get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -177,6 +189,27 @@ public class OAuth2TwoFactorAuthenticationTest {
             }
             server.stop(0);
         }
+    }
+
+    private static String loginAndGetSessionCookie() {
+        WebDriver driver = getWebDriver();
+        try {
+            driver.get(SERVER_URL + "/login");
+            submitLogin(driver);
+            new WebDriverWait(driver, Duration.ofSeconds(10)).until(page -> !page.getCurrentUrl().contains("/login"));
+            // the start page is refused without two-factor, and an error page has no cookies
+            driver.get(SERVER_URL + "/login");
+            return "JSESSIONID=" + driver.manage().getCookieNamed("JSESSIONID").getValue();
+        } finally {
+            driver.quit();
+        }
+    }
+
+    private static void submitLogin(WebDriver driver) {
+        driver.findElement(By.name("username")).sendKeys("mifos");
+        driver.findElement(By.name("password")).sendKeys("password");
+        driver.findElement(By.name("tenantId")).sendKeys("default");
+        driver.findElement(By.cssSelector("button[type='submit'], input[type='submit']")).click();
     }
 
     @NonNull

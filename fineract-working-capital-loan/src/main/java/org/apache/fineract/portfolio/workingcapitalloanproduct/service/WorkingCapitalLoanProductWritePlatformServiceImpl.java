@@ -463,10 +463,15 @@ public class WorkingCapitalLoanProductWritePlatformServiceImpl implements Workin
         final WorkingCapitalLoanBreachStartType breachStartType = breach != null
                 ? (parsedBreachStartType != null ? parsedBreachStartType : WorkingCapitalLoanBreachStartType.DISBURSEMENT)
                 : null;
+        final boolean chargebackRaisesDelinquencyMinimumPayment = booleanOrTrue(command,
+                WorkingCapitalLoanProductConstants.chargebackRaisesDelinquencyMinimumPaymentParamName);
+        final boolean chargebackRaisesBreachMinimumPayment = booleanOrTrue(command,
+                WorkingCapitalLoanProductConstants.chargebackRaisesBreachMinimumPaymentParamName);
 
         final WorkingCapitalLoanProductRelatedDetail relatedDetail = new WorkingCapitalLoanProductRelatedDetail(amortizationType,
                 paymentAmountCalculationStrategy, annualEir, paymentAmount, npvDayCount, principal, periodPaymentRate, repaymentEvery,
-                repaymentFrequencyType, discount, delinquencyGraceDays, delinquencyStartType, breachGraceDays, breachStartType);
+                repaymentFrequencyType, discount, delinquencyGraceDays, delinquencyStartType, breachGraceDays, breachStartType,
+                chargebackRaisesDelinquencyMinimumPayment, chargebackRaisesBreachMinimumPayment);
 
         // Min/max constraints
         final BigDecimal minPrincipal = command.parameterExists(WorkingCapitalLoanProductConstants.minPrincipalParamName)
@@ -581,4 +586,8 @@ public class WorkingCapitalLoanProductWritePlatformServiceImpl implements Workin
         return this.fundRepository.findById(fundId).orElseThrow(() -> new FundNotFoundException(fundId));
     }
 
+    private static boolean booleanOrTrue(final JsonCommand command, final String paramName) {
+        final Boolean value = command.booleanObjectValueOfParameterNamed(paramName);
+        return value == null || value;
+    }
 }

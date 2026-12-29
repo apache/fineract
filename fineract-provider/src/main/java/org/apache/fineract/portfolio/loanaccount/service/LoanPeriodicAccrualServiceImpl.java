@@ -102,6 +102,7 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
     private final LoanBalanceService loanBalanceService;
     private final LoanJournalEntryPoster journalEntryPoster;
     private final LoanAccrualTransactionService loanAccrualTransactionService;
+    private final InterestScheduleModelRepositoryWrapper interestScheduleModelRepositoryWrapper;
 
     /**
      * method adds accrual for batch job "Add Periodic Accrual Transactions" and add accruals api for Loan
@@ -377,6 +378,9 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
                 && loan.getLoanProductRelatedDetail().isInterestRecognitionOnDisbursementDate() ? tillDate.plusDays(1L) : tillDate;
         final List<LoanRepaymentScheduleInstallment> installments = isFinal ? loan.getRepaymentScheduleInstallments()
                 : getInstallmentsToAccrue(loan, interestCalculationTillDate, periodic, chargeOnDueDate);
+        if (!isFinal) {
+            updateInterestOfOverdueInstallments(loan, interestCalculationTillDate);
+        }
         final AccrualPeriodsData accrualPeriods = AccrualPeriodsData.create(installments, firstInstallmentNumber, currency);
         final InterestTransactionTotals interestTotals = new InterestTransactionTotals(loan);
         for (LoanRepaymentScheduleInstallment installment : installments) {
@@ -384,6 +388,19 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
             addChargeAccrual(loan, tillDate, chargeOnDueDate, realTimeChargeAccrual, installment, accrualPeriods);
         }
         return accrualPeriods;
+    }
+
+    /**
+     * Updates the installments of an overdue progressive loan with the interest recalculated up to the given date. The
+     * accrual of a past installment reads the interest that is stored on the installment. That interest can be too low
+     * when no interest recalculation ran since the installment before it became overdue.
+     */
+    private void updateInterestOfOverdueInstallments(final Loan loan, final LocalDate tillDate) {
+        if (loan.isProgressiveSchedule() && loan.isInterestBearingAndInterestRecalculationEnabled()
+                && loan.getRepaymentScheduleInstallments().stream()
+                        .anyMatch(i -> DateUtils.isBefore(i.getDueDate(), tillDate) && !i.isObligationsMet())) {
+            interestScheduleModelRepositoryWrapper.getSavedModel(loan, tillDate);
+        }
     }
 
     @NonNull
@@ -509,8 +526,10 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
         final Collection<LoanCharge> loanCharges;
         if (installment.isDownPayment()) {
             // DOWN_PAYMENT fees live on the DP period of their tranche; several DP periods can share a due date.
+            // Amortized fees recognize their income through the deferred charge amortization, not through accrual.
             loanCharges = DateUtils.isAfter(dueDate, tillDate) ? List.of()
-                    : DownPaymentFees.ofPeriod(loan.getLoanCharges(), installment, loan.getRepaymentScheduleInstallments());
+                    : DownPaymentFees.ofPeriod(loan.getLoanCharges(), installment, loan.getRepaymentScheduleInstallments()).stream()
+                            .filter(lc -> !lc.isAmortized()).toList();
         } else {
             // Exclude DOWN_PAYMENT fees here — they are accrued via the down payment installment above.
             loanCharges = loan.getLoanCharges(lc -> !lc.isAmortized() && !lc.isDueAtDisbursementOrDownPayment()

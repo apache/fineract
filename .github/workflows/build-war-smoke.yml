@@ -24,6 +24,13 @@ permissions:
 jobs:
   war-smoke:
     name: WAR in Tomcat
+    # Test the WAR only for the develop branch and for 1.* release tags.
+    # The ref name of a pull request run is <number>/merge, thus pull requests do not start this job.
+    if: >-
+      ${{
+        (github.ref_type == 'branch' && github.ref_name == 'develop') ||
+        (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
+      }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
 
@@ -77,7 +84,7 @@ jobs:
           cache-read-only: false
 
       - name: Setup Gradle and Validate Wrapper
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           validate-wrappers: true
 

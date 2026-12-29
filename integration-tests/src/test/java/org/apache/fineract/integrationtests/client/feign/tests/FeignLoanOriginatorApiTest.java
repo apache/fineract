@@ -55,22 +55,6 @@ public class FeignLoanOriginatorApiTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testCreateOriginatorWithMinimalData() {
-        final String externalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
-
-        final Long originatorId = originatorHelper.createOriginator(externalId);
-
-        assertThat(originatorId).isNotNull();
-
-        final GetLoanOriginatorsResponse originator = originatorHelper.getOriginatorById(originatorId);
-
-        assertThat(originator.getExternalId()).isEqualTo(externalId);
-        assertThat(originator.getStatus()).isEqualTo("ACTIVE");
-
-        originatorHelper.deleteOriginator(originatorId);
-    }
-
-    @Test
     public void testCreateOriginatorWithAllFields() {
         final String externalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
         final String name = "Test Originator";
@@ -125,6 +109,7 @@ public class FeignLoanOriginatorApiTest extends FeignIntegrationTest {
         assertThat(originator).isNotNull();
         assertThat(originator.getId()).isEqualTo(originatorId);
         assertThat(originator.getExternalId()).isEqualTo(externalId);
+        assertThat(originator.getStatus()).isEqualTo("ACTIVE");
 
         originatorHelper.deleteOriginator(originatorId);
     }
@@ -286,34 +271,6 @@ public class FeignLoanOriginatorApiTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testAttachOriginatorToSubmittedLoan() {
-        final String originatorExternalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
-        final Long originatorId = originatorHelper.createOriginator(originatorExternalId);
-
-        final Long clientId = clientHelper.createClient();
-        final Long loanId = loanHelper.createSubmittedLoan(clientId).getLoanId();
-
-        originatorHelper.attachOriginatorToLoan(loanId, originatorId);
-
-        originatorHelper.detachOriginatorFromLoan(loanId, originatorId);
-        originatorHelper.deleteOriginator(originatorId);
-    }
-
-    @Test
-    public void testDetachOriginatorFromLoan() {
-        final String originatorExternalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
-        final Long originatorId = originatorHelper.createOriginator(originatorExternalId);
-
-        final Long clientId = clientHelper.createClient();
-        final Long loanId = loanHelper.createSubmittedLoan(clientId).getLoanId();
-
-        originatorHelper.attachOriginatorToLoan(loanId, originatorId);
-        originatorHelper.detachOriginatorFromLoan(loanId, originatorId);
-
-        originatorHelper.deleteOriginator(originatorId);
-    }
-
-    @Test
     public void testAttachInactiveOriginatorReturns403() {
         final String originatorExternalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
         final Long originatorId = originatorHelper.createOriginator(originatorExternalId, "Inactive Test", "INACTIVE");
@@ -376,72 +333,43 @@ public class FeignLoanOriginatorApiTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testRetrieveLoanWithOriginatorsAssociation() {
+    public void testAttachDetachAndRetrieveLoanOriginators() {
         final String originatorExternalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
         final Long originatorId = originatorHelper.createOriginator(originatorExternalId);
 
         final Long clientId = clientHelper.createClient();
         final Long loanId = loanHelper.createSubmittedLoan(clientId).getLoanId();
 
+        // A loan without originators returns an empty list.
+        final var loanDetailsWithoutOriginators = loanHelper.getLoanDetailsWithAssociations(loanId, "originators");
+        assertThat(loanDetailsWithoutOriginators.getOriginators()).isNotNull();
+        assertThat(loanDetailsWithoutOriginators.getOriginators()).isEmpty();
+
         originatorHelper.attachOriginatorToLoan(loanId, originatorId);
 
         final var loanDetails = loanHelper.getLoanDetailsWithAssociations(loanId, "originators");
-
         assertThat(loanDetails.getOriginators()).isNotNull();
         assertThat(loanDetails.getOriginators()).hasSize(1);
         assertThat(loanDetails.getOriginators().get(0).getId()).isEqualTo(originatorId);
         assertThat(loanDetails.getOriginators().get(0).getExternalId()).isEqualTo(originatorExternalId);
 
-        originatorHelper.detachOriginatorFromLoan(loanId, originatorId);
-        originatorHelper.deleteOriginator(originatorId);
-    }
+        // The "all" association includes the originators.
+        final var loanDetailsAll = loanHelper.getLoanDetailsWithAssociationsAndExclude(loanId, "all", "guarantors,futureSchedule");
+        assertThat(loanDetailsAll.getOriginators()).isNotNull();
+        assertThat(loanDetailsAll.getOriginators()).isNotEmpty();
+        assertThat(loanDetailsAll.getOriginators().get(0).getId()).isEqualTo(originatorId);
 
-    @Test
-    public void testRetrieveLoanWithAllAssociationsIncludesOriginators() {
-        final String originatorExternalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
-        final Long originatorId = originatorHelper.createOriginator(originatorExternalId);
-
-        final Long clientId = clientHelper.createClient();
-        final Long loanId = loanHelper.createSubmittedLoan(clientId).getLoanId();
-
-        originatorHelper.attachOriginatorToLoan(loanId, originatorId);
-
-        final var loanDetails = loanHelper.getLoanDetailsWithAssociationsAndExclude(loanId, "all", "guarantors,futureSchedule");
-
-        assertThat(loanDetails.getOriginators()).isNotNull();
-        assertThat(loanDetails.getOriginators()).isNotEmpty();
-        assertThat(loanDetails.getOriginators().get(0).getId()).isEqualTo(originatorId);
+        // The exclude parameter removes the originators from "all".
+        final var loanDetailsExcluded = loanHelper.getLoanDetailsWithAssociationsAndExclude(loanId, "all",
+                "originators,guarantors,futureSchedule");
+        assertThat(loanDetailsExcluded.getOriginators()).isNull();
 
         originatorHelper.detachOriginatorFromLoan(loanId, originatorId);
-        originatorHelper.deleteOriginator(originatorId);
-    }
 
-    @Test
-    public void testRetrieveLoanWithNoOriginatorsReturnsEmptyList() {
-        final Long clientId = clientHelper.createClient();
-        final Long loanId = loanHelper.createSubmittedLoan(clientId).getLoanId();
+        final var loanDetailsAfterDetach = loanHelper.getLoanDetailsWithAssociations(loanId, "originators");
+        assertThat(loanDetailsAfterDetach.getOriginators()).isNotNull();
+        assertThat(loanDetailsAfterDetach.getOriginators()).isEmpty();
 
-        final var loanDetails = loanHelper.getLoanDetailsWithAssociations(loanId, "originators");
-
-        assertThat(loanDetails.getOriginators()).isNotNull();
-        assertThat(loanDetails.getOriginators()).isEmpty();
-    }
-
-    @Test
-    public void testRetrieveLoanExcludeOriginatorsFromAll() {
-        final String originatorExternalId = FeignLoanOriginatorHelper.generateUniqueExternalId();
-        final Long originatorId = originatorHelper.createOriginator(originatorExternalId);
-
-        final Long clientId = clientHelper.createClient();
-        final Long loanId = loanHelper.createSubmittedLoan(clientId).getLoanId();
-
-        originatorHelper.attachOriginatorToLoan(loanId, originatorId);
-
-        final var loanDetails = loanHelper.getLoanDetailsWithAssociationsAndExclude(loanId, "all", "originators,guarantors,futureSchedule");
-
-        assertThat(loanDetails.getOriginators()).isNull();
-
-        originatorHelper.detachOriginatorFromLoan(loanId, originatorId);
         originatorHelper.deleteOriginator(originatorId);
     }
 }

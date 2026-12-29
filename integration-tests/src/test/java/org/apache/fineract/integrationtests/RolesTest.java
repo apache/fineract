@@ -112,39 +112,6 @@ public class RolesTest extends FeignIntegrationTest {
     }
 
     @Test
-    public void testCreateRolesStatus() {
-
-        LOG.info("---------------------------------CREATING A ROLE---------------------------------------------");
-        final Long roleId = FeignRoleHelper.createRole();
-        Assertions.assertNotNull(roleId);
-
-        LOG.info("--------------------------------- Getting ROLE -------------------------------");
-        GetRolesRoleIdResponse role = FeignRoleHelper.retrieveRole(roleId);
-        assertEquals(role.getId(), roleId);
-
-    }
-
-    @Test
-    public void testDisableRolesStatus() {
-
-        LOG.info("---------------------------------CREATING A ROLE---------------------------------------------");
-        final Long roleId = FeignRoleHelper.createRole();
-        Assertions.assertNotNull(roleId);
-
-        LOG.info("--------------------------------- Getting ROLE -------------------------------");
-        GetRolesRoleIdResponse role = FeignRoleHelper.retrieveRole(roleId);
-        assertEquals(role.getId(), roleId);
-
-        LOG.info("--------------------------------- DISABLING ROLE -------------------------------");
-        final Long disableRoleId = FeignRoleHelper.disableRole(roleId).getResourceId();
-        assertEquals(disableRoleId, roleId);
-        role = FeignRoleHelper.retrieveRole(roleId);
-        assertEquals(role.getId(), roleId);
-        assertEquals(true, role.getDisabled());
-
-    }
-
-    @Test
     public void testEnableRolesStatus() {
 
         LOG.info("---------------------------------CREATING A ROLE---------------------------------------------");
@@ -169,44 +136,13 @@ public class RolesTest extends FeignIntegrationTest {
         assertEquals(role.getId(), roleId);
         assertEquals(false, role.getDisabled());
 
-    }
-
-    @Test
-    public void testDeleteRoleStatus() {
-
-        LOG.info("-------------------------------- CREATING A ROLE---------------------------------------------");
-        final Long roleId = FeignRoleHelper.createRole();
-        Assertions.assertNotNull(roleId);
-
-        LOG.info("--------------------------------- Getting ROLE -------------------------------");
-        GetRolesRoleIdResponse role = FeignRoleHelper.retrieveRole(roleId);
-        assertEquals(role.getId(), roleId);
-
         LOG.info("--------------------------------- DELETE ROLE -------------------------------");
         final Long deleteRoleId = FeignRoleHelper.deleteRole(roleId).getResourceId();
         assertEquals(deleteRoleId, roleId);
     }
 
     @Test
-    public void testRoleShouldGetDeletedIfNoActiveUserExists() {
-        final Long roleId = FeignRoleHelper.createRole();
-        Assertions.assertNotNull(roleId);
-
-        final Long staffId = staffHelper.createStaff().getResourceId();
-        Assertions.assertNotNull(staffId);
-
-        final Long userId = FeignUserHelper.createUser(roleId, staffId, Utils.uniqueRandomStringGenerator("User_Name_", 3)).getResourceId();
-        Assertions.assertNotNull(userId);
-
-        final Long deletedUserId = FeignUserHelper.deleteUser(userId).getResourceId();
-        Assertions.assertEquals(deletedUserId, userId);
-
-        final Long deletedRoleId = FeignRoleHelper.deleteRole(roleId).getResourceId();
-        assertEquals(deletedRoleId, roleId);
-    }
-
-    @Test
-    public void testRoleShouldNotGetDeletedIfActiveUserExists() {
+    public void testRoleShouldGetDeletedOnlyIfNoActiveUserExists() {
         final Long roleId = FeignRoleHelper.createRole();
         Assertions.assertNotNull(roleId);
 
@@ -218,6 +154,12 @@ public class RolesTest extends FeignIntegrationTest {
 
         CallFailedRuntimeException exception = FeignRoleHelper.deleteRoleExpectingError(roleId);
         assertEquals(403, exception.getStatus());
+
+        final Long deletedUserId = FeignUserHelper.deleteUser(userId).getResourceId();
+        Assertions.assertEquals(deletedUserId, userId);
+
+        final Long deletedRoleId = FeignRoleHelper.deleteRole(roleId).getResourceId();
+        assertEquals(deletedRoleId, roleId);
     }
 
 }

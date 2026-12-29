@@ -44,6 +44,7 @@ import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCap
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductConfigurableAttributes;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductPaymentAllocationRule;
+import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetail;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalPaymentAllocationType;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalPaymentAmountCalculationStrategy;
 import org.mapstruct.Mapper;
@@ -86,6 +87,8 @@ public interface WorkingCapitalLoanProductMapper {
     @Mapping(target = "delinquencyStartType", source = "relatedDetail.delinquencyStartType", qualifiedByName = "delinquencyStartTypeToStringEnumOptionData")
     @Mapping(target = "breachGraceDays", source = "relatedDetail.breachGraceDays")
     @Mapping(target = "breachStartType", source = "relatedDetail.breachStartType", qualifiedByName = "breachStartTypeToStringEnumOptionData")
+    @Mapping(target = "chargebackRaisesDelinquencyMinimumPayment", source = "relatedDetail", qualifiedByName = "chargebackRaisesDelinquencyMinimumPaymentData")
+    @Mapping(target = "chargebackRaisesBreachMinimumPayment", source = "relatedDetail", qualifiedByName = "chargebackRaisesBreachMinimumPaymentData")
     @Mapping(target = "accountingRule", source = "accountingRule", qualifiedByName = "accountingRuleToStringEnumOptionData")
     @Mapping(target = "accountingMappings", ignore = true)
     @Mapping(target = "paymentChannelToFundSourceMappings", ignore = true)
@@ -192,6 +195,16 @@ public interface WorkingCapitalLoanProductMapper {
             return new WorkingCapitalPaymentAllocationData(rule.getTransactionType() != null ? rule.getTransactionType() : null,
                     paymentAllocationOrder);
         }).toList();
+    }
+
+    @Named("chargebackRaisesDelinquencyMinimumPaymentData")
+    default boolean chargebackRaisesDelinquencyMinimumPaymentData(final WorkingCapitalLoanProductRelatedDetail detail) {
+        return detail != null && detail.isChargebackRaisesDelinquencyMinimumPayment();
+    }
+
+    @Named("chargebackRaisesBreachMinimumPaymentData")
+    default boolean chargebackRaisesBreachMinimumPaymentData(final WorkingCapitalLoanProductRelatedDetail detail) {
+        return detail != null && detail.isChargebackRaisesBreachMinimumPayment();
     }
 
     @Named("accountingRuleToStringEnumOptionData")

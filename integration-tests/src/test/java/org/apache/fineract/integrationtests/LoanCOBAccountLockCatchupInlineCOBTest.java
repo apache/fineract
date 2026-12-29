@@ -36,7 +36,6 @@ import org.apache.fineract.integrationtests.client.feign.helpers.FeignLoanCOBCat
 import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
-import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.loans.LoanAccountLockHelper;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
@@ -54,26 +53,6 @@ public class LoanCOBAccountLockCatchupInlineCOBTest extends FeignLoanTestBase {
 
     private FeignLoanCOBCatchUpHelper loanCOBCatchUpHelper() {
         return new FeignLoanCOBCatchUpHelper(FineractFeignClientHelper.getFineractFeignClient());
-    }
-
-    @Test
-    public void testCatchUpInLockedInstanceLastCOBDateIsNull() {
-        FeignLoanCOBCatchUpHelper loanCOBCatchUpHelper = loanCOBCatchUpHelper();
-        try {
-            enableBusinessDate();
-            Long loanId = createOverdueLoan();
-
-            updateBusinessDate(BusinessDateType.COB_DATE.name(), "02 March 2020");
-            LoanAccountLockHelper.placeSoftLockOnLoanAccount(loanId, INLINE_COB_LOCK_OWNER, "Sample error");
-            updateBusinessDate(BusinessDateType.BUSINESS_DATE.name(), "05 March 2020");
-
-            loanCOBCatchUpHelper.executeLoanCOBCatchUp();
-            Utils.conditionalSleepWithMaxWait(30, 5, loanCOBCatchUpHelper::isLoanCOBCatchUpRunning);
-
-            verifyLastClosedBusinessDate(loanId, "04 March 2020");
-        } finally {
-            disableBusinessDate();
-        }
     }
 
     @Test

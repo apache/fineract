@@ -3982,7 +3982,7 @@ Feature: LoanAccrualActivity - Part2
       | 21 August 2025    | Repayment              | 37.49  | 36.89     | 0.6      | 0.0  | 0.0       | 35.31        | false    | false    |
       | 21 August 2025    | Accrual Activity       | 0.6    | 0.0       | 0.6      | 0.0  | 0.0       | 0.0          | false    | false    |
       | 21 September 2025 | Accrual Activity       | 0.56   | 0.0       | 0.56     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 19 October 2025   | Accrual                | 4.63   | 0.0       | 4.63     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 19 October 2025   | Accrual                | 4.9    | 0.0       | 4.9      | 0.0  | 0.0       | 0.0          | false    | false    |
 #   --- Check on maturity date ---
     When Admin sets the business date to "21 October 2025"
     And Admin runs inline COB job for Loan
@@ -4012,8 +4012,8 @@ Feature: LoanAccrualActivity - Part2
       | 21 August 2025    | Repayment              | 37.49  | 36.89     | 0.6      | 0.0  | 0.0       | 35.31        | false    | false    |
       | 21 August 2025    | Accrual Activity       | 0.6    | 0.0       | 0.6      | 0.0  | 0.0       | 0.0          | false    | false    |
       | 21 September 2025 | Accrual Activity       | 0.57   | 0.0       | 0.57     | 0.0  | 0.0       | 0.0          | false    | true     |
-      | 19 October 2025   | Accrual                | 4.63   | 0.0       | 4.63     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 20 October 2025   | Accrual                | 0.28   | 0.0       | 0.28     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 19 October 2025   | Accrual                | 4.9    | 0.0       | 4.9      | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 20 October 2025   | Accrual                | 0.01   | 0.0       | 0.01     | 0.0  | 0.0       | 0.0          | false    | false    |
 #   --- Check on maturity date + 1 ---
     When Admin sets the business date to "22 October 2025"
     And Admin runs inline COB job for Loan
@@ -4043,8 +4043,8 @@ Feature: LoanAccrualActivity - Part2
       | 21 August 2025    | Repayment              | 37.49  | 36.89     | 0.6      | 0.0  | 0.0       | 35.31        | false    | false    |
       | 21 August 2025    | Accrual Activity       | 0.6    | 0.0       | 0.6      | 0.0  | 0.0       | 0.0          | false    | false    |
       | 21 September 2025 | Accrual Activity       | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | true     |
-      | 19 October 2025   | Accrual                | 4.63   | 0.0       | 4.63     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 20 October 2025   | Accrual                | 0.28   | 0.0       | 0.28     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 19 October 2025   | Accrual                | 4.9    | 0.0       | 4.9      | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 20 October 2025   | Accrual                | 0.01   | 0.0       | 0.01     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 21 October 2025   | Accrual                | 0.01   | 0.0       | 0.01     | 0.0  | 0.0       | 0.0          | false    | false    |
 #   --- Check on maturity date + 2 ---
     When Admin sets the business date to "23 October 2025"
@@ -4075,8 +4075,8 @@ Feature: LoanAccrualActivity - Part2
       | 21 August 2025    | Repayment              | 37.49  | 36.89     | 0.6      | 0.0  | 0.0       | 35.31        | false    | false    |
       | 21 August 2025    | Accrual Activity       | 0.6    | 0.0       | 0.6      | 0.0  | 0.0       | 0.0          | false    | false    |
       | 21 September 2025 | Accrual Activity       | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | true     |
-      | 19 October 2025   | Accrual                | 4.63   | 0.0       | 4.63     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 20 October 2025   | Accrual                | 0.28   | 0.0       | 0.28     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 19 October 2025   | Accrual                | 4.9    | 0.0       | 4.9      | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 20 October 2025   | Accrual                | 0.01   | 0.0       | 0.01     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 21 October 2025   | Accrual                | 0.01   | 0.0       | 0.01     | 0.0  | 0.0       | 0.0          | false    | false    |
     #   --- Close loan ---
     When Loan Pay-off is made on "23 October 2025"

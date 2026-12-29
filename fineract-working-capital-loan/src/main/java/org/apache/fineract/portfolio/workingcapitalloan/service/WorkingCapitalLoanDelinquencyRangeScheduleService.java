@@ -91,7 +91,9 @@ public interface WorkingCapitalLoanDelinquencyRangeScheduleService {
 
     /**
      * Rebuilds paid amounts and evaluation for all periods by replaying the principal portions of the repayment type
-     * transactions in chronological order. Does not classify delinquency: the caller passes the returned mode to
+     * transactions in chronological order. When the loan lets a chargeback raise this schedule, the full amount of each
+     * active chargeback is added to the expected amount of the period that contains its date. Does not classify
+     * delinquency: the caller passes the returned mode to
      * {@link WorkingCapitalLoanDelinquencyClassificationService#classifyDelinquencyOnFinalState} once the loan status
      * has been changed and the loan saved.
      *

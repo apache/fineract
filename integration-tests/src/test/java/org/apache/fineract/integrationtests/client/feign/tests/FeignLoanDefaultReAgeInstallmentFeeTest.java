@@ -65,6 +65,9 @@ public class FeignLoanDefaultReAgeInstallmentFeeTest extends FeignLoanTestBase {
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern(LoanTestData.DATETIME_PATTERN, Locale.ENGLISH);
     private static final BigDecimal FEE_CHARGED = BigDecimal.valueOf(INSTALLMENT_FEE * NUMBER_OF_REPAYMENTS);
 
+    private Long clientId;
+    private Long productId;
+
     /**
      * The loan is re-aged after maturity, the early repayment paid part of the installment fee.
      */
@@ -127,8 +130,10 @@ public class FeignLoanDefaultReAgeInstallmentFeeTest extends FeignLoanTestBase {
     }
 
     private Long createDisbursedLoan() {
-        Long clientId = createClient(DISBURSEMENT_DATE);
-        Long productId = createLoanProduct(payMonthlyProduct());
+        if (clientId == null) {
+            clientId = createClient(DISBURSEMENT_DATE);
+            productId = createLoanProduct(payMonthlyProduct());
+        }
         Long loanId = applyAndApproveProgressiveLoan(clientId, productId, DISBURSEMENT_DATE, PRINCIPAL, INTEREST_RATE, NUMBER_OF_REPAYMENTS,
                 null);
         disburseLoan(loanId, BigDecimal.valueOf(PRINCIPAL), DISBURSEMENT_DATE);

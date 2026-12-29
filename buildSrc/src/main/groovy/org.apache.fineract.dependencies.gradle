@@ -20,14 +20,15 @@ apply plugin: 'io.spring.dependency-management'
 
 // Override Spring Boot BOM managed versions to pick up security fixes. Set as project properties so they also
 // apply to the BOM that the Spring Boot Gradle plugin imports on its own.
-ext['tomcat.version'] = '11.0.26'
 ext['jackson-2-bom.version'] = '2.22.4'
-ext['jackson-bom.version'] = '3.1.8'
-ext['log4j2.version'] = '2.25.5'
-ext['httpclient5.version'] = '5.6.4'
 // Cucumber 8's junit-platform-engine is built against JUnit 6.1, newer than the 6.0 line in the Spring Boot BOM.
 // Keep in step with the org.junit:junit-bom import below.
 ext['junit-jupiter.version'] = '6.1.3'
+// Spring Batch 6.0.6 (Spring Boot 4.1.3) changed when chunk errors reach the listeners in fault-tolerant steps: it calls
+// onChunkError before a scan and no longer for a skip limit exceeded in scan mode. AbstractItemListener relies on the
+// 6.0.5 behaviour to record a COB error only once the account's outcome is final (see COBWriterScanModeTest).
+// Remove once FINERACT-3627 is done.
+ext['spring-batch.version'] = '6.0.5'
 
 // Configuration for the dependency management plugin
 // https://github.com/spring-gradle-plugins/dependency-management-plugin
@@ -36,7 +37,7 @@ dependencyManagement {
         mavenBom 'com.squareup.okhttp3:okhttp-bom:5.5.0'
         mavenBom 'org.slf4j:slf4j-bom:2.0.17'
         mavenBom 'io.micrometer:micrometer-bom:1.16.5'
-        mavenBom 'org.springframework.boot:spring-boot-dependencies:4.1.1'
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:4.1.4'
         mavenBom 'io.awspring.cloud:spring-cloud-aws-dependencies:4.0.2'
         mavenBom 'io.opentelemetry:opentelemetry-bom:1.62.0'
         mavenBom 'org.jetbrains.kotlin:kotlin-bom:2.3.21'
@@ -47,7 +48,7 @@ dependencyManagement {
         mavenBom 'software.amazon.awssdk:bom:2.44.4'
         mavenBom 'io.github.resilience4j:resilience4j-bom:2.4.0'
         mavenBom 'org.testcontainers:testcontainers-bom:1.21.4'
-        mavenBom 'org.glassfish.jersey:jersey-bom:4.0.2'
+        mavenBom 'org.glassfish.jersey:jersey-bom:4.0.3'
         mavenBom 'org.springframework.modulith:spring-modulith-bom:2.1.1'
         mavenBom 'io.github.openfeign.querydsl:querydsl-bom:7.7'
         mavenBom 'com.infobip:infobip-spring-data-bom:11.0.2'
@@ -110,6 +111,8 @@ dependencyManagement {
             'org.glassfish.jaxb:jaxb-runtime',
             'org.apache.commons:commons-compress',
             'xml-apis:xml-apis',
+            // flagged as Category X in the release check; only Tika's image parsing needs it, and Fineract only detects types
+            'com.github.jai-imageio:jai-imageio-core',
         ]
         [
             'tika-parser-miscoffice-module',

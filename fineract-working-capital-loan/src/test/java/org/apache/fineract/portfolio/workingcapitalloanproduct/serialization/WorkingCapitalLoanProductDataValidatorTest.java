@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.workingcapitalloanproduct.serialization;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
@@ -62,6 +63,10 @@ import org.mockito.quality.Strictness;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class WorkingCapitalLoanProductDataValidatorTest {
 
+    private static final List<String> CHARGEBACK_SETTINGS = List.of(
+            WorkingCapitalLoanProductConstants.chargebackRaisesDelinquencyMinimumPaymentParamName,
+            WorkingCapitalLoanProductConstants.chargebackRaisesBreachMinimumPaymentParamName);
+
     @Mock
     private WorkingCapitalLoanProductRepository repository;
     @Mock
@@ -88,6 +93,26 @@ class WorkingCapitalLoanProductDataValidatorTest {
 
         // When & Then
         assertDoesNotThrow(() -> validator.validateForCreate(json));
+    }
+
+    @Test
+    void chargebackMinimumPaymentSettings_WithBooleanValues_ShouldNotThrow() {
+        for (final String parameter : CHARGEBACK_SETTINGS) {
+            assertDoesNotThrow(() -> validator.validateForCreate(createJsonWithField(parameter, "false")));
+            assertDoesNotThrow(() -> validator.validateForCreate(createJsonWithField(parameter, "TRUE")));
+        }
+    }
+
+    @Test
+    void chargebackMinimumPaymentSettings_WithNullOrAnotherValue_ShouldReportTheParameter() {
+        for (final String parameter : CHARGEBACK_SETTINGS) {
+            for (final String value : new String[] { "maybe", null }) {
+                final String json = createJsonWithField(parameter, value);
+                final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                        () -> validator.validateForCreate(json));
+                assertTrue(exception.getErrors().stream().allMatch(error -> parameter.equals(error.getParameterName())));
+            }
+        }
     }
 
     @Test

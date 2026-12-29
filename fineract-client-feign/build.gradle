@@ -153,10 +153,6 @@ tasks.withType(JavaCompile).configureEach {
     }
 }
 
-test {
-    useJUnitPlatform()
-}
-
 configurations {
     generatedCompileClasspath.extendsFrom implementation
     generatedRuntimeClasspath.extendsFrom runtimeClasspath

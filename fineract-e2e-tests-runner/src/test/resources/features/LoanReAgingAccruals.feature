@@ -2062,7 +2062,7 @@ Feature: LoanReAgingAccruals
       | 01 March 2024    | Accrual Activity | 0.49   | 0.0       | 0.49     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2024    | Accrual Activity | 0.39   | 0.0       | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 May 2024      | Accrual Activity | 0.39   | 0.0       | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 31 May 2024      | Accrual          | 2.13   | 0.0       | 2.13     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 31 May 2024      | Accrual          | 2.23   | 0.0       | 2.23     | 0.0  | 0.0       | 0.0          | false    | false    |
 
   # Backdated re-aging - created in June but effective from April 01
     When Admin creates a Loan re-aging transaction with the following data:
@@ -2093,7 +2093,7 @@ Feature: LoanReAgingAccruals
       | 01 April 2024    | Accrual Activity | 0.39   | 0.0       | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2024    | Re-age           | 67.44  | 67.05     | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 May 2024      | Accrual Activity | 0.39   | 0.0       | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 31 May 2024      | Accrual          | 2.13   | 0.0       | 2.13     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 31 May 2024      | Accrual          | 2.23   | 0.0       | 2.23     | 0.0  | 0.0       | 0.0          | false    | false    |
 
     When Admin sets the business date to "02 June 2024"
     When Admin runs inline COB job for Loan
@@ -2107,8 +2107,8 @@ Feature: LoanReAgingAccruals
       | 01 April 2024    | Re-age           | 67.44  | 67.05     | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2024    | Accrual Activity | 0.39   | 0.0       | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 May 2024      | Accrual Activity | 0.39   | 0.0       | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 31 May 2024      | Accrual          | 2.13   | 0.0       | 2.13     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 01 June 2024     | Accrual          | 0.11   | 0.0       | 0.11     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 31 May 2024      | Accrual          | 2.23   | 0.0       | 2.23     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 June 2024     | Accrual          | 0.01   | 0.0       | 0.01     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 June 2024     | Accrual Activity | 0.39   | 0.0       | 0.39     | 0.0  | 0.0       | 0.0          | false    | false    |
 
     When Loan Pay-off is made on "02 June 2024"

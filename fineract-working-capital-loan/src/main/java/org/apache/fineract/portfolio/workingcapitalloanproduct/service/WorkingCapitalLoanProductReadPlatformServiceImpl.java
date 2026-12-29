@@ -148,6 +148,8 @@ public class WorkingCapitalLoanProductReadPlatformServiceImpl implements Working
                 .retrieveCodeValuesByCode(WorkingCapitalLoanConstants.WRITE_OFF_REASONS);
 
         return WorkingCapitalLoanProductData.builder() //
+                .chargebackRaisesDelinquencyMinimumPayment(true) //
+                .chargebackRaisesBreachMinimumPayment(true) //
                 .fundOptions(fundOptions) //
                 .currencyOptions(currencyOptions) //
                 .amortizationTypeOptions(amortizationTypeOptions) //

@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.infrastructure.hooks.api;
 
+import java.util.Set;
+
 public final class HookApiConstants {
 
     private HookApiConstants() {}
@@ -43,6 +45,12 @@ public final class HookApiConstants {
     public static final String phoneNumberName = "Phone Number";
 
     public static final String apiKeyName = "Api Key";
+
+    public static final Set<String> secretFieldNames = Set.of(smsProviderTokenIdName, apiKeyName);
+
+    public static boolean isSecretField(final String fieldName) {
+        return secretFieldNames.stream().anyMatch(name -> name.equalsIgnoreCase(fieldName));
+    }
 
     public static final String SMSProviderIdParamName = "SMS Provider Id";
 }

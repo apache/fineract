@@ -93,7 +93,7 @@ class ChargeTaxApplicationServiceTest {
     void computeTax_calculatesTaxCorrectly_forSingleComponent() {
         // base = 1000, rate = 16 % → tax = 160
         LocalDate effectiveDate = LocalDate.of(2026, 1, 1);
-        TaxComponent component = taxComponentWithRate(new BigDecimal("16"), effectiveDate.minusDays(1));
+        TaxComponent component = taxComponentWithRate(new BigDecimal("16"));
         TaxGroup taxGroup = taxGroupWith(component, effectiveDate.minusDays(1), null);
 
         Map<TaxComponent, BigDecimal> result = service.computeTax(taxGroup, new BigDecimal("1000.00"), effectiveDate, 6);
@@ -108,7 +108,7 @@ class ChargeTaxApplicationServiceTest {
     void computeTax_calculatesTaxCorrectly_forSmallAmount() {
         // base = 50, rate = 10 % → tax = 5
         LocalDate effectiveDate = LocalDate.of(2026, 3, 1);
-        TaxComponent component = taxComponentWithRate(new BigDecimal("10"), effectiveDate.minusDays(1));
+        TaxComponent component = taxComponentWithRate(new BigDecimal("10"));
         TaxGroup taxGroup = taxGroupWith(component, effectiveDate.minusDays(1), null);
 
         Map<TaxComponent, BigDecimal> result = service.computeTax(taxGroup, new BigDecimal("50.00"), effectiveDate, 6);
@@ -121,8 +121,8 @@ class ChargeTaxApplicationServiceTest {
     void computeTax_returnsTaxForEachActiveComponent_whenMultipleComponentsConfigured() {
         // base = 200, component1 = 10 % → 20, component2 = 5 % → 10
         LocalDate effectiveDate = LocalDate.of(2026, 4, 1);
-        TaxComponent comp1 = taxComponentWithRate(new BigDecimal("10"), effectiveDate.minusDays(10));
-        TaxComponent comp2 = taxComponentWithRate(new BigDecimal("5"), effectiveDate.minusDays(10));
+        TaxComponent comp1 = taxComponentWithRate(new BigDecimal("10"));
+        TaxComponent comp2 = taxComponentWithRate(new BigDecimal("5"));
 
         Set<TaxGroupMappings> mappings = new HashSet<>();
         mappings.add(activeMappingFor(comp1, effectiveDate.minusDays(10), null));
@@ -141,8 +141,8 @@ class ChargeTaxApplicationServiceTest {
     @Test
     void computeTax_totalTaxSumMatchesExpected_forMultipleComponents() {
         LocalDate effectiveDate = LocalDate.of(2026, 4, 1);
-        TaxComponent comp1 = taxComponentWithRate(new BigDecimal("10"), effectiveDate.minusDays(10));
-        TaxComponent comp2 = taxComponentWithRate(new BigDecimal("5"), effectiveDate.minusDays(10));
+        TaxComponent comp1 = taxComponentWithRate(new BigDecimal("10"));
+        TaxComponent comp2 = taxComponentWithRate(new BigDecimal("5"));
 
         Set<TaxGroupMappings> mappings = new HashSet<>();
         mappings.add(activeMappingFor(comp1, effectiveDate.minusDays(10), null));
@@ -161,7 +161,7 @@ class ChargeTaxApplicationServiceTest {
     void computeTax_excludesExpiredComponent_whenMappingEndDateIsPast() {
         // Component mapping expired before effectiveDate → should NOT appear in result
         LocalDate effectiveDate = LocalDate.of(2026, 4, 10);
-        TaxComponent component = taxComponentWithRate(new BigDecimal("15"), effectiveDate.minusDays(30));
+        TaxComponent component = taxComponentWithRate(new BigDecimal("15"));
         // mapping ended 5 days ago
         TaxGroupMappings expiredMapping = activeMappingFor(component, effectiveDate.minusDays(30), effectiveDate.minusDays(5));
 
@@ -177,8 +177,8 @@ class ChargeTaxApplicationServiceTest {
     void computeTax_includesActiveAndExcludesExpired_whenMixedMappings() {
         LocalDate effectiveDate = LocalDate.of(2026, 4, 10);
 
-        TaxComponent activeComp = taxComponentWithRate(new BigDecimal("10"), effectiveDate.minusDays(20));
-        TaxComponent expiredComp = taxComponentWithRate(new BigDecimal("5"), effectiveDate.minusDays(20));
+        TaxComponent activeComp = taxComponentWithRate(new BigDecimal("10"));
+        TaxComponent expiredComp = taxComponentWithRate(new BigDecimal("5"));
 
         TaxGroupMappings activeMapping = activeMappingFor(activeComp, effectiveDate.minusDays(20), null);
         TaxGroupMappings expiredMapping = activeMappingFor(expiredComp, effectiveDate.minusDays(20), effectiveDate.minusDays(1));
@@ -196,7 +196,7 @@ class ChargeTaxApplicationServiceTest {
     void computeTax_returnsEmptyMap_whenMappingHasNotStartedYet() {
         // Component starts tomorrow → not applicable today
         LocalDate effectiveDate = LocalDate.of(2026, 4, 10);
-        TaxComponent component = taxComponentWithRate(new BigDecimal("16"), effectiveDate.plusDays(1));
+        TaxComponent component = taxComponentWithRate(new BigDecimal("16"));
         TaxGroupMappings futureMapping = activeMappingFor(component, effectiveDate.plusDays(1), null);
 
         TaxGroup taxGroup = mock(TaxGroup.class);
@@ -210,7 +210,7 @@ class ChargeTaxApplicationServiceTest {
     @Test
     void computeTax_respectsRequestedScale() {
         LocalDate effectiveDate = LocalDate.of(2026, 4, 1);
-        TaxComponent component = taxComponentWithRate(new BigDecimal("7"), effectiveDate.minusDays(1));
+        TaxComponent component = taxComponentWithRate(new BigDecimal("7"));
         TaxGroup taxGroup = taxGroupWith(component, effectiveDate.minusDays(1), null);
 
         Map<TaxComponent, BigDecimal> result = service.computeTax(taxGroup, new BigDecimal("333.33"), effectiveDate, 2);
@@ -218,7 +218,7 @@ class ChargeTaxApplicationServiceTest {
         assertThat(result.get(component).scale()).isEqualTo(2);
     }
 
-    private TaxComponent taxComponentWithRate(BigDecimal percentage, LocalDate startDate) {
+    private TaxComponent taxComponentWithRate(BigDecimal percentage) {
         TaxComponent component = mock(TaxComponent.class);
         when(component.getApplicablePercentage(org.mockito.ArgumentMatchers.any(LocalDate.class))).thenReturn(percentage);
         return component;

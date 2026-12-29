@@ -639,15 +639,13 @@ public class LoanChargeOffAccountingTest extends FeignLoanTestBase {
             assertTrue(loanDetails.getStatus().getActive());
             assertTrue(loanDetails.getChargedOff());
 
-            // verify Journal Entries for Goodwill Credit
-            checkJournalEntryForAssetAccount(assetAccount, "6 September 2022",
-                    journalEntry(1000, assetAccount, JournalEntry.TransactionType.CREDIT.name()));
-            checkJournalEntryForIncomeAccount(incomeAccount, "6 September 2022",
-                    journalEntry(20, incomeAccount, JournalEntry.TransactionType.CREDIT.name()));
-            checkJournalEntryForExpenseAccount(expenseAccount, "6 September 2022",
-                    journalEntry(1000, expenseAccount, JournalEntry.TransactionType.DEBIT.name()));
-            checkJournalEntryForIncomeAccount(incomeAccount, "6 September 2022",
+            // verify Journal Entries for Goodwill Credit: 780 principal, 10 fee and 10 penalty go to recovery income
+            checkJournalEntryForIncomeAccount(incomeAccount, "10 September 2022",
+                    journalEntry(800, incomeAccount, JournalEntry.TransactionType.CREDIT.name()));
+            checkJournalEntryForIncomeAccount(incomeAccount, "10 September 2022",
                     journalEntry(20, incomeAccount, JournalEntry.TransactionType.DEBIT.name()));
+            checkJournalEntryForExpenseAccount(expenseAccount, "10 September 2022",
+                    journalEntry(780, expenseAccount, JournalEntry.TransactionType.DEBIT.name()));
         });
     }
 

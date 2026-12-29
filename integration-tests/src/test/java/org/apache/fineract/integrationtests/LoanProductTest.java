@@ -21,6 +21,7 @@ package org.apache.fineract.integrationtests;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetChargeOffReasonToExpenseAccountMappings;
 import org.apache.fineract.client.models.GetLoanProductsProductIdResponse;
 import org.apache.fineract.client.models.GetLoanProductsTemplateResponse;
@@ -42,6 +43,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanCapitalizedIncomeTyp
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class LoanProductTest extends FeignLoanTestBase {
 
@@ -50,19 +53,15 @@ public class LoanProductTest extends FeignLoanTestBase {
     @Nested
     public class IncomeCapitalizationTest {
 
-        @Test
-        public void testIncomeCapitalizationEnabled() {
+        @ParameterizedTest(name = "enableIncomeCapitalization: {0}")
+        @ValueSource(booleans = { true, false })
+        public void testIncomeCapitalizationEnabledOrDisabled(final boolean enabled) {
             final Long clientId = createClient();
 
-            final Long loanProductId = createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                    .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                    .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                    .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
-                    .incomeFromCapitalizationAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())
-                    .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE));
+            final Long loanProductId = createLoanProduct(incomeCapitalizationProduct().enableIncomeCapitalization(enabled));
 
             final GetLoanProductsProductIdResponse loanProductsProductIdResponse = retrieveLoanProduct(loanProductId);
-            Assertions.assertEquals(Boolean.valueOf(true), loanProductsProductIdResponse.getEnableIncomeCapitalization());
+            Assertions.assertEquals(Boolean.valueOf(enabled), loanProductsProductIdResponse.getEnableIncomeCapitalization());
             Assertions.assertNotNull(loanProductsProductIdResponse.getCapitalizedIncomeCalculationType());
             Assertions.assertEquals(LoanCapitalizedIncomeCalculationType.FLAT.getCode(),
                     loanProductsProductIdResponse.getCapitalizedIncomeCalculationType().getCode());
@@ -77,48 +76,7 @@ public class LoanProductTest extends FeignLoanTestBase {
                 Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6, null);
 
                 final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-                Assertions.assertEquals(Boolean.valueOf(true), loanDetails.getEnableIncomeCapitalization());
-                Assertions.assertNotNull(loanDetails.getCapitalizedIncomeCalculationType());
-                Assertions.assertEquals(LoanCapitalizedIncomeCalculationType.FLAT.getCode(),
-                        loanDetails.getCapitalizedIncomeCalculationType().getCode());
-                Assertions.assertNotNull(loanDetails.getCapitalizedIncomeStrategy());
-                Assertions.assertEquals(LoanCapitalizedIncomeStrategy.EQUAL_AMORTIZATION.getCode(),
-                        loanDetails.getCapitalizedIncomeStrategy().getCode());
-                Assertions.assertNotNull(loanDetails.getCapitalizedIncomeType());
-                Assertions.assertEquals(LoanCapitalizedIncomeType.FEE.getCode(), loanDetails.getCapitalizedIncomeType().getCode());
-
-                Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(430), "20 December 2024"));
-            });
-        }
-
-        @Test
-        public void testIncomeCapitalizationDisabled() {
-            final Long clientId = createClient();
-
-            final Long loanProductId = createLoanProduct(create4IProgressive().enableIncomeCapitalization(false)
-                    .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                    .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                    .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
-                    .incomeFromCapitalizationAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())
-                    .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE));
-
-            final GetLoanProductsProductIdResponse loanProductsProductIdResponse = retrieveLoanProduct(loanProductId);
-            Assertions.assertEquals(Boolean.valueOf(false), loanProductsProductIdResponse.getEnableIncomeCapitalization());
-            Assertions.assertNotNull(loanProductsProductIdResponse.getCapitalizedIncomeCalculationType());
-            Assertions.assertEquals(LoanCapitalizedIncomeCalculationType.FLAT.getCode(),
-                    loanProductsProductIdResponse.getCapitalizedIncomeCalculationType().getCode());
-            Assertions.assertNotNull(loanProductsProductIdResponse.getCapitalizedIncomeStrategy());
-            Assertions.assertEquals(LoanCapitalizedIncomeStrategy.EQUAL_AMORTIZATION.getCode(),
-                    loanProductsProductIdResponse.getCapitalizedIncomeStrategy().getCode());
-            Assertions.assertNotNull(loanProductsProductIdResponse.getCapitalizedIncomeType());
-            Assertions.assertEquals(LoanCapitalizedIncomeType.FEE.getCode(),
-                    loanProductsProductIdResponse.getCapitalizedIncomeType().getCode());
-
-            runAt("20 December 2024", () -> {
-                Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6, null);
-
-                final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-                Assertions.assertEquals(Boolean.valueOf(false), loanDetails.getEnableIncomeCapitalization());
+                Assertions.assertEquals(Boolean.valueOf(enabled), loanDetails.getEnableIncomeCapitalization());
                 Assertions.assertNotNull(loanDetails.getCapitalizedIncomeCalculationType());
                 Assertions.assertEquals(LoanCapitalizedIncomeCalculationType.FLAT.getCode(),
                         loanDetails.getCapitalizedIncomeCalculationType().getCode());
@@ -134,12 +92,7 @@ public class LoanProductTest extends FeignLoanTestBase {
 
         @Test
         public void testIncomeCapitalizationUpdateProduct() {
-            final Long loanProductId = createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                    .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                    .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                    .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
-                    .incomeFromCapitalizationAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())
-                    .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE));
+            final Long loanProductId = createLoanProduct(incomeCapitalizationProduct());
 
             final GetLoanProductsProductIdResponse loanProductsProductIdResponse = retrieveLoanProduct(loanProductId);
             Assertions.assertEquals(Boolean.valueOf(true), loanProductsProductIdResponse.getEnableIncomeCapitalization());
@@ -194,73 +147,41 @@ public class LoanProductTest extends FeignLoanTestBase {
                             .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE)));
         }
 
-        @Test
-        public void testIncomeCapitalizationEnabledCalculationTypeNotProvided() {
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                            .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                            .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
-                            .incomeFromCapitalizationAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())
-                            .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE)));
+        @ParameterizedTest(name = "{0} not provided")
+        @ValueSource(strings = { "capitalizedIncomeCalculationType", "capitalizedIncomeStrategy", "deferredIncomeLiabilityAccountId",
+                "incomeFromCapitalizationAccountId", "capitalizedIncomeType" })
+        public void testIncomeCapitalizationEnabledRequiredParameterNotProvided(final String parameter) {
+            final PostLoanProductsRequest request = incomeCapitalizationProduct();
+            switch (parameter) {
+                case "capitalizedIncomeCalculationType" -> request.capitalizedIncomeCalculationType(null);
+                case "capitalizedIncomeStrategy" -> request.capitalizedIncomeStrategy(null);
+                case "deferredIncomeLiabilityAccountId" -> request.deferredIncomeLiabilityAccountId(null);
+                case "incomeFromCapitalizationAccountId" -> request.incomeFromCapitalizationAccountId(null);
+                case "capitalizedIncomeType" -> request.capitalizedIncomeType(null);
+                default -> throw new IllegalArgumentException(parameter);
+            }
+
+            assertRequiredParameterError(request, parameter, "enableIncomeCapitalization");
         }
 
-        @Test
-        public void testIncomeCapitalizationEnabledStrategyNotProvided() {
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                            .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                            .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
-                            .incomeFromCapitalizationAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())
-                            .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE)));
-        }
-
-        @Test
-        public void testIncomeCapitalizationEnabledDeferredIncomeLiabilityNotProvided() {
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                            .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                            .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                            .incomeFromCapitalizationAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())
-                            .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE)));
-        }
-
-        @Test
-        public void testIncomeCapitalizationEnabledIncomeFromCapitalizationNotProvided() {
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                            .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                            .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                            .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
-                            .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE)));
-        }
-
-        @Test
-        public void testIncomeCapitalizationEnabledIncomeTypeNotProvided() {
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> createLoanProduct(create4IProgressive().enableIncomeCapitalization(true)
-                            .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
-                            .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
-                            .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
-                            .incomeFromCapitalizationAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())));
-        }
     }
 
     @Nested
     public class BuyDownFeeTest {
 
-        @Test
-        public void testBuyDownFeeEnabled() {
+        @ParameterizedTest(name = "enableBuyDownFee: {0}")
+        @ValueSource(booleans = { true, false })
+        public void testBuyDownFeeEnabledOrDisabled(final boolean enabled) {
             final Long clientId = createClient();
 
-            final Long loanProductId = createLoanProduct(create4IProgressive().enableBuyDownFee(true)
-                    .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
-                    .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
-                    .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE)
-                    .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue()).merchantBuyDownFee(true)
-                    .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue()));
+            final PostLoanProductsRequest request = buyDownFeeProduct();
+            if (!enabled) {
+                request.enableBuyDownFee(false).merchantBuyDownFee(null);
+            }
+            final Long loanProductId = createLoanProduct(request);
 
             final GetLoanProductsProductIdResponse loanProductsProductIdResponse = retrieveLoanProduct(loanProductId);
-            Assertions.assertEquals(Boolean.valueOf(true), loanProductsProductIdResponse.getEnableBuyDownFee());
+            Assertions.assertEquals(Boolean.valueOf(enabled), loanProductsProductIdResponse.getEnableBuyDownFee());
             Assertions.assertNotNull(loanProductsProductIdResponse.getBuyDownFeeCalculationType());
             Assertions.assertEquals(LoanBuyDownFeeCalculationType.FLAT.getCode(),
                     loanProductsProductIdResponse.getBuyDownFeeCalculationType().getCode());
@@ -275,46 +196,7 @@ public class LoanProductTest extends FeignLoanTestBase {
                 Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6, null);
 
                 final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-                Assertions.assertEquals(Boolean.valueOf(true), loanDetails.getEnableBuyDownFee());
-                Assertions.assertNotNull(loanDetails.getBuyDownFeeCalculationType());
-                Assertions.assertEquals(LoanBuyDownFeeCalculationType.FLAT.getCode(), loanDetails.getBuyDownFeeCalculationType().getCode());
-                Assertions.assertNotNull(loanDetails.getBuyDownFeeStrategy());
-                Assertions.assertEquals(LoanBuyDownFeeStrategy.EQUAL_AMORTIZATION.getCode(), loanDetails.getBuyDownFeeStrategy().getCode());
-                Assertions.assertNotNull(loanDetails.getBuyDownFeeIncomeType());
-                Assertions.assertEquals(LoanBuyDownFeeIncomeType.FEE.getCode(), loanDetails.getBuyDownFeeIncomeType().getCode());
-
-                Assertions.assertDoesNotThrow(() -> disburseLoan(loanId, BigDecimal.valueOf(430), "20 December 2024"));
-            });
-        }
-
-        @Test
-        public void testBuyDownFeeDisabled() {
-            final Long clientId = createClient();
-
-            final Long loanProductId = createLoanProduct(create4IProgressive().enableBuyDownFee(false)
-                    .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
-                    .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
-                    .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE)
-                    .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue())
-                    .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue()));
-
-            final GetLoanProductsProductIdResponse loanProductsProductIdResponse = retrieveLoanProduct(loanProductId);
-            Assertions.assertEquals(Boolean.valueOf(false), loanProductsProductIdResponse.getEnableBuyDownFee());
-            Assertions.assertNotNull(loanProductsProductIdResponse.getBuyDownFeeCalculationType());
-            Assertions.assertEquals(LoanBuyDownFeeCalculationType.FLAT.getCode(),
-                    loanProductsProductIdResponse.getBuyDownFeeCalculationType().getCode());
-            Assertions.assertNotNull(loanProductsProductIdResponse.getBuyDownFeeStrategy());
-            Assertions.assertEquals(LoanBuyDownFeeStrategy.EQUAL_AMORTIZATION.getCode(),
-                    loanProductsProductIdResponse.getBuyDownFeeStrategy().getCode());
-            Assertions.assertNotNull(loanProductsProductIdResponse.getBuyDownFeeIncomeType());
-            Assertions.assertEquals(LoanBuyDownFeeIncomeType.FEE.getCode(),
-                    loanProductsProductIdResponse.getBuyDownFeeIncomeType().getCode());
-
-            runAt("20 December 2024", () -> {
-                Long loanId = applyAndApproveProgressiveLoan(clientId, loanProductId, "20 December 2024", 430.0, 7.0, 6, null);
-
-                final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-                Assertions.assertEquals(Boolean.valueOf(false), loanDetails.getEnableBuyDownFee());
+                Assertions.assertEquals(Boolean.valueOf(enabled), loanDetails.getEnableBuyDownFee());
                 Assertions.assertNotNull(loanDetails.getBuyDownFeeCalculationType());
                 Assertions.assertEquals(LoanBuyDownFeeCalculationType.FLAT.getCode(), loanDetails.getBuyDownFeeCalculationType().getCode());
                 Assertions.assertNotNull(loanDetails.getBuyDownFeeStrategy());
@@ -328,12 +210,7 @@ public class LoanProductTest extends FeignLoanTestBase {
 
         @Test
         public void testBuyDownFeeUpdateProduct() {
-            final Long loanProductId = createLoanProduct(create4IProgressive().enableBuyDownFee(true)
-                    .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
-                    .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
-                    .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE)
-                    .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue()).merchantBuyDownFee(true)
-                    .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue()));
+            final Long loanProductId = createLoanProduct(buyDownFeeProduct());
 
             final GetLoanProductsProductIdResponse loanProductsProductIdResponse = retrieveLoanProduct(loanProductId);
             Assertions.assertEquals(Boolean.valueOf(true), loanProductsProductIdResponse.getEnableBuyDownFee());
@@ -397,52 +274,23 @@ public class LoanProductTest extends FeignLoanTestBase {
                     .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())));
         }
 
-        @Test
-        public void testBuyDownFeeEnabledCalculationTypeNotProvided() {
-            Assertions.assertThrows(RuntimeException.class, () -> createLoanProduct(create4IProgressive().enableBuyDownFee(true)
-                    .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
-                    .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE)
-                    .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue()).merchantBuyDownFee(true)
-                    .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())));
+        @ParameterizedTest(name = "{0} not provided")
+        @ValueSource(strings = { "buyDownFeeCalculationType", "buyDownFeeStrategy", "buyDownFeeIncomeType", "buyDownExpenseAccountId",
+                "incomeFromBuyDownAccountId" })
+        public void testBuyDownFeeEnabledRequiredParameterNotProvided(final String parameter) {
+            final PostLoanProductsRequest request = buyDownFeeProduct();
+            switch (parameter) {
+                case "buyDownFeeCalculationType" -> request.buyDownFeeCalculationType(null);
+                case "buyDownFeeStrategy" -> request.buyDownFeeStrategy(null);
+                case "buyDownFeeIncomeType" -> request.buyDownFeeIncomeType(null);
+                case "buyDownExpenseAccountId" -> request.buyDownExpenseAccountId(null);
+                case "incomeFromBuyDownAccountId" -> request.incomeFromBuyDownAccountId(null);
+                default -> throw new IllegalArgumentException(parameter);
+            }
+
+            assertRequiredParameterError(request, parameter, "enableBuyDownFee");
         }
 
-        @Test
-        public void testBuyDownFeeEnabledStrategyNotProvided() {
-            Assertions.assertThrows(RuntimeException.class, () -> createLoanProduct(create4IProgressive().enableBuyDownFee(true)
-                    .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
-                    .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE)
-                    .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue()).merchantBuyDownFee(true)
-                    .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())));
-        }
-
-        @Test
-        public void testBuyDownFeeEnabledIncomeTypeNotProvided() {
-            Assertions.assertThrows(RuntimeException.class, () -> createLoanProduct(create4IProgressive().enableBuyDownFee(true)
-                    .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
-                    .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
-                    .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue()).merchantBuyDownFee(true)
-                    .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())));
-        }
-
-        @Test
-        public void testBuyDownFeeEnabledBuyDownExpenseNotProvided() {
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> createLoanProduct(create4IProgressive().enableBuyDownFee(true)
-                            .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
-                            .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
-                            .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE).merchantBuyDownFee(true)
-                            .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())));
-        }
-
-        @Test
-        public void testBuyDownFeeEnabledIncomeFromBuyDownNotProvided() {
-            Assertions.assertThrows(RuntimeException.class,
-                    () -> createLoanProduct(create4IProgressive().enableBuyDownFee(true)
-                            .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
-                            .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
-                            .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE).merchantBuyDownFee(true)
-                            .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue())));
-        }
     }
 
     @Nested
@@ -543,6 +391,32 @@ public class LoanProductTest extends FeignLoanTestBase {
             // Verify that get loan product API has the corresponding fields
             Assertions.assertNull(retrieveLoanProduct(loanProductId).getWriteOffReasonsToExpenseMappings());
         }
+    }
+
+    private PostLoanProductsRequest incomeCapitalizationProduct() {
+        return create4IProgressive().enableIncomeCapitalization(true)
+                .capitalizedIncomeCalculationType(PostLoanProductsRequest.CapitalizedIncomeCalculationTypeEnum.FLAT)
+                .capitalizedIncomeStrategy(PostLoanProductsRequest.CapitalizedIncomeStrategyEnum.EQUAL_AMORTIZATION)
+                .deferredIncomeLiabilityAccountId(getAccounts().getDeferredIncomeLiabilityAccount().getAccountID().longValue())
+                .incomeFromCapitalizationAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue())
+                .capitalizedIncomeType(PostLoanProductsRequest.CapitalizedIncomeTypeEnum.FEE);
+    }
+
+    private PostLoanProductsRequest buyDownFeeProduct() {
+        return create4IProgressive().enableBuyDownFee(true)
+                .buyDownFeeCalculationType(PostLoanProductsRequest.BuyDownFeeCalculationTypeEnum.FLAT)
+                .buyDownFeeStrategy(PostLoanProductsRequest.BuyDownFeeStrategyEnum.EQUAL_AMORTIZATION)
+                .buyDownFeeIncomeType(PostLoanProductsRequest.BuyDownFeeIncomeTypeEnum.FEE)
+                .buyDownExpenseAccountId(getAccounts().getBuyDownExpenseAccount().getAccountID().longValue()).merchantBuyDownFee(true)
+                .incomeFromBuyDownAccountId(getAccounts().getFeeIncomeAccount().getAccountID().longValue());
+    }
+
+    private void assertRequiredParameterError(final PostLoanProductsRequest request, final String parameter, final String enableParameter) {
+        final CallFailedRuntimeException exception = loanHelper.createLoanProductExpectingError(request);
+        Assertions.assertEquals(400, exception.getStatus());
+        final String expectedCode = "validation.msg.loanproduct." + parameter + ".must.be.provided.when." + enableParameter + ".is.true";
+        Assertions.assertTrue(exception.getResponseBody().contains(expectedCode),
+                () -> "Expected " + expectedCode + " in " + exception.getResponseBody());
     }
 
     private Long createTestWriteOffReason() {

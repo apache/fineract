@@ -53,7 +53,7 @@ class JournalEntryOrganizationBalanceQueryTest extends QuerydslDatabaseTest {
 
     @BeforeEach
     void setUp() {
-        service = new JournalEntryRunningBalanceUpdateServiceImpl(null, queryFactory, null, null, null, null, null);
+        service = new JournalEntryRunningBalanceUpdateServiceImpl(null, queryFactory, null, null, null, null);
         for (long accountId : new long[] { ACCOUNT_A, ACCOUNT_B, ACCOUNT_C }) {
             final String code = "ORG-" + accountId;
             queryFactory.insert(accGlAccount).set(accGlAccount.id, accountId).set(accGlAccount.glCode, code).set(accGlAccount.name, code)

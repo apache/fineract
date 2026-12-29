@@ -56,6 +56,8 @@ import org.apache.fineract.integrationtests.common.loans.LoanProductTestBuilder;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 public class LoanDisbursementDetailsIntegrationTest extends FeignLoanTestBase {
 
@@ -115,38 +117,7 @@ public class LoanDisbursementDetailsIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void validateEqualInstallmentsForMultiTrancheLoan() {
-        final String operationDate = "01 January 2014";
-        final Long clientId = createClient(operationDate);
-        final Long loanProductId = createMultiDisburseProductDisallowingExpectedDisbursements();
-        final Long loanId = applyForMultiTrancheLoanApplication(clientId, loanProductId, 1000.0, operationDate);
-
-        approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, operationDate, EXPECTED_DISBURSEMENT_DATE));
-
-        loanHelper.disburseLoan(operationDate, loanId, "900");
-
-        evaluateEqualInstallmentsForRepaymentSchedule(getLoanDetails(loanId).getRepaymentSchedule(), BigDecimal.TWO);
-    }
-
-    @Test
-    public void disburseLoanWithExceededOverAppliedAmountFails() {
-        final String operationDate = "01 January 2014";
-        final Long clientId = createClient(operationDate);
-        final Long loanProductId = createMultiDisburseProductDisallowingExpectedDisbursements();
-        final Long loanId = applyForMultiTrancheLoanApplication(clientId, loanProductId, 1000.0, operationDate);
-
-        approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, operationDate, EXPECTED_DISBURSEMENT_DATE));
-
-        loanHelper.disburseLoan(operationDate, loanId, "900");
-
-        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
-                () -> loanHelper.disburseLoan(operationDate, loanId, "1101"));
-        assertEquals(403, exception.getStatus());
-        assertErrorGlobalisationCode(exception, OVER_APPLIED_ERROR);
-    }
-
-    @Test
-    public void disburseLoanWithExceededOverAppliedAmountSucceed() {
+    public void disburseMultiTrancheLoanWithinAndOverAppliedAmount() {
         final String operationDate = "01 January 2014";
         final String firstDisbursedPrincipal = "900";
         final String secondDisbursedPrincipal = "1100";
@@ -158,6 +129,14 @@ public class LoanDisbursementDetailsIntegrationTest extends FeignLoanTestBase {
         approveLoan(loanId, LoanRequestBuilders.approveLoan(1000.0, operationDate, EXPECTED_DISBURSEMENT_DATE));
 
         loanHelper.disburseLoan(operationDate, loanId, firstDisbursedPrincipal);
+
+        evaluateEqualInstallmentsForRepaymentSchedule(getLoanDetails(loanId).getRepaymentSchedule(), BigDecimal.TWO);
+
+        final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
+                () -> loanHelper.disburseLoan(operationDate, loanId, "1101"));
+        assertEquals(403, exception.getStatus());
+        assertErrorGlobalisationCode(exception, OVER_APPLIED_ERROR);
+
         loanHelper.disburseLoan(operationDate, loanId, secondDisbursedPrincipal);
 
         final double disbursementPrincipalSum = getLoanDetails(loanId).getDisbursementDetails().stream()
@@ -224,17 +203,6 @@ public class LoanDisbursementDetailsIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testCreateLoanProductWithFullTermTrancheEnabled() {
-        final Long loanProductId = createLoanProduct(
-                progressiveTrancheProductBuilder().withAllowFullTermForTranche(true).buildRequest(null));
-
-        final GetLoanProductsProductIdResponse loanProduct = retrieveLoanProduct(loanProductId);
-        assertNotNull(loanProduct);
-        assertEquals(true, loanProduct.getMultiDisburseLoan());
-        assertEquals(true, loanProduct.getAllowFullTermForTranche());
-    }
-
-    @Test
     public void testCreateLoanProductWithFullTermTrancheOnCumulativeShouldFail() {
         final CallFailedRuntimeException exception = assertThrows(CallFailedRuntimeException.class,
                 () -> createLoanProduct(new LoanProductTestBuilder().withAmortizationTypeAsEqualInstallments()
@@ -261,11 +229,14 @@ public class LoanDisbursementDetailsIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testUpdateLoanProductPreservesAllowFullTermForTranche() {
+    public void testCreateAndUpdateLoanProductPreservesAllowFullTermForTranche() {
         final Long loanProductId = createLoanProduct(
                 progressiveTrancheProductBuilder().withAllowFullTermForTranche(true).buildRequest(null));
 
-        assertEquals(true, retrieveLoanProduct(loanProductId).getAllowFullTermForTranche());
+        final GetLoanProductsProductIdResponse loanProduct = retrieveLoanProduct(loanProductId);
+        assertNotNull(loanProduct);
+        assertEquals(true, loanProduct.getMultiDisburseLoan());
+        assertEquals(true, loanProduct.getAllowFullTermForTranche());
 
         updateLoanProduct(loanProductId, new PutLoanProductsProductIdRequest().description("Updated description").locale("en"));
 
@@ -276,71 +247,41 @@ public class LoanDisbursementDetailsIntegrationTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testLoanInheritsAllowFullTermForTrancheFromProduct() {
+    public void testLoanInheritsOrOverridesAllowFullTermForTrancheFromProduct() {
         final Long loanProductId = createLoanProduct(
                 progressiveTrancheProductBuilder().withAllowFullTermForTranche(true).buildRequest(null));
         final Long clientId = createClient();
+        final List<PostLoansDisbursementData> tranches = List.of(LoanRequestBuilders.applyTrancheDetail("01 March 2014", 5000.0),
+                LoanRequestBuilders.applyTrancheDetail("01 April 2014", 5000.0));
 
-        final Long loanId = applyForProgressiveTrancheLoan(clientId, loanProductId, 10000.0, 12, "01 March 2014", "1",
-                List.of(LoanRequestBuilders.applyTrancheDetail("01 March 2014", 5000.0),
-                        LoanRequestBuilders.applyTrancheDetail("01 April 2014", 5000.0)),
+        final Long inheritingLoanId = applyForProgressiveTrancheLoan(clientId, loanProductId, 10000.0, 12, "01 March 2014", "1", tranches,
                 null);
+        final GetLoansLoanIdResponse inheritingLoan = getLoanDetails(inheritingLoanId);
+        assertNotNull(inheritingLoan);
+        assertEquals(true, inheritingLoan.getAllowFullTermForTranche());
 
-        final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-        assertNotNull(loanDetails);
-        assertEquals(true, loanDetails.getAllowFullTermForTranche());
-    }
-
-    @Test
-    public void testLoanLevelOverrideOfAllowFullTermForTranche() {
-        final Long loanProductId = createLoanProduct(
-                progressiveTrancheProductBuilder().withAllowFullTermForTranche(true).buildRequest(null));
-        final Long clientId = createClient();
-
-        final Long loanId = applyForProgressiveTrancheLoan(clientId, loanProductId, 10000.0, 12, "01 March 2014", "1",
-                List.of(LoanRequestBuilders.applyTrancheDetail("01 March 2014", 5000.0),
-                        LoanRequestBuilders.applyTrancheDetail("01 April 2014", 5000.0)),
+        final Long overridingLoanId = applyForProgressiveTrancheLoan(clientId, loanProductId, 10000.0, 12, "01 March 2014", "1", tranches,
                 false);
-
-        final GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-        assertNotNull(loanDetails);
-        assertEquals(false, loanDetails.getAllowFullTermForTranche());
+        final GetLoansLoanIdResponse overridingLoan = getLoanDetails(overridingLoanId);
+        assertNotNull(overridingLoan);
+        assertEquals(false, overridingLoan.getAllowFullTermForTranche());
     }
 
-    @Test
-    public void testFullTermTranche_S1_DisbursementOnInstallmentDate() {
-        final Long loanId = fullTermTrancheLoan(true, "01 February 2024");
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ "S1 disbursement on installment date, 01 February 2024, 01 February 2024, 7, 01 August 2024",
+            "S2 mid-period disbursement, 01 February 2024, 15 February 2024, 7, 01 August 2024",
+            "S3 both before first repayment, 15 January 2024, 15 January 2024, 6, 01 July 2024" })
+    public void testFullTermTranche(final String scenario, final String secondTrancheDate, final String secondDisbursementDate,
+            final int expectedRepaymentPeriods, final String lastRepaymentDate) {
+        final Long loanId = fullTermTrancheLoan(true, secondTrancheDate);
 
-        disburseFullTermTranches(loanId, "01 January 2024", "01 February 2024");
+        disburseFullTermTranches(loanId, "01 January 2024", secondDisbursementDate);
 
-        verifyFullTermTranchePeriods(loanId, 9, 7, "Total periods should be 9 (2 disbursements + 7 repayment periods)",
-                "Should have 7 repayment periods");
+        verifyFullTermTranchePeriods(loanId, expectedRepaymentPeriods + 2, expectedRepaymentPeriods,
+                scenario + ": total periods should be 2 disbursements + " + expectedRepaymentPeriods + " repayment periods",
+                scenario + ": should have " + expectedRepaymentPeriods + " repayment periods");
 
-        closeFullTermTrancheLoan(loanId, "01 August 2024");
-    }
-
-    @Test
-    public void testFullTermTranche_S2_MidPeriodDisbursement() {
-        final Long loanId = fullTermTrancheLoan(true, "01 February 2024");
-
-        disburseFullTermTranches(loanId, "01 January 2024", "15 February 2024");
-
-        verifyFullTermTranchePeriods(loanId, 9, 7, "Total periods should be 9 (2 disbursements + 7 repayment periods)",
-                "Should have 7 repayment periods");
-
-        closeFullTermTrancheLoan(loanId, "01 August 2024");
-    }
-
-    @Test
-    public void testFullTermTranche_S3_BothBeforeFirstRepayment() {
-        final Long loanId = fullTermTrancheLoan(true, "15 January 2024");
-
-        disburseFullTermTranches(loanId, "01 January 2024", "15 January 2024");
-
-        verifyFullTermTranchePeriods(loanId, 8, 6, "Total periods should be 8 (2 disbursements + 6 repayment periods - NO EXTENSION)",
-                "Should have 6 repayment periods (no term extension)");
-
-        closeFullTermTrancheLoan(loanId, "01 July 2024");
+        closeFullTermTrancheLoan(loanId, lastRepaymentDate);
     }
 
     @Test

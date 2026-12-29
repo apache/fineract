@@ -20,6 +20,7 @@ package org.apache.fineract.infrastructure.campaigns.helper;
 
 import jakarta.ws.rs.core.UriBuilder;
 import java.net.URI;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.fineract.infrastructure.campaigns.sms.constants.SmsCampaignConstants;
@@ -31,13 +32,26 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
 
 @Component
 public class SmsConfigUtils {
 
     @Autowired
     private ExternalServicesPropertiesReadPlatformService propertiesReadPlatformService;
+
+    /**
+     * HTTP client for calls to the SMS gateway. The timeouts stop a gateway that does not answer from holding the
+     * calling thread for good.
+     */
+    public static RestTemplate createGatewayRestTemplate() {
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(20));
+        return new RestTemplate(requestFactory);
+    }
 
     // This method will return uri and HttpEntry objects with keys as uri and
     // entity

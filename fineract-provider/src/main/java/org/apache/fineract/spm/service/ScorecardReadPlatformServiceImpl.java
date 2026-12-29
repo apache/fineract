@@ -42,10 +42,10 @@ public class ScorecardReadPlatformServiceImpl implements ScorecardReadPlatformSe
         private static final String SCORECARD_SCHEMA = """
                 sc.id as id, sc.survey_id as surveyId, s.a_name as surveyName,
                 sc.client_id as clientId,
-                sc.user_id as userId, user.username as username
+                sc.user_id as userId, u.username as username
                 from m_survey_scorecards sc
                 left join m_surveys s ON s.id = sc.survey_id
-                left join m_appuser user ON user.id = sc.user_id\s""";
+                left join m_appuser u ON u.id = sc.user_id\s""";
 
         private String schema() {
             return SCORECARD_SCHEMA;
@@ -106,7 +106,7 @@ public class ScorecardReadPlatformServiceImpl implements ScorecardReadPlatformSe
     public Collection<ScorecardData> retrieveScorecardBySurvey(Long surveyId) {
         this.context.authenticatedUser();
         ScorecardMapper scm = new ScorecardMapper();
-        String sql = "select " + scm.schema() + " where sc.survey_id = ? " + " group by sc.survey_id, sc.client_id, sc.id ";
+        String sql = "select " + scm.schema() + " where sc.survey_id = ? ";
         Collection<ScorecardData> scorecardDatas = this.jdbcTemplate.query(sql, scm, new Object[] { surveyId }); // NOSONAR
         updateScorecardValues(scorecardDatas);
         return scorecardDatas;
@@ -116,7 +116,7 @@ public class ScorecardReadPlatformServiceImpl implements ScorecardReadPlatformSe
     public Collection<ScorecardData> retrieveScorecardByClient(Long clientId) {
         this.context.authenticatedUser();
         ScorecardMapper scm = new ScorecardMapper();
-        String sql = "select " + scm.schema() + " where sc.client_id = ? " + " group by sc.survey_id, sc.client_id, sc.id ";
+        String sql = "select " + scm.schema() + " where sc.client_id = ? ";
         Collection<ScorecardData> scorecardDatas = this.jdbcTemplate.query(sql, scm, new Object[] { clientId }); // NOSONAR
         updateScorecardValues(scorecardDatas);
         return scorecardDatas;
@@ -126,8 +126,7 @@ public class ScorecardReadPlatformServiceImpl implements ScorecardReadPlatformSe
     public Collection<ScorecardData> retrieveScorecardBySurveyAndClient(Long surveyId, Long clientId) {
         this.context.authenticatedUser();
         ScorecardMapper scm = new ScorecardMapper();
-        String sql = "select " + scm.schema() + " where sc.survey_id = ? and sc.client_id = ? "
-                + " group by sc.survey_id, sc.client_id, sc.id ";
+        String sql = "select " + scm.schema() + " where sc.survey_id = ? and sc.client_id = ? ";
         Collection<ScorecardData> scorecardDatas = this.jdbcTemplate.query(sql, scm, new Object[] { surveyId, clientId }); // NOSONAR
         updateScorecardValues(scorecardDatas);
         return scorecardDatas;

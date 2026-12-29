@@ -71,7 +71,7 @@ import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncom
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
-import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanRepaymentScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanUtilService;
@@ -99,7 +99,7 @@ public class LoanReAgingService {
     private final ReprocessLoanTransactionsService reprocessLoanTransactionsService;
     private final CodeValueRepository codeValueRepository;
     private final LoanRepaymentScheduleService loanRepaymentScheduleService;
-    private final LoanReadPlatformService loanReadPlatformService;
+    private final LoanDisbursementDataReadService loanDisbursementDataReadService;
     private final LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository;
     private final LoanBalanceService loanBalanceService;
 
@@ -158,7 +158,7 @@ public class LoanReAgingService {
         final RepaymentScheduleRelatedLoanData repaymentScheduleRelatedLoanData = new RepaymentScheduleRelatedLoanData(
                 loan.getDisbursementDate(), loan.getDisbursementDate(), currencyData, loan.getPrincipal().getAmount(),
                 loan.getInArrearsTolerance().getAmount(), ZERO);
-        final Collection<DisbursementData> disbursementData = loanReadPlatformService.retrieveLoanDisbursementDetails(loan.getId());
+        final Collection<DisbursementData> disbursementData = loanDisbursementDataReadService.retrieveLoanDisbursementDetails(loan.getId());
         final Collection<LoanTransactionRepaymentPeriodData> capitalizedIncomeData = loanCapitalizedIncomeBalanceRepository
                 .findRepaymentPeriodDataByLoanId(loan.getId());
         final List<LoanRepaymentScheduleInstallment> sortedInstallments = loan.getRepaymentScheduleInstallments().stream()

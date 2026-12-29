@@ -83,9 +83,7 @@ class CommandDispatcherTest {
 
         Supplier<DummyErrorResponse> result = dispatcher.dispatch(command);
 
-        var exception = assertThrows(DummyException.class, () -> {
-            var response = result.get();
-        });
+        var exception = assertThrows(DummyException.class, result::get);
 
         assertNotNull(exception, "Expected exception!");
     }

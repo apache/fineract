@@ -90,7 +90,7 @@ public class AdvancedPaymentAllocationsJsonParser {
                     paymentAllocationType = Enums.getIfPresent(PaymentAllocationType.class, paymentAllocationRule).orNull();
                 }
                 return Pair.of(asIntegerOrNull(map.get("order")), paymentAllocationType);
-            }).sorted(Comparator.comparing(Pair::getLeft)).toList();
+            }).sorted(Comparator.comparing(Pair::getLeft, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
             advancedPaymentAllocationsValidator.validatePairOfOrderAndPaymentAllocationType(parsedListWithOrder);
             return parsedListWithOrder.stream().map(Pair::getRight).toList();
         } else {
@@ -99,21 +99,21 @@ public class AdvancedPaymentAllocationsJsonParser {
     }
 
     private Integer asIntegerOrNull(JsonElement element) {
-        if (!element.isJsonNull()) {
+        if (element != null && !element.isJsonNull()) {
             return element.getAsInt();
         }
         return null;
     }
 
     private String asStringOrNull(JsonElement element) {
-        if (!element.isJsonNull()) {
+        if (element != null && !element.isJsonNull()) {
             return element.getAsString();
         }
         return null;
     }
 
     private JsonArray asJsonArrayOrNull(JsonElement element) {
-        if (!element.isJsonNull()) {
+        if (element != null && !element.isJsonNull()) {
             return element.getAsJsonArray();
         }
         return null;

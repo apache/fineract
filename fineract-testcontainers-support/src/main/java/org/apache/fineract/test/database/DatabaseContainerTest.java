@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.test.database;
 
+import org.junit.jupiter.api.Tag;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.JdbcDatabaseContainer;
@@ -26,6 +27,8 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+// Subclasses inherit the tag. CI runs the tagged tests once per database engine, see org.apache.fineract.database-tests.
+@Tag("database")
 @Testcontainers(disabledWithoutDocker = true)
 public abstract class DatabaseContainerTest {
 
@@ -56,6 +59,10 @@ public abstract class DatabaseContainerTest {
         registry.add("spring.datasource.hikari.jdbc-url", DATABASE::getJdbcUrl);
         registry.add("spring.datasource.hikari.username", DATABASE::getUsername);
         registry.add("spring.datasource.hikari.password", DATABASE::getPassword);
+        // Spring keeps the context of each test class in its cache, and each context has its own connection pool.
+        // Close the idle connections, or the pools use all the connections that the database permits.
+        registry.add("spring.datasource.hikari.minimum-idle", () -> 0);
+        registry.add("spring.datasource.hikari.idle-timeout", () -> 10_000);
         registry.add("spring.datasource.platform", () -> platform);
         registry.add("spring.liquibase.contexts", () -> platform);
     }

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.event.business.domain.loan.transaction;
 
+import java.time.LocalDate;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBusinessEvent;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 
@@ -25,8 +26,22 @@ public class LoanChargeOffPreBusinessEvent extends LoanBusinessEvent {
 
     private static final String TYPE = "LoanChargeOffPreBusinessEvent";
 
-    public LoanChargeOffPreBusinessEvent(Loan value) {
+    private final LocalDate chargeOffDate;
+
+    public LoanChargeOffPreBusinessEvent(final Loan value) {
+        this(value, null);
+    }
+
+    public LoanChargeOffPreBusinessEvent(final Loan value, final LocalDate chargeOffDate) {
         super(value);
+        this.chargeOffDate = chargeOffDate;
+    }
+
+    /**
+     * Charge-off transaction date when provided by the charge-off command;
+     */
+    public LocalDate getChargeOffDate() {
+        return chargeOffDate;
     }
 
     @Override

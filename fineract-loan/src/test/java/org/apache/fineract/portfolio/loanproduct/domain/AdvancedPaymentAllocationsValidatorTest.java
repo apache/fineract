@@ -128,7 +128,16 @@ class AdvancedPaymentAllocationsValidatorTest {
         LoanProductPaymentAllocationRule lppr1 = createLoanProductAllocationRule1();
         lppr1.setFutureInstallmentAllocationRule(null);
         assertPlatformValidationException("Payment allocation was provided without a valid future installment allocation rule",
-                "advanced-payment-strategy.with.not.valid.future.installment.allocation.rule",
+                "advanced-payment-strategy.with.not.valid.future.installment.allocation.rule", "futureInstallmentAllocationRule",
+                () -> underTest.validate(List.of(lppr1), ADVANCED_PAYMENT_ALLOCATION_STRATEGY));
+    }
+
+    @Test
+    public void testValidateThrowsErrorWhenAllocationTypesAreMissing() {
+        LoanProductPaymentAllocationRule lppr1 = createLoanProductAllocationRule1();
+        lppr1.setAllocationTypes(null);
+        assertPlatformValidationException("Payment allocation was provided without a payment allocation order",
+                "advanced-payment-strategy.without.payment.allocation.order", "paymentAllocationOrder",
                 () -> underTest.validate(List.of(lppr1), ADVANCED_PAYMENT_ALLOCATION_STRATEGY));
     }
 
@@ -138,7 +147,7 @@ class AdvancedPaymentAllocationsValidatorTest {
         LoanProductPaymentAllocationRule lppr2 = createLoanProductAllocationRule1();
         lppr2.setTransactionType(null);
         assertPlatformValidationException("Payment allocation was provided with a not valid transaction type",
-                "advanced-payment-strategy.with.not.valid.transaction.type",
+                "advanced-payment-strategy.with.not.valid.transaction.type", "transactionType",
                 () -> underTest.validate(List.of(lppr1, lppr2), ADVANCED_PAYMENT_ALLOCATION_STRATEGY));
     }
 
@@ -162,6 +171,12 @@ class AdvancedPaymentAllocationsValidatorTest {
     private void assertPlatformValidationException(String message, String code, Executable executable) {
         PlatformApiDataValidationException validationException = assertThrows(PlatformApiDataValidationException.class, executable);
         assertPlatformException(message, code, validationException);
+    }
+
+    private void assertPlatformValidationException(String message, String code, String parameterName, Executable executable) {
+        PlatformApiDataValidationException validationException = assertThrows(PlatformApiDataValidationException.class, executable);
+        assertPlatformException(message, code, validationException);
+        Assertions.assertEquals(parameterName, validationException.getErrors().get(0).getParameterName());
     }
 
     @NonNull

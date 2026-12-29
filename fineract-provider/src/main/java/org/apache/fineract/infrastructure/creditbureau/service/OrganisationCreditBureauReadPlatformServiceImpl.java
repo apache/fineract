@@ -18,73 +18,42 @@
  */
 package org.apache.fineract.infrastructure.creditbureau.service;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import static org.apache.fineract.query.QMCreditbureau.mCreditbureau;
+import static org.apache.fineract.query.QMOrganisationCreditbureau.mOrganisationCreditbureau;
+
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.Collection;
+import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.creditbureau.data.OrganisationCreditBureauData;
+import org.apache.fineract.infrastructure.creditbureau.domain.OrganisationCreditBureauProjection;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class OrganisationCreditBureauReadPlatformServiceImpl implements OrganisationCreditBureauReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
-
-    @Autowired
-    public OrganisationCreditBureauReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate) {
-        this.context = context;
-        this.jdbcTemplate = jdbcTemplate;
-    }
-
-    private static final class OrganisationCreditBureauMapper implements RowMapper<OrganisationCreditBureauData> {
-
-        private String schema() {
-            return "ocb.id as orgCbId,ocb.alias as orgCbAlias,cb.name as creditbureauName,cb.product as creditbureauProduct,cb.country as creditbureauCountry,"
-                    + "concat(cb.product,' - ',cb.name,' - ',cb.country) as CreditBureauSummary,"
-                    + "ocb.creditbureau_id as cbid,ocb.is_active  as isActive"
-                    + " from m_organisation_creditbureau ocb,m_creditbureau cb where ocb.creditbureau_id=cb.id";
-
-        }
-
-        @Override
-        public OrganisationCreditBureauData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final long orgCbId = rs.getLong("orgCbId");
-            final String orgCbAlias = rs.getString("orgCbAlias");
-            final String creditbureauName = rs.getString("creditbureauName");
-            final String creditbureauProduct = rs.getString("creditbureauProduct");
-            final String creditbureauCountry = rs.getString("creditbureauCountry");
-            final String CreditBureauSummary = rs.getString("CreditBureauSummary");
-            final long cbid = rs.getLong("cbid");
-            final boolean isActive = rs.getBoolean("isActive");
-
-            return OrganisationCreditBureauData.instance(orgCbId, orgCbAlias, cbid, creditbureauName, creditbureauProduct,
-                    creditbureauCountry, CreditBureauSummary, isActive);
-
-        }
-    }
+    private final SQLQueryFactory queryFactory;
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<OrganisationCreditBureauData> retrieveOrgCreditBureau() {
         this.context.authenticatedUser();
 
-        final OrganisationCreditBureauMapper rm = new OrganisationCreditBureauMapper();
-        final String sql = "select " + rm.schema() + " order by ocb.id";
-
-        return this.jdbcTemplate.query(sql, rm); // NOSONAR
+        return queryFactory.select(new OrganisationCreditBureauProjection()).from(mOrganisationCreditbureau).innerJoin(mCreditbureau)
+                .on(mOrganisationCreditbureau.creditbureauId.eq(mCreditbureau.id)).orderBy(mOrganisationCreditbureau.id.asc()).fetch();
     }
 
     @Override
-    public OrganisationCreditBureauData retrieveOrgCreditBureauById(long orgCbId) {
+    @Transactional(readOnly = true)
+    public OrganisationCreditBureauData retrieveOrgCreditBureauById(final long orgCbId) {
         this.context.authenticatedUser();
 
-        final OrganisationCreditBureauMapper rm = new OrganisationCreditBureauMapper();
-        final String sql = "select " + rm.schema() + " and ocb.id=?";
-
-        return this.jdbcTemplate.queryForObject(sql, rm, new Object[] { orgCbId }); // NOSONAR
+        return DataAccessUtils.requiredSingleResult(queryFactory.select(new OrganisationCreditBureauProjection())
+                .from(mOrganisationCreditbureau).innerJoin(mCreditbureau).on(mOrganisationCreditbureau.creditbureauId.eq(mCreditbureau.id))
+                .where(mOrganisationCreditbureau.id.eq(orgCbId)).fetch());
     }
-
 }

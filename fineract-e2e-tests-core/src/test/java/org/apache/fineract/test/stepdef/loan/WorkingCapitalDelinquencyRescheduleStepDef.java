@@ -307,7 +307,6 @@ public class WorkingCapitalDelinquencyRescheduleStepDef extends AbstractStepDef 
         assertThat(actions).as("Delinquency actions count").hasSize(expectedRows.size());
         for (int i = 0; i < expectedRows.size(); i++) {
             final WorkingCapitalLoanDelinquencyActionData actual = actions.get(i);
-            final int rowNumber = i + 1;
             expectedRows.get(i).forEach((field, value) -> verifyActionField(actual, field, value));
         }
         log.info("Successfully verified {} delinquency action(s) for loan {}", actions.size(), loanId);

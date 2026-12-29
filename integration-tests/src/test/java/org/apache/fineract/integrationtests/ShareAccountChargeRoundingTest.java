@@ -25,7 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -53,7 +55,6 @@ import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountStatusType;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 @Slf4j
@@ -62,17 +63,16 @@ public class ShareAccountChargeRoundingTest extends FeignSavingsTestBase {
     private static final String DATE = "01 January 2026";
     private static final String LATER_DATE = "01 June 2026";
 
-    private static FeignShareAccountHelper shareAccountHelper;
+    private FeignShareAccountHelper shareAccountHelper;
 
     private Long clientId;
+    // the products only give the rounding rules, so the tests share them; each test makes its own savings account
+    private final Map<String, Long> savingsProductIds = new HashMap<>();
+    private final Map<String, Long> shareProductIds = new HashMap<>();
 
     @BeforeAll
-    public static void setupShareAccountHelper() {
+    public void setupShareFixture() {
         shareAccountHelper = new FeignShareAccountHelper(FineractFeignClientHelper.getFineractFeignClient());
-    }
-
-    @BeforeEach
-    public void setup() {
         clientId = createClient();
     }
 
@@ -433,7 +433,8 @@ public class ShareAccountChargeRoundingTest extends FeignSavingsTestBase {
     // -----------------------------
 
     private Long createSavingsProduct(int digitsAfterDecimal, int inMultiplesOf) {
-        return savingsProductHelper.createSavingsProduct(baseSavingsProduct(digitsAfterDecimal, inMultiplesOf)).getResourceId();
+        return savingsProductIds.computeIfAbsent(digitsAfterDecimal + "/" + inMultiplesOf,
+                key -> savingsProductHelper.createSavingsProduct(baseSavingsProduct(digitsAfterDecimal, inMultiplesOf)).getResourceId());
     }
 
     /** The daily-interest product the RestAssured base built, in USD and with the rounding under test. */
@@ -504,7 +505,12 @@ public class ShareAccountChargeRoundingTest extends FeignSavingsTestBase {
     }
 
     private Long createShareProduct(int digitsAfterDecimal, int inMultiplesOf) {
+        return shareProductIds.computeIfAbsent(digitsAfterDecimal + "/" + inMultiplesOf,
+                key -> createNewShareProduct(digitsAfterDecimal, inMultiplesOf));
+    }
 
+    /** 1000 shares in total: enough for the 8 accounts of 100 shares that the tests approve on one product. */
+    private Long createNewShareProduct(int digitsAfterDecimal, int inMultiplesOf) {
         PostProductsTypeRequest request = new PostProductsTypeRequest().name("Share Product " + UUID.randomUUID()).shortName("SP")
                 .description("Description").currencyCode("USD").digitsAfterDecimal(digitsAfterDecimal).inMultiplesOf(inMultiplesOf)
                 .locale("en").totalShares(1000).unitPrice(1).nominalShares(20).allowDividendCalculationForInactiveClients(true)

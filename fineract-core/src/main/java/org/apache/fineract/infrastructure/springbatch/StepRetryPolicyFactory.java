@@ -44,6 +44,8 @@ public final class StepRetryPolicyFactory {
     private StepRetryPolicyFactory() {}
 
     /**
+     * Creates a retry policy that never retries.
+     *
      * @return a policy that makes exactly one attempt per item and never retries
      */
     public static RetryPolicy noRetryPolicy() {

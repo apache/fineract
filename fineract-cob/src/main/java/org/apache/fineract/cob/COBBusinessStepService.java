@@ -28,7 +28,25 @@ public interface COBBusinessStepService {
 
     <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> S run(SortedMap<Long, String> executionMap, S item);
 
+    /**
+     * Returns the configured business steps of the job that have a business step bean. Writes the configured steps
+     * without a bean and the business steps that are not configured to the log at INFO level.
+     */
+    @NonNull
+    default <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> Set<BusinessStepNameAndOrder> getCOBBusinessSteps(
+            Class<T> businessStepClass, String cobJobName) {
+        return getCOBBusinessSteps(businessStepClass, cobJobName, true);
+    }
+
+    /**
+     * Returns the configured business steps of the job that have a business step bean.
+     *
+     * @param logStepConfiguration
+     *            if true, write the configured steps without a bean and the business steps that are not configured to
+     *            the log at INFO level. If false, write them at DEBUG level. Use false for calls that occur frequently,
+     *            for example inline COB.
+     */
     @NonNull
     <T extends COBBusinessStep<S>, S extends AbstractPersistableCustom<Long>> Set<BusinessStepNameAndOrder> getCOBBusinessSteps(
-            Class<T> businessStepClass, String cobJobName);
+            Class<T> businessStepClass, String cobJobName, boolean logStepConfiguration);
 }

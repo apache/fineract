@@ -18,18 +18,28 @@
  */
 package org.apache.fineract.infrastructure.jobs.service;
 
+import static org.apache.fineract.query.QJob.job;
+import static org.apache.fineract.query.QJobRunHistory.jobRunHistory;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Order;
+import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.Predicate;
+import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.time.Instant;
+import java.sql.Timestamp;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.api.IdTypeResolver;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.Page;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
-import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.jobs.data.JobDetailData;
 import org.apache.fineract.infrastructure.jobs.data.JobDetailHistoryData;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetail;
@@ -39,12 +49,8 @@ import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetail;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetailRepository;
 import org.apache.fineract.infrastructure.jobs.exception.JobNotFoundException;
 import org.apache.fineract.infrastructure.jobs.exception.OperationNotAllowedException;
-import org.apache.fineract.infrastructure.security.service.SqlValidator;
-import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
 import org.apache.fineract.query.QJob;
 import org.jspecify.annotations.NonNull;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,14 +60,21 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerReadService, ScheduledJobReadService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final ColumnValidator columnValidator;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
+    /**
+     * What each supported {@code orderBy} value of the run history sorts on. Both the column names and the aliases of
+     * the former native query are accepted, in any case, as before.
+     */
+    private static final Map<String, Expression<?>> ORDER_BY_COLUMNS = Map.ofEntries(Map.entry("id", jobRunHistory.id),
+            Map.entry("version", jobRunHistory.version), Map.entry("start_time", jobRunHistory.startTime),
+            Map.entry("runstarttime", jobRunHistory.startTime), Map.entry("end_time", jobRunHistory.endTime),
+            Map.entry("runendtime", jobRunHistory.endTime), Map.entry("status", jobRunHistory.status),
+            Map.entry("error_message", jobRunHistory.errorMessage), Map.entry("jobrunerrormessage", jobRunHistory.errorMessage),
+            Map.entry("trigger_type", jobRunHistory.triggerType), Map.entry("triggertype", jobRunHistory.triggerType),
+            Map.entry("error_log", jobRunHistory.errorLog), Map.entry("jobrunerrorlog", jobRunHistory.errorLog));
+
     private final ScheduledJobDetailRepository jobDetailRepository;
     private final ScheduledJobRunHistoryRepository scheduledJobRunHistoryRepository;
     private final SchedulerDetailRepository schedulerDetailRepository;
-    private final PaginationHelper paginationHelper;
-    private final SqlValidator sqlValidator;
     private final SQLQueryFactory queryFactory;
 
     @Override
@@ -119,46 +132,31 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
     @Override
     public Page<JobDetailHistoryData> retrieveJobHistory(IdTypeResolver.@NonNull IdType idType, String identifier,
             SearchParameters searchParameters) {
-        sqlValidator.validate(searchParameters.getOrderBy());
-        sqlValidator.validate(searchParameters.getSortOrder());
         if (!isJobExist(idType, identifier)) {
             throw new JobNotFoundException(idType, identifier);
         }
-        final JobHistoryMapper jobHistoryMapper = new JobHistoryMapper(sqlGenerator);
-        final StringBuilder sqlBuilder = new StringBuilder("select " + sqlGenerator.calcFoundRows() + " ").append(jobHistoryMapper.schema())
-                .append(" where job.");
-        Object idParam;
-        switch (idType) {
-            case ID -> {
-                sqlBuilder.append("id");
-                idParam = Long.valueOf(identifier);
-            }
-            case SHORT_NAME -> {
-                sqlBuilder.append("short_name");
-                idParam = identifier;
-            }
-            default -> throw new JobNotFoundException(idType, identifier);
-        }
-        sqlBuilder.append(" = ?");
+        final Predicate filter = jobFilter(idType, identifier);
+
+        final SQLQuery<Tuple> query = this.queryFactory
+                .select(jobRunHistory.id, jobRunHistory.version, jobRunHistory.startTime, jobRunHistory.endTime, jobRunHistory.status,
+                        jobRunHistory.errorMessage, jobRunHistory.triggerType, jobRunHistory.errorLog)
+                .from(job).innerJoin(jobRunHistory).on(jobRunHistory.jobId.eq(job.id)).where(filter);
         if (searchParameters.hasOrderBy()) {
-            sqlBuilder.append(" order by ").append(searchParameters.getOrderBy());
-            this.columnValidator.validateSqlInjection(sqlBuilder.toString(), searchParameters.getOrderBy());
-            if (searchParameters.hasSortOrder()) {
-                sqlBuilder.append(' ').append(searchParameters.getSortOrder());
-                this.columnValidator.validateSqlInjection(sqlBuilder.toString(), searchParameters.getSortOrder());
-            }
+            final Order order = "DESC".equalsIgnoreCase(searchParameters.getSortOrder()) ? Order.DESC : Order.ASC;
+            query.orderBy(orderSpecifier(order, orderByColumn(searchParameters.getOrderBy())));
         }
-
+        // as before, an offset is only applied together with a limit
         if (searchParameters.hasLimit()) {
-            sqlBuilder.append(" ");
+            query.limit(searchParameters.getLimit());
             if (searchParameters.hasOffset()) {
-                sqlBuilder.append(sqlGenerator.limit(searchParameters.getLimit(), searchParameters.getOffset()));
-            } else {
-                sqlBuilder.append(sqlGenerator.limit(searchParameters.getLimit()));
+                query.offset(searchParameters.getOffset());
             }
         }
+        final List<JobDetailHistoryData> history = query.fetch().stream().map(SchedulerJobRunnerReadServiceImpl::toHistoryData).toList();
 
-        return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), new Object[] { idParam }, jobHistoryMapper);
+        final Long total = this.queryFactory.select(jobRunHistory.id.count()).from(job).innerJoin(jobRunHistory)
+                .on(jobRunHistory.jobId.eq(job.id)).where(filter).fetchOne();
+        return new Page<>(history, total == null ? 0 : Math.toIntExact(total));
     }
 
     @Override
@@ -193,34 +191,37 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
         };
     }
 
-    private static final class JobHistoryMapper implements RowMapper<JobDetailHistoryData> {
+    private static Predicate jobFilter(IdTypeResolver.IdType idType, String identifier) {
+        return switch (idType) {
+            case ID -> job.id.eq(Long.valueOf(identifier));
+            case SHORT_NAME -> job.shortName.eq(identifier);
+            default -> throw new JobNotFoundException(idType, identifier);
+        };
+    }
 
-        private final String sql;
-
-        JobHistoryMapper(DatabaseSpecificSQLGenerator sqlGenerator) {
-            sql = " runHistory.id, runHistory.version, runHistory.start_time as runStartTime, runHistory.end_time as runEndTime, "
-                    + "runHistory." + sqlGenerator.escape("status")
-                    + ", runHistory.error_message as jobRunErrorMessage, runHistory.trigger_type as triggerType, runHistory.error_log as jobRunErrorLog "
-                    + "from job job join job_run_history runHistory ON job.id=runHistory.job_id";
+    private static Expression<?> orderByColumn(final String orderBy) {
+        final Expression<?> column = ORDER_BY_COLUMNS.get(orderBy.toLowerCase(Locale.ROOT));
+        if (column == null) {
+            throw new PlatformApiDataValidationException(List.of(ApiParameterError.parameterError(
+                    "validation.msg.jobs.runhistory.orderBy.value.is.not.supported", "The orderBy value '" + orderBy
+                            + "' is not supported. The supported orderBy values are " + new TreeSet<>(ORDER_BY_COLUMNS.keySet()),
+                    "orderBy", orderBy)));
         }
+        return column;
+    }
 
-        private String schema() {
-            return sql;
-        }
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static OrderSpecifier<?> orderSpecifier(final Order order, final Expression<?> column) {
+        return new OrderSpecifier(order, column);
+    }
 
-        @Override
-        public JobDetailHistoryData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final Long id = rs.getLong("id");
-            final Long version = rs.getLong("version");
-            final Instant jobRunStartTime = rs.getTimestamp("runStartTime") != null ? rs.getTimestamp("runStartTime").toInstant() : null;
-            final Instant jobRunEndTime = rs.getTimestamp("runEndTime") != null ? rs.getTimestamp("runEndTime").toInstant() : null;
-            final String status = rs.getString("status");
-            final String jobRunErrorMessage = rs.getString("jobRunErrorMessage");
-            final String triggerType = rs.getString("triggerType");
-            final String jobRunErrorLog = rs.getString("jobRunErrorLog");
-            return new JobDetailHistoryData().setId(id).setVersion(version).setJobRunStartTime(jobRunStartTime)
-                    .setJobRunEndTime(jobRunEndTime).setStatus(status).setJobRunErrorMessage(jobRunErrorMessage).setTriggerType(triggerType)
-                    .setJobRunErrorLog(jobRunErrorLog);
-        }
+    private static JobDetailHistoryData toHistoryData(final Tuple row) {
+        final Timestamp startTime = row.get(jobRunHistory.startTime);
+        final Timestamp endTime = row.get(jobRunHistory.endTime);
+        return new JobDetailHistoryData().setId(row.get(jobRunHistory.id)).setVersion(row.get(jobRunHistory.version))
+                .setJobRunStartTime(startTime == null ? null : startTime.toInstant())
+                .setJobRunEndTime(endTime == null ? null : endTime.toInstant()).setStatus(row.get(jobRunHistory.status))
+                .setJobRunErrorMessage(row.get(jobRunHistory.errorMessage)).setTriggerType(row.get(jobRunHistory.triggerType))
+                .setJobRunErrorLog(row.get(jobRunHistory.errorLog));
     }
 }

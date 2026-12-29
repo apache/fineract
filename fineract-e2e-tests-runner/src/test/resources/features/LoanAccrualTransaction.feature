@@ -1660,7 +1660,7 @@ Feature: LoanAccrualTransaction
       | 01 March 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 April 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 May 2024      | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 31 May 2024      | Accrual                   | 1.87   |  0.0      | 1.87     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 31 May 2024      | Accrual                   | 2.44   |  0.0      | 2.44     | 0.0  | 0.0       |  0.0         | false    | false    |
     When Admin sets the business date to "02 June 2024"
     When Call Internal API to remove progressive loan model by loan Id
     And Admin runs inline COB job for Loan
@@ -1684,8 +1684,8 @@ Feature: LoanAccrualTransaction
       | 01 March 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 April 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 May 2024      | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 31 May 2024      | Accrual                   | 1.87   |  0.0      | 1.87     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 01 June 2024     | Accrual                   | 0.58   |  0.0      | 0.58     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 31 May 2024      | Accrual                   | 2.44   |  0.0      | 2.44     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 01 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 June 2024     | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
     When Admin sets the business date to "01 July 2024"
     And Admin runs inline COB job for Loan
@@ -1709,8 +1709,8 @@ Feature: LoanAccrualTransaction
       | 01 March 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 April 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 May 2024      | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 31 May 2024      | Accrual                   | 1.87   |  0.0      | 1.87     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 01 June 2024     | Accrual                   | 0.58   |  0.0      | 0.58     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 31 May 2024      | Accrual                   | 2.44   |  0.0      | 2.44     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 01 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 June 2024     | Accrual Activity          | 0.95   |  0.0      | 0.95     | 0.0  | 0.0       |  0.0         | false    | true     |
       | 02 June 2024     | Accrual                   | 0.02   |  0.0      | 0.02     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 03 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
@@ -1763,8 +1763,8 @@ Feature: LoanAccrualTransaction
       | 01 March 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 April 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 May 2024      | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 31 May 2024      | Accrual                   | 1.87   |  0.0      | 1.87     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 01 June 2024     | Accrual                   | 0.58   |  0.0      | 0.58     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 31 May 2024      | Accrual                   | 2.44   |  0.0      | 2.44     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 01 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 June 2024     | Accrual Activity          | 0.96   |  0.0      | 0.96     | 0.0  | 0.0       |  0.0         | false    | true     |
       | 02 June 2024     | Accrual                   | 0.02   |  0.0      | 0.02     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 03 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
@@ -1818,8 +1818,8 @@ Feature: LoanAccrualTransaction
       | 01 March 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 April 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 May 2024      | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 31 May 2024      | Accrual                   | 1.87   |  0.0      | 1.87     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 01 June 2024     | Accrual                   | 0.58   |  0.0      | 0.58     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 31 May 2024      | Accrual                   | 2.44   |  0.0      | 2.44     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 01 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 June 2024     | Accrual Activity          | 0.96   |  0.0      | 0.96     | 0.0  | 0.0       |  0.0         | false    | true     |
       | 02 June 2024     | Accrual                   | 0.02   |  0.0      | 0.02     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 03 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
@@ -1873,8 +1873,8 @@ Feature: LoanAccrualTransaction
       | 01 March 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 April 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 May 2024      | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 31 May 2024      | Accrual                   | 1.87   |  0.0      | 1.87     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 01 June 2024     | Accrual                   | 0.58   |  0.0      | 0.58     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 31 May 2024      | Accrual                   | 2.44   |  0.0      | 2.44     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 01 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 June 2024     | Accrual Activity          | 0.96   |  0.0      | 0.96     | 0.0  | 0.0       |  0.0         | false    | true     |
       | 02 June 2024     | Accrual                   | 0.02   |  0.0      | 0.02     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 03 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
@@ -1928,8 +1928,8 @@ Feature: LoanAccrualTransaction
       | 01 March 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 April 2024    | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 May 2024      | Accrual Activity          | 0.48   |  0.0      | 0.48     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 31 May 2024      | Accrual                   | 1.87   |  0.0      | 1.87     | 0.0  | 0.0       |  0.0         | false    | false    |
-      | 01 June 2024     | Accrual                   | 0.58   |  0.0      | 0.58     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 31 May 2024      | Accrual                   | 2.44   |  0.0      | 2.44     | 0.0  | 0.0       |  0.0         | false    | false    |
+      | 01 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 01 June 2024     | Accrual Activity          | 0.96   |  0.0      | 0.96     | 0.0  | 0.0       |  0.0         | false    | true     |
       | 02 June 2024     | Accrual                   | 0.02   |  0.0      | 0.02     | 0.0  | 0.0       |  0.0         | false    | false    |
       | 03 June 2024     | Accrual                   | 0.01   |  0.0      | 0.01     | 0.0  | 0.0       |  0.0         | false    | false    |

@@ -47,7 +47,7 @@ Before running them locally, create the required databases and start Fineract:
 ./gradlew createPGDB -PdbName=fineract_default
 
 # Start Fineract in another terminal
-./gradlew bootRun -Dspring.profiles.active=test
+SPRING_PROFILES_ACTIVE=test ./gradlew bootRun
 ```
 
 The default E2E test connection settings live in `fineract-e2e-tests-core/src/test/resources/fineract-test-application.properties`.
@@ -73,7 +73,7 @@ To run a single feature file:
 
 ```bash
 cd fineract-e2e-tests-runner
-../gradlew cucumber -Pcucumber.features="src/test/resources/features/Loan.feature"
+../gradlew cucumber -Pcucumber.features="src/test/resources/features/Loan-Part1.feature"
 ```
 
 See [Cucumber E2E Tests](https://fineract.apache.org/docs/current/#testing-cucumber) for more details and additional options.

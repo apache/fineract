@@ -63,66 +63,32 @@ public class SavingsAccountTransactionsSearchIntegrationTest extends FeignSaving
     private final String fourthDepositDate = "01 Jun 2023";
     private final String withdrawDate = "10 May 2023";
 
+    private Long clientId;
+    private Long savingsProductId;
+
     @Test
-    public void testSavingsTransactionsSearchAmountFrom() {
+    public void testSavingsTransactionsSearchByAmount() {
         Long savingsId = createClientWithSavingsAccount();
 
         deposit(savingsId, "100", startDate);
         deposit(savingsId, "300", startDate);
 
-        TransactionSearchRequest searchParameters = new TransactionSearchRequest().fromAmount(BigDecimal.valueOf(100));
-        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, null, null);
-        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
-
-        assertNotNull(transactionsResponse);
-        assertEquals(2, transactionsResponse.getTotal());
-        assertNotNull(transactionsResponse.getContent());
-        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
-        assertEquals(2, pageItemsList.size());
-        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), pageItemsList.get(1).getAmount()));
+        verifySearchFromAmount(savingsId);
+        verifySearchFromAndToAmount(savingsId);
     }
 
     @Test
-    public void testSavingsTransactionsSearchAmountFromTo() {
-        Long savingsId = createClientWithSavingsAccount();
-
-        deposit(savingsId, "100", startDate);
-        deposit(savingsId, "300", startDate);
-
-        TransactionSearchRequest searchParameters = new TransactionSearchRequest().fromAmount(BigDecimal.valueOf(100))
-                .toAmount(BigDecimal.valueOf(200));
-        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, null, null);
-        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
-
-        assertNotNull(transactionsResponse);
-        assertEquals(1, transactionsResponse.getTotal());
-        assertNotNull(transactionsResponse.getContent());
-        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
-        assertEquals(1, pageItemsList.size());
-        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), pageItemsList.get(0).getAmount()));
-    }
-
-    @Test
-    public void testSavingsTransactionsSearchDateFromTo() {
+    public void testSavingsTransactionsSearchByDateTypeAndPage() {
         Long savingsId = createClientWithSavingsAccount();
 
         deposit(savingsId, "100", firstDepositDate);
         deposit(savingsId, "300", secondDepositDate);
         withdraw(savingsId, "100", withdrawDate);
 
-        TransactionSearchRequest searchParameters = new TransactionSearchRequest()
-                .fromDate(firstDepositDate, DEFAULT_DATE_FORMAT, DEFAULT_LOCALE).toDate(withdrawDate, DEFAULT_DATE_FORMAT, DEFAULT_LOCALE);
-        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, DEFAULT_DATE_FORMAT,
-                DEFAULT_LOCALE);
-        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
-
-        assertNotNull(transactionsResponse);
-        assertEquals(3, transactionsResponse.getTotal());
-        assertNotNull(transactionsResponse.getContent());
-        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
-        assertEquals(3, pageItemsList.size());
-        assertEquals(parseLocalDate(withdrawDate, DEFAULT_DATE_FORMAT), pageItemsList.get(0).getDate());
-        assertEquals(parseLocalDate(secondDepositDate, DEFAULT_DATE_FORMAT), pageItemsList.get(1).getDate());
+        verifySearchFromAndToDate(savingsId);
+        verifySearchDepositsWithDefaultSort(savingsId);
+        verifySearchWithdrawalsAndDeposits(savingsId);
+        verifySearchFirstPageWithoutFilter(savingsId);
     }
 
     @Test
@@ -159,81 +125,6 @@ public class SavingsAccountTransactionsSearchIntegrationTest extends FeignSaving
         assertEquals(businessDate, pageItemsList.get(0).getSubmittedOnDate());
         assertEquals(businessDate, pageItemsList.get(1).getSubmittedOnDate());
         assertEquals(businessDate, pageItemsList.get(2).getSubmittedOnDate());
-    }
-
-    @Test
-    public void testSavingsTransactionsSearchTransactionTypeDepositAndDefaultSort() {
-        Long savingsId = createClientWithSavingsAccount();
-
-        deposit(savingsId, "100", firstDepositDate);
-        deposit(savingsId, "300", secondDepositDate);
-        withdraw(savingsId, "100", withdrawDate);
-
-        int typeD = SavingsAccountTransactionType.DEPOSIT.getId();
-        TransactionSearchRequest searchParameters = new TransactionSearchRequest().types(String.valueOf(typeD));
-        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, DEFAULT_DATE_FORMAT,
-                DEFAULT_LOCALE);
-        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
-
-        assertNotNull(transactionsResponse);
-        assertEquals(2, transactionsResponse.getTotal());
-        assertNotNull(transactionsResponse.getContent());
-        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
-        assertEquals(2, pageItemsList.size());
-        GetSavingsAccountTransactionsPageItem first = pageItemsList.get(0);
-        assertEquals(Long.valueOf(typeD), first.getTransactionType().getId());
-        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(300), first.getAmount()));
-        assertEquals(parseLocalDate(secondDepositDate, DEFAULT_DATE_FORMAT), first.getDate());
-        GetSavingsAccountTransactionsPageItem second = pageItemsList.get(1);
-        assertEquals(Long.valueOf(typeD), second.getTransactionType().getId());
-        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), second.getAmount()));
-        assertEquals(parseLocalDate(firstDepositDate, DEFAULT_DATE_FORMAT), second.getDate());
-    }
-
-    @Test
-    public void testSavingsTransactionsSearchTransactionTypesWithdrawAndDeposit() {
-        Long savingsId = createClientWithSavingsAccount();
-
-        deposit(savingsId, "100", firstDepositDate);
-        deposit(savingsId, "300", secondDepositDate);
-        withdraw(savingsId, "100", withdrawDate);
-
-        int typeD = SavingsAccountTransactionType.DEPOSIT.getId();
-        int typeW = SavingsAccountTransactionType.WITHDRAWAL.getId();
-        TransactionSearchRequest searchParameters = new TransactionSearchRequest().types(String.valueOf(typeD) + ',' + typeW);
-        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, DEFAULT_DATE_FORMAT,
-                DEFAULT_LOCALE);
-        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
-
-        assertNotNull(transactionsResponse);
-        assertEquals(3, transactionsResponse.getTotal());
-        assertNotNull(transactionsResponse.getContent());
-        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
-        assertEquals(3, pageItemsList.size());
-        assertEquals(Long.valueOf(typeW), pageItemsList.get(0).getTransactionType().getId());
-        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), pageItemsList.get(0).getAmount()));
-        assertEquals(Long.valueOf(typeD), pageItemsList.get(1).getTransactionType().getId());
-        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(300), pageItemsList.get(1).getAmount()));
-        assertEquals(Long.valueOf(typeD), pageItemsList.get(2).getTransactionType().getId());
-        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), pageItemsList.get(2).getAmount()));
-    }
-
-    @Test
-    public void testSavingsTransactionsSearchPaginationAndNoFilter() {
-        Long savingsId = createClientWithSavingsAccount();
-
-        deposit(savingsId, "100", firstDepositDate);
-        deposit(savingsId, "300", secondDepositDate);
-        withdraw(savingsId, "100", withdrawDate);
-
-        TransactionSearchRequest searchParameters = new TransactionSearchRequest().pageable(0, 2, null, null);
-        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, null, null);
-        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
-
-        assertNotNull(transactionsResponse);
-        assertEquals(3, transactionsResponse.getTotal());
-        assertNotNull(transactionsResponse.getContent());
-        assertEquals(2, transactionsResponse.getContent().size());
     }
 
     @Test
@@ -275,6 +166,10 @@ public class SavingsAccountTransactionsSearchIntegrationTest extends FeignSaving
         withdraw(savingsId, "50", withdrawDate);
         deposit(savingsId, "400", thirdDepositDate);
         deposit(savingsId, "200", fourthDepositDate);
+
+        verifySearchRejectsDateWithoutDateFormat(savingsId);
+        verifySearchRejectsAmountThatIsNotANumber(savingsId);
+
         savingsHelper.postInterest(savingsId);
 
         int typeD = SavingsAccountTransactionType.DEPOSIT.getId();
@@ -301,53 +196,145 @@ public class SavingsAccountTransactionsSearchIntegrationTest extends FeignSaving
         assertEquals(parseLocalDate(secondDepositDate, DEFAULT_DATE_FORMAT), second.getDate());
     }
 
-    @Test
-    public void testSavingsTransactionsSearchDateValidationError() {
-        Long savingsId = createClientWithSavingsAccount();
+    /** From amount only. */
+    private void verifySearchFromAmount(final Long savingsId) {
+        TransactionSearchRequest searchParameters = new TransactionSearchRequest().fromAmount(BigDecimal.valueOf(100));
+        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, null, null);
+        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
 
-        deposit(savingsId, "100", firstDepositDate);
-        deposit(savingsId, "300", secondDepositDate);
-        withdraw(savingsId, "50", withdrawDate);
-        deposit(savingsId, "400", thirdDepositDate);
-        deposit(savingsId, "200", fourthDepositDate);
+        assertNotNull(transactionsResponse);
+        assertEquals(2, transactionsResponse.getTotal());
+        assertNotNull(transactionsResponse.getContent());
+        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
+        assertEquals(2, pageItemsList.size());
+        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), pageItemsList.get(1).getAmount()));
+    }
 
+    /** From and to amount. */
+    private void verifySearchFromAndToAmount(final Long savingsId) {
+        TransactionSearchRequest searchParameters = new TransactionSearchRequest().fromAmount(BigDecimal.valueOf(100))
+                .toAmount(BigDecimal.valueOf(200));
+        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, null, null);
+        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
+
+        assertNotNull(transactionsResponse);
+        assertEquals(1, transactionsResponse.getTotal());
+        assertNotNull(transactionsResponse.getContent());
+        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
+        assertEquals(1, pageItemsList.size());
+        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), pageItemsList.get(0).getAmount()));
+    }
+
+    /** From and to date. */
+    private void verifySearchFromAndToDate(final Long savingsId) {
+        TransactionSearchRequest searchParameters = new TransactionSearchRequest()
+                .fromDate(firstDepositDate, DEFAULT_DATE_FORMAT, DEFAULT_LOCALE).toDate(withdrawDate, DEFAULT_DATE_FORMAT, DEFAULT_LOCALE);
+        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, DEFAULT_DATE_FORMAT,
+                DEFAULT_LOCALE);
+        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
+
+        assertNotNull(transactionsResponse);
+        assertEquals(3, transactionsResponse.getTotal());
+        assertNotNull(transactionsResponse.getContent());
+        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
+        assertEquals(3, pageItemsList.size());
+        assertEquals(parseLocalDate(withdrawDate, DEFAULT_DATE_FORMAT), pageItemsList.get(0).getDate());
+        assertEquals(parseLocalDate(secondDepositDate, DEFAULT_DATE_FORMAT), pageItemsList.get(1).getDate());
+    }
+
+    /** Deposits only, default sort. */
+    private void verifySearchDepositsWithDefaultSort(final Long savingsId) {
+        int typeD = SavingsAccountTransactionType.DEPOSIT.getId();
+        TransactionSearchRequest searchParameters = new TransactionSearchRequest().types(String.valueOf(typeD));
+        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, DEFAULT_DATE_FORMAT,
+                DEFAULT_LOCALE);
+        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
+
+        assertNotNull(transactionsResponse);
+        assertEquals(2, transactionsResponse.getTotal());
+        assertNotNull(transactionsResponse.getContent());
+        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
+        assertEquals(2, pageItemsList.size());
+        GetSavingsAccountTransactionsPageItem first = pageItemsList.get(0);
+        assertEquals(Long.valueOf(typeD), first.getTransactionType().getId());
+        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(300), first.getAmount()));
+        assertEquals(parseLocalDate(secondDepositDate, DEFAULT_DATE_FORMAT), first.getDate());
+        GetSavingsAccountTransactionsPageItem second = pageItemsList.get(1);
+        assertEquals(Long.valueOf(typeD), second.getTransactionType().getId());
+        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), second.getAmount()));
+        assertEquals(parseLocalDate(firstDepositDate, DEFAULT_DATE_FORMAT), second.getDate());
+    }
+
+    /** Withdrawals and deposits. */
+    private void verifySearchWithdrawalsAndDeposits(final Long savingsId) {
+        int typeD = SavingsAccountTransactionType.DEPOSIT.getId();
+        int typeW = SavingsAccountTransactionType.WITHDRAWAL.getId();
+        TransactionSearchRequest searchParameters = new TransactionSearchRequest().types(String.valueOf(typeD) + ',' + typeW);
+        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, DEFAULT_DATE_FORMAT,
+                DEFAULT_LOCALE);
+        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
+
+        assertNotNull(transactionsResponse);
+        assertEquals(3, transactionsResponse.getTotal());
+        assertNotNull(transactionsResponse.getContent());
+        List<GetSavingsAccountTransactionsPageItem> pageItemsList = List.copyOf(transactionsResponse.getContent());
+        assertEquals(3, pageItemsList.size());
+        assertEquals(Long.valueOf(typeW), pageItemsList.get(0).getTransactionType().getId());
+        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), pageItemsList.get(0).getAmount()));
+        assertEquals(Long.valueOf(typeD), pageItemsList.get(1).getTransactionType().getId());
+        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(300), pageItemsList.get(1).getAmount()));
+        assertEquals(Long.valueOf(typeD), pageItemsList.get(2).getTransactionType().getId());
+        assertTrue(MathUtil.isEqualTo(BigDecimal.valueOf(100), pageItemsList.get(2).getAmount()));
+    }
+
+    /** First page, no filter. */
+    private void verifySearchFirstPageWithoutFilter(final Long savingsId) {
+        TransactionSearchRequest searchParameters = new TransactionSearchRequest().pageable(0, 2, null, null);
+        SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, null, null);
+        SavingsAccountTransactionsSearchResponse transactionsResponse = savingsTransactionHelper.searchTransactions(savingsId, queryParams);
+
+        assertNotNull(transactionsResponse);
+        assertEquals(3, transactionsResponse.getTotal());
+        assertNotNull(transactionsResponse.getContent());
+        assertEquals(2, transactionsResponse.getContent().size());
+    }
+
+    /** Wrong date format: no dateFormat parameter is sent. */
+    private void verifySearchRejectsDateWithoutDateFormat(final Long savingsId) {
         TransactionSearchRequest searchParameters = new TransactionSearchRequest().fromAmount(BigDecimal.valueOf(100))
                 .toAmount(BigDecimal.valueOf(500));
         SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(searchParameters, null, null);
-        queryParams.put("fromDate", firstDepositDate); // wrong date format, no dateFormat parameter was sent
+        queryParams.put("fromDate", firstDepositDate);
 
         assertEquals(BAD_REQUEST, savingsTransactionHelper.searchTransactionsExpectingErrorStatus(savingsId, queryParams));
     }
 
-    @Test
-    public void testSavingsTransactionsSearchTransactionAmountValidationError() {
-        Long savingsId = createClientWithSavingsAccount();
-
-        deposit(savingsId, "100", firstDepositDate);
-        deposit(savingsId, "300", secondDepositDate);
-        withdraw(savingsId, "50", withdrawDate);
-        deposit(savingsId, "400", thirdDepositDate);
-        deposit(savingsId, "200", fourthDepositDate);
-
+    /** The amount is not a number. */
+    private void verifySearchRejectsAmountThatIsNotANumber(final Long savingsId) {
         SearchSavingsAccountTransactionsQueryParams queryParams = buildTransactionsSearchQuery(new TransactionSearchRequest(), null, null);
-        queryParams.put("fromAmount", "test"); // not a number
+        queryParams.put("fromAmount", "test");
 
         assertEquals(NOT_FOUND, savingsTransactionHelper.searchTransactionsExpectingErrorStatus(savingsId, queryParams));
     }
 
+    /** The client and the product are shared; each test makes its own savings account. */
     private Long createClientWithSavingsAccount() {
-        Long clientId = createClient(startDate);
-        assertNotNull(clientId);
-        return createSavingsAccountDailyPosting(clientId, startDate);
+        if (clientId == null) {
+            clientId = createClient(startDate);
+            assertNotNull(clientId);
+        }
+        if (savingsProductId == null) {
+            PostSavingsProductsResponse savingsProduct = createSavingsProduct(
+                    SavingsRequestBuilders.savingsProduct(SavingsTestData.InterestCompoundingPeriodType.DAILY,
+                            SavingsTestData.InterestPostingPeriodType.DAILY, SavingsTestData.InterestCalculationType.DAILY_BALANCE));
+            savingsProductId = savingsProduct.getResourceId();
+            assertNotNull(savingsProductId);
+        }
+        return createSavingsAccountDailyPosting(clientId, savingsProductId, startDate);
     }
 
-    private Long createSavingsAccountDailyPosting(final Long clientId, final String startDate) {
-        PostSavingsProductsResponse savingsProduct = createSavingsProduct(
-                SavingsRequestBuilders.savingsProduct(SavingsTestData.InterestCompoundingPeriodType.DAILY,
-                        SavingsTestData.InterestPostingPeriodType.DAILY, SavingsTestData.InterestCalculationType.DAILY_BALANCE));
-        assertNotNull(savingsProduct.getResourceId());
-
-        Long savingsId = submitSavingsApplication(clientId, savingsProduct.getResourceId(), startDate).getSavingsId();
+    private Long createSavingsAccountDailyPosting(final Long clientId, final Long savingsProductId, final String startDate) {
+        Long savingsId = submitSavingsApplication(clientId, savingsProductId, startDate).getSavingsId();
         assertNotNull(savingsId);
 
         approveSavings(savingsId, startDate);
