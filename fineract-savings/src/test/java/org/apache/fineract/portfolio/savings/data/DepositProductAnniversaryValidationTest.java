@@ -16,7 +16,7 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-package org.apache.fineract.portfolio.savings.domain;
+package org.apache.fineract.portfolio.savings.data;
 
 import static org.apache.fineract.portfolio.savings.SavingsCompoundingInterestPeriodType.ANNUAL;
 import static org.apache.fineract.portfolio.savings.SavingsCompoundingInterestPeriodType.BI_ANNUAL;
@@ -40,19 +40,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-class FixedDepositProductAnniversaryValidationTest {
-
-    private FixedDepositProduct productWith(SavingsPostingInterestPeriodType posting, SavingsCompoundingInterestPeriodType compounding) {
-        FixedDepositProduct product = new FixedDepositProduct() {};
-        product.interestPostingPeriodType = posting.getValue();
-        product.interestCompoundingPeriodType = compounding.getValue();
-        return product;
-    }
+class DepositProductAnniversaryValidationTest {
 
     private List<ApiParameterError> validate(SavingsPostingInterestPeriodType posting, SavingsCompoundingInterestPeriodType compounding) {
         List<ApiParameterError> errors = new ArrayList<>();
-        productWith(posting, compounding)
-                .validateInterestPostingAndCompoundingPeriodTypes(new DataValidatorBuilder(errors).resource("test"));
+        DepositProductValidator.validateInterestPostingAndCompoundingPeriodTypes(posting, compounding,
+                new DataValidatorBuilder(errors).resource("test"));
         return errors;
     }
 

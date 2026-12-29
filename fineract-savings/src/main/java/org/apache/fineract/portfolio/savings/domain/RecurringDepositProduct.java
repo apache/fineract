@@ -19,7 +19,6 @@
 package org.apache.fineract.portfolio.savings.domain;
 
 import static org.apache.fineract.portfolio.savings.DepositsApiConstants.RECURRING_DEPOSIT_PRODUCT_RESOURCE_NAME;
-import static org.apache.fineract.portfolio.savings.DepositsApiConstants.maxDepositTermParamName;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.DiscriminatorValue;
@@ -40,7 +39,6 @@ import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidati
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.interestratechart.domain.InterestRateChart;
-import org.apache.fineract.portfolio.savings.DepositsApiConstants;
 import org.apache.fineract.portfolio.savings.SavingsCompoundingInterestPeriodType;
 import org.apache.fineract.portfolio.savings.SavingsInterestCalculationDaysInYearType;
 import org.apache.fineract.portfolio.savings.SavingsInterestCalculationType;
@@ -111,8 +109,6 @@ public class RecurringDepositProduct extends FixedDepositProduct {
 
         actualChanges.putAll(this.update(command, baseDataValidator));
 
-        validateDomainRules(baseDataValidator);
-
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
 
         return actualChanges;
@@ -139,35 +135,5 @@ public class RecurringDepositProduct extends FixedDepositProduct {
 
     public DepositProductRecurringDetail depositRecurringDetail() {
         return this.recurringDetail;
-    }
-
-    @Override
-    public void validateDomainRules() {
-        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
-        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
-                .resource(RECURRING_DEPOSIT_PRODUCT_RESOURCE_NAME);
-
-        validateDomainRules(baseDataValidator);
-
-        throwExceptionIfValidationWarningsExist(dataValidationErrors);
-    }
-
-    private void validateDomainRules(final DataValidatorBuilder baseDataValidator) {
-        final DepositTermDetail termDetails = this.depositProductTermAndPreClosure().depositTermDetail();
-        final boolean isMinTermGreaterThanMax = termDetails.isMinDepositTermGreaterThanMaxDepositTerm();
-        if (isMinTermGreaterThanMax) {
-            final Integer maxTerm = termDetails.maxDepositTerm();
-            baseDataValidator.reset().parameter(maxDepositTermParamName).value(maxTerm)
-                    .failWithCodeNoParameterAddedToErrorCode("max.term.lessthan.min.term");
-        }
-
-        if (this.charts != null) {
-            validateCharts(baseDataValidator);
-        } else if (this.nominalAnnualInterestRate == null || this.nominalAnnualInterestRate.compareTo(BigDecimal.ZERO) == 0) {
-            baseDataValidator.reset().parameter(DepositsApiConstants.nominalAnnualInterestRateParamName).value(nominalAnnualInterestRate)
-                    .failWithCodeNoParameterAddedToErrorCode("interest.chart.or.nominal.interest.rate.required");
-        }
-
-        this.validateInterestPostingAndCompoundingPeriodTypes(baseDataValidator);
     }
 }
