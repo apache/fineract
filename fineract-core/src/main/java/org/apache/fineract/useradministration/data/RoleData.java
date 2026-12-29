@@ -44,10 +44,10 @@ public class RoleData implements Serializable {
 
     @Override
     public boolean equals(final Object obj) {
-        if (!(obj instanceof RoleData)) {
+        if (!(obj instanceof RoleData role)) {
             return false;
         }
-        final RoleData role = (RoleData) obj;
+
         return this.id.equals(role.id);
     }
 
