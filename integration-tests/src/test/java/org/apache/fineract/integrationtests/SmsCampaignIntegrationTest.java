@@ -32,6 +32,7 @@ import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
 import org.apache.fineract.integrationtests.common.BusinessDateHelper;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockserver.integration.ClientAndServer;
@@ -44,6 +45,7 @@ import org.mockserver.model.MediaType;
 /**
  * Integration tests for creating and listing SMS campaigns.
  */
+@Tag("exclusive")
 @ExtendWith(MockServerExtension.class)
 @MockServerSettings(ports = { 9191 })
 public class SmsCampaignIntegrationTest extends FeignIntegrationTest {

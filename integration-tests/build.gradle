@@ -89,6 +89,18 @@ tasks.register('waitForFineract') {
     }
 }
 
+// -PtestTenants=default,it2 runs one test JVM for each of these tenants at the same time. The tenants have to exist, see
+// scripts/add-e2e-tenants.sh. Classes with @Tag("exclusive") use a fixed port or change a setting of the whole server, so
+// run them without this property.
+def testTenants = providers.gradleProperty('testTenants').getOrElse('')
+if (testTenants) {
+    tasks.named('test', Test) {
+        maxParallelForks = testTenants.split(',').length
+        systemProperty 'fineract.it.tenants', testTenants
+        systemProperty 'fineract.it.tenants.lock-dir', layout.buildDirectory.dir('test-tenants').get().asFile.path
+    }
+}
+
 // Configure proper test output directories
 sourceSets {
     test {
