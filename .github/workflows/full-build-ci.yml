@@ -3,7 +3,7 @@ name: Fineract CI
 on:
   # A merge to develop does not start this workflow. The schedule starts the full suite and the
   # DockerHub publish on the last develop commit every 8 hours: 00:23, 08:23 and 16:23 UTC.
-  # A push to a release branch starts the full suite.
+  # A push to a release branch starts the full suite without the MySQL integration and database unit tests.
   schedule:
     - cron: '23 */8 * * *'
   push:
@@ -161,8 +161,16 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-integrations-tests-on-mysql:
+    # Run only on develop and on 1.* release tags. Pull requests and other branches skip this job.
     needs: [changes, build-core, run-quality-checks, run-unit-tests]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    if: >-
+      ${{
+        needs.changes.outputs.tests == 'true' &&
+        (
+          (github.ref_type == 'branch' && github.ref_name == 'develop') ||
+          (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
+        )
+      }}
     uses: $/.github/workflows/build-mysql.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}

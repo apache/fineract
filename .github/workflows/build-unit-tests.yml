@@ -93,7 +93,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [ postgresql, mysql, mariadb ]
+        # MySQL runs only on develop and on 1.* release tags. Pull requests and other branches skip it.
+        engine: >-
+          ${{
+            fromJSON(
+              (
+                (github.ref_type == 'branch' && github.ref_name == 'develop') ||
+                (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
+              ) && '["postgresql", "mysql", "mariadb"]' || '["postgresql", "mariadb"]'
+            )
+          }}
 
     env:
       TZ: Asia/Kolkata

@@ -80,7 +80,8 @@ IT-01 to IT-20 in `integration-feign.adoc` before writing one.
 9. Keep each test class self-contained, and undo any global configuration you change.
    CI splits these test classes across shards on each of PostgreSQL, MySQL and MariaDB
    (`.github/workflows/build-postgresql.yml` and its MySQL and MariaDB variants), so no
-   class can rely on another one having run.
+   class can rely on another one having run. The MySQL shards run only on develop and on
+   `1.*` release tags, not on pull requests.
 
 ## Keep the default lists in sync
 
