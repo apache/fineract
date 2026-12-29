@@ -24,11 +24,11 @@ jobs:
     strategy:
       fail-fast: false
       # The ASF policy limits a workflow run to 20 concurrent jobs. full-build-ci.yml starts more matrices.
-      max-parallel: 10
+      max-parallel: 5
       matrix:
         # Define the number of shards (1-based indexing)
-        shard_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        total_shards: [10]
+        shard_index: [1, 2, 3, 4, 5]
+        total_shards: [5]
 
     env:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
@@ -39,7 +39,8 @@ jobs:
       TEST_USERNAME: mifos
       TEST_PASSWORD: password
       TEST_STRONG_PASSWORD: A1b2c3d4e5f$
-      TEST_TENANT_ID: default
+      # One worker for each tenant. The tests of a shard mostly wait for the server, so two workers fit on one runner.
+      E2E_TENANTS: default e2e2
       EVENT_VERIFICATION_ENABLED: true
       EVENT_FAILURE_DIAGNOSTICS_ENABLED: true
       ACTIVEMQ_BROKER_URL: tcp://localhost:61616
@@ -121,6 +122,11 @@ jobs:
         if: steps.download-environment.outcome != 'success'
         run: ./gradlew --no-daemon --console=plain :fineract-provider:jibDockerBuild -Djib.to.image=$IMAGE_NAME -x test -x cucumber -x buildJavaSdk
 
+      - name: Give the server memory for all tenants
+        run: |
+          sed -i 's/-Xmx1G/-Xmx2560m/' config/docker/env/fineract-common.env
+          grep -q -- '-Xmx2560m' config/docker/env/fineract-common.env
+
       - name: Start the Fineract stack
         run: docker compose -f "$COMPOSE_FILE" up -d
 
@@ -147,54 +153,39 @@ jobs:
           curl -f -k --retry 30 --retry-all-errors --connect-timeout 10 --retry-delay 10 \
             https://localhost:8443/fineract-provider/actuator/health
 
-      # The cucumber task takes one path, so the features of this shard go into one directory.
-      # Cucumber runs features in the order of their paths. The numbered directories keep the
-      # order from split-features.sh, which puts the @Order features first.
-      - name: Collect the features of shard ${{ matrix.shard_index }}
-        env:
-          FEATURE_LIST: feature_shard_${{ matrix.shard_index }}.txt
+      - name: Add the tenants of the other workers
         run: |
-          index=0
-          while IFS= read -r feature_file || [ -n "$feature_file" ]; do
-            [ -z "$feature_file" ] && continue
-            index=$((index + 1))
-            target_dir="fineract-e2e-tests-runner/build/e2e-shard/$(printf '%03d' "$index")"
-            mkdir -p "$target_dir"
-            cp "fineract-e2e-tests-runner/$feature_file" "$target_dir/"
-          done < "$FEATURE_LIST"
-          echo "Collected $index features"
+          read -ra tenants <<< "$E2E_TENANTS"
+          ./scripts/add-e2e-tenants.sh "$(docker compose -f "$COMPOSE_FILE" ps -q db)" "$(docker compose -f "$COMPOSE_FILE" ps -q fineract)" "${tenants[@]:1}"
+          curl -f -k -s -o /dev/null --retry 60 --retry-all-errors --connect-timeout 10 --retry-delay 5 \
+            https://localhost:8443/fineract-provider/actuator/health
 
-      # One Gradle call and one Cucumber JVM run all features of the shard. Cucumber
-      # continues after a failed scenario and lists all failed scenarios at the end of the output.
-      - name: Execute tests for shard ${{ matrix.shard_index }}
-        id: tests
-        env:
-          ALLURE_RESULTS: allure-results-shard-${{ matrix.shard_index }}
-          # The restored databases have the test data already
-          INITIALIZATION_ENABLED: ${{ steps.download-environment.outcome != 'success' }}
+      - name: Prepare the workers
         run: |
-          if [ ! -d fineract-e2e-tests-runner/build/e2e-shard ]; then
-            echo "No features to test in this shard. Skipping..."
-            exit 0
-          fi
-
-          mkdir -p "$ALLURE_RESULTS"
-
           ./gradlew --no-daemon --console=plain \
-            :fineract-e2e-tests-runner:cucumber \
-            -Pcucumber.features=build/e2e-shard \
-            -Dallure.results.directory="$ALLURE_RESULTS" \
-            allureReport \
+            :fineract-e2e-tests-runner:writeCucumberArgs \
             -x buildJavaSdk \
             -x :fineract-client:buildJavaSdk \
             -x :fineract-client-feign:buildJavaSdk \
             -x :fineract-avro-schemas:buildJavaSdk
 
+      # Every worker continues after a failed scenario. The script lists all failed scenarios at the end of the output.
+      - name: Execute tests for shard ${{ matrix.shard_index }}
+        id: tests
+        env:
+          FEATURE_LIST: feature_shard_${{ matrix.shard_index }}.txt
+          ALLURE_RESULTS: ${{ github.workspace }}/allure-results-shard-${{ matrix.shard_index }}
+          # The restored databases have the test data already
+          INITIALIZATION_ENABLED: ${{ steps.download-environment.outcome != 'success' }}
+        run: |
+          read -ra tenants <<< "$E2E_TENANTS"
+          ./scripts/run-e2e-workers.sh "$FEATURE_LIST" "${tenants[@]}"
+
       - name: Summarize the tests
         if: ${{ !cancelled() && hashFiles('.github/scripts/test-summary.py') != '' }}
         env:
           TEST_SUITE: E2E Tests (Shard ${{ matrix.shard_index }} of ${{ matrix.total_shards }})
-        run: .github/scripts/test-summary.py "$TEST_SUITE" '**/build/reports/cucumber/report.xml'
+        run: .github/scripts/test-summary.py "$TEST_SUITE" 'fineract-e2e-tests-runner/build/e2e-workers/*.xml'
 
       - name: Generate Allure report
         if: ${{ failure() || inputs.upload_artifacts }}
@@ -203,6 +194,7 @@ jobs:
           ALLURE_REPORT: allure-report-shard-${{ matrix.shard_index }}
         run: |
           if [ -d "$ALLURE_RESULTS" ] && [ "$(ls -A "$ALLURE_RESULTS")" ]; then
+            ./gradlew --no-daemon --console=plain :fineract-e2e-tests-runner:downloadAllure || true
             ./fineract-e2e-tests-runner/build/allure/commandline/bin/allure generate "$ALLURE_RESULTS" --clean -o "$ALLURE_REPORT" || \
               echo "::warning::Failed to generate the Allure report"
           fi
@@ -231,9 +223,9 @@ jobs:
           name: allure-results-shard-${{ matrix.shard_index }}-attempt-${{ github.run_attempt }}
           path: |
             allure-results-shard-${{ matrix.shard_index }}
-            **/build/allure-results
-            **/build/reports/tests/test
-            **/build/test-results/test
+            fineract-e2e-tests-runner/build/e2e-workers/*.log
+            fineract-e2e-tests-runner/build/e2e-workers/*.xml
+            fineract-e2e-tests-runner/build/e2e-workers/queue
           if-no-files-found: ignore
           retention-days: 5
           compression-level: 9

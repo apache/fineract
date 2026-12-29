@@ -133,7 +133,7 @@ run_cucumber() {
 # Runs batches until the queue is empty. Only the first one creates the test data, if INITIALIZATION_ENABLED is set.
 run_worker() {
   local worker=$1 tenant=$2
-  local batch=0 result=0 name
+  local batch=0 result=0 name outcome
   while true; do
     name=worker-$worker-$(printf '%02d' $((batch + 1)))
     next_batch > "$WORK_DIR/$name.features"
@@ -142,7 +142,9 @@ run_worker() {
       break
     fi
     batch=$((batch + 1))
-    run_cucumber "$name" "$tenant" "$WORK_DIR/$name.features" || result=1
+    outcome=passed
+    run_cucumber "$name" "$tenant" "$WORK_DIR/$name.features" || { outcome=FAILED; result=1; }
+    echo "[${SECONDS}s] $name $outcome: $(sed 's#.*/##; s#\.feature$##' "$WORK_DIR/$name.features" | paste -sd ' ')"
     export INITIALIZATION_ENABLED=false
   done
   echo "Worker $worker ran $batch batches"
