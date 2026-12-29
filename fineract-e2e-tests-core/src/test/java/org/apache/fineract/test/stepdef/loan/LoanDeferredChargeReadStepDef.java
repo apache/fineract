@@ -208,6 +208,13 @@ public class LoanDeferredChargeReadStepDef extends AbstractStepDef {
         assertSchedulePeriods(combinedPeriods(combined), table);
     }
 
+    @Then("Combined deferred charge schedule by loan external id periods have the following projected and actual amounts:")
+    public void combinedScheduleByLoanExternalIdPeriodsHaveProjectedAndActual(final DataTable table) {
+        final LoanDeferredChargeCombinedAmortizationSchedule combined = ok(
+                () -> fineractClient.loanDeferredCharges().fetchCombinedDeferredChargeAmortizationScheduleByExternalId(loanExternalId()));
+        assertSchedulePeriods(combinedPeriods(combined), table);
+    }
+
     @Then("Deferred charge schedule actual amounts add up to the recognized amount")
     public void scheduleActualAddsUpToRecognized() {
         final LoanDeferredChargeDetails details = singleDeferredCharge();

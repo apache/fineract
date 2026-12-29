@@ -1,7 +1,8 @@
 @LoanChargeAmortizationFeature
 Feature: Deferred charge read APIs and loan summary fields
 
-  Scenario: Verify deferred charge list after disbursement shows the stored amount as unrecognized
+  @TestRailId:C132346
+  Scenario: Verify deferred charge read APIs - UC1: deferred charge list after disbursement shows the stored amount as unrecognized
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -20,7 +21,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | period | projected | actual |
       | 1      | 10.0      | 0.0    |
 
-  Scenario: Verify deferred charge list and loan summary after COB match the daily FLAT recognition
+  @TestRailId:C132347
+  Scenario: Verify deferred charge read APIs - UC2: deferred charge list and loan summary after COB match the daily FLAT recognition
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -42,7 +44,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 1      | 10.0      | 1.0    |
     And Loan summary deferred charge totals match the deferred charges list
 
-  Scenario: Verify per-charge and combined deferred charge schedules keep booked actual equal to recognized
+  @TestRailId:C132348
+  Scenario: Verify deferred charge read APIs - UC3: per-charge and combined deferred charge schedules keep booked actual equal to recognized
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -73,7 +76,8 @@ Feature: Deferred charge read APIs and loan summary fields
     And Combined deferred charge schedule amounts equal the sum of the per-charge schedules
     And Loan summary deferred charge totals match the deferred charges list
 
-  Scenario: Verify deferred charge list and schedule by loan and charge external id
+  @TestRailId:C132349
+  Scenario: Verify deferred charge read APIs - UC4: deferred charge list and schedule by loan and charge external id
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -99,7 +103,8 @@ Feature: Deferred charge read APIs and loan summary fields
     And Deferred charge schedule by loan external id actual amounts add up to the recognized amount
     And Deferred charge schedule by charge external id actual amounts add up to the recognized amount
 
-  Scenario: Verify DOWN_PAYMENT tranche fees appear as separate deferred charges and COB books actual on the repayment period
+  @TestRailId:C132350
+  Scenario: Verify deferred charge read APIs - UC5: DOWN_PAYMENT tranche fees appear as separate deferred charges and COB books actual on the repayment period
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DOWN_PAYMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -136,7 +141,8 @@ Feature: Deferred charge read APIs and loan summary fields
     And Combined deferred charge schedule amounts equal the sum of the per-charge schedules
     And Loan summary deferred charge totals match the deferred charges list
 
-  Scenario: Verify payoff still lists the deferred charge and the schedule books the remaining release
+  @TestRailId:C132351
+  Scenario: Verify deferred charge read APIs - UC6: payoff still lists the deferred charge and the schedule books the remaining release
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -162,7 +168,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 3      | 3.33      | 0.0    |
     And Deferred charge schedule actual amounts add up to the recognized amount
 
-  Scenario: Verify deferred charge reads fail when charge amortization is disabled and summary totals stay zero
+  @TestRailId:C132352
+  Scenario: Verify deferred charge read APIs - UC7: deferred charge reads fail when charge amortization is disabled and summary totals stay zero
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan product with the following charge amortization settings:
       | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
@@ -174,7 +181,8 @@ Feature: Deferred charge read APIs and loan summary fields
     Then Fetching deferred charges fails with error containing "is not enabled Charge Amortization feature"
     And Loan summary deferred charge totals are zero
 
-  Scenario: Verify EFFECTIVE_RATE deferred charge list works and the schedule is rejected
+  @TestRailId:C132353
+  Scenario: Verify deferred charge read APIs - UC8: EFFECTIVE_RATE deferred charge list works and the schedule is rejected
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -191,7 +199,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 10.0   | 0.0        | 0.0        | 10.0         | 0.0        | FULL_LOAN_TERM | EFFECTIVE_RATE  | FEE        |
     And Fetching deferred charge amortization schedule fails with error containing "EFFECTIVE_RATE"
 
-  Scenario: Verify overpay on the same day as payoff keeps the contractual plan
+  @TestRailId:C132354
+  Scenario: Verify deferred charge read APIs - UC9: overpay on the same day as payoff keeps the contractual plan
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -217,7 +226,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 3      | 3.33      | 0.0    |
     And Deferred charge schedule actual amounts add up to the recognized amount
 
-  Scenario: Verify charge-off in the second period keeps the contractual plan and books charged-off actual
+  @TestRailId:C132355
+  Scenario: Verify deferred charge read APIs - UC10: charge-off in the second period keeps the contractual plan and books charged-off actual
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -242,7 +252,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 3      | 3.33      | 0.0    |
     And Deferred charge schedule actual amounts add up to recognized plus charged off
 
-  Scenario: Verify a charge added after maturity keeps booked actual equal to recognized
+  @TestRailId:C132356
+  Scenario: Verify deferred charge read APIs - UC11: a charge added after maturity keeps booked actual equal to recognized
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -270,7 +281,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 4      | 10.0      | 10.0   |
     And Deferred charge schedule actual amounts add up to the recognized amount
 
-  Scenario: Verify waive after amortization reduces the deferred amount and the remaining plan
+  @TestRailId:C132357
+  Scenario: Verify deferred charge read APIs - UC12: waive after amortization reduces the deferred amount and the remaining plan
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -298,7 +310,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | period | projected | actual |
       | 1      | 0.0       | 0.0    |
 
-  Scenario: Verify charge adjustment after amortization reduces the remaining projected plan
+  @TestRailId:C132358
+  Scenario: Verify deferred charge read APIs - UC13: charge adjustment after amortization reduces the remaining projected plan
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -328,7 +341,8 @@ Feature: Deferred charge read APIs and loan summary fields
     And Deferred charge schedule actual amounts add up to the recognized amount
     And Loan summary deferred charge totals match the deferred charges list
 
-  Scenario: Verify a mid-window charge adjustment reduces the three-period plan from the last period
+  @TestRailId:C132359
+  Scenario: Verify deferred charge read APIs - UC14: a mid-window charge adjustment reduces the three-period plan from the last period
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -362,7 +376,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 3      | 0.0       | 0.0    |
     And Deferred charge schedule actual amounts add up to the recognized amount
 
-  Scenario: Verify a charge adjustment after full recognition keeps every schedule row non-negative
+  @TestRailId:C132360
+  Scenario: Verify deferred charge read APIs - UC15: a charge adjustment after full recognition keeps every schedule row non-negative
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -397,7 +412,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 3      | 0.0       | 0.0    |
     And Deferred charge schedule actual amounts add up to the recognized amount
 
-  Scenario: Verify a NUMBER_OF_DAYS adjustment after the window carries the negative actual backwards
+  @TestRailId:C132361
+  Scenario: Verify deferred charge read APIs - UC16: a NUMBER_OF_DAYS adjustment after the window carries the negative actual backwards
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -428,7 +444,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 3      | 0.0       | 0.0    |
     And Deferred charge schedule actual amounts add up to the recognized amount
 
-  Scenario: Verify the combined schedule sums charges after each adjusted charge is kept non-negative
+  @TestRailId:C132362
+  Scenario: Verify deferred charge read APIs - UC17: the combined schedule sums charges after each adjusted charge is kept non-negative
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -466,7 +483,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 3      | 3.33      | 3.33   |
     And Combined deferred charge schedule amounts equal the sum of the per-charge schedules
 
-  Scenario: Verify a three-period waive after full recognition clears every schedule row
+  @TestRailId:C132363
+  Scenario: Verify deferred charge read APIs - UC18: a three-period waive after full recognition clears every schedule row
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -496,7 +514,8 @@ Feature: Deferred charge read APIs and loan summary fields
       | 3      | 0.0       | 0.0    |
     And Deferred charge schedule actual amounts add up to the recognized amount
 
-  Scenario: Verify a future specified due date charge without a deferred balance is omitted from the list
+  @TestRailId:C132364
+  Scenario: Verify deferred charge read APIs - UC19: a future specified due date charge without a deferred balance is omitted from the list
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -511,3 +530,99 @@ Feature: Deferred charge read APIs and loan summary fields
     And Admin adds the amortized charge to the loan with due date "15 January 2026"
     Then Deferred charges list is empty
     And Loan summary deferred charge totals are zero
+
+  @TestRailId:C132365
+  Scenario: Verify deferred charge read APIs - UC20: write-off releases the remaining balance and books it in the schedule actual
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" with 3 repayments every 30 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "15 February 2026"
+    And Admin runs inline COB job for Loan
+    And Admin does write-off the loan on "15 February 2026"
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 10.0       | 0.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 3.33      | 0.0    |
+      | 2      | 3.34      | 10.0   |
+      | 3      | 3.33      | 0.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+    And Loan summary deferred charge totals match the deferred charges list
+
+  @TestRailId:C132366
+  Scenario: Verify deferred charge read APIs - UC21: undo charge-off reverses the release and restores the unrecognized balance
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000" with 3 repayments every 30 days
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "15 February 2026"
+    And Admin runs inline COB job for Loan
+    And Admin does charge-off the loan on "15 February 2026"
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 5.11       | 0.0          | 4.89       | FULL_LOAN_TERM | FLAT            | FEE        |
+    When Admin does a charge-off undo the loan
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 5.11       | 4.89         | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 3.33      | 0.0    |
+      | 2      | 3.34      | 5.11   |
+      | 3      | 3.33      | 0.0    |
+    And Deferred charge schedule actual amounts add up to the recognized amount
+
+  @TestRailId:C132367
+  Scenario: Verify deferred charge read APIs - UC22: undo disbursement removes the deferred charge balance from the list and the summary
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    Then Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 0.0        | 0.0        | 10.0         | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
+    # --- Undo disbursement ---
+    When Admin successfully undo disbursal
+    Then Deferred charges list is empty
+
+  @TestRailId:C132368
+  Scenario: Verify deferred charge read APIs - UC23: combined amortization schedule by loan external id matches the per-charge schedule
+    When Admin sets the business date to "01 January 2026"
+    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
+      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
+      | NUMBER_OF_DAYS         | 10               | FLAT                        | FEE                    |
+    And Admin creates a loan product with the following charge amortization settings:
+      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
+      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
+    And Admin creates a client with random data
+    And Admin creates a new Loan with charge amortization product, the amortized charge and a generated external id on "01 January 2026" with principal "1000"
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Loan
+    Then Combined deferred charge schedule by loan external id periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 1.0    |
