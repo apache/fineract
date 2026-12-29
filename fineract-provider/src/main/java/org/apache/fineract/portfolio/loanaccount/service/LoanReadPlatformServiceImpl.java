@@ -51,14 +51,11 @@ import org.apache.fineract.portfolio.calendar.domain.CalendarEntityType;
 import org.apache.fineract.portfolio.calendar.service.CalendarReadPlatformService;
 import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
-import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
 import org.apache.fineract.portfolio.delinquency.data.DelinquencyRangeData;
 import org.apache.fineract.portfolio.delinquency.service.DelinquencyReadPlatformService;
 import org.apache.fineract.portfolio.floatingrates.data.InterestRatePeriodData;
 import org.apache.fineract.portfolio.floatingrates.service.FloatingRatesReadService;
-import org.apache.fineract.portfolio.group.data.GroupGeneralData;
-import org.apache.fineract.portfolio.group.data.GroupRoleData;
 import org.apache.fineract.portfolio.group.service.GroupReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.data.DisbursementData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanAccountData;
@@ -86,7 +83,6 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -232,32 +228,6 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     @Override
     public LoanTransactionData retrieveLoanReAmortizationTemplate(Long loanId) {
         return loanTemplateReadPlatformService.retrieveLoanReAmortizationTemplate(loanId);
-    }
-
-    @Override
-    public LoanAccountData retrieveLoanByLoanAccount(String loanAccountNumber) {
-
-        // final AppUser currentUser = this.context.authenticatedUser();
-        this.context.authenticatedUser();
-        final LoanAccountDataMapper rm = new LoanAccountDataMapper(sqlGenerator, delinquencyReadPlatformService);
-
-        final String sql = "select " + rm.loanSchema() + " where l.account_no=?";
-
-        return this.jdbcTemplate.queryForObject(sql, rm, loanAccountNumber); // NOSONAR
-
-    }
-
-    @Override
-    public List<LoanAccountData> retrieveGLIMChildLoansByGLIMParentAccount(String parentloanAccountNumber) {
-        this.context.authenticatedUser();
-        final LoanAccountDataMapper rm = new LoanAccountDataMapper(sqlGenerator, delinquencyReadPlatformService);
-
-        final String sql = "select " + rm.loanSchema()
-                + " left join glim_parent_child_mapping as glim on glim.glim_child_account_id=l.account_no "
-                + "where glim.glim_parent_account_id=?";
-
-        return this.jdbcTemplate.query(sql, rm, parentloanAccountNumber); // NOSONAR
-
     }
 
     @Override
@@ -434,69 +404,6 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     }
 
     @Override
-    public LoanAccountData retrieveTemplateWithClientAndProductDetails(final Long clientId, final Long productId) {
-
-        this.context.authenticatedUser();
-
-        final ClientData clientAccount = this.clientReadPlatformService.retrieveOne(clientId);
-        final LocalDate expectedDisbursementDate = DateUtils.getBusinessLocalDate();
-        LoanAccountData loanDetails = new LoanAccountData().withClientData(clientAccount)
-                .setExpectedDisbursementDate(expectedDisbursementDate);
-
-        if (productId != null) {
-            final LoanProductData selectedProduct = this.loanProductReadPlatformService.retrieveLoanProduct(productId);
-            loanDetails = loanDetails.withProductData(selectedProduct, null);
-        }
-
-        return loanDetails;
-    }
-
-    @Override
-    public LoanAccountData retrieveTemplateWithGroupAndProductDetails(final Long groupId, final Long productId) {
-
-        this.context.authenticatedUser();
-
-        final GroupGeneralData groupAccount = this.groupReadPlatformService.retrieveOne(groupId);
-        final LocalDate expectedDisbursementDate = DateUtils.getBusinessLocalDate();
-        LoanAccountData loanDetails = new LoanAccountData().setGroup(groupAccount).withExpectedDisbursementDate(expectedDisbursementDate);
-
-        if (productId != null) {
-            final LoanProductData selectedProduct = this.loanProductReadPlatformService.retrieveLoanProduct(productId);
-            loanDetails = loanDetails.withProductData(selectedProduct, null);
-        }
-
-        return loanDetails;
-    }
-
-    @Override
-    public LoanAccountData retrieveTemplateWithCompleteGroupAndProductDetails(final Long groupId, final Long productId) {
-
-        this.context.authenticatedUser();
-
-        GroupGeneralData groupAccount = this.groupReadPlatformService.retrieveOne(groupId);
-        // get group associations
-        final Collection<ClientData> membersOfGroup = this.clientReadPlatformService.retrieveClientMembersOfGroup(groupId);
-        if (!CollectionUtils.isEmpty(membersOfGroup)) {
-            final Collection<ClientData> activeClientMembers = null;
-            final Collection<CalendarData> calendarsData = null;
-            final CalendarData collectionMeetingCalendar = null;
-            final Collection<GroupRoleData> groupRoles = null;
-            groupAccount = GroupGeneralData.withAssocations(groupAccount, membersOfGroup, activeClientMembers, groupRoles, calendarsData,
-                    collectionMeetingCalendar);
-        }
-
-        final LocalDate expectedDisbursementDate = DateUtils.getBusinessLocalDate();
-        LoanAccountData loanDetails = new LoanAccountData().setGroup(groupAccount).withExpectedDisbursementDate(expectedDisbursementDate);
-
-        if (productId != null) {
-            final LoanProductData selectedProduct = this.loanProductReadPlatformService.retrieveLoanProduct(productId);
-            loanDetails = loanDetails.withProductData(selectedProduct, null);
-        }
-
-        return loanDetails;
-    }
-
-    @Override
     public Integer retrieveNumberOfRepayments(final Long loanId) {
         this.context.authenticatedUser();
         return this.loanRepositoryWrapper.getNumberOfRepayments(loanId);
@@ -643,16 +550,6 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     }
 
     @Override
-    public Map<Long, List<DisbursementData>> retrieveLoanDisbursementDetails(final List<Long> loanIds) {
-        return loanDisbursementDataReadService.retrieveLoanDisbursementDetails(loanIds);
-    }
-
-    @Override
-    public DisbursementData retrieveLoanDisbursementDetail(Long loanId, Long disbursementId) {
-        return loanDisbursementDataReadService.retrieveLoanDisbursementDetail(loanId, disbursementId);
-    }
-
-    @Override
     public Integer countInstallmentsByLoanIdWhereIsAdditionalFalseAndIsDownPaymentFalse(Long loanId) {
         return loanRepaymentScheduleService.countInstallmentsByLoanIdWhereIsAdditionalFalseAndIsDownPaymentFalse(loanId);
     }
@@ -773,13 +670,6 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     }
 
     @Override
-    public LocalDate retrieveMinimumDateOfRepaymentTransaction(Long loanId) {
-        return this.jdbcTemplate.queryForObject(
-                "select min(transaction_date) from m_loan_transaction where loan_id=? and transaction_type_enum=2", LocalDate.class,
-                loanId);
-    }
-
-    @Override
     public Collection<InterestRatePeriodData> retrieveLoanInterestRatePeriodData(LoanAccountData loanData) {
         this.context.authenticatedUser();
 
@@ -848,17 +738,6 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     @Override
     public Long retrieveLoanIdByAccountNumber(String loanAccountNumber) {
         return loanIdentifierResolverService.retrieveLoanIdByAccountNumber(loanAccountNumber);
-    }
-
-    @Override
-    public String retrieveAccountNumberByAccountId(Long accountId) {
-        return loanIdentifierResolverService.retrieveAccountNumberByAccountId(accountId);
-    }
-
-    @Override
-    public Integer retrieveNumberOfActiveLoans() {
-        final String sql = "select count(*) from m_loan";
-        return this.jdbcTemplate.queryForObject(sql, Integer.class);
     }
 
     @Override

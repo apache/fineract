@@ -21,7 +21,6 @@ package org.apache.fineract.portfolio.loanaccount.service;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.service.Page;
@@ -60,10 +59,6 @@ public interface LoanReadPlatformService {
     org.springframework.data.domain.Page<LoanTransactionData> retrieveLoanTransactions(@NonNull Long loanId,
             Set<LoanTransactionType> excludedTransactionTypes, Pageable pageable);
 
-    LoanAccountData retrieveTemplateWithClientAndProductDetails(Long clientId, Long productId);
-
-    LoanAccountData retrieveTemplateWithGroupAndProductDetails(Long groupId, Long productId);
-
     LoanTransactionData retrieveLoanTransactionTemplate(Long loanId);
 
     LoanTransactionData retrieveLoanTransactionTemplate(Long loanId, LoanTransactionType transactionType, Long transactionId);
@@ -77,8 +72,6 @@ public interface LoanReadPlatformService {
     LoanTransactionData retrieveDisbursalTemplate(Long loanId, boolean paymentDetailsRequired);
 
     LoanApprovalData retrieveApprovalTemplate(Long loanId);
-
-    LoanAccountData retrieveTemplateWithCompleteGroupAndProductDetails(Long groupId, Long productId);
 
     LoanAccountData retrieveLoanProductDetailsTemplate(Long productId, Long clientId, Long groupId, Long officeId);
 
@@ -105,10 +98,6 @@ public interface LoanReadPlatformService {
 
     Collection<DisbursementData> retrieveLoanDisbursementDetails(Long loanId);
 
-    Map<Long, List<DisbursementData>> retrieveLoanDisbursementDetails(List<Long> loanIds);
-
-    DisbursementData retrieveLoanDisbursementDetail(Long loanId, Long disbursementId);
-
     LoanTransactionData retrieveRecoveryPaymentTemplate(Long loanId);
 
     LoanTransactionData retrieveLoanWriteoffTemplate(Long loanId);
@@ -125,8 +114,6 @@ public interface LoanReadPlatformService {
 
     boolean isGuaranteeRequired(Long loanId);
 
-    LocalDate retrieveMinimumDateOfRepaymentTransaction(Long loanId);
-
     PaidInAdvanceData retrieveTotalPaidInAdvance(Long loanId);
 
     LoanTransactionData retrieveRefundByCashTemplate(Long loanId);
@@ -139,17 +126,9 @@ public interface LoanReadPlatformService {
 
     LoanTransactionData retrieveLoanForeclosureTemplate(Long loanId, LocalDate transactionDate);
 
-    LoanAccountData retrieveLoanByLoanAccount(String loanAccountNumber);
-
     Long retrieveLoanIdByAccountNumber(String loanAccountNumber);
 
-    String retrieveAccountNumberByAccountId(Long accountId);
-
-    Integer retrieveNumberOfActiveLoans();
-
     Integer retrieveNumberOfRepayments(Long loanId);
-
-    List<LoanAccountData> retrieveGLIMChildLoansByGLIMParentAccount(String parentloanAccountNumber);
 
     List<LoanRepaymentScheduleInstallmentData> getRepaymentDataResponse(Long loanId);
 
