@@ -35,6 +35,8 @@ import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChe
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
+import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferRepository;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepository;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepositoryWrapper;
 import org.apache.fineract.organisation.monetary.domain.ApplicationCurrencyRepositoryWrapper;
@@ -870,10 +872,11 @@ public class LoanAccountConfiguration {
             final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
             final BusinessEventNotifierService businessEventNotifierService, final LoanJournalEntryPoster journalEntryPoster,
             final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService,
-            final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService) {
+            final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService,
+            final ExternalAssetOwnerTransferRepository externalAssetOwnerTransferRepository) {
         return new LoanDeferredChargeAmortizationProcessingServiceImpl(loanTransactionRepository, loanDeferredChargeBalanceRepository,
                 businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService,
-                loanDeferredChargeWritePlatformService);
+                loanDeferredChargeWritePlatformService, externalAssetOwnerTransferRepository);
     }
 
     @Bean
@@ -881,9 +884,10 @@ public class LoanAccountConfiguration {
     public LoanDeferredChargeAmortizationEventService loanDeferredChargeAmortizationEventService(
             final BusinessEventNotifierService businessEventNotifierService,
             final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService,
-            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository) {
+            final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository,
+            final ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository) {
         return new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, loanDeferredChargeAmortizationProcessingService,
-                loanDeferredChargeBalanceRepository);
+                loanDeferredChargeBalanceRepository, externalAssetOwnerTransferLoanMappingRepository);
     }
 
     @Bean

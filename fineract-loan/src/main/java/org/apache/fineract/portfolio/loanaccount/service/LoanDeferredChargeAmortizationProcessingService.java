@@ -51,6 +51,24 @@ public interface LoanDeferredChargeAmortizationProcessingService {
     void processDeferredChargeAmortizationOnLoanClosure(@NonNull Loan loan, boolean addJournal);
 
     /**
+     * One-shot release of remaining deferred charge income when an external asset owner sale or transfer settles.
+     * Creates specified-due-date deferrals due on or before {@code transactionDate}, then recalculates each open FLAT
+     * balance to its window end (same remainder rule as closure). Transaction date is the settlement date. Does not
+     * mark non-deleted balances closed so a later COB run can keep the sale release via the
+     * fully-amortized-on-sale-or-closure window.
+     */
+    void processDeferredChargeAmortizationOnLoanSale(@NonNull Loan loan, @NonNull LocalDate transactionDate, boolean addJournal);
+
+    /**
+     * Releases the remaining deferred charge income again when a later action (undo of a charge-off, a waive or a
+     * charge adjustment) restored it on a loan that is still sold. Applies only to the charges that the sale on
+     * {@code settlementDate} released. A charge added or effective after {@code settlementDate} keeps its daily COB
+     * amortization. The release has the date {@code transactionDate}.
+     */
+    void processDeferredChargeAmortizationAfterLoanSale(@NonNull Loan loan, @NonNull LocalDate settlementDate,
+            @NonNull LocalDate transactionDate, boolean addJournal);
+
+    /**
      * Releases remaining unrecognized deferred charge income on charge-off. Sets {@code chargedOffAmount} from
      * unrecognized per open non-deleted balance, zeros unrecognized, and links the amortization transaction(s) to the
      * charge-off with RELATED. Transaction date is the charged-off date (else business date).

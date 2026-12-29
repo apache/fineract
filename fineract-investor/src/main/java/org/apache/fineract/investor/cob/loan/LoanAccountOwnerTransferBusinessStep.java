@@ -46,6 +46,7 @@ import org.apache.fineract.investor.service.LoanTransferabilityService;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.service.LoanBuyDownFeeAmortizationProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanCapitalizedIncomeAmortizationProcessingService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanJournalEntryPoster;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.jspecify.annotations.Nullable;
@@ -72,6 +73,7 @@ public class LoanAccountOwnerTransferBusinessStep implements LoanCOBBusinessStep
     private final ExternalAssetOwnerTransferOutstandingInterestCalculation externalAssetOwnerTransferOutstandingInterestCalculation;
     private final LoanCapitalizedIncomeAmortizationProcessingService loanCapitalizedIncomeAmortizationProcessingService;
     private final LoanBuyDownFeeAmortizationProcessingService loanBuyDownFeeAmortizationProcessingService;
+    private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
     private final ExternalAssetOwnerLoanAttributesWriteService externalAssetOwnerLoanAttributesWriteService;
 
     @Override
@@ -200,6 +202,9 @@ public class LoanAccountOwnerTransferBusinessStep implements LoanCOBBusinessStep
         }
         if (loanProductRelatedDetail.isEnableBuyDownFee()) {
             loanBuyDownFeeAmortizationProcessingService.processBuyDownFeeAmortizationOnLoanSale(loan, settlementDate, true);
+        }
+        if (loanProductRelatedDetail.isEnableChargeAmortization()) {
+            loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnLoanSale(loan, settlementDate, true);
         }
     }
 
