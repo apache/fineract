@@ -1,0 +1,155 @@
+#!/bin/bash
+
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements. See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership. The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License. You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied. See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+# Runs Cucumber E2E features with several workers against one server. Every worker is a JVM with its own tenant,
+# because the business date, the jobs and the global configuration belong to a tenant. Features that change a setting of
+# the whole server run at the end, on their own.
+#
+# Usage: run-e2e-workers.sh <file with feature paths> <tenant>...
+# Feature paths are relative to fineract-e2e-tests-runner, as split-features.sh writes them. The first tenant is
+# "default" in the usual setup; add the others with add-e2e-tenants.sh. The connection is configured with the same
+# variables as for the cucumber task (BASE_URL, ACTIVEMQ_BROKER_URL, ...).
+
+set -euo pipefail
+
+if [ $# -lt 2 ]; then
+  echo "Usage: $0 <file with feature paths> <tenant>..." >&2
+  exit 2
+fi
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+FEATURE_LIST=$(realpath "$1")
+shift
+TENANTS=("$@")
+RUNNER_DIR="$ROOT/fineract-e2e-tests-runner"
+WORK_DIR=${E2E_WORK_DIR:-"$RUNNER_DIR/build/e2e-workers"}
+JAVA_ARGS_FILE="$RUNNER_DIR/build/e2e-workers/java.args"
+JAVA_BIN=${JAVA_HOME:+$JAVA_HOME/bin/}java
+SERVER_WIDE_TAG='@ApplicationCacheScenario'
+
+if [ ! -f "$JAVA_ARGS_FILE" ]; then
+  echo "Error: run ./gradlew :fineract-e2e-tests-runner:writeCucumberArgs first" >&2
+  exit 1
+fi
+mkdir -p "$WORK_DIR"
+rm -f "$WORK_DIR"/*.features "$WORK_DIR"/*.log "$WORK_DIR"/*.xml
+
+# The number of steps, with a scenario outline counted once for each example, stands for the duration of a feature
+weigh() {
+  awk '
+    function flush() { total += steps * (outline ? rows : 1); steps = 0; rows = 0; outline = 0; examples = 0 }
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*Scenario( Outline)?:/ { flush(); outline = /Outline/; next }
+    /^[[:space:]]*Examples:/ { examples = 1; header = 1; next }
+    examples && /^[[:space:]]*\|/ { if (header) header = 0; else rows++; next }
+    /^[[:space:]]*(Given|When|Then|And|But|\*)[[:space:]]/ { steps++ }
+    END { flush(); print total + 1 }
+  ' "$1"
+}
+
+server_wide=()
+weighted=$(mktemp)
+trap 'rm -f "$weighted"' EXIT
+while IFS= read -r feature || [ -n "$feature" ]; do
+  [ -z "$feature" ] && continue
+  if grep -q -- "$SERVER_WIDE_TAG" "$RUNNER_DIR/$feature"; then
+    server_wide+=("$feature")
+  else
+    printf '%s\t%s\n' "$(weigh "$RUNNER_DIR/$feature")" "$feature" >> "$weighted"
+  fi
+done < "$FEATURE_LIST"
+
+# Longest feature first, always to the worker with the least work
+loads=()
+for i in "${!TENANTS[@]}"; do
+  loads[i]=0
+  : > "$WORK_DIR/worker-$i.features"
+done
+while IFS=$'\t' read -r weight feature; do
+  least=0
+  for i in "${!loads[@]}"; do
+    if [ "${loads[i]}" -lt "${loads[least]}" ]; then least=$i; fi
+  done
+  loads[least]=$((loads[least] + weight))
+  echo "$feature" >> "$WORK_DIR/worker-$least.features"
+done < <(sort -t $'\t' -k1,1nr -k2,2 "$weighted")
+
+run_cucumber() {
+  local name=$1 tenant=$2 features=$3
+  local database=fineract_$tenant
+  local index=0 group feature target
+  local input_dir=$WORK_DIR/$name.input
+  rm -rf "$input_dir"
+  [ -s "$features" ] || return 0
+  # Cucumber runs features in the order of their paths, so numbered directories put the @Order features first
+  for group in ordered other; do
+    while IFS= read -r feature; do
+      if grep -qE '^[[:space:]]*@Order' "$RUNNER_DIR/$feature"; then
+        [ "$group" = ordered ] || continue
+      else
+        [ "$group" = other ] || continue
+      fi
+      index=$((index + 1))
+      target=$input_dir/$(printf '%03d' "$index")
+      mkdir -p "$target"
+      cp "$RUNNER_DIR/$feature" "$target/"
+    done < "$features"
+  done
+  (
+    cd "$RUNNER_DIR"
+    TEST_TENANT_ID=$tenant TESTDB_NAME=$database "$JAVA_BIN" ${E2E_WORKER_JAVA_OPTS:--Xmx1g} \
+      -Dallure.results.directory="${ALLURE_RESULTS:-build/allure-results}" "@$JAVA_ARGS_FILE" \
+      io.cucumber.core.cli.Main --glue org.apache.fineract.test --tags "${CUCUMBER_TAGS:-not @Skip}" --monochrome \
+      --plugin pretty --plugin "junit:$WORK_DIR/$name.xml" --plugin io.qameta.allure.cucumber8jvm.AllureCucumber8Jvm \
+      "$input_dir"
+  ) > "$WORK_DIR/$name.log" 2>&1
+}
+
+status=0
+pids=()
+for i in "${!TENANTS[@]}"; do
+  echo "Worker $i: tenant ${TENANTS[i]}, $(wc -l < "$WORK_DIR/worker-$i.features") features, weight ${loads[i]}"
+  run_cucumber "worker-$i" "${TENANTS[i]}" "$WORK_DIR/worker-$i.features" &
+  pids[i]=$!
+done
+for i in "${!TENANTS[@]}"; do
+  if wait "${pids[i]}"; then
+    echo "Worker $i passed after ${SECONDS}s"
+  else
+    echo "Worker $i FAILED after ${SECONDS}s, see $WORK_DIR/worker-$i.log"
+    status=1
+  fi
+done
+
+if [ ${#server_wide[@]} -gt 0 ]; then
+  printf '%s\n' "${server_wide[@]}" > "$WORK_DIR/server-wide.features"
+  echo "Server-wide: ${#server_wide[@]} features on their own"
+  # The test data of this tenant exists already if its worker had features
+  if [ -s "$WORK_DIR/worker-0.features" ]; then export INITIALIZATION_ENABLED=false; fi
+  if ! run_cucumber server-wide "${TENANTS[0]}" "$WORK_DIR/server-wide.features"; then
+    echo "Server-wide features FAILED, see $WORK_DIR/server-wide.log"
+    status=1
+  fi
+fi
+
+for log in "$WORK_DIR"/*.log; do
+  echo "== $(basename "$log" .log)"
+  grep -E '^[0-9]+ (scenarios|steps)|^Failed scenarios:|^file:.*#' "$log" || tail -n 20 "$log"
+done
+echo "Total: ${SECONDS}s"
+exit $status
