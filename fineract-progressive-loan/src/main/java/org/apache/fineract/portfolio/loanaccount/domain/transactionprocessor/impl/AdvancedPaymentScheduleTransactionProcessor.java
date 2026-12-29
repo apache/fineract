@@ -1461,6 +1461,12 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 }
             }
         }
+        // The part of the original transaction that was an overpayment is in none of the allocation types.
+        // It is credited as principal, so the whole chargeback amount is put back on the loan,
+        // and the overpayment still held pays its part.
+        if (remainingAmount.compareTo(ZERO) > 0) {
+            result.put(PRINCIPAL, result.get(PRINCIPAL).plus(remainingAmount));
+        }
         return result;
     }
 
