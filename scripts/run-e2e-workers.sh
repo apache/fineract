@@ -107,6 +107,19 @@ next_batch() {
   ) 9> "$WORK_DIR/queue.lock"
 }
 
+# Reads the output of a worker and prints only its progress: each scenario when it starts, and each failed step with the
+# first lines of its error
+show_progress() {
+  awk -v name="$1" '
+    /^[[:space:]]*Scenario( Outline)?:/ {
+      error = 0; sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+# file:.*/, ""); print name ": " $0; fflush(); next
+    }
+    /^[[:space:]]*✘/ { error = 6; sub(/[[:space:]]+# .*/, ""); print name ": FAILED " $0; fflush(); next }
+    /^[[:space:]]*(✔|↷|■)/ { error = 0 }
+    error > 0 && NF { error--; print name ":   " substr($0, 1, 300); fflush() }
+  '
+}
+
 run_cucumber() {
   local name=$1 tenant=$2 features=$3
   local database=fineract_$tenant
@@ -127,13 +140,13 @@ run_cucumber() {
       io.cucumber.core.cli.Main --glue org.apache.fineract.test --tags "${CUCUMBER_TAGS:-not @Skip}" --monochrome \
       --plugin pretty --plugin "junit:$WORK_DIR/$name.xml" --plugin io.qameta.allure.cucumber8jvm.AllureCucumber8Jvm \
       "$input_dir"
-  ) > "$WORK_DIR/$name.log" 2>&1
+  ) 2>&1 | tee "$WORK_DIR/$name.log" | show_progress "$name"
 }
 
 # Runs batches until the queue is empty. Only the first one creates the test data, if INITIALIZATION_ENABLED is set.
 run_worker() {
   local worker=$1 tenant=$2
-  local batch=0 result=0 name outcome
+  local batch=0 result=0 name outcome features
   while true; do
     name=worker-$worker-$(printf '%02d' $((batch + 1)))
     next_batch > "$WORK_DIR/$name.features"
@@ -143,8 +156,10 @@ run_worker() {
     fi
     batch=$((batch + 1))
     outcome=passed
+    features=$(sed 's#.*/##; s#\.feature$##' "$WORK_DIR/$name.features" | paste -sd ' ')
+    echo "[${SECONDS}s] $name started: $features"
     run_cucumber "$name" "$tenant" "$WORK_DIR/$name.features" || { outcome=FAILED; result=1; }
-    echo "[${SECONDS}s] $name $outcome: $(sed 's#.*/##; s#\.feature$##' "$WORK_DIR/$name.features" | paste -sd ' ')"
+    echo "[${SECONDS}s] $name $outcome: $features"
     export INITIALIZATION_ENABLED=false
   done
   echo "Worker $worker ran $batch batches"
