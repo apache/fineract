@@ -27,6 +27,14 @@ public class CommandIdempotencyConflictException extends AbstractCommandIdempote
     /** 409 Conflict - the key is in use by a different request. */
     public static final int STATUS_CODE = 409;
 
+    /**
+     * What a repeat is told when the command that claimed its key never finished. The legacy command processing gives
+     * the same answer, so the text lives here, where both can reach it.
+     */
+    public static final String CLAIM_NEVER_FINISHED = "The command that claimed this idempotency key never finished, so its answer cannot be "
+            + "produced and the key cannot be reused. Whether it took effect has to be established before retrying, and a retry needs a "
+            + "new idempotency key.";
+
     public CommandIdempotencyConflictException(String idempotencyKey, Object response) {
         super(idempotencyKey, STATUS_CODE, response);
     }
