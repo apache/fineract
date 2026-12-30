@@ -1279,6 +1279,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             if (loanTransaction.getPrincipalPortion(ctx.getCurrency()).isGreaterThanZero()
                     && !loanTransaction.getTransactionDate().isAfter(progressiveCtx.getModel().getMaturityDate())) {
                 emiCalculator.creditPrincipal(progressiveCtx.getModel(), loanTransaction.getTransactionDate(), amount);
+                updateInstallmentsByRepaymentPeriods(loanTransaction, progressiveCtx);
             }
         }
     }
@@ -1979,7 +1980,8 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
 
                 if (installment != null && installment.getDueDate().equals(rm.getDueDate())
                         && (!installment.getDueDate().isBefore(transactionDate)
-                                || installment.getCreditedPrincipal(currency).isGreaterThanZero())) {
+                                || installment.getCreditedPrincipal(currency).isGreaterThanZero()
+                                        && rm.getCreditedPrincipal().isGreaterThanZero())) {
                     installment.updatePrincipal(rm.getDuePrincipal().getAmount());
                     installment.updateInterestCharged(rm.getDueInterest().getAmount());
                     installment.updateObligationsMet(currency, transactionDate);
