@@ -400,6 +400,8 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate activationDate = command.localDateValueOfParameterNamed("activationDate");
 
+        smsCampaign.requireNotActive(activationDate, fmt);
+        smsCampaignValidator.validateActivationDates(smsCampaign.getSubmittedOnDate(), activationDate);
         smsCampaign.activate(currentUser, fmt, activationDate);
 
         smsCampaignRepository.saveAndFlush(smsCampaign);
@@ -446,6 +448,8 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate closureDate = command.localDateValueOfParameterNamed("closureDate");
 
+        smsCampaign.requireNotClosed();
+        smsCampaignValidator.validateClosureDate(closureDate);
         smsCampaign.close(currentUser, fmt, closureDate);
 
         this.smsCampaignRepository.saveAndFlush(smsCampaign);
@@ -550,6 +554,8 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
         final Locale locale = command.extractLocale();
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate reactivationDate = command.localDateValueOfParameterNamed("activationDate");
+        smsCampaign.requireClosedForReactivation();
+        smsCampaignValidator.validateReactivationDates(smsCampaign.getSubmittedOnDate(), reactivationDate);
         smsCampaign.reactivate(currentUser, fmt, reactivationDate);
         if (smsCampaign.isDirect()) {
             insertDirectCampaignIntoSmsOutboundTable(smsCampaign);
