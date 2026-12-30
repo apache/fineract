@@ -504,4 +504,38 @@ class DepositAccountRateChartOverriddenTest {
 
         assertThrows(PlatformApiDataValidationException.class, account::validateApplicableInterestRate);
     }
+
+    @Test
+    void testFixedDepositPrematureClosureCalculationKeepsStoredRate() {
+        DepositAccountInterestRateChart chart = mock(DepositAccountInterestRateChart.class);
+        when(chart.getApplicableInterestRate(any(), any(), any(), any())).thenReturn(new BigDecimal("12.00"));
+        DepositPreClosureDetail preClosureDetail = DepositPreClosureDetail.createFrom(true, new BigDecimal("2.00"),
+                PreClosurePenalInterestOnType.WHOLE_TERM);
+        FixedDepositAccount account = createFixedDepositAccount(new BigDecimal("12.00"), false, preClosureDetail, chart);
+
+        BigDecimal first = account.getEffectiveInterestRateAsFraction(MathContext.DECIMAL64, LocalDate.of(2024, 6, 1), true);
+        BigDecimal second = account.getEffectiveInterestRateAsFraction(MathContext.DECIMAL64, LocalDate.of(2024, 6, 1), true);
+
+        assertEquals(0, new BigDecimal("0.10").compareTo(first), "The premature closure rate is the chart rate less the penalty");
+        assertEquals(0, first.compareTo(second), "Repeating the calculation must not change the result");
+        assertEquals(0, new BigDecimal("12.00").compareTo(account.getNominalAnnualInterestRate()),
+                "The premature closure rate must not replace the rate of the account");
+    }
+
+    @Test
+    void testRecurringDepositPrematureClosureCalculationKeepsStoredRate() {
+        DepositAccountInterestRateChart chart = mock(DepositAccountInterestRateChart.class);
+        when(chart.getApplicableInterestRate(any(), any(), any(), any())).thenReturn(new BigDecimal("12.00"));
+        DepositPreClosureDetail preClosureDetail = DepositPreClosureDetail.createFrom(true, new BigDecimal("2.00"),
+                PreClosurePenalInterestOnType.WHOLE_TERM);
+        RecurringDepositAccount account = createRecurringDepositAccount(new BigDecimal("12.00"), false, preClosureDetail, chart);
+
+        BigDecimal first = account.getEffectiveInterestRateAsFraction(MathContext.DECIMAL64, LocalDate.of(2024, 6, 1), true);
+        BigDecimal second = account.getEffectiveInterestRateAsFraction(MathContext.DECIMAL64, LocalDate.of(2024, 6, 1), true);
+
+        assertEquals(0, new BigDecimal("0.10").compareTo(first), "The premature closure rate is the chart rate less the penalty");
+        assertEquals(0, first.compareTo(second), "Repeating the calculation must not change the result");
+        assertEquals(0, new BigDecimal("12.00").compareTo(account.getNominalAnnualInterestRate()),
+                "The premature closure rate must not replace the rate of the account");
+    }
 }

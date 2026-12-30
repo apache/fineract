@@ -248,7 +248,10 @@ public class RecurringDepositAccount extends SavingsAccount {
                 applicableInterestRate = applicableInterestRate.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : applicableInterestRate;
             }
 
-            this.nominalAnnualInterestRate = applicableInterestRate;
+            // the premature closure rate only applies to that calculation, it must not replace the rate of the account
+            if (!isPreMatureClosure) {
+                this.nominalAnnualInterestRate = applicableInterestRate;
+            }
         }
 
         return applicableInterestRate.divide(BigDecimal.valueOf(100L), mc);

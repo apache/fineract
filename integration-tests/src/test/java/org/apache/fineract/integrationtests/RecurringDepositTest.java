@@ -21,6 +21,8 @@ package org.apache.fineract.integrationtests;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import java.math.BigDecimal;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -51,6 +53,7 @@ import org.apache.fineract.client.models.PostTaxesGroupRequest;
 import org.apache.fineract.client.models.PostTaxesGroupTaxComponents;
 import org.apache.fineract.client.models.PutRecurringDepositAccountsAccountIdRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignDepositTestBase;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignRawHttpHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.DepositInterestCalculator;
 import org.apache.fineract.integrationtests.client.feign.modules.DepositRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.DepositTestData;
@@ -242,6 +245,71 @@ public class RecurringDepositTest extends FeignDepositTestBase {
         journalEntryHelper.checkJournalEntryForAssetAccount(assetAccount, CLOSED_ON_DATE, credit(assetAccount, maturityAmount));
         journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, CLOSED_ON_DATE, debit(liabilityAccount, maturityAmount));
         journalEntryHelper.checkExactJournalEntriesForAccount(assetAccount, CLOSED_ON_DATE, credit(assetAccount, maturityAmount));
+    }
+
+    @Test
+    public void testRecurringDepositPrematureAmountPreviewDoesNotChangeTheAccount() {
+        DateTimeFormatter dateFormat = new DateTimeFormatterBuilder().appendPattern("dd MMMM yyyy").toFormatter(Locale.US);
+        LocalDate openedOn = Utils.getLocalDateOfTenant().minusDays(40);
+        final String OPENED_ON_DATE = dateFormat.format(openedOn);
+        final String CLOSED_ON_DATE = dateFormat.format(Utils.getLocalDateOfTenant());
+
+        Long clientId = clientHelper.createClient();
+        Long productId = createRecurringDepositProduct(dateFormat.format(openedOn.minusMonths(3)),
+                dateFormat.format(openedOn.plusYears(10)), NONE);
+        Long accountId = applyForRecurringDepositApplication(clientId, productId, OPENED_ON_DATE, WHOLE_TERM, OPENED_ON_DATE);
+        recurringDepositHelper.approve(accountId, OPENED_ON_DATE);
+        recurringDepositHelper.activate(accountId, OPENED_ON_DATE);
+        recurringDepositHelper.deposit(accountId, OPENED_ON_DATE,
+                recurringDepositHelper.getAccount(accountId).getMandatoryRecommendedDepositAmount());
+
+        GetRecurringDepositAccountsAccountIdResponse before = recurringDepositHelper.getAccount(accountId);
+        Assertions.assertNotNull(before.getNominalAnnualInterestRate());
+        Assertions.assertTrue(before.getNominalAnnualInterestRate().signum() > 0, "The account must have a rate from the chart");
+
+        String accountBefore = FeignRawHttpHelper.get("/recurringdepositaccounts/" + accountId);
+
+        recurringDepositHelper.calculatePrematureAmount(accountId, CLOSED_ON_DATE);
+        recurringDepositHelper.calculatePrematureAmount(accountId, CLOSED_ON_DATE);
+
+        GetRecurringDepositAccountsAccountIdResponse after = recurringDepositHelper.getAccount(accountId);
+        Assertions.assertAll(
+                () -> assertEquals(before.getNominalAnnualInterestRate(), after.getNominalAnnualInterestRate(),
+                        "A premature amount preview must not change the interest rate of the account"),
+                () -> assertEquals(accountBefore, FeignRawHttpHelper.get("/recurringdepositaccounts/" + accountId),
+                        "A premature amount preview must not change any detail of the account"));
+
+        // the rate stays the agreed one after a real premature closure too
+        recurringDepositHelper.prematureClose(accountId, CLOSED_ON_DATE, CLOSURE_TYPE_WITHDRAW_DEPOSIT, null);
+        DepositTestValidators.verifyRecurringDepositAccountIsPrematureClosed(statusOf(accountId));
+        assertEquals(before.getNominalAnnualInterestRate(), recurringDepositHelper.getAccount(accountId).getNominalAnnualInterestRate());
+    }
+
+    @Test
+    public void testRecurringDepositPrematureClosureWithPenaltyAboveTheRatePaysOutTheDepositOnly() {
+        DateTimeFormatter dateFormat = new DateTimeFormatterBuilder().appendPattern("dd MMMM yyyy").toFormatter(Locale.US);
+        LocalDate openedOn = Utils.getLocalDateOfTenant().minusDays(40);
+        final String OPENED_ON_DATE = dateFormat.format(openedOn);
+        final String CLOSED_ON_DATE = dateFormat.format(Utils.getLocalDateOfTenant());
+
+        Long clientId = clientHelper.createClient();
+        Long productId = createRecurringDepositProduct(dateFormat.format(openedOn.minusMonths(3)),
+                dateFormat.format(openedOn.plusYears(10)), NONE);
+        Long accountId = recurringDepositHelper.submitApplication(
+                DepositRequestBuilders.recurringDepositAccount(clientId, productId, OPENED_ON_DATE, OPENED_ON_DATE, WHOLE_TERM)
+                        .preClosurePenalInterest(BigDecimal.valueOf(50)))
+                .getSavingsId();
+        recurringDepositHelper.approve(accountId, OPENED_ON_DATE);
+        recurringDepositHelper.activate(accountId, OPENED_ON_DATE);
+        BigDecimal depositAmount = recurringDepositHelper.getAccount(accountId).getMandatoryRecommendedDepositAmount();
+        recurringDepositHelper.deposit(accountId, OPENED_ON_DATE, depositAmount);
+
+        recurringDepositHelper.prematureClose(accountId, CLOSED_ON_DATE, CLOSURE_TYPE_WITHDRAW_DEPOSIT, null);
+        DepositTestValidators.verifyRecurringDepositAccountIsPrematureClosed(statusOf(accountId));
+        BigDecimal withdrawn = new Gson().fromJson(FeignRawHttpHelper.get("/recurringdepositaccounts/" + accountId), JsonObject.class)
+                .getAsJsonObject("summary").get("totalWithdrawals").getAsBigDecimal();
+        assertEquals(0, depositAmount.compareTo(withdrawn), "Expected " + depositAmount + " but was " + withdrawn);
+        assertEquals(0, BigDecimal.ZERO.compareTo(recurringDepositHelper.getSummary(accountId).getAccountBalance()));
     }
 
     @Test
