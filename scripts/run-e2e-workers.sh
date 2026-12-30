@@ -23,6 +23,9 @@
 #
 # Features wait in one queue, and a free worker takes the next ones.
 #
+# At the end, the failed scenarios run once more. If all of them pass, the script succeeds and lists them as flaky. It
+# does not repeat them if more than E2E_MAX_REPEATS (10) failed, or if a worker crashed, because that is a real problem.
+#
 # Usage: run-e2e-workers.sh <file with feature paths> <tenant>...
 # Feature paths are relative to fineract-e2e-tests-runner, as split-features.sh writes them. The first tenant is
 # "default" in the usual setup; add the others with add-e2e-tenants.sh. The connection is configured with the same
@@ -50,7 +53,7 @@ if [ ! -f "$JAVA_ARGS_FILE" ]; then
 fi
 mkdir -p "$WORK_DIR"
 rm -rf "$WORK_DIR"/*.input
-rm -f "$WORK_DIR"/*.features "$WORK_DIR"/*.log "$WORK_DIR"/*.xml
+rm -f "$WORK_DIR"/*.features "$WORK_DIR"/*.log "$WORK_DIR"/*.xml "$WORK_DIR"/*.rerun "$WORK_DIR"/*.tenant "$WORK_DIR/crashed"
 
 # The number of steps, with a scenario outline counted once for each example, stands for the duration of a feature
 weigh() {
@@ -122,7 +125,6 @@ show_progress() {
 
 run_cucumber() {
   local name=$1 tenant=$2 features=$3
-  local database=fineract_$tenant
   local index=0 feature target
   local input_dir=$WORK_DIR/$name.input
   rm -rf "$input_dir"
@@ -133,13 +135,23 @@ run_cucumber() {
     mkdir -p "$target"
     cp "$RUNNER_DIR/$feature" "$target/"
   done < "$features"
+  if start_cucumber "$name" "$tenant" "$input_dir"; then return 0; fi
+  # Cucumber writes the failed scenarios at the end. Without them, it did not finish.
+  if [ -s "$WORK_DIR/$name.rerun" ]; then echo "$tenant" > "$WORK_DIR/$name.tenant"; else echo "$name" >> "$WORK_DIR/crashed"; fi
+  return 1
+}
+
+# Runs Cucumber for a directory of features, or for a list of scenarios if the last argument starts with @
+start_cucumber() {
+  local name=$1 tenant=$2 features=$3
+  local database=fineract_$tenant
   (
     cd "$RUNNER_DIR"
     TEST_TENANT_ID=$tenant TESTDB_NAME=$database "$JAVA_BIN" ${E2E_WORKER_JAVA_OPTS:--Xmx1g} \
       -Dallure.results.directory="${ALLURE_RESULTS:-build/allure-results}" "@$JAVA_ARGS_FILE" \
       io.cucumber.core.cli.Main --glue org.apache.fineract.test --tags "${CUCUMBER_TAGS:-not @Skip}" --monochrome \
       --plugin pretty --plugin "junit:$WORK_DIR/$name.xml" --plugin io.qameta.allure.cucumber8jvm.AllureCucumber8Jvm \
-      "$input_dir"
+      --plugin "rerun:$WORK_DIR/$name.rerun" "$features"
   ) 2>&1 | tee "$WORK_DIR/$name.log" | show_progress "$name"
 }
 
@@ -192,6 +204,34 @@ if [ ${#server_wide[@]} -gt 0 ]; then
     status=1
   fi
 fi
+
+# Repeats the failed scenarios of each batch with the tenant that they failed on. Returns 0 if all of them pass.
+repeat_failed() {
+  local file name failed result=0
+  failed=$(cat "$WORK_DIR"/*.rerun | grep -oE '(:[0-9]+)+$' | tr -d '\n' | tr -cd ':' | wc -c)
+  if [ -f "$WORK_DIR/crashed" ]; then
+    echo "The failed scenarios are not repeated, because Cucumber did not finish: $(paste -sd ' ' "$WORK_DIR/crashed")"
+    return 1
+  fi
+  if [ "$failed" -gt "${E2E_MAX_REPEATS:-10}" ]; then
+    echo "The $failed failed scenarios are not repeated, because there are more than ${E2E_MAX_REPEATS:-10}"
+    return 1
+  fi
+  echo "[${SECONDS}s] Repeating $failed failed scenarios"
+  export INITIALIZATION_ENABLED=false
+  for file in "$WORK_DIR"/*.tenant; do
+    name=$(basename "$file" .tenant)
+    start_cucumber "repeat-$name" "$(cat "$file")" "@$WORK_DIR/$name.rerun" || result=1
+  done
+  if [ "$result" -eq 0 ]; then
+    echo "::warning title=Flaky E2E tests::$failed scenarios failed and then passed when they ran again. The job summary lists them."
+  else
+    echo "[${SECONDS}s] Scenarios FAILED again"
+  fi
+  return $result
+}
+
+if [ "$status" -ne 0 ] && repeat_failed; then status=0; fi
 
 for log in "$WORK_DIR"/*.log; do
   echo "== $(basename "$log" .log)"

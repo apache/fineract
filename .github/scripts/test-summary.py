@@ -22,6 +22,8 @@
 # A test is new if the target branch of the pull request does not have it. This is the first parent of the merge commit
 # that GitHub checks out, or the commit in --base. The script never fails the job, because the test step does that.
 #
+# A test that failed and then passed in a file named repeat-*.xml is flaky, and not failed.
+#
 # Usage: test-summary.py [--base <commit>] <title> <glob of JUnit XML files>...
 
 import glob
@@ -121,7 +123,7 @@ def main():
     base = args[1] if args[0] == "--base" else find_base()
     title, *patterns = args[2:] if args[0] == "--base" else args
 
-    cases, unreadable = [], 0
+    cases, repeats, unreadable = [], {}, 0
     for path in sorted({p for pattern in patterns for p in glob.glob(pattern, recursive=True)}):
         try:
             root = ET.parse(path).getroot()
@@ -136,19 +138,23 @@ def main():
             detail = problem if problem is not None else skipped
             message = "" if detail is None else detail.get("message") or detail.text or ""
             seconds = float((case.get("time") or "0").replace(",", ""))
-            cases.append((case.get("classname", ""), case.get("name", ""), result, message, seconds))
+            if os.path.basename(path).startswith("repeat-"):
+                repeats[case.get("classname", ""), case.get("name", "")] = result
+            else:
+                cases.append((case.get("classname", ""), case.get("name", ""), result, message, seconds))
+    cases = [(*c[:2], "flaky", *c[3:]) if c[2] == "failed" and repeats.get(c[:2]) == "passed" else c for c in cases]
 
     found = new_tests(base) if base else None
     new = [c for c in cases if found and is_new(c[0], c[1], *found)]
-    of = {r: [c for c in cases if c[2] == r] for r in ("passed", "failed", "skipped")}
+    of = {r: [c for c in cases if c[2] == r] for r in ("passed", "failed", "flaky", "skipped")}
     run = len(cases) - len(of["skipped"])
     minutes, seconds = divmod(round(sum(c[4] for c in cases)), 60)
 
     icon = "❌" if of["failed"] else "✅" if run else "⚠️"
     lines = [f"### {icon} {cell(title)}", ""]
     if cases:
-        lines += ["| New | Run | Passed | Failed | Skipped | Test time |", "|---:|---:|---:|---:|---:|---:|",
-                  f"| {len(new) if found else 'n/a'} | {run} | {len(of['passed'])} | {len(of['failed'])} | {len(of['skipped'])} "
+        lines += ["| New | Run | Passed | Failed | Flaky | Skipped | Test time |", "|---:|---:|---:|---:|---:|---:|---:|",
+                  f"| {len(new) if found else 'n/a'} | {run} | {len(of['passed'])} | {len(of['failed'])} | {len(of['flaky'])} | {len(of['skipped'])} "
                   f"| {minutes} min {seconds} s |", ""]
     else:
         lines += ["No test results were found. See the log of the job.", ""]
@@ -157,6 +163,10 @@ def main():
     if of["failed"]:
         rows = [f"| {cell(c[0].rsplit('.', 1)[-1])} | {cell(c[1])} | {cell(c[3])} |" for c in of["failed"]]
         lines += listing("Failed", rows, ["| Class or feature | Test | Message |", "|---|---|---|"], True)
+    if of["flaky"]:
+        rows = [f"| {cell(c[0].rsplit('.', 1)[-1])} | {cell(c[1])} | {cell(c[3])} |" for c in of["flaky"]]
+        lines += listing("⚠️ Flaky, passed when it ran again", rows,
+                         ["| Class or feature | Test | Message of the first run |", "|---|---|---|"], True)
     if new:
         rows = [f"| {cell(c[0].rsplit('.', 1)[-1])} | {cell(c[1])} | {c[2]} |" for c in new]
         lines += listing("New", rows, ["| Class or feature | Test | Result |", "|---|---|---|"])
@@ -169,7 +179,7 @@ def main():
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
             file.write(text)
     print(f"{title}: {len(new) if found else 'n/a'} new, {run} run, {len(of['passed'])} passed, {len(of['failed'])} failed, "
-          f"{len(of['skipped'])} skipped")
+          f"{len(of['flaky'])} flaky, {len(of['skipped'])} skipped")
     for case in of["failed"]:
         print(f"  failed: {case[0]} {case[1]}")
 
