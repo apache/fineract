@@ -177,6 +177,8 @@ test {
     systemProperty 'fineract.modulith.report', System.getProperty('fineract.modulith.report', 'false')
     maxHeapSize = '2g'
     jvmArgs += ['-XX:MaxMetaspaceSize=1g']
+    // CI sets -PtestForks to run the test classes in several JVMs at the same time. Each one can use the memory above.
+    maxParallelForks = providers.gradleProperty('testForks').getOrElse('1').toInteger()
 }
 
 // Configuration for the modernizer plugin

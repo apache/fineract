@@ -60,7 +60,7 @@ ALL_TESTS=$(find "${SERVER_TEST_MODULES[@]}" -type f -path "*/src/test/java/*.ja
       fi
 
       # Check for valid JUnit test annotations (exact word match)
-      if ! grep -q -w "@Test\|@Nested\|@ParameterizedTest" "$filepath"; then
+      if ! grep -q -w "@Test\|@Nested\|@ParameterizedTest\|@RepeatedTest\|@TestFactory\|@TestTemplate" "$filepath"; then
         continue
       fi
 

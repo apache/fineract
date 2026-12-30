@@ -24,12 +24,17 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.fineract.integrationtests.ConfigProperties;
 
 @Slf4j
 public final class LocalContentStorageUtil {
 
     private static final long DEFAULT_MAX_WAIT_MILLIS = 10000;
     private static final long POLL_INTERVAL_MILLIS = 500;
+    // The server names the directory after the tenant, without spaces. Tenants of add-e2e-tenants.sh are named like
+    // their identifier.
+    private static final String TENANT_DIRECTORY = "default".equals(ConfigProperties.Backend.TENANT) ? "DefaultDemoTenant"
+            : ConfigProperties.Backend.TENANT;
 
     private LocalContentStorageUtil() {}
 
@@ -77,18 +82,19 @@ public final class LocalContentStorageUtil {
         List<Path> candidates = new ArrayList<>();
         candidates.add(Path.of(path));
         candidates.add(Path.of("/", path));
-        candidates.add(Path.of("/home/runner/.fineract/DefaultDemoTenant").resolve(path));
-        candidates.add(Path.of(System.getProperty("user.home")).toAbsolutePath().resolve(".fineract/DefaultDemoTenant").resolve(path));
+        candidates.add(Path.of("/home/runner/.fineract", TENANT_DIRECTORY).resolve(path));
+        candidates.add(
+                Path.of(System.getProperty("user.home")).toAbsolutePath().resolve(".fineract").resolve(TENANT_DIRECTORY).resolve(path));
 
         String dockerContentRoot = System.getenv("FINERACT_TEST_CONTENT_ROOT");
         if (dockerContentRoot != null && !dockerContentRoot.isBlank()) {
-            candidates.add(Path.of(dockerContentRoot).resolve("DefaultDemoTenant").resolve(path));
+            candidates.add(Path.of(dockerContentRoot).resolve(TENANT_DIRECTORY).resolve(path));
         }
 
-        candidates.add(currentPath.resolve("build/fineract/tmp/DefaultDemoTenant").resolve(path));
+        candidates.add(currentPath.resolve("build/fineract/tmp").resolve(TENANT_DIRECTORY).resolve(path));
         Path parentPath = currentPath.getParent();
         if (parentPath != null) {
-            candidates.add(parentPath.resolve("build/fineract/tmp/DefaultDemoTenant").resolve(path));
+            candidates.add(parentPath.resolve("build/fineract/tmp").resolve(TENANT_DIRECTORY).resolve(path));
         }
         return candidates;
     }

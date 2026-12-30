@@ -56,6 +56,7 @@ import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -63,6 +64,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
  * Forgot-password flow end to end: Fineract sends the reset mail to a GreenMail server that this test runs, and the
  * test logs in with the temporary password from that mail.
  */
+@Tag("exclusive")
 public class ForgotPasswordIntegrationTest extends FeignIntegrationTest {
 
     private static final String SMTP = "SMTP";

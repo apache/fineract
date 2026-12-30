@@ -23,59 +23,69 @@ jobs:
 
     env:
       TZ: Asia/Kolkata
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+      SPEC: fineract-provider/build/resources/main/static/fineract.json
 
     steps:
-      - name: Checkout base branch for baseline
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: ${{ github.event.pull_request.base.repo.full_name }}
-          ref: ${{ github.event.pull_request.base.ref }}
-          fetch-depth: 0
-          path: baseline
-
-      - name: Checkout base branch for merged PR
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: ${{ github.event.pull_request.base.repo.full_name }}
-          ref: ${{ github.event.pull_request.base.ref }}
-          fetch-depth: 0
-          path: current
-
-      - name: Merge PR into current base
-        working-directory: current
-        env:
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-
-          case "$PR_HEAD_SHA" in
-            ""|*[!0-9a-fA-F]*)
-              echo "::error::Invalid pull request head SHA: $PR_HEAD_SHA"
-              exit 1
-              ;;
-          esac
-
-          git fetch "https://github.com/${PR_HEAD_REPO}.git" "$PR_HEAD_SHA" --no-tags
-
-          git merge --no-commit --no-ff FETCH_HEAD
+      # RUNNER_TEMP is not available in the env of the job
+      - name: Set the baseline folder
+        run: echo "BASELINE=${RUNNER_TEMP}/baseline" >> "$GITHUB_ENV"
 
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: 'zulu'
           java-version: '25'
+          distribution: 'zulu'
 
-      - name: Generate baseline spec
-        working-directory: baseline
-        run: ./gradlew :fineract-provider:resolve --no-daemon --no-configuration-cache
+      - name: Download workspace
+        id: download-workspace
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: fineract-workspace-${{ github.run_id }}
+          path: .
 
-      - name: Generate merged PR spec
-        working-directory: current
-        run: ./gradlew :fineract-provider:resolve --no-daemon --no-configuration-cache
+      - name: Extract workspace
+        if: steps.download-workspace.outcome == 'success'
+        run: tar -xf fineract-workspace.tar
+
+      - name: Checkout
+        if: steps.download-workspace.outcome != 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Build workspace fallback
+        if: steps.download-workspace.outcome != 'success'
+        uses: $/.github/actions/setup-and-build-fineract
+        with:
+          cache-read-only: true
+
+      - name: Setup Gradle and Validate Wrapper
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+
+      # The OpenAPI generators run inside the Gradle JVM and need this heap
+      - name: Apply Gradle memory budget
+        uses: $/.github/actions/gradle-memory-budget
+        with:
+          max-heap: '8g'
+          workers-max: '2'
+
+      # The workspace is the merge commit of the pull request, already built by build-core. Its first parent is the
+      # target branch, so both sides differ only by the changes of the pull request.
+      - name: Checkout target branch as baseline
+        run: git worktree add --detach "$BASELINE" HEAD^1
+
+      - name: Generate baseline spec and clients
+        id: baseline
+        run: |
+          cd "$BASELINE"
+          ./gradlew --no-daemon :fineract-provider:copyOpenApiSpec \
+            :fineract-client:cleanupGeneratedJavaFiles :fineract-client-feign:cleanupGeneratedJavaFiles
 
       - name: Sanitize specs
         run: |
@@ -99,29 +109,29 @@ jobs:
                       json.dump(spec, f)
               print(f'{path}: fixed {fixed} entries')
 
-          sanitize('${GITHUB_WORKSPACE}/baseline/fineract-provider/build/resources/main/static/fineract.json')
-          sanitize('${GITHUB_WORKSPACE}/current/fineract-provider/build/resources/main/static/fineract.json')
+          sanitize('${BASELINE}/${SPEC}')
+          sanitize('${GITHUB_WORKSPACE}/${SPEC}')
           "
 
-      - name: Check breaking changes
+      # The two result steps at the end show the result of each check
+      - name: Compare OpenAPI specifications
         id: breaking-check
         continue-on-error: true
-        working-directory: current
         run: |
-          set -o pipefail
-          ./gradlew --no-daemon --no-configuration-cache :fineract-provider:checkBreakingChanges \
-            -PapiBaseline="${GITHUB_WORKSPACE}/baseline/fineract-provider/build/resources/main/static/fineract.json" \
-            -PapiNew="${GITHUB_WORKSPACE}/current/fineract-provider/build/resources/main/static/fineract.json" \
-            -x buildJavaSdk \
-            -x :fineract-client:buildJavaSdk \
-            -x :fineract-client-feign:buildJavaSdk \
-            -x :fineract-avro-schemas:buildJavaSdk
+          # The comparison is slow. Most pull requests do not change the API, and equal specs have nothing to compare.
+          if cmp -s "${BASELINE}/${SPEC}" "$SPEC"; then
+            echo "The OpenAPI specification is the same as on the target branch."
+            exit 0
+          fi
+          ./gradlew --no-daemon :fineract-provider:checkBreakingChanges \
+            -PapiBaseline="${BASELINE}/${SPEC}" \
+            -PapiNew="${GITHUB_WORKSPACE}/${SPEC}"
 
       - name: Build report
         if: steps.breaking-check.outcome == 'failure'
         id: report
         run: |
-          REPORT_DIR="current/fineract-provider/build/swagger-brake"
+          REPORT_DIR="fineract-provider/build/swagger-brake"
 
           python3 -c "
           import json, glob, os
@@ -201,12 +211,12 @@ jobs:
           with open(report_file, 'w') as f:
               f.write('## Breaking API Changes Detected\n\n')
               f.write(body)
-              f.write('\n\n> **Note:** This check is informational only and does not block the PR.\n')
+              f.write('\n\n> **Note:** These changes fail the step Result: OpenAPI specification.\n')
 
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('## Breaking API Changes Detected\n\n')
               f.write(body)
-              f.write('\n\n> **Note:** This check is informational only and does not block the PR.\n')
+              f.write('\n\n> **Note:** These changes fail the step Result: OpenAPI specification.\n')
           "
 
       - name: Report no breaking changes
@@ -216,21 +226,41 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "The API contract is backward compatible." >> $GITHUB_STEP_SUMMARY
 
+      # The check itself continues on error, so failure() alone would never save its report
       - name: Archive breaking change report
-        if: ${{ failure() || inputs.upload_artifacts }}
+        if: ${{ failure() || steps.breaking-check.outcome == 'failure' || inputs.upload_artifacts }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api-compatibility-report
-          path: current/fineract-provider/build/swagger-brake/
+          path: fineract-provider/build/swagger-brake/
           retention-days: 5
           compression-level: 9
 
-      - name: Fail if breaking changes detected
-        if: always()
+      - name: 'Result: methods of the generated clients'
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        run: |
+          python3 .github/scripts/check-generated-client-method-compatibility.py \
+            --baseline-root "$BASELINE" \
+            --current-root "$GITHUB_WORKSPACE" \
+            --report-file "${GITHUB_WORKSPACE}/generated-client-method-compatibility-report.md"
+
+      - name: Archive generated client compatibility report
+        if: ${{ failure() || inputs.upload_artifacts }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-client-method-compatibility-report
+          path: generated-client-method-compatibility-report.md
+          if-no-files-found: ignore
+          retention-days: 5
+          compression-level: 9
+
+      - name: 'Result: OpenAPI specification'
+        if: ${{ !cancelled() }}
         env:
           BREAKING_CHECK_OUTCOME: ${{ steps.breaking-check.outcome }}
         run: |
-          if [ "$BREAKING_CHECK_OUTCOME" == "failure" ]; then
-            echo "::error::Breaking API changes detected. See the report above for details."
+          if [ "$BREAKING_CHECK_OUTCOME" != "success" ]; then
+            echo "::error::Breaking API changes detected, or the comparison did not finish. See the job summary and the step 'Compare OpenAPI specifications'."
             exit 1
           fi
+          echo "No breaking changes in the OpenAPI specification."

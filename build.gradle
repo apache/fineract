@@ -649,7 +649,10 @@ configure(project.fineractJavaProjects) {
 
     tasks.withType(JavaCompile).configureEach {
         options.errorprone {
-            enabled = project.gradle.startParameter.taskNames.contains('build') || project.gradle.startParameter.taskNames.contains('check')
+            // Always on in GitHub Actions: this setting is an input of the compile tasks, so a job that runs another task
+            // than 'build' would compile everything again that build-core has compiled for it.
+            enabled = providers.environmentVariable('GITHUB_ACTIONS').present ||
+                    project.gradle.startParameter.taskNames.contains('build') || project.gradle.startParameter.taskNames.contains('check')
             if (project.path == ':fineract-client') {
                 excludedPaths = '.*/build/generated/java/src/main/java/.*'
             }
@@ -839,6 +842,10 @@ configure(project.fineractJavaProjects) {
     // https://github.com/spotbugs/spotbugs-gradle-plugin/issues/242
     spotbugsMain {
         reports {
+            // CI reads this report to show the violations on the pull request
+            xml {
+                enabled = true
+            }
             html {
                 enabled = true
                 stylesheet = 'fancy-hist.xsl'
@@ -847,6 +854,10 @@ configure(project.fineractJavaProjects) {
     }
     spotbugsTest {
         reports {
+            // CI reads this report to show the violations on the pull request
+            xml {
+                enabled = true
+            }
             html {
                 enabled = true
                 stylesheet = 'fancy-hist.xsl'
