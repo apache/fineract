@@ -1,7 +1,7 @@
 @LoanVariableInstallmentsFeature
 Feature: Loan variable installments
 
-  @TestRailId:C132279
+  @TestRailId:C132395
   Scenario: Verify that the schedule variations of a disbursed loan can not be deleted
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data
