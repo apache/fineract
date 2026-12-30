@@ -39,8 +39,8 @@ jobs:
       TEST_USERNAME: mifos
       TEST_PASSWORD: password
       TEST_STRONG_PASSWORD: A1b2c3d4e5f$
-      # One worker for each tenant. The tests of a shard mostly wait for the server, so four workers fit on one runner.
-      E2E_TENANTS: default e2e2 e2e3 e2e4
+      # One worker for each tenant. The tests of a shard mostly wait for the server, so six workers fit on one runner.
+      E2E_TENANTS: default e2e2 e2e3 e2e4 e2e5 e2e6
       EVENT_VERIFICATION_ENABLED: true
       EVENT_FAILURE_DIAGNOSTICS_ENABLED: true
       ACTIVEMQ_BROKER_URL: tcp://localhost:61616
