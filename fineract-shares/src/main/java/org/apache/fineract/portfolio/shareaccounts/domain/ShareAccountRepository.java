@@ -18,9 +18,17 @@
  */
 package org.apache.fineract.portfolio.shareaccounts.domain;
 
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ShareAccountRepository extends JpaRepository<ShareAccount, Long>, JpaSpecificationExecutor<ShareAccount> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select sa from ShareAccount sa where sa.id = :accountId")
+    Optional<ShareAccount> findOneLocked(@Param("accountId") Long accountId);
 }

@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Collections;
+import java.util.List;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.AccountRequest;
 import org.apache.fineract.client.models.GetAccountsPurchasedShares;
@@ -31,6 +33,7 @@ import org.apache.fineract.integrationtests.client.feign.FeignSavingsTestBase;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignShareAccountHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestData;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
+import org.apache.fineract.integrationtests.common.ParallelExecutionHelper;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -45,7 +48,9 @@ public class ShareAccountAdditionalSharesTest extends FeignSavingsTestBase {
     private static final String DATE = "01 January 2026";
     private static final String NOT_PENDING = "validation.msg.sharesaccount.requestedShares.is.not.pending.for.approval";
     private static final String NOT_ACTIVE = "validation.msg.sharesaccount.is.not.in.active.state";
+    private static final String APPROVED = "approved";
     private static final long SHARES = 20L;
+    private static final int PARALLEL_APPROVALS = 6;
 
     private FeignShareAccountHelper shareAccountHelper;
     private Long clientId;
@@ -119,6 +124,34 @@ public class ShareAccountAdditionalSharesTest extends FeignSavingsTestBase {
             assertRefused(NOT_ACTIVE, () -> shareAccountHelper.rejectAdditionalShares(shareAccountId, purchaseId));
             assertShares(shareAccountId, 0, 0);
         });
+    }
+
+    @Test
+    public void simultaneousApprovalsAddTheSharesOnce() {
+        runAt(DATE, () -> {
+            Long shareAccountId = applyForShares(shareAccountHelper.createShareProduct(FeignShareAccountHelper.defaultShareProduct()));
+            approve(shareAccountId);
+            activate(shareAccountId);
+            shareAccountHelper.applyAdditionalShares(shareAccountId, 5L, DATE, SavingsTestData.DATETIME_PATTERN, "en");
+            Long purchaseId = latestPurchase(shareAccountId).getId();
+
+            List<String> outcomes = ParallelExecutionHelper.mapInParallel(Collections.nCopies(PARALLEL_APPROVALS, purchaseId),
+                    id -> approveAdditionalShares(shareAccountId, id));
+
+            assertEquals(1, outcomes.stream().filter(APPROVED::equals).count(), outcomes.toString());
+            assertTrue(outcomes.stream().filter(outcome -> !APPROVED.equals(outcome)).allMatch(outcome -> outcome.contains(NOT_PENDING)),
+                    outcomes.toString());
+            assertShares(shareAccountId, 25, 0);
+        });
+    }
+
+    private String approveAdditionalShares(Long shareAccountId, Long purchaseId) {
+        try {
+            shareAccountHelper.approveAdditionalShares(shareAccountId, purchaseId);
+            return APPROVED;
+        } catch (CallFailedRuntimeException e) {
+            return e.getStatus() + " " + e.getMessage();
+        }
     }
 
     private static void assertRefused(String errorCode, Executable call) {

@@ -39,8 +39,13 @@ public class ShareAccountRepositoryWrapper {
         return this.shareAccountRepository.findById(accountId).orElseThrow(() -> new ShareAccountNotFoundException(accountId));
     }
 
+    /**
+     * Finds a share account for a command that changes it. The row stays locked until the transaction ends, so that a
+     * second command on the same account waits and then sees what the first one changed.
+     */
     public ShareAccount findOneInUserScope(final Long accountId) {
-        final ShareAccount account = findOneWithNotFoundDetection(accountId);
+        final ShareAccount account = this.shareAccountRepository.findOneLocked(accountId)
+                .orElseThrow(() -> new ShareAccountNotFoundException(accountId));
         this.context.validateAccessRights(account.getClient().getOffice().getHierarchy());
         return account;
     }
