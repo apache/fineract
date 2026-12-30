@@ -2598,10 +2598,12 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
     }
 
     // The replay pays the charges again, so what the transaction paid has to be taken off them first.
+    // The deferred share of a fee refund did not pay the charge, so it is left out.
     private void undoChargePayments(final LoanTransaction transaction, final MonetaryCurrency currency) {
-        transaction.getLoanChargesPaid().stream().filter(chargePaidBy -> MathUtil.isGreaterThanZero(chargePaidBy.getAmount())).forEach(
-                chargePaidBy -> chargePaidBy.getLoanCharge().undoPaidOrPartiallyAmountBy(Money.of(currency, chargePaidBy.getAmount()),
-                        chargePaidBy.getInstallmentNumber(), Money.zero(currency)));
+        transaction.getLoanChargesPaid().stream().filter(chargePaidBy -> MathUtil.isGreaterThanZero(chargePaidBy.getAmount()))
+                .filter(chargePaidBy -> !transaction.isFeeRefund() || !LoanTransaction.isDeferredShareOfFeeRefund(chargePaidBy))
+                .forEach(chargePaidBy -> chargePaidBy.getLoanCharge().undoPaidOrPartiallyAmountBy(
+                        Money.of(currency, chargePaidBy.getAmount()), chargePaidBy.getInstallmentNumber(), Money.zero(currency)));
     }
 
     // The removed installments are merged into the current one, so their allocations belong to it.

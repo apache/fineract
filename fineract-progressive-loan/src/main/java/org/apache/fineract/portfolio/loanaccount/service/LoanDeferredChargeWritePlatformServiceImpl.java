@@ -20,9 +20,12 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,20 +34,25 @@ import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanDeferredChargeTransactionCreatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationPeriodType;
 import org.apache.fineract.portfolio.loanaccount.data.AmortizationAllocationMappingDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.AmortizationType;
+import org.apache.fineract.portfolio.loanaccount.domain.AmortizedChargeLifecycleSplit;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanChargePaidBy;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDeferredChargeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionComparator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelation;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationTypeEnum;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeWindowHistoryRepository;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanEffectiveRateCalculationRepository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -59,6 +67,7 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
     private final LoanAmortizationAllocationService loanAmortizationAllocationService;
     private final LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository;
     private final LoanDeferredChargeWindowHistoryRepository loanDeferredChargeWindowHistoryRepository;
+    private final LoanEffectiveRateCalculationRepository loanEffectiveRateCalculationRepository;
 
     @Override
     @Transactional
@@ -107,10 +116,11 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
 
         journalEntryPoster.postJournalEntriesForLoanTransaction(deferredChargeTransaction, false, false);
 
+        // The listeners calculate the amortization from the balance, thus the earlier adjustments must be on it.
+        applyEarlierChargeAdjustments(loan, balance);
+
         businessEventNotifierService
                 .notifyPostBusinessEvent(new LoanDeferredChargeTransactionCreatedBusinessEvent(deferredChargeTransaction));
-
-        applyEarlierChargeAdjustments(loan, balance);
     }
 
     /**
@@ -173,6 +183,9 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
     public void resetBalance(final Long loanId) {
         // History rows reference the balance with ON DELETE RESTRICT; undo disbursal hard-deletes the balances.
         loanDeferredChargeWindowHistoryRepository.deleteByLoanId(loanId);
+        loanEffectiveRateCalculationRepository.deletePeriodsByLoanId(loanId);
+        loanEffectiveRateCalculationRepository.deleteChargesByLoanId(loanId);
+        loanEffectiveRateCalculationRepository.deleteByLoanId(loanId);
         deferredChargeBalanceRepository.delete((root, _, criteriaBuilder) -> criteriaBuilder.equal(root.get("loan").get("id"), loanId));
     }
 
@@ -200,8 +213,7 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
     @Transactional
     public void applyChargeLifecycleAdjustment(final LoanCharge loanCharge, final LoanTransaction lifecycleTransaction,
             final BigDecimal adjustmentAmount, final boolean chargeOffDroppedTheWaivedFee) {
-        if (loanCharge == null || !loanCharge.isAmortized() || loanCharge.getId() == null || lifecycleTransaction == null
-                || MathUtil.isEmpty(adjustmentAmount) || !MathUtil.isGreaterThanZero(adjustmentAmount)) {
+        if (loanCharge == null || !loanCharge.isAmortized() || loanCharge.getId() == null || lifecycleTransaction == null) {
             return;
         }
         final Optional<LoanDeferredChargeBalance> balanceOpt = deferredChargeBalanceRepository
@@ -221,14 +233,30 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
             if (!lifecycleTransaction.isChargeAdjustment()) {
                 return;
             }
-            balance.setAmountAdjustment(MathUtil.nullToZero(balance.getAmountAdjustment()).add(adjustmentAmount));
+        }
+        BigDecimal appliedAmount = adjustmentAmount;
+        if (lifecycleTransaction.getTypeOf() != null && lifecycleTransaction.getTypeOf().isWaiveCharges()) {
+            appliedAmount = storeWaiverSplit(loanCharge, lifecycleTransaction, balance, adjustmentAmount);
+        }
+        if (MathUtil.isEmpty(appliedAmount) || !MathUtil.isGreaterThanZero(appliedAmount)) {
+            if (lifecycleTransaction.getTypeOf() != null && lifecycleTransaction.getTypeOf().isWaiveCharges()
+                    && lifecycleTransaction.getUnrecognizedIncomePortion() != null) {
+                LoanTransactionRelation.linkToTransaction(lifecycleTransaction, balance.getLoanTransaction(),
+                        LoanTransactionRelationTypeEnum.ADJUSTMENT);
+                deferredChargeBalanceRepository.saveAndFlush(balance);
+            }
+            return;
+        }
+        if (loan != null && loan.isChargedOff()
+                && !isClearedByLifecycleTransaction(loan, lifecycleTransaction, chargeOffDroppedTheWaivedFee)) {
+            balance.setAmountAdjustment(MathUtil.nullToZero(balance.getAmountAdjustment()).add(appliedAmount));
             recalculateChargedOffAmount(balance);
             LoanTransactionRelation.linkToTransaction(lifecycleTransaction, balance.getLoanTransaction(),
                     LoanTransactionRelationTypeEnum.ADJUSTMENT);
             deferredChargeBalanceRepository.saveAndFlush(balance);
             return;
         }
-        balance.setAmountAdjustment(MathUtil.nullToZero(balance.getAmountAdjustment()).add(adjustmentAmount));
+        balance.setAmountAdjustment(MathUtil.nullToZero(balance.getAmountAdjustment()).add(appliedAmount));
         if (loan != null && loan.isChargedOff()) {
             // The lifecycle transaction clears the fee, not the charge-off: drop charged_off so unrecognized is
             // recomputed from amount − adjustment − already amortized (charge-off reverse-replay reverses RELATED
@@ -257,19 +285,314 @@ public class LoanDeferredChargeWritePlatformServiceImpl implements LoanDeferredC
         if (lifecycleTransaction == null || lifecycleTransaction.getId() == null) {
             return;
         }
-        final LoanDeferredChargeBalance balance = deferredChargeBalanceRepository.findBalanceForAdjustment(lifecycleTransaction.getId());
-        if (balance == null) {
+        final List<LoanDeferredChargeBalance> balances = deferredChargeBalanceRepository
+                .findBalancesForAdjustment(lifecycleTransaction.getId());
+        if (balances == null || balances.isEmpty()) {
             return;
         }
-        final BigDecimal adjustmentAmount = MathUtil.nullToZero(lifecycleTransaction.getAmount());
-        balance.setAmountAdjustment(MathUtil.negativeToZero(MathUtil.nullToZero(balance.getAmountAdjustment()).subtract(adjustmentAmount)));
+        final Set<LoanTransaction> changedRefunds = new LinkedHashSet<>();
+        for (final LoanDeferredChargeBalance balance : balances) {
+            final BigDecimal adjustmentAmount = lifecycleTransaction.deferredChargeLifecycleAdjustmentAmount(balance.getLoanCharge());
+            balance.setAmountAdjustment(
+                    MathUtil.negativeToZero(MathUtil.nullToZero(balance.getAmountAdjustment()).subtract(adjustmentAmount)));
+            recalculateRemainingAmount(balance);
+            deferredChargeBalanceRepository.saveAndFlush(balance);
+            if (isSplitRefund(lifecycleTransaction)) {
+                changedRefunds.addAll(splitLaterRefunds(balance, lifecycleTransaction, otherRefunds(balance, lifecycleTransaction)));
+            }
+        }
+        postSplitAgain(changedRefunds);
+    }
+
+    @Override
+    @Transactional
+    public void applyChargeRefund(final LoanCharge loanCharge, final LoanTransaction chargeRefundTransaction) {
+        if (loanCharge == null || chargeRefundTransaction == null || !loanCharge.isAmortized() || loanCharge.getId() == null) {
+            return;
+        }
+        if (alreadyLinked(chargeRefundTransaction)) {
+            return;
+        }
+        final Optional<LoanDeferredChargeBalance> balanceOpt = deferredChargeBalanceRepository
+                .findByLoanChargeIdAndDeletedFalseAndClosedFalse(loanCharge.getId());
+        if (balanceOpt.isEmpty()) {
+            return;
+        }
+        final LoanDeferredChargeBalance balance = balanceOpt.get();
+        final List<LoanTransaction> refunds = otherRefunds(balance, chargeRefundTransaction);
+        final BigDecimal deferredPart = splitRefund(balance, chargeRefundTransaction,
+                remainingDeferred(balance, isDatedBeforeChargeOff(chargeRefundTransaction)), refunds);
+        chargeRefundTransaction.updateUnrecognizedIncomePortionAllowingZero(deferredPart);
+        applyRefundAdjustment(chargeRefundTransaction, balance, deferredPart);
+        loanTransactionRepository.saveAndFlush(chargeRefundTransaction);
+        refunds.add(chargeRefundTransaction);
+        postSplitAgain(splitLaterRefunds(balance, chargeRefundTransaction, refunds));
+    }
+
+    @Override
+    @Transactional
+    public void applyFeeRefund(final LoanTransaction feeRefundTransaction) {
+        applyFeeRefund(feeRefundTransaction, isDatedBeforeChargeOff(feeRefundTransaction));
+    }
+
+    @Override
+    @Transactional
+    public void reapplyFeeRefund(final LoanTransaction oldFeeRefund, final LoanTransaction newFeeRefund) {
+        // A fee refund made before the split debited fee income only and did not change the balance.
+        if (oldFeeRefund.getUnrecognizedIncomePortion() == null) {
+            return;
+        }
+        final boolean replaced = newFeeRefund != null && newFeeRefund.isNotReversed();
+        if (replaced) {
+            if (oldFeeRefund.getAmount().compareTo(newFeeRefund.getAmount()) == 0) {
+                return;
+            }
+            newFeeRefund.getLoanTransactionRelations()
+                    .removeIf(relation -> LoanTransactionRelationTypeEnum.ADJUSTMENT.equals(relation.getRelationType()));
+            newFeeRefund.getLoanChargesPaid().removeIf(LoanTransaction::isDeferredShareOfFeeRefund);
+            loanTransactionRepository.saveAndFlush(newFeeRefund);
+        }
+        final Set<LoanTransaction> changedRefunds = new LinkedHashSet<>();
+        // The replay already removed the shares of the old fee refund, so add up the adjustments that remain.
+        for (final LoanDeferredChargeBalance balance : deferredChargeBalanceRepository.findBalancesForAdjustment(oldFeeRefund.getId())) {
+            balance.setAmountAdjustment(loanTransactionRepository.findAdjustments(balance.getLoanTransaction()).stream()
+                    .map(adjustment -> adjustment.deferredChargeLifecycleAdjustmentAmount(balance.getLoanCharge()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
+            recalculateRemainingAmount(balance);
+            deferredChargeBalanceRepository.saveAndFlush(balance);
+            if (!replaced) {
+                changedRefunds.addAll(splitLaterRefunds(balance, oldFeeRefund, otherRefunds(balance, oldFeeRefund)));
+            }
+        }
+        postSplitAgain(changedRefunds);
+        if (replaced) {
+            applyFeeRefund(newFeeRefund, isReleasedAgainByChargeOff(newFeeRefund));
+        }
+    }
+
+    private void applyFeeRefund(final LoanTransaction feeRefundTransaction, final boolean chargeOffReleasesAgain) {
+        if (alreadyLinked(feeRefundTransaction)) {
+            return;
+        }
+        final Map<LoanCharge, BigDecimal> feeShares = AmortizedChargeLifecycleSplit.feeRefundShares(feeRefundTransaction);
+        if (feeShares.keySet().stream().noneMatch(LoanCharge::isAmortized)) {
+            return;
+        }
+        // The entries of a transaction without a split debit fee income, also for a charge with interest income.
+        final boolean postedWithoutSplit = feeRefundTransaction.getUnrecognizedIncomePortion() == null;
+        final BigDecimal earlierDeferredTotal = MathUtil.nullToZero(feeRefundTransaction.getUnrecognizedIncomePortion());
+        feeRefundTransaction.updateUnrecognizedIncomePortionAllowingZero(BigDecimal.ZERO);
+        final Set<LoanTransaction> changedRefunds = new LinkedHashSet<>();
+        for (final Map.Entry<LoanCharge, BigDecimal> feeShare : feeShares.entrySet()) {
+            final LoanCharge fee = feeShare.getKey();
+            if (!fee.isAmortized() || fee.getId() == null || !MathUtil.isGreaterThanZero(feeShare.getValue())) {
+                continue;
+            }
+            final Optional<LoanDeferredChargeBalance> balanceOpt = deferredChargeBalanceRepository
+                    .findByLoanChargeIdAndDeletedFalseAndClosedFalse(fee.getId());
+            if (balanceOpt.isEmpty()) {
+                continue;
+            }
+            final LoanDeferredChargeBalance balance = balanceOpt.get();
+            final List<LoanTransaction> refunds = otherRefunds(balance, feeRefundTransaction);
+            final BigDecimal deferredPart = splitRefund(balance, feeRefundTransaction, remainingDeferred(balance, chargeOffReleasesAgain),
+                    refunds);
+            feeRefundTransaction.getLoanChargesPaid().add(new LoanChargePaidBy(feeRefundTransaction, fee, deferredPart, null));
+            feeRefundTransaction
+                    .updateUnrecognizedIncomePortionAllowingZero(feeRefundTransaction.getUnrecognizedIncomePortion().add(deferredPart));
+            applyRefundAdjustment(feeRefundTransaction, balance, deferredPart);
+            refunds.add(feeRefundTransaction);
+            changedRefunds.addAll(splitLaterRefunds(balance, feeRefundTransaction, refunds));
+        }
+        loanTransactionRepository.saveAndFlush(feeRefundTransaction);
+        if (feeRefundTransaction.getUnrecognizedIncomePortion().compareTo(earlierDeferredTotal) != 0 || (postedWithoutSplit
+                && MathUtil.isGreaterThanZero(AmortizedChargeLifecycleSplit.recognizedInterestIncome(feeRefundTransaction)))) {
+            changedRefunds.add(feeRefundTransaction);
+        }
+        postSplitAgain(changedRefunds);
+    }
+
+    /**
+     * Splits a refund by the income recognized before the refund date, without the income that the earlier refunds of
+     * the charge already reversed.
+     *
+     * @return the part of the refund that cancels deferred income
+     */
+    private BigDecimal splitRefund(final LoanDeferredChargeBalance balance, final LoanTransaction refund,
+            final BigDecimal remainingDeferred, final List<LoanTransaction> refunds) {
+        final LoanCharge charge = balance.getLoanCharge();
+        final BigDecimal alreadyReversed = refunds.stream().filter(other -> LoanTransactionComparator.INSTANCE.compare(other, refund) < 0)
+                .map(other -> AmortizedChargeLifecycleSplit.reversedIncome(other, charge)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        final BigDecimal recognized = MathUtil
+                .negativeToZero(recognizedBefore(balance, refund.getTransactionDate()).subtract(alreadyReversed));
+        return AmortizedChargeLifecycleSplit
+                .refund(recognized, remainingDeferred, AmortizedChargeLifecycleSplit.refundedAmount(refund, charge)).deferredPart();
+    }
+
+    /**
+     * A new, changed or undone refund changes how much recognized income is left for the later refunds of the charge,
+     * so they are split again in their order.
+     *
+     * @param refunds
+     *            the active refunds of the charge
+     * @return the refunds that have a new split
+     */
+    private Set<LoanTransaction> splitLaterRefunds(final LoanDeferredChargeBalance balance, final LoanTransaction changedRefund,
+            final List<LoanTransaction> refunds) {
+        final LoanCharge charge = balance.getLoanCharge();
+        final List<LoanTransaction> laterRefunds = refunds.stream()
+                .filter(refund -> LoanTransactionComparator.INSTANCE.compare(refund, changedRefund) > 0)
+                .sorted(LoanTransactionComparator.INSTANCE).toList();
+        final Set<LoanTransaction> changedRefunds = new LinkedHashSet<>();
+        for (final LoanTransaction refund : laterRefunds) {
+            final BigDecimal earlierDeferredPart = refund.deferredChargeLifecycleAdjustmentAmount(charge);
+            final BigDecimal remainingDeferred = MathUtil
+                    .nullToZero(isReleasedAgainByChargeOff(refund) ? balance.getChargedOffAmount() : balance.getUnrecognizedAmount());
+            final BigDecimal deferredPart = splitRefund(balance, refund,
+                    MathUtil.negativeToZero(remainingDeferred.add(earlierDeferredPart)), refunds);
+            if (deferredPart.compareTo(earlierDeferredPart) == 0) {
+                continue;
+            }
+            changeDeferredPart(refund, charge, earlierDeferredPart, deferredPart);
+            balance.setAmountAdjustment(MathUtil.nullToZero(balance.getAmountAdjustment()).subtract(earlierDeferredPart).add(deferredPart));
+            recalculateRemainingAmount(balance);
+            deferredChargeBalanceRepository.saveAndFlush(balance);
+            changedRefunds.add(refund);
+        }
+        return changedRefunds;
+    }
+
+    private void changeDeferredPart(final LoanTransaction refund, final LoanCharge charge, final BigDecimal earlierDeferredPart,
+            final BigDecimal deferredPart) {
+        if (refund.getTypeOf().isFeeRefund()) {
+            refund.getLoanChargesPaid().stream().filter(
+                    chargePaidBy -> LoanTransaction.isDeferredShareOfFeeRefund(chargePaidBy) && chargePaidBy.getLoanCharge().equals(charge))
+                    .forEach(chargePaidBy -> chargePaidBy.setAmount(deferredPart));
+        }
+        refund.updateUnrecognizedIncomePortionAllowingZero(
+                refund.getUnrecognizedIncomePortion().subtract(earlierDeferredPart).add(deferredPart));
+        loanTransactionRepository.saveAndFlush(refund);
+    }
+
+    private void postSplitAgain(final Set<LoanTransaction> changedRefunds) {
+        changedRefunds.stream().filter(journalEntryPoster::hasJournalEntries)
+                .forEach(journalEntryPoster::repostJournalEntriesForLoanTransaction);
+    }
+
+    private List<LoanTransaction> otherRefunds(final LoanDeferredChargeBalance balance, final LoanTransaction refund) {
+        return loanTransactionRepository.findAdjustments(balance.getLoanTransaction()).stream()
+                .filter(other -> isSplitRefund(other) && !other.equals(refund)).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private static boolean isSplitRefund(final LoanTransaction transaction) {
+        return transaction.getUnrecognizedIncomePortion() != null
+                && (transaction.getTypeOf().isChargeRefund() || transaction.getTypeOf().isFeeRefund());
+    }
+
+    /**
+     * The replay of a charge-off releases the deferred income again after the refunds dated until the charge-off, so
+     * the released income is still available for them.
+     */
+    private static boolean isReleasedAgainByChargeOff(final LoanTransaction refund) {
+        final Loan loan = refund.getLoan();
+        return loan.isChargedOff() && !DateUtils.isAfter(refund.getTransactionDate(), loan.getChargedOffOnDate());
+    }
+
+    /**
+     * The release of the charge-off is settled again after a new refund dated before the charge-off. A new refund dated
+     * on the charge-off date is made after the release, so nothing is released again for it.
+     */
+    private static boolean isDatedBeforeChargeOff(final LoanTransaction refund) {
+        final Loan loan = refund.getLoan();
+        return loan.isChargedOff() && DateUtils.isBefore(refund.getTransactionDate(), loan.getChargedOffOnDate());
+    }
+
+    private static BigDecimal remainingDeferred(final LoanDeferredChargeBalance balance, final boolean chargeOffReleasesAgain) {
+        return chargeOffReleasesAgain ? MathUtil.negativeToZero(balance.getChargedOffAmount()) : balance.getUnrecognizedAmount();
+    }
+
+    /**
+     * The daily amortization of a day is booked by the COB of the next day, so the income of the refund date itself is
+     * not recognized yet when the refund is made.
+     */
+    private BigDecimal recognizedBefore(final LoanDeferredChargeBalance balance, final LocalDate date) {
+        return loanAmortizationAllocationMappingRepository
+                .findNonReversedAmortizationMappingsByBaseTransactionAndLoan(balance.getLoanTransaction().getId(),
+                        balance.getLoan().getId())
+                .stream().filter(mapping -> DateUtils.isBefore(mapping.getAmortizationDate(), date))
+                .map(AmortizationAllocationMappingDTO::getRecognizedIncomeChange).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal storeWaiverSplit(final LoanCharge loanCharge, final LoanTransaction waiveTransaction,
+            final LoanDeferredChargeBalance balance, final BigDecimal waivedAmount) {
+        final BigDecimal earlierLosses = earlierWaiverLosses(balance);
+        final BigDecimal deferredAmount = MathUtil.nullToZero(balance.getAmount()).subtract(earlierLosses);
+        final BigDecimal recognized = MathUtil.negativeToZero(recognizedForSplit(balance).subtract(earlierLosses));
+        final AmortizedChargeLifecycleSplit.Amounts split = AmortizedChargeLifecycleSplit.waive(deferredAmount,
+                balance.getAmountAdjustment(), recognized, waivedAmount);
+        // The waiver was created with the full waived amount in the fee/penalty portion. Replace that with the loss.
+        replaceWaiverChargePortions(loanCharge, waiveTransaction, split.recognizedPart());
+        waiveTransaction.updateUnrecognizedIncomePortionAllowingZero(split.deferredPart());
+        loanTransactionRepository.saveAndFlush(waiveTransaction);
+        return split.deferredPart();
+    }
+
+    private void replaceWaiverChargePortions(final LoanCharge loanCharge, final LoanTransaction waiveTransaction, final BigDecimal loss) {
+        final MonetaryCurrency currency = loanCharge.getLoan().getCurrency();
+        // resetDerivedComponents also clears outstandingLoanBalance, which the waive already stored.
+        final BigDecimal outstandingLoanBalance = waiveTransaction.getOutstandingLoanBalance();
+        waiveTransaction.resetDerivedComponents();
+        if (loanCharge.isPenaltyCharge()) {
+            waiveTransaction.updateChargesComponents(Money.zero(currency), Money.of(currency, loss));
+        } else {
+            waiveTransaction.updateChargesComponents(Money.of(currency, loss), Money.zero(currency));
+        }
+        if (outstandingLoanBalance != null) {
+            waiveTransaction.updateOutstandingLoanBalance(outstandingLoanBalance);
+        }
+    }
+
+    private BigDecimal earlierWaiverLosses(final LoanDeferredChargeBalance balance) {
+        return loanTransactionRepository.findAdjustments(balance.getLoanTransaction()).stream()
+                .filter(txn -> txn.getTypeOf().isWaiveCharges() && txn.getUnrecognizedIncomePortion() != null)
+                .map(txn -> MathUtil.nullToZero(txn.getFeeChargesPortion()).add(MathUtil.nullToZero(txn.getPenaltyChargesPortion())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal recognizedForSplit(final LoanDeferredChargeBalance balance) {
+        final BigDecimal alreadyAmortized = loanAmortizationAllocationService
+                .calculateAlreadyAmortizedAmount(balance.getLoanTransaction().getId(), balance.getLoan().getId());
+        final Loan loan = balance.getLoan();
+        if (loan != null && loan.isChargedOff()) {
+            return MathUtil.negativeToZero(
+                    alreadyAmortized.subtract(chargeOffReleaseAmortizedAmount(balance.getLoanTransaction().getId(), loan.getId())));
+        }
+        return MathUtil.nullToZero(alreadyAmortized);
+    }
+
+    private void applyRefundAdjustment(final LoanTransaction refundTransaction, final LoanDeferredChargeBalance balance,
+            final BigDecimal deferredPart) {
+        if (MathUtil.isGreaterThanZero(deferredPart)) {
+            balance.setAmountAdjustment(MathUtil.nullToZero(balance.getAmountAdjustment()).add(deferredPart));
+            recalculateRemainingAmount(balance);
+        }
+        LoanTransactionRelation.linkToTransaction(refundTransaction, balance.getLoanTransaction(),
+                LoanTransactionRelationTypeEnum.ADJUSTMENT);
+        deferredChargeBalanceRepository.saveAndFlush(balance);
+    }
+
+    private static boolean alreadyLinked(final LoanTransaction lifecycleTransaction) {
+        return lifecycleTransaction.getLoanTransactionRelations().stream()
+                .anyMatch(relation -> LoanTransactionRelationTypeEnum.ADJUSTMENT.equals(relation.getRelationType()));
+    }
+
+    private void recalculateRemainingAmount(final LoanDeferredChargeBalance balance) {
         final Loan loan = balance.getLoan();
         if (loan != null && loan.isChargedOff()) {
             recalculateChargedOffAmount(balance);
         } else {
             recalculateUnrecognizedAmount(balance);
         }
-        deferredChargeBalanceRepository.saveAndFlush(balance);
     }
 
     /**

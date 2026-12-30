@@ -20,6 +20,8 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -85,6 +87,8 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
     private LoanChargeRepository loanChargeRepository;
     @Mock
     private LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository;
+    @Mock
+    private LoanDeferredChargeEffectiveRateService loanDeferredChargeEffectiveRateService;
 
     private LoanDeferredChargeReadPlatformServiceImpl underTest;
     private FineractPlatformTenant originalTenant;
@@ -97,7 +101,7 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
                 new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, START, BusinessDateType.COB_DATE, START.minusDays(1))));
         MoneyHelper.initializeTenantRoundingMode("test", 6);
         underTest = new LoanDeferredChargeReadPlatformServiceImpl(loanRepository, loanDeferredChargeBalanceRepository, loanChargeRepository,
-                loanAmortizationAllocationMappingRepository);
+                loanAmortizationAllocationMappingRepository, loanDeferredChargeEffectiveRateService);
     }
 
     @AfterEach
@@ -277,7 +281,7 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
     }
 
     @Test
-    void effectiveRateScheduleThrowsWhileListReturnsStoredUnrecognized() {
+    void effectiveRateScheduleReturnsProjectedFromStoredSolve() {
         final Loan loan = enabledLoan(singleInstallment());
         final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
                 ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.EFFECTIVE_RATE);
@@ -285,18 +289,60 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndDeletedFalseAndClosedFalse(LOAN_ID)).thenReturn(List.of(balance));
         when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
                 .thenReturn(Optional.of(balance));
+        when(loanDeferredChargeEffectiveRateService.projectedAmounts(eq(loan), eq(balance), any()))
+                .thenReturn(List.of(new BigDecimal("10.00")));
 
         final List<LoanDeferredChargeDetails> details = underTest.retrieveDeferredCharges(LOAN_ID);
-        final GeneralPlatformDomainRuleException scheduleError = assertThrows(GeneralPlatformDomainRuleException.class,
-                () -> underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID));
-        final GeneralPlatformDomainRuleException combinedError = assertThrows(GeneralPlatformDomainRuleException.class,
-                () -> underTest.retrieveCombinedAmortizationSchedule(LOAN_ID));
+        final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
+        final LoanDeferredChargeCombinedAmortizationSchedule combined = underTest.retrieveCombinedAmortizationSchedule(LOAN_ID);
 
         assertThat(details.getFirst().unrecognized()).isEqualByComparingTo("10.00");
-        assertThat(scheduleError.getGlobalisationMessageCode())
-                .isEqualTo("error.msg.loan.deferred.charge.schedule.effective.rate.not.supported");
-        assertThat(combinedError.getGlobalisationMessageCode())
-                .isEqualTo("error.msg.loan.deferred.charge.schedule.effective.rate.not.supported");
+        assertThat(schedule.periods().getFirst().projectedAmount()).isEqualByComparingTo("10.00");
+        assertThat(combined.periods().getFirst().projectedAmount()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void effectiveRateScheduleAfterAdjustmentKeepsTheStoredSolveAndDoesNotSubtractTheAdjustmentAgain() {
+        final LoanRepaymentScheduleInstallment first = installment(1, START, LocalDate.of(2026, 1, 16));
+        final LoanRepaymentScheduleInstallment second = installment(2, LocalDate.of(2026, 1, 16), MATURITY);
+        final Loan loan = enabledLoan(first, second);
+        final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.EFFECTIVE_RATE);
+        balance.setAmountAdjustment(new BigDecimal("4.00"));
+        stubLoan(loan);
+        when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
+                .thenReturn(Optional.of(balance));
+        when(loanDeferredChargeEffectiveRateService.projectedAmounts(eq(loan), eq(balance), any()))
+                .thenReturn(List.of(new BigDecimal("4.00"), new BigDecimal("2.00")));
+        when(loanAmortizationAllocationMappingRepository.findNonReversedAmortizationMappingsByBaseTransactionAndLoan(TXN_ID, LOAN_ID))
+                .thenReturn(List.of());
+
+        final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
+
+        assertThat(schedule.periods().getFirst().projectedAmount()).isEqualByComparingTo("4.00");
+        assertThat(schedule.periods().get(1).projectedAmount()).isEqualByComparingTo("2.00");
+    }
+
+    @Test
+    void effectiveRateScheduleCapsAStitchedPlanThatStillExceedsTheNetDeferredAmount() {
+        final LoanRepaymentScheduleInstallment first = installment(1, START, LocalDate.of(2026, 1, 16));
+        final LoanRepaymentScheduleInstallment second = installment(2, LocalDate.of(2026, 1, 16), MATURITY);
+        final Loan loan = enabledLoan(first, second);
+        final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.EFFECTIVE_RATE);
+        balance.setAmountAdjustment(new BigDecimal("4.00"));
+        stubLoan(loan);
+        when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
+                .thenReturn(Optional.of(balance));
+        when(loanDeferredChargeEffectiveRateService.projectedAmounts(eq(loan), eq(balance), any()))
+                .thenReturn(List.of(new BigDecimal("7.00"), new BigDecimal("5.00")));
+        when(loanAmortizationAllocationMappingRepository.findNonReversedAmortizationMappingsByBaseTransactionAndLoan(TXN_ID, LOAN_ID))
+                .thenReturn(List.of());
+
+        final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
+
+        assertThat(schedule.periods().getFirst().projectedAmount()).isEqualByComparingTo("6.00");
+        assertThat(schedule.periods().get(1).projectedAmount()).isEqualByComparingTo("0.00");
     }
 
     @Test

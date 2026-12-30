@@ -48,6 +48,7 @@ import org.apache.fineract.accounting.closure.domain.GLClosureRepository;
 import org.apache.fineract.accounting.journalentry.data.AccountingBridgeDataDTO;
 import org.apache.fineract.accounting.journalentry.data.ChargeTaxDetailDTO;
 import org.apache.fineract.accounting.journalentry.data.LoanChargePaidByDTO;
+import org.apache.fineract.accounting.journalentry.domain.JournalEntryRepository;
 import org.apache.fineract.accounting.journalentry.service.ExternalOwnerJournalEntryWriteService;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
@@ -96,6 +97,8 @@ class LoanJournalEntryPosterImplTest {
     private LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
     @Mock
     private GLClosureRepository glClosureRepository;
+    @Mock
+    private JournalEntryRepository journalEntryRepository;
 
     private MockedStatic<MoneyHelper> moneyHelper;
     private LoanJournalEntryPosterImpl underTest;
@@ -107,7 +110,7 @@ class LoanJournalEntryPosterImplTest {
         moneyHelper.when(MoneyHelper::getRoundingMode).thenReturn(RoundingMode.HALF_EVEN);
         underTest = new LoanJournalEntryPosterImpl(journalEntryWritePlatformService, externalOwnerJournalEntryWriteService,
                 loanAmortizationAllocationMappingRepository, loanTransactionRepository, loanDeferredChargeBalanceRepository,
-                glClosureRepository);
+                glClosureRepository, journalEntryRepository);
         loanTransaction = mock(LoanTransaction.class, RETURNS_DEEP_STUBS);
         when(loanTransaction.getId()).thenReturn(TRANSACTION_ID);
         when(loanTransaction.getLoanTransactionRelations()).thenReturn(Set.of());

@@ -1667,7 +1667,7 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement       | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge    | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 02 January 2026  | Accrual            | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
       | 02 January 2026  | Repayment          | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
 

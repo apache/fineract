@@ -325,4 +325,5 @@
     <include file="parts/0303_add_charge_off_window_end_date_to_loan_deferred_charge_balance.xml" relativeToChangelogFile="true" />
     <include file="parts/0304_add_missing_loan_cob_business_steps.xml" relativeToChangelogFile="true" />
     <include file="parts/0306_add_deferred_charge_rebase_window.xml" relativeToChangelogFile="true" />
+    <include file="parts/0307_create_loan_effective_rate_calculation.xml" relativeToChangelogFile="true" />
 </databaseChangeLog>

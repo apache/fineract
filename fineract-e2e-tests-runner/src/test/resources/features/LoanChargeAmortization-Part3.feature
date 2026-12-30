@@ -270,7 +270,7 @@ Feature: Charge amortization configuration on the loan charge
       | INCOME    | 404007       | Fee Income                  |       | 1.0    |
 
   @TestRailId:C132285
-  Scenario: Verify Deferred Charge lifecycle - UC1: waive after amortization posts AM_ADJ on the next COB
+  Scenario: Verify Deferred Charge lifecycle - UC1: waive after amortization keeps recognized income and posts no AM_ADJ
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -336,12 +336,13 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                 | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge              | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Deferred Charge Amortization | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges           | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges           | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
     And Loan Transactions tab has a "WAIVE_CHARGES" transaction with date "01 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
-      | LIABILITY | 145024       | Deferred Capitalized Income | 10.0  |        |
-      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0   |
-    # --- Next COB posts AM_ADJ ---
+      | EXPENSE   | e4           | Written off                 | 1.0   |        |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 9.0   |        |
+      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0  |
+    # --- Next COB keeps recognized income and posts no AM_ADJ ---
     When Admin sets the business date to "03 January 2026"
     And Admin runs inline COB job for Loan
     Then Loan Transactions tab has the following data without accruals:
@@ -349,13 +350,7 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Deferred Charge Amortization            | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 02 January 2026  | Deferred Charge Amortization Adjustment | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "02 January 2026" which has the following Journal entries:
-      | Type      | Account code | Account name                | Debit | Credit |
-      | INCOME    | 404007       | Fee Income                  | 1.0   |        |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 1.0    |
-    And LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent is created on "02 January 2026"
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
     And Loan Charges tab has the amortized charge with the following data:
       | Name | isPenalty | Payment due at     | Due as of       | Calculation type | Due  | Paid | Waived | Outstanding |
       |      | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 0.0  | 10.0   | 0.0         |
@@ -405,7 +400,7 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement       | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge    | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
     And Loan Transactions tab has a "WAIVE_CHARGES" transaction with date "01 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
       | LIABILITY | 145024       | Deferred Capitalized Income | 10.0  |        |
@@ -416,7 +411,7 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement       | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge    | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
     And Loan Charges tab has the amortized charge with the following data:
       | Name | isPenalty | Payment due at     | Due as of       | Calculation type | Due  | Paid | Waived | Outstanding |
       |      | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 0.0  | 10.0   | 0.0         |
@@ -551,14 +546,14 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement       | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge    | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | true     |
+      | 01 January 2026  | Waive loan charges | 10.0   | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | true     |
     When Admin sets the business date to "02 January 2026"
     And Admin runs inline COB job for Loan
     Then Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type             | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                 | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge              | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges           | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | true     |
+      | 01 January 2026  | Waive loan charges           | 10.0   | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | true     |
       | 01 January 2026  | Deferred Charge Amortization | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
     And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION" transaction with date "01 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
@@ -634,7 +629,7 @@ Feature: Charge amortization configuration on the loan charge
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
   @TestRailId:C132290
-  Scenario: Verify Deferred Charge lifecycle - UC6: waive then pay-off posts AM_ADJ on closure and reopen keeps it
+  Scenario: Verify Deferred Charge lifecycle - UC6: waive then pay-off keeps recognized income and posts no AM_ADJ
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -672,19 +667,14 @@ Feature: Charge amortization configuration on the loan charge
     And Loan has 0.0 overpaid amount
     When Customer undo "1"th "Repayment" transaction made on "02 January 2026"
     Then Loan status will be "ACTIVE"
-    # Pay-off already reversed the over-recognized income when the loan closed after the waive.
+    # Pay-off keeps the income recognized before the waive and posts no AM_ADJ.
     And Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Deferred Charge Amortization            | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
       | 02 January 2026  | Repayment                               | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | true     |
-      | 02 January 2026  | Deferred Charge Amortization Adjustment | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "02 January 2026" which has the following Journal entries:
-      | Type      | Account code | Account name                | Debit | Credit |
-      | INCOME    | 404007       | Fee Income                  | 1.0   |        |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 1.0    |
     And Loan Charges tab has the amortized charge with the following data:
       | Name | isPenalty | Payment due at     | Due as of       | Calculation type | Due  | Paid | Waived | Outstanding |
       |      | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 0.0  | 10.0   | 0.0         |
@@ -883,7 +873,7 @@ Feature: Charge amortization configuration on the loan charge
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
   @TestRailId:C132295
-  Scenario: Verify Deferred Charge lifecycle - UC11: after waive AM_ADJ the next COB does not recognize further deferred income
+  Scenario: Verify Deferred Charge lifecycle - UC11: after waive the next COB keeps recognized income and does not recognize further deferred income
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -906,8 +896,7 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Deferred Charge Amortization            | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 02 January 2026  | Deferred Charge Amortization Adjustment | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
     When Admin sets the business date to "04 January 2026"
     And Admin runs inline COB job for Loan
     Then Loan Transactions tab has the following data without accruals:
@@ -915,8 +904,7 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Deferred Charge Amortization            | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 02 January 2026  | Deferred Charge Amortization Adjustment | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
     When Customer makes "AUTOPAY" repayment on "04 January 2026" with 1000 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
@@ -966,9 +954,8 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
   @TestRailId:C132297
-  Scenario: Verify Deferred Charge lifecycle - UC13: waive after catch-up amortization uses due date and posts AM_ADJ for all recognized income
-    # Waive API dates the transaction to the charge due date (not business date), so after multi-day catch-up
-    # the ADJUSTMENT is from window start and next COB claws back the full already-amortized amount.
+  Scenario: Verify Deferred Charge lifecycle - UC13: waive after catch-up amortization keeps recognized income and posts no AM_ADJ
+    # Waive API dates the transaction to the charge due date. The waiver keeps recognized income and cancels only the still-deferred part.
     When Admin sets the business date to "05 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -995,7 +982,7 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                 | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge              | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 05 January 2026  | Deferred Charge Amortization | 5.0    | 0.0       | 0.0      | 5.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges           | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges           | 10.0   | 0.0       | 0.0      | 5.0  | 0.0       | 1000.0       | false    |
     When Admin sets the business date to "07 January 2026"
     And Admin runs inline COB job for Loan
     Then Loan Transactions tab has the following data without accruals:
@@ -1003,13 +990,7 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 05 January 2026  | Deferred Charge Amortization            | 5.0    | 0.0       | 0.0      | 5.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 06 January 2026  | Deferred Charge Amortization Adjustment | 5.0    | 0.0       | 0.0      | 5.0  | 0.0       | 0.0          | false    |
-    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "06 January 2026" which has the following Journal entries:
-      | Type      | Account code | Account name                | Debit | Credit |
-      | INCOME    | 404007       | Fee Income                  | 5.0   |        |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 5.0    |
-    And LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent is created on "06 January 2026"
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 5.0  | 0.0       | 1000.0       | false    |
     When Customer makes "AUTOPAY" repayment on "07 January 2026" with 1000 EUR transaction amount
     Then Loan has 0.0 outstanding amount
     And Loan has 0.0 overpaid amount
@@ -1055,7 +1036,7 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
   @TestRailId:C132299
-  Scenario: Verify Deferred Charge lifecycle - UC15: waive after COB then pay-off without reopen posts AM_ADJ on closure
+  Scenario: Verify Deferred Charge lifecycle - UC15: waive after COB then pay-off without reopen keeps recognized income
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1077,11 +1058,6 @@ Feature: Charge amortization configuration on the loan charge
     When Admin waives the added amortized charge
     When Loan Pay-off is made on "02 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
-    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "02 January 2026" which has the following Journal entries:
-      | Type      | Account code | Account name                | Debit | Credit |
-      | INCOME    | 404007       | Fee Income                  | 1.0   |        |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 1.0    |
-    And LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent is created on "02 January 2026"
 
   @TestRailId:C132300
   Scenario: Verify Deferred Charge lifecycle - UC16: charge adjustment on a closed loan posts AM_ADJ for over-recognized income
@@ -1143,12 +1119,12 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                 | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge              | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Deferred Charge Amortization | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges           | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | true     |
+      | 01 January 2026  | Waive loan charges           | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | true     |
       | 02 January 2026  | Repayment                    | 1010.0 | 1000.0    | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 02 January 2026  | Deferred Charge Amortization | 9.0    | 0.0       | 0.0      | 9.0  | 0.0       | 0.0          | false    |
 
   @TestRailId:C132302
-  Scenario: Verify Deferred Charge lifecycle - UC18: undo waive after AM_ADJ restores further amortization on later COB
+  Scenario: Verify Deferred Charge lifecycle - UC18: undo waive restores further amortization on later COB
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1166,17 +1142,13 @@ Feature: Charge amortization configuration on the loan charge
     When Admin waives the added amortized charge
     When Admin sets the business date to "03 January 2026"
     And Admin runs inline COB job for Loan
-    Then Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "02 January 2026" which has the following Journal entries:
-      | Type      | Account code | Account name                | Debit | Credit |
-      | INCOME    | 404007       | Fee Income                  | 1.0   |        |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 1.0    |
     When Admin makes waive undone for charge
     When Admin sets the business date to "04 January 2026"
     And Admin runs inline COB job for Loan
     Then Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION" transaction with date "03 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
-      | LIABILITY | 145024       | Deferred Capitalized Income | 3.0   |        |
-      | INCOME    | 404007       | Fee Income                  |       | 3.0    |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 2.0   |        |
+      | INCOME    | 404007       | Fee Income                  |       | 2.0    |
     When Loan Pay-off is made on "04 January 2026"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
@@ -1266,8 +1238,7 @@ Feature: Charge amortization configuration on the loan charge
   Scenario: Verify Deferred Charge lifecycle - UC21: due-date waive while charged off is pre-charge-off in the ledger
     # Existing waive dating (due date) is unchanged. Dated before charge-off → reverse-replay CO without fee; normal
     # amortized waive JE clears receivable; RELATED release is reversed on replay (not re-released for a waived charge).
-    # COB does not run while charged off, so the waive itself posts AM_ADJ for income recognized before charge-off,
-    # dated on the charge-off date and RELATED to the charge-off.
+    # The waive expenses income recognized before charge-off and cancels the still-deferred part. No AM_ADJ claws that income back.
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1299,8 +1270,9 @@ Feature: Charge amortization configuration on the loan charge
       |      | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 0.0  | 10.0   | 0.0         |
     And Loan Transactions tab has a "WAIVE_CHARGES" transaction with date "01 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
-      | LIABILITY | 145024       | Deferred Capitalized Income | 10.0  |        |
-      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0   |
+      | EXPENSE   | e4           | Written off                 | 3.0   |        |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 7.0   |        |
+      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0  |
     When Admin sets the business date to "04 January 2026"
     And Admin runs inline COB job for Loan
     Then Loan Transactions tab has the following data without accruals:
@@ -1308,14 +1280,9 @@ Feature: Charge amortization configuration on the loan charge
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Deferred Charge Amortization            | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 3.0  | 0.0       | 1000.0       | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
-    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "03 January 2026" which has the following Journal entries:
-      | Type      | Account code | Account name                | Debit | Credit |
-      | INCOME    | 404007       | Fee Income                  | 3.0   |        |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 3.0    |
 
   @TestRailId:C132306
   Scenario: Verify Deferred Charge lifecycle - UC22: charge adjustment after charge-off debits fee income and credits fee charge-off
@@ -1382,31 +1349,30 @@ Feature: Charge amortization configuration on the loan charge
     When Admin waives the added amortized charge
     And Loan Transactions tab has a "WAIVE_CHARGES" transaction with date "01 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
-      | LIABILITY | 145024       | Deferred Capitalized Income | 10.0  |        |
-      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0   |
+      | EXPENSE   | e4           | Written off                 | 3.0   |        |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 7.0   |        |
+      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0  |
     And Admin does a charge-off undo the loan
     When Admin sets the business date to "05 January 2026"
     And Admin runs inline COB job for Loan
     Then Loan Charges tab has the amortized charge with the following data:
       | Name | isPenalty | Payment due at     | Due as of       | Calculation type | Due  | Paid | Waived | Outstanding |
       |      | false     | Specified due date | 01 January 2026 | Flat             | 10.0 | 0.0  | 10.0   | 0.0         |
-    # Due-date waive → CO reverse-replay without fee; RELATED release reversed on replay (hidden). The waive posts AM_ADJ
-    # RELATED to the charge-off, so undo reverses it (hidden); the catch-up COB on undo then claws back the same fee
-    # income (AM_ADJ dated 02 January) and does not recognize further deferred income.
+    # Due-date waive → CO reverse-replay without fee; RELATED release reversed on replay (hidden). The waive keeps
+    # income recognized before charge-off, so undo charge-off does not post AM_ADJ and later COB does not recognize further income.
     Then Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 01 January 2026  | Deferred Charge Amortization            | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 02 January 2026  | Deferred Charge Amortization Adjustment | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 3.0  | 0.0       | 1000.0       | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | true     |
 
   @TestRailId:C132308
   Scenario: Verify Deferred Charge lifecycle - UC24: waive dated on the charge-off date clears the fee dropped from the replayed charge-off
-    # The waive reverse-replays the charge-off without the fee (1010 -> 1000), so the waive itself clears the fee receivable
-    # and the deferred liability, and claws back the income recognized before the charge-off.
+    # The waive reverse-replays the charge-off without the fee (1010 -> 1000). The waive expenses income recognized before
+    # the charge-off and cancels the still-deferred part.
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1425,12 +1391,9 @@ Feature: Charge amortization configuration on the loan charge
     When Admin waives the added amortized charge
     Then Loan Transactions tab has a "WAIVE_CHARGES" transaction with date "03 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
-      | LIABILITY | 145024       | Deferred Capitalized Income | 10.0  |        |
-      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0   |
-    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "03 January 2026" which has the following Journal entries:
-      | Type      | Account code | Account name                | Debit | Credit |
-      | INCOME    | 404007       | Fee Income                  | 1.0   |        |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 1.0    |
+      | EXPENSE   | e4           | Written off                 | 1.0   |        |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 9.0   |        |
+      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0  |
     When Admin sets the business date to "04 January 2026"
     And Admin runs inline COB job for Loan
     And Customer makes "AUTOPAY" repayment on "04 January 2026" with 1000 EUR transaction amount
@@ -1441,8 +1404,7 @@ Feature: Charge amortization configuration on the loan charge
       | 03 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
       | 04 January 2026  | Repayment                               | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
 
   @TestRailId:C132309
@@ -1466,49 +1428,45 @@ Feature: Charge amortization configuration on the loan charge
     Then Loan marked as charged-off on "03 January 2026"
     When Admin waives the amortized charge due on "03 January 2026"
     And Admin waives the amortized charge due on "01 January 2026"
-    # The second waive replays the charge-off again: the AM_ADJ of the first waive is reversed and posted again.
+    # The second waive replays the charge-off again. Each waive keeps income recognized before charge-off.
     Then Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 3.0  | 0.0       | 1000.0       | false    |
       | 03 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
     When Admin does a charge-off undo the loan
     When Admin sets the business date to "05 January 2026"
     And Admin runs inline COB job for Loan
-    # Both charges are waived: COB claws back the recognized 4 and recognizes nothing further.
+    # Both charges are waived: recognized income stays and COB recognizes nothing further.
     Then Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 3.0  | 0.0       | 1000.0       | false    |
       | 03 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | true     |
-      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 04 January 2026  | Deferred Charge Amortization Adjustment | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
     When Admin undoes the charge waive dated "03 January 2026"
     And Admin sets the business date to "06 January 2026"
     And Admin runs inline COB job for Loan
     And Customer makes "AUTOPAY" repayment on "06 January 2026" with 1010 EUR transaction amount
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
-    # Only the restored charge is recognized: 4 - 4 + 3 + 7 = 10.
+    # Only the restored charge is recognized further: 1 already booked, then 2 on the next COB and 7 on pay-off.
     Then Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 3.0  | 0.0       | 1000.0       | false    |
       | 03 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | true     |
-      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | true     |
-      | 04 January 2026  | Deferred Charge Amortization Adjustment | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 0.0          | false    |
-      | 05 January 2026  | Deferred Charge Amortization            | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | true     |
+      | 05 January 2026  | Deferred Charge Amortization            | 2.0    | 0.0       | 0.0      | 2.0  | 0.0       | 0.0          | false    |
       | 06 January 2026  | Repayment                               | 1010.0 | 1000.0    | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 06 January 2026  | Deferred Charge Amortization            | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 0.0          | false    |
 
@@ -1543,7 +1501,8 @@ Feature: Charge amortization configuration on the loan charge
 
   @TestRailId:C132328
   Scenario: Verify Deferred Charge lifecycle - UC27: charge-off releases the paid part of a partly paid and then waived charge
-    # Fee 10: 4 paid and 6 waived, so 4 is recognized in total: 1.2 until the charge-off date and 2.8 released on charge-off.
+    # Fee 10: 4 paid and 6 waived on 02 January, so 4 is recognized in total. The waiver is spread from the submitted
+    # date, so 1.67 is recognized until the charge-off date and 2.33 is released on charge-off.
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1565,17 +1524,17 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 6.0    | 0.0       | 0.0      | 6.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 6.0    | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 02 January 2026  | Repayment                               | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 1000.0       | false    |
-      | 03 January 2026  | Deferred Charge Amortization            | 1.2    | 0.0       | 0.0      | 1.2  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Deferred Charge Amortization            | 1.67   | 0.0       | 0.0      | 1.67 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization            | 2.8    | 0.0       | 0.0      | 2.8  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Deferred Charge Amortization            | 2.33   | 0.0       | 0.0      | 2.33 | 0.0       | 0.0          | false    |
     And Loan Transactions tab has 2 a "DEFERRED_CHARGE_AMORTIZATION" transactions with date "03 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
-      | LIABILITY | 145024       | Deferred Capitalized Income | 1.2   |        |
-      | INCOME    | 404007       | Fee Income                  |       | 1.2    |
-      | LIABILITY | 145024       | Deferred Capitalized Income | 2.8   |        |
-      | EXPENSE   | 744007       | Credit Loss/Bad Debt        |       | 2.8    |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 1.67  |        |
+      | INCOME    | 404007       | Fee Income                  |       | 1.67   |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 2.33  |        |
+      | EXPENSE   | 744007       | Credit Loss/Bad Debt        |       | 2.33   |
     # Undo charge-off puts the paid part back to unrecognized, so amortization continues up to 4.
     When Admin does a charge-off undo the loan
     And Customer makes "AUTOPAY" repayment on "03 January 2026" with 1000 EUR transaction amount
@@ -1584,12 +1543,12 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 6.0    | 0.0       | 0.0      | 6.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 6.0    | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 02 January 2026  | Repayment                               | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 1000.0       | false    |
-      | 03 January 2026  | Deferred Charge Amortization            | 1.2    | 0.0       | 0.0      | 1.2  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Deferred Charge Amortization            | 1.67   | 0.0       | 0.0      | 1.67 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | true     |
       | 03 January 2026  | Repayment                               | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization            | 2.8    | 0.0       | 0.0      | 2.8  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Deferred Charge Amortization            | 2.33   | 0.0       | 0.0      | 2.33 | 0.0       | 0.0          | false    |
 
   @TestRailId:C132329
   Scenario: Verify Deferred Charge lifecycle - UC28: charge-off replay releases the amount of a charge adjustment made after the charge-off
@@ -1620,11 +1579,10 @@ Feature: Charge amortization configuration on the loan charge
       | 03 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1010.0 | 1000.0    | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
       | 04 January 2026  | Charge Adjustment                       | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 1000.0       | false    |
-    # The rest of the adjusted charge is waived: 7 is recognized in total, 2.1 until the charge-off date and 4.9 released.
+    # The rest of the adjusted charge is waived. Recognized income stays, and the replayed charge-off releases 7 again.
     When Admin waives the amortized charge due on "01 January 2026"
     Then Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
@@ -1634,10 +1592,8 @@ Feature: Charge amortization configuration on the loan charge
       | 03 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1007.0 | 1000.0    | 0.0      | 7.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 0.9    | 0.0       | 0.0      | 0.9  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization            | 4.9    | 0.0       | 0.0      | 4.9  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 1.0  | 0.0       | 1000.0       | false    |
+      | 03 January 2026  | Deferred Charge Amortization            | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 0.0          | false    |
       | 04 January 2026  | Charge Adjustment                       | 7.0    | 0.0       | 0.0      | 7.0  | 0.0       | 1000.0       | false    |
 
   @TestRailId:C132330
@@ -1714,7 +1670,7 @@ Feature: Charge amortization configuration on the loan charge
   @TestRailId:C132332
   Scenario: Verify Deferred Charge lifecycle - UC31: waive on a charged-off loan with adjusted and waived amounts above the fee does not release deferred income
     # The charge adjustment is allocated to principal, so the full fee is still outstanding and can be waived.
-    # Deferred liability: +10 deferral, -7 adjustment, -1.44 amortization, -10 waive, +8.44 AM_ADJ = 0.
+    # Deferred liability: +10 deferral, -7 adjustment, -1.44 amortization, -1.56 waive = 0. The other 8.44 of the waive is a loss.
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1737,15 +1693,18 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 8.44 | 0.0       | 1000.0       | false    |
       | 02 January 2026  | Charge Adjustment                       | 7.0    | 7.0       | 0.0      | 0.0  | 0.0       | 993.0        | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 1.44   | 0.0       | 0.0      | 1.44 | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 993.0  | 993.0     | 0.0      | 0.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 8.44   | 0.0       | 0.0      | 8.44 | 0.0       | 0.0          | false    |
-    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "03 January 2026" which has the following Journal entries:
+    And Loan Transactions tab has a "WAIVE_CHARGES" transaction with date "01 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 8.44   |
-      | INCOME    | 404007       | Fee Income                  | 8.44  |        |
+      | EXPENSE   | e4           | Written off                 | 8.44  |        |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 1.56  |        |
+      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0   |
+    And Deferred charges list contains the following data:
+      | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
+      | 10.0   | 8.56       | 1.44       | 0.0          | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
 
   @TestRailId:C132333
   Scenario: Verify Deferred Charge lifecycle - UC32: charge adjustment on the due date before COB defers the charge first
@@ -1891,7 +1850,7 @@ Feature: Charge amortization configuration on the loan charge
       | INCOME    | 404007       | Fee Income                  |       | 7.0    |
 
   @TestRailId:C132337
-  Scenario: Verify Deferred Charge lifecycle - UC36: waive that leaves nothing to charge off reverses the release and the recognized income
+  Scenario: Verify Deferred Charge lifecycle - UC36: waive that leaves nothing to charge off expenses the recognized unpaid income
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -1915,14 +1874,14 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-      | 01 January 2026  | Deferred Charge Amortization Adjustment | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
+      | 01 January 2026  | Waive loan charges                      | 10.0   | 0.0       | 0.0      | 3.0  | 0.0       | 1000.0       | false    |
       | 02 January 2026  | Repayment                               | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
-    And Loan Transactions tab has a "DEFERRED_CHARGE_AMORTIZATION_ADJUSTMENT" transaction with date "01 January 2026" which has the following Journal entries:
+    And Loan Transactions tab has a "WAIVE_CHARGES" transaction with date "01 January 2026" which has the following Journal entries:
       | Type      | Account code | Account name                | Debit | Credit |
-      | LIABILITY | 145024       | Deferred Capitalized Income |       | 3.0    |
-      | INCOME    | 404007       | Fee Income                  | 3.0   |        |
+      | EXPENSE   | e4           | Written off                 | 3.0   |        |
+      | LIABILITY | 145024       | Deferred Capitalized Income | 7.0   |        |
+      | ASSET     | 112603       | Interest/Fee Receivable     |       | 10.0   |
 
   @TestRailId:C132338
   Scenario: Verify Deferred Charge lifecycle - UC37: reversal of a charge adjustment made before the charge-off recognizes the missing fee income
@@ -1986,12 +1945,11 @@ Feature: Charge amortization configuration on the loan charge
       | Transaction date | Transaction Type                        | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
       | 01 January 2026  | Disbursement                            | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 01 January 2026  | Deferred Charge                         | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Waive loan charges                      | 6.0    | 0.0       | 0.0      | 6.0  | 0.0       | 1000.0       | false    |
+      | 01 January 2026  | Waive loan charges                      | 6.0    | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
       | 02 January 2026  | Repayment                               | 4.0    | 0.0       | 0.0      | 4.0  | 0.0       | 1000.0       | false    |
       | 03 January 2026  | Deferred Charge Amortization            | 3.0    | 0.0       | 0.0      | 3.0  | 0.0       | 0.0          | false    |
       | 03 January 2026  | Charge-off                              | 1000.0 | 1000.0    | 0.0      | 0.0  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization            | 2.8    | 0.0       | 0.0      | 2.8  | 0.0       | 0.0          | false    |
-      | 03 January 2026  | Deferred Charge Amortization Adjustment | 1.8    | 0.0       | 0.0      | 1.8  | 0.0       | 0.0          | false    |
+      | 03 January 2026  | Deferred Charge Amortization            | 1.0    | 0.0       | 0.0      | 1.0  | 0.0       | 0.0          | false    |
 
   @TestRailId:C132340
   Scenario: Verify Deferred Charge lifecycle - UC39: charge adjustment above the charged-off amount debits fee income in full

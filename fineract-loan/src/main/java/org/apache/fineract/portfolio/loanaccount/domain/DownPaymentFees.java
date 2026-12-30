@@ -53,6 +53,16 @@ public final class DownPaymentFees {
                 .sorted(BY_ID).toList();
     }
 
+    /**
+     * The fees charged until the date, in a stable order. The fee of a later tranche is not one of them.
+     */
+    static List<LoanCharge> chargedBy(final Loan loan, final LocalDate date) {
+        return loan
+                .getLoanCharges().stream().filter(charge -> charge.isActive() && charge.isDueAtDownPayment()
+                        && !charge.isDownPaymentFeeAwaitingDisbursement() && !DateUtils.isAfter(charge.getDueLocalDate(), date))
+                .sorted(BY_ID).toList();
+    }
+
     public static List<LoanRepaymentScheduleInstallment> downPaymentPeriodsOn(
             final Collection<LoanRepaymentScheduleInstallment> installments, final LocalDate date) {
         return installments
@@ -179,10 +189,7 @@ public final class DownPaymentFees {
                         && !DateUtils.isAfter(transaction.getTransactionDate(), refundDate))
                 .map(LoanTransaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         // Original charged amounts: waivers / adjustments / payments do not reduce the base
-        final BigDecimal base = loan.getLoanCharges().stream()
-                .filter(charge -> charge.isActive() && charge.isDueAtDownPayment() && !charge.isDownPaymentFeeAwaitingDisbursement()
-                        && !DateUtils.isAfter(charge.getDueLocalDate(), refundDate))
-                .map(LoanCharge::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        final BigDecimal base = chargedBy(loan, refundDate).stream().map(LoanCharge::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (!MathUtil.isGreaterThanZero(disbursed) || !MathUtil.isGreaterThanZero(base) || !MathUtil.isGreaterThanZero(refundAmount)) {
             return BigDecimal.ZERO;
         }

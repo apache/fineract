@@ -66,4 +66,15 @@ public interface LoanDeferredChargeBalanceRepository
               AND b.closed = false
             """)
     LoanDeferredChargeBalance findBalanceForAdjustment(@Param("transactionId") Long transactionId);
+
+    @Query("""
+            SELECT b FROM LoanDeferredChargeBalance b, LoanTransaction lt, LoanTransactionRelation ltr
+            WHERE lt.loan.id = b.loan.id
+              AND ltr.fromTransaction.id = :transactionId
+              AND ltr.toTransaction.id = lt.id
+              AND b.loanTransaction.id = lt.id
+              AND b.deleted = false
+              AND b.closed = false
+            """)
+    List<LoanDeferredChargeBalance> findBalancesForAdjustment(@Param("transactionId") Long transactionId);
 }

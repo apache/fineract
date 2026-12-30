@@ -758,38 +758,6 @@ Feature: Charge amortization configuration on the loan charge
     And Loan has 0.0 overpaid amount
     And Loan status will be "CLOSED_OBLIGATIONS_MET"
 
-  @TestRailId:C132192
-  Scenario: Verify Deferred Charge amortization - UC14: EFFECTIVE_RATE balance is skipped by the COB step
-    When Admin sets the business date to "01 January 2026"
-    And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
-      | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
-      | FULL_LOAN_TERM         |                  | EFFECTIVE_RATE              | FEE                    |
-    And Admin creates a loan product with the following charge amortization settings:
-      | loanScheduleType | accountingRule   | enableChargeAmortization | deferredIncomeLiabilityMapped | attachCharge |
-      | PROGRESSIVE      | ACCRUAL_PERIODIC | true                     | true                          | false        |
-    And Admin creates a client with random data
-    And Admin creates a new Loan with charge amortization product and the amortized charge on "01 January 2026" with principal "1000"
-    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
-    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
-    When Admin sets the business date to "02 January 2026"
-    And Admin runs inline COB job for Loan
-    Then Loan Transactions tab has the following data:
-      | Transaction date | Transaction Type                    | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
-      | 01 January 2026  | Disbursement                        | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       | false    |
-      | 01 January 2026  | Deferred Charge                     | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 0.0          | false    |
-      | 01 January 2026  | Repayment (at time of disbursement) | 10.0   | 0.0       | 0.0      | 10.0 | 0.0       | 1000.0       | false    |
-    And Loan Transactions tab has a "REPAYMENT_AT_DISBURSEMENT" transaction with date "01 January 2026" which has the following Journal entries:
-      | Type      | Account code | Account name              | Debit | Credit |
-      | ASSET     | 112603       | Interest/Fee Receivable   |       | 10.0   |
-      | LIABILITY | 145023       | Suspense/Clearing account | 10.0  |        |
-    And Loan Charges tab has the amortized charge with the following data:
-      | Name | isPenalty | Payment due at | Due as of | Calculation type | Due  | Paid | Waived | Outstanding |
-      |      | false     | Disbursement   |           | Flat             | 10.0 | 10.0 | 0.0    | 0.0         |
-    When Customer makes "AUTOPAY" repayment on "02 January 2026" with 1000 EUR transaction amount
-    Then Loan has 0.0 outstanding amount
-    And Loan has 0.0 overpaid amount
-    And Loan status will be "CLOSED_OBLIGATIONS_MET"
-
   @TestRailId:C132193
   Scenario: Verify Deferred Charge amortization - UC15: single COB catch-up recognizes all days since disbursement
     When Admin sets the business date to "01 January 2026"
