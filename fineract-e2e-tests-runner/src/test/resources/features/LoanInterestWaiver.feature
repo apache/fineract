@@ -1,7 +1,7 @@
 @LoanInterestWaiverFeature
 Feature: Interest waiver transactions on loans
 
-  @TestRailId:C132284
+  @TestRailId:C132397
   Scenario: Verify that the payoff of a progressive loan does not accrue waived interest that was never accrued
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data
@@ -22,7 +22,7 @@ Feature: Interest waiver transactions on loans
       | ASSET  | 112603       | Interest/Fee Receivable | 45.5  |        |
       | INCOME | 404000       | Interest Income         |       | 45.5   |
 
-  @TestRailId:C132285
+  @TestRailId:C132398
   Scenario: Verify that an interest waiver that closes a progressive loan does not accrue the waived interest
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data
