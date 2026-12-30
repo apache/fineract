@@ -117,6 +117,9 @@ jobs:
           docker compose -f "$COMPOSE_FILE" up -d db
           ./scripts/e2e-database.sh restore e2e-environment
           rm -r e2e-environment
+          # The server is not started yet, so it finds all tenants when it starts
+          read -ra tenants <<< "$E2E_TENANTS"
+          ./scripts/add-e2e-tenants.sh "$(docker compose ps -q db)" - "${tenants[@]:1}"
 
       - name: Build the image fallback
         if: steps.download-environment.outcome != 'success'
@@ -129,6 +132,16 @@ jobs:
 
       - name: Start the Fineract stack
         run: docker compose -f "$COMPOSE_FILE" up -d
+
+      # The server starts meanwhile
+      - name: Prepare the workers
+        run: |
+          ./gradlew --no-daemon --console=plain \
+            :fineract-e2e-tests-runner:writeCucumberArgs \
+            -x buildJavaSdk \
+            -x :fineract-client:buildJavaSdk \
+            -x :fineract-client-feign:buildJavaSdk \
+            -x :fineract-avro-schemas:buildJavaSdk
 
       - name: Check the stack
         run: docker ps
@@ -153,21 +166,14 @@ jobs:
           curl -f -k --retry 30 --retry-all-errors --connect-timeout 10 --retry-delay 10 \
             https://localhost:8443/fineract-provider/actuator/health
 
-      - name: Add the tenants of the other workers
+      # Without the prepared environment, the server must create the first database before it can be copied
+      - name: Add the tenants of the other workers fallback
+        if: steps.download-environment.outcome != 'success'
         run: |
           read -ra tenants <<< "$E2E_TENANTS"
           ./scripts/add-e2e-tenants.sh "$(docker compose -f "$COMPOSE_FILE" ps -q db)" "$(docker compose -f "$COMPOSE_FILE" ps -q fineract)" "${tenants[@]:1}"
           curl -f -k -s -o /dev/null --retry 60 --retry-all-errors --connect-timeout 10 --retry-delay 5 \
             https://localhost:8443/fineract-provider/actuator/health
-
-      - name: Prepare the workers
-        run: |
-          ./gradlew --no-daemon --console=plain \
-            :fineract-e2e-tests-runner:writeCucumberArgs \
-            -x buildJavaSdk \
-            -x :fineract-client:buildJavaSdk \
-            -x :fineract-client-feign:buildJavaSdk \
-            -x :fineract-avro-schemas:buildJavaSdk
 
       # Every worker continues after a failed scenario. The script lists all failed scenarios at the end of the output.
       - name: Execute tests for shard ${{ matrix.shard_index }}
