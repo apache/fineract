@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atLeastOnce;
@@ -70,6 +71,8 @@ import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.organisation.office.domain.Office;
+import org.apache.fineract.organisation.teller.data.CashierTransactionDataValidator;
+import org.apache.fineract.organisation.teller.exception.CashierInsufficientAmountException;
 import org.apache.fineract.portfolio.account.PortfolioAccountType;
 import org.apache.fineract.portfolio.account.data.AccountTransferDTO;
 import org.apache.fineract.portfolio.account.data.PortfolioAccountData;
@@ -78,6 +81,8 @@ import org.apache.fineract.portfolio.account.domain.StandingInstructionStatus;
 import org.apache.fineract.portfolio.account.service.AccountAssociationsReadPlatformService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersWritePlatformService;
 import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
+import org.apache.fineract.portfolio.collectionsheet.command.CollectionSheetBulkDisbursalCommand;
+import org.apache.fineract.portfolio.collectionsheet.command.SingleDisbursalCommand;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -96,6 +101,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
@@ -105,7 +111,10 @@ import org.apache.fineract.portfolio.loanorigination.exception.LoanOriginatorNot
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.apache.fineract.portfolio.loanproduct.exception.LinkedAccountRequiredException;
+import org.apache.fineract.portfolio.paymentdetail.domain.PaymentDetail;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
+import org.apache.fineract.portfolio.paymenttype.domain.PaymentType;
+import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -210,6 +219,11 @@ public class LoanDisbursementWritePlatformServiceImplTest {
 
     @Mock
     private LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
+
+    @Mock
+    private CashierTransactionDataValidator cashierTransactionDataValidator;
+    @Mock
+    private LoanApplicationValidator loanApplicationValidator;
 
     @InjectMocks
     private LoanDisbursementWritePlatformServiceImpl loanDisbursementWritePlatformService;
@@ -572,6 +586,69 @@ public class LoanDisbursementWritePlatformServiceImplTest {
         assertEquals(LOAN_ID, result.getLoanId());
         verify(fixture.command, never()).arrayOfParameterNamed(LoanApiConstants.ORIGINATORS_PARAM);
         verify(loanOriginatorLinkingService, never()).processOriginatorsForLoanDisbursement(anyLong(), any());
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void disburseLoan_inCashWithoutAnAmount_shouldCheckTheDisbursedAmountAgainstTheCashier() {
+        final DisbursementFixture fixture = setupHappyPathDisbursement(null, null);
+        final AppUser cashierUser = payInCash(fixture);
+
+        assertThrows(CashierInsufficientAmountException.class,
+                () -> loanDisbursementWritePlatformService.disburseLoan(LOAN_ID, fixture.command, false));
+
+        verify(cashierTransactionDataValidator).validateOnLoanDisbursal(eq(cashierUser), any(),
+                argThat(amount -> amount.compareTo(BigDecimal.valueOf(100)) == 0));
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void disburseLoan_ofATopUpInCash_shouldCheckOnlyTheAmountPaidOutAgainstTheCashier() {
+        final DisbursementFixture fixture = setupHappyPathDisbursement(null, null);
+        final AppUser cashierUser = payInCash(fixture);
+        final Loan loan = loanAssembler.assembleFromInUserScope(LOAN_ID);
+        when(loan.isTopup()).thenReturn(true);
+        when(loan.getClientId()).thenReturn(1L);
+        when(loanApplicationValidator.validateTopupLoan(eq(loan), any())).thenReturn(BigDecimal.valueOf(80));
+
+        assertThrows(CashierInsufficientAmountException.class,
+                () -> loanDisbursementWritePlatformService.disburseLoan(LOAN_ID, fixture.command, false));
+
+        verify(cashierTransactionDataValidator).validateOnLoanDisbursal(eq(cashierUser), any(),
+                argThat(amount -> amount.compareTo(BigDecimal.valueOf(20)) == 0));
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    @Test
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    public void bulkLoanDisbursal_inCash_shouldCheckTheDisbursedAmountAgainstTheCashier() {
+        final DisbursementFixture fixture = setupHappyPathDisbursement(null, null);
+        final AppUser cashierUser = payInCash(fixture);
+        final CollectionSheetBulkDisbursalCommand bulkCommand = mock(CollectionSheetBulkDisbursalCommand.class);
+        when(bulkCommand.getDisburseTransactions())
+                .thenReturn(new SingleDisbursalCommand[] { new SingleDisbursalCommand(LOAN_ID, BigDecimal.valueOf(100), null) });
+
+        assertThrows(CashierInsufficientAmountException.class,
+                () -> loanDisbursementWritePlatformService.bulkLoanDisbursal(fixture.command, bulkCommand, false));
+
+        verify(cashierTransactionDataValidator).validateOnLoanDisbursal(eq(cashierUser), any(),
+                argThat(amount -> amount.compareTo(BigDecimal.valueOf(100)) == 0));
+        verify(loanTransactionRepository, never()).saveAndFlush(any(LoanTransaction.class));
+    }
+
+    /** Pays the disbursement in cash by a user whose cashier does not have enough of it. */
+    private AppUser payInCash(final DisbursementFixture fixture) {
+        final AppUser cashierUser = mock(AppUser.class);
+        final PaymentDetail paymentDetail = mock(PaymentDetail.class);
+        final PaymentType cash = mock(PaymentType.class);
+        when(cash.getIsCashPayment()).thenReturn(true);
+        when(paymentDetail.getPaymentType()).thenReturn(cash);
+        when(context.getAuthenticatedUserIfPresent()).thenReturn(cashierUser);
+        when(paymentDetailWritePlatformService.createAndPersistPaymentDetail(eq(fixture.command), any())).thenReturn(paymentDetail);
+        doThrow(new CashierInsufficientAmountException()).when(cashierTransactionDataValidator).validateOnLoanDisbursal(any(), any(),
+                any());
+        return cashierUser;
     }
 
     @Test

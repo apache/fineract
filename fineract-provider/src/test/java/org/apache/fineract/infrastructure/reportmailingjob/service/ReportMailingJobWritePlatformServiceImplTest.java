@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -47,12 +48,15 @@ import org.apache.fineract.infrastructure.reportmailingjob.domain.ReportMailingJ
 import org.apache.fineract.infrastructure.reportmailingjob.domain.ReportMailingJobRepository;
 import org.apache.fineract.infrastructure.reportmailingjob.domain.ReportMailingJobRepositoryWrapper;
 import org.apache.fineract.infrastructure.reportmailingjob.validation.ReportMailingJobValidator;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -76,6 +80,7 @@ class ReportMailingJobWritePlatformServiceImplTest {
     private PlatformSecurityContext platformSecurityContext;
 
     private final Report stretchyReport = mock(Report.class);
+    private final AppUser currentUser = mock(AppUser.class);
     private ReportMailingJobWritePlatformServiceImpl service;
 
     @BeforeEach
@@ -84,6 +89,7 @@ class ReportMailingJobWritePlatformServiceImplTest {
         when(reportMailingJobRepositoryWrapper.getReportMailingJobRepository()).thenReturn(reportMailingJobRepository);
         service = new ReportMailingJobWritePlatformServiceImpl(reportRepositoryWrapper, reportMailingJobValidator,
                 reportMailingJobRepositoryWrapper, platformSecurityContext);
+        lenient().when(platformSecurityContext.authenticatedUser()).thenReturn(currentUser);
     }
 
     @AfterEach
@@ -261,6 +267,59 @@ class ReportMailingJobWritePlatformServiceImplTest {
         assertEquals(Map.of("recurrence", ""), result.getChanges());
         assertEquals("", job.getRecurrence());
         assertNull(job.getNextRunDateTime());
+    }
+
+    @Test
+    void createForAReportTheUserMayNotRunIsRejected() {
+        when(reportRepositoryWrapper.findOneThrowExceptionIfNotFound(REPORT_ID)).thenReturn(stretchyReport);
+        denyReport();
+
+        assertThrows(NoAuthorizationException.class, () -> service.createReportMailingJob(command("""
+                {"name": "Daily clients", "startDateTime": "02 January 2026 10:30", "dateFormat": "dd MMMM yyyy HH:mm", "locale": "en",
+                 "emailRecipients": "ops@example.com", "emailSubject": "Clients", "emailMessage": "Attached",
+                 "emailAttachmentFileFormatId": 2, "stretchyReportId": 11}
+                """)));
+
+        verify(reportMailingJobRepository, never()).saveAndFlush(any(ReportMailingJob.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"emailRecipients\": \"other@example.com\"}", "{\"stretchyReportParamMap\": \"{\\\"x\\\": 1}\"}" })
+    void redirectingAJobForAReportTheUserMayNotRunIsRejected(final String json) {
+        existingJob();
+        denyReport();
+
+        assertThrows(NoAuthorizationException.class, () -> service.updateReportMailingJob(JOB_ID, command(json)));
+
+        verify(reportMailingJobRepository, never()).saveAndFlush(any(ReportMailingJob.class));
+    }
+
+    @Test
+    void switchingAJobToAReportTheUserMayNotRunIsRejected() {
+        existingJob();
+        final Report otherReport = mock(Report.class);
+        when(otherReport.getReportName()).thenReturn("Restricted");
+        when(reportRepositoryWrapper.findOneThrowExceptionIfNotFound(12L)).thenReturn(otherReport);
+        when(currentUser.hasNotPermissionForReport("Restricted")).thenReturn(true);
+
+        assertThrows(NoAuthorizationException.class, () -> service.updateReportMailingJob(JOB_ID, command("{\"stretchyReportId\": 12}")));
+
+        verify(reportMailingJobRepository, never()).saveAndFlush(any(ReportMailingJob.class));
+    }
+
+    @Test
+    void aJobForAReportTheUserMayNotRunCanBeDeactivated() {
+        final ReportMailingJob job = existingJob();
+
+        service.updateReportMailingJob(JOB_ID, command("{\"isActive\": false}"));
+
+        assertFalse(job.isActive());
+        verify(currentUser, never()).hasNotPermissionForReport(any());
+    }
+
+    private void denyReport() {
+        when(stretchyReport.getReportName()).thenReturn("Restricted");
+        when(currentUser.hasNotPermissionForReport("Restricted")).thenReturn(true);
     }
 
     private ReportMailingJob existingJob() {

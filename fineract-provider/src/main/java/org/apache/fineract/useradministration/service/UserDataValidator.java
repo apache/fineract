@@ -203,7 +203,12 @@ public final class UserDataValidator {
         validateFieldLevelACL(json, authenticatedUser);
     }
 
-    public void validateForUpdate(final String json, AppUser authenticatedUser) {
+    /**
+     * Users may change some details of their own account without UPDATE_USER, so the fields are restricted for them.
+     * Another user's account is only reached with UPDATE_USER, or by a checker who approves the change of a maker who
+     * holds it: the checker needs the checker permission, but not UPDATE_USER.
+     */
+    public void validateForUpdate(final String json, final AppUser authenticatedUser, final Long userId) {
         if (StringUtils.isBlank(json)) {
             throw new InvalidJsonException();
         }
@@ -284,7 +289,9 @@ public final class UserDataValidator {
             }
         }
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
-        validateFieldLevelACL(json, authenticatedUser);
+        if (userId.equals(authenticatedUser.getId())) {
+            validateFieldLevelACL(json, authenticatedUser);
+        }
     }
 
     private void validatePassword(DataValidatorBuilder baseDataValidator, JsonElement element) {

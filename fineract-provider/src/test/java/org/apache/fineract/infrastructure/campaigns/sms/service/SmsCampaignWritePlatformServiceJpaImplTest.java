@@ -73,6 +73,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -172,6 +174,36 @@ class SmsCampaignWritePlatformServiceJpaImplTest {
 
     private static Object field(final SmsCampaign campaign, final String name) {
         return ReflectionTestUtils.getField(campaign, name);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"officeId\": 1}", "{\"reportName\": \"Named\"}" })
+    void createWithAReportTheUserMayNotRunIsRejected(final String paramValue) {
+        when(report.getReportName()).thenReturn("Selected");
+        denyReport(paramValue.contains("Named") ? "Named" : "Selected");
+
+        final String json = "{\"campaignName\": \"Reminder\", \"campaignType\": 1, \"triggerType\": 1, \"providerId\": 5, "
+                + "\"runReportId\": 3, \"paramValue\": " + paramValue + ", \"message\": \"Hello\"}";
+
+        assertThrows(NoAuthorizationException.class, () -> service.create(command(json)));
+
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"runReportId\": 7, \"locale\": \"en\"}", "{\"paramValue\": {\"reportName\": \"Restricted\"}}" })
+    void updateToAReportTheUserMayNotRunIsRejected(final String json) {
+        existing(DIRECT_CAMPAIGN);
+        lenient().when(otherReport.getReportName()).thenReturn("Restricted");
+        denyReport("Restricted");
+
+        assertThrows(NoAuthorizationException.class, () -> update(json));
+
+        verify(smsCampaignRepository, never()).saveAndFlush(any());
+    }
+
+    private void denyReport(final String reportName) {
+        lenient().when(currentUser.hasNotPermissionForReport(reportName)).thenReturn(true);
     }
 
     @Test

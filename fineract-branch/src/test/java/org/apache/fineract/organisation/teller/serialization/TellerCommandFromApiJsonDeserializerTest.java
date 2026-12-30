@@ -38,6 +38,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TellerCommandFromApiJsonDeserializerTest {
 
@@ -62,6 +64,14 @@ class TellerCommandFromApiJsonDeserializerTest {
     public void testCashTxnMissingTxnAmountThrowsValidationException() {
         assertPlatformValidationException("The parameter `txnAmount` is mandatory.", "validation.msg.teller.txnAmount.cannot.be.blank",
                 () -> underTest.validateForCashTxnForCashier(cashTxnJson(null, "10 September 2022", "Test note", "USD")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "-0.01", "-1000000" })
+    public void testCashTxnNonPositiveTxnAmountThrowsValidationException(final String txnAmount) {
+        assertPlatformValidationException("The parameter `txnAmount` must be greater than 0.",
+                "validation.msg.teller.txnAmount.not.greater.than.zero", () -> underTest
+                        .validateForCashTxnForCashier(cashTxnJson(new BigDecimal(txnAmount), "10 September 2022", "Test note", "USD")));
     }
 
     @Test
