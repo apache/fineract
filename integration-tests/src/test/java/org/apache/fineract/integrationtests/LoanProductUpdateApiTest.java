@@ -160,6 +160,35 @@ public class LoanProductUpdateApiTest extends FeignLoanTestBase {
                 || loanProduct.getCharges().stream().noneMatch(charge -> oldChargeId.equals(charge.getId())));
     }
 
+    @Test
+    public void loanProductUpdateEnablingInterestRecalculationWithoutParamsIsRejectedTest() {
+        final Long productId = createLoanProduct(fourInstallmentsProgressiveWithAdvancedAllocation().isInterestRecalculationEnabled(false));
+
+        final CallFailedRuntimeException failure = loanHelper.updateLoanProductExpectingError(productId,
+                new PutLoanProductsProductIdRequest().locale(LoanTestData.LOCALE).isInterestRecalculationEnabled(true));
+
+        Assertions.assertEquals(400, failure.getStatus(), () -> "unexpected response " + failure.getResponseBody());
+        final List<String> codes = errorCodesOf(failure);
+        Assertions.assertTrue(codes.contains("validation.msg.loanproduct.interestRecalculationCompoundingMethod.cannot.be.blank"),
+                () -> "missing compounding method error in " + codes);
+        Assertions.assertTrue(codes.contains("validation.msg.loanproduct.rescheduleStrategyMethod.cannot.be.blank"),
+                () -> "missing reschedule strategy error in " + codes);
+        Assertions.assertTrue(codes.contains("validation.msg.loanproduct.recalculationRestFrequencyType.cannot.be.blank"),
+                () -> "missing rest frequency type error in " + codes);
+    }
+
+    @Test
+    public void loanProductUpdateEnablingInterestRecalculationWithFullParamsSucceedsTest() {
+        final Long productId = createLoanProduct(fourInstallmentsProgressiveWithAdvancedAllocation().isInterestRecalculationEnabled(false));
+
+        updateLoanProduct(productId, new PutLoanProductsProductIdRequest().locale(LoanTestData.LOCALE).isInterestRecalculationEnabled(true)
+                .interestRecalculationCompoundingMethod(0).rescheduleStrategyMethod(4).recalculationRestFrequencyType(1));
+
+        final GetLoanProductsProductIdResponse loanProduct = retrieveLoanProduct(productId);
+        Assertions.assertEquals(Boolean.TRUE, loanProduct.getIsInterestRecalculationEnabled());
+        Assertions.assertNotNull(loanProduct.getInterestRecalculationData());
+    }
+
     private Long updatePaymentAllocation(Long loanProductId, AdvancedPaymentData... advancedPaymentData) {
         final PutLoanProductsProductIdRequest requestModifyLoan = new PutLoanProductsProductIdRequest()
                 .transactionProcessingStrategyCode(ADVANCED_PAYMENT_ALLOCATION_STRATEGY)

@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.loanproduct.serialization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
@@ -142,11 +143,51 @@ class LoanProductDataValidatorRestFrequencyTypeTest {
     }
 
     @Test
-    void updateThatEnablesInterestRecalculationWithoutExistingDetailsDoesNotThrowNpe() {
+    void updateThatEnablesInterestRecalculationWithoutExistingDetailsRequiresMandatoryParams() {
         givenProduct(LoanScheduleType.PROGRESSIVE, false, RecalculationFrequencyType.DAILY);
         lenient().when(loanProduct.getProductInterestRecalculationDetails()).thenReturn(null);
 
-        assertEquals(0, countErrors(validateForUpdate("{\"isInterestRecalculationEnabled\": true}")));
+        final List<ApiParameterError> errors = validateForUpdate("{\"isInterestRecalculationEnabled\": true}");
+        final List<String> errorCodes = errors.stream().map(ApiParameterError::getUserMessageGlobalisationCode).toList();
+
+        assertTrue(errorCodes.contains("validation.msg.loanproduct.interestRecalculationCompoundingMethod.cannot.be.blank"));
+        assertTrue(errorCodes.contains("validation.msg.loanproduct.rescheduleStrategyMethod.cannot.be.blank"));
+        assertTrue(errorCodes.contains("validation.msg.loanproduct.recalculationRestFrequencyType.cannot.be.blank"));
+        assertTrue(errorCodes.contains("validation.msg.loanproduct.recalculationRestFrequencyInterval.cannot.be.blank"));
+    }
+
+    @Test
+    void updateThatEnablesInterestRecalculationWithoutExistingDetailsWithFullParamsHasNoRecalculationErrors() {
+        givenProduct(LoanScheduleType.PROGRESSIVE, false, RecalculationFrequencyType.DAILY);
+        lenient().when(loanProduct.getProductInterestRecalculationDetails()).thenReturn(null);
+
+        final List<ApiParameterError> errors = validateForUpdate(
+                "{\"isInterestRecalculationEnabled\": true, \"interestRecalculationCompoundingMethod\": 0,"
+                        + " \"rescheduleStrategyMethod\": 4, \"recalculationRestFrequencyType\": 1}");
+        final List<String> recalculationParams = List.of(LoanProductConstants.interestRecalculationCompoundingMethodParameterName,
+                LoanProductConstants.rescheduleStrategyMethodParameterName,
+                LoanProductConstants.recalculationRestFrequencyTypeParameterName,
+                LoanProductConstants.recalculationRestFrequencyIntervalParameterName,
+                LoanProductConstants.recalculationCompoundingFrequencyTypeParameterName,
+                LoanProductConstants.recalculationCompoundingFrequencyIntervalParameterName);
+        final List<ApiParameterError> recalculationErrors = errors.stream()
+                .filter(error -> recalculationParams.contains(error.getParameterName())).toList();
+
+        assertTrue(recalculationErrors.isEmpty(), () -> "Expected no recalculation validation errors, got: " + recalculationErrors);
+    }
+
+    @Test
+    void updateThatEnablesInterestRecalculationWithCompoundingWithoutExistingDetailsRequiresCompoundingParams() {
+        givenProduct(LoanScheduleType.PROGRESSIVE, false, RecalculationFrequencyType.DAILY);
+        lenient().when(loanProduct.getProductInterestRecalculationDetails()).thenReturn(null);
+
+        final List<ApiParameterError> errors = validateForUpdate(
+                "{\"isInterestRecalculationEnabled\": true, \"interestRecalculationCompoundingMethod\": 1,"
+                        + " \"rescheduleStrategyMethod\": 4, \"recalculationRestFrequencyType\": 1}");
+        final List<String> errorCodes = errors.stream().map(ApiParameterError::getUserMessageGlobalisationCode).toList();
+
+        assertTrue(errorCodes.contains("validation.msg.loanproduct.recalculationCompoundingFrequencyType.cannot.be.blank"));
+        assertTrue(errorCodes.contains("validation.msg.loanproduct.recalculationCompoundingFrequencyInterval.cannot.be.blank"));
     }
 
     @Test
