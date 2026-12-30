@@ -19,18 +19,24 @@
 package org.apache.fineract.infrastructure.core.config.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.Cache;
+import org.springframework.cache.concurrent.ConcurrentMapCache;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -56,7 +62,7 @@ class PostCommitEvictingCacheTest {
     }
 
     @Test
-    void evictAndEvictIfPresentRunTwiceOnCommitOnceOnRollbackAndOnceWithoutTransaction() {
+    void evictAndEvictIfPresentRunOnCompletionForCommitAndRollbackAndOnceWithoutTransaction() {
         final Cache delegate = mock(Cache.class);
         when(delegate.evictIfPresent("k2")).thenReturn(true);
         final Cache decorated = new PostCommitEvictingCache(delegate);
@@ -82,13 +88,13 @@ class PostCommitEvictingCacheTest {
             assertThat(decorated.evictIfPresent("k2")).isTrue();
             status.setRollbackOnly();
         });
-        verify(delegate, times(1)).evict("k3");
+        verify(delegate, times(2)).evict("k3");
         verify(delegate, times(3)).evictIfPresent("k2");
-        verify(delegate, times(1)).evict("k2");
+        verify(delegate, times(2)).evict("k2");
     }
 
     @Test
-    void clearAndInvalidateRunOnCommitOnceOnRollbackAndOnceWithoutTransaction() {
+    void clearAndInvalidateRunOnCompletionForCommitAndRollbackAndOnceWithoutTransaction() {
         final Cache delegate = mock(Cache.class);
         when(delegate.invalidate()).thenReturn(true);
         final Cache decorated = new PostCommitEvictingCache(delegate);
@@ -113,7 +119,7 @@ class PostCommitEvictingCacheTest {
             assertThat(decorated.invalidate()).isTrue();
             status.setRollbackOnly();
         });
-        verify(delegate, times(4)).clear();
+        verify(delegate, times(5)).clear();
         verify(delegate, times(3)).invalidate();
     }
 
@@ -141,7 +147,7 @@ class PostCommitEvictingCacheTest {
     }
 
     @Test
-    void exceptionDuringAfterCommitIsCaughtAndLogged() {
+    void exceptionDuringAfterCompletionIsCaughtAndLogged() {
         final Cache delegate = mock(Cache.class);
         doNothing().doThrow(new IllegalStateException("cache failure")).when(delegate).evict("k1");
         final Cache decorated = new PostCommitEvictingCache(delegate);
@@ -149,6 +155,118 @@ class PostCommitEvictingCacheTest {
         transactionTemplate.executeWithoutResult(status -> decorated.evict("k1"));
 
         verify(delegate, times(2)).evict("k1");
+        assertAll(() -> assertThat(TransactionSynchronizationManager.hasResource(decorated)).isFalse(), () -> {
+            transactionTemplate.executeWithoutResult(status -> decorated.evict("next"));
+            verify(delegate, times(2)).evict("next");
+        });
+    }
+
+    @Test
+    void exceptionOnOneKeyDoesNotSkipRemainingKeys() {
+        final Cache delegate = mock(Cache.class);
+        doNothing().doThrow(new IllegalStateException("cache failure")).when(delegate).evict("k1");
+        final Cache decorated = new PostCommitEvictingCache(delegate);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            decorated.evict("k1");
+            decorated.evict("k2");
+        });
+
+        verify(delegate, times(2)).evict("k1");
+        verify(delegate, times(2)).evict("k2");
+        assertAll(() -> assertThat(TransactionSynchronizationManager.hasResource(decorated)).isFalse(), () -> {
+            transactionTemplate.executeWithoutResult(status -> decorated.evict("next"));
+            verify(delegate, times(2)).evict("next");
+        });
+    }
+
+    @Test
+    void exceptionDuringClearAfterCompletionIsCaughtAndUnbindsResource() {
+        final Cache delegate = mock(Cache.class);
+        doNothing().doThrow(new IllegalStateException("cache failure")).when(delegate).clear();
+        final Cache decorated = new PostCommitEvictingCache(delegate);
+        final List<TransactionSynchronization> syncs = new ArrayList<>();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            decorated.clear();
+            syncs.addAll(TransactionSynchronizationManager.getSynchronizations());
+        });
+
+        verify(delegate, times(2)).clear();
+        assertAll(() -> assertThatNoException().isThrownBy(() -> syncs.get(0).afterCompletion(TransactionSynchronization.STATUS_COMMITTED)),
+                () -> assertThat(TransactionSynchronizationManager.hasResource(decorated)).isFalse(), () -> {
+                    transactionTemplate.executeWithoutResult(status -> decorated.evict("next"));
+                    verify(delegate, times(2)).evict("next");
+                });
+    }
+
+    @Test
+    void requiresNewHandlesAllOuterAndInnerOutcomes() {
+        final Cache delegate = mock(Cache.class);
+        final PostCommitEvictingCache cache = new PostCommitEvictingCache(delegate);
+        final TransactionTemplate inner = new TransactionTemplate(suspendingManager);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        // Outer commit, inner commit
+        transactionTemplate.executeWithoutResult(o -> {
+            cache.evict("o-cc");
+            inner.executeWithoutResult(i -> cache.evict("i-cc"));
+            verify(delegate, times(2)).evict("i-cc");
+        });
+        verify(delegate, times(2)).evict("o-cc");
+
+        // Outer commit, inner rollback
+        transactionTemplate.executeWithoutResult(o -> {
+            cache.evict("o-cr");
+            inner.executeWithoutResult(i -> {
+                cache.evict("i-cr");
+                i.setRollbackOnly();
+            });
+            verify(delegate, times(2)).evict("i-cr");
+        });
+        verify(delegate, times(2)).evict("o-cr");
+
+        // Outer rollback, inner commit
+        transactionTemplate.executeWithoutResult(o -> {
+            cache.evict("o-rc");
+            inner.executeWithoutResult(i -> cache.evict("i-rc"));
+            verify(delegate, times(2)).evict("i-rc");
+            o.setRollbackOnly();
+        });
+        verify(delegate, times(2)).evict("o-rc");
+
+        // Outer rollback, inner rollback
+        transactionTemplate.executeWithoutResult(o -> {
+            cache.evict("o-rr");
+            inner.executeWithoutResult(i -> {
+                cache.evict("i-rr");
+                i.setRollbackOnly();
+            });
+            verify(delegate, times(2)).evict("i-rr");
+            o.setRollbackOnly();
+        });
+        verify(delegate, times(2)).evict("o-rr");
+    }
+
+    @Test
+    void inTransactionReadAfterEvictIsClearedAfterBothCommitAndRollback() {
+        final Cache decorated = new PostCommitEvictingCache(new ConcurrentMapCache("test"));
+        final String key = "item";
+
+        decorated.put(key, "old");
+        transactionTemplate.executeWithoutResult(status -> {
+            decorated.evict(key);
+            assertThat(decorated.get(key, () -> "uncommitted")).isEqualTo("uncommitted");
+        });
+        assertThat(decorated.get(key)).isNull();
+
+        decorated.put(key, "old");
+        transactionTemplate.executeWithoutResult(status -> {
+            decorated.evict(key);
+            assertThat(decorated.get(key, () -> "uncommitted")).isEqualTo("uncommitted");
+            status.setRollbackOnly();
+        });
+        assertThat(decorated.get(key)).isNull();
     }
 
     @Test
@@ -164,7 +282,7 @@ class PostCommitEvictingCacheTest {
             verify(delegate, times(2)).evict("inner");
             o.setRollbackOnly();
         });
-        verify(delegate, times(1)).evict("outer");
+        verify(delegate, times(2)).evict("outer");
     }
 
     @Test
