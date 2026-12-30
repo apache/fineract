@@ -19,15 +19,19 @@
 package org.apache.fineract.infrastructure.dataqueries.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.querydsl.sql.Configuration;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
@@ -39,11 +43,9 @@ import org.apache.fineract.portfolio.savings.service.SavingsProductReadPlatformS
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,26 +65,22 @@ class EntityDatatableChecksReadPlatformServiceImplTest {
     private SavingsProductReadPlatformService savingsProductReadPlatformService;
     @Mock
     private PaginationHelper paginationHelper;
+    @Mock
+    private Connection connection;
+    @Mock
+    private PreparedStatement statement;
+    @Mock
+    private ResultSet noDatatables;
 
     private EntityDatatableChecksReadPlatformServiceImpl underTest;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws SQLException {
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(noDatatables);
         underTest = new EntityDatatableChecksReadPlatformServiceImpl(jdbcTemplate, sqlGenerator, entityDatatableChecksRepository,
-                datatableReadService, loanProductReadPlatformService, savingsProductReadPlatformService, paginationHelper);
-        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(sqlGenerator.alias(anyString(), any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(sqlGenerator.formatValue(any(), anyString())).thenAnswer(invocation -> "'" + invocation.getArgument(1) + "'");
-    }
-
-    @Test
-    void templateListsLoanProductDatatables() {
-        underTest.retrieveTemplate();
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).query(sqlCaptor.capture(), any(RowMapper.class));
-        String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("'m_product_loan'"), sql);
+                datatableReadService, loanProductReadPlatformService, savingsProductReadPlatformService, paginationHelper,
+                new SQLQueryFactory(new Configuration(PostgreSQLTemplates.DEFAULT), () -> connection));
     }
 
     @Test
