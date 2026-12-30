@@ -18,27 +18,33 @@
  */
 package org.apache.fineract.infrastructure.sms.service;
 
+import com.google.common.base.Splitter;
+import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Order;
+import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
 import jakarta.annotation.PostConstruct;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
-import org.apache.fineract.infrastructure.core.service.DateUtils;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.Page;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
-import org.apache.fineract.infrastructure.security.service.SqlValidator;
-import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
 import org.apache.fineract.infrastructure.sms.data.SmsData;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageEnumerations;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageStatusType;
@@ -56,13 +62,25 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final PaginationHelper paginationHelper;
-    private final ColumnValidator columnValidator;
-    private final SqlValidator sqlValidator;
     private SmsMapper smsRowMapper;
     private final SQLQueryFactory sqlQueryFactory;
     private static final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
     private static final QSmsCampaign smc = new QSmsCampaign("smc");
+
+    /**
+     * What each supported {@code orderBy} value of {@link #retrieveSmsByStatus} sorts on. Both the column names and the
+     * aliases of the former native query are accepted, in any case, as before.
+     */
+    private static final Map<String, Expression<?>> ORDER_BY_COLUMNS = Map.ofEntries(Map.entry("id", smo.id),
+            Map.entry("group_id", smo.groupId), Map.entry("groupid", smo.groupId), Map.entry("client_id", smo.clientId),
+            Map.entry("clientid", smo.clientId), Map.entry("staff_id", smo.staffId), Map.entry("staffid", smo.staffId),
+            Map.entry("status_enum", smo.statusEnum), Map.entry("statusid", smo.statusEnum), Map.entry("mobile_no", smo.mobileNo),
+            Map.entry("mobileno", smo.mobileNo), Map.entry("message", smo.message), Map.entry("campaign_id", smo.campaignId),
+            Map.entry("external_id", smo.externalId), Map.entry("submittedon_date", smo.submittedonDate),
+            Map.entry("delivered_on_date", smo.deliveredOnDate), Map.entry("provider_id", smc.providerId),
+            Map.entry("providerid", smc.providerId), Map.entry("smc.provider_id", smc.providerId),
+            Map.entry("campaign_name", smc.campaignName), Map.entry("campaignname", smc.campaignName),
+            Map.entry("smc.campaign_name", smc.campaignName));
 
     @PostConstruct
     public void init() {
@@ -231,57 +249,66 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<SmsData> retrieveSmsByStatus(final Long campaignId, final SearchParameters searchParameters, final Integer status,
             final LocalDate dateFrom, final LocalDate dateTo) {
-        sqlValidator.validate(searchParameters.getOrderBy());
-        sqlValidator.validate(searchParameters.getSortOrder());
-
-        final StringBuilder sqlBuilder = new StringBuilder(200);
-        final Object[] objectArray = new Object[10];
-        int arrayPos = 0;
-        sqlBuilder.append("select " + sqlGenerator.calcFoundRows() + " ");
-        sqlBuilder.append(this.smsRowMapper.schema());
+        final BooleanBuilder filters = new BooleanBuilder(smo.campaignId.eq(campaignId));
         if (status != null) {
-            sqlBuilder.append(" where smo.campaign_id = ? and smo.status_enum= ? ");
-            objectArray[arrayPos] = campaignId;
-            arrayPos = arrayPos + 1;
-            objectArray[arrayPos] = status;
-            arrayPos = arrayPos + 1;
+            filters.and(smo.statusEnum.eq(status));
         }
-        String fromDateString = null;
-        String toDateString = null;
         if (dateFrom != null && dateTo != null) {
-            fromDateString = DateUtils.DEFAULT_DATE_FORMATTER.format(dateFrom);
-            toDateString = DateUtils.DEFAULT_DATE_FORMATTER.format(dateTo);
-            sqlBuilder.append(" and smo.submittedon_date >= ? and smo.submittedon_date <= ? ");
-            objectArray[arrayPos] = fromDateString;
-            arrayPos = arrayPos + 1;
-
-            objectArray[arrayPos] = toDateString;
-            arrayPos = arrayPos + 1;
+            filters.and(smo.submittedonDate.goe(Date.valueOf(dateFrom))).and(smo.submittedonDate.loe(Date.valueOf(dateTo)));
         }
 
+        final SQLQuery<Tuple> query = selectSms(smo, smc).where(filters);
         if (searchParameters.hasOrderBy()) {
-            sqlBuilder.append(" order by ").append(searchParameters.getOrderBy());
-            this.columnValidator.validateSqlInjection(sqlBuilder.toString(), searchParameters.getOrderBy());
-            if (searchParameters.hasSortOrder()) {
-                sqlBuilder.append(' ').append(searchParameters.getSortOrder());
-                this.columnValidator.validateSqlInjection(sqlBuilder.toString(), searchParameters.getSortOrder());
-            }
+            query.orderBy(orderBy(searchParameters));
         } else {
-            sqlBuilder.append(" order by smo.submittedon_date, smo.id");
+            query.orderBy(smo.submittedonDate.asc(), smo.id.asc());
         }
-
+        // as before, an offset is only applied together with a limit
         if (searchParameters.hasLimit()) {
-            sqlBuilder.append(" ");
+            query.limit(searchParameters.getLimit());
             if (searchParameters.hasOffset()) {
-                sqlBuilder.append(sqlGenerator.limit(searchParameters.getLimit(), searchParameters.getOffset()));
-            } else {
-                sqlBuilder.append(sqlGenerator.limit(searchParameters.getLimit()));
+                query.offset(searchParameters.getOffset());
             }
         }
-        final Object[] finalObjectArray = Arrays.copyOf(objectArray, arrayPos);
-        return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), finalObjectArray, this.smsRowMapper);
+        final List<SmsData> messages = query.fetch().stream().map(row -> mapSms(row, smo, smc)).toList();
+
+        final Long total = this.sqlQueryFactory.select(smo.id.count()).from(smo).innerJoin(smc).on(smc.id.eq(smo.campaignId)).where(filters)
+                .fetchOne();
+        return new Page<>(messages, total == null ? 0 : Math.toIntExact(total));
+    }
+
+    /**
+     * The requested order. As before, {@code orderBy} may name several columns and {@code sortOrder} applies to the
+     * last one.
+     */
+    private static OrderSpecifier<?>[] orderBy(final SearchParameters searchParameters) {
+        final List<String> names = Splitter.on(',').trimResults().splitToList(searchParameters.getOrderBy());
+        final OrderSpecifier<?>[] specifiers = new OrderSpecifier<?>[names.size()];
+        for (int i = 0; i < names.size(); i++) {
+            final boolean descending = i == names.size() - 1 && "DESC".equalsIgnoreCase(searchParameters.getSortOrder());
+            specifiers[i] = orderSpecifier(descending ? Order.DESC : Order.ASC, orderByColumn(names.get(i)));
+        }
+        return specifiers;
+    }
+
+    private static Expression<?> orderByColumn(final String name) {
+        final String key = name.toLowerCase(Locale.ROOT);
+        final Expression<?> column = ORDER_BY_COLUMNS.get(key.startsWith("smo.") ? key.substring("smo.".length()) : key);
+        if (column == null) {
+            throw new PlatformApiDataValidationException(List.of(ApiParameterError.parameterError(
+                    "validation.msg.sms.orderBy.value.is.not.supported", "The orderBy value '" + name
+                            + "' is not supported. The supported orderBy values are " + new TreeSet<>(ORDER_BY_COLUMNS.keySet()),
+                    "orderBy", name)));
+        }
+        return column;
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static OrderSpecifier<?> orderSpecifier(final Order order, final Expression<?> column) {
+        return new OrderSpecifier(order, column);
     }
 
     private SQLQuery<Tuple> selectSms(final QSmsMessagesOutbound smo, final QSmsCampaign smc) {
