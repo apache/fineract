@@ -664,11 +664,12 @@ public class LoanAccountConfiguration {
             BusinessEventNotifierService businessEventNotifierService, LoanUtilService loanUtilService,
             LoanAccountService loanAccountService, LoanAccrualTransactionBusinessEventService loanAccrualTransactionBusinessEventService,
             LoanAccrualsProcessingService loanAccrualsProcessingService, LoanScheduleService loanScheduleService,
-            final LoanBalanceService loanBalanceService, LoanWriteServiceHelper loanWriteServiceHelper) {
+            final LoanBalanceService loanBalanceService, LoanWriteServiceHelper loanWriteServiceHelper,
+            LoanTransactionRepository loanTransactionRepository) {
         return new LoanScheduleMaintenanceWritePlatformServiceImpl(loanRepositoryWrapper, loanAssembler, holidayRepository,
                 configurationDomainService, workingDaysRepository, businessEventNotifierService, loanUtilService, loanAccountService,
                 loanAccrualTransactionBusinessEventService, loanAccrualsProcessingService, loanScheduleService, loanBalanceService,
-                loanWriteServiceHelper);
+                loanWriteServiceHelper, loanTransactionRepository);
     }
 
     @Bean

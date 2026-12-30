@@ -1,7 +1,7 @@
 @LoanGroupMeetingFeature
 Feature: Loan group meeting
 
-  @TestRailId:C132280
+  @TestRailId:C132396
   Scenario: Verify that moving a group meeting reverses the journal entries of the reversed accrual
     When Admin sets the business date to "05 January 2026"
     And Admin creates a client with random data
