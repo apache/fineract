@@ -50,7 +50,7 @@ final class TestTenants {
             final Instant end = Instant.now().plus(MAX_WAIT);
             // A JVM that runs failed tests again can start before the previous one has ended
             while (Instant.now().isBefore(end)) {
-                for (final String tenant : tenants.split(",")) {
+                for (final String tenant : tenants.split(",", -1)) {
                     if (tryLock(directory.resolve(tenant + ".lock"))) {
                         return tenant;
                     }
