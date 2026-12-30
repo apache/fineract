@@ -48,7 +48,6 @@ import org.apache.fineract.infrastructure.campaigns.sms.service.SmsCampaignDropd
 import org.apache.fineract.infrastructure.core.domain.ActionContext;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
-import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.gcm.service.NotificationSenderService;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessage;
@@ -122,7 +121,7 @@ class SmsGatewayTimeoutTest {
 
     @Test
     void deliveryReportJobGivesUp() throws Exception {
-        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(any(), any())).thenReturn(new Page<>(List.of(1L), 1));
+        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(any(), any())).thenReturn(List.of(1L));
         GetDeliveryReportsFromSmsGatewayTasklet tasklet = new GetDeliveryReportsFromSmsGatewayTasklet(smsReadPlatformService,
                 smsConfigUtils, smsMessageRepository);
 

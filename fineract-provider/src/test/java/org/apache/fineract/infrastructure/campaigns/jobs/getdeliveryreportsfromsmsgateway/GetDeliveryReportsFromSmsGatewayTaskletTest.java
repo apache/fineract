@@ -39,7 +39,6 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.LongStream;
 import org.apache.fineract.infrastructure.campaigns.helper.SmsConfigUtils;
-import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessage;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageRepository;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageStatusType;
@@ -89,8 +88,8 @@ class GetDeliveryReportsFromSmsGatewayTaskletTest {
     void paginatesWithKeysetCursorAndTerminatesEvenWhenStatusesStayPending() throws Exception {
         final List<Long> firstPageIds = LongStream.rangeClosed(1L, 200L).boxed().toList();
         final List<Long> secondPageIds = List.of(201L);
-        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, null)).thenReturn(new Page<>(firstPageIds, 201));
-        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, 200L)).thenReturn(new Page<>(secondPageIds, 1));
+        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, null)).thenReturn(firstPageIds);
+        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, 200L)).thenReturn(secondPageIds);
         responseBody.set("[]");
 
         final GetDeliveryReportsFromSmsGatewayTasklet tasklet = new GetDeliveryReportsFromSmsGatewayTasklet(smsReadPlatformService,
@@ -105,7 +104,7 @@ class GetDeliveryReportsFromSmsGatewayTaskletTest {
 
     @Test
     void skipsUnknownSmsIdAndContinuesProcessingValidReports() throws Exception {
-        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, null)).thenReturn(new Page<>(List.of(999L, 42L), 2));
+        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, null)).thenReturn(List.of(999L, 42L));
         responseBody.set(
                 "[{\"id\":999,\"externalId\":\"ext-999\",\"deliveryStatus\":300,\"hasError\":false},{\"id\":42,\"externalId\":\"ext-42\",\"deliveryStatus\":300,\"hasError\":false}]");
 
@@ -128,7 +127,7 @@ class GetDeliveryReportsFromSmsGatewayTaskletTest {
     @Test
     void stopsLoopWhenGatewayCallFailsOnFullPage() throws Exception {
         final List<Long> fullPageIds = LongStream.rangeClosed(1L, 200L).boxed().toList();
-        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, null)).thenReturn(new Page<>(fullPageIds, 500));
+        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, null)).thenReturn(fullPageIds);
         responseStatus.set(500);
         responseBody.set("error");
 
@@ -139,5 +138,30 @@ class GetDeliveryReportsFromSmsGatewayTaskletTest {
         assertEquals(RepeatStatus.FINISHED, status);
         verify(smsReadPlatformService, times(1)).retrieveAllWaitingForDeliveryReport(200, null);
         verify(smsReadPlatformService, never()).retrieveAllWaitingForDeliveryReport(200, 200L);
+    }
+
+    @Test
+    void continuesProcessingRemainingReportsAndPagesWhenSingleReportIsMalformed() throws Exception {
+        final List<Long> firstPageIds = LongStream.rangeClosed(1L, 200L).boxed().toList();
+        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, null)).thenReturn(firstPageIds);
+        when(smsReadPlatformService.retrieveAllWaitingForDeliveryReport(200, 200L)).thenReturn(List.of());
+        responseBody
+                .set("[{\"id\":1,\"externalId\":\"ext-1\"},{\"id\":2,\"externalId\":\"ext-2\",\"deliveryStatus\":300,\"hasError\":false}]");
+
+        final SmsMessage validMessage = mock(SmsMessage.class);
+        when(validMessage.getId()).thenReturn(2L);
+        when(validMessage.getStatusType()).thenReturn(SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
+        when(smsMessageRepository.findById(2L)).thenReturn(Optional.of(validMessage));
+
+        final GetDeliveryReportsFromSmsGatewayTasklet tasklet = new GetDeliveryReportsFromSmsGatewayTasklet(smsReadPlatformService,
+                smsConfigUtils, smsMessageRepository);
+        final RepeatStatus status = tasklet.execute(null, null);
+
+        assertEquals(RepeatStatus.FINISHED, status);
+        verify(validMessage).setStatusType(SmsMessageStatusType.DELIVERED.getValue());
+        verify(validMessage).setExternalId("ext-2");
+        verify(smsMessageRepository).save(validMessage);
+        verify(smsReadPlatformService, times(1)).retrieveAllWaitingForDeliveryReport(200, null);
+        verify(smsReadPlatformService, times(1)).retrieveAllWaitingForDeliveryReport(200, 200L);
     }
 }

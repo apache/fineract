@@ -27,7 +27,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.fineract.infrastructure.campaigns.helper.SmsConfigUtils;
-import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.sms.data.SmsMessageDeliveryReportData;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessage;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageRepository;
@@ -57,21 +56,26 @@ public class GetDeliveryReportsFromSmsGatewayTasklet implements Tasklet {
         Long lastId = null;
         final int limit = 200;
         while (true) {
-            Page<Long> smsMessageInternalIds = smsReadPlatformService.retrieveAllWaitingForDeliveryReport(limit, lastId);
-            List<Long> pageItems = smsMessageInternalIds.getPageItems();
+            List<Long> pageItems = smsReadPlatformService.retrieveAllWaitingForDeliveryReport(limit, lastId);
             if (CollectionUtils.isEmpty(pageItems)) {
                 break;
             }
+            Collection<SmsMessageDeliveryReportData> smsMessageDeliveryReportDataCollection;
             try {
                 Map<String, Object> hostConfig = smsConfigUtils.getMessageGateWayRequestURI("sms/report", new Gson().toJson(pageItems));
                 URI uri = (URI) hostConfig.get("uri");
                 HttpEntity<?> entity = (HttpEntity<?>) hostConfig.get("entity");
                 ResponseEntity<Collection<SmsMessageDeliveryReportData>> responseOne = restTemplate.exchange(uri, HttpMethod.POST, entity,
                         new ParameterizedTypeReference<>() {});
+                smsMessageDeliveryReportDataCollection = responseOne.getBody();
+            } catch (Exception e) {
+                log.error("Error occurred.", e);
+                break;
+            }
 
-                Collection<SmsMessageDeliveryReportData> smsMessageDeliveryReportDataCollection = responseOne.getBody();
-                if (!CollectionUtils.isEmpty(smsMessageDeliveryReportDataCollection)) {
-                    for (SmsMessageDeliveryReportData smsMessageDeliveryReportData : smsMessageDeliveryReportDataCollection) {
+            if (!CollectionUtils.isEmpty(smsMessageDeliveryReportDataCollection)) {
+                for (SmsMessageDeliveryReportData smsMessageDeliveryReportData : smsMessageDeliveryReportDataCollection) {
+                    try {
                         Integer deliveryStatus = smsMessageDeliveryReportData.getDeliveryStatus();
 
                         if (!smsMessageDeliveryReportData.getHasError() && deliveryStatus != 100) {
@@ -99,21 +103,18 @@ public class GetDeliveryReportsFromSmsGatewayTasklet implements Tasklet {
                                 log.debug("Status of SMS message id: {} successfully changed to {}", smsMessage.getId(), statusType);
                             }
                         }
+                    } catch (Exception e) {
+                        log.error("Error processing delivery report for SMS message id: {}",
+                                smsMessageDeliveryReportData != null ? smsMessageDeliveryReportData.getId() : null, e);
                     }
-                    log.debug("{} delivery report(s) successfully received from the intermediate gateway - sms",
-                            smsMessageDeliveryReportDataCollection.size());
                 }
-            } catch (Exception e) {
-                log.error("Error occurred.", e);
-                break;
+                log.debug("{} delivery report(s) successfully received from the intermediate gateway - sms",
+                        smsMessageDeliveryReportDataCollection.size());
             }
             if (pageItems.size() < limit) {
                 break;
             }
             lastId = pageItems.getLast();
-            if (lastId == null) {
-                break;
-            }
         }
         return RepeatStatus.FINISHED;
     }
