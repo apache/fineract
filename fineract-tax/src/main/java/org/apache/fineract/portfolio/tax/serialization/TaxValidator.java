@@ -334,7 +334,9 @@ public class TaxValidator {
     public void validateTaxComponentForUpdate(final TaxComponent taxComponent) {
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
         final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(TAX_COMPONENT);
-        validateGroupTotal(taxComponent.getTaxGroupMappings(), baseDataValidator, GROUP_TOTAL + TaxApiConstants.percentageParamName);
+        taxComponent.getTaxGroupMappings().stream().map(TaxGroupMappings::getTaxGroup).distinct()
+                .forEach(taxGroup -> validateGroupTotal(taxGroup.getTaxGroupMappings(), baseDataValidator,
+                        GROUP_TOTAL + TaxApiConstants.percentageParamName));
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
     }
 

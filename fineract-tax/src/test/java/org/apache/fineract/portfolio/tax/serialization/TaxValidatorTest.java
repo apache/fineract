@@ -216,6 +216,33 @@ class TaxValidatorTest {
         assertDoesNotThrow(() -> validator.validateTaxGroup(taxGroup));
     }
 
+    @Test
+    void componentUpdateAcceptsTheSameComponentInTwoGroupsWithALaterMappingStart() {
+        final TaxComponent taxComponent = component("A", 60, TODAY);
+        final TaxGroupMappings firstMapping = TaxGroupMappings.createTaxGroupMappings(taxComponent, LocalDate.of(2024, 2, 1));
+        final TaxGroupMappings secondMapping = TaxGroupMappings.createTaxGroupMappings(taxComponent, LocalDate.of(2024, 2, 1));
+        TaxGroup.createTaxGroup("first", Set.of(firstMapping));
+        TaxGroup.createTaxGroup("second", Set.of(secondMapping));
+        taxComponent.getTaxGroupMappings().addAll(Set.of(firstMapping, secondMapping));
+
+        assertDoesNotThrow(() -> validator.validateTaxComponentForUpdate(taxComponent));
+    }
+
+    @Test
+    void componentUpdateRejectsPushingOneOfItsGroupsAbove100() {
+        final TaxComponent taxComponent = component("A", 60, TODAY);
+        final TaxGroupMappings mapping = TaxGroupMappings.createTaxGroupMappings(taxComponent, LocalDate.of(2024, 2, 1));
+        TaxGroup.createTaxGroup("group",
+                Set.of(mapping, TaxGroupMappings.createTaxGroupMappings(component("B", 60, TODAY), TODAY)));
+        taxComponent.getTaxGroupMappings().add(mapping);
+
+        final PlatformApiDataValidationException rejection = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateTaxComponentForUpdate(taxComponent));
+
+        assertThat(codesOf(rejection))
+                .containsExactly("validation.msg.tax.component.group.total.percentage.is.greater.than.max");
+    }
+
     private TaxComponent component(final LocalDate startDate) {
         return component("VAT", 5, startDate);
     }
