@@ -126,6 +126,17 @@ class AggregatedChangelogPostProcessorTest {
     }
 
     @Test
+    void writesUpgradePathForBothEnginesAndClearsItWithoutAPreviousRelease() throws Exception {
+        for (String engine : List.of("postgresql", "mysql")) {
+            Path properties = out.resolve("release-upgrade-path.properties");
+            AggregatedChangelogPostProcessor.process(engine, raw, out, "1.18.0", "1.17.1");
+            assertThat(Files.readString(properties)).endsWith("release=1.18.0\nprevious-release=1.17.1\n");
+            AggregatedChangelogPostProcessor.process(engine, raw, out, "1.18.0", "none");
+            assertThat(Files.readString(properties)).endsWith("release=\nprevious-release=\n");
+        }
+    }
+
+    @Test
     void setsIdsAuthorDbmsAndLogicalFilePath() throws Exception {
         AggregatedChangelogPostProcessor.process("mysql", raw, out, "1.18.0");
 

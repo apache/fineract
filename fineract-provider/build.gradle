@@ -507,15 +507,15 @@ tasks.register('copyAggregatedChangelogs', Copy) {
     group = 'liquibase'
     description = 'Copies the aggregated changelogs from build/aggregated-changelogs/<db>/<tenant|tenant-store> to ' +
             'src/main/resources/db/changelog/<tenant|tenant-store>/aggregated/<db>, the path their logicalFilePath names. ' +
-            'Run generateAggregatedChangelogs for each database type first.'
+            'Also writes db/release-upgrade-path.properties. Run generateAggregatedChangelogs for each database type first.'
 
     def generated = layout.buildDirectory.dir('aggregated-changelogs')
-    into layout.projectDirectory.dir('src/main/resources/db/changelog')
+    into layout.projectDirectory.dir('src/main/resources/db')
     def release = (project.findProperty('aggregationRelease') ?: '1.18.0').toString()
     def previous = (project.findProperty('aggregationPreviousRelease') ?: '1.17.0').toString()
-    def shared = ['tenant-store/default-tenant.xml': 'tenant-store/aggregated']
+    def shared = ['tenant-store/default-tenant.xml': 'changelog/tenant-store/aggregated', 'release-upgrade-path.properties': '.']
     if (previous != 'none') {
-        shared += ['tenant/guard.xml': 'tenant', 'tenant-store/guard.xml': 'tenant-store']
+        shared += ['tenant/guard.xml': 'changelog/tenant', 'tenant-store/guard.xml': 'changelog/tenant-store']
     }
     inputs.property('aggregationRelease', release)
     inputs.property('aggregationPreviousRelease', previous)
@@ -535,6 +535,11 @@ tasks.register('copyAggregatedChangelogs', Copy) {
             if (!stamp.isFile() || stamp.readLines('UTF-8') != [release, previous]) {
                 throw new GradleException("Regenerate ${dbType} for ${release} with previous release ${previous} before copying.")
             }
+        }
+        def upgradePath = new Properties()
+        new File(root, 'postgresql/release-upgrade-path.properties').withInputStream { upgradePath.load(it) }
+        if (upgradePath['release'] != (previous == 'none' ? '' : release) || upgradePath['previous-release'] != (previous == 'none' ? '' : previous)) {
+            throw new GradleException('Upgrade path does not match the generated release pair.')
         }
         shared.keySet().each { path ->
             def pg = new File(root, "postgresql/${path}")
@@ -561,7 +566,7 @@ tasks.register('copyAggregatedChangelogs', Copy) {
         ['tenant', 'tenant-store'].each { database ->
             from(generated.map { it.dir("${dbType}/${database}") }) {
                 include 'ddl.xml', 'dml.xml', 'fk.xml'
-                into "${database}/aggregated/${dbType}"
+                into "changelog/${database}/aggregated/${dbType}"
             }
         }
     }
