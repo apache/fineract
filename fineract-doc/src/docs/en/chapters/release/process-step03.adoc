@@ -17,6 +17,8 @@ Before you branch, make sure `develop` has the release markers of the new releas
 
 The markers must be the last changesets of the release. Keep both includes at the end of `db.changelog-master.xml`. Check for intervening database changes before branching.
 
+For a patch with database changes after publication, append a new patch marker after those changes on the release branch. Keep the published markers unchanged. Before cutting the next minor release, check that its guards and `db/release-upgrade-path.properties` name the last published marker of the preceding line (see <<Step 13: Close Release Branch>>).
+
 1. Clone fresh repository copy
 +
 [source,bash]

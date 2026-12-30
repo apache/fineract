@@ -137,7 +137,7 @@ The generator writes a parameterized `default-tenant.xml` instead of copying the
 
 A few aggregated changesets use a changelog parameter: the ones in `default-tenant.xml`, and in the tenant `dml.xml` the `rounding-mode` row of `c_configuration` (`${fineract.tenant.rounding-mode}`), which the generator moves to a changeset of its own. Liquibase computes a checksum with the parameter value in it, and unlike most of the standalone changesets they replace (which only run in the `initial_switch` run) the aggregated changesets are checked on every start. So these changesets have `<validCheckSum>ANY</validCheckSum>`; otherwise a changed property, such as a new tenant description or rounding mode, would stop the next start with a checksum error. The other changesets keep their normal checksum.
 
-Every aggregated changeset has a precondition on the marker of the previous release. For 1.18.0, in the tenant database (the tenant store files name `db/changelog/tenant-store/release-markers.xml`):
+Every aggregated changeset checks the required release marker. This tenant example assumes a 1.17.0 baseline for 1.18.0. The tenant store uses `db/changelog/tenant-store/release-markers.xml`.
 
 [source,xml]
 ----
@@ -148,20 +148,18 @@ Every aggregated changeset has a precondition on the marker of the previous rele
 
 So the aggregated changesets only run on a fresh database. On a database that is already on the previous release, Liquibase marks them as run (`MARK_RAN`) and changes nothing. A guard changeset at the start of each database stops the startup on a database that is neither fresh nor on the previous release.
 
-The tenant database changelog runs in this order:
+The core tenant database changelogs run in this order:
 
 . the guard
 . the aggregated DDL (without foreign keys)
 . the aggregated DML
 . the aggregated foreign keys
 . the standalone changesets, including the optional PostgreSQL trigram indexes
-. the custom DDL of a fork (see <<Custom Database Migration>>)
-. the custom DML of a fork
 . the release marker
 
 The tenant store runs the guard, the aggregated DDL and DML, `default-tenant.xml`, the aggregated foreign keys, the standalone changesets added after the previous release and its release marker.
 
-The optional `pg_trgm` extension and its indexes stay standalone so they can be retried when privileges change. After each release, the other standalone changesets that shipped in it are moved to `src/archive` of their module, outside the jar, so Liquibase can no longer load them, and the aggregated changelogs are generated again (<<Step 13: Close Release Branch>>). The `.github/workflows/verify-liquibase-aggregated-diff.yml` workflow checks every change to these files: it installs a fresh database from the previous release's changelogs and one from the generated changelogs and retained indexes, on PostgreSQL, MySQL and MariaDB, and compares tables, columns, indexes and constraints by name, foreign keys, every row of every table and the PostgreSQL sequence positions. Only the differences listed in `.github/liquibase-aggregated-known-differences.txt` are allowed. Then it runs the aggregated changelogs again on that database with another tenant description and rounding mode, as a restart after a property change would: no checksum may fail and no changeset may run.
+The optional `pg_trgm` extension and its indexes stay standalone so they can be retried when privileges change. When the release marker advances, the other standalone changesets covered by the new marker are moved to `src/archive` of their module, outside the jar, so Liquibase can no longer load them, and the aggregated changelogs are generated again (<<Step 13: Close Release Branch>>). The `.github/workflows/verify-liquibase-aggregated-diff.yml` workflow checks every change to these files: it installs a fresh database from the previous release's changelogs and one from the generated changelogs and retained indexes, on PostgreSQL, MySQL and MariaDB, and compares tables, columns, indexes and constraints by name, foreign keys, every row of every table and the PostgreSQL sequence positions. Only the differences listed in `.github/liquibase-aggregated-known-differences.txt` are allowed. Then it runs the aggregated changelogs again on that database with another tenant description and rounding mode, as a restart after a property change would: no checksum may fail and no changeset may run.
 
 === Rules to follow
 
@@ -177,7 +175,7 @@ When you add or change a Liquibase changelog:
 
 === Upgrading from an older release
 
-From 1.18.0, Fineract only upgrades a database from the previous release, because the changesets of older releases are archived. The upgrade path is:
+For 1.18.0, check `db/release-upgrade-path.properties` for the required `previous-release`. The guard accepts one baseline. The proposed release rule is to use the last published marker of the preceding release line when the next minor release is cut. A patch that ships database changes adds a marker and advances that baseline. A patch that keeps the same marker needs no new aggregation. A later patch cannot change the baseline of an already published release.
 
 [cols="1,2"]
 |===
@@ -188,25 +186,31 @@ From 1.18.0, Fineract only upgrades a database from the previous release, becaus
 |Install 1.18.0 (or newer) directly.
 
 |A development database from before the 1.17.0 cut
-|Start it once with the released 1.17.0 before moving to 1.18.0, or recreate a disposable development database.
+|Start it with the required 1.17.x release first, or recreate a disposable development database.
 
-|1.17.0
+|1.17.0 with `previous-release=1.17.0`
+|Upgrade to 1.18.0 directly.
+
+|1.17.0 with `previous-release=1.17.1`
+|Start 1.17.1 first. Verify the `release-1.17.1` marker in the tenant store and every tenant before starting 1.18.0.
+
+|1.17.1 with `previous-release=1.17.1`
 |Upgrade to 1.18.0 directly.
 
 |1.16.x or older (Liquibase)
-|Upgrade to 1.17.0 first, start it once so that it writes the `release-1.17.0` marker, then upgrade to 1.18.0.
+|Start the required 1.17.x release to write its marker, then upgrade to 1.18.0.
 
 |1.6 or older (Flyway)
-|Upgrade to the latest 1.6.x first, then to 1.17.0, then to 1.18.0.
+|Upgrade to the latest 1.6.x first, then to the required 1.17.x release, then to 1.18.0.
 |===
 
 A nonempty Liquibase history needs the previous release marker or the current guard. A database that already ran the guard can resume an interrupted installation. The Flyway check stops startup only when `schema_version` exists and `DATABASECHANGELOG` is missing or empty. A database upgraded through 1.6 may retain `schema_version` alongside its Liquibase history.
 
-Later releases work the same way: each one only upgrades a database that is on the release before it, so upgrade through every release in turn.
+For each subsequent upgrade, check the baseline specified by the target release.
 
-=== Flyway migration through 1.17.0
+=== Flyway migration through 1.17.x
 
-The following steps apply through 1.17.0. For 1.18.0 and later, see <<Upgrading from an older release>>.
+The following steps apply through 1.17.x. For 1.18.0 and later, see <<Upgrading from an older release>>.
 
 The switch from Flyway (1.6.x) to Liquibase (1.7.x) was planned to be as smooth as possible so there's no need for manual work hence the behavior is described as following:
 
