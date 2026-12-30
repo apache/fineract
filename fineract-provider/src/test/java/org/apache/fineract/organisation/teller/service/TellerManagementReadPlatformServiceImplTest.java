@@ -29,7 +29,9 @@ import java.lang.reflect.Modifier;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
@@ -37,6 +39,8 @@ import org.apache.fineract.organisation.monetary.service.CurrencyReadPlatformSer
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.organisation.office.service.OfficeReadPlatformService;
 import org.apache.fineract.organisation.staff.service.StaffReadService;
+import org.apache.fineract.organisation.teller.data.CashierTransactionData;
+import org.apache.fineract.organisation.teller.data.CashierTransactionTypeTotalsData;
 import org.apache.fineract.organisation.teller.data.TellerData;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.BeforeEach;
@@ -214,5 +218,63 @@ class TellerManagementReadPlatformServiceImplTest {
         final ArgumentCaptor<Object[]> arguments = ArgumentCaptor.forClass(Object[].class);
         org.mockito.Mockito.verify(jdbcTemplate).query(anyString(), ArgumentMatchers.<RowMapper<TellerData>>any(), arguments.capture());
         return arguments.getValue();
+    }
+
+    @Test
+    void cashierTransactionQueryExcludesTransfersWithIndexedExistenceChecks() {
+        service.retrieveCashierTransactions(17L, false, null, null, "USD", SearchParameters.builder().build());
+
+        final ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(paginationHelper).fetchPage(org.mockito.ArgumentMatchers.eq(jdbcTemplate), sql.capture(),
+                any(Object[].class), ArgumentMatchers.<RowMapper<CashierTransactionData>>any());
+        final String normalizedSql = sql.getValue().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        assertThat(normalizedSql)
+                .contains("not exists (select 1 from m_account_transfer_transaction t where t.from_savings_transaction_id = sav_txn.id)");
+        assertThat(normalizedSql)
+                .contains("not exists (select 1 from m_account_transfer_transaction t where t.to_savings_transaction_id = sav_txn.id)");
+        assertThat(normalizedSql)
+                .contains("not exists (select 1 from m_account_transfer_transaction t where t.from_loan_transaction_id = loan_txn.id)");
+        assertThat(normalizedSql)
+                .contains("not exists (select 1 from m_account_transfer_transaction t where t.to_loan_transaction_id = loan_txn.id)");
+        assertThat(normalizedSql).doesNotContain("left join m_account_transfer_transaction");
+        assertThat(normalizedSql).contains("sav_txn.is_reversed = false", "loan_txn.is_reversed = false");
+        assertThat(normalizedSql).contains("sav.currency_code = ?", "loan.currency_code = ?");
+        assertThat(normalizedSql).contains("sav_txn.payment_detail_id is null or paytype.is_cash_payment = true");
+        assertThat(normalizedSql).contains("loan_txn.payment_detail_id is null or paytype.is_cash_payment = true");
+        assertThat(normalizedSql).contains("'deposit'", "'withdrawal'");
+        assertThat(normalizedSql).contains("txn.txn_type = 101");
+    }
+
+    @Test
+    void cashierSummaryQueryUsesTheSameTransferExclusionForBalanceTotals() {
+        service = org.mockito.Mockito.spy(service);
+
+        CashierTransactionData template = mock(CashierTransactionData.class);
+
+        when(template.getTellerId()).thenReturn(1L);
+        when(template.getCashierId()).thenReturn(17L);
+
+        org.mockito.Mockito.doReturn(template).when(service).retrieveCashierTxnTemplate(17L);
+        service.retrieveCashierTransactionsWithSummary(17L, false, null, null, "USD", SearchParameters.builder().build());
+
+        final ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(jdbcTemplate).query(sql.capture(), ArgumentMatchers.<RowMapper<CashierTransactionTypeTotalsData>>any(),
+                any(Object[].class));
+
+        final String normalizedSql = sql.getValue().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        assertThat(normalizedSql)
+                .contains("not exists (select 1 from m_account_transfer_transaction t where t.from_savings_transaction_id = sav_txn.id)");
+        assertThat(normalizedSql)
+                .contains("not exists (select 1 from m_account_transfer_transaction t where t.to_savings_transaction_id = sav_txn.id)");
+        assertThat(normalizedSql)
+                .contains("not exists (select 1 from m_account_transfer_transaction t where t.from_loan_transaction_id = loan_txn.id)");
+        assertThat(normalizedSql)
+                .contains("not exists (select 1 from m_account_transfer_transaction t where t.to_loan_transaction_id = loan_txn.id)");
+        assertThat(normalizedSql).doesNotContain("left join m_account_transfer_transaction");
+        assertThat(normalizedSql).contains("sav_txn.is_reversed = false", "loan_txn.is_reversed = false");
+        assertThat(normalizedSql).contains("sav.currency_code = ?", "loan.currency_code = ?");
+        assertThat(normalizedSql).contains("sav_txn.payment_detail_id is null or paytype.is_cash_payment = true");
+        assertThat(normalizedSql).contains("loan_txn.payment_detail_id is null or paytype.is_cash_payment = true");
+        assertThat(normalizedSql).contains("group by cash_txn_type");
     }
 }
