@@ -66,6 +66,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -7595,4 +7597,192 @@ class ProgressiveEMICalculatorTest {
         Assertions.assertEquals(dueDate, repaymentPeriod.getDueDate());
     }
 
+    /**
+     * Late interest on the last installment that is not fully paid, when the installments after it were prepaid.
+     * <p>
+     * Two rules must hold while nothing is paid. The principal due of the schedule is equal to the disbursed amount,
+     * because interest must not become principal. The interest due of the schedule does not decrease.
+     * <p>
+     * Each test makes a 1000.00 loan (6 monthly installments, 35.99%, 360/30), pays installment 1 on its due date and
+     * prepays the last installments. Then it recalculates the overdue amounts for every third day, as the close of
+     * business does, and examines the two rules in the schedule.
+     */
+    @Nested
+    public class LateInterestOnPrepaidLastInstallment {
+
+        private static final double DISBURSED = 1000.0;
+        // principal sum of six installments, each rounded to cents
+        private static final double PRINCIPAL_TOLERANCE = 0.05;
+        private static final double INTEREST_TOLERANCE = 0.02;
+
+        private final LocalDate[] fromDates = { LocalDate.of(2024, 1, 1), LocalDate.of(2024, 2, 1), LocalDate.of(2024, 3, 1),
+                LocalDate.of(2024, 4, 1), LocalDate.of(2024, 5, 1), LocalDate.of(2024, 6, 1) };
+        private final LocalDate[] dueDates = { LocalDate.of(2024, 2, 1), LocalDate.of(2024, 3, 1), LocalDate.of(2024, 4, 1),
+                LocalDate.of(2024, 5, 1), LocalDate.of(2024, 6, 1), LocalDate.of(2024, 7, 1) };
+        private final LocalDate prepaymentDate = LocalDate.of(2024, 2, 10);
+
+        private ProgressiveLoanInterestScheduleModel createModel(final int graceOnInterestPayment) {
+            Mockito.when(loanProductRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.valueOf(35.99));
+            Mockito.when(loanProductRelatedDetail.getDaysInYearType()).thenReturn(DaysInYearType.DAYS_360.getValue());
+            Mockito.when(loanProductRelatedDetail.getDaysInMonthType()).thenReturn(DaysInMonthType.DAYS_30.getValue());
+            Mockito.when(loanProductRelatedDetail.getRepaymentPeriodFrequencyType()).thenReturn(PeriodFrequencyType.MONTHS);
+            Mockito.when(loanProductRelatedDetail.getRepayEvery()).thenReturn(1);
+            Mockito.when(loanProductRelatedDetail.getCurrencyData()).thenReturn(currency);
+            Mockito.when(loanProductRelatedDetail.getGraceOnInterestPayment()).thenReturn(graceOnInterestPayment);
+            Mockito.when(loanProductRelatedDetail.isInterestRecalculationEnabled()).thenReturn(true);
+            Mockito.when(loanProductRelatedDetail.getRestFrequencyType()).thenReturn(RecalculationFrequencyType.DAILY);
+            threadLocalContextUtil.when(ThreadLocalContextUtil::getBusinessDate).thenReturn(LocalDate.of(2024, 8, 1));
+
+            final List<LoanScheduleModelRepaymentPeriod> periods = new ArrayList<>();
+            for (int i = 0; i < fromDates.length; i++) {
+                periods.add(periodData(fromDates[i], dueDates[i]));
+            }
+            final ProgressiveLoanInterestScheduleModel model = emiCalculator.generatePeriodInterestScheduleModel(periods,
+                    loanProductRelatedDetail, null, mc);
+            emiCalculator.addDisbursement(model, fromDates[0], toMoney(DISBURSED));
+            return model;
+        }
+
+        private PeriodDueDetails due(final ProgressiveLoanInterestScheduleModel model, final int index, final LocalDate targetDate) {
+            return emiCalculator.getDueAmounts(model, fromDates[index], dueDates[index], targetDate);
+        }
+
+        private void payInstallmentOnDueDate(final ProgressiveLoanInterestScheduleModel model, final int index) {
+            final PeriodDueDetails dueAmounts = due(model, index, dueDates[index]);
+            emiCalculator.payInterest(model, fromDates[index], dueDates[index], dueDates[index], dueAmounts.getDueInterest());
+            emiCalculator.payPrincipal(model, fromDates[index], dueDates[index], dueDates[index], dueAmounts.getDuePrincipal());
+        }
+
+        /**
+         * Prepays the principal of an installment on the prepayment date, but leaves {@code keep} unpaid.
+         */
+        private void prepay(final ProgressiveLoanInterestScheduleModel model, final int index, final double keep) {
+            final BigDecimal amount = due(model, index, dueDates[index]).getDuePrincipal().getAmount().subtract(BigDecimal.valueOf(keep));
+            if (amount.signum() > 0) {
+                emiCalculator.payPrincipal(model, fromDates[index], dueDates[index], prepaymentDate, Money.of(currency, amount));
+            }
+        }
+
+        /**
+         * Loan with installment 1 paid, installments 5 and 6 prepaid, {@code leftOnInstallment4} unpaid on installment
+         * 4.
+         */
+        private ProgressiveLoanInterestScheduleModel prepaidTail(final double leftOnInstallment4) {
+            final ProgressiveLoanInterestScheduleModel model = createModel(0);
+            payInstallmentOnDueDate(model, 0);
+            prepay(model, 5, 0.0);
+            prepay(model, 4, 0.0);
+            prepay(model, 3, leftOnInstallment4);
+            return model;
+        }
+
+        private void assertRulesUntil(final ProgressiveLoanInterestScheduleModel model, final LocalDate fromDay, final LocalDate toDay,
+                final boolean principalEqualsDisbursed) {
+            double previousInterest = 0.0;
+            for (LocalDate day = fromDay; !day.isAfter(toDay); day = day.plusDays(3)) {
+                emiCalculator.recalculateModelOverdueAmountsTillDate(model, day, false);
+                // The mocks keep each call in memory, and the recalculation makes a very large number of calls
+                Mockito.clearInvocations(loanProductRelatedDetail);
+                moneyHelper.clearInvocations();
+                threadLocalContextUtil.clearInvocations();
+                final double principal = toDouble(model.getTotalDuePrincipal());
+                final double interest = totalDueInterest(model);
+                if (principalEqualsDisbursed) {
+                    Assertions.assertEquals(DISBURSED, principal, PRINCIPAL_TOLERANCE,
+                            "Principal due of the schedule must equal the disbursed amount on " + day + " (interest became principal)");
+                }
+                Assertions.assertTrue(interest >= previousInterest - INTEREST_TOLERANCE,
+                        "Interest due went down from " + previousInterest + " to " + interest + " on " + day + " while nothing was paid");
+                previousInterest = interest;
+            }
+        }
+
+        private double totalDueInterest(final ProgressiveLoanInterestScheduleModel model) {
+            return toDouble(model.getTotalDueInterest());
+        }
+
+        private void payOutstanding(final ProgressiveLoanInterestScheduleModel model, final int index, final LocalDate paymentDate,
+                final boolean principalFirst, final boolean payInterest) {
+            final RepaymentPeriod period = model.repaymentPeriods().get(index);
+            final Money principal = period.getOutstandingPrincipal();
+            if (principalFirst) {
+                emiCalculator.payPrincipal(model, fromDates[index], dueDates[index], paymentDate, principal);
+            }
+            if (payInterest) {
+                emiCalculator.payInterest(model, fromDates[index], dueDates[index], paymentDate, period.getOutstandingInterest());
+            }
+            if (!principalFirst) {
+                emiCalculator.payPrincipal(model, fromDates[index], dueDates[index], paymentDate, principal);
+            }
+        }
+
+        /**
+         * A late payment pays the overdue installments, with or without their interest. It must not remove late
+         * interest from the schedule, and the unpaid late interest must stay interest until maturity.
+         */
+        @ParameterizedTest
+        @CsvSource({ "0.05, 5, true, false", "1.0, 32, false, false", "20.0, 32, false, true", "20.0, 45, true, false",
+                "40.0, 45, false, true", "80.0, 20, true, true" })
+        public void latePaymentAfterPrepayment_lateInterestStaysInterest(final double leftOnInstallment4, final int daysLate,
+                final boolean principalFirst, final boolean payInterest) {
+            final ProgressiveLoanInterestScheduleModel model = prepaidTail(leftOnInstallment4);
+            payOutstanding(model, 1, dueDates[1], principalFirst, true);
+            final LocalDate paymentDate = dueDates[2].plusDays(daysLate);
+            assertRulesUntil(model, dueDates[2], paymentDate, true);
+            final double interestBefore = totalDueInterest(model);
+            payOutstanding(model, 2, paymentDate, principalFirst, payInterest);
+            if (!paymentDate.isBefore(dueDates[3])) {
+                payOutstanding(model, 3, paymentDate, principalFirst, payInterest);
+            }
+            final double interestAfter = totalDueInterest(model);
+            Assertions.assertTrue(interestAfter >= interestBefore - INTEREST_TOLERANCE,
+                    "The payment changed the interest due from " + interestBefore + " to " + interestAfter);
+            assertRulesUntil(model, paymentDate, LocalDate.of(2024, 7, 31), true);
+        }
+
+        @Test
+        public void control_loanWithoutPrepaymentKeepsBothRules() {
+            final ProgressiveLoanInterestScheduleModel model = createModel(0);
+            payInstallmentOnDueDate(model, 0);
+
+            assertRulesUntil(model, dueDates[1], LocalDate.of(2024, 7, 31), true);
+        }
+
+        @Test
+        public void partialEarlyRepaymentOfLastInstallment_lateInterestStaysInterest() {
+            final ProgressiveLoanInterestScheduleModel model = createModel(0);
+            payInstallmentOnDueDate(model, 0);
+            prepay(model, 4, 0.0);
+            final double halfOfLast = toDouble(due(model, 5, dueDates[5]).getDuePrincipal()) / 2.0;
+            prepay(model, 5, halfOfLast);
+
+            assertRulesUntil(model, dueDates[1], LocalDate.of(2024, 7, 31), true);
+        }
+
+        @Test
+        public void creditedAmountOnPrepaidInstallment_lateInterestNeverGoesDown() {
+            final ProgressiveLoanInterestScheduleModel model = prepaidTail(0.05);
+            // a chargeback on the prepaid installment: credited principal is added to the installment's EMI
+            emiCalculator.creditPrincipal(model, LocalDate.of(2024, 4, 10), toMoney(20.0));
+
+            assertRulesUntil(model, LocalDate.of(2024, 4, 11), LocalDate.of(2024, 7, 31), false);
+        }
+
+        @Test
+        public void interestPaymentGrace_terminatesAndAmountsStayNonNegative() {
+            final ProgressiveLoanInterestScheduleModel model = createModel(1);
+            prepay(model, 5, 0.0);
+            prepay(model, 4, 0.0);
+            prepay(model, 3, 0.05);
+
+            assertRulesUntil(model, dueDates[1], LocalDate.of(2024, 7, 31), false);
+        }
+
+        @Test
+        public void everyRoomSize_recursionTerminatesAndRulesHold() {
+            for (final double left : new double[] { 0.0, 0.01, 0.5, 10.0, 80.0 }) {
+                assertRulesUntil(prepaidTail(left), dueDates[2], LocalDate.of(2024, 6, 30), true);
+            }
+        }
+    }
 }
