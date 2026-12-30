@@ -141,21 +141,6 @@ public class WorkingCapitalLoanTransactionAllocation extends AbstractAuditableWi
         return allocation;
     }
 
-    /**
-     * A chargeback's split: the part the overpayment paid back at once and the principal that is owed again. Fee and
-     * penalty portions stay zero while the whole chargeback goes to principal ({@code PRINCIPAL_ONLY}).
-     */
-    public static WorkingCapitalLoanTransactionAllocation forChargeback(final WorkingCapitalLoanTransaction transaction,
-            final BigDecimal principalChargedBack, final BigDecimal overpaymentConsumed) {
-        final WorkingCapitalLoanTransactionAllocation allocation = new WorkingCapitalLoanTransactionAllocation();
-        allocation.principalPortion = MathUtil.nullToZero(principalChargedBack);
-        allocation.feeChargesPortion = BigDecimal.ZERO;
-        allocation.penaltyChargesPortion = BigDecimal.ZERO;
-        allocation.overpaymentPortion = MathUtil.nullToZero(overpaymentConsumed);
-        allocation.link(transaction);
-        return allocation;
-    }
-
     /** Wires both sides of the one-to-one so the transaction's eager inverse reflects this allocation immediately. */
     private void link(final WorkingCapitalLoanTransaction transaction) {
         this.wcLoanTransaction = transaction;

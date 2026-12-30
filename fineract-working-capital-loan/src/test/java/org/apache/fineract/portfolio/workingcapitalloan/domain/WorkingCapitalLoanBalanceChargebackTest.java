@@ -21,9 +21,11 @@ package org.apache.fineract.portfolio.workingcapitalloan.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.util.List;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
+import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAllocationPlan;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,8 +36,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 /**
- * A chargeback is paid back by the overpayment first; only the rest becomes principal owed again. The paid columns are
- * never touched, so the charged-back repayment keeps counting as paid.
+ * The split of a chargeback on the balance. The paid columns are never touched, so the charged-back repayment keeps
+ * counting as paid.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -63,63 +65,72 @@ class WorkingCapitalLoanBalanceChargebackTest {
     }
 
     @Test
-    void chargebackOnAnActiveLoanIsAllPrincipal() {
+    void chargedBackPrincipalIsOwedAgainAndThePaidPrincipalStays() {
         balance.setPrincipalPaid(new BigDecimal("400"));
 
-        final BigDecimal overpaymentUsed = balance.applyChargeback(new BigDecimal("150"));
+        balance.applyChargeback(split("150", "0", "0", "0"));
 
-        assertThat(overpaymentUsed).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(balance.getPrincipalChargedBack()).isEqualByComparingTo(new BigDecimal("150"));
-        assertThat(balance.getPrincipalPaid()).isEqualByComparingTo(new BigDecimal("400"));
-        assertThat(balance.getTotalPrincipalDue()).isEqualByComparingTo(new BigDecimal("1150"));
-        assertThat(balance.getPrincipalOutstanding()).isEqualByComparingTo(new BigDecimal("750"));
-        assertThat(balance.getTotalOutstanding()).isEqualByComparingTo(new BigDecimal("750"));
+        assertThat(balance.getPrincipalChargedBack()).isEqualByComparingTo("150");
+        assertThat(balance.getPrincipalPaid()).isEqualByComparingTo("400");
+        assertThat(balance.getTotalPrincipalDue()).isEqualByComparingTo("1150");
+        assertThat(balance.getPrincipalOutstanding()).isEqualByComparingTo("750");
+        assertThat(balance.getTotalOutstanding()).isEqualByComparingTo("750");
+        assertThat(balance.hasChargedBackCharges()).isFalse();
     }
 
     @Test
-    void overpaymentPaysTheChargebackBackFirst() {
+    void chargedBackFeeAndPenaltyAreOwedAgainAndTheReplayResetRemovesThem() {
+        balance.setFee(new BigDecimal("30"));
+        balance.setFeePaid(new BigDecimal("30"));
+        balance.setPenalty(new BigDecimal("5"));
+        balance.setPenaltyPaid(new BigDecimal("5"));
+
+        balance.applyChargeback(split("50", "10", "5", "0"));
+
+        assertThat(balance.hasChargedBackCharges()).isTrue();
+        assertThat(balance.getFee()).isEqualByComparingTo("40");
+        assertThat(balance.getFeeChargedBack()).isEqualByComparingTo("10");
+        assertThat(balance.getFeeOutstanding()).isEqualByComparingTo("10");
+        assertThat(balance.getPenaltyChargedBack()).isEqualByComparingTo("5");
+        assertThat(balance.getPenaltyOutstanding()).isEqualByComparingTo("5");
+        assertThat(balance.getTotalOutstanding()).isEqualByComparingTo("1065");
+
+        balance.resetChargebacks();
+
+        assertThat(balance.hasChargedBackCharges()).isFalse();
+        assertThat(balance.getFee()).isEqualByComparingTo("30");
+        assertThat(balance.getPenalty()).isEqualByComparingTo("5");
+        assertThat(balance.getTotalOutstanding()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void overpaymentPortionUsesTheOverpaymentAndUndoRestoresIt() {
         balance.setPrincipalPaid(new BigDecimal("1000"));
         balance.setOverpaymentAmount(new BigDecimal("50"));
 
-        final BigDecimal overpaymentUsed = balance.applyChargeback(new BigDecimal("120"));
+        balance.applyChargeback(split("70", "0", "0", "50"));
 
-        assertThat(overpaymentUsed).isEqualByComparingTo(new BigDecimal("50"));
-        assertThat(balance.getOverpaymentAmount()).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(balance.getPrincipalChargedBack()).isEqualByComparingTo(new BigDecimal("70"));
-        assertThat(balance.getPrincipalOutstanding()).isEqualByComparingTo(new BigDecimal("70"));
-    }
+        assertThat(balance.getOverpaymentAmount()).isEqualByComparingTo("0");
+        assertThat(balance.getPrincipalOutstanding()).isEqualByComparingTo("70");
 
-    @Test
-    void chargebackFullyCoveredByTheOverpaymentOwesNoPrincipal() {
-        balance.setPrincipalPaid(new BigDecimal("1000"));
-        balance.setOverpaymentAmount(new BigDecimal("200"));
+        balance.undoChargeback(new BigDecimal("70"), new BigDecimal("50"));
 
-        final BigDecimal overpaymentUsed = balance.applyChargeback(new BigDecimal("120"));
-
-        assertThat(overpaymentUsed).isEqualByComparingTo(new BigDecimal("120"));
-        assertThat(balance.getOverpaymentAmount()).isEqualByComparingTo(new BigDecimal("80"));
-        assertThat(balance.getPrincipalChargedBack()).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(balance.getPrincipalOutstanding()).isEqualByComparingTo(BigDecimal.ZERO);
-    }
-
-    @Test
-    void undoRestoresThePriorState() {
-        balance.setPrincipalPaid(new BigDecimal("1000"));
-        balance.setOverpaymentAmount(new BigDecimal("50"));
-        final BigDecimal overpaymentUsed = balance.applyChargeback(new BigDecimal("120"));
-
-        balance.undoChargeback(new BigDecimal("120").subtract(overpaymentUsed), overpaymentUsed);
-
-        assertThat(balance.getOverpaymentAmount()).isEqualByComparingTo(new BigDecimal("50"));
-        assertThat(balance.getPrincipalChargedBack()).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(balance.getPrincipalOutstanding()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(balance.getOverpaymentAmount()).isEqualByComparingTo("50");
+        assertThat(balance.getPrincipalChargedBack()).isEqualByComparingTo("0");
+        assertThat(balance.getPrincipalOutstanding()).isEqualByComparingTo("0");
     }
 
     @Test
     void chargedBackPrincipalCountsInTheExpectedRepayment() {
         balance.setPrincipalAdjustment(new BigDecimal("10"));
-        balance.applyChargeback(new BigDecimal("30"));
+        balance.applyChargeback(split("30", "0", "0", "0"));
 
-        assertThat(balance.getTotalExpectedRepayment()).isEqualByComparingTo(new BigDecimal("1040"));
+        assertThat(balance.getTotalExpectedRepayment()).isEqualByComparingTo("1040");
+    }
+
+    private static WorkingCapitalLoanAllocationPlan split(final String principal, final String fee, final String penalty,
+            final String overpayment) {
+        return new WorkingCapitalLoanAllocationPlan(new BigDecimal(principal), new BigDecimal(fee), new BigDecimal(penalty),
+                new BigDecimal(overpayment), List.of());
     }
 }

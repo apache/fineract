@@ -87,6 +87,14 @@ public class WorkingCapitalLoanCharge extends AbstractAuditableWithUTCDateTimeCu
     @Column(name = "amount_waived", scale = 6, precision = 19, nullable = false)
     private BigDecimal amountWaived = BigDecimal.ZERO;
 
+    /**
+     * The part of the paid amount that chargebacks of the repayments made due again, less what the overpayment paid
+     * back at once. The charge amount does not change, and this part is not accrued again: its income was recognized
+     * with the charge.
+     */
+    @Column(name = "amount_charged_back", scale = 6, precision = 19, nullable = false)
+    private BigDecimal amountChargedBack = BigDecimal.ZERO;
+
     @Column(name = "is_penalty", nullable = false)
     private boolean penaltyCharge = false;
 
@@ -109,14 +117,33 @@ public class WorkingCapitalLoanCharge extends AbstractAuditableWithUTCDateTimeCu
 
         return WorkingCapitalLoanChargeData.builder().id(getId()).chargeId(getCharge().getId()).name(getCharge().getName())
                 .currency(getCharge().toData().getCurrency()).amount(amount).amountPaid(amountPaid).amountWrittenOff(amountWrittenOff)
-                .amountWaived(amountWaived).amountOutstanding(getAmountOutstanding()).chargeTimeType(chargeTimeTypeData)
-                .submittedOnDate(submittedOnDate).dueDate(dueDate).chargeCalculationType(chargeCalculationTypeData).penalty(penaltyCharge)
-                .chargePaymentMode(chargePaymentModeData).paid(paid).loanId(loan.getId()).externalId(externalId)
-                .externalLoanId(loan.getExternalId()).build();
+                .amountWaived(amountWaived).amountChargedBack(amountChargedBack).amountOutstanding(getAmountOutstanding())
+                .chargeTimeType(chargeTimeTypeData).submittedOnDate(submittedOnDate).dueDate(dueDate)
+                .chargeCalculationType(chargeCalculationTypeData).penalty(penaltyCharge).chargePaymentMode(chargePaymentModeData).paid(paid)
+                .loanId(loan.getId()).externalId(externalId).externalLoanId(loan.getExternalId()).build();
     }
 
     public BigDecimal getAmountOutstanding() {
-        return MathUtil.subtract(getAmount(), getAmountPaid(), getAmountWrittenOff(), getAmountWaived());
+        return MathUtil.subtract(getTotalAmountDue(), getAmountPaid(), getAmountWrittenOff(), getAmountWaived());
+    }
+
+    /** All that the borrower must pay for this charge: the amount of the charge plus the amount charged back. */
+    public BigDecimal getTotalAmountDue() {
+        return MathUtil.nullToZero(getAmount()).add(MathUtil.nullToZero(getAmountChargedBack()));
+    }
+
+    /** The part of the amount charged back that is still outstanding. A payment pays the original amount first. */
+    public BigDecimal getChargedBackOutstanding() {
+        return MathUtil.nullToZero(getAmountChargedBack()).min(getAmountOutstanding()).max(BigDecimal.ZERO);
+    }
+
+    /** Makes {@code chargedBackAmount} of the paid amount due again. */
+    public void chargeBack(final BigDecimal chargedBackAmount) {
+        if (!MathUtil.isGreaterThanZero(chargedBackAmount)) {
+            return;
+        }
+        this.amountChargedBack = MathUtil.nullToZero(getAmountChargedBack()).add(chargedBackAmount);
+        this.paid = false;
     }
 
     public static WorkingCapitalLoanCharge build(WorkingCapitalLoan loan, ExternalId externalId, Charge charge, BigDecimal amount,
@@ -137,6 +164,7 @@ public class WorkingCapitalLoanCharge extends AbstractAuditableWithUTCDateTimeCu
         res.setAmountPaid(BigDecimal.ZERO);
         res.setAmountWrittenOff(BigDecimal.ZERO);
         res.setAmountWaived(BigDecimal.ZERO);
+        res.setAmountChargedBack(BigDecimal.ZERO);
         return res;
     }
 }

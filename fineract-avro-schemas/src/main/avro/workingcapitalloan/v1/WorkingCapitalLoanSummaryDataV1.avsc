@@ -398,6 +398,24 @@
                 "null",
                 "bigdecimal"
             ]
+        },
+        {
+            "default": null,
+            "name": "feeChargedBack",
+            "doc": "Fees due again because of chargebacks: the part the overpayment did not pay back. Included in the fee charges.",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
+        },
+        {
+            "default": null,
+            "name": "penaltyChargedBack",
+            "doc": "Penalties due again because of chargebacks: the part the overpayment did not pay back. Included in the penalty charges.",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
         }
     ]
 }

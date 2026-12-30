@@ -96,6 +96,7 @@ import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapital
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanTransactionAlreadyUndoneByExternalIdException;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanTransactionNotFoundException;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanBalanceRepository;
+import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanChargePaidByRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanChargeRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanNoteRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanPeriodPaymentRateChangeRepository;
@@ -134,6 +135,8 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
     private final WorkingCapitalLoanTransactionReprocessingService transactionReprocessingService;
     private final WorkingCapitalLoanAdjustTransactionEventPublisher adjustTransactionEventPublisher;
     private final WorkingCapitalLoanChargeRepository chargeRepository;
+    private final WorkingCapitalLoanChargePaidByRepository chargePaidByRepository;
+    private final WorkingCapitalLoanChargebackAllocator chargebackAllocator;
     private final WorkingCapitalLoanDelinquencyRangeScheduleService delinquencyRangeScheduleService;
     private final WorkingCapitalLoanDelinquencyClassificationService delinquencyClassificationService;
     private final WorkingCapitalLoanBreachScheduleService breachScheduleService;
@@ -937,9 +940,15 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         stateMachine.determineAndTransition(loan, reversedOnDate);
         breachScheduleService.rederiveNearBreachIfReopened(loan, oldStatus);
         transactionProcessor.recalculateOverpaidOnDate(loan, waiverTransaction);
+        transactionProcessor.recalculateSettlementDates(loan);
         loanRepository.saveAndFlush(loan);
 
         accountingProcessor.postReversalJournalEntries(loan, waiverTransaction);
+
+        // The undo makes the charge accrue again. COB does not process a loan that stays settled, because an
+        // overpayment pays the charge. Thus, recognize the income here.
+        transactionProcessor.triggerInlineAmortizationIfLoanClosed(loan, reversedOnDate);
+        chargeAccrualService.accrueOnClosure(loan, transactionProcessor.closureIncomeDate(loan, reversedOnDate));
 
         final String noteText = command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName);
         createNote(noteText, loan);
@@ -1465,22 +1474,27 @@ public class WorkingCapitalLoanWritePlatformServiceImpl implements WorkingCapita
         this.transactionRepository.saveAndFlush(chargeback);
         saveNewTransactionRelation(chargeback, originalTransaction, LoanTransactionRelationTypeEnum.CHARGEBACK);
 
-        // The overpayment pays the chargeback back as far as it reaches; the rest is principal owed again. The paid
-        // columns are left alone: the charged-back repayment still counts as paid on its own date.
+        // The overpayment pays the chargeback back as far as it reaches; the rest is owed again, as principal or on the
+        // charges that the repayment paid. The paid columns are left alone: the charged-back repayment still counts as
+        // paid on its own date.
         final WorkingCapitalLoanBalance balance = this.balanceRepository.findByWcLoan_Id(loan.getId())
                 .orElseThrow(() -> new GeneralPlatformDomainRuleException("error.msg.wc.loan.balance.not.found",
                         "No balance found for Working Capital Loan " + loan.getId(), loan.getId()));
-        final BigDecimal overpaymentPortion = balance.applyChargeback(transactionAmount);
-        final BigDecimal principalPortion = transactionAmount.subtract(overpaymentPortion);
-        final WorkingCapitalLoanTransactionAllocation allocation = WorkingCapitalLoanTransactionAllocation.forChargeback(chargeback,
-                principalPortion, overpaymentPortion);
+        final List<WorkingCapitalLoanCharge> charges = chargeRepository.findByLoanIdAndActiveTrueOrderByDueDateAscIdAsc(loanId);
+        final WorkingCapitalLoanTransactionAllocation allocation = chargebackAllocator
+                .allocate(loan, balance, charges, chargeback, originalTransaction,
+                        chargePaidByRepository.findByTransactionIdIn(List.of(originalTransaction.getId())), alreadyChargedBack)
+                .allocation();
         this.allocationRepository.saveAndFlush(allocation);
+        this.chargeRepository.saveAllAndFlush(charges);
+        this.transactionRepository.saveAndFlush(chargeback);
         this.balanceRepository.saveAndFlush(balance);
 
         // The principal owed again is a negative payment on the chargeback date in the amortization schedule: the money
         // collected goes down, the discount fee earned is read again at the lower total, and the expected payment of
-        // the day goes up. The charged-back repayment and everything before today stay as they are.
-        amortizationScheduleWriteService.applyChargeback(loan, transactionDate, principalPortion);
+        // the day goes up. The charged-back repayment and everything before today stay as they are. The fees and
+        // penalties owed again are not in the schedule, as the payments of charges are not.
+        amortizationScheduleWriteService.applyChargeback(loan, transactionDate, allocation.getPrincipalPortion());
 
         stateMachine.determineAndTransition(loan, transactionDate);
         final boolean reopened = loan.getLoanStatus() != oldStatus && loan.getLoanStatus() == LoanStatus.ACTIVE;

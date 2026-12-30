@@ -264,6 +264,31 @@ Debit is always the full amount to `INCOME_FROM_FEES` or `INCOME_FROM_PENALTIES`
 
 Restated on reprocess when the allocation or before/after charge-off routing changes.
 
+[[wc-charge-off-charge-waiver]]
+=== Charge waiver
+
+The entries depend on two conditions: the position of the waiver before or after the charge-off, and the accrual of the charge.
+The unaccrued part is the part of the waived amount that has no accrual. After the waiver, this part does not accrue.
+
+[cols="1,2,2"]
+|===
+|*Part of the waived amount* |*Before the charge-off, or no charge-off* |*After the charge-off*
+
+|Accrued
+|Debit `LOSSES_WRITTEN_OFF`, credit `FEES_RECEIVABLE` / `PENALTIES_RECEIVABLE`
+|Debit `LOSSES_WRITTEN_OFF`, credit `INCOME_FROM_CHARGE_OFF_FEES` / `INCOME_FROM_CHARGE_OFF_PENALTY`
+
+|Unaccrued
+|No entries
+|Debit `FEES_RECEIVABLE` / `PENALTIES_RECEIVABLE`, credit `INCOME_FROM_CHARGE_OFF_FEES` / `INCOME_FROM_CHARGE_OFF_PENALTY`
+|===
+
+The charge-off credits the receivable before the accrual debits it. For the unaccrued part, the waiver makes this debit, because the accrual does not occur.
+
+A replay posts the entries of the waiver again if it removes the charge-off.
+
+If you undo the waiver, the charge accrues again. COB posts the accrual for an active loan. For a closed or overpaid loan, the undo posts the accrual immediately.
+
 == Permissions
 
 [cols="1,1,1"]

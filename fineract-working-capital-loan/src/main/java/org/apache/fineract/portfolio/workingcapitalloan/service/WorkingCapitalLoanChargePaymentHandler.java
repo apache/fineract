@@ -47,7 +47,7 @@ public class WorkingCapitalLoanChargePaymentHandler {
         }
         final BigDecimal newPaid = MathUtil.nullToZero(charge.getAmountPaid()).add(amount);
         charge.setAmountPaid(newPaid);
-        if (newPaid.compareTo(MathUtil.nullToZero(charge.getAmount())) >= 0) {
+        if (newPaid.compareTo(charge.getTotalAmountDue()) >= 0) {
             charge.setPaid(true);
         }
         return new WorkingCapitalLoanChargePaidBy(transaction, charge, amount);

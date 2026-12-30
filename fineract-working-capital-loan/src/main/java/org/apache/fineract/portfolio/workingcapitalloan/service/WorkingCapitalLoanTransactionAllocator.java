@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.workingcapitalloan.service;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -26,6 +27,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAllocationPlan;
+import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAllocationPlan.ChargeAllocation;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAllocationRequest;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBalance;
@@ -50,6 +52,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorkingCapitalLoanTransactionAllocator {
 
+    private static final WorkingCapitalLoanAllocationPlan NOTHING_PAID = new WorkingCapitalLoanAllocationPlan(BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of());
+
     private final WorkingCapitalLoanAllocationRequestFactory allocationRequestFactory;
     private final WorkingCapitalLoanPaymentAllocationProcessor allocationProcessor;
     private final WorkingCapitalLoanAllocationApplier allocationApplier;
@@ -67,22 +72,46 @@ public class WorkingCapitalLoanTransactionAllocator {
             BigDecimal previousPrincipalPortion) {
     }
 
+    /**
+     * What a replay knows about the chargebacks and the waivers that come after a repayment. The amounts are the waived
+     * amounts of each charge that the repayment can pay, because the waiver came after a chargeback.
+     */
+    public interface LaterChargebacks {
+
+        LaterChargebacks NONE = new LaterChargebacks() {
+
+            @Override
+            public Map<Long, BigDecimal> highestPayableWaived() {
+                return Map.of();
+            }
+
+            @Override
+            public Map<Long, BigDecimal> payableWaived(final WorkingCapitalLoanAllocationPlan plan) {
+                return Map.of();
+            }
+        };
+
+        /** The highest possible amounts, for any split of the repayment. */
+        Map<Long, BigDecimal> highestPayableWaived();
+
+        /** The amounts when {@code plan} is the split of the repayment. */
+        Map<Long, BigDecimal> payableWaived(WorkingCapitalLoanAllocationPlan plan);
+    }
+
     public Result allocate(final WorkingCapitalLoan loan, final WorkingCapitalLoanBalance balance,
             final List<WorkingCapitalLoanCharge> charges, final WorkingCapitalLoanTransaction txn) {
         final Map<Long, WorkingCapitalLoanCharge> chargesById = charges.stream()
                 .collect(Collectors.toMap(WorkingCapitalLoanCharge::getId, Function.identity()));
-        return allocate(loan, balance, charges, chargesById, txn);
+        return allocate(loan, balance, charges, chargesById, txn, LaterChargebacks.NONE);
     }
 
     public Result allocate(final WorkingCapitalLoan loan, final WorkingCapitalLoanBalance balance,
             final List<WorkingCapitalLoanCharge> charges, final Map<Long, WorkingCapitalLoanCharge> chargesById,
-            final WorkingCapitalLoanTransaction txn) {
+            final WorkingCapitalLoanTransaction txn, final LaterChargebacks laterChargebacks) {
         // Every transaction type - charge adjustments included - is allocated through the loan's configured payment
         // allocation order for its type (falling back to DEFAULT). An adjustment is therefore not privileged towards
         // the charge it adjusts: it settles charges in the configured order, then principal, then overpayment.
-        final WorkingCapitalLoanAllocationRequest request = allocationRequestFactory.build(loan, balance, charges, txn.getTransactionDate(),
-                txn.getTransactionAmount(), txn.getTypeOf());
-        final WorkingCapitalLoanAllocationPlan plan = allocationProcessor.plan(request);
+        final WorkingCapitalLoanAllocationPlan plan = planWithLaterChargebacks(loan, balance, charges, txn, laterChargebacks);
 
         // Capture the currently-stored allocation state BEFORE the applier mutates the row in place: reading the
         // principal portion afterwards would return the just-written value and desync the caller's schedule undo.
@@ -97,6 +126,51 @@ public class WorkingCapitalLoanTransactionAllocator {
 
         return new Result(applied.allocation(), applied.chargesPaidBy(), plan, allocationChanged, hadStoredAllocation,
                 previousPrincipalPortion);
+    }
+
+    /**
+     * The charges of a replay contain all the waivers from the start. A waiver of a charge that a chargeback made due
+     * again must not change the repayments before that chargeback. Thus, a repayment can also pay a part of the waived
+     * amount. This part can depend on the split of the repayment, because its own chargebacks take back what it paid.
+     */
+    private WorkingCapitalLoanAllocationPlan planWithLaterChargebacks(final WorkingCapitalLoan loan,
+            final WorkingCapitalLoanBalance balance, final List<WorkingCapitalLoanCharge> charges, final WorkingCapitalLoanTransaction txn,
+            final LaterChargebacks laterChargebacks) {
+        final Map<Long, BigDecimal> payableWaived = new HashMap<>(laterChargebacks.highestPayableWaived());
+        // A lower limit on one charge can change what the chargebacks take back of the other charges.
+        for (int attempt = 0; attempt <= charges.size(); attempt++) {
+            final WorkingCapitalLoanAllocationPlan plan = plan(loan, balance, charges, txn, payableWaived);
+            if (payableWaived.isEmpty() || !lowerToLimit(payableWaived, charges, plan, laterChargebacks.payableWaived(plan))) {
+                return plan;
+            }
+        }
+        // The limits do not settle. Then the repayment pays nothing of what only its own chargebacks make payable.
+        return plan(loan, balance, charges, txn, laterChargebacks.payableWaived(NOTHING_PAID));
+    }
+
+    private WorkingCapitalLoanAllocationPlan plan(final WorkingCapitalLoan loan, final WorkingCapitalLoanBalance balance,
+            final List<WorkingCapitalLoanCharge> charges, final WorkingCapitalLoanTransaction txn,
+            final Map<Long, BigDecimal> payableWaived) {
+        final WorkingCapitalLoanAllocationRequest request = allocationRequestFactory.build(loan, balance, charges, txn.getTransactionDate(),
+                txn.getTransactionAmount(), txn.getTypeOf(), payableWaived);
+        return allocationProcessor.plan(request);
+    }
+
+    /** Returns true if the plan pays more of a waived amount than the limit. */
+    private static boolean lowerToLimit(final Map<Long, BigDecimal> payableWaived, final List<WorkingCapitalLoanCharge> charges,
+            final WorkingCapitalLoanAllocationPlan plan, final Map<Long, BigDecimal> limits) {
+        final Map<Long, BigDecimal> paid = plan.chargeAllocations().stream()
+                .collect(Collectors.toMap(ChargeAllocation::chargeId, ChargeAllocation::amount, BigDecimal::add));
+        boolean lowered = false;
+        for (final WorkingCapitalLoanCharge charge : charges) {
+            final BigDecimal limit = limits.getOrDefault(charge.getId(), BigDecimal.ZERO);
+            final BigDecimal payable = charge.getAmountOutstanding().add(limit).max(BigDecimal.ZERO);
+            if (payableWaived.containsKey(charge.getId()) && paid.getOrDefault(charge.getId(), BigDecimal.ZERO).compareTo(payable) > 0) {
+                payableWaived.put(charge.getId(), limit);
+                lowered = true;
+            }
+        }
+        return lowered;
     }
 
     private boolean allocationMatchesPlan(final WorkingCapitalLoanTransactionAllocation allocation,
