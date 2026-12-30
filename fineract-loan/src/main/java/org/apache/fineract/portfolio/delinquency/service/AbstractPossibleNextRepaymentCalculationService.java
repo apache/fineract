@@ -43,8 +43,7 @@ public abstract class AbstractPossibleNextRepaymentCalculationService implements
                 // all strategy works like same as repayment on installment due date.
                 && nextInstallment.getDueDate().isAfter(ThreadLocalContextUtil.getBusinessDate())
                 // there is no overdue / overdue related to that installment is calculated.
-                && !nextInstallment.getFromDate().isEqual(ThreadLocalContextUtil.getBusinessDate())
-                && isDisbursedAmountGreaterThanZero) {
+                && !nextInstallment.getFromDate().isEqual(ThreadLocalContextUtil.getBusinessDate()) && isDisbursedAmountGreaterThanZero) {
             // try to predict future outstanding balances with interest recalculation
             return calculateInterestRecalculationFutureOutstandingValue(loan, nextPaymentDueDate, nextInstallment);
         }
