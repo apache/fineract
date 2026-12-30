@@ -18,11 +18,18 @@
  */
 package org.apache.fineract.portfolio.loanproduct.domain;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
+import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.common.domain.DaysInYearCustomStrategyType;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.apache.fineract.portfolio.loanproduct.exception.LoanProductGeneralRuleException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 class LoanProductTest {
 
@@ -70,6 +77,49 @@ class LoanProductTest {
         Assertions.assertTrue(loanProductWith(LoanScheduleType.PROGRESSIVE, true).supportsDownPaymentCharges());
         Assertions.assertFalse(loanProductWith(LoanScheduleType.PROGRESSIVE, false).supportsDownPaymentCharges());
         Assertions.assertFalse(loanProductWith(LoanScheduleType.CUMULATIVE, true).supportsDownPaymentCharges());
+    }
+
+    @Test
+    void testReadOnlyMinMaxConstraintGettersDoNotInitializeNullField() {
+        LoanProduct loanProduct = new LoanProduct();
+        LoanProductRelatedDetail detail = new LoanProductRelatedDetail();
+        detail.setCurrency(new MonetaryCurrency("USD", 2, 0));
+        loanProduct.setLoanProductRelatedDetail(detail);
+
+        try (MockedStatic<MoneyHelper> moneyHelper = Mockito.mockStatic(MoneyHelper.class)) {
+            moneyHelper.when(MoneyHelper::getRoundingMode).thenReturn(RoundingMode.HALF_EVEN);
+            moneyHelper.when(MoneyHelper::getMathContext).thenReturn(new MathContext(12, RoundingMode.HALF_EVEN));
+
+            Assertions.assertTrue(loanProduct.getMinPrincipalAmount().isZero());
+            Assertions.assertTrue(loanProduct.getMaxPrincipalAmount().isZero());
+            Assertions.assertNull(loanProduct.getMinNominalInterestRatePerPeriod());
+            Assertions.assertNull(loanProduct.getMaxNominalInterestRatePerPeriod());
+            Assertions.assertNull(loanProduct.getMinNumberOfRepayments());
+            Assertions.assertNull(loanProduct.getMaxNumberOfRepayments());
+            Assertions.assertNull(loanProduct.getLoanProductMinMaxConstraints());
+        }
+    }
+
+    @Test
+    void testReadOnlyMinMaxConstraintGettersReturnConfiguredValues() {
+        LoanProduct loanProduct = new LoanProduct();
+        LoanProductRelatedDetail detail = new LoanProductRelatedDetail();
+        detail.setCurrency(new MonetaryCurrency("USD", 2, 0));
+        loanProduct.setLoanProductRelatedDetail(detail);
+        loanProduct.setLoanProductMinMaxConstraints(new LoanProductMinMaxConstraints(BigDecimal.valueOf(100), BigDecimal.valueOf(1000),
+                BigDecimal.valueOf(1.5), BigDecimal.valueOf(15.0), 3, 24));
+
+        try (MockedStatic<MoneyHelper> moneyHelper = Mockito.mockStatic(MoneyHelper.class)) {
+            moneyHelper.when(MoneyHelper::getRoundingMode).thenReturn(RoundingMode.HALF_EVEN);
+            moneyHelper.when(MoneyHelper::getMathContext).thenReturn(new MathContext(12, RoundingMode.HALF_EVEN));
+
+            Assertions.assertEquals(0, BigDecimal.valueOf(100).compareTo(loanProduct.getMinPrincipalAmount().getAmount()));
+            Assertions.assertEquals(0, BigDecimal.valueOf(1000).compareTo(loanProduct.getMaxPrincipalAmount().getAmount()));
+            Assertions.assertEquals(0, BigDecimal.valueOf(1.5).compareTo(loanProduct.getMinNominalInterestRatePerPeriod()));
+            Assertions.assertEquals(0, BigDecimal.valueOf(15.0).compareTo(loanProduct.getMaxNominalInterestRatePerPeriod()));
+            Assertions.assertEquals(3, loanProduct.getMinNumberOfRepayments());
+            Assertions.assertEquals(24, loanProduct.getMaxNumberOfRepayments());
+        }
     }
 
     private LoanProduct loanProductWith(final LoanScheduleType scheduleType, final boolean enableDownPayment) {

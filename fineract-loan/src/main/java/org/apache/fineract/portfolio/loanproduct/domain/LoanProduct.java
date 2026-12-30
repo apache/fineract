@@ -560,11 +560,13 @@ public class LoanProduct extends AbstractPersistableCustom<Long> {
     }
 
     public Money getMinPrincipalAmount() {
-        return Money.of(this.loanProductRelatedDetail.getCurrency(), loanProductMinMaxConstraints().getMinPrincipal());
+        return Money.of(this.loanProductRelatedDetail.getCurrency(),
+                this.loanProductMinMaxConstraints != null ? this.loanProductMinMaxConstraints.getMinPrincipal() : null);
     }
 
     public Money getMaxPrincipalAmount() {
-        return Money.of(this.loanProductRelatedDetail.getCurrency(), loanProductMinMaxConstraints().getMaxPrincipal());
+        return Money.of(this.loanProductRelatedDetail.getCurrency(),
+                this.loanProductMinMaxConstraints != null ? this.loanProductMinMaxConstraints.getMaxPrincipal() : null);
     }
 
     public BigDecimal getNominalInterestRatePerPeriod() {
@@ -576,11 +578,11 @@ public class LoanProduct extends AbstractPersistableCustom<Long> {
     }
 
     public BigDecimal getMinNominalInterestRatePerPeriod() {
-        return loanProductMinMaxConstraints().getMinNominalInterestRatePerPeriod();
+        return this.loanProductMinMaxConstraints != null ? this.loanProductMinMaxConstraints.getMinNominalInterestRatePerPeriod() : null;
     }
 
     public BigDecimal getMaxNominalInterestRatePerPeriod() {
-        return loanProductMinMaxConstraints().getMaxNominalInterestRatePerPeriod();
+        return this.loanProductMinMaxConstraints != null ? this.loanProductMinMaxConstraints.getMaxNominalInterestRatePerPeriod() : null;
     }
 
     public Integer getNumberOfRepayments() {
@@ -588,11 +590,11 @@ public class LoanProduct extends AbstractPersistableCustom<Long> {
     }
 
     public Integer getMinNumberOfRepayments() {
-        return loanProductMinMaxConstraints().getMinNumberOfRepayments();
+        return this.loanProductMinMaxConstraints != null ? this.loanProductMinMaxConstraints.getMinNumberOfRepayments() : null;
     }
 
     public Integer getMaxNumberOfRepayments() {
-        return loanProductMinMaxConstraints().getMaxNumberOfRepayments();
+        return this.loanProductMinMaxConstraints != null ? this.loanProductMinMaxConstraints.getMaxNumberOfRepayments() : null;
     }
 
     public LoanProductMinMaxConstraints loanProductMinMaxConstraints() {
