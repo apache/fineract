@@ -91,13 +91,35 @@ tasks.register('waitForFineract') {
 
 // -PtestTenants=default,it2 runs one test JVM for each of these tenants at the same time. The tenants have to exist, see
 // scripts/add-e2e-tenants.sh. Classes with @Tag("exclusive") use a fixed port or change a setting of the whole server, so
-// run them without this property.
+// the task exclusiveTest runs them afterwards, one at a time:
+//   ./gradlew --continue -PtestTenants=default,it2 :integration-tests:test :integration-tests:exclusiveTest
 def testTenants = providers.gradleProperty('testTenants').getOrElse('')
 if (testTenants) {
-    tasks.named('test', Test) {
+    def test = tasks.named('test', Test) {
         maxParallelForks = testTenants.split(',').length
+        // The tests only call the server. The default of 4g for each JVM does not fit on a CI runner several times.
+        maxHeapSize = '1536m'
         systemProperty 'fineract.it.tenants', testTenants
         systemProperty 'fineract.it.tenants.lock-dir', layout.buildDirectory.dir('test-tenants').get().asFile.path
+        useJUnitPlatform { excludeTags 'exclusive' }
+    }
+    tasks.register('exclusiveTest', Test) {
+        description = 'Runs the integration tests that need the server on their own'
+        group = 'verification'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        maxHeapSize = '1536m'
+        useJUnitPlatform { includeTags 'exclusive' }
+        // A CI shard can have no exclusive class
+        failOnNoDiscoveredTests = false
+        filter.failOnNoMatchingTests = false
+        systemProperty 'fineract.test.database', providers.gradleProperty('testDatabaseEngine').getOrElse('postgresql')
+        develocity.testRetry {
+            failOnPassedAfterRetry = false
+            maxRetries = 2
+            maxFailures = 20
+        }
+        mustRunAfter(test)
     }
 }
 
