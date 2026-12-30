@@ -55,6 +55,7 @@ public class LoanPointInTimeServiceImpl implements LoanPointInTimeService {
     private final LoanPointInTimeData.Mapper dataMapper;
     private final EntityManager entityManager;
     private final LoanArrearsAgingService arrearsAgingService;
+    private final LoanBalanceService loanBalanceService;
 
     @Override
     public LoanPointInTimeData retrieveAt(Long loanId, LocalDate date) {
@@ -186,7 +187,7 @@ public class LoanPointInTimeServiceImpl implements LoanPointInTimeService {
             loan.getActiveCharges().stream().filter(charge -> charge.isTrancheDisbursementChargeOf(tranche))
                     .forEach(charge -> charge.resetToOriginal(loan.getCurrency()));
         }
-        loan.getLoanRepaymentScheduleDetail().setPrincipal(loan.getDisbursedAmount());
+        loan.getLoanRepaymentScheduleDetail().setPrincipal(loanBalanceService.getDisbursedAmount(loan));
     }
 
     private void validateSingularRetrieval(Long loanId, LocalDate date) {
