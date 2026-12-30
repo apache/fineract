@@ -452,8 +452,9 @@ public class LoanProductToGLAccountMappingHelper extends ProductToGLAccountMappi
                     deleteProductToGLAccountMapping(loanProductId, PortfolioProductType.LOAN,
                             AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue());
                 } else {
-                    mergeLoanToLiabilityAccountMappingChanges(element, LoanProductAccountingParams.DEFERRED_INCOME_LIABILITY.getValue(),
-                            loanProductId, AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue(),
+                    mergeLoanToAssetOrLiabilityAccountMappingChanges(element,
+                            LoanProductAccountingParams.DEFERRED_INCOME_LIABILITY.getValue(), loanProductId,
+                            AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue(),
                             AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.toString(), changes);
                 }
             }

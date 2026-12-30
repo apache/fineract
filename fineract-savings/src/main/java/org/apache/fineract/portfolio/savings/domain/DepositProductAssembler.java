@@ -83,6 +83,7 @@ import org.apache.fineract.portfolio.savings.SavingsInterestCalculationDaysInYea
 import org.apache.fineract.portfolio.savings.SavingsInterestCalculationType;
 import org.apache.fineract.portfolio.savings.SavingsPeriodFrequencyType;
 import org.apache.fineract.portfolio.savings.SavingsPostingInterestPeriodType;
+import org.apache.fineract.portfolio.savings.data.DepositProductValidator;
 import org.apache.fineract.portfolio.savings.data.SavingsProductValidator;
 import org.apache.fineract.portfolio.tax.domain.TaxGroup;
 import org.apache.fineract.portfolio.tax.domain.TaxGroupRepositoryWrapper;
@@ -191,7 +192,7 @@ public class DepositProductAssembler {
         // update product reference
         productTermAndPreClosure.updateProductReference(fixedDepositProduct);
 
-        fixedDepositProduct.validateDomainRules();
+        DepositProductValidator.validateFixedDepositProduct(fixedDepositProduct);
 
         return fixedDepositProduct;
     }
@@ -290,7 +291,7 @@ public class DepositProductAssembler {
         productTermAndPreClosure.updateProductReference(recurringDepositProduct);
         productRecurringDetail.updateProductReference(recurringDepositProduct);
 
-        recurringDepositProduct.validateDomainRules();
+        DepositProductValidator.validateRecurringDepositProduct(recurringDepositProduct);
 
         return recurringDepositProduct;
     }

@@ -158,6 +158,22 @@ public interface WorkingCapitalLoanTransactionRepository extends JpaRepository<W
     List<TransactionDateAndAmountHolder> fetchTransactionDateAndPrincipalPortion(@Param("wcLoanId") Long wcLoanId,
             @Param("transactionTypes") List<LoanTransactionType> transactionTypes);
 
+    /**
+     * The total amount of the non-reversed transactions of the given types that did not pay charges, for each
+     * transaction date: the principal portion plus the overpayment portion.
+     */
+    @Query("""
+            SELECT t.transactionDate, SUM(a.principalPortion + a.overpaymentPortion)
+            FROM WorkingCapitalLoanTransaction t
+            JOIN t.allocation a
+            WHERE t.reversed = FALSE
+            AND t.wcLoan.id = :wcLoanId
+            AND t.transactionType in :transactionTypes
+            GROUP BY t.transactionDate
+            """)
+    List<TransactionDateAndAmountHolder> fetchTransactionDateAndAmountWithoutCharges(@Param("wcLoanId") Long wcLoanId,
+            @Param("transactionTypes") List<LoanTransactionType> transactionTypes);
+
     /** The total amount of the non-reversed chargebacks of the loan for each transaction date. */
     default List<TransactionDateAndAmountHolder> findActiveChargebackAmounts(final Long wcLoanId) {
         return fetchTransactionDateAndAmount(wcLoanId, List.of(LoanTransactionType.CHARGEBACK));

@@ -133,6 +133,11 @@ final class ChargeUpdateValidator implements ConstraintValidator<ValidChargeUpda
             if (!timeType.isAllowedSavingsChargeTime()) {
                 valid = violation(context, MSG_PREFIX + "charge-time-type.not-allowed-for-savings}", CHARGE_TIME_TYPE);
             }
+            if (effectiveChargeCalculationType != null && !(timeType.isWithdrawalFee() || timeType.isSavingsNoActivityFee())
+                    && ChargeCalculationType.fromInt(effectiveChargeCalculationType).isPercentageOfAmount()) {
+                valid = violation(context, MSG_PREFIX + "charge-calculation-type.percentage-only-for-withdrawal-or-no-activity}",
+                        CHARGE_CALCULATION_TYPE);
+            }
             // when the charge time becomes monthly, feeOnMonthDay and feeInterval become mandatory
             if (timeType.isMonthlyFee()) {
                 if (request.feeOnMonthDayAsMonthDay() == null) {
@@ -170,7 +175,8 @@ final class ChargeUpdateValidator implements ConstraintValidator<ValidChargeUpda
             if (!calculationType.isAllowedSavingsChargeCalculationType()) {
                 valid = violation(context, MSG_PREFIX + "charge-calculation-type.not-allowed-for-savings}", CHARGE_CALCULATION_TYPE);
             }
-            if (!(timeType.isWithdrawalFee() || timeType.isSavingsNoActivityFee()) && calculationType.isPercentageOfAmount()) {
+            if (!isChanged(effectiveChargeTimeType, charge.getChargeTimeType())
+                    && !(timeType.isWithdrawalFee() || timeType.isSavingsNoActivityFee()) && calculationType.isPercentageOfAmount()) {
                 valid = violation(context, MSG_PREFIX + "charge-calculation-type.percentage-only-for-withdrawal-or-no-activity}",
                         CHARGE_CALCULATION_TYPE);
             }

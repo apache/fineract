@@ -505,6 +505,7 @@ public class WorkingCapitalLoanChargeWritePlatformServiceImpl implements Working
         if (transactionFinder.isBeforeActiveChargeOff(loan, waiverTx)) {
             transactionReprocessingService.reprocessTransactions(loan);
             delinquencyClassification = delinquencyRangeScheduleService.reprocessSchedulePeriods(loan);
+            breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
         }
 
         final LoanStatus oldStatus = loan.getLoanStatus();

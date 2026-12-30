@@ -108,8 +108,8 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
 
             // Handle Write Offs / interest waive / charge waive (amortized with deferred booking uses deferred JE)
             else if (transactionType.isWaiveCharges() && isAmortizedDeferredReceivableBooked(loanTransactionDTO)) {
-                // Waive dated after charge-off: receivable/deferred already cleared, no waive journals. Otherwise the
-                // waive is not markedAsChargeOff and posts Dr deferred / Cr receivable as usual.
+                // An amortized waive posts Dr deferred / Cr receivable only when apply linked it to the Deferred
+                // Charge.
                 if (!loanDTO.isMarkedAsChargeOff()) {
                     createJournalEntriesForAmortizedChargeWaiver(loanDTO, loanTransactionDTO, office);
                 }

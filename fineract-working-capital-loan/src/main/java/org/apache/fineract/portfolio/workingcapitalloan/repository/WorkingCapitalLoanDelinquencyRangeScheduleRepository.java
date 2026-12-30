@@ -91,6 +91,9 @@ public interface WorkingCapitalLoanDelinquencyRangeScheduleRepository
 
     boolean existsByLoanId(Long loanId);
 
+    /** Whether a chargeback after the maturity date started a period of the loan. */
+    boolean existsByLoanIdAndPreviousToDateBeforeChargebackIsNotNull(Long loanId);
+
     @Modifying(flushAutomatically = true)
     @Query("delete from WorkingCapitalLoanDelinquencyRangeSchedule s where s.loan.id = :loanId")
     void deleteByLoanId(@Param("loanId") Long loanId);

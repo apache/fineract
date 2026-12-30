@@ -271,6 +271,11 @@ public abstract class TestContextKey {
     public static final String USD_SAVINGS_ACCOUNT_DEPOSIT_RESPONSE = "usdSavingsAccountDepositResponse";
     public static final String EUR_SAVINGS_ACCOUNT_WITHDRAW_RESPONSE = "eurSavingsAccountWithdrawResponse";
     public static final String USD_SAVINGS_ACCOUNT_WITHDRAW_RESPONSE = "usdSavingsAccountWithdrawResponse";
+    public static final String FIXED_DEPOSIT_PRODUCT_CREATE_RESPONSE = "fixedDepositProductCreateResponse";
+    public static final String FIXED_DEPOSIT_ACCOUNT_CREATE_RESPONSE = "fixedDepositAccountCreateResponse";
+    public static final String FIXED_DEPOSIT_ACCOUNT_APPROVE_RESPONSE = "fixedDepositAccountApproveResponse";
+    public static final String FIXED_DEPOSIT_ACCOUNT_ACTIVATE_RESPONSE = "fixedDepositAccountActivateResponse";
+    public static final String FIXED_DEPOSIT_ACCOUNT_TRANSACTION_ID = "fixedDepositAccountTransactionId";
     public static final String LOAN_FRAUD_MODIFY_RESPONSE = "loanFraudModifyResponse";
     public static final String DEFAULT_SAVINGS_PRODUCT_CREATE_RESPONSE_EUR = "defaultSavingsProductCreateResponseEur";
     public static final String DEFAULT_SAVINGS_PRODUCT_CREATE_RESPONSE_USD = "defaultSavingsProductCreateResponseUsd";

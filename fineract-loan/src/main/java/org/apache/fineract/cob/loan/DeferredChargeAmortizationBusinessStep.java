@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeAmortizationProcessingService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformService;
 import org.springframework.stereotype.Component;
@@ -38,16 +39,37 @@ public class DeferredChargeAmortizationBusinessStep implements LoanCOBBusinessSt
     @Override
     public Loan execute(final Loan loan) {
         if (!loan.getLoanProductRelatedDetail().isEnableChargeAmortization() || loan.isChargedOff()) {
-            // Remaining deferred income was released on charge-off. Do not create new deferrals or amortize while
-            // charged off — otherwise post-charge-off AM would credit expense without a RELATED link and undo could
-            // not reverse them cleanly.
+            // Charge-off already created and released remaining unrecognized. Later charges added while charged off
+            // are still not deferred.
             return loan;
         }
 
         final LocalDate businessDate = DateUtils.getBusinessLocalDate();
-        loanDeferredChargeWritePlatformService.createDueSpecifiedDueDateDeferrals(loan, businessDate);
+        loanDeferredChargeWritePlatformService.createDueSpecifiedDueDateDeferrals(loan, businessDate, false);
+        if (loan.isContractTermination()) {
+            releaseContractTerminationIfDue(loan, businessDate);
+        }
         loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationTillDate(loan, businessDate, true);
         return loan;
+    }
+
+    /**
+     * Future-dated termination keeps daily amortization until the termination date. On and after that date, create any
+     * specified-due-date deferral still missing, catch up balances dated before the termination date, and release
+     * remaining income on the termination date. A charge added after termination waits until its due date. Already
+     * released balances are left for the following tillDate run so a later charge adjustment posts AM_ADJ on the
+     * adjustment date.
+     */
+    private void releaseContractTerminationIfDue(final Loan loan, final LocalDate businessDate) {
+        final LoanTransaction termination = loan.findContractTerminationTransaction();
+        if (termination == null) {
+            return;
+        }
+        final LocalDate terminationDate = termination.getTransactionDate() != null ? termination.getTransactionDate() : businessDate;
+        if (businessDate.isBefore(terminationDate)) {
+            return;
+        }
+        loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnContractTermination(loan, termination);
     }
 
     @Override

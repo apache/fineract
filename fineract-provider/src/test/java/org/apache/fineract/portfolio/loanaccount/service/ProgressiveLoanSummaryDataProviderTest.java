@@ -61,7 +61,7 @@ class ProgressiveLoanSummaryDataProviderTest {
                 new InterestScheduleModelRepositoryWrapperImpl(null, null, processor, null, null));
         final EMICalculator emiCalculator = mock(EMICalculator.class);
         final ProgressiveLoanSummaryDataProvider provider = new ProgressiveLoanSummaryDataProvider(emiCalculator,
-                mock(LoanRepositoryWrapper.class), modelRepository);
+                mock(LoanRepositoryWrapper.class), modelRepository, mock(LoanDeferredChargeReadPlatformService.class));
 
         final LoanRepaymentScheduleInstallment currentInstallment = mock(LoanRepaymentScheduleInstallment.class);
         when(currentInstallment.getFromDate()).thenReturn(LocalDate.of(2024, 3, 1));

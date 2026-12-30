@@ -37,6 +37,8 @@ public interface LoanDeferredChargeBalanceRepository
 
     Optional<LoanDeferredChargeBalance> findByLoanChargeIdAndDeletedFalseAndClosedFalse(Long loanChargeId);
 
+    Optional<LoanDeferredChargeBalance> findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(Long loanId, Long loanChargeId);
+
     /**
      * Any non-deleted balance for the charge, open or closed. Used when creating or reversing a deferral so a closed
      * balance (fully amortized) still blocks a second DEFERRED_CHARGE and can still be reversed on undo.
@@ -46,6 +48,9 @@ public interface LoanDeferredChargeBalanceRepository
     Optional<LoanDeferredChargeBalance> findByLoanIdAndLoanTransactionIdAndDeletedFalseAndClosedFalse(Long loanId, Long loanTransactionId);
 
     Optional<LoanDeferredChargeBalance> findByLoanTransactionId(Long loanTransactionId);
+
+    @Query("SELECT b FROM LoanDeferredChargeBalance b WHERE b.loan.id = :loanId AND b.deleted = FALSE ORDER BY b.date, b.createdDate")
+    List<LoanDeferredChargeBalance> findAllByLoanIdAndDeletedFalse(@Param("loanId") Long loanId);
 
     /**
      * Open deferred charge balance whose DEFERRED_CHARGE base transaction is linked from {@code transactionId} (waive

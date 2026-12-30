@@ -688,6 +688,12 @@ final class LoansApiResourceSwagger {
             @Schema(example = "0.000000")
             public BigDecimal totalInterestRefund;
             public BigDecimal totalFeeRefund;
+            @Schema(example = "0.000000")
+            public BigDecimal totalDeferredChargeIncome;
+            @Schema(example = "0.000000")
+            public BigDecimal totalDeferredChargeIncomeRecognized;
+            @Schema(example = "0.000000")
+            public BigDecimal totalDeferredChargeIncomeUnrecognized;
             public Set<GetLoansLoanIdOverdueCharges> overdueCharges;
             @Schema(example = "1")
             public Long chargeOffReasonId;

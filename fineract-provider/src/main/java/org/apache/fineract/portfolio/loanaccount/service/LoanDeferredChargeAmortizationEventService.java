@@ -30,7 +30,9 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBu
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanWaiveChargeUndoBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanTransactionContractTerminationPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoContractTerminationBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMappingRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -66,6 +68,10 @@ public class LoanDeferredChargeAmortizationEventService {
                 new LoanAdjustTransactionListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanWaiveChargeUndoBusinessEvent.class,
                 new LoanWaiveChargeUndoListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanTransactionContractTerminationPostBusinessEvent.class,
+                new LoanContractTerminationListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanUndoContractTerminationBusinessEvent.class,
+                new LoanUndoContractTerminationListener());
     }
 
     /**
@@ -94,10 +100,7 @@ public class LoanDeferredChargeAmortizationEventService {
             return false;
         }
         final LoanStatus status = loan.getStatus();
-        if (!(status.isClosedObligationsMet() || status.isClosedWrittenOff() || status.isOverpaid())) {
-            return false;
-        }
-        return hasOpenBalances(loan);
+        return status.isClosedObligationsMet() || status.isClosedWrittenOff() || status.isOverpaid();
     }
 
     private boolean hasOpenBalances(final Loan loan) {
@@ -225,6 +228,47 @@ public class LoanDeferredChargeAmortizationEventService {
         @Override
         public void onBusinessEvent(final LoanWaiveChargeUndoBusinessEvent event) {
             releaseRestoredIncomeOnSoldLoan(event.get().getLoan());
+        }
+    }
+
+    private final class LoanContractTerminationListener
+            implements BusinessEventListener<LoanTransactionContractTerminationPostBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanTransactionContractTerminationPostBusinessEvent event) {
+            final LoanTransaction loanTransaction = event.get();
+            final Loan loan = loanTransaction.getLoan();
+            if (loan.getLoanProductRelatedDetail().isEnableChargeAmortization() && loan.isContractTermination()
+                    && loanTransaction.getTypeOf().isContractTermination()) {
+                final LocalDate terminationDate = loanTransaction.getTransactionDate() != null ? loanTransaction.getTransactionDate()
+                        : DateUtils.getBusinessLocalDate();
+                // Future-dated termination keeps daily amortization until the termination date; COB releases then.
+                if (terminationDate.isAfter(DateUtils.getBusinessLocalDate())) {
+                    log.debug("Skipping deferred charge release for future-dated contract termination on loan {} dated {}", loan.getId(),
+                            terminationDate);
+                    return;
+                }
+                // Create specified-due-date deferrals even when no balance exists yet: a charge due on or after the
+                // termination date is recognized on the termination date.
+                log.debug("Loan contract termination on deferred charge amortization for loan {}", loan.getId());
+                loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnContractTermination(loan,
+                        loanTransaction);
+            }
+        }
+    }
+
+    private final class LoanUndoContractTerminationListener implements BusinessEventListener<LoanUndoContractTerminationBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanUndoContractTerminationBusinessEvent event) {
+            final LoanTransaction loanTransaction = event.get();
+            final Loan loan = loanTransaction.getLoan();
+            if (loan.getLoanProductRelatedDetail().isEnableChargeAmortization() && loanTransaction.getTypeOf().isContractTermination()
+                    && !loan.isContractTermination()) {
+                log.debug("Loan undo contract termination on deferred charge amortization for loan {}", loan.getId());
+                loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnUndoContractTermination(loanTransaction);
+                releaseRestoredIncomeOnSoldLoan(loan);
+            }
         }
     }
 }

@@ -38,6 +38,7 @@ import org.apache.fineract.portfolio.loanaccount.data.LoanPointInTimeData;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.arrears.LoanArrearsData;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,6 +74,7 @@ public class LoanPointInTimeServiceImpl implements LoanPointInTimeService {
             int chargeCount = loan.getCharges().size();
             removeAfterDateTransactions(loan, date);
             removeAfterDateCharges(loan, date);
+            undoAfterDateTranches(loan, date);
             int afterRemovalTxCount = loan.getLoanTransactions().size();
             int afterRemovalChargeCount = loan.getCharges().size();
 
@@ -159,6 +161,32 @@ public class LoanPointInTimeServiceImpl implements LoanPointInTimeService {
 
     private void removeAfterDateTransactions(Loan loan, LocalDate date) {
         loan.removeLoanTransactions(tx -> DateUtils.isAfter(tx.getTransactionDate(), date));
+    }
+
+    private void undoAfterDateTranches(Loan loan, LocalDate date) {
+        List<LoanDisbursementDetails> disbursedTranches = loan.getDisbursementDetails().stream()
+                .filter(tranche -> tranche.actualDisbursementDate() != null).toList();
+        List<LoanDisbursementDetails> laterTranches = disbursedTranches.stream()
+                .filter(tranche -> DateUtils.isAfter(tranche.actualDisbursementDate(), date)).toList();
+        // A date before the first disbursal already reports nothing disbursed, and no schedule can be built on zero
+        // principal
+        if (laterTranches.isEmpty() || laterTranches.size() == disbursedTranches.size()) {
+            return;
+        }
+
+        // Same as undoing a disbursal: an expected tranche is only no longer disbursed, while a tranche of a product
+        // without expected disbursements did not exist before it was disbursed
+        for (LoanDisbursementDetails tranche : laterTranches) {
+            if (loan.loanProduct().isDisallowExpectedDisbursements()) {
+                tranche.reverse();
+            } else {
+                tranche.updateActualDisbursementDate(null);
+            }
+            // Its fee was not paid yet either, and the loan summary counts what the charge says was paid
+            loan.getActiveCharges().stream().filter(charge -> charge.isTrancheDisbursementChargeOf(tranche))
+                    .forEach(charge -> charge.resetToOriginal(loan.getCurrency()));
+        }
+        loan.getLoanRepaymentScheduleDetail().setPrincipal(loan.getDisbursedAmount());
     }
 
     private void validateSingularRetrieval(Long loanId, LocalDate date) {

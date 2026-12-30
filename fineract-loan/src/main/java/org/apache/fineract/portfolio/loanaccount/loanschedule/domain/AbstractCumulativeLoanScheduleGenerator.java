@@ -886,7 +886,18 @@ public abstract class AbstractCumulativeLoanScheduleGenerator implements LoanSch
                     } else if (scheduleParams.getLoanRepaymentScheduleTransactionProcessor() != null) {
                         LocalDate applicableDate = getNextRestScheduleDate(transactionDate.minusDays(1), loanApplicationTerms,
                                 holidayDetailDTO);
-                        if (DateUtils.isBefore(applicableDate, scheduledDueDate)) {
+                        // On the disbursement date there is no installment yet. For strategies that pay interest
+                        // before principal in advance, let the first installment be created before allocating the
+                        // repayment. Otherwise the entire amount is treated as principal at the first rest date.
+                        boolean repaymentOnDisbursementDate = scheduleParams.isFirstPeriod()
+                                && DateUtils.isEqual(transactionDate, scheduleParams.getPeriodStartDate())
+                                && DateUtils.isEqual(transactionDate, loanApplicationTerms.getExpectedDisbursementDate())
+                                && detail.getTransaction().isRepayment();
+                        boolean interestBeforePrincipal = scheduleParams.getLoanRepaymentScheduleTransactionProcessor()
+                                .isInterestBeforePrincipalForPaymentInAdvance();
+                        boolean restFrequencyUsesRepaymentPeriod = loanApplicationTerms.getRecalculationFrequencyType().isSameAsRepayment();
+                        if (DateUtils.isBefore(applicableDate, scheduledDueDate)
+                                && !(repaymentOnDisbursementDate && interestBeforePrincipal && restFrequencyUsesRepaymentPeriod)) {
                             List<LoanTransaction> currentTransactions = createCurrentTransactionList(detail);
                             Money unprocessed = scheduleParams.getLoanRepaymentScheduleTransactionProcessor()
                                     .handleRepaymentSchedule(currentTransactions, currency, scheduleParams.getInstallments(), loanCharges);
@@ -2724,16 +2735,7 @@ public abstract class AbstractCumulativeLoanScheduleGenerator implements LoanSch
 
     private LocalDate getNextRestScheduleDate(LocalDate startDate, LoanApplicationTerms loanApplicationTerms,
             final HolidayDetailDTO holidayDetailDTO) {
-        LocalDate nextScheduleDate;
-        if (loanApplicationTerms.getRecalculationFrequencyType().isSameAsRepayment()) {
-            nextScheduleDate = getScheduledDateGenerator().generateNextScheduleDateStartingFromDisburseDateOrRescheduleDate(startDate,
-                    loanApplicationTerms, holidayDetailDTO);
-        } else {
-            CalendarInstance calendarInstance = loanApplicationTerms.getRestCalendarInstance();
-            nextScheduleDate = CalendarUtils.getNextScheduleDate(calendarInstance.getCalendar(), startDate);
-        }
-
-        return nextScheduleDate;
+        return getScheduledDateGenerator().getNextRestScheduleDate(startDate, loanApplicationTerms, holidayDetailDTO);
     }
 
     private LocalDate getNextCompoundScheduleDate(LocalDate startDate, LoanApplicationTerms loanApplicationTerms,
@@ -2764,10 +2766,8 @@ public abstract class AbstractCumulativeLoanScheduleGenerator implements LoanSch
             final LoanApplicationTerms loanApplicationTerms, final MathContext mc, Loan loan, final HolidayDetailDTO holidayDetailDTO,
             final LoanRepaymentScheduleTransactionProcessor loanRepaymentScheduleTransactionProcessor) {
 
-        LocalDate calculateTill = onDate;
-        if (loanApplicationTerms.getPreClosureInterestCalculationStrategy().calculateTillRestFrequencyEnabled()) {
-            calculateTill = getNextRestScheduleDate(onDate.minusDays(1), loanApplicationTerms, holidayDetailDTO);
-        }
+        LocalDate calculateTill = getScheduledDateGenerator().getPrepaymentInterestCalculationDate(onDate, loanApplicationTerms,
+                holidayDetailDTO);
 
         LoanScheduleDTO loanScheduleDTO = rescheduleNextInstallments(mc, loanApplicationTerms, loan, holidayDetailDTO,
                 loanRepaymentScheduleTransactionProcessor, onDate, calculateTill);

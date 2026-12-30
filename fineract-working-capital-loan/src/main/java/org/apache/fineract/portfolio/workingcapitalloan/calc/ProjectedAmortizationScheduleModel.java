@@ -86,7 +86,7 @@ import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCap
 @Slf4j
 public final class ProjectedAmortizationScheduleModel {
 
-    private static final String MODEL_VERSION = "11";
+    private static final String MODEL_VERSION = "12";
 
     /**
      * Cap on Total Days: beyond this the schedule materialises an unreasonable number of rows and the EIR is
@@ -392,14 +392,14 @@ public final class ProjectedAmortizationScheduleModel {
         Objects.requireNonNull(adjustmentDate, "adjustmentDate");
         Objects.requireNonNull(amount, "amount");
         principalAdjustments.add(new PrincipalAdjustment(calculateAllocationDate(adjustmentDate, currentFirstPeriodDayOffset()), //
-                money(amount)));
+                money(amount), adjustmentDate));
         rebuildPayments();
     }
 
     /**
      * Removes a principal adjustment recorded by {@link #applyPrincipalAdjustment(LocalDate, BigDecimal)} and rebuilds
-     * the payment list. The date is clamped the same way, so the same arguments find the same adjustment; when the
-     * clamp has moved since (the first period offset changed), the latest adjustment of the same amount is taken.
+     * the payment list. Matches on the day of the refund and its amount. When no adjustment has that day, the latest
+     * adjustment of the same amount is taken.
      */
     public void undoPrincipalAdjustment(final LocalDate adjustmentDate, final BigDecimal amount) {
         Objects.requireNonNull(adjustmentDate, "adjustmentDate");
@@ -407,9 +407,8 @@ public final class ProjectedAmortizationScheduleModel {
         if (amount.signum() == 0) {
             return;
         }
-        final LocalDate allocationDate = calculateAllocationDate(adjustmentDate, currentFirstPeriodDayOffset());
         final PrincipalAdjustment adjustment = principalAdjustments.stream()
-                .filter(a -> a.date().equals(allocationDate) && a.amount().getAmount().compareTo(amount) == 0).findFirst()
+                .filter(a -> a.effectiveDate().equals(adjustmentDate) && a.amount().getAmount().compareTo(amount) == 0).findFirst()
                 .or(() -> principalAdjustments.reversed().stream().filter(a -> a.amount().getAmount().compareTo(amount) == 0).findFirst())
                 .orElseThrow(() -> new IllegalStateException(
                         "principal adjustment not found: date=" + adjustmentDate + " with amount=" + amount));
@@ -1065,7 +1064,7 @@ public final class ProjectedAmortizationScheduleModel {
         // catch-up machinery would bill them as missed and the NPV would be taken from the wrong days.
         final LocalDate reachedDate = currentDate != null && rateChangeDate.isAfter(currentDate) ? currentDate : rateChangeDate;
         updateCalculatedTillDate(reachedDate);
-        // Moving the date reached lengthens the schedule, and both the clamp and the balance check below are measured
+        // Moving the date reached lengthens the schedule, and both the clamp and the payoff check below are measured
         // against it, so the old schedule must not be the one they read.
         invalidateDerivedPayments();
 
@@ -1079,10 +1078,10 @@ public final class ProjectedAmortizationScheduleModel {
         // second would overwrite the first: a change the loan still reports as in force, silently absent from the
         // schedule it was meant to re-rate. Kept raw, the walk resolves a date before the first instalment onto the
         // first day instead, where a later change supersedes an earlier one as it does on any other day.
-        final LocalDate effectiveDate = clampToLastScheduledDay(rateChangeDate);
-        if (owedOn(effectiveDate).signum() <= 0) {
-            throw new IllegalArgumentException("balance at a rate change must be positive");
-        }
+        //
+        // Not clamped after a payoff either. The change re-prices nothing then, but a chargeback can make principal
+        // owed again after it, and the instalments from that day on use the new rate.
+        final LocalDate effectiveDate = isPaidOffBefore(rateChangeDate) ? rateChangeDate : clampToLastScheduledDay(rateChangeDate);
 
         // Appending only. Dropping the later changes to make room - which is what this used to do - left a backdated
         // call returning normally having silently deleted them, and the schedule wrong with no signal. The service
@@ -1100,22 +1099,12 @@ public final class ProjectedAmortizationScheduleModel {
         rebuildPayments();
     }
 
-    /**
-     * What the loan still owes going into {@code date}: the balance the day before it closed on, or the whole net
-     * disbursement when the date is the first instalment. Read off the finished schedule rather than re-walked, so it
-     * is the same figure the schedule is showing.
-     */
-    private BigDecimal owedOn(final LocalDate date) {
+    /** Whether the last row before {@code date} is a known row on which the loan owes nothing. */
+    private boolean isPaidOffBefore(final LocalDate date) {
         materializeDerivedPayments();
-        BigDecimal owed = netDisbursementAmount.getAmount();
-        for (final ProjectedPayment payment : projectedPayments) {
-            if (payment.paymentNo() <= 0 || !payment.date().isBefore(date)) {
-                continue;
-            }
-            final Money actual = payment.actualBalance();
-            owed = actual != null ? actual.getAmount() : payment.expectedBalance().getAmount();
-        }
-        return owed;
+        return projectedPayments.stream().filter(payment -> payment.paymentNo() > 0 && payment.date().isBefore(date))
+                .reduce((first, second) -> second).map(ProjectedPayment::actualBalance).filter(balance -> balance.getAmount().signum() <= 0)
+                .isPresent();
     }
 
     /**
@@ -1328,8 +1317,16 @@ public final class ProjectedAmortizationScheduleModel {
     public record RateChangeSolve(LocalDate effectiveDate, Money periodPayment, int term, BigDecimal eir, BigDecimal calculatedAnnualEir) {
     }
 
-    /** Principal re-injected on a date by an over-refunding credit balance refund. */
-    public record PrincipalAdjustment(LocalDate date, Money amount) {
+    /**
+     * Principal re-injected by an over-refunding credit balance refund: {@code date} is the period it is placed on,
+     * {@code refundDate} the day of the refund. Models written before the refund day was kept carry no
+     * {@code refundDate} and read it as the period date.
+     */
+    public record PrincipalAdjustment(LocalDate date, Money amount, LocalDate refundDate) {
+
+        public LocalDate effectiveDate() {
+            return refundDate != null ? refundDate : date;
+        }
     }
 
     /**
