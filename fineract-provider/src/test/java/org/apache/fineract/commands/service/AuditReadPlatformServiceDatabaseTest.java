@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 
 import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,7 @@ class AuditReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     private static final long SECOND_AUDIT_ID = 990_002L;
     private static final long THIRD_AUDIT_ID = 990_003L;
     private static final long CHECKER_ROLE_ID = 990_401L;
+    private static final long BRANCH_ID = 990_501L;
     private static final long MIFOS_USER_ID = 1L;
     // the search template's action name query before it moved to QueryDSL, run here as the reference
     private static final String NATIVE_ACTION_NAMES_SQL = "SELECT distinct(action_name) as actionName, "
@@ -160,6 +162,8 @@ class AuditReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
         jdbcTemplate.update("delete from m_appuser_role where role_id = ?", CHECKER_ROLE_ID);
         jdbcTemplate.update("delete from m_role_permission where role_id = ?", CHECKER_ROLE_ID);
         jdbcTemplate.update("delete from m_role where id = ?", CHECKER_ROLE_ID);
+        jdbcTemplate.update("update m_appuser set office_id = 1 where id = ?", MIFOS_USER_ID);
+        jdbcTemplate.update("delete from m_office where id = ?", BRANCH_ID);
         ThreadLocalContextUtil.reset();
     }
 
@@ -326,8 +330,34 @@ class AuditReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
         assertEquals(List.of(AUDIT_ID), testEntryIds(auditReadPlatformService.retrieveAllEntriesToBeChecked(request, false)));
     }
 
+    @Test
+    void checkerOfABranchSeesTheRequestsMadeInItsOfficeOrBelow() {
+        awaitApproval(AUDIT_ID);
+        jdbcTemplate.update("insert into m_office (id, parent_id, hierarchy, name, opening_date) values (?, 1, ?, 'Audit test branch', ?)",
+                BRANCH_ID, "." + BRANCH_ID + ".", Date.valueOf("2026-01-01"));
+        jdbcTemplate.update("update m_appuser set office_id = ? where id = ?", BRANCH_ID, MIFOS_USER_ID);
+
+        assertEquals(List.of(AUDIT_ID), entriesToCheckIn("."));
+        assertEquals(List.of(AUDIT_ID), entriesToCheckIn("." + BRANCH_ID + "."));
+        assertEquals(List.of(), entriesToCheckIn("." + BRANCH_ID + ".1."));
+        assertEquals(List.of(), entriesToCheckIn(".990502."));
+    }
+
+    @Test
+    void checkerOfABranchDoesNotSeeTheRequestsOfTheHeadOffice() {
+        awaitApproval(AUDIT_ID);
+
+        assertEquals(List.of(), entriesToCheckIn("." + BRANCH_ID + "."));
+    }
+
+    private List<Long> entriesToCheckIn(final String checkerHierarchy) {
+        when(currentUser.getOffice().getHierarchy()).thenReturn(checkerHierarchy);
+        return testEntryIds(auditReadPlatformService.retrieveAllEntriesToBeChecked(new MakerCheckerRequest(), false));
+    }
+
+    /** A request that waits for a checker has no office of its own yet. */
     private void awaitApproval(final long auditId) {
-        jdbcTemplate.update("update m_portfolio_command_source set status = 2 where id = ?", auditId);
+        jdbcTemplate.update("update m_portfolio_command_source set status = 2, office_id = null where id = ?", auditId);
     }
 
     /**

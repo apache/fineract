@@ -128,6 +128,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     private static final QMSavingsAccount SAVINGS_ACCOUNT = new QMSavingsAccount("s");
     private static final QREnumValue PROCESSING_RESULT = new QREnumValue("ev");
     private static final QMOffice SCOPE_OFFICE = new QMOffice("o2");
+    private static final QMOffice MAKER_OFFICE = new QMOffice("mo");
     private static final QMPermission PERMISSION = new QMPermission("p");
     private static final QMRolePermission ROLE_PERMISSION = new QMRolePermission("rp");
     private static final QMRole ROLE = new QMRole("r");
@@ -278,6 +279,18 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     }
 
     /**
+     * Data scoping of the requests that wait for a checker: a checker sees those made in its own office or an office
+     * below it, which are the ones it may approve, reject or delete. The request itself has no office until it is
+     * processed.
+     */
+    private static SQLQuery<Tuple> scopeToMakerOffice(final SQLQuery<Tuple> query, final String hierarchy) {
+        if (!hierarchy.equals(".")) {
+            query.join(MAKER_OFFICE).on(MAKER_OFFICE.id.eq(MAKER.officeId).and(MAKER_OFFICE.hierarchy.like(hierarchy + "%")));
+        }
+        return query;
+    }
+
+    /**
      * The audit filters of an {@link AuditRequest}.
      */
     private static Predicate auditFilters(final AuditRequest auditRequest) {
@@ -352,7 +365,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     @Transactional(readOnly = true)
     public List<AuditData> retrieveAllEntriesToBeChecked(final MakerCheckerRequest makerCheckerRequest, final boolean includeJson) {
         final AppUser currentUser = this.context.authenticatedUser();
-        final SQLQuery<Tuple> query = scopeToOffice(selectAudits(includeJson), currentUser.getOffice().getHierarchy());
+        final SQLQuery<Tuple> query = scopeToMakerOffice(selectAudits(includeJson), currentUser.getOffice().getHierarchy());
 
         // without one of these permissions, a checker only sees the commands it holds the _CHECKER permission for
         if (currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER")) {

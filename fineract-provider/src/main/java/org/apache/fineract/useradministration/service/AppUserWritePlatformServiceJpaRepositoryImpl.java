@@ -201,6 +201,12 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
             final AppUser userToUpdate = this.appUserRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
             PermissionDelegationValidator.validateMayManageUser(currentUser, userToUpdate);
 
+            // Checked before the password is compared with the current and previous ones, so that the response does not
+            // tell a caller who may not change it whether it matches
+            if (command.hasParameter(AppUserConstants.PASSWORD)) {
+                PermissionDelegationValidator.validateMayChangeSignInDetails(currentUser, userToUpdate);
+            }
+
             final String encodedPassword = getEncodedPassword(userToUpdate, command);
             final AppUserPreviousPassword currentPasswordToSaveAsPreview = getCurrentPasswordToSaveAsPreview(userToUpdate, command,
                     encodedPassword);

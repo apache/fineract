@@ -567,6 +567,8 @@ Feature: Maker-checker
     Given Maker-checker approval is required for permission "<permission>"
     When "maker" submits <method> "<path>" with command "<command>" and body '<body>'
     Then The submitted command awaits approval
+    Then The maker-checker list of "checker of the branch" contains the submitted command
+    Then The maker-checker list of "checker of the sibling branch" does not contain the submitted command
     Then "checker of the sibling branch" cannot approve the submitted command because the maker's office is outside its own
     Then "checker of the sibling branch" cannot reject the submitted command because the maker's office is outside its own
     Then "checker of the sibling branch" cannot delete the submitted command because the maker's office is outside its own
@@ -593,6 +595,7 @@ Feature: Maker-checker
     Given Maker-checker approval is required for permission "UPDATE_CLIENT"
     When "maker" submits PUT "clients/{clientId}" with command "" and body '{"firstname":"Maker","lastname":"Approved{unique}"}'
     Then The submitted command awaits approval
+    Then The maker-checker list of "checker of the head office" contains the submitted command
     When "checker of the head office" approves the submitted command
     Then Field "lastname" of "clients/{clientId}" is "Approved{unique}"
 
@@ -608,6 +611,7 @@ Feature: Maker-checker
     Given Maker-checker approval is required for permission "UPDATE_CLIENT"
     When "maker of the head office" submits PUT "clients/{clientId}" with command "" and body '{"firstname":"Maker","lastname":"Approved{unique}"}'
     Then The submitted command awaits approval
+    Then The maker-checker list of "checker of the branch" does not contain the submitted command
     Then "checker of the branch" cannot approve the submitted command because the maker's office is outside its own
     Then "checker of the branch" cannot reject the submitted command because the maker's office is outside its own
     Then Field "lastname" of "clients/{clientId}" is not "Approved{unique}"

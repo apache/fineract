@@ -35,6 +35,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -151,6 +152,22 @@ public class MakerCheckerStepDef extends AbstractStepDef {
         assertThat(exception.getStatus()).isEqualTo(403);
         assertThat(exception.getMessage()).contains("doesn't have enough permissions");
         awaitsApproval();
+    }
+
+    @Then("The maker-checker list of {string} contains the submitted command")
+    public void listContainsCommand(final String alias) {
+        assertThat(idsToCheck(alias)).contains(commandId());
+    }
+
+    @Then("The maker-checker list of {string} does not contain the submitted command")
+    public void listDoesNotContainCommand(final String alias) {
+        assertThat(idsToCheck(alias)).doesNotContain(commandId());
+    }
+
+    private List<Long> idsToCheck(final String alias) {
+        final List<Long> ids = new ArrayList<>();
+        ok(() -> user(alias).get("makercheckers", Map.of())).forEach(entry -> ids.add(entry.get("id").asLong()));
+        return ids;
     }
 
     private void createUser(final String alias, final Long officeId, final String permissions) {

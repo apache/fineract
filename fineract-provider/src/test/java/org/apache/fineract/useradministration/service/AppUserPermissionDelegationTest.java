@@ -28,6 +28,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -270,6 +271,34 @@ class AppUserPermissionDelegationTest {
         managedUser(loanOfficer);
 
         assertRejectedUpdate(json);
+    }
+
+    @Test
+    void sendingTheCurrentPasswordOfAUserWithMorePermissionsIsRejectedLikeAnyOther() {
+        actingAs(userAdmin);
+        managedUser(loanOfficer);
+
+        assertRejectedUpdate("{\"password\": \"old\", \"repeatPassword\": \"old\"}");
+    }
+
+    @Test
+    void aPreviousPasswordOfAUserWithMorePermissionsIsNotLookedUp() {
+        actingAs(userAdmin);
+        managedUser(loanOfficer);
+
+        assertRejectedUpdate(PASSWORD_JSON);
+
+        verifyNoInteractions(appUserPreviousPasswordRepository);
+    }
+
+    @Test
+    void sendingTheCurrentPasswordOfACoveredUserIsAllowed() {
+        actingAs(userAdmin);
+        final AppUser managed = managedUser(userCreator);
+
+        underTest.updateUser(MANAGED_USER_ID, command("{\"firstname\": \"Jane\", \"password\": \"old\", \"repeatPassword\": \"old\"}"));
+
+        assertEquals("Jane", managed.getFirstname());
     }
 
     @Test
