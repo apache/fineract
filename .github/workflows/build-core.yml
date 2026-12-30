@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 60
     outputs:
       tests: ${{ steps.detect.outputs.tests }}
+      database: ${{ steps.detect.outputs.database }}
 
     env:
       TZ: Asia/Kolkata
@@ -49,7 +50,8 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ]; then
             ./scripts/detect-ci-changes.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
           else
-            echo 'tests=true' | tee -a "$GITHUB_OUTPUT"
+            # The database checks compare a pull request with its target branch
+            printf 'tests=true\ndatabase=false\n' | tee -a "$GITHUB_OUTPUT"
           fi
 
       - name: Build Fineract

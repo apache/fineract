@@ -21,7 +21,8 @@
 #
 # Usage: ./scripts/detect-ci-changes.sh BASE HEAD
 #
-# tests=false   only documentation or repository metadata changed
+# tests=false      only documentation or repository metadata changed
+# database=false   no Liquibase changelog changed
 
 set -euo pipefail
 
@@ -35,8 +36,12 @@ trap 'rm -f "$files"' EXIT
 git diff --name-only --no-renames -z "$BASE" "$HEAD" > "$files"
 
 tests=false
+database=false
 
 while IFS= read -r -d '' file; do
+  case "$file" in
+    */db/*.xml) database=true ;;
+  esac
   case "$file" in
     *.md | *.adoc | fineract-doc/* | .agents/* | .claude/* | .asf.yaml | .mailmap | .all-contributorsrc | renovate.json | \
       .github/dependabot.yml | .github/ISSUE_TEMPLATE/* | .github/workflows/cleanup-artifacts.yml | \
@@ -47,3 +52,4 @@ while IFS= read -r -d '' file; do
 done < "$files"
 
 echo "tests=$tests"
+echo "database=$database"

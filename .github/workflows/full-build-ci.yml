@@ -221,14 +221,14 @@ jobs:
   run-liquibase-backward-compatibility:
     # Starts after the regression safety check, also when it fails, to limit concurrent jobs.
     needs: [build-core, run-regression-safety-db-changes]
-    if: ${{ !cancelled() && needs.build-core.result == 'success' && needs.build-core.outputs.tests == 'true' }}
+    if: ${{ !cancelled() && needs.build-core.result == 'success' && needs.build-core.outputs.database == 'true' }}
     uses: $/.github/workflows/verify-liquibase-backward-compatibility.yml
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-liquibase-ddl-safety:
     needs: build-core
-    if: ${{ needs.build-core.outputs.tests == 'true' }}
+    if: ${{ needs.build-core.outputs.database == 'true' }}
     uses: $/.github/workflows/verify-liquibase-ddl-safety.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -238,7 +238,7 @@ jobs:
   run-liquibase-dml-safety:
     # Starts after the DDL check, also when it fails, to limit concurrent jobs.
     needs: [build-core, run-liquibase-ddl-safety]
-    if: ${{ !cancelled() && needs.build-core.result == 'success' && needs.build-core.outputs.tests == 'true' }}
+    if: ${{ !cancelled() && needs.build-core.result == 'success' && needs.build-core.outputs.database == 'true' }}
     uses: $/.github/workflows/verify-liquibase-dml-safety.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -247,7 +247,7 @@ jobs:
 
   run-regression-safety-db-changes:
     needs: build-core
-    if: ${{ needs.build-core.outputs.tests == 'true' }}
+    if: ${{ needs.build-core.outputs.database == 'true' }}
     uses: $/.github/workflows/regression-safety-db-changes.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
