@@ -47,7 +47,7 @@ jobs:
         github.event_name != 'schedule' &&
         vars.ENABLE_PRIVATE_REPOSITORY_CI != 'true'
       }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Private repository CI disabled
