@@ -42,43 +42,24 @@ runs:
         WORKERS_MAX: ${{ inputs.workers-max }}
       run: "$GITHUB_ACTION_PATH/../../scripts/gradle-memory-budget.sh"
 
-    - name: Build Avro Java SDK
+    # One Gradle run. Several runs with different tasks compiled most of the code twice and took 40% longer.
+    # More than 2 workers do not help, because the OpenAPI generators run one at a time.
+    - name: Build Fineract
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: ./gradlew :fineract-avro-schemas:buildJavaSdk
-
-    - name: Compile Fineract Provider
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: ./gradlew :fineract-provider:compileJava
-
-    - name: Generate Fineract Git Properties
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: ./gradlew :fineract-provider:generateGitProperties
+      run: |
+        ./gradlew build \
+          :fineract-avro-schemas:buildJavaSdk :fineract-provider:generateGitProperties \
+          :fineract-client:buildJavaSdk :fineract-client-feign:buildJavaSdk \
+          -x test -x cucumber -x doc -x javadoc -x javadocJar -x checkstyleMain -x checkstyleTest -x checkstyleJmh \
+          -x spotbugsMain -x spotbugsTest -x spotlessCheck -x spotlessApply -x rat
 
     - name: Verify generated git.properties
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: test -f fineract-provider/build/generated-resources/git/git.properties
 
-    - name: Build Fineract Client Java SDK
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: ./gradlew :fineract-client:buildJavaSdk
-
-    - name: Build Fineract Client Feign Java SDK
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: ./gradlew :fineract-client-feign:buildJavaSdk
-
-    - name: Build Fineract
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: ./gradlew build -x test -x cucumber -x doc -x javadoc -x javadocJar -x checkstyleMain -x checkstyleTest -x checkstyleJmh -x spotbugsMain -x spotbugsTest -x spotlessCheck -x spotlessApply -x rat
-
-    # The seven builds above share one daemon, which is why they do not use --no-daemon.
-    # Stop it here so an idle build JVM is never left alive alongside whatever the calling
+    # The build above uses a daemon. Stop it here so an idle build JVM is never left alive alongside whatever the calling
     # job runs next (org.gradle.daemon.idletimeout is 3h, so it would not expire on its own).
     - name: Stop Gradle daemon
       shell: bash
