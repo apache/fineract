@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.workingcapitalloan.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -54,6 +55,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -143,6 +146,15 @@ class WorkingCapitalLoanChargeAccrualChargebackTest {
 
         verify(transactionRepository, never()).saveAndFlush(any());
         verify(accountingProcessor, never()).postJournalEntries(any(), any(), any(), anyBoolean());
+    }
+
+    @ParameterizedTest(name = "accrued {0}, waived before {1}, waived {2}")
+    @CsvSource({ "0, 0, 10, 10", "10, 0, 10, 0", "0, 0, 6, 6", "6, 0, 6, 4", "4, 6, 4, 0", "0, 6, 4, 4" })
+    void onlyTheAmountThatDoesNotAccrueIsUnaccrued(final String accrued, final BigDecimal waivedBefore, final BigDecimal waived,
+            final BigDecimal expected) {
+        accrued(accrued);
+
+        assertEquals(0, expected.compareTo(underTest.calculateUnaccruedWaivedAmount(fee, waivedBefore, waived)));
     }
 
     private void accrued(final String amount) {

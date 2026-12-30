@@ -130,6 +130,9 @@ class WorkingCapitalLoanBreachChargebackTest {
 
         when(repository.findByLoanIdOrderByPeriodNumberAsc(LOAN_ID)).thenAnswer(invocation -> List.copyOf(periods));
         when(repository.findTopByLoanIdOrderByPeriodNumberDesc(LOAN_ID)).thenAnswer(invocation -> Optional.of(periods.getLast()));
+        when(repository.findByLoanIdAndBreachIsNullAndToDateLessThanEqualOrderByPeriodNumberAsc(any(), any()))
+                .thenAnswer(invocation -> periods.stream().filter(period -> period.getBreach() == null)
+                        .filter(period -> !period.getToDate().isAfter(invocation.getArgument(1))).toList());
         when(repository.saveAllAndFlush(any())).thenAnswer(invocation -> {
             final Iterable<WorkingCapitalLoanBreachSchedule> saved = invocation.getArgument(0);
             saved.forEach(period -> {
@@ -288,6 +291,68 @@ class WorkingCapitalLoanBreachChargebackTest {
 
         assertPeriod(1, "1000", "400", "600", true);
         assertPeriod(2, "1050", "0", "1050", null);
+    }
+
+    /**
+     * The overpayment pays the full chargeback, so no period starts. The undo of the payoff opens the loan again, and
+     * the COB then makes the periods. The breach flag stays empty until the evaluation, which reports the change.
+     */
+    @Test
+    void aPeriodGeneratedAfterTheChargebackIncludesIt() {
+        addPeriod(1, "1000", false);
+        principalOutstanding("0");
+        postChargeback(40, "50");
+        assertThat(periods).hasSize(1);
+
+        principalOutstanding("8050");
+        businessDate(65);
+        assertThat(underTest.generateNextPeriodIfNeeded(loan, START.plusDays(65))).isTrue();
+
+        assertThat(periods).hasSize(3);
+        assertPeriod(1, "1000", "1000", "0", false);
+        assertPeriod(2, "1050", "0", "1050", null);
+        assertThat(period(2).getBaseMinPaymentAmount()).isEqualByComparingTo(BASE);
+        assertThat(period(2).getChargebackAmount()).isEqualByComparingTo("50");
+        assertPeriod(3, "1000", "0", "1000", null);
+
+        assertThat(underTest.evaluateBreach(loan, START.plusDays(65))).isTrue();
+        assertPeriod(2, "1050", "0", "1050", true);
+    }
+
+    /**
+     * The customer paid while the loan was overpaid, so the repayments were in no period. The loan is open again when
+     * the COB makes the periods. The repayment in period 2 is less than the raised minimum payment, and the repayment
+     * in period 3 is sufficient.
+     */
+    @Test
+    void aPeriodGeneratedAfterARepaymentCountsIt() {
+        addPeriod(1, "0", true);
+        businessDate(65);
+        chargebacks(chargeback(40, "50"));
+        when(transactionRepository.fetchTransactionDateAndAmount(LOAN_ID, LoanTransactionType.getRepaymentLikeTransactionTypes()))
+                .thenReturn(List.of(new TransactionDateAndAmountHolder(START.plusDays(5), new BigDecimal("7")),
+                        new TransactionDateAndAmountHolder(START.plusDays(41), new BigDecimal("30")),
+                        new TransactionDateAndAmountHolder(START.plusDays(42), BASE),
+                        new TransactionDateAndAmountHolder(START.plusDays(62), new BigDecimal("1200"))));
+
+        underTest.generateNextPeriodIfNeeded(loan, START.plusDays(65));
+
+        assertThat(periods).hasSize(3);
+        assertPeriod(1, "1000", "0", "1000", true);
+        assertPeriod(2, "1050", "1030", "20", null);
+        assertPeriod(3, "1000", "1200", "0", false);
+    }
+
+    @Test
+    void aPeriodGeneratedAfterTheChargebackIgnoresItWhenTheSettingIsOff() {
+        details.setChargebackRaisesBreachMinimumPayment(false);
+        addPeriod(1, "1000", false);
+        businessDate(65);
+        chargebacks(chargeback(40, "50"));
+
+        underTest.generateNextPeriodIfNeeded(loan, START.plusDays(35));
+
+        assertPeriod(2, "1000", "0", "1000", null);
     }
 
     @Test

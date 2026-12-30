@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,6 +131,23 @@ class WorkingCapitalLoanChargebackAllocatorTest {
         assertChargedBack(PENALTY, "5", "5");
         assertChargedBack(FEE_1, "10", "10");
         assertChargedBack(FEE_2, "15", "15");
+    }
+
+    /**
+     * The database does not keep the order of the payments of one repayment. The split must not depend on the order in
+     * which the caller gives them. If it does, a replay between two chargebacks can take more than was paid on a fee.
+     */
+    @Test
+    void theOrderOfThePaidByRowsDoesNotChangeTheSplit() {
+        assertPortions(chargeback("8", "0"), "0", "3", "5", "0");
+        assertChargedBack(FEE_1, "3", "3");
+        assertChargedBack(FEE_2, "0", "0");
+
+        Collections.reverse(paidBy);
+
+        assertPortions(chargeback("15", "8"), "0", "15", "0", "0");
+        assertChargedBack(FEE_1, "10", "10");
+        assertChargedBack(FEE_2, "8", "8");
     }
 
     @Test

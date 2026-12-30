@@ -374,6 +374,10 @@ public class EventCheckHelper {
         assertThat(actual).as(description).isEqualByComparingTo(expected);
     }
 
+    private static boolean isSameAmount(final BigDecimal first, final BigDecimal second) {
+        return first != null && second != null && first.compareTo(second) == 0;
+    }
+
     public void loanDisbursalTransactionEventCheck(PostLoansLoanIdResponse loanDisburseResponse) {
         waitForTransactionCommit();
         Long disbursementTransactionId = loanDisburseResponse.getSubResourceId();
@@ -914,11 +918,9 @@ public class EventCheckHelper {
     }
 
     private boolean chargesMatch(final List<WorkingCapitalLoanChargeDataV1> charges, final List<Map<String, String>> expectedCharges) {
-        return charges != null && charges.size() == expectedCharges.size() && IntStream.range(0, expectedCharges.size())
-                .allMatch(i -> expectedCharges.get(i).entrySet().stream().allMatch(expected -> {
-                    final BigDecimal actual = chargeAmountOf(charges.get(i), expected.getKey());
-                    return actual != null && actual.compareTo(new BigDecimal(expected.getValue())) == 0;
-                }));
+        return charges != null && charges.size() == expectedCharges.size()
+                && IntStream.range(0, expectedCharges.size()).allMatch(i -> expectedCharges.get(i).entrySet().stream().allMatch(
+                        expected -> isSameAmount(chargeAmountOf(charges.get(i), expected.getKey()), new BigDecimal(expected.getValue()))));
     }
 
     private BigDecimal chargeAmountOf(final WorkingCapitalLoanChargeDataV1 charge, final String columnName) {
@@ -1208,10 +1210,16 @@ public class EventCheckHelper {
     }
 
     public void workingCapitalLoanPeriodPaymentRateChangedEventCheck(final Long loanId) {
-        workingCapitalLoanEventMatchesApiCheck(WorkingCapitalLoanPeriodPaymentRateChangedEvent.class, loanId, (event, body) -> {
-            assertAmountEquals("paymentRate", event.getPaymentRate(), body.getPaymentRate());
-            assertAmountEquals("effectivePaymentRate", event.getEffectivePaymentRate(), body.getEffectivePaymentRate());
-        });
+        waitForTransactionCommit();
+        final GetWorkingCapitalLoansLoanIdResponse body = fetchWorkingCapitalLoan(loanId);
+        // The store can hold the event of an earlier rate change on the same loan. Thus, wait for the event with the
+        // current rate.
+        eventAssertion.assertLatestEventMeeting(WorkingCapitalLoanPeriodPaymentRateChangedEvent.class, loanId,
+                event -> isSameAmount(event.getEffectivePaymentRate(), body.getEffectivePaymentRate())).extractingData(event -> {
+                    assertAmountEquals("paymentRate", event.getPaymentRate(), body.getPaymentRate());
+                    assertAmountEquals("effectivePaymentRate", event.getEffectivePaymentRate(), body.getEffectivePaymentRate());
+                    return null;
+                });
     }
 
     public void workingCapitalLoanDelinquencyScheduleChangedEventCheck(final Long loanId) {
