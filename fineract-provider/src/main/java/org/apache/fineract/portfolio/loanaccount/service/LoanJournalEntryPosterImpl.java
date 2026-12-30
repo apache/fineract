@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -109,11 +110,20 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
 
     @Override
     public boolean isAccountingClosedFor(final LoanTransaction loanTransaction) {
-        if (loanTransaction.getLoan().isAccountingDisabledOnLoanProduct()) {
+        return isAccountingClosedFor(loanTransaction.getLoan(), loanTransaction.getOffice().getId(), loanTransaction.getTransactionDate());
+    }
+
+    @Override
+    public boolean isAccountingClosedFor(final Loan loan, final LocalDate transactionDate) {
+        return isAccountingClosedFor(loan, loan.getOfficeId(), transactionDate);
+    }
+
+    private boolean isAccountingClosedFor(final Loan loan, final Long officeId, final LocalDate transactionDate) {
+        if (loan.isAccountingDisabledOnLoanProduct()) {
             return false;
         }
-        final GLClosure latestClosure = glClosureRepository.getLatestGLClosureByBranch(loanTransaction.getOffice().getId());
-        return latestClosure != null && !DateUtils.isBefore(latestClosure.getClosingDate(), loanTransaction.getTransactionDate());
+        final GLClosure latestClosure = glClosureRepository.getLatestGLClosureByBranch(officeId);
+        return latestClosure != null && !DateUtils.isBefore(latestClosure.getClosingDate(), transactionDate);
     }
 
     @Override
