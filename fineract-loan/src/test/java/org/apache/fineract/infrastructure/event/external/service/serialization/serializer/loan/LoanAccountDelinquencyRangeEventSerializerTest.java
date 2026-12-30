@@ -369,11 +369,13 @@ public class LoanAccountDelinquencyRangeEventSerializerTest {
         ConfigurationDomainService configurationDomainService = Mockito.mock(ConfigurationDomainService.class);
         when(configurationDomainService.getNextPaymentDateConfigForLoan()).thenReturn(NextPaymentDueDateConfig.EARLIEST_UNPAID_DATE);
 
+        LoanBalanceService loanBalanceService = Mockito.mock(LoanBalanceService.class);
         DelinquencyReadPlatformService delinquencyReadPlatformService = new DelinquencyReadPlatformServiceImpl(repositoryRange,
                 repositoryBucket, minimumPaymentPeriodAndRuleRepository, repositoryLoanDelinquencyTagHistory, mapperRange, mapperBucket,
                 mapperLoanDelinquencyTagHistory, loanRepository, loanDelinquencyDomainService, repositoryLoanInstallmentDelinquencyTag,
                 loanDelinquencyActionRepository, delinquencyEffectivePauseHelper, configurationDomainService,
-                Mockito.mock(LoanTransactionRepository.class), Mockito.mock(PossibleNextRepaymentCalculationServiceDiscovery.class));
+                Mockito.mock(LoanTransactionRepository.class), Mockito.mock(PossibleNextRepaymentCalculationServiceDiscovery.class),
+                loanBalanceService);
 
         LoanProduct loanProduct = Mockito.mock(LoanProduct.class);
         when(loanProduct.isMultiDisburseLoan()).thenReturn(false);
@@ -400,7 +402,7 @@ public class LoanAccountDelinquencyRangeEventSerializerTest {
         when(transaction2.getAmount()).thenReturn(BigDecimal.TEN);
         when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
         when(loan.getApprovedPrincipal()).thenReturn(BigDecimal.TEN);
-        when(loan.getDisbursedAmount()).thenReturn(BigDecimal.ONE);
+        when(loanBalanceService.getDisbursedAmount(loan)).thenReturn(BigDecimal.ONE);
         ReflectionTestUtils.setField(loan, "loanTransactions", List.of(transaction1, transaction2));
         when(loan.getLoanTransactions()).thenReturn(List.of(transaction1, transaction2));
         when(loanDelinquencyDomainService.getOverdueCollectionData(Mockito.any(), Mockito.anyList())).thenReturn(collectionData);

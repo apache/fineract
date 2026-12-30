@@ -66,6 +66,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.exception.LoanProductGeneralRuleException;
 import org.jspecify.annotations.NonNull;
@@ -92,6 +93,7 @@ public class DelinquencyReadPlatformServiceImpl implements DelinquencyReadPlatfo
     protected final ConfigurationDomainService configurationDomainService;
     protected final LoanTransactionRepository loanTransactionRepository;
     protected final PossibleNextRepaymentCalculationServiceDiscovery possibleNextRepaymentCalculationServiceDiscovery;
+    protected final LoanBalanceService loanBalanceService;
 
     @Override
     public List<DelinquencyRangeData> retrieveAllDelinquencyRanges() {
@@ -206,7 +208,8 @@ public class DelinquencyReadPlatformServiceImpl implements DelinquencyReadPlatfo
                     .getService(loan);
             if (possibleNextRepaymentCalculationService != null) {
                 collectionData.setNextPaymentAmount(
-                        possibleNextRepaymentCalculationService.possibleNextRepaymentAmount(loan, collectionData.getNextPaymentDueDate()));
+                        possibleNextRepaymentCalculationService.possibleNextRepaymentAmount(loan, collectionData.getNextPaymentDueDate(),
+                                MathUtil.isGreaterThanZero(loanBalanceService.getDisbursedAmount(loan))));
             }
 
             final LoanTransaction lastPayment = loan.getLastPaymentTransaction();
@@ -263,7 +266,7 @@ public class DelinquencyReadPlatformServiceImpl implements DelinquencyReadPlatfo
             approvedWithOverApplied = approvedWithOverApplied.subtract(expectedDisbursementAmount);
         }
 
-        BigDecimal availableDisbursementAmount = approvedWithOverApplied.subtract(loan.getDisbursedAmount());
+        BigDecimal availableDisbursementAmount = approvedWithOverApplied.subtract(loanBalanceService.getDisbursedAmount(loan));
 
         if (loan.getLoanRepaymentScheduleDetail().isEnableIncomeCapitalization()) {
             final LoanSummary loanSummary = loan.getSummary();
@@ -280,7 +283,7 @@ public class DelinquencyReadPlatformServiceImpl implements DelinquencyReadPlatfo
     }
 
     private BigDecimal calculateAvailableDisbursementAmount(@NonNull final Loan loan) {
-        BigDecimal availableDisbursementAmount = loan.getApprovedPrincipal().subtract(loan.getDisbursedAmount());
+        BigDecimal availableDisbursementAmount = loan.getApprovedPrincipal().subtract(loanBalanceService.getDisbursedAmount(loan));
         if (loan.getLoanRepaymentScheduleDetail().isEnableIncomeCapitalization()) {
             final LoanSummary loanSummary = loan.getSummary();
             if (loanSummary != null) {

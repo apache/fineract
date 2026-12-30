@@ -33,6 +33,7 @@ import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.junit.jupiter.api.AfterAll;
@@ -339,6 +340,46 @@ class LoanBalanceServiceTest {
         assertThat(money.getAmount()).isZero();
     }
 
+    @Test
+    void disbursedAmountSumsActualDisbursedTranchesAndIgnoresUndisbursed() {
+        LoanDisbursementDetails disbursementDetails1 = disbursementDetails(TODAY, BigDecimal.valueOf(200));
+        LoanDisbursementDetails disbursementDetails2 = disbursementDetails(null, BigDecimal.valueOf(150));
+        LoanDisbursementDetails disbursementDetails3 = disbursementDetails(TODAY, BigDecimal.valueOf(75));
+        Loan loan = withDisbursementDetails(disbursementDetails1, disbursementDetails2, disbursementDetails3);
+
+        BigDecimal money = service.getDisbursedAmount(loan);
+
+        assertThat(money).isEqualTo(BigDecimal.valueOf(275));
+    }
+
+    @Test
+    void disbursedAmountReturnsZeroWhenNoTranchesDisbursed() {
+        LoanDisbursementDetails disbursementDetails = disbursementDetails(null, BigDecimal.valueOf(200));
+        Loan loan = withDisbursementDetails(disbursementDetails);
+
+        BigDecimal money = service.getDisbursedAmount(loan);
+
+        assertThat(money).isZero();
+    }
+
+    @Test
+    void disbursedAmountReturnNetDisbursementAmountForNonMultiLoan() {
+        Loan loan = withNonMultiDisbursement(TODAY, BigDecimal.valueOf(235));
+
+        BigDecimal money = service.getDisbursedAmount(loan);
+
+        assertThat(money).isEqualTo(BigDecimal.valueOf(235));
+    }
+
+    @Test
+    void disbursedAmountReturnZeroForNonMultiLoan() {
+        Loan loan = withNonMultiDisbursement(null, BigDecimal.valueOf(235));
+
+        BigDecimal money = service.getDisbursedAmount(loan);
+
+        assertThat(money).isZero();
+    }
+
     private static Loan loanWithInstallment(LoanRepaymentScheduleInstallment... installments) {
         Loan loan = mock(Loan.class);
         when(loan.getCurrency()).thenReturn(USD);
@@ -400,5 +441,29 @@ class LoanBalanceServiceTest {
         when(transaction.getAmount(USD)).thenReturn(money);
         when(transaction.isRepaymentLikeType()).thenReturn(isRepaymentLikeType);
         return transaction;
+    }
+
+    private static LoanDisbursementDetails disbursementDetails(LocalDate actualDisbursementDate, BigDecimal principal) {
+        LoanDisbursementDetails loanDisbursementDetails = mock(LoanDisbursementDetails.class);
+        when(loanDisbursementDetails.actualDisbursementDate()).thenReturn(actualDisbursementDate);
+        when(loanDisbursementDetails.getPrincipal()).thenReturn(principal);
+        return loanDisbursementDetails;
+    }
+
+    private static Loan withDisbursementDetails(LoanDisbursementDetails... disbursements) {
+        Loan loan = mock(Loan.class);
+        when(loan.getCurrency()).thenReturn(USD);
+        when(loan.getDisbursementDetails()).thenReturn(List.of(disbursements));
+        when(loan.isMultiDisburmentLoan()).thenReturn(true);
+        return loan;
+    }
+
+    private static Loan withNonMultiDisbursement(LocalDate actualDisbursementDate, BigDecimal amount) {
+        Loan loan = mock(Loan.class);
+        when(loan.getCurrency()).thenReturn(USD);
+        when(loan.getNetDisbursalAmount()).thenReturn(amount);
+        when(loan.isMultiDisburmentLoan()).thenReturn(false);
+        when(loan.getActualDisbursementDate()).thenReturn(actualDisbursementDate);
+        return loan;
     }
 }

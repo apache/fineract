@@ -78,10 +78,10 @@ public class ProgressiveLoanAccountConfiguration {
             LoanTransactionValidator loanTransactionValidator, LoanRepositoryWrapper loanRepositoryWrapper,
             LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository,
             LoanBuyDownFeeBalanceRepository loanBuydownFeeBalanceRepository, LoanTransactionRepository loanTransactionRepository,
-            LoanMaximumAmountCalculator loanMaximumAmountCalculator) {
+            LoanMaximumAmountCalculator loanMaximumAmountCalculator, LoanBalanceService loanBalanceService) {
         return new ProgressiveLoanTransactionValidatorImpl(fromApiJsonHelper, loanTransactionValidator, loanRepositoryWrapper,
                 loanCapitalizedIncomeBalanceRepository, loanBuydownFeeBalanceRepository, loanTransactionRepository,
-                loanMaximumAmountCalculator);
+                loanMaximumAmountCalculator, loanBalanceService);
     }
 
     @Bean

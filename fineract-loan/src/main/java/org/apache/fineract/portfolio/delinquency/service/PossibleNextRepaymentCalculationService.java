@@ -26,5 +26,5 @@ public interface PossibleNextRepaymentCalculationService {
 
     boolean canAccept(Loan loan);
 
-    BigDecimal possibleNextRepaymentAmount(Loan loan, LocalDate nextPaymentDueDate);
+    BigDecimal possibleNextRepaymentAmount(Loan loan, LocalDate nextPaymentDueDate, boolean isDisbursedAmountGreaterThanZero);
 }

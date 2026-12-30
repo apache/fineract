@@ -844,24 +844,6 @@ public class Loan extends AbstractAuditableWithUTCDateTimeCustom<Long> {
                         && DateUtils.isBeforeBusinessDate(disbursementDetail.expectedDisbursementDateAsLocalDate()));
     }
 
-    public BigDecimal getDisbursedAmount() {
-        BigDecimal principal = BigDecimal.ZERO;
-        if (isMultiDisburmentLoan()) {
-            for (LoanDisbursementDetails disbursementDetail : getDisbursementDetails()) {
-                if (disbursementDetail.actualDisbursementDate() != null) {
-                    principal = principal.add(disbursementDetail.getPrincipal());
-                }
-            }
-            return principal;
-        } else {
-            if (this.actualDisbursementDate == null) {
-                return BigDecimal.ZERO;
-            } else {
-                return getNetDisbursalAmount();
-            }
-        }
-    }
-
     public void removeDisbursementDetail() {
         getDisbursementDetails().removeIf(it -> it.actualDisbursementDate() == null);
     }

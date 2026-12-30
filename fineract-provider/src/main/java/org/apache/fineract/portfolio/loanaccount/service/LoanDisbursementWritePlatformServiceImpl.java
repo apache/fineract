@@ -223,7 +223,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
                 // multi-disbursal products
                 final LocalDate artificialExpectedDate = loan.getExpectedDisbursedOnLocalDate();
                 LoanDisbursementDetails disbursementDetail = new LoanDisbursementDetails(artificialExpectedDate, null,
-                        loan.getDisbursedAmount(), null, false);
+                        loanBalanceService.getDisbursedAmount(loan), null, false);
                 disbursementDetail.updateLoan(loan);
                 loan.getAllDisbursementDetails().add(disbursementDetail);
             }
@@ -1290,7 +1290,7 @@ public class LoanDisbursementWritePlatformServiceImpl implements LoanDisbursemen
         loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
         loanScheduleService.regenerateScheduleWithReprocessingTransactions(loan, scheduleGeneratorDTO);
         actualChanges.put("undolastdisbursal", "true");
-        actualChanges.put("disbursedAmount", loan.getDisbursedAmount());
+        actualChanges.put("disbursedAmount", loanBalanceService.getDisbursedAmount(loan));
         loanLifecycleStateMachine.determineAndTransition(loan, loan.getLastUserTransactionDate());
 
         return actualChanges;

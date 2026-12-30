@@ -47,6 +47,7 @@ import org.apache.fineract.portfolio.delinquency.validator.DelinquencyRangeParse
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionReadService;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRepository;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -59,20 +60,20 @@ public class DelinquencyConfiguration {
     @Bean
     @ConditionalOnMissingBean(DelinquencyReadPlatformService.class)
     public DelinquencyReadPlatformService delinquencyReadPlatformService(DelinquencyRangeRepository repositoryRange,
-            DelinquencyBucketRepository repositoryBucket, LoanDelinquencyTagHistoryRepository repositoryLoanDelinquencyTagHistory,
-            DelinquencyMinimumPaymentPeriodAndRuleRepository minimumPaymentPeriodAndRuleRepository, DelinquencyRangeMapper mapperRange,
-            DelinquencyBucketMapper mapperBucket, LoanDelinquencyTagMapper mapperLoanDelinquencyTagHistory, LoanRepository loanRepository,
-            LoanDelinquencyDomainService loanDelinquencyDomainService,
-            LoanInstallmentDelinquencyTagRepository repositoryLoanInstallmentDelinquencyTag,
-            LoanDelinquencyActionRepository loanDelinquencyActionRepository,
-            DelinquencyEffectivePauseHelper delinquencyEffectivePauseHelper, ConfigurationDomainService configurationDomainService,
-            LoanTransactionRepository loanTransactionRepository,
-            PossibleNextRepaymentCalculationServiceDiscovery possibleNextRepaymentCalculationService) {
+                                                                         DelinquencyBucketRepository repositoryBucket, LoanDelinquencyTagHistoryRepository repositoryLoanDelinquencyTagHistory,
+                                                                         DelinquencyMinimumPaymentPeriodAndRuleRepository minimumPaymentPeriodAndRuleRepository, DelinquencyRangeMapper mapperRange,
+                                                                         DelinquencyBucketMapper mapperBucket, LoanDelinquencyTagMapper mapperLoanDelinquencyTagHistory, LoanRepository loanRepository,
+                                                                         LoanDelinquencyDomainService loanDelinquencyDomainService,
+                                                                         LoanInstallmentDelinquencyTagRepository repositoryLoanInstallmentDelinquencyTag,
+                                                                         LoanDelinquencyActionRepository loanDelinquencyActionRepository,
+                                                                         DelinquencyEffectivePauseHelper delinquencyEffectivePauseHelper, ConfigurationDomainService configurationDomainService,
+                                                                         LoanTransactionRepository loanTransactionRepository,
+                                                                         PossibleNextRepaymentCalculationServiceDiscovery possibleNextRepaymentCalculationService, LoanBalanceService loanBalanceService) {
         return new DelinquencyReadPlatformServiceImpl(repositoryRange, repositoryBucket, minimumPaymentPeriodAndRuleRepository,
                 repositoryLoanDelinquencyTagHistory, mapperRange, mapperBucket, mapperLoanDelinquencyTagHistory, loanRepository,
                 loanDelinquencyDomainService, repositoryLoanInstallmentDelinquencyTag, loanDelinquencyActionRepository,
                 delinquencyEffectivePauseHelper, configurationDomainService, loanTransactionRepository,
-                possibleNextRepaymentCalculationService);
+                possibleNextRepaymentCalculationService, loanBalanceService);
     }
 
     @Bean

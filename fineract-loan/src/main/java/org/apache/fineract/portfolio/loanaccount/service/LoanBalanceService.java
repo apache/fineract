@@ -227,7 +227,7 @@ public class LoanBalanceService {
                 charge.resetToOriginal(loan.getCurrency());
             }
         }
-        loan.getLoanRepaymentScheduleDetail().setPrincipal(loan.getDisbursedAmount().subtract(disbursementDetail.getPrincipal()));
+        loan.getLoanRepaymentScheduleDetail().setPrincipal(getDisbursedAmount(loan).subtract(disbursementDetail.getPrincipal()));
         disbursementDetail.updateActualDisbursementDate(null);
         disbursementDetail.reverse();
         updateLoanSummaryDerivedFields(loan);
@@ -427,6 +427,24 @@ public class LoanBalanceService {
         }
 
         return cumulativeInterest;
+    }
+
+    public BigDecimal getDisbursedAmount(Loan loan) {
+        BigDecimal principal = BigDecimal.ZERO;
+        if (loan.isMultiDisburmentLoan()) {
+            for (LoanDisbursementDetails disbursementDetail : loan.getDisbursementDetails()) {
+                if (disbursementDetail.actualDisbursementDate() != null) {
+                    principal = principal.add(disbursementDetail.getPrincipal());
+                }
+            }
+            return principal;
+        } else {
+            if (loan.getActualDisbursementDate() == null) {
+                return BigDecimal.ZERO;
+            } else {
+                return loan.getNetDisbursalAmount();
+            }
+        }
     }
 
 }

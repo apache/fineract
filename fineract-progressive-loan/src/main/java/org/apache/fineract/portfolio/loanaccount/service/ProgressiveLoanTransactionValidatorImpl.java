@@ -77,6 +77,7 @@ public class ProgressiveLoanTransactionValidatorImpl implements ProgressiveLoanT
     protected final LoanBuyDownFeeBalanceRepository loanBuydownFeeBalanceRepository;
     protected final LoanTransactionRepository loanTransactionRepository;
     protected final LoanMaximumAmountCalculator loanMaximumAmountCalculator;
+    protected final LoanBalanceService loanBalanceService;
 
     private static final String TRANSACTION_DATE = "transactionDate";
     private static final String TRANSACTION_AMOUNT = "transactionAmount";
@@ -160,7 +161,7 @@ public class ProgressiveLoanTransactionValidatorImpl implements ProgressiveLoanT
 
             // Validate total disbursement + capitalized income <= applied amount
             if (transactionAmount != null) {
-                final BigDecimal totalDisbursed = loan.getDisbursedAmount();
+                final BigDecimal totalDisbursed = loanBalanceService.getDisbursedAmount(loan);
                 final BigDecimal capitalizedIncome = loan.getSummary().getTotalCapitalizedIncome();
                 final BigDecimal newTotal = totalDisbursed.add(capitalizedIncome).add(transactionAmount);
 

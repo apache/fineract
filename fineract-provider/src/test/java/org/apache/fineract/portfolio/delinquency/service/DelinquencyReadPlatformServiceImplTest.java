@@ -56,6 +56,7 @@ import org.apache.fineract.portfolio.loanaccount.data.DelinquencyPausePeriod;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.Assertions;
@@ -104,6 +105,8 @@ class DelinquencyReadPlatformServiceImplTest {
     private LoanTransactionRepository loanTransactionRepository;
     @Mock
     private PossibleNextRepaymentCalculationServiceDiscovery possibleNextRepaymentCalculationServiceDiscovery;
+    @Mock
+    private LoanBalanceService loanBalanceService;
 
     @InjectMocks
     private DelinquencyReadPlatformServiceImpl underTest;
@@ -242,7 +245,7 @@ class DelinquencyReadPlatformServiceImplTest {
         Loan loan = mock(Loan.class);
         when(loan.getLoanProduct()).thenReturn(null);
         when(loan.getApprovedPrincipal()).thenReturn(BigDecimal.valueOf(5000));
-        when(loan.getDisbursedAmount()).thenReturn(BigDecimal.valueOf(2000));
+        when(loanBalanceService.getDisbursedAmount(loan)).thenReturn(BigDecimal.valueOf(2000));
         when(loan.getLoanRepaymentScheduleDetail()).thenReturn(mock(LoanProductRelatedDetail.class));
         // when
         BigDecimal result = underTest.calculateAvailableDisbursementAmountWithOverApplied(loan);
@@ -261,7 +264,7 @@ class DelinquencyReadPlatformServiceImplTest {
         when(loanProduct.getOverAppliedNumber()).thenReturn(500);
         when(loan.getProposedPrincipal()).thenReturn(BigDecimal.valueOf(10000));
         when(loan.getApprovedPrincipal()).thenReturn(BigDecimal.valueOf(10000));
-        when(loan.getDisbursedAmount()).thenReturn(BigDecimal.ZERO);
+        when(loanBalanceService.getDisbursedAmount(loan)).thenReturn(BigDecimal.ZERO);
         when(loan.getLoanRepaymentScheduleDetail()).thenReturn(mock(LoanProductRelatedDetail.class));
         // when
         BigDecimal result = underTest.calculateAvailableDisbursementAmountWithOverApplied(loan);
