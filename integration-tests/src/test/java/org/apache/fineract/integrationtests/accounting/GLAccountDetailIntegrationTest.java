@@ -142,12 +142,13 @@ class GLAccountDetailIntegrationTest extends FeignIntegrationTest {
                 .getResourceId();
         final Long otherDebit = createAccount(accountRequest(prefix + " Control", GLAccountType.ASSET, GLAccountUsage.DETAIL))
                 .getResourceId();
-        final Long pendingOnly = createAccount(accountRequest(prefix + " Pending", GLAccountType.ASSET, GLAccountUsage.DETAIL))
-                .getResourceId();
+        final PostGLAccountsRequest pendingOnlyRequest = accountRequest(prefix + " Pending", GLAccountType.ASSET, GLAccountUsage.DETAIL);
+        final Long pendingOnly = createAccount(pendingOnlyRequest).getResourceId();
         final GetGLAccountsResponse withoutBalance = expectedAccount(debit, debitRequest, false, null);
+        final GetGLAccountsResponse zeroBalance = expectedAccount(debit, debitRequest, false, null).organizationRunningBalance(0L);
         assertEquals(withoutBalance, account(debit, Map.of()));
-        assertAccountNotFound(debit, WITH_BALANCE);
-        assertAccountNotFound(debit, TEMPLATE_WITH_BALANCE);
+        assertEquals(zeroBalance, account(debit, WITH_BALANCE));
+        assertAccountFields(zeroBalance, account(debit, TEMPLATE_WITH_BALANCE));
 
         suspendRunningBalanceJob();
         final LocalDate date = journalDate();
@@ -156,7 +157,7 @@ class GLAccountDetailIntegrationTest extends FeignIntegrationTest {
         final String backdated = postEntry(date.minusDays(2), debit, credit, new BigDecimal("12.75"));
         final String control = postEntry(date.minusDays(1), otherDebit, credit, new BigDecimal("57.25"));
         assertEntry(entryFor(second, debit), date.minusDays(1), false, BigDecimal.ZERO);
-        assertAccountNotFound(debit, WITH_BALANCE);
+        assertEquals(zeroBalance, account(debit, WITH_BALANCE));
 
         ok(() -> fineractClient().journalEntries().createGLJournalEntry("updateRunningBalance", new JournalEntryCommand()));
 
@@ -186,7 +187,8 @@ class GLAccountDetailIntegrationTest extends FeignIntegrationTest {
         assertEntry(entryFor(newDate, debit), date, false, BigDecimal.ZERO);
         assertEntry(entryFor(pending, pendingOnly), date, false, BigDecimal.ZERO);
         assertEquals(withBalance, account(debit, WITH_BALANCE));
-        assertAccountNotFound(pendingOnly, WITH_BALANCE);
+        assertEquals(expectedAccount(pendingOnly, pendingOnlyRequest, false, null).organizationRunningBalance(0L),
+                account(pendingOnly, WITH_BALANCE));
         assertEquals(withoutBalance, account(debit, Map.of()));
         assertEquals(withoutBalance, account(debit, Map.of("fetchRunningBalance", false)));
     }
