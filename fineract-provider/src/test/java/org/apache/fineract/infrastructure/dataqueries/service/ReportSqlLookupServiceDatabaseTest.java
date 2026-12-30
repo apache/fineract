@@ -137,6 +137,13 @@ class ReportSqlLookupServiceDatabaseTest extends QuerydslDatabaseTest {
     }
 
     @Test
+    void getSqlBindsMaliciousReportNameAsParameter() {
+        final String maliciousName = "' OR '1'='1";
+        assertThrows(ReportNotFoundException.class, () -> reportSqlLookupService.getSql(maliciousName, "report"));
+        assertEquals(REPORT_SQL, reportSqlLookupService.getSql(REPORT_NAME, "report"));
+    }
+
+    @Test
     void looksUpParameterSqlWithoutCallerTransaction() {
         assertFalse(isActualTransactionActive());
         assertEquals(PARAMETER_SQL, reportSqlLookupService.getSql(PARAMETER_NAME, "parameter"));
@@ -177,7 +184,7 @@ class ReportSqlLookupServiceDatabaseTest extends QuerydslDatabaseTest {
 
             final DatabaseSpecificSQLGenerator sqlGenerator = mock(DatabaseSpecificSQLGenerator.class);
             when(sqlGenerator.currentBusinessDate()).thenReturn("2026-12-24");
-            when(sqlGenerator.currentTenantDateTime()).thenReturn("2026-12-24 00:00:00");
+            when(sqlGenerator.currentBusinessDateTime()).thenReturn("2026-12-24 00:00:00");
 
             final ReportParameterTypeResolver reportParameterTypeResolver = mock(ReportParameterTypeResolver.class);
             when(reportParameterTypeResolver.loadParamFormatTypes(anyString())).thenReturn(Map.of());

@@ -41,7 +41,6 @@ import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
 import org.apache.fineract.infrastructure.dataqueries.data.GenericResultsetData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeaderData;
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetRowData;
-import org.apache.fineract.infrastructure.dataqueries.exception.ReportNotFoundException;
 import org.apache.fineract.infrastructure.report.service.ReportParameterTypeResolver;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.domain.Office;
@@ -189,65 +188,6 @@ public class ReadReportingServiceImplTest {
                         + "between DATE_SUB(DATE '2026-03-05', INTERVAL 12 DAY) and DATE(TIMESTAMP '2026-03-05 09:15:00' - INTERVAL 1 DAY)",
                 ranSql.getValue());
         verify(sqlGenerator, never()).currentTenantDateTime();
-    }
-
-    @Test
-    public void getSqlReturnsReportSqlUsingQueryDsl() {
-        final String reportName = "testReport";
-        when(reportParameterTypeResolver.loadParamFormatTypes(reportName)).thenReturn(Map.of());
-        stubReportLookup(CASCADED_REPORT_SQL);
-        when(genericDataService.fillGenericResultSet(anyString(), any())).thenReturn(mock(GenericResultsetData.class));
-
-        readReportingService.retrieveGenericResultSetForSmsEmailCampaign(reportName, "report", Map.of("officeId", "1"));
-
-        verify(reportSqlLookupService).getSql(reportName, "report");
-    }
-
-    @Test
-    public void getSqlUsesStretchyParameterForParameterType() {
-        final String parameterName = "testParameter";
-        when(reportParameterTypeResolver.loadParamFormatTypes(parameterName)).thenReturn(Map.of());
-        when(reportSqlLookupService.getSql(parameterName, "parameter")).thenReturn("SELECT 1");
-        when(genericDataService.fillGenericResultSet(anyString(), any(Object[].class))).thenReturn(mock(GenericResultsetData.class));
-
-        readReportingService.retrieveGenericResultSetForSmsEmailCampaign(parameterName, "parameter", Map.of());
-
-        verify(reportSqlLookupService).getSql(parameterName, "parameter");
-    }
-
-    @Test
-    public void getSqlThrowsReportNotFoundExceptionWhenReportDoesNotExist() {
-        final String reportName = "missingReport";
-        when(reportParameterTypeResolver.loadParamFormatTypes(reportName)).thenReturn(Map.of());
-        when(reportSqlLookupService.getSql(reportName, "report")).thenThrow(new ReportNotFoundException(reportName));
-
-        assertThrows(ReportNotFoundException.class,
-                () -> readReportingService.retrieveGenericResultSetForSmsEmailCampaign(reportName, "report", Map.of()));
-    }
-
-    @Test
-    public void getSqlRejectsInvalidReportType() {
-        final String reportName = "testReport";
-        when(reportParameterTypeResolver.loadParamFormatTypes(reportName)).thenReturn(Map.of());
-        when(reportSqlLookupService.getSql(reportName, "report'; DROP TABLE stretchy_report; --"))
-                .thenThrow(new IllegalArgumentException("Invalid report type provided"));
-
-        assertThrows(IllegalArgumentException.class, () -> readReportingService.retrieveGenericResultSetForSmsEmailCampaign(reportName,
-                "report'; DROP TABLE stretchy_report; --", Map.of()));
-
-        verify(reportSqlLookupService).getSql(reportName, "report'; DROP TABLE stretchy_report; --");
-    }
-
-    @Test
-    public void getSqlBindsMaliciousReportNameAsParameter() {
-        final String maliciousName = "' OR '1'='1";
-        when(reportParameterTypeResolver.loadParamFormatTypes(maliciousName)).thenReturn(Map.of());
-        stubReportLookup(CASCADED_REPORT_SQL);
-        when(genericDataService.fillGenericResultSet(anyString(), any())).thenReturn(mock(GenericResultsetData.class));
-
-        readReportingService.retrieveGenericResultSetForSmsEmailCampaign(maliciousName, "report", Map.of("officeId", "1"));
-
-        verify(reportSqlLookupService).getSql(maliciousName, "report");
     }
 
     private void stubReportLookup(final String reportSql) {
