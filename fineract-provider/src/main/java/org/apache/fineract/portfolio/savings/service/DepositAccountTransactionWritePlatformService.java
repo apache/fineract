@@ -113,6 +113,8 @@ public class DepositAccountTransactionWritePlatformService {
         final SavingsAccountTransaction withdrawal = this.depositAccountDomainService.handleWithdrawal(account, fmt, transactionDate,
                 transactionAmount, paymentDetail, true, isRegularTransaction);
 
+        this.depositAccountWriteHelper.saveTransactionNote(account, withdrawal, command);
+
         return new CommandProcessingResultBuilder() //
                 .withEntityId(withdrawal.getId()) //
                 .withOfficeId(account.officeId()) //
