@@ -578,7 +578,7 @@ public final class LoanApplicationValidator {
             baseDataValidator.reset().parameter(LoanApiConstants.transactionProcessingStrategyCodeParameterName)
                     .value(transactionProcessingStrategy).notNull();
 
-            validateLinkedSavingsAccount(element, baseDataValidator);
+            validateLinkedSavingsAccount(element, clientId, groupId, baseDataValidator);
 
             if (this.fromApiJsonHelper.parameterExists(LoanApiConstants.createStandingInstructionAtDisbursementParameterName, element)) {
                 final Boolean createStandingInstructionAtDisbursement = this.fromApiJsonHelper
@@ -1304,7 +1304,7 @@ public final class LoanApplicationValidator {
                         .notExceedingLengthOf(500);
             }
 
-            validateLinkedSavingsAccount(element, baseDataValidator);
+            validateLinkedSavingsAccount(element, clientId, groupId, baseDataValidator);
 
             // charges
             loanChargeApiJsonValidator.validateLoanCharges(element, loanProduct, baseDataValidator);
@@ -1701,22 +1701,28 @@ public final class LoanApplicationValidator {
         }
     }
 
-    public void validateLinkedSavingsAccount(final JsonElement element, DataValidatorBuilder baseDataValidator) {
+    public void validateLinkedSavingsAccount(final JsonElement element, final Long clientId, final Long groupId,
+            DataValidatorBuilder baseDataValidator) {
         final Long linkedAccountId = this.fromApiJsonHelper.extractLongNamed(LoanApiConstants.linkAccountIdParameterName, element);
         if (linkedAccountId != null) {
             baseDataValidator.reset().parameter(LoanApiConstants.linkAccountIdParameterName).value(linkedAccountId).ignoreIfNull()
                     .longGreaterThanZero();
             final SavingsAccount savingsAccount = savingsAccountRepository.findOneWithNotFoundDetection(linkedAccountId);
-            final Long clientId = this.fromApiJsonHelper.extractLongNamed(LoanApiConstants.clientIdParameterName, element);
             if (savingsAccount.isNotActive()) {
                 final ApiParameterError error = ApiParameterError.parameterError("validation.msg.loan.linked.savings.account.is.not.active",
                         "Linked Savings account with id:" + savingsAccount.getId() + " is not in active state", "linkAccountId",
                         savingsAccount.getId());
                 baseDataValidator.getDataValidationErrors().add(error);
-            } else if (!clientId.equals(savingsAccount.clientId())) {
+            } else if (clientId != null && !clientId.equals(savingsAccount.clientId())) {
                 final ApiParameterError error = ApiParameterError.parameterError(
                         "validation.msg.loan.linked.savings.account.not.belongs.to.same.client",
                         "Linked Savings account with id:" + savingsAccount.getId() + " is not belongs to the same client", "linkAccountId",
+                        savingsAccount.getId());
+                baseDataValidator.getDataValidationErrors().add(error);
+            } else if (clientId == null && groupId != null && !groupId.equals(savingsAccount.groupId())) {
+                final ApiParameterError error = ApiParameterError.parameterError(
+                        "validation.msg.loan.linked.savings.account.not.belongs.to.same.group",
+                        "Linked Savings account with id:" + savingsAccount.getId() + " does not belong to the same group", "linkAccountId",
                         savingsAccount.getId());
                 baseDataValidator.getDataValidationErrors().add(error);
             }
