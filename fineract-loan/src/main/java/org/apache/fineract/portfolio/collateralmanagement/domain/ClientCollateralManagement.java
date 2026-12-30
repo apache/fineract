@@ -28,14 +28,10 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Set;
 import lombok.Getter;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractPersistableCustom;
 import org.apache.fineract.portfolio.client.domain.Client;
-import org.apache.fineract.portfolio.collateralmanagement.api.CollateralManagementJsonInputParams;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCollateralManagement;
 
 @Entity
@@ -77,25 +73,9 @@ public class ClientCollateralManagement extends AbstractPersistableCustom<Long> 
         this.collateral = collateralManagementData;
     }
 
-    public ClientCollateralManagement createNew(JsonCommand jsonCommand) {
-        BigDecimal quantity = jsonCommand.bigDecimalValueOfParameterNamed("quantity");
-        return new ClientCollateralManagement(quantity);
-    }
-
     public static ClientCollateralManagement createNew(final BigDecimal quantity, final Client client,
             final CollateralManagementDomain collateral) {
         return new ClientCollateralManagement(quantity, client, collateral);
-    }
-
-    public Map<String, Object> update(JsonCommand command) {
-        final Map<String, Object> changes = new LinkedHashMap<>(3);
-        final String quantity = CollateralManagementJsonInputParams.QUANTITY.getValue();
-        if (command.isChangeInBigDecimalParameterNamed(quantity, this.quantity)) {
-            final BigDecimal newValue = command.bigDecimalValueOfParameterNamed(quantity);
-            this.quantity = newValue;
-            changes.put(quantity, this.quantity);
-        }
-        return changes;
     }
 
     public BigDecimal getTotal() {

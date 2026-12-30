@@ -42,7 +42,6 @@ import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.accounting.glaccount.domain.GLAccount;
 import org.apache.fineract.accounting.glaccount.domain.GLAccountType;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractAuditableCustom;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.tax.api.TaxApiConstants;
@@ -105,37 +104,24 @@ public class TaxComponent extends AbstractAuditableCustom {
         return new TaxComponent(name, percentage, debitAccountType, debitAccount, creditAccountType, creditAccount, startDate);
     }
 
-    public Map<String, Object> update(final JsonCommand command) {
-        final Map<String, Object> changes = new HashMap<>();
+    public void updateName(final String newName) {
+        this.name = StringUtils.defaultIfEmpty(newName, null);
+    }
 
-        if (command.isChangeInStringParameterNamed(TaxApiConstants.nameParamName, this.name)) {
-            final String newValue = command.stringValueOfParameterNamed(TaxApiConstants.nameParamName);
-            changes.put(TaxApiConstants.nameParamName, newValue);
-            this.name = StringUtils.defaultIfEmpty(newValue, null);
+    public void updatePercentage(final BigDecimal newPercentage, final LocalDate newStartDate) {
+        final LocalDate oldStartDate = this.startDate;
+        final TaxComponentHistory history = TaxComponentHistory.createTaxComponentHistory(this, this.percentage, oldStartDate,
+                newStartDate);
+        this.taxComponentHistories.add(history);
+        this.startDate = newStartDate;
+        this.percentage = newPercentage;
+    }
+
+    public void rescheduleStartDate(final LocalDate newStartDate) {
+        if (newStartDate != null) {
+            findPreviousRate().ifPresent(previousRate -> previousRate.updateEndDate(newStartDate));
+            this.startDate = newStartDate;
         }
-
-        if (command.isChangeInBigDecimalParameterNamed(TaxApiConstants.percentageParamName, this.percentage)) {
-            final BigDecimal newValue = command.bigDecimalValueOfParameterNamed(TaxApiConstants.percentageParamName);
-            changes.put(TaxApiConstants.percentageParamName, newValue);
-
-            LocalDate oldStartDate = this.startDate;
-            updateStartDate(command, changes, true);
-            LocalDate newStartDate = this.startDate;
-
-            TaxComponentHistory history = TaxComponentHistory.createTaxComponentHistory(this, this.percentage, oldStartDate, newStartDate);
-            this.taxComponentHistories.add(history);
-            this.percentage = newValue;
-
-        } else if (command.isChangeInLocalDateParameterNamed(TaxApiConstants.startDateParamName, this.startDate)) {
-            final LocalDate newStartDate = command.localDateValueOfParameterNamed(TaxApiConstants.startDateParamName);
-            if (newStartDate != null) {
-                findPreviousRate().ifPresent(previousRate -> previousRate.updateEndDate(newStartDate));
-                changes.put(TaxApiConstants.startDateParamName, newStartDate);
-                this.startDate = newStartDate;
-            }
-        }
-
-        return changes;
     }
 
     public Optional<TaxComponentHistory> findPreviousRate() {
@@ -170,22 +156,6 @@ public class TaxComponent extends AbstractAuditableCustom {
             changes.put(accountIdParamName, newAccountId);
         }
         return changes;
-    }
-
-    private void updateStartDate(final JsonCommand command, final Map<String, Object> changes, boolean setAsCurrentDate) {
-        LocalDate startDate = DateUtils.getBusinessLocalDate();
-        if (command.parameterExists(TaxApiConstants.startDateParamName)) {
-            LocalDate startDateFromUI = command.localDateValueOfParameterNamed(TaxApiConstants.startDateParamName);
-            if (startDateFromUI != null) {
-                startDate = startDateFromUI;
-            }
-            this.startDate = startDate;
-            changes.put(TaxApiConstants.startDateParamName, startDate);
-        } else if (setAsCurrentDate) {
-            changes.put(TaxApiConstants.startDateParamName, startDate);
-            this.startDate = startDate;
-        }
-
     }
 
     public BigDecimal getApplicablePercentage(final LocalDate date) {

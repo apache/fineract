@@ -21,6 +21,8 @@ package org.apache.fineract.portfolio.rate.service;
 import static org.apache.fineract.portfolio.rate.api.RateApiConstants.approveUserIdParamName;
 
 import jakarta.persistence.PersistenceException;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +34,7 @@ import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.rate.domain.Rate;
+import org.apache.fineract.portfolio.rate.domain.RateAppliesTo;
 import org.apache.fineract.portfolio.rate.domain.RateRepository;
 import org.apache.fineract.portfolio.rate.exception.RateNotFoundException;
 import org.apache.fineract.portfolio.rate.serialization.RateDefinitionCommandFromApiJsonDeserializer;
@@ -65,7 +68,11 @@ public class RateWriteServiceImpl implements RateWriteService {
             if (approveUserId != null) {
                 approveUser = this.appUserRepository.findById(approveUserId).orElseThrow(() -> new UserNotFoundException(approveUserId));
             }
-            final Rate rate = Rate.fromJson(command, approveUser);
+            final String name = command.stringValueOfParameterNamed("name");
+            final BigDecimal percentage = command.bigDecimalValueOfParameterNamed("percentage");
+            final RateAppliesTo productApply = RateAppliesTo.fromInt(command.integerValueOfParameterNamed("productApply"));
+            final boolean active = command.booleanPrimitiveValueOfParameterNamed("active");
+            final Rate rate = Rate.createNew(name, percentage, productApply, active, approveUser);
 
             this.rateRepository.saveAndFlush(rate);
 
@@ -92,7 +99,7 @@ public class RateWriteServiceImpl implements RateWriteService {
 
             final Rate rateToUpdate = this.rateRepository.findById(rateId).orElseThrow(() -> new RateNotFoundException(rateId));
 
-            final Map<String, Object> changes = rateToUpdate.update(command);
+            final Map<String, Object> changes = applyChanges(rateToUpdate, command);
 
             this.fromApiJsonDeserializer.validateForUpdate(command.json());
 
@@ -123,6 +130,43 @@ public class RateWriteServiceImpl implements RateWriteService {
             handleRateDataIntegrityIssues(command, throwable, dve);
             return CommandProcessingResult.empty();
         }
+    }
+
+    private Map<String, Object> applyChanges(final Rate rate, final JsonCommand command) {
+        final Map<String, Object> actualChanges = new LinkedHashMap<>(7);
+
+        final String nameParamName = "name";
+        if (command.isChangeInStringParameterNamed(nameParamName, rate.getName())) {
+            final String newValue = command.stringValueOfParameterNamed(nameParamName);
+            actualChanges.put(nameParamName, newValue);
+            rate.updateName(newValue);
+        }
+
+        final String percentageParamName = "percentage";
+        if (command.isChangeInBigDecimalParameterNamed(percentageParamName, rate.getPercentage())) {
+            final BigDecimal newValue = command.bigDecimalValueOfParameterNamed(percentageParamName);
+            actualChanges.put(percentageParamName, newValue);
+            rate.updatePercentage(newValue);
+        }
+
+        final String productApplyParamName = "productApply";
+        if (command.isChangeInIntegerParameterNamed(productApplyParamName, rate.getProductApply())) {
+            rate.updateProductApply(command.integerValueOfParameterNamed(productApplyParamName));
+        }
+
+        final String activeParamName = "active";
+        if (command.isChangeInBooleanParameterNamed(activeParamName, rate.isActive())) {
+            final boolean newValue = command.booleanPrimitiveValueOfParameterNamed(activeParamName);
+            actualChanges.put(activeParamName, newValue);
+            rate.updateActive(newValue);
+        }
+
+        if (command.isChangeInLongParameterNamed(approveUserIdParamName, rate.getApproveUserId())) {
+            final Long newValue = command.longValueOfParameterNamed(approveUserIdParamName);
+            actualChanges.put(approveUserIdParamName, newValue);
+        }
+
+        return actualChanges;
     }
 
     /*

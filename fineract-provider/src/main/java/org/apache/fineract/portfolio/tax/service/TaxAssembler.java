@@ -126,8 +126,9 @@ public class TaxAssembler {
         final String dateFormat = this.fromApiJsonHelper.extractDateFormatParameter(topLevelJsonElement);
         final Locale locale = this.fromApiJsonHelper.extractLocaleParameter(topLevelJsonElement);
 
-        if (topLevelJsonElement.get(TaxApiConstants.taxComponentsParamName).isJsonArray()) {
-            final JsonArray array = topLevelJsonElement.get(TaxApiConstants.taxComponentsParamName).getAsJsonArray();
+        final JsonElement taxComponentsElement = topLevelJsonElement.get(TaxApiConstants.taxComponentsParamName);
+        if (taxComponentsElement != null && taxComponentsElement.isJsonArray()) {
+            final JsonArray array = taxComponentsElement.getAsJsonArray();
             for (int i = 0; i < array.size(); i++) {
                 final JsonObject taxComponent = array.get(i).getAsJsonObject();
                 final Long mappingId = this.fromApiJsonHelper.extractLongNamed(TaxApiConstants.idParamName, taxComponent);
