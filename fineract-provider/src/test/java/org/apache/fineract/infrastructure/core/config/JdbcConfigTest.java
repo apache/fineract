@@ -35,6 +35,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.jdbc.core.dialect.JdbcDialect;
 import org.springframework.data.jdbc.core.dialect.JdbcMySqlDialect;
 import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
+import org.springframework.data.jdbc.repository.config.EnableJdbcRepositories;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 
@@ -58,6 +59,12 @@ class JdbcConfigTest {
         assertThat(dialect).isInstanceOf(JdbcMySqlDialect.class);
         assertThat(dialect.getIdentifierProcessing().quote("name")).isEqualTo("`name`");
         assertThat(dialect.getIdentifierProcessing().standardizeLetterCase("TableName")).isEqualTo("tablename");
+    }
+
+    @Test
+    void repositoriesUseTheJdbcTransactionManager() {
+        EnableJdbcRepositories repositories = JdbcConfig.class.getAnnotation(EnableJdbcRepositories.class);
+        assertThat(repositories.transactionManagerRef()).isEqualTo("jdbcTransactionManager");
     }
 
     @Test
