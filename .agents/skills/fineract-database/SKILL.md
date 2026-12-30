@@ -45,7 +45,8 @@ Never put a change in these places:
    reuses a number. CI runs it in `.github/workflows/verify-liquibase-changelog-registration.yml`.
    It only looks at `src/main/resources`, so the archived changelogs in `src/archive` are
    left out, and only at numbered files under `parts/`, so it does not check the aggregated
-   changelogs or their includes in `db.changelog-master.xml`.
+   changelogs or their includes in `db.changelog-master.xml`. Once the aggregates are present,
+   run `python3 scripts/check_aggregated_includes.py` to check their order and contexts.
    Run it again after resolving a conflict in a master changelog: a lost `<include>` breaks
    nothing visibly, the part just never runs.
 4. Never edit, rename or move a changeset that is already on develop; add a new one.

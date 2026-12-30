@@ -42,15 +42,23 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Test master include validation
+        run: python3 scripts/test_aggregated_includes.py
+
       # Runs on a manual start, and on pull requests and pushes that touch the aggregated changelogs, the archived
       # standalone changelogs, or the code and lists this check uses.
       - name: Detect aggregated changelog changes
         id: check
         env:
+          RELEASE_REF_INPUT: ${{ inputs.release-ref }}
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
+          if [[ -n "$RELEASE_REF_INPUT" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$EVENT_NAME" == pull_request ]]; then
             git fetch origin "$BASE_REF" --no-tags
             range="$(git merge-base "origin/$BASE_REF" HEAD)..HEAD"
@@ -66,6 +74,9 @@ jobs:
             ':(glob)**/src/archive/**' \
             ':(glob)**/db/changelog/*/guard.xml' \
             ':(glob)**/0301_add_client_text_search_trigram_indexes.xml' \
+            'fineract-provider/src/main/resources/db/changelog/db.changelog-master.xml' \
+            'scripts/test_aggregated_includes.py' \
+            'scripts/check_aggregated_includes.py' \
             'fineract-provider/build.gradle' \
             'fineract-provider/src/changelogAggregation' \
             'scripts/compare-liquibase-aggregated-databases.sh' \
@@ -81,6 +92,15 @@ jobs:
           else
             echo "No aggregated changelog changes in $range."
             echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the generated includes in db.changelog-master.xml
+        if: steps.check.outputs.run == 'true'
+        run: |
+          root=fineract-provider/src/main/resources/db/changelog
+          if [[ -d "$root/tenant/aggregated" || -d "$root/tenant-store/aggregated" ]] ||
+              grep -Eq '/aggregated/|/guard.xml' "$root/db.changelog-master.xml"; then
+            python3 scripts/check_aggregated_includes.py
           fi
 
   aggregated-diff:
@@ -192,7 +212,7 @@ jobs:
 
       - name: Apply Gradle memory budget
         if: steps.release.outputs.skip == 'false'
-        uses: $/.github/actions/gradle-memory-budget
+        uses: ./.github/actions/gradle-memory-budget
         with:
           max-heap: '3g'
           workers-max: '2'
