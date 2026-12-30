@@ -24,10 +24,14 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonZonedDateTimeEpochFormat;
 
 @Data
 @NoArgsConstructor
 @Accessors(chain = true)
+@JsonLocalDateArrayFormat
+@JsonZonedDateTimeEpochFormat
 public final class EmailCampaignData {
 
     @SuppressWarnings("unused")

@@ -41,13 +41,12 @@ import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.CommandWrapperBuilder;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.dataqueries.data.GenericResultsetData;
 import org.apache.fineract.infrastructure.dataqueries.service.GenericDataService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.survey.data.ClientScoresOverview;
-import org.apache.fineract.infrastructure.survey.data.SurveyData;
 import org.apache.fineract.infrastructure.survey.data.SurveyDataTableData;
 import org.apache.fineract.infrastructure.survey.service.ReadSurveyService;
 import org.springframework.stereotype.Component;
@@ -61,8 +60,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SurveyApiResource {
 
-    private final DefaultToApiJsonSerializer<SurveyData> toApiJsonSerializer;
-    private final DefaultToApiJsonSerializer<ClientScoresOverview> toApiJsonClientScoreOverviewSerializer;
     private final PlatformSecurityContext context;
     private final ReadSurveyService readSurveyService;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
@@ -73,12 +70,12 @@ public class SurveyApiResource {
     @Operation(summary = "Retrieve surveys", operationId = "retrieveAllSurveys", description = "Retrieve surveys. This allows to retrieve the list of survey tables registered .")
     @AlternativeOperationId("retrieveSurveys")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = SurveyApiResourceSwagger.GetSurveyResponse.class))))
-    public String retrieveSurveys() {
+    @PartialResponseParameters({})
+    public List<SurveyDataTableData> retrieveSurveys() {
 
         this.context.authenticatedUser().validateHasReadPermission(SurveyApiConstants.SURVEY_RESOURCE_NAME);
 
-        List<SurveyDataTableData> surveys = this.readSurveyService.retrieveAllSurveys();
-        return this.toApiJsonSerializer.serialize(surveys);
+        return this.readSurveyService.retrieveAllSurveys();
     }
 
     @GET
@@ -87,14 +84,12 @@ public class SurveyApiResource {
     @Operation(summary = "Retrieve survey", operationId = "retrieveOneSurvey", description = "Lists a registered survey table details and the Apache Fineract Core application table they are registered to.")
     @AlternativeOperationId("retrieveSurvey")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SurveyApiResourceSwagger.GetSurveyResponse.class)))
-    public String retrieveSurvey(@PathParam("surveyName") @Parameter(description = "surveyName") final String surveyName) {
+    @PartialResponseParameters({})
+    public SurveyDataTableData retrieveSurvey(@PathParam("surveyName") @Parameter(description = "surveyName") final String surveyName) {
 
         this.context.authenticatedUser().validateHasReadPermission(SurveyApiConstants.SURVEY_RESOURCE_NAME);
 
-        SurveyDataTableData surveys = this.readSurveyService.retrieveSurvey(surveyName);
-
-        return this.toApiJsonSerializer.serialize(surveys);
-
+        return this.readSurveyService.retrieveSurvey(surveyName);
     }
 
     @POST
@@ -106,7 +101,8 @@ public class SurveyApiResource {
     @AlternativeOperationId("createDatatableEntry_1")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SurveyApiResourceSwagger.PostSurveySurveyNameApptableIdRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SurveyApiResourceSwagger.PostSurveySurveyNameApptableIdResponse.class)))
-    public String createDatatableEntry(@PathParam("surveyName") @Parameter(description = "surveyName") final String datatable,
+    public CommandProcessingResult createDatatableEntry(
+            @PathParam("surveyName") @Parameter(description = "surveyName") final String datatable,
             @PathParam("apptableId") @Parameter(description = "apptableId") final Long apptableId, final String apiRequestBodyAsJson) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder() //
@@ -114,27 +110,28 @@ public class SurveyApiResource {
                 .withJson(apiRequestBodyAsJson) //
                 .build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     /** FIXME Vishwas what does this API really do? ***/
     @GET
     @Path("{surveyName}/{clientId}")
     @Produces({ MediaType.APPLICATION_JSON })
-    public String getClientSurveyOverview(@PathParam("surveyName") final String surveyName, @PathParam("clientId") final Long clientId) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public List<ClientScoresOverview> getClientSurveyOverview(@PathParam("surveyName") final String surveyName,
+            @PathParam("clientId") final Long clientId) {
 
         this.context.authenticatedUser().validateHasReadPermission(SurveyApiConstants.SURVEY_RESOURCE_NAME);
 
-        List<ClientScoresOverview> scores = this.readSurveyService.retrieveClientSurveyScoreOverview(surveyName, clientId);
-
-        return this.toApiJsonClientScoreOverviewSerializer.serialize(scores);
+        return this.readSurveyService.retrieveClientSurveyScoreOverview(surveyName, clientId);
     }
 
     @GET
     @Path("{surveyName}/{clientId}/{entryId}")
     @Produces({ MediaType.APPLICATION_JSON })
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
     public String getSurveyEntry(@PathParam("surveyName") final String surveyName, @PathParam("clientId") final Long clientId,
             @PathParam("entryId") final Long entryId) {
 
@@ -150,30 +147,27 @@ public class SurveyApiResource {
     @Path("register/{surveyName}/{apptable}")
     @Consumes({ MediaType.APPLICATION_JSON })
     @Produces({ MediaType.APPLICATION_JSON })
-    public String register(@PathParam("surveyName") final String datatable, @PathParam("apptable") final String apptable,
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public CommandProcessingResult register(@PathParam("surveyName") final String datatable, @PathParam("apptable") final String apptable,
             final String apiRequestBodyAsJson) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().registerSurvey(datatable, apptable).withJson(apiRequestBodyAsJson)
                 .build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
-
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @DELETE
     @Path("{surveyName}/{clientId}/{fulfilledId}")
     @Produces({ MediaType.APPLICATION_JSON })
-    public String deleteDatatableEntries(@PathParam("surveyName") final String surveyName, @PathParam("clientId") final Long clientId,
-            @PathParam("fulfilledId") final Long fulfilledId) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public CommandProcessingResult deleteDatatableEntries(@PathParam("surveyName") final String surveyName,
+            @PathParam("clientId") final Long clientId, @PathParam("fulfilledId") final Long fulfilledId) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder() //
                 .deleteDatatableEntry(surveyName, clientId, fulfilledId) //
                 .build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 }

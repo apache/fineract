@@ -157,7 +157,6 @@ public class EmailCampaignApiResource {
     @Operation(summary = "Preview email campaign message", operationId = "previewEmailCampaign")
     @AlternativeOperationId("preview")
     @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
-    @PartialResponseParameters({})
     public PreviewCampaignMessage preview(final String apiRequestBodyAsJson, @Context final UriInfo uriInfo) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
