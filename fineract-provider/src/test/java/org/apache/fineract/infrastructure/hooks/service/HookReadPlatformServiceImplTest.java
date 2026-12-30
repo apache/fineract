@@ -20,7 +20,6 @@ package org.apache.fineract.infrastructure.hooks.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,7 +40,6 @@ import org.apache.fineract.query.QMHookTemplates;
 import org.apache.fineract.query.QMPermission;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
 class HookReadPlatformServiceImplTest {
 
@@ -57,7 +55,6 @@ class HookReadPlatformServiceImplTest {
         final SQLQuery<Tuple> query = mock(SQLQuery.class);
         final SQLQuery<Tuple> templateQuery = mock(SQLQuery.class);
 
-        when(jdbcTemplate.query(anyString(), any(RowMapper.class))).thenReturn(List.of());
         when(queryFactory.select(PERMISSION.grouping, PERMISSION.entityName, PERMISSION.actionName)).thenReturn(query);
         when(query.from(any(RelationalPath.class))).thenReturn(query);
         when(query.where(any(Predicate[].class))).thenReturn(query);
