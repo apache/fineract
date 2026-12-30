@@ -144,7 +144,8 @@ public class LoanTemplateReadPlatformServiceImpl implements LoanTemplateReadPlat
                 transactionAmount = loan.getLoanProduct().isAllowApprovedDisbursedAmountsOverApplied()
                         ? loanMaximumAmountCalculator.getOverAppliedMax(loan)
                         : loan.getApprovedPrincipal();
-                transactionAmount = transactionAmount.subtract(loanBalanceService.getDisbursedAmount(loan)).subtract(capitalizedIncomeBalance);
+                transactionAmount = transactionAmount.subtract(loanBalanceService.getDisbursedAmount(loan))
+                        .subtract(capitalizedIncomeBalance);
                 paymentOptions = this.paymentTypeReadPlatformService.retrieveAllPaymentTypes();
                 classificationOptions = this.codeValueReadPlatformService
                         .retrieveCodeValuesByCode(LoanTransactionApiConstants.CAPITALIZED_INCOME_CLASSIFICATION_CODE);
