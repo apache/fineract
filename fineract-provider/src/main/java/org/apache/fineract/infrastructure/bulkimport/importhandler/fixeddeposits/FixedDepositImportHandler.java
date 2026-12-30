@@ -342,6 +342,8 @@ public class FixedDepositImportHandler implements ImportHandler {
             status = TemplatePopulateImportConstants.STATUS_APPROVAL_FAILED;
         } else if (progressLevel == 2) {
             status = TemplatePopulateImportConstants.STATUS_ACTIVATION_FAILED;
+        } else if (progressLevel == 3) {
+            status = TemplatePopulateImportConstants.STATUS_CLOSURE_FAILED;
         }
         statusCell.setCellValue(status);
         statusCell.setCellStyle(ImportHandlerUtils.getCellStyle(workbook, IndexedColors.RED));
@@ -427,6 +429,8 @@ public class FixedDepositImportHandler implements ImportHandler {
             return 1;
         } else if (status.equals(TemplatePopulateImportConstants.STATUS_ACTIVATION_FAILED)) {
             return 2;
+        } else if (status.equals(TemplatePopulateImportConstants.STATUS_CLOSURE_FAILED)) {
+            return 3;
         }
         return 0;
     }
