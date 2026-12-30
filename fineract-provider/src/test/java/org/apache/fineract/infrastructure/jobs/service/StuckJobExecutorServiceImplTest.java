@@ -32,6 +32,7 @@ import static org.mockito.Mockito.when;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -45,9 +46,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.mockito.InOrder;
+import org.springframework.batch.core.configuration.support.MapJobRegistry;
+import org.springframework.batch.core.job.DefaultJobKeyGenerator;
+import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.launch.JobOperator;
+import org.springframework.batch.core.launch.support.JobOperatorFactoryBean;
 import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.repository.support.JobRepositoryFactoryBean;
+import org.springframework.batch.core.step.Step;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.infrastructure.repeat.RepeatStatus;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -59,13 +70,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * Runs the stuck partitioned job recovery against a real Spring Batch schema: a COB worker killed mid-partition leaves
- * its step STARTED forever and the manager must not wait for it.
+ * Runs stuck job recovery against a real Spring Batch schema: a COB worker killed mid-partition leaves its step STARTED
+ * forever and the manager must not wait for it, and stale tasklet jobs are recovered before restart.
  */
 @Testcontainers(disabledWithoutDocker = true)
 public class StuckJobExecutorServiceImplTest {
 
     private static final String JOB_NAME = "LOAN_COB";
+    private static final String TASKLET_JOB_NAME = "TEST_TASKLET_JOB";
     private static final String PARTITIONER_STEP = LoanCOBConstant.LOAN_COB_PARTITIONER_STEP;
     private static final Duration STUCK_PARTITION_TIMEOUT = Duration.ofMinutes(10);
 
@@ -74,11 +86,13 @@ public class StuckJobExecutorServiceImplTest {
 
     private HikariDataSource pool;
     private JdbcTemplate jdbc;
+    private DataSourceTransactionManager transactionManager;
     private JobOperator jobOperator;
     private JobRepository jobRepository;
     private JobExecutionRepository jobExecutionRepository;
     private StuckJobExecutorServiceImpl service;
-    private final AtomicLong nextId = new AtomicLong(1);
+    private FineractProperties fineractProperties;
+    private final AtomicLong nextId = new AtomicLong(1000);
 
     @BeforeEach
     public void setUp() {
@@ -90,11 +104,12 @@ public class StuckJobExecutorServiceImplTest {
         jdbc.execute("DROP SCHEMA public CASCADE");
         jdbc.execute("CREATE SCHEMA public");
         new ResourceDatabasePopulator(new ClassPathResource("org/springframework/batch/core/schema-postgresql.sql")).execute(pool);
+        transactionManager = new DataSourceTransactionManager(pool);
 
         FineractProperties.FineractJobProperties jobProperties = new FineractProperties.FineractJobProperties();
         jobProperties.setStuckRetryThreshold(5);
         jobProperties.setStuckPartitionTimeout(STUCK_PARTITION_TIMEOUT);
-        FineractProperties fineractProperties = mock(FineractProperties.class);
+        fineractProperties = mock(FineractProperties.class);
         when(fineractProperties.getJob()).thenReturn(jobProperties);
 
         jobExecutionRepository = new JobExecutionRepository(new NamedParameterJdbcTemplate(pool), fineractProperties,
@@ -102,8 +117,8 @@ public class StuckJobExecutorServiceImplTest {
         jobOperator = mock(JobOperator.class);
         jobRepository = mock(JobRepository.class);
         when(jobRepository.getJobExecution(any(Long.class))).thenReturn(mock(JobExecution.class));
-        service = new StuckJobExecutorServiceImpl(jobExecutionRepository, new TransactionTemplate(new DataSourceTransactionManager(pool)),
-                jobOperator, jobRepository, fineractProperties);
+        service = new StuckJobExecutorServiceImpl(jobExecutionRepository, new TransactionTemplate(transactionManager), jobOperator,
+                jobRepository, fineractProperties);
     }
 
     @AfterEach
@@ -159,6 +174,30 @@ public class StuckJobExecutorServiceImplTest {
         service.resumeStuckJob(JOB_NAME);
 
         verifyNoInteractions(jobOperator);
+    }
+
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    public void staleTaskletJobIsRecoveredAndRestarted() throws Exception {
+        StuckJobExecutorServiceImpl realService = createServiceWithRealSpringBatch();
+        long instanceId = nextId.getAndIncrement();
+        long executionId = nextId.getAndIncrement();
+        jdbc.update("INSERT INTO BATCH_JOB_INSTANCE (JOB_INSTANCE_ID, VERSION, JOB_NAME, JOB_KEY) VALUES (?, 0, ?, ?)", instanceId,
+                TASKLET_JOB_NAME, new DefaultJobKeyGenerator().generateKey(new JobParameters()));
+        jdbc.update("""
+                INSERT INTO BATCH_JOB_EXECUTION (JOB_EXECUTION_ID, VERSION, JOB_INSTANCE_ID, CREATE_TIME, START_TIME, STATUS, LAST_UPDATED)
+                VALUES (?, 0, ?, ?, ?, 'STARTED', ?)
+                """, executionId, instanceId, minutesAgo(40), minutesAgo(40), minutesAgo(40));
+        long stepId = insertStep(executionId, "taskletStep", "STARTED", minutesAgo(40));
+
+        realService.resumeStuckJob(TASKLET_JOB_NAME);
+
+        assertThat(jobStatusOf(executionId)).isEqualTo("FAILED");
+        assertThat(statusOf(stepId)).isEqualTo("FAILED");
+        List<Long> executionIds = jdbc.queryForList(
+                "SELECT JOB_EXECUTION_ID FROM BATCH_JOB_EXECUTION WHERE JOB_INSTANCE_ID = ? ORDER BY JOB_EXECUTION_ID", Long.class,
+                instanceId);
+        assertThat(executionIds).hasSize(2);
     }
 
     @Test
@@ -229,6 +268,54 @@ public class StuckJobExecutorServiceImplTest {
         verify(jobOperator, never()).restart(any(JobExecution.class));
     }
 
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    public void recentlyUpdatedTaskletJobIsNotRecovered() throws Exception {
+        StuckJobExecutorServiceImpl realService = createServiceWithRealSpringBatch();
+        long instanceId = nextId.getAndIncrement();
+        long executionId = nextId.getAndIncrement();
+        jdbc.update("INSERT INTO BATCH_JOB_INSTANCE (JOB_INSTANCE_ID, VERSION, JOB_NAME, JOB_KEY) VALUES (?, 0, ?, ?)", instanceId,
+                TASKLET_JOB_NAME, new DefaultJobKeyGenerator().generateKey(new JobParameters()));
+        jdbc.update("""
+                INSERT INTO BATCH_JOB_EXECUTION (JOB_EXECUTION_ID, VERSION, JOB_INSTANCE_ID, CREATE_TIME, START_TIME, STATUS, LAST_UPDATED)
+                VALUES (?, 0, ?, ?, ?, 'STARTED', ?)
+                """, executionId, instanceId, minutesAgo(1), minutesAgo(1), minutesAgo(1));
+        long stepId = insertStep(executionId, "taskletStep", "STARTED", minutesAgo(1));
+
+        realService.resumeStuckJob(TASKLET_JOB_NAME);
+
+        assertThat(jobStatusOf(executionId)).isEqualTo("STARTED");
+        assertThat(statusOf(stepId)).isEqualTo("STARTED");
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM BATCH_JOB_EXECUTION WHERE JOB_INSTANCE_ID = ?", Integer.class,
+                instanceId);
+        assertThat(count).isEqualTo(1);
+    }
+
+    private StuckJobExecutorServiceImpl createServiceWithRealSpringBatch() throws Exception {
+        JobRepositoryFactoryBean repoFactory = new JobRepositoryFactoryBean();
+        repoFactory.setDataSource(pool);
+        repoFactory.setTransactionManager(transactionManager);
+        repoFactory.afterPropertiesSet();
+        JobRepository realJobRepository = repoFactory.getObject();
+
+        Step taskletStep = new StepBuilder("taskletStep", realJobRepository)
+                .tasklet((contribution, chunkContext) -> RepeatStatus.FINISHED, transactionManager).build();
+        Job taskletJob = new JobBuilder(TASKLET_JOB_NAME, realJobRepository).start(taskletStep).build();
+
+        MapJobRegistry jobRegistry = new MapJobRegistry();
+        jobRegistry.register(taskletJob);
+
+        JobOperatorFactoryBean operatorFactory = new JobOperatorFactoryBean();
+        operatorFactory.setJobRepository(realJobRepository);
+        operatorFactory.setJobRegistry(jobRegistry);
+        operatorFactory.setTransactionManager(transactionManager);
+        operatorFactory.afterPropertiesSet();
+        JobOperator realJobOperator = operatorFactory.getObject();
+
+        return new StuckJobExecutorServiceImpl(jobExecutionRepository, new TransactionTemplate(transactionManager), realJobOperator,
+                realJobRepository, fineractProperties);
+    }
+
     private LocalDateTime minutesAgo(long minutes) {
         return DateUtils.getLocalDateTimeOfSystem().minusMinutes(minutes);
     }
@@ -258,5 +345,9 @@ public class StuckJobExecutorServiceImplTest {
 
     private String statusOf(long stepId) {
         return jdbc.queryForObject("SELECT STATUS FROM BATCH_STEP_EXECUTION WHERE STEP_EXECUTION_ID = ?", String.class, stepId);
+    }
+
+    private String jobStatusOf(long jobExecutionId) {
+        return jdbc.queryForObject("SELECT STATUS FROM BATCH_JOB_EXECUTION WHERE JOB_EXECUTION_ID = ?", String.class, jobExecutionId);
     }
 }
