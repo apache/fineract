@@ -24,11 +24,11 @@ jobs:
     strategy:
       fail-fast: false
       # The ASF policy limits a workflow run to 20 concurrent jobs. full-build-ci.yml starts more matrices.
-      max-parallel: 5
+      max-parallel: 3
       matrix:
         # Define the number of shards (1-based indexing)
-        shard_index: [1, 2, 3, 4, 5]
-        total_shards: [5]
+        shard_index: [1, 2, 3]
+        total_shards: [3]
 
     env:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
@@ -39,8 +39,8 @@ jobs:
       TEST_USERNAME: mifos
       TEST_PASSWORD: password
       TEST_STRONG_PASSWORD: A1b2c3d4e5f$
-      # One worker for each tenant. The tests of a shard mostly wait for the server, so two workers fit on one runner.
-      E2E_TENANTS: default e2e2
+      # One worker for each tenant. The tests of a shard mostly wait for the server, so four workers fit on one runner.
+      E2E_TENANTS: default e2e2 e2e3 e2e4
       EVENT_VERIFICATION_ENABLED: true
       EVENT_FAILURE_DIAGNOSTICS_ENABLED: true
       ACTIVEMQ_BROKER_URL: tcp://localhost:61616
@@ -127,8 +127,8 @@ jobs:
 
       - name: Give the server memory for all tenants
         run: |
-          sed -i 's/-Xmx1G/-Xmx2560m/' config/docker/env/fineract-common.env
-          grep -q -- '-Xmx2560m' config/docker/env/fineract-common.env
+          sed -i 's/-Xmx1G/-Xmx3584m/' config/docker/env/fineract-common.env
+          grep -q -- '-Xmx3584m' config/docker/env/fineract-common.env
 
       - name: Start the Fineract stack
         run: docker compose -f "$COMPOSE_FILE" up -d
