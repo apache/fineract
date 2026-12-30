@@ -23,8 +23,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.RETURNS_SELF;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -41,6 +39,7 @@ import org.apache.fineract.query.QMReportMailingJobConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -51,6 +50,9 @@ class ReportMailingJobConfigurationReadPlatformServiceImplTest {
 
     @Mock
     private SQLQueryFactory queryFactory;
+
+    @Mock(answer = Answers.RETURNS_SELF)
+    private SQLQuery<Tuple> query;
 
     private ReportMailingJobConfigurationReadPlatformServiceImpl service;
 
@@ -127,17 +129,13 @@ class ReportMailingJobConfigurationReadPlatformServiceImplTest {
         assertEquals("error.msg.report.mailing.job.configuration.name.invalid", exception.getGlobalisationMessageCode());
     }
 
-    @SuppressWarnings("unchecked")
     private SQLQuery<Tuple> givenRows(List<Tuple> rows) {
-        SQLQuery<Tuple> query = mock(SQLQuery.class, RETURNS_SELF);
         when(queryFactory.select(RMJC.id, RMJC.name, RMJC.value)).thenReturn(query);
         when(query.fetch()).thenReturn(rows);
         return query;
     }
 
-    @SuppressWarnings("unchecked")
     private SQLQuery<Tuple> givenSingleRow(Tuple row) {
-        SQLQuery<Tuple> query = mock(SQLQuery.class, RETURNS_SELF);
         when(queryFactory.select(RMJC.id, RMJC.name, RMJC.value)).thenReturn(query);
         when(query.fetchOne()).thenReturn(row);
         return query;
