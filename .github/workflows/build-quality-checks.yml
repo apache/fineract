@@ -18,7 +18,7 @@ permissions:
 jobs:
   # One job for the short checks, because each job waits for a runner and downloads the workspace
   code-checks:
-    name: Checkstyle, Spotless, RAT and Javadoc
+    name: Checkstyle, Spotless, RAT, Javadoc and licenses
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
@@ -108,6 +108,42 @@ jobs:
           EXIT_CODE: ${{ steps.gradle.outputs.exit-code }}
         run: .github/scripts/report-quality-check.py quality-checks.log "$EXIT_CODE" other
 
+      # Checks the dependencies and the release artifact side by side. The two steps after this one show the results.
+      - name: Run license checks
+        id: licenses
+        if: ${{ !cancelled() && steps.gradle.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=(--check-jar)
+          if [ -n "$BASE_REF" ]; then args+=(--explain-base-ref "$BASE_REF"); fi
+          ./scripts/check-dependency-licenses.sh "${args[@]}"
+
+      - name: 'Licenses: dependencies'
+        if: ${{ !cancelled() && steps.gradle.outcome == 'success' }}
+        env:
+          RESULT: ${{ steps.licenses.outputs.dependencies }}
+        run: |
+          if [ "$RESULT" != "passed" ]; then
+            echo "::error::Dependencies with a license that is not on the allowlist, or the check did not finish. See the list below, the job summary or the step 'Run license checks'."
+            jq -r '.[] | "- \(.moduleName) \(.moduleVersion): \(.moduleLicense)"' head-violations.json
+            exit 1
+          fi
+          echo "All dependencies have a license on the allowlist."
+
+      - name: 'Licenses: release artifact (binary, from the SBOM)'
+        if: ${{ !cancelled() && steps.gradle.outcome == 'success' }}
+        env:
+          RESULT: ${{ steps.licenses.outputs.artifact }}
+        run: |
+          if [ "$RESULT" != "passed" ]; then
+            echo "::error::The release contains libraries without a license that the ASF allows, or the check did not finish. See the list below, the job summary or the step 'Run license checks'."
+            cat bundled-violations.tsv
+            exit 1
+          fi
+          echo "All libraries in the SBOM and the server jar have an allowed license."
+
       - name: Archive reports
         if: ${{ failure() || inputs.upload_artifacts }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -117,6 +153,12 @@ jobs:
             quality-checks.log
             **/build/reports/checkstyle/
             **/build/reports/rat/
+            **/build/reports/dependency-license/
+            head-violations.json
+            base-violations.json
+            new-violations.json
+            build/reports/cyclonedx/bom.json
+            bundled-violations.tsv
           if-no-files-found: ignore
           retention-days: 5
           compression-level: 9
@@ -202,121 +244,6 @@ jobs:
           path: |
             quality-checks.log
             **/build/reports/spotbugs/
-          if-no-files-found: ignore
-          retention-days: 5
-          compression-level: 9
-
-  licenses:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-
-    env:
-      TZ: Asia/Kolkata
-      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
-      BASE_REF: ${{ github.event.pull_request.base.sha }}
-
-    steps:
-      # This job diffs the PR head against its target branch, so it needs
-      # real git history for a worktree checkout of BASE_REF -- the
-      # shared-workspace-tar shortcut the other jobs use doesn't carry
-      # .git, so a plain full checkout is used here instead.
-      - name: Checkout PR head
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          java-version: '25'
-          distribution: 'zulu'
-
-      - name: Setup Gradle and Validate Wrapper
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          validate-wrappers: true
-
-      - name: Apply Gradle memory budget
-        uses: $/.github/actions/gradle-memory-budget
-        with:
-          max-heap: '4g'
-          workers-max: '2'
-
-      - name: Run dependency license check
-        run: ./scripts/check-dependency-licenses.sh --base-ref "$BASE_REF" --check-jar
-
-      - name: Archive license reports
-        if: ${{ failure() || inputs.upload_artifacts }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: license-reports-quality-checks
-          path: |
-            **/build/reports/dependency-license/
-            head-violations.json
-            base-violations.json
-            new-violations.json
-            bundled-jars.txt
-            violation-jars.tsv
-            bundled-violations.tsv
-          if-no-files-found: ignore
-          retention-days: 5
-          compression-level: 9
-
-  licenses-artifact:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-
-    env:
-      TZ: Asia/Kolkata
-      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
-
-    steps:
-      # Runs unconditionally (push and PR alike): unlike the diff-based
-      # `licenses` job, this is the absolute artifact gate -- it needs the
-      # actual built bootJar, not just git history, so a plain checkout is
-      # enough (no worktree needed here).
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          java-version: '25'
-          distribution: 'zulu'
-
-      - name: Setup Gradle and Validate Wrapper
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          validate-wrappers: true
-
-      - name: Apply Gradle memory budget
-        uses: $/.github/actions/gradle-memory-budget
-        with:
-          max-heap: '4g'
-          workers-max: '2'
-
-      - name: Run dependency license check (release artifact)
-        run: ./scripts/check-dependency-licenses.sh --check-jar
-
-      - name: Archive license reports
-        if: ${{ failure() || inputs.upload_artifacts }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: license-artifact-reports-quality-checks
-          path: |
-            **/build/reports/dependency-license/
-            head-violations.json
-            new-violations.json
-            bundled-jars.txt
-            violation-jars.tsv
-            bundled-violations.tsv
           if-no-files-found: ignore
           retention-days: 5
           compression-level: 9
