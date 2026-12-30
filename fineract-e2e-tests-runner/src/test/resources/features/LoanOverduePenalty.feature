@@ -1,7 +1,7 @@
 @LoanOverduePenaltyFeature
 Feature: Loan overdue penalty
 
-  @TestRailId:C132277
+  @TestRailId:C132394
   Scenario: Verify that a loan no longer owes an overdue penalty after it is deactivated
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data
