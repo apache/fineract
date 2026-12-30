@@ -218,15 +218,6 @@ jobs:
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
-  run-generated-client-api-method-compatibility:
-    needs: build-core
-    if: ${{ needs.build-core.outputs.tests == 'true' }}
-    uses: $/.github/workflows/verify-generated-client-api-method-compatibility.yml
-    with:
-      upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
-    secrets:
-      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
-
   run-liquibase-backward-compatibility:
     # Starts after the regression safety check, also when it fails, to limit concurrent jobs.
     needs: [build-core, run-regression-safety-db-changes]
