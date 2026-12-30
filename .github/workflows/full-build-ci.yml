@@ -138,8 +138,9 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-integrations-tests-on-mysql:
-    # Run only on develop and on 1.* release tags. Pull requests and other branches skip this job.
-    # Starts after the MariaDB tests, also when they fail, to limit concurrent jobs.
+    # Runs on develop, on 1.* release tags, and on a pull request that can behave differently on MySQL or
+    # MariaDB (see scripts/detect-ci-changes.sh) or has the label "full tests". Other branches skip this job.
+    # Starts after the MariaDB tests, also when they fail or are skipped, to limit concurrent jobs.
     needs: [build-core, run-quality-checks, run-unit-tests, run-integrations-tests-on-mariadb]
     if: >-
       ${{
@@ -149,7 +150,14 @@ jobs:
         needs.run-unit-tests.result == 'success' &&
         (
           (github.ref_type == 'branch' && github.ref_name == 'develop') ||
-          (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
+          (github.ref_type == 'tag' && startsWith(github.ref_name, '1.')) ||
+          (
+            github.event_name == 'pull_request' &&
+            (
+              needs.build-core.outputs.all_databases == 'true' ||
+              contains(github.event.pull_request.labels.*.name, 'full tests')
+            )
+          )
         )
       }}
     uses: $/.github/workflows/build-mysql.yml
@@ -159,9 +167,19 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-integrations-tests-on-mariadb:
+    # A pull request runs this job only when it can behave differently on MySQL or MariaDB (see
+    # scripts/detect-ci-changes.sh) or has the label "full tests". Other runs always run it.
     # Starts after the PostgreSQL tests pass, to limit concurrent jobs. The E2E tests use the free runners.
     needs: [build-core, run-quality-checks, run-unit-tests, run-integrations-tests-on-postgresql]
-    if: ${{ needs.build-core.outputs.tests == 'true' }}
+    if: >-
+      ${{
+        needs.build-core.outputs.tests == 'true' &&
+        (
+          github.event_name != 'pull_request' ||
+          needs.build-core.outputs.all_databases == 'true' ||
+          contains(github.event.pull_request.labels.*.name, 'full tests')
+        )
+      }}
     uses: $/.github/workflows/build-mariadb.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
