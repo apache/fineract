@@ -1,6 +1,7 @@
 @Emi
 Feature: Progressive bullet / balloon loan schedule (grace on principal = N-1)
 
+  @TestRailId:C132468
   Scenario: BL01 - Progressive bullet schedule when grace on principal equals number of repayments minus 1 - N=8
     When Admin sets the business date to "1 January 2024"
     When Admin creates a client with random data

@@ -1,6 +1,7 @@
 @ShareAccount
 Feature: ShareAccount
 
+  @TestRailId:C132502
   Scenario: Submit, approve, and activate a share account
     When Admin sets the business date to "01 January 2025"
     And Admin creates a EUR savings product with dormancy tracking

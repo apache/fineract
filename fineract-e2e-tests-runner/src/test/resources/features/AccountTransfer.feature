@@ -84,6 +84,7 @@ Feature: AccountTransfer
     Then Loan has 64.72 overpaid amount
     When Undo the last account transfer it fails with error: it is already reverted
 
+  @TestRailId:C132452
   Scenario: Transfer full overpaid amount from loan to savings then undo it reopens the loan
     When Admin sets the business date to "13 May 2026"
     And Admin creates a client with random data
@@ -161,6 +162,7 @@ Feature: AccountTransfer
       | 02 May 2026      | Deposit          | 10.0   | 0.0     | true     |
     When Undo the last account transfer it fails with error: it is already reverted
 
+  @TestRailId:C132453
   Scenario: Undo transfer between savings accounts when the transfer drained the source account
     When Admin sets the business date to "13 May 2026"
     And Admin creates a client with random data

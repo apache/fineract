@@ -627,6 +627,7 @@ Feature: Deferred charge read APIs and loan summary fields
       | period | projected | actual |
       | 1      | 10.0      | 1.0    |
 
+  @TestRailId:C132469
   Scenario: Verify lengthening maturity keeps recognized income and spreads the remaining plan over the new periods
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -669,6 +670,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "05 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132470
   Scenario: Verify the deferred charge schedule after contract termination includes catch-up and the release
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -699,6 +701,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "04 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132471
   Scenario: Verify re-age that lengthens maturity keeps elapsed projected income and spreads the remainder over the new periods
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -754,6 +757,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "05 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132472
   Scenario: Verify re-age that shortens maturity keeps recognized income and spreads the remainder over the shorter periods
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -799,6 +803,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "05 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132473
   Scenario: Verify undo re-age restores the contractual periods and the remaining plan on the restored window
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -842,6 +847,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "06 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132474
   Scenario: Verify undo contract termination restores unrecognized income and the daily schedule
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -881,6 +887,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "06 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132475
   Scenario: Verify NUMBER_OF_DAYS projected plan stays on the stored window when maturity is extended
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -929,6 +936,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "03 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132476
   Scenario: Verify charge-off with accelerate maturity remaps the contractual plan onto the shortened installments
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -958,6 +966,7 @@ Feature: Deferred charge read APIs and loan summary fields
     And Deferred charge schedule actual amounts add up to recognized plus charged off
     And Loan summary deferred charge totals match the deferred charges list
 
+  @TestRailId:C132477
   Scenario: Verify the deferred charge schedule keeps the remaining-window plan after income is fully recognized
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
