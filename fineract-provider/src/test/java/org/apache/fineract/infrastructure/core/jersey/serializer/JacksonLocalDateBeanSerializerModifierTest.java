@@ -21,7 +21,10 @@ package org.apache.fineract.infrastructure.core.jersey.serializer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.LocalDate;
+import java.time.MonthDay;
 import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JacksonLocalDateArrayModule;
 import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.junit.jupiter.api.Test;
@@ -63,10 +66,32 @@ class JacksonLocalDateBeanSerializerModifierTest {
         assertThat(objectMapper.writeValueAsString(new Plain(LocalDate.of(2026, 1, 2)))).isEqualTo("{\"date\":\"2026-01-02\"}");
     }
 
+    @Test
+    void writesMonthDaysAsIsoStringsByDefault() throws Exception {
+        assertThat(monthDayObjectMapper().writeValueAsString(new WithMonthDay(MonthDay.of(12, 1)))).isEqualTo("{\"monthDay\":\"--12-01\"}");
+    }
+
+    @Test
+    void writesMonthDaysAsArraysWithTheLocalDateArrayFormat() throws Exception {
+        final ObjectMapper mapper = monthDayObjectMapper();
+        final String json = JacksonLocalDateBeanSerializerModifier
+                .withLocalDateArrayFormat(() -> mapper.writeValueAsString(new WithMonthDay(MonthDay.of(12, 1))));
+
+        assertThat(json).isEqualTo("{\"monthDay\":[12,1]}");
+    }
+
+    private static ObjectMapper monthDayObjectMapper() {
+        return new ObjectMapper().registerModule(new JavaTimeModule()).registerModule(new JacksonLocalDateArrayModule())
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    }
+
     public record Plain(LocalDate date) {
     }
 
     @JsonLocalDateArrayFormat
     public record Annotated(LocalDate date, Plain nested) {
+    }
+
+    public record WithMonthDay(MonthDay monthDay) {
     }
 }

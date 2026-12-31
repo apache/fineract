@@ -28,6 +28,7 @@ import com.fasterxml.jackson.databind.ser.BeanSerializerModifier;
 import java.io.IOException;
 import java.io.Serializable;
 import java.time.LocalDate;
+import java.time.MonthDay;
 import java.time.ZonedDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class JacksonLocalDateBeanSerializerModifier extends BeanSerializerModifi
     private final JsonSerializer<LocalDate> localDateDefaultSerializer = new LocalDateDefaultSerializer(localDateSerializer,
             localDateArraySerializer);
     private final JsonSerializer<?> zonedDateTimeEpochSerializer = new JacksonZonedDateTimeEpochSerializer();
+    private final JsonSerializer<MonthDay> monthDaySerializer = new MonthDayArraySerializer();
 
     @Override
     @SuppressWarnings("unchecked")
@@ -60,6 +62,7 @@ public class JacksonLocalDateBeanSerializerModifier extends BeanSerializerModifi
         if (beanDesc.getBeanClass().isAnnotationPresent(JsonZonedDateTimeEpochFormat.class)) {
             assignSerializer(beanProperties, ZonedDateTime.class, (JsonSerializer<Object>) zonedDateTimeEpochSerializer);
         }
+        assignSerializer(beanProperties, MonthDay.class, (JsonSerializer<Object>) (JsonSerializer<?>) monthDaySerializer);
 
         return beanProperties;
     }
@@ -101,6 +104,25 @@ public class JacksonLocalDateBeanSerializerModifier extends BeanSerializerModifi
                 localDateArraySerializer.serialize(value, gen, provider);
             } else {
                 localDateSerializer.serialize(value, gen, provider);
+            }
+        }
+    }
+
+    /**
+     * Writes a month and day as [month, day], like the Gson JodaMonthDayAdapter, while
+     * {@link #withLocalDateArrayFormat} runs, and with the default serializer otherwise.
+     */
+    private static final class MonthDayArraySerializer extends JsonSerializer<MonthDay> implements Serializable {
+
+        @Override
+        public void serialize(MonthDay value, JsonGenerator gen, SerializerProvider provider) throws IOException {
+            if (Boolean.TRUE.equals(LOCAL_DATE_ARRAY_FORMAT.get())) {
+                gen.writeStartArray();
+                gen.writeNumber(value.getMonthValue());
+                gen.writeNumber(value.getDayOfMonth());
+                gen.writeEndArray();
+            } else {
+                provider.findValueSerializer(MonthDay.class).serialize(value, gen, provider);
             }
         }
     }

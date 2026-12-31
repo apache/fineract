@@ -29,6 +29,8 @@ import org.apache.fineract.batch.command.CommandStrategy;
 import org.apache.fineract.batch.command.CommandStrategyUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.savings.api.SavingsAccountTransactionsApiResource;
 import org.apache.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -38,6 +40,7 @@ import org.springframework.stereotype.Component;
 public class SavingsAccountTransactionCommandStrategy implements CommandStrategy {
 
     private final SavingsAccountTransactionsApiResource savingsAccountTransactionsApiResource;
+    private final DefaultToApiJsonSerializer<CommandProcessingResult> toApiJsonSerializer;
 
     @Override
     public BatchResponse execute(BatchRequest batchRequest, UriInfo uriInfo) {
@@ -50,9 +53,10 @@ public class SavingsAccountTransactionCommandStrategy implements CommandStrategy
         }
 
         Long savingsAccountId = Long.parseLong(pathParameters.get(1));
-        final String responseBody = savingsAccountTransactionsApiResource.transaction(savingsAccountId, command, batchRequest.getBody());
+        final CommandProcessingResult result = savingsAccountTransactionsApiResource.transaction(savingsAccountId, command,
+                batchRequest.getBody());
 
-        return new BatchResponse().setRequestId(batchRequest.getRequestId()).setStatusCode(HttpStatus.SC_OK).setBody(responseBody)
-                .setHeaders(batchRequest.getHeaders());
+        return new BatchResponse().setRequestId(batchRequest.getRequestId()).setStatusCode(HttpStatus.SC_OK)
+                .setBody(toApiJsonSerializer.serialize(result)).setHeaders(batchRequest.getHeaders());
     }
 }

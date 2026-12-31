@@ -47,7 +47,6 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -55,21 +54,29 @@ import org.apache.fineract.commands.domain.CommandWrapper;
 import org.apache.fineract.commands.service.CommandWrapperBuilder;
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.api.ApiParameterHelper;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.exception.UnrecognizedQueryParamException;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.charge.service.ChargeReadService;
+import org.apache.fineract.portfolio.savings.SavingsApiConstants;
 import org.apache.fineract.portfolio.savings.data.SavingsAccountChargeData;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountChargeReadPlatformService;
 import org.springframework.stereotype.Component;
 
 @Path("/v1/savingsaccounts/{savingsAccountId}/charges")
 @Component
+// the parameters the Gson serialization supported for ?fields=
+@PartialResponseParameters({ SavingsApiConstants.chargeIdParamName, SavingsApiConstants.savingsAccountChargeIdParamName,
+        SavingsApiConstants.chargeNameParamName, SavingsApiConstants.penaltyParamName, SavingsApiConstants.chargeTimeTypeParamName,
+        SavingsApiConstants.dueAsOfDateParamName, SavingsApiConstants.chargeCalculationTypeParamName,
+        SavingsApiConstants.percentageParamName, SavingsApiConstants.amountPercentageAppliedToParamName,
+        SavingsApiConstants.currencyParamName, SavingsApiConstants.amountWaivedParamName, SavingsApiConstants.amountWrittenOffParamName,
+        SavingsApiConstants.amountOutstandingParamName, SavingsApiConstants.amountOrPercentageParamName,
+        SavingsApiConstants.amountParamName, SavingsApiConstants.amountPaidParamName, SavingsApiConstants.chargeOptionsParamName })
 @Tag(name = "Savings Charges", description = "Its typical for MFIs to add maintenance and operating charges. They can be either Fees or Penalties.\n"
         + "\n"
         + "Savings Charges are instances of Charges and represent either fees and penalties for savings products. Refer Charges for documentation of the various properties of a charge, Only additional properties ( specific to the context of a Charge being associated with a Savings account) are described here")
@@ -79,8 +86,6 @@ public class SavingsAccountChargesApiResource {
     private final PlatformSecurityContext context;
     private final ChargeReadService chargeReadService;
     private final SavingsAccountChargeReadPlatformService savingsAccountChargeReadPlatformService;
-    private final DefaultToApiJsonSerializer<SavingsAccountChargeData> toApiJsonSerializer;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
 
     private boolean is(final String commandParam, final String commandValue) {
@@ -88,6 +93,7 @@ public class SavingsAccountChargesApiResource {
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "List Savings Charges", operationId = "retrieveAllSavingsAccountCharges", description = "Lists Savings Charges\n\n"
             + "Example Requests:\n" + "\n" + "savingsaccounts/1/charges\n" + "\n" + "savingsaccounts/1/charges?chargeStatus=all\n" + "\n"
@@ -95,10 +101,9 @@ public class SavingsAccountChargesApiResource {
             + "savingsaccounts/1/charges?fields=name,amountOrPercentage")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.GetSavingsAccountsSavingsAccountIdChargesResponse.class)))) })
-    public String retrieveAllSavingsAccountCharges(
+    public Collection<SavingsAccountChargeData> retrieveAllSavingsAccountCharges(
             @PathParam("savingsAccountId") @Parameter(description = "savingsAccountId") final Long savingsAccountId,
-            @DefaultValue("all") @QueryParam("chargeStatus") @Parameter(description = "chargeStatus") final String chargeStatus,
-            @Context final UriInfo uriInfo) {
+            @DefaultValue("all") @QueryParam("chargeStatus") @Parameter(description = "chargeStatus") final String chargeStatus) {
 
         this.context.authenticatedUser().validateHasReadPermission(SAVINGS_ACCOUNT_CHARGE_RESOURCE_NAME);
 
@@ -106,15 +111,11 @@ public class SavingsAccountChargesApiResource {
             throw new UnrecognizedQueryParamException("status", chargeStatus, new Object[] { "all", "active", "inactive" });
         }
 
-        final Collection<SavingsAccountChargeData> savingsAccountCharges = this.savingsAccountChargeReadPlatformService
-                .retrieveSavingsAccountCharges(savingsAccountId, chargeStatus);
-
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, savingsAccountCharges,
-                SavingsApiSetConstants.SAVINGS_ACCOUNT_CHARGES_RESPONSE_DATA_PARAMETERS);
+        return this.savingsAccountChargeReadPlatformService.retrieveSavingsAccountCharges(savingsAccountId, chargeStatus);
     }
 
     @GET
+    @JsonLocalDateArrayFormat
     @Path("template")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve Savings Charges Template", operationId = "retrieveTemplateSavingsAccountCharge", description = "This is a convenience resource. It can be useful when building maintenance user interface screens for client applications. The template data returned consists of any or all of:\n"
@@ -123,20 +124,25 @@ public class SavingsAccountChargesApiResource {
     @AlternativeOperationId("retrieveTemplate_18")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.GetSavingsAccountsSavingsAccountIdChargesTemplateResponse.class))) })
-    public String retrieveTemplate(@PathParam("savingsAccountId") @Parameter(description = "savingsAccountId") final Long savingsAccountId,
-            @Context final UriInfo uriInfo) {
+    public SavingsAccountChargeData retrieveTemplate(
+            @PathParam("savingsAccountId") @Parameter(description = "savingsAccountId") final Long savingsAccountId) {
 
         this.context.authenticatedUser().validateHasReadPermission(SAVINGS_ACCOUNT_CHARGE_RESOURCE_NAME);
 
         final Collection<ChargeData> chargeOptions = this.chargeReadService.retrieveSavingsAccountApplicableCharges(savingsAccountId);
-        final SavingsAccountChargeData savingsAccountChargeTemplate = SavingsAccountChargeData.template(chargeOptions);
-
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, savingsAccountChargeTemplate,
-                SavingsApiSetConstants.SAVINGS_ACCOUNT_CHARGES_RESPONSE_DATA_PARAMETERS);
+        return SavingsAccountChargeData.template(chargeOptions);
     }
 
     @GET
+    @JsonLocalDateArrayFormat
+    @PartialResponseParameters({ SavingsApiConstants.chargeIdParamName, SavingsApiConstants.savingsAccountChargeIdParamName,
+            SavingsApiConstants.chargeNameParamName, SavingsApiConstants.penaltyParamName, SavingsApiConstants.chargeTimeTypeParamName,
+            SavingsApiConstants.dueAsOfDateParamName, SavingsApiConstants.chargeCalculationTypeParamName,
+            SavingsApiConstants.percentageParamName, SavingsApiConstants.amountPercentageAppliedToParamName,
+            SavingsApiConstants.currencyParamName, SavingsApiConstants.amountWaivedParamName, SavingsApiConstants.amountWrittenOffParamName,
+            SavingsApiConstants.amountOutstandingParamName, SavingsApiConstants.amountOrPercentageParamName,
+            SavingsApiConstants.amountParamName, SavingsApiConstants.amountPaidParamName, SavingsApiConstants.chargeOptionsParamName,
+            "transactions" })
     @Path("{savingsAccountChargeId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve a Savings account Charge", operationId = "retrieveOneSavingsAccountCharge", description = "Retrieves a Savings account Charge\n\n"
@@ -146,7 +152,7 @@ public class SavingsAccountChargesApiResource {
     @AlternativeOperationId("retrieveSavingsAccountCharge")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.GetSavingsAccountsSavingsAccountIdChargesSavingsAccountChargeIdResponse.class))) })
-    public String retrieveSavingsAccountCharge(
+    public SavingsAccountChargeData retrieveSavingsAccountCharge(
             @PathParam("savingsAccountId") @Parameter(description = "savingsAccountId") final Long savingsAccountId,
             @PathParam("savingsAccountChargeId") @Parameter(description = "savingsAccountChargeId") final Long savingsAccountChargeId,
             @Context final UriInfo uriInfo) {
@@ -157,16 +163,13 @@ public class SavingsAccountChargesApiResource {
                 .retrieveSavingsAccountChargeDetails(savingsAccountChargeId, savingsAccountId);
 
         final Set<String> associations = ApiParameterHelper.extractAssociationsForResponseIfProvided(uriInfo.getQueryParameters());
-        final Set<String> responseFields = new HashSet<>(SavingsApiSetConstants.SAVINGS_ACCOUNT_CHARGES_RESPONSE_DATA_PARAMETERS);
         if (associations.contains("transactions") || associations.contains("all")) {
             this.context.authenticatedUser().validateHasReadPermission(SAVINGS_ACCOUNT_RESOURCE_NAME);
             savingsAccountCharge.setTransactions(
                     this.savingsAccountChargeReadPlatformService.retrieveChargeTransactions(savingsAccountChargeId, savingsAccountId));
-            responseFields.add("transactions");
         }
 
-        final ApiRequestJsonSerializationSettings settings = this.apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return this.toApiJsonSerializer.serialize(settings, savingsAccountCharge, responseFields);
+        return savingsAccountCharge;
     }
 
     @POST
@@ -179,16 +182,14 @@ public class SavingsAccountChargesApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.PostSavingsAccountsSavingsAccountIdChargesRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.PostSavingsAccountsSavingsAccountIdChargesResponse.class))) })
-    public String addSavingsAccountCharge(
+    public CommandProcessingResult addSavingsAccountCharge(
             @PathParam("savingsAccountId") @Parameter(description = "savingsAccountId") final Long savingsAccountId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().createSavingsAccountCharge(savingsAccountId)
                 .withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @PUT
@@ -199,7 +200,7 @@ public class SavingsAccountChargesApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.PutSavingsAccountsSavingsAccountIdChargesSavingsAccountChargeIdRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.PutSavingsAccountsSavingsAccountIdChargesSavingsAccountChargeIdResponse.class))) })
-    public String updateSavingsAccountCharge(
+    public CommandProcessingResult updateSavingsAccountCharge(
             @PathParam("savingsAccountId") @Parameter(description = "savingsAccountId") final Long savingsAccountId,
             @PathParam("savingsAccountChargeId") @Parameter(description = "savingsAccountChargeId") final Long savingsAccountChargeId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
@@ -207,9 +208,7 @@ public class SavingsAccountChargesApiResource {
         final CommandWrapper commandRequest = new CommandWrapperBuilder()
                 .updateSavingsAccountCharge(savingsAccountId, savingsAccountChargeId).withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @POST
@@ -226,40 +225,28 @@ public class SavingsAccountChargesApiResource {
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.PostSavingsAccountsSavingsAccountIdChargesSavingsAccountChargeIdRequest.class)))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.PostSavingsAccountsSavingsAccountIdChargesSavingsAccountChargeIdResponse.class))) })
-    public String payOrWaiveSavingsAccountCharge(
+    public CommandProcessingResult payOrWaiveSavingsAccountCharge(
             @PathParam("savingsAccountId") @Parameter(description = "savingsAccountId") final Long savingsAccountId,
             @PathParam("savingsAccountChargeId") @Parameter(description = "savingsAccountChargeId") final Long savingsAccountChargeId,
             @QueryParam("command") @Parameter(description = "command") final String commandParam,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
-        String json = "";
+        final CommandWrapper commandRequest;
         if (is(commandParam, COMMAND_WAIVE_CHARGE)) {
-            final CommandWrapper commandRequest = new CommandWrapperBuilder()
-                    .waiveSavingsAccountCharge(savingsAccountId, savingsAccountChargeId).withJson(apiRequestBodyAsJson).build();
-
-            final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-            json = this.toApiJsonSerializer.serialize(result);
+            commandRequest = new CommandWrapperBuilder().waiveSavingsAccountCharge(savingsAccountId, savingsAccountChargeId)
+                    .withJson(apiRequestBodyAsJson).build();
         } else if (is(commandParam, COMMAND_PAY_CHARGE)) {
-            final CommandWrapper commandRequest = new CommandWrapperBuilder()
-                    .paySavingsAccountCharge(savingsAccountId, savingsAccountChargeId).withJson(apiRequestBodyAsJson).build();
-
-            final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-            json = this.toApiJsonSerializer.serialize(result);
+            commandRequest = new CommandWrapperBuilder().paySavingsAccountCharge(savingsAccountId, savingsAccountChargeId)
+                    .withJson(apiRequestBodyAsJson).build();
         } else if (is(commandParam, COMMAND_INACTIVATE_CHARGE)) {
-            final CommandWrapper commandRequest = new CommandWrapperBuilder()
-                    .inactivateSavingsAccountCharge(savingsAccountId, savingsAccountChargeId).withJson(apiRequestBodyAsJson).build();
-
-            final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-            json = this.toApiJsonSerializer.serialize(result);
+            commandRequest = new CommandWrapperBuilder().inactivateSavingsAccountCharge(savingsAccountId, savingsAccountChargeId)
+                    .withJson(apiRequestBodyAsJson).build();
         } else {
             throw new UnrecognizedQueryParamException("command", commandParam, COMMAND_PAY_CHARGE, COMMAND_WAIVE_CHARGE,
                     COMMAND_INACTIVATE_CHARGE);
         }
 
-        return json;
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @DELETE
@@ -268,15 +255,13 @@ public class SavingsAccountChargesApiResource {
     @Operation(summary = "Delete a Savings account Charge", operationId = "deleteSavingsAccountCharge", description = "Note: Currently, A Savings account Charge may only be removed from Savings that are not yet approved.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SavingsAccountChargesApiResourceSwagger.DeleteSavingsAccountsSavingsAccountIdChargesSavingsAccountChargeIdResponse.class))) })
-    public String deleteSavingsAccountCharge(
+    public CommandProcessingResult deleteSavingsAccountCharge(
             @PathParam("savingsAccountId") @Parameter(description = "savingsAccountId") final Long savingsAccountId,
             @PathParam("savingsAccountChargeId") @Parameter(description = "savingsAccountChargeId") final Long savingsAccountChargeId) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder()
                 .deleteSavingsAccountCharge(savingsAccountId, savingsAccountChargeId).build();
 
-        final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return this.toApiJsonSerializer.serialize(result);
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 }
