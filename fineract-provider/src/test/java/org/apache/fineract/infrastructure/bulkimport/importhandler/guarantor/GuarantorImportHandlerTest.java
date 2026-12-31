@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -175,6 +176,21 @@ class GuarantorImportHandlerTest {
         assertThat(status(validRow)).isEqualTo(TemplatePopulateImportConstants.STATUS_CELL_IMPORTED);
         verify(commandService).logCommandSource(command.capture());
         assertThat(command.getValue().getLoanId()).isEqualTo(42L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "Coworker-17", "Co-worker-17" })
+    void importsRelationshipIdFromDropdown(String relationship) {
+        Row row = addExternalGuarantor(1, "42-Loan");
+        row.createCell(GuarantorConstants.CLIENT_RELATIONSHIP_TYPE_COL).setCellValue(relationship);
+
+        Count result = handler.process(workbook, "en", "dd MMMM yyyy");
+
+        assertThat(status(row)).isEqualTo(TemplatePopulateImportConstants.STATUS_CELL_IMPORTED);
+        assertThat(result.getSuccessCount()).isOne();
+        assertThat(result.getErrorCount()).isZero();
+        verify(commandService).logCommandSource(command.capture());
+        assertThat(payloadOf(command.getValue()).get("clientRelationshipTypeId").getAsInt()).isEqualTo(17);
     }
 
     @Test
