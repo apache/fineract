@@ -1781,14 +1781,14 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 .filter(c -> c.isInstalmentFee() && c.getSubmittedOnDate().isBefore(loanTransaction.getTransactionDate())).toList();
         final Map<Integer, BigDecimal> otherFees = new HashMap<>();
         final Map<Integer, BigDecimal> otherPenalties = new HashMap<>();
-        if (keepOtherFees) {
-            loan.getRepaymentScheduleInstallments().forEach(installment -> {
+        loan.getRepaymentScheduleInstallments().forEach(installment -> {
+            if (keepOtherFees) {
                 otherFees.put(installment.getInstallmentNumber(),
                         MathUtil.nullToZero(installment.getFeeChargesCharged()).subtract(installmentChargesOf(installment, false)));
-                otherPenalties.put(installment.getInstallmentNumber(),
-                        MathUtil.nullToZero(installment.getPenaltyCharges()).subtract(installmentChargesOf(installment, true)));
-            });
-        }
+            }
+            otherPenalties.put(installment.getInstallmentNumber(),
+                    MathUtil.nullToZero(installment.getPenaltyCharges()).subtract(installmentChargesOf(installment, true)));
+        });
         loanChargeService.recalculateParticularChargesAfterTransactionOccurs(loan, loanInstallmentFeeCharges,
                 loanTransaction.getTransactionDate());
         if (!loanInstallmentFeeCharges.isEmpty()) {
@@ -2329,7 +2329,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                     transactionCtx);
 
             if (!loanTransaction.getLoan().isInterestBearingAndInterestRecalculationEnabled()) {
-                recalculateInstallmentFeeCharges(loanTransaction);
+                recalculateInstallmentFeeCharges(loanTransaction, true);
             }
 
             loanTransaction.resetDerivedComponents();
