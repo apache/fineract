@@ -4924,6 +4924,30 @@ class ProgressiveEMICalculatorTest {
         }
 
         @Test
+        public void test_reAmortizationAndReAge_noOverdueRecalculation_latePartialRepayment() {
+            final LocalDate transactionDate = LocalDate.of(2026, 4, 12);
+            for (final boolean reAge : List.of(false, true)) {
+                // as for a non performing loan: the overdue amounts are never recalculated
+                final ProgressiveLoanInterestScheduleModel interestSchedule = generateScheduleOf600();
+                final RepaymentPeriod firstPeriod = interestSchedule.repaymentPeriods().getFirst();
+                emiCalculator.payPrincipal(interestSchedule, firstPeriod.getFromDate(), firstPeriod.getDueDate(), transactionDate,
+                        toMoney(100.0));
+
+                if (reAge) {
+                    emiCalculator.updateModelRepaymentPeriodsDuringReAge(interestSchedule, LocalDate.of(2026, 4, 1),
+                            LocalDate.of(2026, 5, 1), transactionDate, reAgeTerms(interestSchedule, LocalDate.of(2026, 5, 1), 3),
+                            notInModel(0.0, 0.0), mc);
+                } else {
+                    emiCalculator.updateModelRepaymentPeriodsDuringReAmortization(interestSchedule, transactionDate);
+                }
+
+                // without recalculation the late repayment counts from the due date of its installment
+                checkInterestBearingBalanceFrom(interestSchedule, LocalDate.of(2026, 4, 1), 500.0);
+                Assertions.assertEquals(0.0, toDouble(interestSchedule.getLastRepaymentPeriod().getOutstandingLoanBalance()));
+            }
+        }
+
+        @Test
         public void test_reAmortization_latePartialRepaymentOnSameDate_reducesInterestBearingBalance() {
             final LocalDate transactionDate = LocalDate.of(2026, 4, 12);
             final ProgressiveLoanInterestScheduleModel interestSchedule = generateScheduleOf600();

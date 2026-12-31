@@ -1440,7 +1440,8 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             final InterestPeriod lastInterestPeriod = rp.getInterestPeriods().getLast();
             // The correction of a period's own overdue principal is on its due date. A period that ends on the
             // correction date is not overdue yet, so it has none.
-            if (!lastInterestPeriod.getDueDate().isEqual(overdueCorrectionDate)
+            // Without overdue recalculation there is none at all, a correction there is a late repayment.
+            if (model.hasOverdueCorrections() && !lastInterestPeriod.getDueDate().isEqual(overdueCorrectionDate)
                     && !lastInterestPeriod.getBalanceCorrectionAmount().isZero()) {
                 lastInterestPeriod.addBalanceCorrectionAmount(
                         (useInitialPrincipal ? initialPrincipals.get(i) : rp.getOutstandingPrincipal()).negated());
