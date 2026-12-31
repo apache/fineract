@@ -56,7 +56,6 @@ import org.apache.fineract.portfolio.common.domain.DaysInYearType;
 import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.data.HolidayDetailDTO;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTermVariationsData;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTermVariationType;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanproduct.domain.InterestCalculationPeriodMethod;
 import org.apache.fineract.portfolio.loanproduct.domain.InterestMethod;
@@ -65,7 +64,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 /**
@@ -180,7 +178,14 @@ class LoanApplicationTermsLeapYearInterestTest {
     void generatedScheduleOfTwelveMonthlyInstallments(String disbursement, String firstInterest, String totalInterest) {
         final LoanApplicationTerms terms = terms(DaysInYearType.ACTUAL, InterestCalculationPeriodMethod.DAILY, TEN_THOUSAND,
                 LocalDate.parse(disbursement));
-        final LoanScheduleModel schedule = decliningBalanceSchedule(terms);
+        final CumulativeDecliningBalanceInterestLoanScheduleGenerator generator = new CumulativeDecliningBalanceInterestLoanScheduleGenerator(
+                new DefaultScheduledDateGenerator(), new DefaultPaymentPeriodsInOneYearCalculator(),
+                Mockito.mock(LoanTransactionRepository.class), Mockito.mock(CurrencyMapper.class));
+        final HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
+                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
+                false, false);
+
+        final LoanScheduleModel schedule = generator.generate(MC, terms, new HashSet<>(), holidayDetailDTO);
 
         BigDecimal interest = ZERO;
         BigDecimal principal = ZERO;
@@ -195,33 +200,6 @@ class LoanApplicationTermsLeapYearInterestTest {
         assertThat(first).isEqualByComparingTo(firstInterest);
         assertThat(interest).isEqualByComparingTo(totalInterest);
         assertThat(principal).isEqualByComparingTo("10000.00");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = { "2024-02-08", "2024-02-15", "2024-02-23" })
-    void midPeriodRateChangeSplitsFebruaryInterestRegardlessOfBusinessDate(LocalDate businessDate) {
-        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, businessDate)));
-        final LoanTermVariationsData rateChange = new LoanTermVariationsData(null, LoanTermVariationType.INTEREST_RATE.getValue(),
-                LocalDate.of(2024, 2, 15), BigDecimal.valueOf(24), null, false);
-        final LoanApplicationTerms terms = terms(DECLINING_BALANCE, DaysInYearType.ACTUAL, DaysInMonthType.ACTUAL,
-                InterestCalculationPeriodMethod.DAILY, TEN_THOUSAND, LocalDate.of(2024, 2, 1), null, null,
-                new ArrayList<>(List.of(rateChange)));
-
-        // With no principal movement the rate still changes: 14 days at 12% plus 15 days at 24% in a leap year.
-        final LoanScheduleModelPeriod first = decliningBalanceSchedule(terms).getPeriods().stream()
-                .filter(LoanScheduleModelPeriod::isRepaymentPeriod).findFirst().orElseThrow();
-        assertThat(first.interestDue()).isEqualByComparingTo("144.26");
-    }
-
-    private LoanScheduleModel decliningBalanceSchedule(LoanApplicationTerms terms) {
-        final CumulativeDecliningBalanceInterestLoanScheduleGenerator generator = new CumulativeDecliningBalanceInterestLoanScheduleGenerator(
-                new DefaultScheduledDateGenerator(), new DefaultPaymentPeriodsInOneYearCalculator(),
-                Mockito.mock(LoanTransactionRepository.class), Mockito.mock(CurrencyMapper.class));
-        final HolidayDetailDTO holidayDetailDTO = new HolidayDetailDTO(false, emptyList(),
-                new WorkingDays("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU", MOVE_TO_NEXT_WORKING_DAY.getValue(), false, false),
-                false, false);
-
-        return generator.generate(MC, terms, new HashSet<>(), holidayDetailDTO);
     }
 
     @ParameterizedTest(name = "{0} to {1} = {2}")

@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +51,31 @@ public class FloatingRateInterestRecalculationTest extends FeignLoanTestBase {
 
     private static final BigDecimal INITIAL_INTEREST_RATE = new BigDecimal("12");
     private static final BigDecimal CHANGED_INTEREST_RATE = new BigDecimal("6");
+
+    @Test
+    void backdatedRepaymentPostedOnRateChangeDatePreservesTheInterestSplit() {
+        runAt("01 February 2024", () -> {
+            Long rateId = createFloatingRateWithSinglePeriod(INITIAL_INTEREST_RATE, "01 March 2024");
+            Long productId = createCumulativeFloatingRateLoanProduct(rateId, accountHelper.createAssetAccount("floatingRateAsset"),
+                    accountHelper.createIncomeAccount("floatingRateIncome"), accountHelper.createExpenseAccount("floatingRateExpense"),
+                    accountHelper.createLiabilityAccount("floatingRateOverpayment"));
+            Long clientId = createClient();
+
+            updateBusinessDate("15 March 2024");
+            Long loanId = createAndDisburseLoan(clientId, productId, "15 March 2024");
+            addFloatingRatePeriod(rateId, CHANGED_INTEREST_RATE, "01 May 2024");
+            var first = getLoanDetails(loanId).getRepaymentSchedule().getPeriods().get(1);
+
+            updateBusinessDate("01 May 2024");
+            makeRepayment("15 April 2024", first.getTotalDueForPeriod().floatValue(), loanId);
+
+            var second = getLoanDetails(loanId).getRepaymentSchedule().getPeriods().get(2);
+            // The repayment is effective on 15 April. Only the rate changes on the posting date, 1 May.
+            // On 9,211.51 outstanding, 16/30 of a month at 12% is 49.13 and 14/31 at 6% is 20.80.
+            assertThat(first.getPrincipalLoanBalanceOutstanding()).isEqualByComparingTo("9211.51");
+            assertThat(second.getInterestDue()).isEqualByComparingTo("69.93");
+        });
+    }
 
     @Test
     public void testExactRepaymentRecalculatesEmiOnFloatingRateChange() {
