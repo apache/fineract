@@ -156,6 +156,10 @@ public final class ApiAuthorizationRules {
             rule(HttpMethod.POST, "/api/*/glclosures", ALL_FUNCTIONS, ALL_FUNCTIONS_WRITE, "CREATE_GLCLOSURE"),
             rule(HttpMethod.PUT, "/api/*/glclosures/*", ALL_FUNCTIONS, ALL_FUNCTIONS_WRITE, "UPDATE_GLCLOSURE"),
             rule(HttpMethod.DELETE, "/api/*/glclosures/*", ALL_FUNCTIONS, ALL_FUNCTIONS_WRITE, "DELETE_GLCLOSURE"),
+            // fund
+            rule(HttpMethod.GET, "/api/*/funds/**", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_FUND"),
+            rule(HttpMethod.POST, "/api/*/funds", ALL_FUNCTIONS, ALL_FUNCTIONS_WRITE, "CREATE_FUND"),
+            rule(HttpMethod.PUT, "/api/*/funds/*", ALL_FUNCTIONS, ALL_FUNCTIONS_WRITE, "UPDATE_FUND"),
             // product mix
             rule(HttpMethod.GET, "/api/*/loanproducts/*/productmix", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_PRODUCTMIX"),
             rule(HttpMethod.POST, "/api/*/loanproducts/*/productmix", ALL_FUNCTIONS, ALL_FUNCTIONS_WRITE, "CREATE_PRODUCTMIX"),
