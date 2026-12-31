@@ -36,6 +36,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.gson.JsonArray;
@@ -385,23 +386,33 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testRegisterPermissionsUsesParameterizedQuery() {
-        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
+    void testRegisterPermissionsOnPostgreSQL() {
+        assertRegistersPermissions(DatabaseType.POSTGRESQL, """
+                insert into "m_permission" ("grouping", "code", "action_name", "entity_name", "can_maker_checker")
+                values (?, ?, ?, ?, ?)""");
+    }
+
+    @Test
+    void testRegisterPermissionsOnMySQL() {
+        // "grouping" is reserved in MySQL 8, so it must be quoted
+        assertRegistersPermissions(DatabaseType.MYSQL, """
+                insert into `m_permission` (`grouping`, `code`, `action_name`, `entity_name`, `can_maker_checker`)
+                values (?, ?, ?, ?, ?)""");
+    }
+
+    private void assertRegistersPermissions(final DatabaseType dialect, final String expectedSql) {
+        when(sqlGenerator.getDialect()).thenReturn(dialect);
 
         ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerPermissions", DATATABLE_NAME, true);
 
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Object[]> paramsCaptor = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbcTemplate, atLeastOnce()).update(sqlCaptor.capture(), paramsCaptor.capture());
-
-        String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("INSERT INTO m_permission"), "SQL should be an INSERT into m_permission");
-        assertTrue(sql.contains("VALUES ('datatable', ?, ?, ?, ?)"), "SQL should use ? placeholders for values");
-        assertFalse(sql.contains("'" + DATATABLE_NAME + "'"), "SQL should not contain concatenated datatable name");
-
-        List<Object[]> allParams = paramsCaptor.getAllValues();
-        assertEquals(7, allParams.size(), "Should create 7 permission entries");
-        assertEquals("CREATE_" + DATATABLE_NAME, allParams.get(0)[0], "First permission code should be CREATE_<datatable>");
+        verify(jdbcTemplate).update(expectedSql, "datatable", "CREATE_dt_test_loan", "CREATE", DATATABLE_NAME, true);
+        verify(jdbcTemplate).update(expectedSql, "datatable", "CREATE_dt_test_loan_CHECKER", "CREATE", DATATABLE_NAME, false);
+        verify(jdbcTemplate).update(expectedSql, "datatable", "READ_dt_test_loan", "READ", DATATABLE_NAME, false);
+        verify(jdbcTemplate).update(expectedSql, "datatable", "UPDATE_dt_test_loan", "UPDATE", DATATABLE_NAME, true);
+        verify(jdbcTemplate).update(expectedSql, "datatable", "UPDATE_dt_test_loan_CHECKER", "UPDATE", DATATABLE_NAME, false);
+        verify(jdbcTemplate).update(expectedSql, "datatable", "DELETE_dt_test_loan", "DELETE", DATATABLE_NAME, true);
+        verify(jdbcTemplate).update(expectedSql, "datatable", "DELETE_dt_test_loan_CHECKER", "DELETE", DATATABLE_NAME, false);
+        verifyNoMoreInteractions(jdbcTemplate);
     }
 
     @Test
