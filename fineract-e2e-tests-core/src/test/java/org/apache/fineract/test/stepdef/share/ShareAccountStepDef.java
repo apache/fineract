@@ -86,6 +86,7 @@ public class ShareAccountStepDef extends AbstractStepDef {
             case "Submitted and pending approval" -> assertThat(account.getStatus().getSubmittedAndPendingApproval()).isTrue();
             case "Approved" -> assertThat(account.getStatus().getApproved()).isTrue();
             case "Active" -> assertThat(account.getStatus().getActive()).isTrue();
+            case "Closed" -> assertThat(account.getStatus().getClosed()).isTrue();
             default -> throw new IllegalArgumentException("Unexpected status: " + expectedStatus);
         }
     }
@@ -99,7 +100,7 @@ public class ShareAccountStepDef extends AbstractStepDef {
         assertThat(account.getSummary().getTotalApprovedShares()).isEqualTo(expectedApprovedShares);
     }
 
-    private static String shareAccountKey(String savingsAccountAlias) {
+    static String shareAccountKey(String savingsAccountAlias) {
         return "SHARE_ACCOUNT_ID_" + savingsAccountAlias;
     }
 }

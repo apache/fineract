@@ -62,7 +62,7 @@ class ShareAccountRepositoryWrapperTest {
         when(client.getOffice()).thenReturn(office);
         account = mock(ShareAccount.class);
         when(account.getClient()).thenReturn(client);
-        when(repository.findById(SHARE_ACCOUNT_ID)).thenReturn(Optional.of(account));
+        when(repository.findOneLocked(SHARE_ACCOUNT_ID)).thenReturn(Optional.of(account));
     }
 
     @Test

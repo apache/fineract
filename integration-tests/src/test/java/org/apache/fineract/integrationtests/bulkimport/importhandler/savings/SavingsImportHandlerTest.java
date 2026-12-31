@@ -113,8 +113,10 @@ public class SavingsImportHandlerTest {
         firstSavingsRow.createCell(SavingsConstants.CLIENT_NAME_COL)
                 .setCellValue(firstName + " " + lastName + "(" + outcome_client_creation + ")");
         Sheet savingsProductSheet = workbook.getSheet(TemplatePopulateImportConstants.PRODUCT_SHEET_NAME);
+        // the sheet lists all products in no fixed order, and other tests leave products without an overdraft limit
+        int productRow = findRowById(savingsProductSheet, outcome_sp_creaction);
         firstSavingsRow.createCell(SavingsConstants.PRODUCT_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(1).getStringCellValue());
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(1).getStringCellValue());
         firstSavingsRow.createCell(SavingsConstants.FIELD_OFFICER_NAME_COL).setCellValue(staffDisplayName);
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("dd MMMM yyyy", Locale.US);
         Date date = simpleDateFormat.parse("13 May 2017");
@@ -122,27 +124,27 @@ public class SavingsImportHandlerTest {
         firstSavingsRow.createCell(SavingsConstants.APPROVED_DATE_COL).setCellValue(date);
         firstSavingsRow.createCell(SavingsConstants.ACTIVATION_DATE_COL).setCellValue(date);
         firstSavingsRow.createCell(SavingsConstants.CURRENCY_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(10).getStringCellValue());
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(10).getStringCellValue());
         firstSavingsRow.createCell(SavingsConstants.DECIMAL_PLACES_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(11).getNumericCellValue());
-        safeNumericValueSetter(firstSavingsRow, SavingsConstants.IN_MULTIPLES_OF_COL, savingsProductSheet, 1, 12);
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(11).getNumericCellValue());
+        safeNumericValueSetter(firstSavingsRow, SavingsConstants.IN_MULTIPLES_OF_COL, savingsProductSheet, productRow, 12);
         firstSavingsRow.createCell(SavingsConstants.NOMINAL_ANNUAL_INTEREST_RATE_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(2).getNumericCellValue());
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(2).getNumericCellValue());
         firstSavingsRow.createCell(SavingsConstants.INTEREST_COMPOUNDING_PERIOD_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(3).getStringCellValue());
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(3).getStringCellValue());
         firstSavingsRow.createCell(SavingsConstants.INTEREST_POSTING_PERIOD_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(4).getStringCellValue());
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(4).getStringCellValue());
         firstSavingsRow.createCell(SavingsConstants.INTEREST_CALCULATION_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(5).getStringCellValue());
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(5).getStringCellValue());
         firstSavingsRow.createCell(SavingsConstants.INTEREST_CALCULATION_DAYS_IN_YEAR_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(6).getStringCellValue());
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(6).getStringCellValue());
         firstSavingsRow.createCell(SavingsConstants.MIN_OPENING_BALANCE_COL).setCellValue(1000.0);
         firstSavingsRow.createCell(SavingsConstants.LOCKIN_PERIOD_COL).setCellValue(1);
         firstSavingsRow.createCell(SavingsConstants.LOCKIN_PERIOD_FREQUENCY_COL).setCellValue("Weeks");
         firstSavingsRow.createCell(SavingsConstants.APPLY_WITHDRAWAL_FEE_FOR_TRANSFERS).setCellValue("False");
         firstSavingsRow.createCell(SavingsConstants.ALLOW_OVER_DRAFT_COL).setCellValue("False");
         firstSavingsRow.createCell(SavingsConstants.OVER_DRAFT_LIMIT_COL)
-                .setCellValue(savingsProductSheet.getRow(1).getCell(15).getNumericCellValue());
+                .setCellValue(savingsProductSheet.getRow(productRow).getCell(15).getNumericCellValue());
 
         Long importDocumentId = bulkImportHelper.uploadTemplate("savingsaccounts", Map.of(), workbook, "Savings.xls", "en", DATE_FORMAT);
         Assertions.assertNotNull(importDocumentId);
@@ -160,6 +162,15 @@ public class SavingsImportHandlerTest {
 
             Assertions.assertEquals("Imported", row.getCell(SavingsConstants.STATUS_COL).getStringCellValue());
         }
+    }
+
+    private static int findRowById(Sheet sheet, Long id) {
+        for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+            if (sheet.getRow(rowIndex).getCell(0).getNumericCellValue() == id) {
+                return rowIndex;
+            }
+        }
+        throw new AssertionError("No row with id " + id + " in sheet " + sheet.getSheetName());
     }
 
     private void safeNumericValueSetter(Row targetRow, int targetColId, Sheet sourceSheet, int rowId, int colId) {
