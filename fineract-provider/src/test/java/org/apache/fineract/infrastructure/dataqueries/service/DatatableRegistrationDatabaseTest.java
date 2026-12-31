@@ -26,6 +26,7 @@ import static org.mockito.Mockito.mock;
 import com.querydsl.sql.SQLQueryFactory;
 import com.zaxxer.hikari.HikariConfig;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.codes.service.CodeReadPlatformService;
@@ -137,6 +138,21 @@ class DatatableRegistrationDatabaseTest extends QuerydslDatabaseTest {
         assertThat(registered).isEqualTo(registration(REFERENCE_DATATABLE)).containsEntry("application_table_name", "m_client")
                 .containsEntry("entity_subtype", entitySubType).containsEntry("category", 100);
         assertEquals(7, permissionCount());
+    }
+
+    @Test
+    void registersThePermissionsOfTheDatatable() {
+        datatableSchemaService.registerDatatable(DATATABLE, "m_client", null);
+
+        final List<String> permissions = jdbcTemplate.query(
+                "select p.grouping, p.code, p.action_name, p.can_maker_checker from m_permission p where p.entity_name = ? order by p.id",
+                (resultSet, rowNumber) -> String.join(" ", resultSet.getString(1), resultSet.getString(2), resultSet.getString(3),
+                        String.valueOf(resultSet.getBoolean(4))),
+                DATATABLE);
+        assertThat(permissions).containsExactly("datatable CREATE_dt_registration_test CREATE true",
+                "datatable CREATE_dt_registration_test_CHECKER CREATE false", "datatable READ_dt_registration_test READ false",
+                "datatable UPDATE_dt_registration_test UPDATE true", "datatable UPDATE_dt_registration_test_CHECKER UPDATE false",
+                "datatable DELETE_dt_registration_test DELETE true", "datatable DELETE_dt_registration_test_CHECKER DELETE false");
     }
 
     @Test

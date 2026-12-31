@@ -43,6 +43,7 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.CREATEDAT_FIELD_NAME;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.TABLE_FIELD_ID;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.UPDATEDAT_FIELD_NAME;
+import static org.apache.fineract.query.QMPermission.mPermission;
 import static org.apache.fineract.query.QXRegisteredTable.xRegisteredTable;
 
 import com.google.gson.JsonArray;
@@ -51,15 +52,20 @@ import com.google.gson.JsonObject;
 import com.querydsl.core.types.Expression;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.Configuration;
+import com.querydsl.sql.MySQLTemplates;
+import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLBindings;
 import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.dml.SQLInsertClause;
 import jakarta.persistence.PersistenceException;
+import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -112,6 +118,9 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     private static final String FOREIGN_KEY_CLAUSE = " FOREIGN KEY (";
     private static final String REFERENCES_CLAUSE = "REFERENCES ";
     private static final String NOT_NULL_CLAUSE = " NOT NULL";
+    // "grouping" is reserved in MySQL 8, but QueryDSL does not know that and leaves it unquoted by default.
+    private static final Configuration POSTGRESQL_QUOTED_CONFIGURATION = new Configuration(PostgreSQLTemplates.builder().quote().build());
+    private static final Configuration MYSQL_QUOTED_CONFIGURATION = new Configuration(MySQLTemplates.builder().quote().build());
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseTypeResolver databaseTypeResolver;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
@@ -574,20 +583,23 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     private void registerPermissions(final String dataTableName, final boolean canMakerChecker) {
-        final List<String> escapedColumns = Stream.of("grouping", "code", "action_name", "entity_name", "can_maker_checker")
-                .map(sqlGenerator::escape).toList();
-        final String columns = String.join(", ", escapedColumns);
-        final String sql = "INSERT INTO m_permission (" + columns + ") VALUES ('datatable', ?, ?, ?, ?)";
-        final Object[][] permissions = { { "CREATE_" + dataTableName, "CREATE", dataTableName, canMakerChecker },
-                { "CREATE_" + dataTableName + "_CHECKER", "CREATE", dataTableName, false },
-                { "READ_" + dataTableName, "READ", dataTableName, false },
-                { "UPDATE_" + dataTableName, "UPDATE", dataTableName, canMakerChecker },
-                { "UPDATE_" + dataTableName + "_CHECKER", "UPDATE", dataTableName, false },
-                { "DELETE_" + dataTableName, "DELETE", dataTableName, canMakerChecker },
-                { "DELETE_" + dataTableName + "_CHECKER", "DELETE", dataTableName, false }, };
-        for (Object[] params : permissions) {
-            this.jdbcTemplate.update(sql, params);
-        }
+        registerPermission("CREATE_" + dataTableName, "CREATE", dataTableName, canMakerChecker);
+        registerPermission("CREATE_" + dataTableName + "_CHECKER", "CREATE", dataTableName, false);
+        registerPermission("READ_" + dataTableName, "READ", dataTableName, false);
+        registerPermission("UPDATE_" + dataTableName, "UPDATE", dataTableName, canMakerChecker);
+        registerPermission("UPDATE_" + dataTableName + "_CHECKER", "UPDATE", dataTableName, false);
+        registerPermission("DELETE_" + dataTableName, "DELETE", dataTableName, canMakerChecker);
+        registerPermission("DELETE_" + dataTableName + "_CHECKER", "DELETE", dataTableName, false);
+    }
+
+    private void registerPermission(final String code, final String actionName, final String dataTableName, final boolean canMakerChecker) {
+        final Configuration configuration = sqlGenerator.getDialect() == DatabaseType.POSTGRESQL ? POSTGRESQL_QUOTED_CONFIGURATION
+                : MYSQL_QUOTED_CONFIGURATION;
+        // No connection: the clause only renders the SQL, JdbcTemplate executes it.
+        final SQLBindings insert = new SQLInsertClause((Connection) null, configuration, mPermission)
+                .set(mPermission.grouping, RESOURCE_DATATABLE).set(mPermission.code, code).set(mPermission.actionName, actionName)
+                .set(mPermission.entityName, dataTableName).set(mPermission.canMakerChecker, canMakerChecker).getSQL().get(0);
+        this.jdbcTemplate.update(insert.getSQL(), insert.getNullFriendlyBindings().toArray());
     }
 
     private Integer getCategory(final JsonCommand command) {
