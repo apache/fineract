@@ -99,7 +99,8 @@ public class TransactionSearchRequest {
         offset = MathUtil.nullToDefault(offset, 0);
         limit = SearchParameters.pageLimit(limit);
         String[] properties = Strings.isEmpty(orderByProps) ? null : orderByProps.split(",");
-        this.pageable = properties == null ? PageRequest.of(offset, limit) : PageRequest.of(offset, limit, direction, properties);
+        final Sort.Direction sortDirection = direction == null ? Sort.Direction.ASC : direction;
+        this.pageable = properties == null ? PageRequest.of(offset, limit) : PageRequest.of(offset, limit, sortDirection, properties);
         return this;
     }
 }
