@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.test.stepdef.share;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +26,7 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.client.feign.FineractFeignClient;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.AccountRequest;
 import org.apache.fineract.client.models.GetAccountsTypeAccountIdResponse;
 import org.apache.fineract.client.models.PostAccountsTypeAccountIdRequest;
@@ -39,6 +41,7 @@ public class ShareAccountStepDef extends AbstractStepDef {
     private static final String SHARE = "share";
     private static final String EUR = "EUR";
     private static final String LOCALE = "en";
+    private static final String EXCEEDS_SHARES_ISSUED = "validation.msg.sharesaccount.shares.requested.can.not.be.approved.exceeding.totalshares.issuable";
 
     private final FineractFeignClient fineractClient;
 
@@ -64,9 +67,23 @@ public class ShareAccountStepDef extends AbstractStepDef {
     @When("Admin approves the share account linked to the {string} EUR savings account on {string} date")
     public void approveShareAccount(String savingsAccountAlias, String date) {
         Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
-        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId,
-                new PostAccountsTypeAccountIdRequest().approvedDate(date).dateFormat(SavingsAccountStepDef.DATE_FORMAT).locale(LOCALE),
-                "approve"));
+        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, approveRequest(date), "approve"));
+    }
+
+    @Then("Approving the share account linked to the {string} EUR savings account on {string} date fails because it exceeds the shares issued")
+    public void approveShareAccountExceedingSharesIssued(String savingsAccountAlias, String date) {
+        Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
+        CallFailedRuntimeException exception = fail(
+                () -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, approveRequest(date), "approve"));
+        assertThat(exception.getStatus()).isEqualTo(400);
+        assertThat(exception.getMessage()).contains(EXCEEDS_SHARES_ISSUED);
+    }
+
+    @When("Admin undoes the approval of the share account linked to the {string} EUR savings account")
+    public void undoShareAccountApproval(String savingsAccountAlias) {
+        Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
+        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, new PostAccountsTypeAccountIdRequest(),
+                "undoapproval"));
     }
 
     @When("Admin activates the share account linked to the {string} EUR savings account on {string} date")
@@ -98,6 +115,10 @@ public class ShareAccountStepDef extends AbstractStepDef {
         verifyShareAccountStatus(savingsAccountAlias, expectedStatus);
         assertThat(account.getSummary()).isNotNull();
         assertThat(account.getSummary().getTotalApprovedShares()).isEqualTo(expectedApprovedShares);
+    }
+
+    private static PostAccountsTypeAccountIdRequest approveRequest(String date) {
+        return new PostAccountsTypeAccountIdRequest().approvedDate(date).dateFormat(SavingsAccountStepDef.DATE_FORMAT).locale(LOCALE);
     }
 
     static String shareAccountKey(String savingsAccountAlias) {

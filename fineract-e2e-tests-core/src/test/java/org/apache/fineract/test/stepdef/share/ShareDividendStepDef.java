@@ -56,11 +56,18 @@ public class ShareDividendStepDef extends AbstractStepDef {
     private static final String LOCALE = "en";
     private static final int ACCOUNTING_RULE_NONE = AccountingRule.NONE.value;
     private static final int PERIOD_FREQUENCY_DAYS = 0;
+    private static final int DEFAULT_SHARES_ISSUED = 10000;
+    private static final int DEFAULT_MAXIMUM_SHARES = 3000;
 
     private final FineractFeignClient fineractClient;
 
     @And("Admin creates a EUR share product")
     public void createEurShareProduct() {
+        createEurShareProduct(DEFAULT_SHARES_ISSUED);
+    }
+
+    @And("Admin creates a EUR share product with {int} shares issued")
+    public void createEurShareProduct(int sharesIssued) {
         String uniqueId = UUID.randomUUID().toString().replace("-", "").substring(0, 4).toUpperCase(Locale.ROOT);
         PostProductsTypeRequest request = new PostProductsTypeRequest()//
                 .name("Share-" + uniqueId)//
@@ -69,12 +76,12 @@ public class ShareDividendStepDef extends AbstractStepDef {
                 .currencyCode(EUR)//
                 .digitsAfterDecimal(2)//
                 .inMultiplesOf(0)//
-                .totalShares(10000)//
-                .sharesIssued(10000)//
+                .totalShares(sharesIssued)//
+                .sharesIssued(sharesIssued)//
                 .unitPrice(2)//
                 .minimumShares(10)//
                 .nominalShares(20)//
-                .maximumShares(3000)//
+                .maximumShares(Math.min(sharesIssued, DEFAULT_MAXIMUM_SHARES))//
                 .allowDividendCalculationForInactiveClients(true)//
                 .accountingRule(ACCOUNTING_RULE_NONE)//
                 .minimumActivePeriodForDividends(1)//

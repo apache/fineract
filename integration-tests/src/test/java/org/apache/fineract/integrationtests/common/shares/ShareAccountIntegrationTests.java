@@ -1018,6 +1018,54 @@ public class ShareAccountIntegrationTests {
                 "Account should still be active since closure was rejected");
     }
 
+    @Test
+    public void testClosingShareAccountReleasesItsShares() {
+        final Long productId = createShareProductWithSharesIssued(25);
+        final Long firstAccountId = applyForAllShares(productId);
+        approveShareAccount(firstAccountId, "01 January 2016");
+        activateShareAccount(firstAccountId, "01 January 2016");
+        final Long secondAccountId = applyForAllShares(productId);
+        verifyApprovalExceedsSharesIssued(secondAccountId);
+
+        shareAccountHelper.close(firstAccountId, "01 March 2016", "Share Account Close Note", DATE_FORMAT, "en");
+
+        approveShareAccount(secondAccountId, "01 January 2016");
+        verifyApprovalExceedsSharesIssued(applyForAllShares(productId));
+    }
+
+    @Test
+    public void testUndoingShareAccountApprovalReleasesItsShares() {
+        final Long productId = createShareProductWithSharesIssued(25);
+        final Long firstAccountId = applyForAllShares(productId);
+        approveShareAccount(firstAccountId, "01 January 2016");
+        final Long secondAccountId = applyForAllShares(productId);
+        verifyApprovalExceedsSharesIssued(secondAccountId);
+
+        shareAccountHelper.undoApproval(firstAccountId);
+
+        approveShareAccount(firstAccountId, "01 January 2016");
+        verifyApprovalExceedsSharesIssued(secondAccountId);
+    }
+
+    private Long createShareProductWithSharesIssued(final Integer sharesIssued) {
+        return shareAccountHelper.createShareProduct(FeignShareAccountHelper.defaultShareProduct().totalShares(sharesIssued)
+                .sharesIssued(sharesIssued).maximumShares(sharesIssued));
+    }
+
+    /** The default share application is for 25 shares. */
+    private Long applyForAllShares(final Long productId) {
+        final Long clientId = clientHelper.createClient();
+        return createShareAccount(clientId, productId, openSavingsAccount(clientId));
+    }
+
+    private void verifyApprovalExceedsSharesIssued(final Long shareAccountId) {
+        final CallFailedRuntimeException exception = shareAccountHelper.approveExpectingError(shareAccountId, "01 January 2016",
+                "Share Account Approval Note", DATE_FORMAT, "en");
+        Assertions.assertEquals(400, exception.getStatus());
+        Assertions.assertEquals("validation.msg.sharesaccount.shares.requested.can.not.be.approved.exceeding.totalshares.issuable",
+                errorGlobalisationCode(exception));
+    }
+
     private Long createShareProduct() {
         return shareAccountHelper.createShareProduct(FeignShareAccountHelper.defaultShareProduct());
     }
