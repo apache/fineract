@@ -233,6 +233,13 @@ public class LoanBalanceService {
         updateLoanSummaryDerivedFields(loan);
     }
 
+    public Money getTotalPrincipalOutstandingUntil(final Loan loan, final LocalDate date) {
+        final MonetaryCurrency currency = loan.getCurrency();
+        return loan.getRepaymentScheduleInstallments().stream()
+                .filter(installment -> installment.getDueDate().isBefore(date) || installment.getDueDate().isEqual(date))
+                .map(installment -> installment.getPrincipalOutstanding(currency)).reduce(Money.zero(currency), Money::add);
+    }
+
     public Money getReceivableInterest(final Loan loan, final LocalDate tillDate) {
         return getReceivableInterest(loan, tillDate, null);
     }

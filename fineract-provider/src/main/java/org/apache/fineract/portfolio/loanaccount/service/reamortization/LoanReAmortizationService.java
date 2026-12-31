@@ -50,7 +50,6 @@ import org.apache.fineract.portfolio.loanaccount.api.request.ReAmortizationPrevi
 import org.apache.fineract.portfolio.loanaccount.data.DisbursementData;
 import org.apache.fineract.portfolio.loanaccount.data.RepaymentScheduleRelatedLoanData;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanBalanceCalculator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepaymentPeriodData;
@@ -62,6 +61,7 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleD
 import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanRepaymentScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
@@ -75,6 +75,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LoanReAmortizationService {
 
     private final LoanAssembler loanAssembler;
+    private final LoanBalanceService loanBalanceService;
     private final LoanReAmortizationValidator reAmortizationValidator;
     private final ExternalIdFactory externalIdFactory;
     private final BusinessEventNotifierService businessEventNotifierService;
@@ -192,8 +193,7 @@ public class LoanReAmortizationService {
 
         // in case of a reamortize transaction, only the outstanding principal amount until the business date is
         // considered
-        Money txPrincipal = LoanBalanceCalculator.calculateTotalPrincipalOutstandingUntil(loan.getRepaymentScheduleInstallments(),
-                loan.getCurrency(), transactionDate);
+        Money txPrincipal = loanBalanceService.getTotalPrincipalOutstandingUntil(loan, transactionDate);
         BigDecimal txPrincipalAmount = txPrincipal.getAmount();
 
         return new LoanTransaction(loan, loan.getOffice(), LoanTransactionType.REAMORTIZE, transactionDate, txPrincipalAmount,
@@ -204,8 +204,7 @@ public class LoanReAmortizationService {
             final ReAmortizationPreviewRequest reAmortizationPreviewRequest) {
         // re-amortization transaction date is always the current business date
         final LocalDate transactionDate = DateUtils.getBusinessLocalDate();
-        final Money txPrincipal = LoanBalanceCalculator.calculateTotalPrincipalOutstandingUntil(loan.getRepaymentScheduleInstallments(),
-                loan.getCurrency(), transactionDate);
+        final Money txPrincipal = loanBalanceService.getTotalPrincipalOutstandingUntil(loan, transactionDate);
         final BigDecimal txPrincipalAmount = txPrincipal.getAmount();
 
         final LoanTransaction reAmortizationTransaction = new LoanTransaction(loan, loan.getOffice(), LoanTransactionType.REAMORTIZE,
