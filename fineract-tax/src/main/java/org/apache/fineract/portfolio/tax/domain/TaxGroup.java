@@ -34,9 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.AbstractAuditableCustom;
-import org.apache.fineract.portfolio.tax.api.TaxApiConstants;
 import org.apache.fineract.portfolio.tax.exception.TaxMappingNotFoundException;
 
 @Entity
@@ -64,14 +62,12 @@ public class TaxGroup extends AbstractAuditableCustom {
         return new TaxGroup(name, taxGroupMappings);
     }
 
-    public Map<String, Object> update(final JsonCommand command, final Set<TaxGroupMappings> taxGroupMappings) {
-        final Map<String, Object> changes = new HashMap<>();
+    public void updateName(final String newName) {
+        this.name = StringUtils.defaultIfEmpty(newName, null);
+    }
 
-        if (command.isChangeInStringParameterNamed(TaxApiConstants.nameParamName, this.name)) {
-            final String newValue = command.stringValueOfParameterNamed(TaxApiConstants.nameParamName);
-            changes.put(TaxApiConstants.nameParamName, newValue);
-            this.name = StringUtils.defaultIfEmpty(newValue, null);
-        }
+    public Map<String, Object> updateMappings(final Set<TaxGroupMappings> taxGroupMappings) {
+        final Map<String, Object> changes = new HashMap<>();
 
         List<Long> taxComponentList = new ArrayList<>();
         final List<Map<String, Object>> modifications = new ArrayList<>();

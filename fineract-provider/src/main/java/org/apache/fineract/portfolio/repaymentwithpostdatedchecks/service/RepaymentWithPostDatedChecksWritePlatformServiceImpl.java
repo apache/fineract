@@ -25,6 +25,7 @@ import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -76,7 +77,7 @@ public class RepaymentWithPostDatedChecksWritePlatformServiceImpl implements Rep
         validateForUpdate(command);
         final PostDatedChecks postDatedChecks = this.postDatedChecksRepository.findById(command.entityId())
                 .orElseThrow(() -> new PostDatedCheckNotFoundException(command.entityId()));
-        Map<String, Object> changes = postDatedChecks.updatePostDatedChecks(command);
+        Map<String, Object> changes = applyChanges(postDatedChecks, command);
         this.postDatedChecksRepository.saveAndFlush(postDatedChecks);
         return new CommandProcessingResultBuilder() //
                 .withCommandId(command.commandId()) //
@@ -233,5 +234,35 @@ public class RepaymentWithPostDatedChecksWritePlatformServiceImpl implements Rep
                 .withLoanId(command.getLoanId()) //
                 .withEntityId(command.entityId()) //
                 .build();
+    }
+
+    private Map<String, Object> applyChanges(final PostDatedChecks postDatedChecks, final JsonCommand command) {
+        final Map<String, Object> changes = new HashMap<>();
+
+        if (command.isChangeInBigDecimalParameterNamed(AMOUNT, postDatedChecks.getAmount())) {
+            final BigDecimal newAmount = command.bigDecimalValueOfParameterNamed(AMOUNT);
+            postDatedChecks.updateAmount(newAmount);
+            changes.put(AMOUNT, newAmount);
+        }
+
+        if (command.isChangeInStringParameterNamed(NAME, postDatedChecks.getBankName())) {
+            final String newName = command.stringValueOfParameterNamed(NAME);
+            postDatedChecks.updateBankName(newName);
+            changes.put("bankName", newName);
+        }
+
+        if (command.isChangeInLongParameterNamed(ACCOUNT_NO, postDatedChecks.getAccountNo())) {
+            final Long newAccountNo = command.longValueOfParameterNamed(ACCOUNT_NO);
+            postDatedChecks.updateAccountNo(newAccountNo);
+            changes.put(ACCOUNT_NO, newAccountNo);
+        }
+
+        if (command.isChangeInLongParameterNamed(CHECK_NO, postDatedChecks.getCheckNo())) {
+            final Long newCheckNo = command.longValueOfParameterNamed(CHECK_NO);
+            postDatedChecks.updateCheckNo(newCheckNo);
+            changes.put(CHECK_NO, newCheckNo);
+        }
+
+        return changes;
     }
 }

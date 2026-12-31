@@ -91,9 +91,10 @@ public final class GuarantorCommandFromApiJsonDeserializer extends AbstractFromA
         final Long savingsId = this.fromApiJsonHelper.extractLongNamed(GuarantorJSONinputParams.SAVINGS_ID.getValue(), element);
         final BigDecimal amount = this.fromApiJsonHelper.extractBigDecimalNamed(GuarantorJSONinputParams.AMOUNT.getValue(), element,
                 locale);
+        final Set<String> parametersPassedInRequest = element.isJsonObject() ? Set.copyOf(element.getAsJsonObject().keySet()) : Set.of();
 
         return new GuarantorCommand(clientRelationshipTypeId, guarantorTypeId, entityId, firstname, lastname, addressLine1, addressLine2,
-                city, state, zip, country, mobileNumber, housePhoneNumber, comment, dob, savingsId, amount);
+                city, state, zip, country, mobileNumber, housePhoneNumber, comment, dob, savingsId, amount, parametersPassedInRequest);
     }
 
 }

@@ -22,51 +22,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.google.gson.JsonParser;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.Map;
 import org.apache.fineract.accounting.glaccount.domain.GLAccount;
 import org.apache.fineract.accounting.glaccount.domain.GLAccountType;
-import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
-import org.apache.fineract.infrastructure.core.api.JsonCommand;
-import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
-import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.portfolio.tax.api.TaxApiConstants;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class TaxComponentTest {
 
     private final GLAccount creditAccount = account(4L);
 
-    @BeforeEach
-    void setUp() {
-        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2024, 1, 1))));
-    }
-
-    @AfterEach
-    void tearDown() {
-        ThreadLocalContextUtil.reset();
-    }
-
     @Test
     void movingAScheduledRateMovesTheEndOfThePreviousRate() {
         final TaxComponent taxComponent = component(LocalDate.of(2023, 1, 1));
-        taxComponent.update(command("""
-                {"percentage": 7, "startDate": "01 March 2024", "dateFormat": "dd MMMM yyyy", "locale": "en"}
-                """));
+        taxComponent.updatePercentage(BigDecimal.valueOf(7), LocalDate.of(2024, 3, 1));
 
-        final Map<String, Object> changes = taxComponent.update(command("""
-                {"startDate": "01 April 2024", "dateFormat": "dd MMMM yyyy", "locale": "en"}
-                """));
+        taxComponent.rescheduleStartDate(LocalDate.of(2024, 4, 1));
 
-        assertThat(changes).containsExactlyEntriesOf(Map.of(TaxApiConstants.startDateParamName, LocalDate.of(2024, 4, 1)));
         assertThat(taxComponent.getStartDate()).isEqualTo(LocalDate.of(2024, 4, 1));
-        assertThat(taxComponent.getTaxComponentHistories()).singleElement()
-                .satisfies(previousRate -> assertThat(previousRate.endDate()).isEqualTo(LocalDate.of(2024, 4, 1)));
+        assertThat(taxComponent.getTaxComponentHistories()).singleElement().satisfies(previousRate -> {
+            assertThat(previousRate.getPercentage()).isEqualByComparingTo("5");
+            assertThat(previousRate.startDate()).isEqualTo(LocalDate.of(2023, 1, 1));
+            assertThat(previousRate.endDate()).isEqualTo(LocalDate.of(2024, 4, 1));
+        });
         assertThat(taxComponent.getApplicablePercentage(LocalDate.of(2024, 3, 15))).isEqualByComparingTo("5");
         assertThat(taxComponent.getApplicablePercentage(LocalDate.of(2024, 4, 2))).isEqualByComparingTo("7");
     }
@@ -75,23 +55,30 @@ class TaxComponentTest {
     void movingAStartDateWithoutAPreviousRateOnlyMovesTheStartDate() {
         final TaxComponent taxComponent = component(LocalDate.of(2024, 3, 1));
 
-        taxComponent.update(command("""
-                {"startDate": "01 April 2024", "dateFormat": "dd MMMM yyyy", "locale": "en"}
-                """));
+        taxComponent.rescheduleStartDate(LocalDate.of(2024, 4, 1));
 
         assertThat(taxComponent.getStartDate()).isEqualTo(LocalDate.of(2024, 4, 1));
         assertThat(taxComponent.getTaxComponentHistories()).isEmpty();
     }
 
     @Test
-    void anUnchangedStartDateIsNotAChange() {
+    void reschedulingWithNullStartDateLeavesStartDateUnchanged() {
+        final TaxComponent taxComponent = component(LocalDate.of(2024, 3, 1));
+
+        taxComponent.rescheduleStartDate(null);
+
+        assertThat(taxComponent.getStartDate()).isEqualTo(LocalDate.of(2024, 3, 1));
+    }
+
+    @Test
+    void updateNameClearsEmptyStringToNull() {
         final TaxComponent taxComponent = component(LocalDate.of(2023, 1, 1));
 
-        final Map<String, Object> changes = taxComponent.update(command("""
-                {"name": "VAT", "startDate": "01 January 2023", "dateFormat": "dd MMMM yyyy", "locale": "en"}
-                """));
+        taxComponent.updateName("GST");
+        assertThat(taxComponent.getName()).isEqualTo("GST");
 
-        assertThat(changes).isEmpty();
+        taxComponent.updateName("");
+        assertThat(taxComponent.getName()).isNull();
     }
 
     @Test
@@ -117,10 +104,5 @@ class TaxComponentTest {
         final GLAccount account = mock(GLAccount.class);
         when(account.getId()).thenReturn(id);
         return account;
-    }
-
-    private static JsonCommand command(final String json) {
-        return JsonCommand.from(json, JsonParser.parseString(json), new FromJsonHelper(), "taxes", 1L, null, null, null, null, null, null,
-                null, null, null, null, null, null);
     }
 }
