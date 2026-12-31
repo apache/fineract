@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.fund.service;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -25,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.fund.data.FundData;
 import org.apache.fineract.portfolio.fund.exception.FundNotFoundException;
+import org.apache.fineract.query.QMFund;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,8 +37,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class FundReadPlatformServiceImpl implements FundReadPlatformService {
 
+    private static final QMFund FUND = new QMFund("f");
+
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
+    private final SQLQueryFactory queryFactory;
 
     private static final class FundMapper implements RowMapper<FundData> {
 
@@ -61,10 +66,8 @@ public class FundReadPlatformServiceImpl implements FundReadPlatformService {
 
         this.context.authenticatedUser();
 
-        final FundMapper rm = new FundMapper();
-        final String sql = "select " + rm.schema() + " order by f.name";
-
-        return this.jdbcTemplate.query(sql, rm); // NOSONAR
+        return this.queryFactory.select(FUND.id, FUND.name, FUND.externalId).from(FUND).orderBy(FUND.name.asc()).fetch().stream()
+                .map(row -> FundData.instance(row.get(FUND.id), row.get(FUND.name), row.get(FUND.externalId))).toList();
     }
 
     @Override
