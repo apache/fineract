@@ -193,9 +193,9 @@ public class FamilyMemberWriteServiceImpl implements FamilyMemberWriteService {
 
     private ClientFamilyMembers findFamilyMemberForClient(final Long familyMemberId, final Long clientId) {
         ClientFamilyMembers entity = clientFamilyRepository.findById(familyMemberId)
-                .orElseThrow(() -> new FamilyMemberNotFoundException(familyMemberId, clientId, null));
+                .orElseThrow(() -> new FamilyMemberNotFoundException(familyMemberId, clientId));
         if (entity.getClient() == null || !entity.getClient().getId().equals(clientId)) {
-            throw new FamilyMemberNotFoundException(familyMemberId, clientId, null);
+            throw new FamilyMemberNotFoundException(familyMemberId, clientId);
         }
         return entity;
     }

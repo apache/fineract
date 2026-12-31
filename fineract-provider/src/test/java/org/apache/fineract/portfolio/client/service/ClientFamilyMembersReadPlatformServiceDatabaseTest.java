@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -185,8 +186,9 @@ class ClientFamilyMembersReadPlatformServiceDatabaseTest extends QuerydslDatabas
 
     @Test
     void throwsNotFoundForMissingOrAnotherClientsFamilyMember() {
-        assertThrows(FamilyMemberNotFoundException.class,
+        final FamilyMemberNotFoundException exception = assertThrows(FamilyMemberNotFoundException.class,
                 () -> clientFamilyMembersReadPlatformService.getClientFamilyMember(CLIENT_ID, 999_999L));
+        assertArrayEquals(new Object[] { 999_999L, CLIENT_ID }, exception.getDefaultUserMessageArgs());
 
         assertThrows(FamilyMemberNotFoundException.class,
                 () -> clientFamilyMembersReadPlatformService.getClientFamilyMember(CLIENT_ID, OTHER_CLIENT_FAMILY_MEMBER_ID));

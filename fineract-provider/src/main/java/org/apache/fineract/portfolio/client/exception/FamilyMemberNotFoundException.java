@@ -19,16 +19,15 @@
 package org.apache.fineract.portfolio.client.exception;
 
 import org.apache.fineract.infrastructure.core.exception.AbstractPlatformResourceNotFoundException;
-import org.springframework.dao.EmptyResultDataAccessException;
 
 /**
  * A {@link RuntimeException} thrown when a client family member is not found.
  */
 public class FamilyMemberNotFoundException extends AbstractPlatformResourceNotFoundException {
 
-    public FamilyMemberNotFoundException(final Long familyMemberId, final Long clientId, final EmptyResultDataAccessException e) {
+    public FamilyMemberNotFoundException(final Long familyMemberId, final Long clientId) {
         super("error.msg.family.member.id.invalid",
                 "Family member with identifier " + familyMemberId + " does not exist for client with identifier " + clientId,
-                familyMemberId, clientId, e);
+                familyMemberId, clientId);
     }
 }

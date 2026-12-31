@@ -114,7 +114,7 @@ public class ClientFamilyMembersReadPlatformServiceImpl implements ClientFamilyM
         final Tuple row = familyMembersQuery().where(fmb.clientId.eq(clientId), fmb.id.eq(familyMemberId)).fetchOne();
 
         if (row == null) {
-            throw new FamilyMemberNotFoundException(familyMemberId, clientId, null);
+            throw new FamilyMemberNotFoundException(familyMemberId, clientId);
         }
 
         return mapFamilyMember(row);
