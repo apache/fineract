@@ -18,7 +18,9 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,9 +32,13 @@ import feign.FeignException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.fineract.client.feign.FineractFeignClient;
+import org.apache.fineract.client.feign.services.CentersV2Api;
+import org.apache.fineract.client.feign.services.GroupsV2Api;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.CalendarCreateRequest;
 import org.apache.fineract.client.models.PostCentersCenterIdRequest;
 import org.apache.fineract.client.models.PostGroupsGroupIdRequest;
@@ -43,7 +49,10 @@ import org.apache.fineract.integrationtests.client.feign.helpers.FeignCodeHelper
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignGroupHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignRawHttpHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignRoleHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignStaffHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignUserHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.NonPagedListingApi;
+import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.apache.fineract.portfolio.group.api.CenterCommand;
@@ -65,6 +74,81 @@ public class GroupCenterCommandIntegrationTest {
     private final FeignCenterHelper centerHelper = new FeignCenterHelper(client);
     private final FeignClientHelper clientHelper = new FeignClientHelper(client);
     private final FeignCodeHelper codeHelper = new FeignCodeHelper(client);
+
+    @Test
+    public void listGroupsByStaffAndStatus() {
+        Long staffId = new FeignStaffHelper(client).createStaff().getResourceId();
+        Long pending = groupHelper.createGroup().getResourceId();
+        Long closed = groupHelper.createActiveGroup().getResourceId();
+        Long active = groupHelper.createActiveGroup().getResourceId();
+        for (Long groupId : List.of(pending, closed, active)) {
+            groupHelper.assignStaff(groupId, staffId);
+        }
+        closeGroup(closed);
+        NonPagedListingApi unpaged = client.create(NonPagedListingApi.class);
+        assertThat(ok(() -> unpaged.listGroups(Map.of("staffId", staffId)))).hasSize(3);
+        assertThat(ok(() -> unpaged.listGroups(Map.of("staffId", staffId, "status", "AcTiVe")))).extracting(item -> item.getId())
+                .containsExactly(active);
+        GroupsV2Api groups = client.create(GroupsV2Api.class);
+        for (int offset = 0; offset < 2; offset++) {
+            Long expected = offset == 0 ? pending : active;
+            Map<String, Object> query = statusPage(staffId, offset);
+            var secondVersion = ok(() -> groups.retrieveAllGroupsV2(query));
+            assertEquals(2, secondVersion.getTotalFilteredRecords());
+            assertThat(secondVersion.getPageItems()).extracting(item -> item.getId()).containsExactly(expected);
+            query.put("paged", true);
+            var firstVersion = ok(() -> client.groups().retrieveAllGroups(query));
+            assertEquals(2, firstVersion.getTotalFilteredRecords());
+            assertThat(firstVersion.getPageItems()).extracting(item -> item.getId()).containsExactly(expected);
+        }
+    }
+
+    @Test
+    public void listCentersByStaffAndStatus() {
+        Long staffId = new FeignStaffHelper(client).createStaff().getResourceId();
+        Long pending = centerHelper.createCenter(Utils.uniqueRandomStringGenerator("Center_", 8), HEAD_OFFICE_ID, null, staffId, null, null)
+                .getResourceId();
+        Long closed = centerHelper.createActiveCenterWithStaff(staffId).getResourceId();
+        Long active = centerHelper.createActiveCenterWithStaff(staffId).getResourceId();
+        closeCenter(closed);
+        NonPagedListingApi unpaged = client.create(NonPagedListingApi.class);
+        assertThat(ok(() -> unpaged.listCenters(Map.of("staffId", staffId)))).hasSize(3);
+        assertThat(ok(() -> unpaged.listCenters(Map.of("staffId", staffId, "status", "AcTiVe")))).extracting(item -> item.getId())
+                .containsExactly(active);
+        CentersV2Api centers = client.create(CentersV2Api.class);
+        for (int offset = 0; offset < 2; offset++) {
+            Long expected = offset == 0 ? pending : active;
+            Map<String, Object> query = statusPage(staffId, offset);
+            var secondVersion = ok(() -> centers.retrieveAllCentersV2(query));
+            assertEquals(2, secondVersion.getTotalFilteredRecords());
+            assertThat(secondVersion.getPageItems()).extracting(item -> item.getId()).containsExactly(expected);
+            query.put("paged", true);
+            var firstVersion = ok(() -> client.centers().retrieveAllCenters(query));
+            assertEquals(2, firstVersion.getTotalFilteredRecords());
+            assertThat(firstVersion.getPageItems()).extracting(item -> item.getId()).containsExactly(expected);
+        }
+    }
+
+    private static Map<String, Object> statusPage(Long staffId, int offset) {
+        return new HashMap<>(Map.of("staffId", staffId, "status", "ACTIVE, PeNdInG,active", "orderBy", "id", "sortOrder", "ASC", "limit", 1,
+                "offset", offset));
+    }
+
+    @Test
+    public void rejectUnknownGroupingStatus() {
+        Map<String, Object> query = Map.of("status", "active,unknown");
+        assertUnknownStatus(fail(() -> client.groups().retrieveAllGroups(query)), "group");
+        assertUnknownStatus(fail(() -> client.create(GroupsV2Api.class).retrieveAllGroupsV2(query)), "group");
+        assertUnknownStatus(fail(() -> client.centers().retrieveAllCenters(query)), "center");
+        assertUnknownStatus(fail(() -> client.create(CentersV2Api.class).retrieveAllCentersV2(query)), "center");
+    }
+
+    private static void assertUnknownStatus(CallFailedRuntimeException error, String resource) {
+        assertEquals(400, error.getStatus());
+        assertEquals("validation.msg." + resource + ".status.value.is.not.supported", FeignErrors.errorGlobalisationCode(error));
+        assertEquals("status", FeignErrors.firstError(error).parameterName());
+        assertThat(FeignErrors.firstError(error).defaultUserMessage()).contains("'unknown'");
+    }
 
     /**
      * Every group command goes through the real security filter chain: a user with only READ_GROUP is refused every
@@ -213,6 +297,10 @@ public class GroupCenterCommandIntegrationTest {
         final JsonNode groupMembers = get("/centers/" + centerId + "?associations=groupMembers").get("groupMembers");
         assertTrue(groupMembers == null || groupMembers.isEmpty(), String.valueOf(groupMembers));
 
+        closeCenter(centerId);
+    }
+
+    private void closeCenter(Long centerId) {
         final Long closureReasonId = codeHelper.retrieveOrCreateCodeValueId("CenterClosureReason");
         post("/centers/" + centerId + "?command=close", "{\"closureDate\": \"30 December 2014\", \"closureReasonId\": " + closureReasonId
                 + ", \"dateFormat\": \"" + DATE_FORMAT + "\", \"locale\": \"en\"}");
@@ -222,7 +310,10 @@ public class GroupCenterCommandIntegrationTest {
 
     @Test
     public void closeGroup() {
-        final Long groupId = groupHelper.createActiveGroup().getResourceId();
+        closeGroup(groupHelper.createActiveGroup().getResourceId());
+    }
+
+    private void closeGroup(Long groupId) {
         final Long closureReasonId = codeHelper.retrieveOrCreateCodeValueId("GroupClosureReason");
 
         post("/groups/" + groupId + "?command=close", "{\"closureDate\": \"05 March 2011\", \"closureReasonId\": " + closureReasonId
