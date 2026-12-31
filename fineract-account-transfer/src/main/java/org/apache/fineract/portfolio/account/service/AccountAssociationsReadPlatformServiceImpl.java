@@ -18,11 +18,16 @@
  */
 package org.apache.fineract.portfolio.account.service;
 
+import static org.apache.fineract.query.QMLoan.mLoan;
+import static org.apache.fineract.query.QMPortfolioAccountAssociations.mPortfolioAccountAssociations;
+import static org.apache.fineract.query.QMSavingsAccount.mSavingsAccount;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
@@ -42,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountAssociationsReadPlatformServiceImpl implements AccountAssociationsReadPlatformService {
 
     protected final JdbcTemplate jdbcTemplate;
+    protected final SQLQueryFactory queryFactory;
 
     @Override
     public PortfolioAccountData retriveLoanLinkedAssociation(final Long loanId) {
@@ -91,42 +97,39 @@ public class AccountAssociationsReadPlatformServiceImpl implements AccountAssoci
 
     @Override
     public boolean isLinkedWithAnyActiveAccount(final Long savingsId) {
-        boolean hasActiveAccount = false;
+        final List<Tuple> associations = queryFactory
+                .select(mPortfolioAccountAssociations.isActive, mPortfolioAccountAssociations.associationTypeEnum, mLoan.loanStatusId,
+                        mSavingsAccount.statusEnum)
+                .from(mPortfolioAccountAssociations).leftJoin(mLoan).on(mLoan.id.eq(mPortfolioAccountAssociations.loanAccountId))
+                .leftJoin(mSavingsAccount).on(mSavingsAccount.id.eq(mPortfolioAccountAssociations.savingsAccountId))
+                .where(mPortfolioAccountAssociations.linkedSavingsAccountId.eq(savingsId)).fetch();
 
-        final String sql1 = "select aa.is_active as active,aa.association_type_enum as type, loanAccount.loan_status_id as loanStatus,"
-                + "savingAccount.status_enum as savingsStatus from m_portfolio_account_associations aa "
-                + "left join m_loan loanAccount on loanAccount.id = aa.loan_account_id "
-                + "left join m_savings_account savingAccount on savingAccount.id = aa.savings_account_id "
-                + "where aa.linked_savings_account_id = ?";
-
-        final List<Map<String, Object>> statusList = this.jdbcTemplate.queryForList(sql1, savingsId);
-        for (final Map<String, Object> statusMap : statusList) {
-            // Direct conversion using Number handles both Short and Integer safely
-            final Integer typeValue = ((Number) statusMap.get("type")).intValue();
-            final AccountAssociationType associationType = AccountAssociationType.fromInt(typeValue);
-            if (!associationType.isLinkedAccountAssociation() && (Boolean) statusMap.get("active")) {
-                hasActiveAccount = true;
-                break;
+        for (final Tuple association : associations) {
+            final AccountAssociationType associationType = AccountAssociationType
+                    .fromInt(association.get(mPortfolioAccountAssociations.associationTypeEnum));
+            if (!associationType.isLinkedAccountAssociation()
+                    && Boolean.TRUE.equals(association.get(mPortfolioAccountAssociations.isActive))) {
+                return true;
             }
 
-            if (statusMap.get("loanStatus") != null) {
-                final LoanStatus loanStatus = LoanStatus.fromInt((Integer) statusMap.get("loanStatus"));
+            final Integer loanStatusId = association.get(mLoan.loanStatusId);
+            if (loanStatusId != null) {
+                final LoanStatus loanStatus = LoanStatus.fromInt(loanStatusId);
                 if (loanStatus.isActiveOrAwaitingApprovalOrDisbursal() || loanStatus.isUnderTransfer()) {
-                    hasActiveAccount = true;
-                    break;
+                    return true;
                 }
             }
 
-            if (statusMap.get("savingsStatus") != null) {
-                final SavingsAccountStatusType saveStatus = SavingsAccountStatusType.fromInt((Integer) statusMap.get("savingsStatus"));
-                if (saveStatus.isActiveOrAwaitingApprovalOrDisbursal() || saveStatus.isUnderTransfer()) {
-                    hasActiveAccount = true;
-                    break;
+            final Integer savingsStatusId = association.get(mSavingsAccount.statusEnum);
+            if (savingsStatusId != null) {
+                final SavingsAccountStatusType savingsStatus = SavingsAccountStatusType.fromInt(savingsStatusId);
+                if (savingsStatus.isActiveOrAwaitingApprovalOrDisbursal() || savingsStatus.isUnderTransfer()) {
+                    return true;
                 }
             }
         }
 
-        return hasActiveAccount;
+        return false;
     }
 
     private static final class AccountAssociationsMapper implements RowMapper<AccountAssociationsData> {
