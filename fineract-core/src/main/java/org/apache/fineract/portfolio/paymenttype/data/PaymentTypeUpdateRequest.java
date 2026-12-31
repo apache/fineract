@@ -21,7 +21,6 @@ package org.apache.fineract.portfolio.paymenttype.data;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.io.Serial;
@@ -41,7 +40,6 @@ public class PaymentTypeUpdateRequest implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Hidden
-    @NotNull(message = "{org.apache.fineract.portfolio.paymenttype.id.not-null}")
     private Long id;
     @NotBlank(message = "{org.apache.fineract.portfolio.paymenttype.name.not-blank}")
     private String name;

@@ -10,6 +10,7 @@ Feature: API authorization
     Then Created user is refused when it calls the API to "list staff"
     Then Created user is refused when it calls the API to "create a staff member"
     Then Created user is refused when it calls the API to "list payment types"
+    Then Created user is refused when it calls the API to "create a payment type"
     Then Created user is refused when it calls the API to "update a payment type"
     Then Created user is refused when it calls the API to "delete a payment type"
     Then Created user is refused when it calls the API to "list business dates"
