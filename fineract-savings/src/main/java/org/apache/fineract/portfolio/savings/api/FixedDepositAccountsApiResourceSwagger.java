@@ -289,7 +289,7 @@ final class FixedDepositAccountsApiResourceSwagger {
         public GetFixedDepositAccountsInterestCalculationType interestCalculationType;
         public GetFixedDepositAccountsInterestCalculationDaysInYearType interestCalculationDaysInYearType;
         public GetFixedDepositAccountsSummary summary;
-        @Schema(example = "false")
+        @Schema(deprecated = true, description = "Not returned by the API")
         public Boolean interestFreePeriodApplicable;
         @Schema(example = "false")
         public Boolean preClosurePenalApplicable;
@@ -472,6 +472,8 @@ final class FixedDepositAccountsApiResourceSwagger {
                     @Schema(example = "interestChartPeriodType.days")
                     public String code;
                     @Schema(example = "Days")
+                    public String value;
+                    @Schema(deprecated = true, description = "Not returned by the API, use value instead")
                     public String description;
                 }
 
@@ -514,6 +516,8 @@ final class FixedDepositAccountsApiResourceSwagger {
                 @Schema(example = "interestChartPeriodType.days")
                 public String code;
                 @Schema(example = "Days")
+                public String value;
+                @Schema(deprecated = true, description = "Not returned by the API, use value instead")
                 public String description;
             }
 
@@ -587,7 +591,7 @@ final class FixedDepositAccountsApiResourceSwagger {
         public GetFixedDepositAccountsResponse.GetFixedDepositAccountsInterestPostingPeriodType interestPostingPeriodType;
         public GetFixedDepositAccountsResponse.GetFixedDepositAccountsInterestCalculationType interestCalculationType;
         public GetFixedDepositAccountsResponse.GetFixedDepositAccountsInterestCalculationDaysInYearType interestCalculationDaysInYearType;
-        @Schema(example = "false")
+        @Schema(deprecated = true, description = "Not returned by the API")
         public Boolean interestFreePeriodApplicable;
         @Schema(example = "false")
         public Boolean preClosurePenalApplicable;
