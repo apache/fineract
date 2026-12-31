@@ -182,7 +182,7 @@ class JobRegisterServiceImplTemporarySchedulerTest {
     }
 
     private static void execute(final MissedRunsFixture fixture, final ScheduledJobDetail job) {
-        fixture.asRequest(() -> fixture.jobRegisterService.executeJob(job, null, Set.of()));
+        fixture.asRequest(() -> fixture.jobRegisterService.executeJob(job, null, Set.of(), null));
     }
 
     private static void assertNoTemporarySchedulerIsAlive() {

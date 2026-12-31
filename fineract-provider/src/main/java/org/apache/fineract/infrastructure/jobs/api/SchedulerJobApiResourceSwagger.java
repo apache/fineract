@@ -95,8 +95,12 @@ final class SchedulerJobApiResourceSwagger {
             public Date jobRunEndTime;
             @Schema(example = "success")
             public String status;
+            @Schema(example = "Job was not started: it is already running, or its status could not be checked")
+            public String jobRunErrorMessage;
             @Schema(example = "cron")
             public String triggerType;
+            @Schema(example = "java.lang.IllegalStateException: ...")
+            public String jobRunErrorLog;
         }
 
         @Schema(example = "8")

@@ -77,28 +77,23 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
         Long jobId = updateExternalEventJobFrequency(EVERY_1_SECONDS);
         log.debug("=== Updated cron expression to EVERY_1_SECONDS ===");
 
-        // Count the runs before the manual run, so the loop below can see it finish
-        log.debug("Reading the job run count before the manual run...");
-        Long initialRunCount = getJobRunCount(jobId);
-        log.debug("Initial job run count: {}", initialRunCount);
-
         // Manually execute once immediately to publish any queued events from initialization
         log.debug("Manually executing '{}' job once to publish queued events...", SEND_ASYNCHRONOUS_EVENTS_JOB_NAME);
-        executeVoid(() -> fineractClient.schedulerJob().executeJob(jobId, new JobExecuteRequest(), Map.of("command", "executeJob")));
+        Long runId = ok(() -> fineractClient.schedulerJob().executeJob(jobId, new JobExecuteRequest(), Map.of("command", "executeJob")))
+                .getRunId();
+        log.debug("Started job run {}", runId);
 
         boolean jobRan = false;
         for (int i = 0; i < 30; i++) {
             Thread.sleep(200);
-            Long currentRunCount = getJobRunCount(jobId);
-            if (currentRunCount > initialRunCount) {
-                log.debug("Job execution confirmed! Run count increased from {} to {}", initialRunCount, currentRunCount);
+            if (isRunFinished(jobId, runId)) {
                 jobRan = true;
                 break;
             }
         }
 
         if (!jobRan) {
-            log.warn("WARNING: Job execution could not be confirmed via history polling");
+            log.warn("WARNING: Job execution could not be confirmed: run {} has not finished", runId);
         }
 
         // SchedulerGlobalInitializerStep stops the scheduler globally, so start it here to run the job every 1 second.
@@ -114,13 +109,15 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
         log.debug("Scheduler is now running - job will execute every 1 second automatically");
     }
 
-    private Long getJobRunCount(Long jobId) {
+    private boolean isRunFinished(Long jobId, Long runId) {
         try {
-            var history = ok(() -> fineractClient.schedulerJob().retrieveHistory(jobId, Map.of()));
-            return (long) history.getTotalFilteredRecords();
+            // The run is in the history from the start, but it only has an end time once it has finished
+            var run = ok(() -> fineractClient.schedulerJob().retrieveOneJobRun(jobId, runId));
+            log.debug("Job run {} has the status {}", runId, run.getStatus());
+            return run.getJobRunEndTime() != null;
         } catch (Exception e) {
-            log.warn("Failed to retrieve job history: {}", e.getMessage());
-            return 0L;
+            log.warn("Failed to retrieve job run {}: {}", runId, e.getMessage());
+            return false;
         }
     }
 

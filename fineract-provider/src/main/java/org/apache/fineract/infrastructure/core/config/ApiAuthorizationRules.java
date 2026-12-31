@@ -229,6 +229,7 @@ public final class ApiAuthorizationRules {
             rule(HttpMethod.GET, "/api/*/jobs/*", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_SCHEDULER"),
             rule(HttpMethod.GET, "/api/*/jobs/short-name/*", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_SCHEDULER"),
             rule(HttpMethod.GET, "/api/*/jobs/*/runhistory", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_SCHEDULER"),
+            rule(HttpMethod.GET, "/api/*/jobs/*/runhistory/*", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_SCHEDULER"),
             rule(HttpMethod.GET, "/api/*/jobs/short-name/*/runhistory", ALL_FUNCTIONS, ALL_FUNCTIONS_READ, "READ_SCHEDULER"),
             // scheduler job - update
             rule(HttpMethod.PUT, "/api/*/jobs/*", ALL_FUNCTIONS, ALL_FUNCTIONS_WRITE, "UPDATE_SCHEDULER"),

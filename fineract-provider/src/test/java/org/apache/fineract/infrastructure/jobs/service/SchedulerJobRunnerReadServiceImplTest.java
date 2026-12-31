@@ -51,6 +51,7 @@ import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetailReposito
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistoryRepository;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetailRepository;
 import org.apache.fineract.infrastructure.jobs.exception.JobNotFoundException;
+import org.apache.fineract.infrastructure.jobs.exception.JobRunNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -156,6 +157,30 @@ class SchedulerJobRunnerReadServiceImplTest {
         assertThatThrownBy(() -> service.retrieveJobHistory(IdType.ID, "999", SearchParameters.builder().build()))
                 .isInstanceOf(JobNotFoundException.class);
         verifyNoInteractions(connection);
+    }
+
+    @Test
+    void returnsOneRunThatIsStillRunning() throws SQLException {
+        SchedulerJobRunnerReadServiceImpl service = service(PostgreSQLTemplates.builder().build(),
+                new Object[] { 3158L, 17L, Timestamp.from(START), null, "running", null, "application", null });
+
+        JobDetailHistoryData run = service.retrieveJobRun(34L, 3158L);
+
+        assertThat(run.getId()).isEqualTo(3158L);
+        assertThat(run.getStatus()).isEqualTo("running");
+        assertThat(run.getJobRunStartTime()).isEqualTo(START);
+        assertThat(run.getJobRunEndTime()).isNull();
+        assertThat(executedSql).hasSize(1);
+        assertThat(executedSql.get(0)).contains("where job.id = ? and job_run_history.id = ?");
+        verify(statement).setLong(1, 34L);
+        verify(statement).setLong(2, 3158L);
+    }
+
+    @Test
+    void rejectsARunThatDoesNotBelongToTheJob() throws SQLException {
+        SchedulerJobRunnerReadServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        assertThatThrownBy(() -> service.retrieveJobRun(1L, 3158L)).isInstanceOf(JobRunNotFoundException.class);
     }
 
     private static Stream<SQLTemplates> templates() {

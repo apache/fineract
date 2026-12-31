@@ -142,6 +142,24 @@ public class SchedulerJobApiResource {
     }
 
     @GET
+    @Path("{" + SchedulerJobApiConstants.JOB_ID + "}/" + SchedulerJobApiConstants.JOB_RUN_HISTORY + "/{" + SchedulerJobApiConstants.RUN_ID
+            + "}")
+    @Operation(summary = "Retrieve a Job Run", operationId = "retrieveOneJobRun", description = "Returns one run of a job, e.g. the run started by executeJob. The status is pending, running, success, failed or skipped.\n"
+            + "\n" + "Example Requests:\n" + "\n" + "jobs/5/runhistory/123")
+    @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SchedulerJobApiResourceSwagger.GetJobsJobIDJobRunHistoryResponse.JobDetailHistoryDataSwagger.class)))
+    @ApiResponse(responseCode = "404", description = "The job has no run with this id")
+    @PartialResponseParameters({ SchedulerJobApiConstants.idParamName, SchedulerJobApiConstants.versionParamName,
+            SchedulerJobApiConstants.jobRunStartTimeParamName, SchedulerJobApiConstants.jobRunEndTimeParamName,
+            SchedulerJobApiConstants.statusParamName, SchedulerJobApiConstants.jobRunErrorMessageParamName,
+            SchedulerJobApiConstants.triggerTypeParamName, SchedulerJobApiConstants.jobRunErrorLogParamName })
+    public JobDetailHistoryData retrieveJobRun(
+            @PathParam(SchedulerJobApiConstants.JOB_ID) @Parameter(description = "jobId") final Long jobId,
+            @PathParam(SchedulerJobApiConstants.RUN_ID) @Parameter(description = "runId") final Long runId) {
+        context.authenticatedUser().validateHasReadPermission(SCHEDULER_RESOURCE_NAME);
+        return schedulerJobRunnerReadService.retrieveJobRun(jobId, runId);
+    }
+
+    @GET
     @Path(SHORT_NAME_PARAM + "/{shortName}/" + SchedulerJobApiConstants.JOB_RUN_HISTORY)
     @Operation(summary = "Retrieve Job Run History", description = "Example Requests:\n" + "\n"
             + "jobs/short-name/SA_PINT/runhistory?offset=0&limit=100")
@@ -162,7 +180,7 @@ public class SchedulerJobApiResource {
     @POST
     @Path("{" + SchedulerJobApiConstants.JOB_ID + "}")
     @Consumes({ MediaType.APPLICATION_JSON })
-    @Operation(summary = "Run a Job", description = "Manually Execute Specific Job.")
+    @Operation(summary = "Run a Job", description = "Manually Execute Specific Job. The response has the runId of this run. Use it to check the status of the run, e.g. with GET jobs/5/runhistory/123.")
     @ApiResponse(responseCode = "202", description = "Accepted", content = @Content(schema = @Schema(implementation = JobExecuteResponse.class)))
     @ApiResponse(responseCode = "403", description = "Job is already running, job is assigned to another node, or insufficient permissions")
     public Response executeJob(@PathParam(SchedulerJobApiConstants.JOB_ID) @Parameter(description = "jobId") final Long jobId,
@@ -174,7 +192,7 @@ public class SchedulerJobApiResource {
     @POST
     @Path(SHORT_NAME_PARAM + "/{shortName}")
     @Consumes({ MediaType.APPLICATION_JSON })
-    @Operation(summary = "Run a Job", description = "Manually Execute Specific Job (by short name).")
+    @Operation(summary = "Run a Job", description = "Manually Execute Specific Job (by short name). The response has the runId of this run. Use it to check the status of the run, e.g. with GET jobs/5/runhistory/123.")
     @ApiResponse(responseCode = "202", description = "Accepted", content = @Content(schema = @Schema(implementation = JobExecuteResponse.class)))
     @ApiResponse(responseCode = "403", description = "Job is already running, job is assigned to another node, or insufficient permissions")
     public Response executeJobByShortName(

@@ -33,6 +33,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -44,8 +45,10 @@ import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.service.tenant.TenantDetailsService;
+import org.apache.fineract.infrastructure.jobs.data.JobParameterDTO;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetail;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetailRepository;
+import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistory;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistoryRepository;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetail;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetailRepository;
@@ -57,21 +60,31 @@ import org.springframework.batch.core.job.Job;
 /**
  * Wires the real {@link JobRegisterServiceImpl}, {@link JobSchedulerServiceImpl}, {@link SchedulerVetoer},
  * {@link SchedulerTriggerListener}, {@link SchedulerJobListener} and a real in-memory Quartz scheduler. Only the job
- * table, the scheduler_detail row and the Spring Batch launch are replaced by in-memory stand-ins, so the tests observe
- * what Quartz really fires and what the veto and the listener really do to {@code next_run_time}.
+ * tables, the scheduler_detail row and the Spring Batch launch are replaced by in-memory stand-ins, so the tests
+ * observe what Quartz really fires and what the veto and the listener really do to {@code next_run_time}.
  */
 final class MissedRunsFixture implements AutoCloseable {
 
     private static final AtomicLong TENANT_IDS = new AtomicLong(7000);
     private static final AtomicLong JOB_IDS = new AtomicLong(1);
+    private static final AtomicLong RUN_IDS = new AtomicLong(1);
 
     final FineractPlatformTenant tenant;
     final FineractProperties properties = new FineractProperties();
     final SchedulerDetail schedulerDetail = new SchedulerDetail();
     final List<ScheduledJobDetail> jobs = new CopyOnWriteArrayList<>();
+    /** The rows of the job run history table. */
+    final List<ScheduledJobRunHistory> runs = new CopyOnWriteArrayList<>();
+    /** Called before each save of a run: a test can throw here, as a database that is not available does. */
+    volatile Consumer<ScheduledJobRunHistory> beforeRunIsSaved = run -> { // by default every save works
+    };
+    /** The status of the run at each save, oldest first. */
+    final List<String> savedStatuses = new CopyOnWriteArrayList<>();
     final JobRegisterServiceImpl jobRegisterService;
     final JobSchedulerServiceImpl jobSchedulerService;
     final Map<String, List<Instant>> executions = new ConcurrentHashMap<>();
+    /** The parameters of each execution by job name, oldest first. */
+    final Map<String, List<Set<JobParameterDTO>>> executionParameters = new ConcurrentHashMap<>();
     final AtomicInteger concurrentExecutions = new AtomicInteger();
     final AtomicInteger maxConcurrentExecutions = new AtomicInteger();
     volatile Consumer<ScheduledJobDetail> jobBody = job -> { // by default the job does nothing
@@ -103,6 +116,19 @@ final class MissedRunsFixture implements AutoCloseable {
         when(jobRepository.findByJobKeyWithLock(anyString())).thenAnswer(inv -> byJobKey(inv.getArgument(0)));
         when(jobRepository.save(any(ScheduledJobDetail.class))).thenAnswer(inv -> inv.getArgument(0));
         final ScheduledJobRunHistoryRepository historyRepository = mock(ScheduledJobRunHistoryRepository.class);
+        when(historyRepository.save(any(ScheduledJobRunHistory.class))).thenAnswer(inv -> saveRun(inv.getArgument(0)));
+        when(historyRepository.saveAndFlush(any(ScheduledJobRunHistory.class))).thenAnswer(inv -> saveRun(inv.getArgument(0)));
+        when(historyRepository.saveAll(any())).thenAnswer(inv -> {
+            final List<ScheduledJobRunHistory> changedRuns = inv.getArgument(0);
+            changedRuns.forEach(this::saveRun);
+            return changedRuns;
+        });
+        when(historyRepository.findAllByStatusesAndNodeId(any(), any())).thenAnswer(inv -> {
+            final List<String> statuses = inv.getArgument(0);
+            return runs.stream().filter(run -> statuses.contains(run.getStatus())).toList();
+        });
+        when(historyRepository.findById(any()))
+                .thenAnswer(inv -> runs.stream().filter(run -> run.getId().equals(inv.getArgument(0))).findFirst());
         final SchedulerDetailRepository schedulerDetailRepository = mock(SchedulerDetailRepository.class);
         when(schedulerDetailRepository.findAllSchedulerDetails()).thenAnswer(inv -> List.of(schedulerDetail));
         final ScheduledJobReadService readService = new ScheduledJobReadService() {
@@ -133,6 +159,11 @@ final class MissedRunsFixture implements AutoCloseable {
                 final List<SchedulerDetail> schedulerDetailList = schedulerDetailRepository.findAllSchedulerDetails();
                 return (schedulerDetailList == null || schedulerDetailList.isEmpty()) ? null : schedulerDetailList.get(0);
             }
+
+            @Override
+            public ScheduledJobRunHistory findRunHistoryById(Long runId) {
+                return historyRepository.findById(runId).orElse(null);
+            }
         };
         final SchedulerWritePlatformService writeService = new SchedulerWritePlatformServiceJpaRepositoryImpl(jobRepository,
                 historyRepository, schedulerDetailRepository, readService, null);
@@ -160,6 +191,7 @@ final class MissedRunsFixture implements AutoCloseable {
             maxConcurrentExecutions.accumulateAndGet(running, Math::max);
             try {
                 executions.computeIfAbsent(job.getJobName(), name -> new CopyOnWriteArrayList<>()).add(Instant.now());
+                executionParameters.computeIfAbsent(job.getJobName(), name -> new CopyOnWriteArrayList<>()).add(inv.getArgument(2));
                 jobBody.accept(job);
             } finally {
                 concurrentExecutions.decrementAndGet();
@@ -239,6 +271,17 @@ final class MissedRunsFixture implements AutoCloseable {
         java.util.TimeZone.setDefault(systemZone);
         jobRegisterService.stopAllSchedulers();
         ThreadLocalContextUtil.reset();
+    }
+
+    /** Like the database, gives a new row its id. */
+    private ScheduledJobRunHistory saveRun(ScheduledJobRunHistory run) {
+        beforeRunIsSaved.accept(run);
+        if (run.getId() == null) {
+            run.setId(RUN_IDS.getAndIncrement());
+            runs.add(run);
+        }
+        savedStatuses.add(run.getStatus());
+        return run;
     }
 
     private ScheduledJobDetail byJobKey(String jobKey) {

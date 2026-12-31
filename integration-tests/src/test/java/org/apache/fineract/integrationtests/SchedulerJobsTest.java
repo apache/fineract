@@ -19,16 +19,23 @@
 package org.apache.fineract.integrationtests;
 
 import static org.apache.fineract.client.feign.util.FeignCalls.fail;
+import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetJobsResponse;
+import org.apache.fineract.client.models.JobDetailHistoryDataSwagger;
+import org.apache.fineract.client.models.JobExecuteRequest;
+import org.apache.fineract.client.models.JobExecuteResponse;
 import org.apache.fineract.client.models.JobUpdateRequest;
 import org.apache.fineract.client.models.JobUpdateResponse;
 import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
@@ -155,6 +162,31 @@ public class SchedulerJobsTest extends FeignIntegrationTest {
         } finally {
             SchedulerJobHelper.updateSchedulerJob(jobId, new JobUpdateRequest().cronExpression(originalCron));
         }
+    }
+
+    @Test
+    public void testExecuteJobReturnsTheIdOfItsRun() {
+        // the job must not be running already because of its cron expression
+        SchedulerJobHelper.updateSchedulerStatus(false);
+        long jobId = SchedulerJobHelper.getSchedulerJobIdByName(JobName.UPDATE_LOAN_ARREARS_AGEING.toString());
+
+        JobExecuteResponse response = ok(() -> fineractClient().schedulerJob().executeJob(jobId, "executeJob", new JobExecuteRequest()));
+
+        assertEquals(jobId, response.getResourceId());
+        Long runId = response.getRunId();
+        assertNotNull(runId);
+        JobDetailHistoryDataSwagger run = await().atMost(Duration.ofMinutes(2)).until(
+                () -> ok(() -> fineractClient().schedulerJob().retrieveOneJobRun(jobId, runId)),
+                jobRun -> jobRun.getJobRunEndTime() != null);
+        assertEquals(runId, run.getId());
+        assertEquals("success", run.getStatus());
+        assertEquals("application", run.getTriggerType());
+        assertNull(run.getJobRunErrorMessage());
+        assertNull(run.getJobRunErrorLog());
+
+        long otherJobId = SchedulerJobHelper.getAllSchedulerJobIds().stream().filter(id -> id != jobId).findFirst().orElseThrow();
+        CallFailedRuntimeException exception = fail(() -> fineractClient().schedulerJob().retrieveOneJobRun(otherJobId, runId));
+        assertEquals(404, exception.getStatus());
     }
 
     private int anySchedulerJobId() {

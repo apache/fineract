@@ -38,6 +38,6 @@ public interface JobRegisterService {
 
     void stopAllSchedulers();
 
-    void executeJobWithParameters(Long jobId, Set<JobParameterDTO> parameters);
+    Long executeJobWithParameters(Long jobId, Set<JobParameterDTO> parameters);
 
 }

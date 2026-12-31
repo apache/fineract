@@ -69,6 +69,8 @@ public class JobSchedulerServiceImpl implements ApplicationListener<ContextRefre
                 schedulerDetail.setSuspended(false);
                 schedulerWritePlatformService.updateSchedulerDetail(schedulerDetail);
             }
+            // The Quartz jobs are in memory only, so runs that were pending or running before the restart are lost
+            schedulerWritePlatformService.failInterruptedRuns(Integer.parseInt(fineractProperties.getNodeId()));
             final List<ScheduledJobDetail> scheduledJobDetails = scheduledJobReadService.retrieveAllJobs(fineractProperties.getNodeId());
             for (final ScheduledJobDetail jobDetails : scheduledJobDetails) {
                 try {

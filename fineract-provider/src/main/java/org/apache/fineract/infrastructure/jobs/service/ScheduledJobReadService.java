@@ -20,6 +20,7 @@ package org.apache.fineract.infrastructure.jobs.service;
 
 import java.util.List;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetail;
+import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistory;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetail;
 
 public interface ScheduledJobReadService {
@@ -33,4 +34,6 @@ public interface ScheduledJobReadService {
     Long fetchMaxVersionBy(String triggerKey);
 
     SchedulerDetail retrieveSchedulerDetail();
+
+    ScheduledJobRunHistory findRunHistoryById(Long runId);
 }

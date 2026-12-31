@@ -523,3 +523,13 @@ If the job is disabled with the global configuration then it cannot be scheduled
 `POST /scheduler?command=stop` suspends the scheduler of a tenant (`scheduler_detail.is_suspended`). The `reset_scheduler_on_bootup` column of the same row is `true` by default and un-suspends the tenant again when Fineract boots, so a restart silently starts the scheduler that was stopped. There is no REST endpoint for this column.
 
 When `fineract.job.reset-scheduler-on-bootup-enabled` (environment variable `FINERACT_JOB_RESET_SCHEDULER_ON_BOOTUP_ENABLED`, default `true`) is `false`, boot ignores `reset_scheduler_on_bootup` and a suspended scheduler stays suspended until `POST /scheduler?command=start`. With the default the behaviour is unchanged.
+
+== Job run statuses
+
+`POST /jobs/{jobId}?command=executeJob` returns a `runId`, and `GET /jobs/{jobId}/runhistory/{runId}` returns the status of that run: `pending`, `running`, `success`, `failed` or `skipped`.
+
+The scheduler keeps these runs in memory only, so a run that was `pending` or `running` when its server stopped cannot be continued under its `runId`. Therefore a batch manager that boots marks the unfinished runs of its jobs as `failed`, with the message `Run was interrupted by a server restart`. Its jobs are those whose `job.node_id` is its own `fineract.node-id` or `0`.
+
+NOTE: Such a run can still be in progress, for example on another batch manager that runs the same jobs. Its `failed` status is then temporary: when the run ends, it gets its real status.
+
+A batch manager that boots can also resume an interrupted partitioned job, such as Loan COB, see <<_fault_tolerance_scenarios>>. The resumed execution is not linked to the original `runId`, so check whether the job was resumed before you execute it again.

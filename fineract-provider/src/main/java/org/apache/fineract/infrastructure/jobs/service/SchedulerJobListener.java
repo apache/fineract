@@ -20,12 +20,15 @@ package org.apache.fineract.infrastructure.jobs.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.service.tenant.TenantDetailsService;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetail;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistory;
+import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 import org.quartz.JobKey;
@@ -37,6 +40,7 @@ import org.springframework.stereotype.Component;
  * Global job Listener class to set Tenant details to {@link ThreadLocalContextUtil} for batch Job and stores the batch
  * job status to database after the execution
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class SchedulerJobListener implements JobListener {
@@ -51,10 +55,47 @@ public class SchedulerJobListener implements JobListener {
     }
 
     @Override
-    public void jobToBeExecuted(@SuppressWarnings("unused") final JobExecutionContext context) {}
+    public void jobToBeExecuted(final JobExecutionContext context) {
+        try {
+            withRunId(context, runId -> this.schedulerService.startRunHistory(runId, context.getFireTime().toInstant()));
+        } catch (final RuntimeException e) {
+            // Quartz does not run the job when a listener throws here, and the job would stay marked as currently
+            // running
+            log.error("Could not mark the run of job {} as running", context.getJobDetail().getKey(), e);
+        }
+    }
 
     @Override
-    public void jobExecutionVetoed(@SuppressWarnings("unused") final JobExecutionContext context) {}
+    public void jobExecutionVetoed(final JobExecutionContext context) {
+        withRunId(context, runId -> this.schedulerService.finishRunHistory(runId, SchedulerServiceConstants.STATUS_SKIPPED,
+                "Job was not started: it is already running, or its status could not be checked"));
+    }
+
+    /**
+     * Calls the action with the run id and with the tenant of the job set. Only runs started through executeJob have a
+     * run id, for all others this does nothing.
+     */
+    private void withRunId(final JobExecutionContext context, final Consumer<Long> action) {
+        final JobDataMap jobDataMap = context.getMergedJobDataMap();
+        if (!jobDataMap.containsKey(SchedulerServiceConstants.RUN_ID)) {
+            return;
+        }
+        final String tenantIdentifier = jobDataMap.getString(SchedulerServiceConstants.TENANT_IDENTIFIER);
+        final FineractPlatformTenant existingTenant = ThreadLocalContextUtil.getTenant();
+        boolean contextInitialized = false;
+
+        try {
+            if (existingTenant == null || !existingTenant.getTenantIdentifier().equals(tenantIdentifier)) {
+                contextInitialized = true;
+                ThreadLocalContextUtil.setTenant(tenantDetailsService.loadTenantById(tenantIdentifier));
+            }
+            action.accept(jobDataMap.getLong(SchedulerServiceConstants.RUN_ID));
+        } finally {
+            if (contextInitialized) {
+                ThreadLocalContextUtil.reset();
+            }
+        }
+    }
 
     @Override
     public void jobWasExecuted(final JobExecutionContext context, final JobExecutionException jobException) {
@@ -74,7 +115,6 @@ public class SchedulerJobListener implements JobListener {
             final JobKey key = context.getJobDetail().getKey();
             final String jobKey = key.getName() + SchedulerServiceConstants.JOB_KEY_SEPERATOR + key.getGroup();
             final ScheduledJobDetail scheduledJobDetails = this.scheduledJobReadService.findByJobKey(jobKey);
-            final Long version = this.scheduledJobReadService.fetchMaxVersionBy(jobKey) + 1;
             String status = SchedulerServiceConstants.STATUS_SUCCESS;
             String errorMessage = null;
             String errorLog = null;
@@ -104,10 +144,20 @@ public class SchedulerJobListener implements JobListener {
             scheduledJobDetails.setPreviousRunStartTime(context.getFireTime().toInstant());
             scheduledJobDetails.setCurrentlyRunning(false);
 
-            final ScheduledJobRunHistory runHistory = new ScheduledJobRunHistory().setScheduledJobDetail(scheduledJobDetails)
-                    .setVersion(version).setStartTime(context.getFireTime().toInstant())
-                    .setEndTime(Instant.now().truncatedTo(ChronoUnit.MILLIS)).setStatus(status).setErrorMessage(errorMessage)
-                    .setTriggerType(triggerType).setErrorLog(errorLog);
+            ScheduledJobRunHistory runHistory = null;
+            if (context.getMergedJobDataMap().containsKey(SchedulerServiceConstants.RUN_ID)) {
+                runHistory = this.scheduledJobReadService
+                        .findRunHistoryById(context.getMergedJobDataMap().getLong(SchedulerServiceConstants.RUN_ID));
+            }
+            if (runHistory == null) {
+                // Only runs started through executeJob have a row already, e.g. a cron run gets its row here
+                final Long version = this.scheduledJobReadService.fetchMaxVersionBy(jobKey) + 1;
+                runHistory = new ScheduledJobRunHistory().setScheduledJobDetail(scheduledJobDetails).setVersion(version)
+                        .setTriggerType(triggerType);
+            }
+            // The job finds its last run by this start time, so it has to be equal to previousRunStartTime
+            runHistory.setStartTime(context.getFireTime().toInstant()).setEndTime(Instant.now().truncatedTo(ChronoUnit.MILLIS))
+                    .setStatus(status).setErrorMessage(errorMessage).setErrorLog(errorLog);
 
             this.schedulerService.saveOrUpdate(scheduledJobDetails, runHistory);
         } finally {
