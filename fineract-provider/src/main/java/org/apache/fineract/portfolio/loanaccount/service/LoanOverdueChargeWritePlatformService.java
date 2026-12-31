@@ -181,11 +181,16 @@ public class LoanOverdueChargeWritePlatformService {
         accrualsToReverse.forEach(tx -> loanAdjustmentService.adjustLoanTransaction(loan, tx,
                 LoanAdjustmentParameter.builder().transactionDate(tx.getTransactionDate()).build(), null, new HashMap<>()));
 
-        // take the deactivated penalties off the installments
-        if (loan.isProgressiveSchedule()) {
-            loanScheduleService.regenerateRepaymentSchedule(loan, loanUtilService.buildScheduleGeneratorDTO(loan, null));
+        // take the deactivated penalties, and the interest charged on them, off the installments
+        if (loan.isInterestBearingAndInterestRecalculationEnabled() && loan.isFeeCompoundingEnabledForInterestRecalculation()
+                && !loan.isChargedOff()) {
+            loanChargeWriteHelper.runScheduleRecalculation(loan, fromDueDate);
+        } else {
+            if (loan.isProgressiveSchedule()) {
+                loanScheduleService.regenerateRepaymentSchedule(loan, loanUtilService.buildScheduleGeneratorDTO(loan, null));
+            }
+            reprocessLoanTransactionsService.reprocessTransactions(loan);
         }
-        reprocessLoanTransactionsService.reprocessTransactions(loan);
         loanLifecycleStateMachine.determineAndTransition(loan, loan.getLastUserTransactionDate());
         loanRepositoryWrapper.saveAndFlush(loan);
 

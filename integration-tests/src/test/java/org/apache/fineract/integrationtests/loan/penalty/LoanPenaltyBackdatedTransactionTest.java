@@ -19,10 +19,12 @@
 package org.apache.fineract.integrationtests.loan.penalty;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 import org.apache.fineract.client.models.ChargeCreateRequest;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdStatus;
@@ -314,6 +316,36 @@ public class LoanPenaltyBackdatedTransactionTest extends FeignLoanTestBase {
         });
     }
 
+    @Test
+    public void test_InterestOnDeactivatedPenaltiesIsNoLongerOwed_WhenFeesAreCompounded() {
+        AtomicReference<Long> aLoanId = new AtomicReference<>();
+
+        runAt("01 January 2023", () -> aLoanId.set(createBackdatedPenaltyLoan(30.0,
+                product -> product.interestRecalculationCompoundingMethod(LoanTestData.InterestRecalculationCompoundingMethod.FEE)
+                        .recalculationCompoundingFrequencyType(LoanTestData.RecalculationCompoundingFrequencyType.SAME_AS_REPAYMENT_PERIOD)
+                        .isCompoundingToBePostedAsTransaction(false).allowCompoundingOnEod(false))));
+
+        runAt("09 January 2023", () -> {
+            Long loanId = aLoanId.get();
+            schedulerHelper.executeAndAwaitJob("Recalculate Interest For Loans");
+            List<Double> interestWithoutPenalty = installmentInterest(loanId);
+            double outstandingWithoutPenalty = Utils.getDoubleValue(getLoanDetails(loanId).getSummary().getTotalOutstanding());
+
+            schedulerHelper.executeAndAwaitJob("Apply penalty to overdue loans");
+            assertNotEquals(interestWithoutPenalty, installmentInterest(loanId));
+
+            deactivateOverdueLoanCharges(loanId, "05 January 2023");
+
+            assertEquals(interestWithoutPenalty, installmentInterest(loanId));
+            verifyNoPenaltyOwed(loanId, outstandingWithoutPenalty);
+        });
+    }
+
+    private List<Double> installmentInterest(Long loanId) {
+        return getLoanDetails(loanId).getRepaymentSchedule().getPeriods().stream().filter(period -> period.getPeriod() != null)
+                .map(period -> Utils.getDoubleValue(period.getInterestDue())).toList();
+    }
+
     private Long createOverdueLoanWithPenalties() {
         AtomicReference<Long> loanId = new AtomicReference<>();
         runAt("01 January 2023", () -> loanId.set(createBackdatedPenaltyLoan()));
@@ -333,6 +365,10 @@ public class LoanPenaltyBackdatedTransactionTest extends FeignLoanTestBase {
     }
 
     private Long createBackdatedPenaltyLoan() {
+        return createBackdatedPenaltyLoan(0.0, product -> product);
+    }
+
+    private Long createBackdatedPenaltyLoan(double interestRate, UnaryOperator<PostLoanProductsRequest> productCustomizer) {
         // Create Client
         Long clientId = createClient();
 
@@ -364,12 +400,13 @@ public class LoanPenaltyBackdatedTransactionTest extends FeignLoanTestBase {
                 .multiDisburseLoan(null)//
                 .charges(List.of(new LoanProductChargeData().id(chargeId)));//
 
-        Long loanProductId = createLoanProduct(product);
+        Long loanProductId = createLoanProduct(productCustomizer.apply(product.interestRatePerPeriod(interestRate)));
 
         // Apply and Approve Loan
         double amount = 5000.0;
 
         PostLoansRequest applicationRequest = applyLoanRequest(clientId, loanProductId, "01 January 2023", amount, numberOfRepayments)//
+                .interestRatePerPeriod(BigDecimal.valueOf(interestRate))//
                 .repaymentEvery(repaymentEvery)//
                 .loanTermFrequency(numberOfRepayments * repaymentEvery)//
                 .repaymentFrequencyType(LoanTestData.RepaymentFrequencyType.DAYS)//
