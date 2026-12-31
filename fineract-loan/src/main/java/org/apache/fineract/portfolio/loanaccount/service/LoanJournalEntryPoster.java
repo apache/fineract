@@ -49,6 +49,13 @@ public interface LoanJournalEntryPoster {
     /**
      * @param loanTransaction
      *            the loan transaction to examine
+     * @return true when the transaction has journal entries that are not reversed
+     */
+    boolean hasJournalEntries(LoanTransaction loanTransaction);
+
+    /**
+     * @param loanTransaction
+     *            the loan transaction to examine
      * @return true when the loan has accounting and the accounting is closed for the date of the transaction, so that
      *         no journal entries can be posted for it
      */

@@ -1789,6 +1789,25 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
                 Mockito.argThat(amount -> BigDecimal.TEN.compareTo(amount.getAmount()) == 0), Mockito.eq(2), Mockito.any());
     }
 
+    @Test
+    public void accelerateMaturityKeepsDownPaymentFeePaidWhenFeeRefundIsReplayed() {
+        final LoanCharge downPaymentFee = mock(LoanCharge.class);
+        when(downPaymentFee.isAmortized()).thenReturn(true);
+        when(downPaymentFee.isDueAtDownPayment()).thenReturn(true);
+        final LoanCharge laterFee = mock(LoanCharge.class);
+        final LoanTransaction feeRefund = mock(LoanTransaction.class);
+        when(feeRefund.isFeeRefund()).thenReturn(true);
+        final LoanChargePaidBy deferredShare = new LoanChargePaidBy(feeRefund, downPaymentFee, BigDecimal.valueOf(2), null);
+        final LoanChargePaidBy paidLaterFee = new LoanChargePaidBy(feeRefund, laterFee, BigDecimal.ONE, 3);
+        when(feeRefund.getLoanChargesPaid()).thenReturn(new LinkedHashSet<>(List.of(deferredShare, paidLaterFee)));
+
+        ReflectionTestUtils.invokeMethod(underTest, "undoChargePayments", feeRefund, MONETARY_CURRENCY);
+
+        Mockito.verify(downPaymentFee, Mockito.never()).undoPaidOrPartiallyAmountBy(Mockito.any(), Mockito.any(), Mockito.any());
+        Mockito.verify(laterFee, Mockito.times(1)).undoPaidOrPartiallyAmountBy(
+                Mockito.argThat(amount -> BigDecimal.ONE.compareTo(amount.getAmount()) == 0), Mockito.eq(3), Mockito.any());
+    }
+
     // Identity on purpose: picks the mapping that is not the very one on the past installment
     @SuppressWarnings("ReferenceEquality")
     @Test

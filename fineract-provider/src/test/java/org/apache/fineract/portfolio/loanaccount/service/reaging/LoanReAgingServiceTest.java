@@ -52,7 +52,7 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanSchedul
 import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
-import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanRepaymentScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanUtilService;
@@ -102,7 +102,7 @@ class LoanReAgingServiceTest {
     @Mock
     private LoanRepaymentScheduleService loanRepaymentScheduleService;
     @Mock
-    private LoanReadPlatformService loanReadPlatformService;
+    private LoanDisbursementDataReadService loanDisbursementDataReadService;
     @Mock
     private LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository;
 
@@ -183,7 +183,7 @@ class LoanReAgingServiceTest {
         given(loan.isInterestRecalculationEnabled()).willReturn(false);
         given(loan.getLoanProductRelatedDetail()).willReturn(detail);
         given(detail.getLoanScheduleType()).willReturn(LoanScheduleType.PROGRESSIVE);
-        given(loanReadPlatformService.retrieveLoanDisbursementDetails(1L)).willReturn(List.of());
+        given(loanDisbursementDataReadService.retrieveLoanDisbursementDetails(1L)).willReturn(List.of());
         given(loanCapitalizedIncomeBalanceRepository.findRepaymentPeriodDataByLoanId(1L)).willReturn(List.of());
         return loan;
     }

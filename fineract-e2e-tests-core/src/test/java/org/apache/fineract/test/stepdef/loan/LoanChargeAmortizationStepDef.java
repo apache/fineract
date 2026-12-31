@@ -42,11 +42,14 @@ import org.apache.fineract.client.models.PostLoansDisbursementData;
 import org.apache.fineract.client.models.PostLoansLoanIdChargesChargeIdRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdChargesRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdChargesResponse;
+import org.apache.fineract.client.models.PostLoansLoanIdTransactionsRequest;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.PostLoansRequestChargeData;
 import org.apache.fineract.client.models.PostLoansResponse;
 import org.apache.fineract.client.models.PutChargeTransactionChangesRequest;
 import org.apache.fineract.client.models.StringEnumOptionData;
+import org.apache.fineract.test.data.LoanTermFrequencyType;
+import org.apache.fineract.test.data.RepaymentFrequencyType;
 import org.apache.fineract.test.factory.LoanChargeRequestFactory;
 import org.apache.fineract.test.factory.LoanRequestFactory;
 import org.apache.fineract.test.messaging.EventAssertion;
@@ -74,6 +77,7 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
     private final LoanRequestFactory loanRequestFactory;
     private final EventAssertion eventAssertion;
     private final LoanStepDef loanStepDef;
+    private final LoanRepaymentStepDef loanRepaymentStepDef;
 
     @When("Admin creates a new Loan with charge amortization product and adds the amortized charge")
     public void createLoanWithAmortizedCharge() {
@@ -128,6 +132,20 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
     public void createLoanWithChargeOnDateAndRepayments(final String submittedOnDate, final String principal,
             final Integer numberOfRepayments, final Integer repaymentEvery) {
         createLoan(submittedOnDate, new BigDecimal(principal), true, null, null, repaymentEvery, false, false, numberOfRepayments);
+    }
+
+    @When("Admin creates a new Loan with charge amortization product and the amortized charge on {string} with principal {string}, annual interest {string} and {int} repayments every {int} days")
+    public void createLoanWithChargeInterestAndRepayments(final String submittedOnDate, final String principal, final String annualInterest,
+            final Integer numberOfRepayments, final Integer repaymentEvery) {
+        createLoan(submittedOnDate, new BigDecimal(principal), true, null, null, repaymentEvery, false, false, numberOfRepayments,
+                BigDecimal.TEN, new BigDecimal(annualInterest), false);
+    }
+
+    @When("Admin creates a new Loan with charge amortization product and the amortized charge of {string} on {string} with principal {string}, annual interest {string} and {int} monthly repayments")
+    public void createLoanWithChargeAmountInterestAndMonthlyRepayments(final String chargeAmount, final String submittedOnDate,
+            final String principal, final String annualInterest, final Integer numberOfRepayments) {
+        createLoan(submittedOnDate, new BigDecimal(principal), true, null, null, 1, false, false, numberOfRepayments,
+                new BigDecimal(chargeAmount), new BigDecimal(annualInterest), true);
     }
 
     @When("Admin creates a new Loan with charge amortization product and the amortized charge in the loan application")
@@ -186,6 +204,18 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
         ok(() -> fineractClient.loanCharges().createOrPayLoanCharge(loanResponse.getLoanId(), request, Map.of()));
     }
 
+    @When("Customer pays the outstanding amount of installment {int} on {string}")
+    public void payInstallmentOutstanding(final int installmentNumber, final String date) throws java.io.IOException {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final GetLoansLoanIdResponse loan = ok(
+                () -> fineractClient.loans().retrieveOneLoan(loanResponse.getLoanId(), Map.of("associations", "repaymentSchedule")));
+        final BigDecimal outstanding = loan.getRepaymentSchedule().getPeriods().stream()
+                .filter(period -> period.getPeriod() != null && period.getPeriod() == installmentNumber).findFirst()
+                .map(period -> period.getTotalOutstandingForPeriod() == null ? BigDecimal.ZERO : period.getTotalOutstandingForPeriod())
+                .orElseThrow(() -> new AssertionError("installment " + installmentNumber + " not found"));
+        loanRepaymentStepDef.makeLoanRepayment("AUTOPAY", date, outstanding.doubleValue());
+    }
+
     @When("Admin waives the added amortized charge")
     public void waiveAddedAmortizedCharge() {
         final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
@@ -223,6 +253,17 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
                 .orElseThrow(() -> new AssertionError("charge waive dated " + transactionDate + " not found"));
         ok(() -> fineractClient.loanTransactions().undoWaiveChargeLoanTransaction(loanId, transactionId,
                 new PutChargeTransactionChangesRequest()));
+    }
+
+    @When("Admin refunds {double} EUR of the added amortized charge")
+    public void refundAddedAmortizedCharge(final Double amount) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final Long loanChargeId = resolvedLoanChargeId(loanResponse.getLoanId());
+        final PostLoansLoanIdTransactionsRequest request = new PostLoansLoanIdTransactionsRequest()
+                .locale(LoanRequestFactory.DEFAULT_LOCALE).dateFormat(LoanRequestFactory.DATE_FORMAT).loanChargeId(loanChargeId)
+                .transactionAmount(amount);
+        ok(() -> fineractClient.loanTransactions().handleCommandsLoanTransaction(loanResponse.getLoanId(), request,
+                Map.<String, Object>of("command", "chargeRefund")));
     }
 
     @When("Admin makes a charge adjustment for the added amortized charge with {double} EUR transaction amount")
@@ -339,18 +380,33 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
             final List<PostLoansDisbursementData> disbursementData, final String specifiedDueDate, final Integer repaymentEvery,
             final boolean withExternalId, final boolean includeBothAmortizedCharges) {
         createLoan(submittedOnDate, principal, includeAmortizedCharge, disbursementData, specifiedDueDate, repaymentEvery, withExternalId,
-                includeBothAmortizedCharges, null);
+                includeBothAmortizedCharges, null, BigDecimal.TEN, null, false);
     }
 
     private void createLoan(final String submittedOnDate, final BigDecimal principal, final boolean includeAmortizedCharge,
             final List<PostLoansDisbursementData> disbursementData, final String specifiedDueDate, final Integer repaymentEvery,
             final boolean withExternalId, final boolean includeBothAmortizedCharges, final Integer numberOfRepayments) {
+        createLoan(submittedOnDate, principal, includeAmortizedCharge, disbursementData, specifiedDueDate, repaymentEvery, withExternalId,
+                includeBothAmortizedCharges, numberOfRepayments, BigDecimal.TEN, null, false);
+    }
+
+    private void createLoan(final String submittedOnDate, final BigDecimal principal, final boolean includeAmortizedCharge,
+            final List<PostLoansDisbursementData> disbursementData, final String specifiedDueDate, final Integer repaymentEvery,
+            final boolean withExternalId, final boolean includeBothAmortizedCharges, final Integer numberOfRepayments,
+            final BigDecimal chargeAmount, final BigDecimal annualInterest, final boolean monthlyRepayments) {
         final PostClientsResponse clientResponse = testContext().get(TestContextKey.CLIENT_CREATE_RESPONSE);
         final boolean cumulative = Boolean.TRUE.equals(testContext().get(LoanProductChargeAmortizationStepDef.CUMULATIVE_PRODUCT));
         final PostLoansRequest loansRequest = (cumulative ? loanRequestFactory.defaultLoansRequest(clientResponse.getClientId())
                 : loanRequestFactory.defaultProgressiveLoansRequest(clientResponse.getClientId())).productId(createdProductId())
                 .submittedOnDate(submittedOnDate).expectedDisbursementDate(submittedOnDate).principal(principal);
-        if (numberOfRepayments != null && repaymentEvery != null) {
+        if (annualInterest != null) {
+            loansRequest.interestRatePerPeriod(annualInterest);
+        }
+        if (monthlyRepayments && numberOfRepayments != null) {
+            loansRequest.numberOfRepayments(numberOfRepayments).repaymentEvery(1)
+                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS.value).loanTermFrequency(numberOfRepayments)
+                    .loanTermFrequencyType(LoanTermFrequencyType.MONTHS.value);
+        } else if (numberOfRepayments != null && repaymentEvery != null) {
             loansRequest.numberOfRepayments(numberOfRepayments).repaymentEvery(repaymentEvery)
                     .loanTermFrequency(numberOfRepayments * repaymentEvery);
         } else if (repaymentEvery != null) {
@@ -366,7 +422,7 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
             loansRequest.charges(chargeIds.stream()
                     .map(chargeId -> new PostLoansRequestChargeData().chargeId(chargeId).amount(BigDecimal.TEN)).toList());
         } else if (includeAmortizedCharge) {
-            final PostLoansRequestChargeData charge = new PostLoansRequestChargeData().chargeId(createdChargeId()).amount(BigDecimal.TEN);
+            final PostLoansRequestChargeData charge = new PostLoansRequestChargeData().chargeId(createdChargeId()).amount(chargeAmount);
             if (specifiedDueDate != null) {
                 charge.dueDate(specifiedDueDate);
             }

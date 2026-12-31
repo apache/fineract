@@ -46,6 +46,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService
 import org.apache.fineract.portfolio.loanaccount.domain.LoanBuyDownFeeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCapitalizedIncomeBalance;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanChargePaidBy;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanEvent;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallmentRepository;
@@ -109,6 +110,10 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
     @Override
     public CommandProcessingResult adjustLoanTransaction(Loan loan, LoanTransaction transactionToAdjust, LoanAdjustmentParameter parameter,
             Long commandId, Map<String, Object> changes) {
+        // The undo of an account transfer calls this method directly, so the event is sent here for all callers. The
+        // reverse clears the repayment-schedule mappings, and the listeners need the original allocation.
+        businessEventNotifierService.notifyPreBusinessEvent(
+                new LoanAdjustTransactionBusinessEvent(new LoanAdjustTransactionBusinessEvent.Data(transactionToAdjust)));
         LocalDate transactionDate = parameter.getTransactionDate();
         BigDecimal transactionAmount = parameter.getTransactionAmount();
         PaymentDetail paymentDetail = parameter.getPaymentDetail();
@@ -131,7 +136,8 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
             });
             loanDeferredChargeWritePlatformService.restoreChargeLifecycleAdjustment(transactionToAdjust);
         }
-        if (transactionToAdjust.isChargeAdjustment()) {
+        if (transactionToAdjust.isChargeAdjustment() || transactionToAdjust.getTypeOf().isChargeRefund()
+                || transactionToAdjust.getTypeOf().isFeeRefund()) {
             loanDeferredChargeWritePlatformService.restoreChargeLifecycleAdjustment(transactionToAdjust);
         }
 
@@ -233,8 +239,11 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
                         newTransactionDetail.getAmount());
             }
             this.loanTransactionRepository.saveAndFlush(newTransactionDetail);
+            if (newTransactionDetail.isChargeRefund()) {
+                linkToRefundedCharge(transactionToAdjust, newTransactionDetail);
+            }
             journalEntryPoster.postJournalEntriesForLoanTransaction(newTransactionDetail, false, false);
-            if (newTransactionDetail.isChargeAdjustment()) {
+            if (newTransactionDetail.isChargeAdjustment() || newTransactionDetail.isChargeRefund()) {
                 loanDeferredChargeAmortizationProcessingService
                         .processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(newTransactionDetail);
             }
@@ -433,6 +442,22 @@ public class LoanAdjustmentServiceImpl implements LoanAdjustmentService {
                     loanChargeValidator.getAdjustedCharge(transactionToAdjust), LoanTransactionRelationTypeEnum.CHARGE_ADJUSTMENT));
         }
         return replacement;
+    }
+
+    /**
+     * A charge refund keeps the refunded charge as a charge paid with a negative amount. The new charge refund gets the
+     * same link, and its amount is split between recognized and deferred income before the journal entries are posted.
+     */
+    private void linkToRefundedCharge(final LoanTransaction oldChargeRefund, final LoanTransaction newChargeRefund) {
+        oldChargeRefund.getLoanChargesPaid().stream().filter(chargePaidBy -> MathUtil.isLessThanZero(chargePaidBy.getAmount())).findFirst()
+                .ifPresent(refundedCharge -> {
+                    final LoanCharge loanCharge = refundedCharge.getLoanCharge();
+                    final LoanChargePaidBy newRefundedCharge = new LoanChargePaidBy(newChargeRefund, loanCharge,
+                            newChargeRefund.getAmount().negate(), refundedCharge.getInstallmentNumber());
+                    newChargeRefund.getLoanChargesPaid().add(newRefundedCharge);
+                    loanCharge.getLoanChargePaidBySet().add(newRefundedCharge);
+                    loanDeferredChargeWritePlatformService.applyChargeRefund(loanCharge, newChargeRefund);
+                });
     }
 
     private Loan saveAndFlushLoanWithDataIntegrityViolationChecks(final Loan loan) {

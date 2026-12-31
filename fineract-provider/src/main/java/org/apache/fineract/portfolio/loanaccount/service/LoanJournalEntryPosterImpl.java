@@ -40,6 +40,8 @@ import org.apache.fineract.accounting.journalentry.data.AdvancedMappingtDTO;
 import org.apache.fineract.accounting.journalentry.data.ChargeTaxDetailDTO;
 import org.apache.fineract.accounting.journalentry.data.LoanChargeDTO;
 import org.apache.fineract.accounting.journalentry.data.LoanChargePaidByDTO;
+import org.apache.fineract.accounting.journalentry.domain.JournalEntryRepository;
+import org.apache.fineract.accounting.journalentry.service.AccountingProcessorHelper;
 import org.apache.fineract.accounting.journalentry.service.ExternalOwnerJournalEntryWriteService;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
@@ -52,6 +54,7 @@ import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationIncomeType;
 import org.apache.fineract.portfolio.loanaccount.domain.AmortizationType;
+import org.apache.fineract.portfolio.loanaccount.domain.AmortizedChargeLifecycleSplit;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMapping;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMappingRepository;
@@ -91,6 +94,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
     private final LoanTransactionRepository loanTransactionRepository;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
     private final GLClosureRepository glClosureRepository;
+    private final JournalEntryRepository journalEntryRepository;
 
     @Override
     public void postJournalEntriesForLoanTransaction(final LoanTransaction loanTransaction, final boolean isAccountTransfer,
@@ -106,6 +110,12 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
         reversal.getNewLoanTransactions().forEach(transaction -> transaction.setReversed(true));
         this.journalEntryWritePlatformService.createJournalEntriesForLoanTransaction(reversal, false);
         postJournalEntriesForLoanTransaction(loanTransaction, false, false);
+    }
+
+    @Override
+    public boolean hasJournalEntries(final LoanTransaction loanTransaction) {
+        return !journalEntryRepository.findUnReversedSystemJournalEntriesByTransactionId(
+                AccountingProcessorHelper.LOAN_TRANSACTION_IDENTIFIER + loanTransaction.getId()).isEmpty();
     }
 
     @Override
@@ -269,6 +279,8 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
         transactionDTO.setFeeChargesPortion(loanTransaction.getFeeChargesPortion());
         transactionDTO.setPenaltyChargesPortion(loanTransaction.getPenaltyChargesPortion());
         transactionDTO.setOverPaymentPortion(loanTransaction.getOverPaymentPortion());
+        transactionDTO.setUnrecognizedIncomePortion(loanTransaction.getUnrecognizedIncomePortion());
+        transactionDTO.setRecognizedInterestIncomePortion(AmortizedChargeLifecycleSplit.recognizedInterestIncome(loanTransaction));
 
         // Handle ChargeRefund transactions
         if (transactionDTO.getType().isChargeRefund()) {

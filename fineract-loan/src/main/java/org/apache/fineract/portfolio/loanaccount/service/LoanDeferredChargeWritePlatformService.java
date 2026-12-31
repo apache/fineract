@@ -100,6 +100,41 @@ public interface LoanDeferredChargeWritePlatformService {
      * unrecognized the same way as apply. While charged off, restores {@code charged_off}. The caller of undo waive
      * then replays the charge-off, which settles the balance again. Uses the {@code ADJUSTMENT} relation from
      * {@code lifecycleTransaction} to find the balance. No-op when none.
+     * <p>
+     * After the undo of a refund the later refunds of the charge are split again, because the income that it reversed
+     * is available for them. Their journal entries are posted again when the split changes.
      */
     void restoreChargeLifecycleAdjustment(LoanTransaction lifecycleTransaction);
+
+    /**
+     * Charge refund of an amortized charge: recognized income is reversed first, the still-deferred remainder grows
+     * {@code amount_adjustment}, and the refund stores that deferred amount in the unrecognized portion, including
+     * zero. Journals are posted after this split. The recognized income is the income recognized before the refund date
+     * that earlier refunds of the charge did not reverse yet. Refunds dated later are split again.
+     * <p>
+     * A changed charge refund can be dated before an existing charge-off. Its deferred part then cancels the
+     * charged-off amount.
+     */
+    void applyChargeRefund(LoanCharge loanCharge, LoanTransaction chargeRefundTransaction);
+
+    /**
+     * Fee refund of down-payment fees: the refund is allocated across those fees in proportion to their original
+     * amounts. Each amortized fee with an open deferred balance uses the same recognized-then-deferred reverse. When
+     * the journal entries of the fee refund are already posted, they are posted again with the split. Refunds dated
+     * later are split again.
+     * <p>
+     * A fee refund dated before the charge-off cancels a part of the charged-off amount. The caller must then settle
+     * the release of the charge-off again.
+     */
+    void applyFeeRefund(LoanTransaction feeRefundTransaction);
+
+    /**
+     * Takes a fee refund that was reversed or replaced by a replay out of {@code amount_adjustment}, and splits the new
+     * fee refund again when its amount changed. Refunds dated later are split again too. No-op when the old fee refund
+     * has no stored split, or when the replay kept the amount: the new fee refund then keeps the split of the old one.
+     *
+     * @param newFeeRefund
+     *            the fee refund that replaced the old one, or null when nothing replaced it
+     */
+    void reapplyFeeRefund(LoanTransaction oldFeeRefund, LoanTransaction newFeeRefund);
 }
