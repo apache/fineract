@@ -320,13 +320,38 @@ public class ProgressiveLoanInterestScheduleModel {
         return affectedPeriods.stream().findFirst();
     }
 
-    Optional<RepaymentPeriod> findRepaymentPeriodForBalanceChange(final LocalDate balanceChangeDate) {
+    public Optional<RepaymentPeriod> findRepaymentPeriodForBalanceChange(final LocalDate balanceChangeDate) {
         if (balanceChangeDate == null) {
             return Optional.empty();
         }
         return repaymentPeriods.stream()//
                 .filter(period -> isInPeriod(balanceChangeDate, period.getFromDate(), period.getDueDate(), period.isFirstRepaymentPeriod()))//
                 .findFirst();
+    }
+
+    /**
+     * The interest that the periods up to and including the given period calculated, but that is already paid on a
+     * later period. The later period contains this interest, see
+     * {@link RepaymentPeriod#getInterestMovedToOtherPeriod()}.
+     */
+    public Money getInterestMovedToLaterPeriods(final RepaymentPeriod repaymentPeriod) {
+        final int index = repaymentPeriods.indexOf(repaymentPeriod);
+        final Money moved = repaymentPeriods.subList(0, index + 1).stream().map(RepaymentPeriod::getInterestMovedToOtherPeriod)
+                .filter(Money::isGreaterThanZero).reduce(zero(), Money::add);
+        final Money received = repaymentPeriods.subList(index + 1, repaymentPeriods.size()).stream()
+                .map(RepaymentPeriod::getInterestMovedToOtherPeriod).filter(Money::isLessThanZero).map(Money::negated)
+                .reduce(zero(), Money::add);
+        return MathUtil.min(moved, received, false);
+    }
+
+    /**
+     * Removes the periods after the given period. The interest that is already paid on a removed period returns to the
+     * given period, because the paid amounts of the removed periods also move there.
+     */
+    public void removeRepaymentPeriodsAfter(final RepaymentPeriod repaymentPeriod) {
+        final Money returnedInterest = getInterestMovedToLaterPeriods(repaymentPeriod);
+        repaymentPeriod.setInterestMovedToOtherPeriod(repaymentPeriod.getInterestMovedToOtherPeriod().minus(returnedInterest, mc));
+        repaymentPeriods.subList(repaymentPeriods.indexOf(repaymentPeriod) + 1, repaymentPeriods.size()).clear();
     }
 
     private Consumer<RepaymentPeriod> updateInterestPeriodOnRepaymentPeriod(final LocalDate balanceChangeDate, final Money disbursedAmount,

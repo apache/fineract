@@ -29,14 +29,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
+import org.apache.fineract.client.models.BusinessStep;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdTransactions;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdTransactionsRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignBusinessStepHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.SupportedInterestRefundTypesItem;
+import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -48,11 +54,31 @@ import org.junit.jupiter.api.Test;
 public class ProgressiveLoanLatePaymentTest extends FeignLoanTestBase {
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH);
+    private static final String LOAN_COB = "LOAN_CLOSE_OF_BUSINESS";
+
+    private static FeignBusinessStepHelper businessStepHelper;
+    private static String[] originalSteps;
 
     /**
      * The schedule before the last payment, for the failure messages.
      */
     private String scheduleBeforeLastPayment = "none";
+
+    /**
+     * Other test classes change the steps of the close of business, and these tests need the interest recalculation.
+     */
+    @BeforeAll
+    static void configureCobSteps() {
+        businessStepHelper = new FeignBusinessStepHelper(FineractFeignClientHelper.getFineractFeignClient());
+        originalSteps = businessStepHelper.getConfiguredBusinessStepsByJobName(LOAN_COB).getBusinessSteps().stream()
+                .map(BusinessStep::getStepName).toArray(String[]::new);
+        businessStepHelper.updateSteps(LOAN_COB, "ADD_PERIODIC_ACCRUAL_ENTRIES", "LOAN_INTEREST_RECALCULATION");
+    }
+
+    @AfterAll
+    static void restoreCobSteps() {
+        businessStepHelper.updateSteps(LOAN_COB, originalSteps);
+    }
 
     /**
      * A repayment and two goodwill credits, all backdated to the first days of the loan while the business date is
@@ -383,6 +409,214 @@ public class ProgressiveLoanLatePaymentTest extends FeignLoanTestBase {
     }
 
     /**
+     * A refund prepays installments 4 and 5 and a part of installment 3. One late payment pays the rest, and a
+     * chargeback opens installment 4 on the next day. The late interest is already paid, so the chargeback must add
+     * only its own interest. A loan that is paid on time shows this interest.
+     */
+    @Test
+    public void chargebackAfterLatePaymentDoesNotBillLateInterestAgain() {
+        final AtomicLong lateId = new AtomicLong();
+        final AtomicLong onTimeId = new AtomicLong();
+        final AtomicLong lateRepaymentId = new AtomicLong();
+        final AtomicLong onTimeRepaymentId = new AtomicLong();
+        final Double principal = 950.0;
+
+        runAt("10 January 2026", () -> {
+            lateId.set(createLoan("10 January 2026", principal, 9.99, 5));
+            onTimeId.set(createLoan("10 January 2026", principal, 9.99, 5));
+        });
+        runAt("08 February 2026", () -> {
+            makeLoanRepayment(lateId.get(), "MerchantIssuedRefund", "08 February 2026", 490.37);
+            makeLoanRepayment(onTimeId.get(), "MerchantIssuedRefund", "08 February 2026", 490.37);
+        });
+        payOutstandingDueAt(onTimeId, "10 February 2026", principal);
+        runAt("10 March 2026", () -> {
+            executeInlineCOB(onTimeId.get());
+            onTimeRepaymentId.set(payOutstandingReturningId(onTimeId.get(), "10 March 2026"));
+        });
+        payOutstandingDueAt(onTimeId, "10 April 2026", principal);
+        runAt("27 April 2026", () -> {
+            executeInlineCOB(lateId.get());
+            lateRepaymentId.set(payOutstandingReturningId(lateId.get(), "27 April 2026"));
+            assertScheduleMatchesDisbursed(lateId.get(), principal);
+        });
+
+        final BigDecimal lateInterest = totalInterestDue(getLoanDetails(lateId.get()));
+        final BigDecimal onTimeInterest = totalInterestDue(getLoanDetails(onTimeId.get()));
+        assertTrue(lateInterest.subtract(onTimeInterest).compareTo(BigDecimal.ONE) >= 0,
+                "The late loan must have late interest, but its interest is " + lateInterest + " against " + onTimeInterest);
+
+        runAt("28 April 2026", () -> {
+            applyChargebackTransaction(lateId.get(), lateRepaymentId.get(), "150.00", 0);
+            applyChargebackTransaction(onTimeId.get(), onTimeRepaymentId.get(), "150.00", 0);
+        });
+        runAt("10 June 2026", () -> {
+            executeInlineCOB(lateId.get());
+            executeInlineCOB(onTimeId.get());
+            final GetLoansLoanIdResponse late = getLoanDetails(lateId.get());
+            final BigDecimal chargebackInterest = totalInterestDue(getLoanDetails(onTimeId.get())).subtract(onTimeInterest);
+            final BigDecimal expected = lateInterest.add(chargebackInterest);
+            assertEquals(expected.doubleValue(), totalInterestDue(late).doubleValue(), 0.02,
+                    "The chargeback must add only its own interest " + chargebackInterest + " to " + lateInterest + "; schedule:"
+                            + describeSchedule(late));
+
+            payEverything(lateId.get(), "10 June 2026");
+            assertEquals(0, BigDecimal.ZERO.compareTo(getLoanDetails(lateId.get()).getSummary().getTotalOutstanding()));
+        });
+    }
+
+    /**
+     * A refund prepays installments 4 and 5 and a part of installment 3. A re-amortization in the middle of installment
+     * 5 moves the overdue amounts to installment 5. The overdue principal of 336.00 must have interest until maturity,
+     * and the late interest must be billed one time.
+     * <p>
+     * The interest at maturity: 26 days on 1000.00, 69 days on 411.00 and 56 days on 336.00 give 20.03.
+     */
+    @Test
+    public void reAmortizationWithPrepaidCurrentInstallmentKeepsInterestOfOverduePrincipal() {
+        final AtomicLong loanId = new AtomicLong();
+        final Double principal = 1000.0;
+
+        runAt("10 January 2026", () -> loanId.set(createLoan("10 January 2026", principal, 9.99, 5, create4IProgressive()
+                .daysInYearType(LoanTestData.DaysInYearType.DAYS_365).daysInMonthType(LoanTestData.DaysInMonthType.ACTUAL))));
+        runAt("05 February 2026", () -> makeLoanRepayment(loanId.get(), "MerchantIssuedRefund", "05 February 2026", 589.0));
+        runAt("15 April 2026", () -> {
+            executeInlineCOB(loanId.get());
+            makeLoanRepayment(loanId.get(), "repayment", "15 April 2026", 75.0);
+        });
+        runDailyCob(loanId, LocalDate.of(2026, 5, 9), LocalDate.of(2026, 5, 10), principal);
+        runAt("11 May 2026", () -> {
+            executeInlineCOB(loanId.get());
+            reAmortizeLoan(loanId.get(), "DEFAULT");
+            assertScheduleMatchesDisbursed(loanId.get(), principal);
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId.get());
+            assertEquals(20.03, totalInterestDue(loan).doubleValue(), 0.001, "schedule:" + describeSchedule(loan));
+        });
+        runAt("10 June 2026", () -> {
+            executeInlineCOB(loanId.get());
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId.get());
+            assertEquals(20.03, totalInterestDue(loan).doubleValue(), 0.001, "schedule:" + describeSchedule(loan));
+            payEverything(loanId.get(), "10 June 2026");
+            assertClosedWithNothingOverpaid(loanId.get(), principal);
+        });
+    }
+
+    /**
+     * A refund prepays installments 3, 4 and 5 and a part of installment 2. No installment is unpaid after a
+     * re-amortization moves the overdue amounts, so the last installment must get the principal of 350.00 and the
+     * interest.
+     */
+    @Test
+    public void reAmortizationWithAllLaterInstallmentsPrepaidKeepsOverduePrincipal() {
+        final AtomicLong loanId = new AtomicLong();
+        final Double principal = 1000.0;
+
+        runAt("10 January 2026", () -> loanId.set(createLoan("10 January 2026", principal, 9.99, 5, create4IProgressive()
+                .daysInYearType(LoanTestData.DaysInYearType.DAYS_365).daysInMonthType(LoanTestData.DaysInMonthType.ACTUAL))));
+        runAt("05 February 2026", () -> makeLoanRepayment(loanId.get(), "MerchantIssuedRefund", "05 February 2026", 650.0));
+        runAt("16 March 2026", () -> {
+            executeInlineCOB(loanId.get());
+            reAmortizeLoan(loanId.get(), "DEFAULT");
+            assertScheduleMatchesDisbursed(loanId.get(), principal);
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId.get());
+            // 26 days on 1000.00 and 125 days on 350.00
+            assertEquals(19.09, totalInterestDue(loan).doubleValue(), 0.001, "schedule:" + describeSchedule(loan));
+            assertEquals(350.0, loan.getSummary().getPrincipalOutstanding().doubleValue(), 0.001);
+        });
+        runAt("10 April 2026", () -> {
+            executeInlineCOB(loanId.get());
+            makeLoanRepayment(loanId.get(), "repayment", "10 April 2026", 100.0);
+            assertScheduleMatchesDisbursed(loanId.get(), principal);
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId.get());
+            assertTrue(loan.getStatus().getActive(), "schedule:" + describeSchedule(loan));
+            assertEquals(250.0, loan.getSummary().getPrincipalOutstanding().doubleValue(), 0.001, "schedule:" + describeSchedule(loan));
+        });
+        runAt("10 June 2026", () -> {
+            executeInlineCOB(loanId.get());
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId.get());
+            // 26 days on 1000.00, 64 days on 350.00 and 61 days on 250.00
+            assertEquals(17.42, totalInterestDue(loan).doubleValue(), 0.001, "schedule:" + describeSchedule(loan));
+            payEverything(loanId.get(), "10 June 2026");
+            assertClosedWithNothingOverpaid(loanId.get(), principal);
+        });
+    }
+
+    /**
+     * Early repayments pay the interest of installment 2 on installment 3, because installment 2 is already complete. A
+     * chargeback then opens installment 2 again. The interest must be billed one time.
+     * <p>
+     * The interest at maturity: 6.91 until the chargeback, and 123 days on 199.90 after it, give 13.64.
+     */
+    @Test
+    public void chargebackAfterEarlyPaymentDoesNotBillInterestAgain() {
+        final AtomicLong loanId = new AtomicLong();
+        chargeBackAnEarlyPayment(loanId, create4IProgressive());
+        runAt("10 July 2026", () -> {
+            executeInlineCOB(loanId.get());
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId.get());
+            assertEquals(13.64, totalInterestDue(loan).doubleValue(), 0.01, "schedule:" + describeSchedule(loan));
+            payEverything(loanId.get(), "10 July 2026");
+            assertEquals(0, BigDecimal.ZERO.compareTo(getLoanDetails(loanId.get()).getSummary().getTotalOutstanding()));
+        });
+    }
+
+    /**
+     * The charge-off on the day of the chargeback stops the interest. The loan then contains the interest up to this
+     * day one time, and the accrual is equal to it.
+     */
+    @Test
+    public void zeroInterestChargeOffAfterChargebackKeepsTheInterestUpToTheChargeOff() {
+        final AtomicLong loanId = new AtomicLong();
+        chargeBackAnEarlyPayment(loanId, create4IProgressive().chargeOffBehaviour("ZERO_INTEREST"));
+        runAt("09 March 2026", () -> {
+            chargeOffLoan(loanId.get(), "09 March 2026");
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId.get());
+            assertEquals(6.91, totalInterestDue(loan).doubleValue(), 0.01, "schedule:" + describeSchedule(loan));
+            assertEquals(0, totalInterestDue(loan).compareTo(accruedInterest(loan)),
+                    "The accrued interest is " + accruedInterest(loan) + "; schedule:" + describeSchedule(loan));
+        });
+    }
+
+    /**
+     * Two early payments and a refund pay a part of the later installments. The last payment is charged back on the
+     * next day.
+     */
+    private void chargeBackAnEarlyPayment(final AtomicLong loanId, final PostLoanProductsRequest product) {
+        final AtomicLong repaymentId = new AtomicLong();
+        final Double principal = 1000.0;
+
+        runAt("10 January 2026", () -> loanId.set(createLoan("10 January 2026", principal, 9.99, 6,
+                product.daysInYearType(LoanTestData.DaysInYearType.DAYS_365).daysInMonthType(LoanTestData.DaysInMonthType.ACTUAL))));
+        runAt("23 January 2026", () -> makeLoanRepayment(loanId.get(), "MerchantIssuedRefund", "23 January 2026", 357.0));
+        runAt("24 January 2026", () -> makeLoanRepayment(loanId.get(), "repayment", "24 January 2026", 182.0));
+        runAt("25 January 2026", () -> makeLoanRepayment(loanId.get(), "repayment", "25 January 2026", 200.0));
+        runAt("08 March 2026", () -> {
+            executeInlineCOB(loanId.get());
+            repaymentId.set(makeLoanRepayment(loanId.get(), "repayment", "08 March 2026", 254.0).getResourceId());
+        });
+        runAt("09 March 2026", () -> {
+            executeInlineCOB(loanId.get());
+            applyChargebackTransaction(loanId.get(), repaymentId.get(), "186.00", 0);
+        });
+    }
+
+    private static BigDecimal accruedInterest(final GetLoansLoanIdResponse loan) {
+        BigDecimal accrued = BigDecimal.ZERO;
+        for (final GetLoansLoanIdTransactions transaction : loan.getTransactions()) {
+            final BigDecimal interest = Objects.requireNonNullElse(transaction.getInterestPortion(), BigDecimal.ZERO);
+            if (Boolean.TRUE.equals(transaction.getManuallyReversed())) {
+                continue;
+            }
+            if ("loanTransactionType.accrual".equals(transaction.getType().getCode())) {
+                accrued = accrued.add(interest);
+            } else if ("loanTransactionType.accrualAdjustment".equals(transaction.getType().getCode())) {
+                accrued = accrued.subtract(interest);
+            }
+        }
+        return accrued;
+    }
+
+    /**
      * An installment without an outstanding amount must be complete.
      */
     private void assertNoSettledInstallmentMarkedIncomplete(final long loanId) {
@@ -469,10 +703,15 @@ public class ProgressiveLoanLatePaymentTest extends FeignLoanTestBase {
     }
 
     private Long createLoan(final String date, final Double principal, final Double interestRate, final int numberOfRepayments) {
+        return createLoan(date, principal, interestRate, numberOfRepayments,
+                create4IProgressive().addSupportedInterestRefundTypesItem(SupportedInterestRefundTypesItem.MERCHANT_ISSUED_REFUND));
+    }
+
+    private Long createLoan(final String date, final Double principal, final Double interestRate, final int numberOfRepayments,
+            final PostLoanProductsRequest baseProduct) {
         final Long clientId = createClient();
 
-        final PostLoanProductsRequest product = create4IProgressive() //
-                .addSupportedInterestRefundTypesItem(SupportedInterestRefundTypesItem.MERCHANT_ISSUED_REFUND) //
+        final PostLoanProductsRequest product = baseProduct //
                 .paymentAllocation(List.of(LoanRequestBuilders.defaultPaymentAllocation(),
                         LoanRequestBuilders.paymentAllocation("MERCHANT_ISSUED_REFUND", "LAST_INSTALLMENT"),
                         LoanRequestBuilders.paymentAllocation("GOODWILL_CREDIT", "LAST_INSTALLMENT")));
