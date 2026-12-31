@@ -1355,7 +1355,31 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 loan.addLoanRepaymentScheduleInstallment(installment);
             }
         }
+        creditModelForRuleBasedChargeback(loanTransaction, ctx, chargebackAllocation);
         allocateOverpayment(loanTransaction, ctx);
+    }
+
+    private void creditModelForRuleBasedChargeback(LoanTransaction loanTransaction, TransactionCtx ctx,
+            Map<AllocationType, Money> chargebackAllocation) {
+        // FINERACT-3597: keep the progressive model in sync with the principal and interest already recognized on the
+        // installments
+        if (ctx instanceof ProgressiveTransactionCtx progressiveCtx && progressiveCtx.getModel() != null
+                && !loanTransaction.getTransactionDate().isAfter(progressiveCtx.getModel().getMaturityDate())) {
+            final Money principal = chargebackAllocation.get(PRINCIPAL);
+            final Money interest = chargebackAllocation.get(INTEREST);
+            boolean credited = false;
+            if (principal != null && principal.isGreaterThanZero()) {
+                emiCalculator.creditPrincipal(progressiveCtx.getModel(), loanTransaction.getTransactionDate(), principal);
+                credited = true;
+            }
+            if (interest != null && interest.isGreaterThanZero()) {
+                emiCalculator.creditInterest(progressiveCtx.getModel(), loanTransaction.getTransactionDate(), interest);
+                credited = true;
+            }
+            if (credited) {
+                updateInstallmentsByRepaymentPeriods(loanTransaction, progressiveCtx);
+            }
+        }
     }
 
     private Map<AllocationType, Money> adjustOriginalAllocationWithFormerChargebacks(LoanTransaction originalTransaction,

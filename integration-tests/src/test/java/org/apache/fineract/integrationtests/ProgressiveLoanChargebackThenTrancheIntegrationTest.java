@@ -282,4 +282,23 @@ public class ProgressiveLoanChargebackThenTrancheIntegrationTest extends FeignLo
                     "Principal outstanding should be 581.70 but was " + loan.getSummary().getPrincipalOutstanding());
         });
     }
+
+    @Test
+    public void ruleBasedChargebackRemainsInScheduleWhenSecondDisbursementIsBeforeInstallmentDueDate() {
+        runAt("01 March 2026", () -> {
+            final List<CreditAllocationOrder> orders = new ArrayList<>();
+            int order = 1;
+            for (final String rule : List.of("PRINCIPAL", "INTEREST", "FEE", "PENALTY")) {
+                orders.add(new CreditAllocationOrder().creditAllocationRule(rule).order(order++));
+            }
+            final CreditAllocationData ruleBased = new CreditAllocationData().transactionType("CHARGEBACK").creditAllocationOrder(orders);
+            final Long loanProductId = createChargebackProduct(0D, List.of(ruleBased));
+            final Long loanId = createLoanWithRepaymentChargeback(loanProductId, 0D);
+
+            updateBusinessDate("10 April 2026");
+            disburseLoanWithAmount(loanId, "10 April 2026", 100.0);
+
+            assertScheduleMatchesSummary(getLoanDetails(loanId));
+        });
+    }
 }
