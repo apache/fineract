@@ -375,7 +375,7 @@ public class InteropServiceImpl implements InteropService {
 
         if (isDebit) {
             SavingsAccountTransaction holdTransaction = findTransaction(savingsAccount, transferCode, AMOUNT_HOLD.getValue());
-            if (holdTransaction == null) {
+            if (holdTransaction == null || holdTransaction.getReleaseIdOfHoldAmountTransaction() != null) {
                 throw new InteropTransferMissingException(savingsAccount.getExternalId().getValue(), transferCode);
             }
 
@@ -389,15 +389,13 @@ public class InteropServiceImpl implements InteropService {
                         savingsAccount.getWithdrawableBalance(), null, totalTransferAmount);
             }
 
-            if (holdTransaction.getReleaseIdOfHoldAmountTransaction() == null) {
-                SavingsAccountTransaction releaseTransaction = savingsAccountTransactionRepository
-                        .saveAndFlush(releaseAmount(holdTransaction, transactionDate));
-                holdTransaction.updateReleaseId(releaseTransaction.getId());
-                savingsAccount.releaseOnHoldAmount(holdTransaction.getAmount());
-                savingsAccount.addTransaction(releaseTransaction);
+            SavingsAccountTransaction releaseTransaction = savingsAccountTransactionRepository
+                    .saveAndFlush(releaseAmount(holdTransaction, transactionDate));
+            holdTransaction.updateReleaseId(releaseTransaction.getId());
+            savingsAccount.releaseOnHoldAmount(holdTransaction.getAmount());
+            savingsAccount.addTransaction(releaseTransaction);
 
-                savingsAccountRepository.save(savingsAccount);
-            }
+            savingsAccountRepository.save(savingsAccount);
 
             SavingsTransactionBooleanValues transactionValues = new SavingsTransactionBooleanValues(false, true, true, false, false);
             transaction = savingsAccountService.handleWithdrawal(savingsAccount, fmt, transactionDate, request.getAmount().getAmount(),

@@ -44,6 +44,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 public class InteropStepDef extends AbstractStepDef {
 
     private static final String PREPARE = "PREPARE";
+    private static final String RELEASE = "RELEASE";
+    private static final String CREATE = "CREATE";
+    private static final String PREPARED_TRANSFER = "interopPreparedTransfer";
 
     @Autowired
     private FineractFeignClient fineractClient;
@@ -55,13 +58,28 @@ public class InteropStepDef extends AbstractStepDef {
     public void createdUserPreparesTransfer(double amount) {
         InteropTransferRequestData request = payerTransferRequest(amount);
         ok(() -> createdUserClient().interOperation().performTransfer(request, PREPARE));
+        testContext().set(PREPARED_TRANSFER, request);
+    }
+
+    @When("Created user releases the prepared interop transfer")
+    public void createdUserReleasesTransfer() {
+        InteropTransferRequestData request = testContext().get(PREPARED_TRANSFER);
+        ok(() -> createdUserClient().interOperation().performTransfer(request, RELEASE));
+    }
+
+    @Then("Created user cannot commit the prepared interop transfer and gets {int} with {string} error code")
+    public void createdUserCannotCommitTransfer(int expectedStatus, String expectedErrorCode) {
+        InteropTransferRequestData request = testContext().get(PREPARED_TRANSFER);
+        assertTransferFails(request, CREATE, expectedStatus, expectedErrorCode);
     }
 
     @Then("Created user cannot prepare an interop transfer of {double} EUR from the savings account and gets {int} with {string} error code")
     public void createdUserCannotPrepareTransfer(double amount, int expectedStatus, String expectedErrorCode) {
-        InteropTransferRequestData request = payerTransferRequest(amount);
-        CallFailedRuntimeException exception = FeignCalls
-                .fail(() -> createdUserClient().interOperation().performTransfer(request, PREPARE));
+        assertTransferFails(payerTransferRequest(amount), PREPARE, expectedStatus, expectedErrorCode);
+    }
+
+    private void assertTransferFails(InteropTransferRequestData request, String action, int expectedStatus, String expectedErrorCode) {
+        CallFailedRuntimeException exception = FeignCalls.fail(() -> createdUserClient().interOperation().performTransfer(request, action));
 
         assertThat(exception.getStatus()).isEqualTo(expectedStatus);
         ErrorResponse errorResponse = ErrorResponse.fromFeignException((FeignException) exception.getCause());

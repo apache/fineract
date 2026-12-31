@@ -19,6 +19,7 @@
 package org.apache.fineract.integrationtests.interoperation;
 
 import static org.apache.fineract.integrationtests.client.feign.modules.FeignErrors.errorGlobalisationCode;
+import static org.apache.fineract.integrationtests.client.feign.modules.FeignErrors.firstError;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -141,6 +142,29 @@ public class InteropTest {
 
         SavingsAccountData after = savingsHelper.getSavingsDetails(savingsId);
         Assertions.assertTrue(MathUtil.isEqualTo(before.getSavingsAmountOnHold(), after.getSavingsAmountOnHold()));
+        Assertions.assertTrue(MathUtil.isEqualTo(before.getSummary().getAvailableBalance(), after.getSummary().getAvailableBalance()));
+    }
+
+    @Test
+    public void testCommitTransferRejectedAfterRelease() {
+        createClient();
+        createSavingsProduct();
+        openSavingsAccount();
+
+        SavingsAccountData before = savingsHelper.getSavingsDetails(savingsId);
+
+        String transferCode = UUID.randomUUID().toString();
+        interopHelper.prepareTransfer(transferCode);
+        interopHelper.releaseTransfer(transferCode);
+
+        CallFailedRuntimeException exception = interopHelper.performTransferExpectingError(transferCode, "CREATE",
+                InteropTransactionRole.PAYER);
+        Assertions.assertEquals(404, exception.getStatus());
+        Assertions.assertEquals("error.msg.interop.onhold.transfer.missing", firstError(exception).userMessageGlobalisationCode());
+
+        SavingsAccountData after = savingsHelper.getSavingsDetails(savingsId);
+        Assertions.assertTrue(MathUtil.isEqualTo(before.getSavingsAmountOnHold(), after.getSavingsAmountOnHold()));
+        Assertions.assertTrue(MathUtil.isEqualTo(before.getSummary().getAccountBalance(), after.getSummary().getAccountBalance()));
         Assertions.assertTrue(MathUtil.isEqualTo(before.getSummary().getAvailableBalance(), after.getSummary().getAvailableBalance()));
     }
 

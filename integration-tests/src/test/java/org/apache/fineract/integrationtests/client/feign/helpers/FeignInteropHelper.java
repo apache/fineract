@@ -139,6 +139,10 @@ public class FeignInteropHelper {
         return performTransfer(transferCode, InteropTransferActionType.PREPARE, InteropTransactionRole.PAYER);
     }
 
+    public InteropTransferResponseData releaseTransfer(String transferCode) {
+        return performTransfer(transferCode, InteropTransferActionType.RELEASE, InteropTransactionRole.PAYER);
+    }
+
     public InteropTransferResponseData createTransfer(String transferCode, InteropTransactionRole role) {
         return performTransfer(transferCode, InteropTransferActionType.CREATE, role);
     }
