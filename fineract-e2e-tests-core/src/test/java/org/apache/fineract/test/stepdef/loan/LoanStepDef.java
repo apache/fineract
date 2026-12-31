@@ -50,6 +50,8 @@ import io.cucumber.java.en.When;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -4341,6 +4343,93 @@ public class LoanStepDef extends AbstractStepDef {
         final PostLoanProductsResponse response = ok(() -> fineractClient.loanProducts().createLoanProduct(request));
         testContext().set(TestContextKey.LOAN_PRODUCT_CREATE_RESPONSE, response);
         testContext().set(TestContextKey.LOAN_PRODUCT_CREATE_REQUEST, request);
+    }
+
+    @When("Admin creates a new Loan Product without min max constraints")
+    public void createLoanProductWithoutMinMaxConstraints() {
+        final PostLoanProductsRequest request = loanProductsRequestFactory.defaultLoanProductsRequestLP1()//
+                .minPrincipal(null)//
+                .maxPrincipal(null)//
+                .minNumberOfRepayments(null)//
+                .maxNumberOfRepayments(null)//
+                .minInterestRatePerPeriod(null)//
+                .maxInterestRatePerPeriod(null);
+        final PostLoanProductsResponse response = ok(() -> fineractClient.loanProducts().createLoanProduct(request));
+        testContext().set(TestContextKey.LOAN_PRODUCT_CREATE_RESPONSE, response);
+        testContext().set(TestContextKey.LOAN_PRODUCT_CREATE_REQUEST, request);
+        if (isPostgresqlDatabase()) {
+            final String xmin = testJdbcTemplate.queryForObject("SELECT xmin::text FROM m_product_loan WHERE id = ?", String.class,
+                    response.getResourceId());
+            testContext().set(TestContextKey.LOAN_PRODUCT_ROW_XMIN, xmin);
+        }
+    }
+
+    @When("Admin creates a new Loan using the created Loan Product on {string} with principal {string}")
+    public void createLoanUsingCreatedProduct(final String date, final String principal) {
+        final PostLoansRequest loansRequest = buildLoanRequestForCreatedProduct(date, principal);
+        final PostLoansResponse response = ok(() -> fineractClient.loans().calculateOrSubmitLoanApplication(loansRequest, Map.of()));
+        testContext().set(TestContextKey.LOAN_CREATE_RESPONSE, response);
+        eventCheckHelper.createLoanEventCheck(response);
+    }
+
+    @Then("the created Loan Product still has null min max constraints in API and database without product row update")
+    public void verifyCreatedLoanProductHasNullMinMaxConstraintsWithoutRowUpdate() {
+        final PostLoanProductsResponse productResponse = testContext().get(TestContextKey.LOAN_PRODUCT_CREATE_RESPONSE);
+        final Long productId = productResponse.getResourceId();
+
+        final GetLoanProductsProductIdResponse apiProduct = ok(() -> fineractClient.loanProducts().retrieveOneLoanProduct(productId));
+        assertThat(apiProduct.getMinPrincipal()).isNull();
+        assertThat(apiProduct.getMaxPrincipal()).isNull();
+        assertThat(apiProduct.getMinNumberOfRepayments()).isNull();
+        assertThat(apiProduct.getMaxNumberOfRepayments()).isNull();
+        assertThat(apiProduct.getMinInterestRatePerPeriod()).isNull();
+        assertThat(apiProduct.getMaxInterestRatePerPeriod()).isNull();
+
+        final Map<String, Object> row = testJdbcTemplate
+                .queryForMap("SELECT min_principal_amount, max_principal_amount, min_nominal_interest_rate_per_period, "
+                        + "max_nominal_interest_rate_per_period, min_number_of_repayments, max_number_of_repayments "
+                        + "FROM m_product_loan WHERE id = ?", productId);
+        assertThat(row.get("min_principal_amount")).isNull();
+        assertThat(row.get("max_principal_amount")).isNull();
+        assertThat(row.get("min_nominal_interest_rate_per_period")).isNull();
+        assertThat(row.get("max_nominal_interest_rate_per_period")).isNull();
+        assertThat(row.get("min_number_of_repayments")).isNull();
+        assertThat(row.get("max_number_of_repayments")).isNull();
+
+        if (isPostgresqlDatabase()) {
+            final String expectedXmin = testContext().get(TestContextKey.LOAN_PRODUCT_ROW_XMIN);
+            final String actualXmin = testJdbcTemplate.queryForObject("SELECT xmin::text FROM m_product_loan WHERE id = ?", String.class,
+                    productId);
+            assertThat(actualXmin).as("m_product_loan row xmin must not change on loan creation").isEqualTo(expectedXmin);
+        }
+    }
+
+    @Then("Admin fails to create a new Loan using the created Loan Product on {string} with principal {string} and gets a 400 error")
+    public void failToCreateLoanUsingCreatedProduct(final String date, final String principal) {
+        final PostLoansRequest loansRequest = buildLoanRequestForCreatedProduct(date, principal);
+        final CallFailedRuntimeException exception = fail(
+                () -> fineractClient.loans().calculateOrSubmitLoanApplication(loansRequest, Map.of()));
+        assertThat(exception.getStatus()).as(ErrorMessageHelper.incorrectExpectedValueInResponse()).isEqualTo(400);
+        assertThat(exception.getDeveloperMessage()).contains("The parameter `principal` amount").contains("must be between");
+        assertThat(exception.getMessage()).contains("validation.msg.loan.principal.amount.is.not.within.min.max.range");
+    }
+
+    private PostLoansRequest buildLoanRequestForCreatedProduct(final String date, final String principal) {
+        final PostClientsResponse clientResponse = testContext().get(TestContextKey.CLIENT_CREATE_RESPONSE);
+        final PostLoanProductsResponse productResponse = testContext().get(TestContextKey.LOAN_PRODUCT_CREATE_RESPONSE);
+        return loanRequestFactory.defaultLoansRequest(clientResponse.getClientId())//
+                .productId(productResponse.getResourceId())//
+                .submittedOnDate(date)//
+                .expectedDisbursementDate(date)//
+                .principal(new BigDecimal(principal));
+    }
+
+    private boolean isPostgresqlDatabase() {
+        try (Connection connection = Objects.requireNonNull(testJdbcTemplate.getDataSource()).getConnection()) {
+            return connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("postgresql");
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to inspect test database product name", e);
+        }
     }
 
     @When("Admin creates a new Loan Product with monthEndDueDateStrategy {string}")

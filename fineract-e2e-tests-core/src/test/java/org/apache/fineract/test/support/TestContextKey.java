@@ -397,6 +397,7 @@ public abstract class TestContextKey {
     public static final String WORKING_CAPITAL_LOAN_PRODUCT_FOR_LOAN_TEST = "workingCapitalLoanProductForLoanTest";
     public static final String LOAN_PRODUCT_CREATE_REQUEST = "loanProductCreateRequest";
     public static final String LOAN_PRODUCT_CREATE_RESPONSE = "loanProductCreateResponse";
+    public static final String LOAN_PRODUCT_ROW_XMIN = "loanProductRowXmin";
     public static final String LOAN_PRODUCT_TEMPLATE_RESPONSE = "loanProductTemplateResponse";
     public static final String LOAN_PRODUCT_MONTH_END_TEMPLATE_RESPONSE = "loanProductMonthEndTemplateResponse";
     public static final String DELINQUENCY_BUCKET_ID = "delinquencyBucketId";
