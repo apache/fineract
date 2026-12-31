@@ -32,6 +32,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandlerUtils;
 import org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant;
@@ -86,7 +87,7 @@ public class ClientDatatableImportService {
         final Map<String, Column> byHeader = new HashMap<>();
         for (DatatableData datatable : requiredDatatables(legalForm)) {
             for (ResultsetColumnHeaderData column : inputColumns(datatable)) {
-                byHeader.put(StringUtils.removeEnd(header(datatable, column), "*"),
+                byHeader.put(Strings.CS.removeEnd(header(datatable, column), "*"),
                         new Column(-1, datatable.getRegisteredTableName(), column));
             }
         }
@@ -97,7 +98,7 @@ public class ClientDatatableImportService {
         }
         for (int index = firstColumn; index < headerRow.getLastCellNum(); index++) {
             final String label = ImportHandlerUtils.readAsString(index, headerRow);
-            final Column column = label == null ? null : byHeader.get(StringUtils.removeEnd(label.trim(), "*").trim());
+            final Column column = label == null ? null : byHeader.get(Strings.CS.removeEnd(label.trim(), "*").trim());
             if (column != null) {
                 columns.add(new Column(index, column.datatable(), column.header()));
             }
