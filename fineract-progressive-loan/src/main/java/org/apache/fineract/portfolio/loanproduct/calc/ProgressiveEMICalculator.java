@@ -540,7 +540,9 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                         rp.setEmi(rp.getTotalPaidAmount().minus(rp.getTotalCreditedAmount()));
                     }
                 }
-                calculateLastUnpaidRepaymentPeriodEMI(scheduleModel, balanceCorrectionDate);
+                // Use the payment date, not the due date of the period. With the due date, a late payment removes the
+                // late interest from the schedule.
+                calculateLastUnpaidRepaymentPeriodEMI(scheduleModel, transactionDate);
             });
         }
     }
@@ -1405,6 +1407,10 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             });
 
             MathContext mc = scheduleModel.mc();
+            // Late interest on an installment with prepaid principal must stay interest. If the EMI is too low,
+            // getDueInterest() ignores the calculated interest, and this interest later becomes principal. The
+            // balance calculation below then corrects the principal.
+            raiseEmiToKeepCalculatedInterest(repaymentPeriod, mc);
             Money totalDueInterest = scheduleModel.repaymentPeriods().stream().map(RepaymentPeriod::getDueInterest)
                     .reduce(scheduleModel.zero(), (m1, m2) -> m1.plus(m2, mc)); // 1.46
             Money totalEMI = scheduleModel.repaymentPeriods().stream()
@@ -1430,10 +1436,48 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                     .isLessThan(repaymentPeriod.getTotalPaidAmount().minus(repaymentPeriod.getTotalCreditedAmount(), mc))) {
                 repaymentPeriod.setEmi(repaymentPeriod.getTotalPaidAmount().minus(repaymentPeriod.getTotalCreditedAmount(), mc));
                 calculateLastUnpaidRepaymentPeriodEMI(scheduleModel, tillDate);
+                // The recursive call already did the steps below. A second run removes the overlap from the EMI again.
+                return;
             }
 
             calculateUnrecognizedInterestTillDateOnScheduleModelCopyAndDefer(scheduleModel, repaymentPeriod, tillDate);
+            // The EMI already contains the late interest that is paid, because the due interest is not less than the
+            // paid interest. The unrecognized interest contains the same late interest and is added to the EMI. Remove
+            // this overlap from the EMI. If not, the late interest is counted two times and becomes principal.
+            final Money unrecognizedInterest = repaymentPeriod.getFutureUnrecognizedInterest();
+            if (unrecognizedInterest.isGreaterThanZero()) {
+                final Money calculatedInterestWithoutUnrecognized = repaymentPeriod.calculateCalculatedDueInterest()
+                        .minus(unrecognizedInterest, mc);
+                final Money paidInterestAboveCalculated = MathUtil
+                        .negativeToZero(repaymentPeriod.getPaidInterest().minus(calculatedInterestWithoutUnrecognized, mc), mc);
+                final Money overlap = MathUtil.min(unrecognizedInterest, paidInterestAboveCalculated, false);
+                if (overlap.isGreaterThanZero()) {
+                    final Money reducedEmi = repaymentPeriod.getEmi().minus(overlap, mc);
+                    // A lower EMI moves the remaining interest into the principal
+                    repaymentPeriod.setEmi(MathUtil.max(reducedEmi, minimumEmiKeepingCalculatedInterest(repaymentPeriod, mc), false));
+                }
+            }
         });
+    }
+
+    /**
+     * The EMI for which the calculated due principal is equal to the paid principal. With a lower EMI,
+     * {@link RepaymentPeriod#getDueInterest()} returns the paid interest, not the calculated interest.
+     */
+    private Money minimumEmiKeepingCalculatedInterest(final RepaymentPeriod repaymentPeriod, final MathContext mc) {
+        return repaymentPeriod.getPaidPrincipal().plus(repaymentPeriod.getCalculatedDueInterest(), mc)
+                .minus(repaymentPeriod.getTotalCreditedAmount(), mc).minus(repaymentPeriod.getFutureUnrecognizedInterest(), mc);
+    }
+
+    private void raiseEmiToKeepCalculatedInterest(final RepaymentPeriod repaymentPeriod, final MathContext mc) {
+        if (repaymentPeriod.isInterestPaymentGrace()) {
+            // The due interest does not depend on the EMI during this grace, so a higher EMI only adds principal
+            return;
+        }
+        final Money minimumEmi = minimumEmiKeepingCalculatedInterest(repaymentPeriod, mc);
+        if (repaymentPeriod.getEmi().isLessThan(minimumEmi)) {
+            repaymentPeriod.setEmi(minimumEmi);
+        }
     }
 
     private void calculateUnrecognizedInterestTillDateOnScheduleModelCopyAndDefer(ProgressiveLoanInterestScheduleModel scheduleModel,
@@ -1462,6 +1506,8 @@ public final class ProgressiveEMICalculator implements EMICalculator {
 
         futureUnrecognizedInterestPeriod.ifPresent(period -> {
             repaymentPeriod.setFutureUnrecognizedInterest(period.getUnrecognizedInterest());
+            // The unrecognized interest is added to the EMI and must stay interest
+            raiseEmiToKeepCalculatedInterest(repaymentPeriod, mc);
             scheduleModel.repaymentPeriods().stream().filter(rp -> rp.getDueDate().isAfter(repaymentPeriod.getDueDate())) //
                     .forEach(rp -> {
                         rp.setInterestMovedUpward(true);

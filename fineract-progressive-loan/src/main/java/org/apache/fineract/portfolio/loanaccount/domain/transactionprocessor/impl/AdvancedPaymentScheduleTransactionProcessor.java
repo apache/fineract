@@ -2099,7 +2099,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
 
     protected void handleWriteOff(final LoanTransaction transaction, TransactionCtx ctx) {
         if (ctx instanceof ProgressiveTransactionCtx progressiveTransactionCtx) {
-            updateInstallmentsPrincipalAndInterestByModel(progressiveTransactionCtx);
+            updateInstallmentsPrincipalAndInterestByModel(progressiveTransactionCtx, transaction.getTransactionDate());
             progressiveTransactionCtx.setChargedOff(true);
         }
         super.handleWriteOff(transaction, ctx.getCurrency(), ctx.getInstallments());
@@ -2114,7 +2114,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             boolean modelHasUpdates = emiCalculator.recalculateModelOverdueAmountsTillDate(ctx.getModel(), targetDate,
                     ctx.isPrepayAttempt());
             if (modelHasUpdates && updateInstallments) {
-                updateInstallmentsPrincipalAndInterestByModel(ctx);
+                updateInstallmentsPrincipalAndInterestByModel(ctx, targetDate);
             }
         }
     }
@@ -2127,7 +2127,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
     public void updateOverdueInstallmentsAtMaturity(LocalDate targetDate, ProgressiveTransactionCtx ctx) {
         if (!DateUtils.isBefore(targetDate, ctx.getModel().getMaturityDate()) && isOverdueInterestRecalculated(ctx)
                 && ctx.getInstallments().stream().anyMatch(this::isNotObligationsMet)) {
-            updateInstallmentsPrincipalAndInterestByModel(ctx);
+            updateInstallmentsPrincipalAndInterestByModel(ctx, targetDate);
         }
     }
 
@@ -2140,7 +2140,10 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 && !loan.getLoanInterestRecalculationDetails().disallowInterestCalculationOnPastDue();
     }
 
-    private void updateInstallmentsPrincipalAndInterestByModel(ProgressiveTransactionCtx ctx) {
+    private void updateInstallmentsPrincipalAndInterestByModel(ProgressiveTransactionCtx ctx, LocalDate calculationDate) {
+        // A prepayment calculation can use a future date
+        final LocalDate businessDate = DateUtils.getBusinessLocalDate();
+        final LocalDate completionDate = DateUtils.isAfter(calculationDate, businessDate) ? businessDate : calculationDate;
         ctx.getModel().repaymentPeriods().forEach(repayment -> {
             LoanRepaymentScheduleInstallment installment = ctx.getInstallments().stream()
                     .filter(ri -> !ri.isDownPayment() && Objects.equals(ri.getFromDate(), repayment.getFromDate()) //
@@ -2150,6 +2153,11 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                 installment.updatePrincipal(repayment.getDuePrincipal().getAmount());
                 installment.updateInterestCharged(repayment.getDueInterest().getAmount());
                 installment.setRecalculatedInterestComponent(true);
+                // The model can lower the due amount to the amount that is already paid. Then no payment completes the
+                // installment.
+                if (!installment.isObligationsMet() && installment.getTotalOutstanding(ctx.getCurrency()).isZero()) {
+                    installment.checkIfRepaymentPeriodObligationsAreMet(completionDate, ctx.getCurrency());
+                }
             }
         });
     }
