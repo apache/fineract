@@ -227,7 +227,9 @@ public class LoanRescheduleRequestDataValidatorImpl implements LoanRescheduleReq
             LocalDate rescheduleFromDate = installment.getFromDate();
             Collection<LoanCharge> charges = loan.getLoanCharges();
             for (LoanCharge loanCharge : charges) {
-                if (loanCharge.isOverdueInstallmentCharge() && DateUtils.isAfter(loanCharge.getDueLocalDate(), rescheduleFromDate)) {
+                if (loanCharge.isActive() && loanCharge.isOverdueInstallmentCharge()
+                        && DateUtils.isAfter(loanCharge.getDueLocalDate(), rescheduleFromDate)
+                        && (!loanCharge.isWaived() || MathUtil.isGreaterThanZero(loanCharge.getAmountPaid()))) {
                     dataValidatorBuilder.failWithCodeNoParameterAddedToErrorCode("not.allowed.due.to.overdue.charges");
                     break;
                 }
@@ -274,7 +276,6 @@ public class LoanRescheduleRequestDataValidatorImpl implements LoanRescheduleReq
 
             LoanRepaymentScheduleInstallment installment = loan.fetchLoanRepaymentScheduleInstallmentByDueDate(rescheduleFromDate);
             validateReschedulingInstallment(dataValidatorBuilder, installment);
-            validateForOverdueCharges(dataValidatorBuilder, loan, installment);
 
             if (!dataValidationErrors.isEmpty()) {
                 throw new PlatformApiDataValidationException(dataValidationErrors);

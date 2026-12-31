@@ -105,7 +105,6 @@ public class ProgressiveLoanRescheduleRequestDataValidator implements LoanResche
         validateLoanIsActive(loan, dataValidatorBuilder);
         LoanRepaymentScheduleInstallment installment = loan.fetchLoanRepaymentScheduleInstallmentByDueDate(rescheduleFromDate);
         validateReschedulingInstallment(dataValidatorBuilder, installment);
-        validateForOverdueCharges(dataValidatorBuilder, loan, installment);
     }
 
     private void validateInterestRate(DataValidatorBuilder dataValidatorBuilder, Loan loan, LocalDate rescheduleFromDate) {
@@ -113,7 +112,6 @@ public class ProgressiveLoanRescheduleRequestDataValidator implements LoanResche
         LoanRepaymentScheduleInstallment installment;
         installment = loan.getRelatedRepaymentScheduleInstallment(rescheduleFromDate);
         validateReschedulingInstallment(dataValidatorBuilder, installment);
-        validateForOverdueCharges(dataValidatorBuilder, loan, installment);
     }
 
     private void validateExtraTerms(DataValidatorBuilder dataValidatorBuilder, Loan loan, LocalDate rescheduleFromDate) {

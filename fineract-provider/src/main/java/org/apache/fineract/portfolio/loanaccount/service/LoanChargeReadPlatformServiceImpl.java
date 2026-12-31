@@ -31,6 +31,7 @@ import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.data.StringEnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
@@ -281,6 +282,10 @@ public class LoanChargeReadPlatformServiceImpl implements LoanChargeReadPlatform
         for (LoanCharge loanCharge : loan.getLoanCharges()) {
             if (loanCharge.isOverdueInstallmentCharge() && charge.equals(loanCharge.getCharge()) && loanCharge.isActive()
                     && periodNumber.equals(loanCharge.getOverdueInstallmentCharge().getInstallment().getInstallmentNumber())) {
+                final LocalDate installmentDueDate = loanCharge.getOverdueInstallmentCharge().getInstallment().getDueDate();
+                if (loanCharge.isWaived() && DateUtils.isBefore(loanCharge.getDueLocalDate(), installmentDueDate)) {
+                    continue;
+                }
                 frequencyNumbers.add(loanCharge.getOverdueInstallmentCharge().getFrequencyNumber());
             }
         }
