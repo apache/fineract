@@ -28,6 +28,7 @@ dependencies {
     implementation(project(path: ':fineract-loan'))
     implementation(project(path: ':fineract-savings'))
     implementation(project(path: ':fineract-command'))
+    implementation(project(path: ':fineract-querydsl'))
 
     implementation(
             'org.springframework.boot:spring-boot-starter-webmvc',
@@ -53,6 +54,7 @@ dependencies {
     // testCompile dependencies are ONLY used in src/test, not src/main.
     // Do NOT repeat dependencies which are ALREADY in implementation or runtimeOnly!
     //
+    testImplementation(testFixtures(project(':fineract-querydsl')))
     testImplementation( 'io.github.classgraph:classgraph',
             'com.fasterxml.jackson.core:jackson-databind' )
     testImplementation ('org.springframework.boot:spring-boot-starter-test') {

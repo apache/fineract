@@ -18,7 +18,16 @@
  */
 package org.apache.fineract.portfolio.account.service;
 
+import static org.apache.fineract.query.QMAccountTransferDetails.mAccountTransferDetails;
+import static org.apache.fineract.query.QMAccountTransferTransaction.mAccountTransferTransaction;
+
+import com.querydsl.core.types.Ops;
+import com.querydsl.core.types.Predicate;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.sql.SQLQueryFactory;
+import com.querydsl.sql.types.Null;
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -47,6 +56,7 @@ import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 @RequiredArgsConstructor
@@ -64,6 +74,7 @@ public class AccountTransfersReadPlatformServiceImpl implements AccountTransfers
     // pagination
     protected final PaginationHelper paginationHelper;
     protected final SqlValidator sqlValidator;
+    protected final SQLQueryFactory queryFactory;
 
     @Override
     public AccountTransferData retrieveTemplate(final Long fromOfficeId, final Long fromClientId, final Long fromAccountId,
@@ -246,10 +257,21 @@ public class AccountTransfersReadPlatformServiceImpl implements AccountTransfers
     }
 
     @Override
+    @Transactional(transactionManager = "jdbcTransactionManager", readOnly = true)
     public Collection<Long> fetchPostInterestTransactionIdsWithPivotDate(final Long accountId, final LocalDate pivotDate) {
-        final String sql = "select att.from_savings_transaction_id from m_account_transfer_transaction att inner join m_account_transfer_details atd on atd.id = att.account_transfer_details_id where atd.from_savings_account_id=? and att.is_reversed = false and atd.transfer_type = ? and att.transaction_date >= ?";
+        final Predicate sourceAccount = accountId == null
+                ? Expressions.predicate(Ops.EQ, mAccountTransferDetails.fromSavingsAccountId, Null.CONSTANT)
+                : mAccountTransferDetails.fromSavingsAccountId.eq(accountId);
+        final Predicate onOrAfterPivot = pivotDate == null
+                ? Expressions.predicate(Ops.GOE, mAccountTransferTransaction.transactionDate, Null.CONSTANT)
+                : mAccountTransferTransaction.transactionDate
+                        .goe(Expressions.dateTemplate(Date.class, "{0}", Expressions.constant(pivotDate)));
 
-        return this.jdbcTemplate.queryForList(sql, Long.class, accountId, AccountTransferType.INTEREST_TRANSFER.getValue(), pivotDate);
+        return queryFactory.select(mAccountTransferTransaction.fromSavingsTransactionId).from(mAccountTransferTransaction)
+                .innerJoin(mAccountTransferTransaction.mAccountTransferTransactionAccountDetailFK, mAccountTransferDetails)
+                .where(sourceAccount, mAccountTransferTransaction.isReversed.eq(Expressions.FALSE),
+                        mAccountTransferDetails.transferType.eq(AccountTransferType.INTEREST_TRANSFER.getValue()), onOrAfterPivot)
+                .fetch();
     }
 
     @Override
