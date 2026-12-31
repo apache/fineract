@@ -27,7 +27,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import lombok.AllArgsConstructor;
@@ -36,6 +35,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuild
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanScheduleVariationsAddedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanScheduleVariationsDeletedBusinessEvent;
@@ -247,7 +247,7 @@ public class InterestPauseWritePlatformServiceImpl implements InterestPauseWrite
 
     private LocalDate parseDate(String date, String dateFormat, String locale) {
         try {
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat, Locale.forLanguageTag(locale.replace('_', '-')));
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat, DateUtils.resolveLocale(locale));
             return LocalDate.parse(date, formatter);
         } catch (DateTimeParseException e) {
             throw new PlatformApiDataValidationException("validation.msg.invalid.date.format",

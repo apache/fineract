@@ -24,6 +24,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.portfolio.interestratechart.data.InterestRateChartCreateRequest;
 import org.apache.fineract.portfolio.interestratechart.data.InterestRateChartCreateResponse;
 import org.apache.fineract.portfolio.interestratechart.data.InterestRateChartDeleteRequest;
@@ -44,8 +45,7 @@ public class InterestRateChartWriteServiceImpl implements InterestRateChartWrite
     @Transactional
     public InterestRateChartCreateResponse createInterestRateChart(InterestRateChartCreateRequest request) {
         final String dateFormat = request.getDateFormat() != null ? request.getDateFormat() : "dd MMMM yyyy";
-        final Locale locale = request.getLocale() != null ? Locale.forLanguageTag(request.getLocale().replace('_', '-'))
-                : Locale.getDefault();
+        final Locale locale = DateUtils.resolveLocale(request.getLocale());
         final DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat, locale);
         final LocalDate fromDate = request.getFromDate() != null ? LocalDate.parse(request.getFromDate(), formatter) : null;
 
