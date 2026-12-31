@@ -61,10 +61,9 @@ public class FineractHookListener implements HookListener {
                 try {
                     processor.process(hook, payload, entityName, actionName, fineractContext);
                 } catch (Throwable e) {
-                    log.error(
-                            "Hook {} failed in HookProcessor {} for tenantIdentifier/user {}/{}, entityName: {}, actionName: {}, payload {} ",
+                    log.error("Hook {} failed in HookProcessor {} for tenantIdentifier/user {}/{}, entityName: {}, actionName: {}",
                             hook.getId(), processor.getClass().getSimpleName(), fineractContext.getTenantContext().getTenantIdentifier(),
-                            appUser.getDisplayName(), entityName, actionName, payload, e);
+                            appUser.getDisplayName(), entityName, actionName, e);
                 }
             }
         } finally {

@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.contentstore.policy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
@@ -26,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.TestConfiguration;
 import org.apache.fineract.infrastructure.contentstore.exception.ContentPolicyException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ContextConfiguration;
@@ -59,5 +62,23 @@ class TraversalContentPolicyTest {
 
             assertThat(exception.getMessage()).startsWith("Trying to overwrite a sibling file:");
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "a\u0085/../../b.jpg", "a\n/../../b.jpg", "a\r/../../b.jpg", "a\u2028/../../b.jpg", "a\u2029/../../b.jpg",
+            "a\u0000.jpg", "a\\..\\..\\b.jpg", "a/..", ".." })
+    void refusesOtherSpellingsOfARelativePath(final String path) {
+        var ctx = ContentPolicyContext.builder().path(path).mimeType("image/jpeg").build();
+
+        assertThrows(ContentPolicyException.class, () -> traversalContentPolicy.check(ctx));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "images/staff/1/photo.jpg", "documents/clients/1/report..final.pdf", "documents/clients/1/.hidden.pdf",
+            "documents/clients/1/résumé 2026.pdf", "/tmp/fineract/DefaultDemoTenant/images/1/photo.jpg" })
+    void acceptsOrdinaryNames(final String path) {
+        var ctx = ContentPolicyContext.builder().path(path).mimeType("image/jpeg").build();
+
+        assertDoesNotThrow(() -> traversalContentPolicy.check(ctx));
     }
 }

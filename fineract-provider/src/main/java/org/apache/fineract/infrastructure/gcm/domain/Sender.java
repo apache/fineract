@@ -179,9 +179,7 @@ public class Sender {
         boolean tryAgain;
         do {
             attempt++;
-            if (LOG.isDebugEnabled()) {
-                LOG.debug("Attempt #{} to send message {} to regIds {}", attempt, message, to);
-            }
+            LOG.debug("Attempt #{} to send a message", attempt);
             result = sendNoRetry(message, to);
             tryAgain = result == null && attempt <= retries;
             if (tryAgain) {
@@ -336,9 +334,7 @@ public class Sender {
         do {
             multicastResult = null;
             attempt++;
-            if (LOG.isDebugEnabled()) {
-                LOG.debug("Attempt #{} to send message {} to regIds {}", attempt, message, unsentRegIds);
-            }
+            LOG.debug("Attempt #{} to send a message to {} devices", attempt, unsentRegIds.size());
             try {
                 multicastResult = sendNoRetry(message, unsentRegIds);
             } catch (IOException e) {
@@ -482,7 +478,6 @@ public class Sender {
 
     private Map<String, Object> makeGcmHttpRequest(Map<Object, Object> jsonRequest) throws InvalidRequestException {
         String requestBody = new Gson().toJson(jsonRequest);
-        LOG.debug("JSON request: " + requestBody);
         HttpURLConnection conn;
         int status;
         try {
@@ -646,9 +641,8 @@ public class Sender {
         if (!url.startsWith("https://")) {
             LOG.warn("URL does not use https: {}", url);
         }
-        LOG.debug("Sending POST to {}", url);
-        LOG.debug("POST body: {}", body);
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        LOG.debug("Sending POST with {} bytes to {}", bytes.length, url);
         HttpURLConnection conn = getConnection(url);
         conn.setDoOutput(true);
         conn.setUseCaches(false);

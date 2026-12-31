@@ -134,7 +134,6 @@ public class SmsMessageScheduledJobServiceImpl implements SmsMessageScheduledJob
     public void sendTriggeredMessage(Collection<SmsMessage> smsMessages, long providerId) {
         try {
             Collection<SmsMessageApiQueueResourceData> apiQueueResourceDatas = new ArrayList<>();
-            StringBuilder request = new StringBuilder();
             for (SmsMessage smsMessage : smsMessages) {
                 SmsMessageApiQueueResourceData apiQueueResourceData = SmsMessageApiQueueResourceData.instance(smsMessage.getId(), null,
                         null, null, smsMessage.getMobileNo(), smsMessage.getMessage(), providerId);
@@ -142,8 +141,7 @@ public class SmsMessageScheduledJobServiceImpl implements SmsMessageScheduledJob
                 smsMessage.setStatusType(SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue());
             }
             this.smsMessageRepository.saveAll(smsMessages);
-            request.append(SmsMessageApiQueueResourceData.toJsonString(apiQueueResourceDatas));
-            log.debug("Sending triggered SMS to specific provider with request - {}", request);
+            log.debug("Sending {} triggered SMS to provider {}", apiQueueResourceDatas.size(), providerId);
             this.taskExecutor.execute(new SmsTask(apiQueueResourceDatas, ThreadLocalContextUtil.getContext()));
         } catch (Exception e) {
             log.error("Error occurred.", e);

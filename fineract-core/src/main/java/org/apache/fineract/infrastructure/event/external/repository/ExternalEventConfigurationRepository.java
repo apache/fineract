@@ -30,6 +30,6 @@ public interface ExternalEventConfigurationRepository
     String EXTERNAL_EVENT_CONFIGURATION_CACHE_NAME = "externalEventConfigurationByType";
 
     @Override
-    @Cacheable(key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#externalEventType)")
+    @Cacheable(key = "{T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier(), #externalEventType}")
     ExternalEventConfiguration findExternalEventConfigurationByTypeWithNotFoundDetection(String externalEventType);
 }

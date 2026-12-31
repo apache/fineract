@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.core.serialization;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -30,6 +31,8 @@ import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DatatableCommandFromApiJsonDeserializerTest {
 
@@ -56,5 +59,22 @@ class DatatableCommandFromApiJsonDeserializerTest {
         assertEquals("length", error.getParameterName());
         assertEquals("Column length is required for String columns (note).", error.getDefaultUserMessage());
         assertEquals("validation.msg.datatable.length.must.be.provided.when.type.is.String", error.getUserMessageGlobalisationCode());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "addColumns", "changeColumns" })
+    void afterMustBeAColumnName(String operation) {
+        assertDoesNotThrow(() -> underTest.validateForUpdate(updateWithAfter(operation, "client_id")));
+
+        for (String after : List.of("a` b", "a\\\" b", "a, b", "a; b", "a' b", "a(b)")) {
+            PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                    () -> underTest.validateForUpdate(updateWithAfter(operation, after)), after);
+            assertEquals(List.of("after"), exception.getErrors().stream().map(ApiParameterError::getParameterName).toList());
+        }
+    }
+
+    private static String updateWithAfter(String operation, String after) {
+        String type = "addColumns".equals(operation) ? ",\"type\":\"Number\"" : "";
+        return "{\"" + operation + "\":[{\"name\":\"col_a\"" + type + ",\"after\":\"" + after + "\"}]}";
     }
 }

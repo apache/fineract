@@ -188,7 +188,7 @@ public class HookWritePlatformServiceImpl implements HookWritePlatformService {
             this.hookRepository.delete(hook);
         } catch (final JpaSystemException | DataIntegrityViolationException e) {
             throw new PlatformDataIntegrityException("error.msg.unknown.data.integrity.issue",
-                    "Unknown data integrity issue with resource: " + e.getMostSpecificCause(), e);
+                    "Unknown data integrity issue with resource.", e);
         }
         return HookDeleteResponse.builder().resourceId(request.getId()).build();
     }
@@ -322,7 +322,6 @@ public class HookWritePlatformServiceImpl implements HookWritePlatformService {
             return new PlatformDataIntegrityException("error.msg.hook.duplicate.name", "A hook with name '" + name + "' already exists",
                     "name", name);
         }
-        return ErrorHandler.getMappable(dve, "error.msg.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+        return ErrorHandler.getMappable(dve, "error.msg.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
     }
 }

@@ -254,7 +254,7 @@ public class EntityDatatableChecksWritePlatformServiceImpl implements EntityData
     private void handleReportDataIntegrityIssues(final JsonCommand command, final Throwable realCause, final Exception dae) {
         String msgCode = "error.msg.entityDatatableCheck";
         Throwable checkEx = realCause == null ? dae : realCause;
-        String msg = "Unknown data integrity issue with resource: " + checkEx.getMessage();
+        String msg = "Unknown data integrity issue with resource.";
         String param = null;
         Object[] msgArgs;
         if (checkEx.getMessage().contains("FOREIGN KEY (x_registered_table_name)")) {

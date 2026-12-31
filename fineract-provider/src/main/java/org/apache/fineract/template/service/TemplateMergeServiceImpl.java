@@ -128,10 +128,16 @@ public class TemplateMergeServiceImpl implements TemplateMergeService {
     @SuppressWarnings("unchecked")
     private Map<String, Object> getMapFromUrl(final String url, final Object baseUri) throws IOException {
         final HttpURLConnection connection = getConnection(url, baseUri);
+        final int status = connection.getResponseCode();
+        if (status >= HttpURLConnection.HTTP_MULT_CHOICE && status < HttpURLConnection.HTTP_BAD_REQUEST) {
+            log.warn("A template mapper was answered with a redirect (HTTP {}), which is not followed", status);
+            throw new PlatformApiDataValidationException("validation.msg.template.mappers.redirect.not.supported",
+                    "A mapper URL answered with a redirect. Use the final URL in the mapper.", "mappers");
+        }
 
         final String response = getStringFromInputStream(connection.getInputStream());
         HashMap<String, Object> result = new HashMap<>();
-        if (connection.getContentType().equals("text/plain")) {
+        if ("text/plain".equals(connection.getContentType())) {
             result.put("src", response);
         } else {
             result = new ObjectMapper().readValue(response, HashMap.class);
@@ -176,8 +182,9 @@ public class TemplateMergeServiceImpl implements TemplateMergeService {
             connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
             if (authToken != null) {
                 connection.setRequestProperty("Authorization", "Basic " + authToken);// NOSONAR
-                connection.setInstanceFollowRedirects(false);
             }
+            // a redirect could lead to an address that is not in the whitelist
+            connection.setInstanceFollowRedirects(false);
             TrustModifier.relaxHostChecking(connection);
 
             connection.setDoInput(true);

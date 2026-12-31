@@ -130,8 +130,7 @@ public class EmailWritePlatformServiceJpaRepositoryImpl implements EmailWritePla
         }
 
         LOG.error("Error occurred.", dve);
-        throw ErrorHandler.getMappable(dve, "error.msg.email.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+        throw ErrorHandler.getMappable(dve, "error.msg.email.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
     }
 
     private static Map<String, Object> updateMessage(final EmailMessage message, final JsonCommand command) {

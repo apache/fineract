@@ -212,7 +212,7 @@ public class FineractEntityAccessReadServiceImpl implements FineractEntityAccess
     }
 
     @Override
-    @Cacheable(value = OFFICE_ENTITY_ACCESS_CACHE_NAME, key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#accessType.str + '_' + #officeId + '_' + #includeSubOffices)")
+    @Cacheable(value = OFFICE_ENTITY_ACCESS_CACHE_NAME, key = "{T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier(), #accessType.str, #officeId, #includeSubOffices}")
     public FineractOfficeEntityAccessData retrieveOfficeEntityAccess(final FineractEntityAccessType accessType, final Long officeId,
             final boolean includeSubOffices) {
         final FineractEntityRelation relation = fineractEntityRelationRepository.findOneByCodeName(accessType.getStr());
