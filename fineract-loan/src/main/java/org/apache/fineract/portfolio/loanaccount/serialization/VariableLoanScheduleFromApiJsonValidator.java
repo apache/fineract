@@ -67,6 +67,15 @@ public class VariableLoanScheduleFromApiJsonValidator {
         this.fromApiJsonHelper = fromApiJsonHelper;
     }
 
+    public void validateSubmittedAndPendingApproval(final Loan loan) {
+        if (!loan.isSubmittedAndPendingApproval()) {
+            final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+            new DataValidatorBuilder(dataValidationErrors).resource(LOAN).reset().failWithCodeNoParameterAddedToErrorCode(
+                    "account.is.not.submitted.and.pending.state", "Loan is not in submitted state");
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+    }
+
     public void validateSchedule(final String json, final Loan loan) {
         if (StringUtils.isBlank(json)) {
             throw new InvalidJsonException();
@@ -75,14 +84,10 @@ public class VariableLoanScheduleFromApiJsonValidator {
         final Type typeOfMap = new TypeToken<Map<String, Object>>() {}.getType();
         this.fromApiJsonHelper.checkForUnsupportedParameters(typeOfMap, json, VARIABLE_SCHEDULESUPPORTED_PARAMETERS);
 
+        validateSubmittedAndPendingApproval(loan);
+
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
         final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(LOAN);
-
-        if (!loan.isSubmittedAndPendingApproval()) {
-            baseDataValidator.reset().failWithCodeNoParameterAddedToErrorCode("account.is.not.submitted.and.pending.state",
-                    "Loan is not in submitted state");
-            throw new PlatformApiDataValidationException(dataValidationErrors);
-        }
 
         final JsonElement element = this.fromApiJsonHelper.parse(json);
         if (loan.loanProduct().isAllowVariabeInstallments()) {

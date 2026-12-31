@@ -18,10 +18,12 @@
  */
 package org.apache.fineract.integrationtests.client.feign.helpers;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 
 import java.util.List;
 import org.apache.fineract.client.feign.FineractFeignClient;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.PostLoansLoanIdSchedulePeriod;
 import org.apache.fineract.client.models.PostLoansLoanIdScheduleRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdScheduleResponse;
@@ -57,6 +59,11 @@ public class FeignVariableInstallmentsHelper {
     /** Removes every term variation from the loan's repayment schedule. */
     public PostLoansLoanIdScheduleResponse deleteVariations(Long loanId) {
         return ok(() -> fineractClient.loanRescheduling().handleCommandsLoanSchedule(loanId, new PostLoansLoanIdScheduleRequest(),
+                DELETE_VARIATIONS_COMMAND));
+    }
+
+    public CallFailedRuntimeException deleteVariationsExpectingError(Long loanId) {
+        return fail(() -> fineractClient.loanRescheduling().handleCommandsLoanSchedule(loanId, new PostLoansLoanIdScheduleRequest(),
                 DELETE_VARIATIONS_COMMAND));
     }
 }
