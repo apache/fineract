@@ -49,7 +49,10 @@ public class StuckJobExecutorServiceImpl implements StuckJobExecutorService {
     @Override
     public void resumeStuckJob(String jobName) {
         List<Long> stuckJobIds = getStuckJobIds(jobName);
-        if (isPartitionedJob(jobName) && areThereStuckJobs(jobName)) {
+        if (stuckJobIds.isEmpty()) {
+            return;
+        }
+        if (isPartitionedJob(jobName)) {
             restartPartitionedJobs(jobName, stuckJobIds);
         } else {
             restartTaskletJobs(stuckJobIds);
@@ -64,7 +67,7 @@ public class StuckJobExecutorServiceImpl implements StuckJobExecutorService {
         try {
             jobOperator.restart(getJobExecutionOrFail(stuckJobId));
         } catch (Exception e) {
-            throw new RuntimeException("Exception while handling a stuck job", e);
+            log.error("Exception while handling stuck job execution {}", stuckJobId, e);
         }
     }
 
@@ -96,11 +99,6 @@ public class StuckJobExecutorServiceImpl implements StuckJobExecutorService {
         return PartitionedJob.valueOf(name).getPartitionerStepName();
     }
 
-    private boolean areThereStuckJobs(String jobName) {
-        Long stuckJobCount = jobExecutionRepository.getStuckJobCountByJobName(jobName);
-        return stuckJobCount != 0L;
-    }
-
     private List<Long> getStuckJobIds(String jobName) {
         return jobExecutionRepository.getStuckJobIdsByJobName(jobName);
     }
@@ -108,16 +106,24 @@ public class StuckJobExecutorServiceImpl implements StuckJobExecutorService {
     private void handleStuckPartitionedJob(Long stuckJobId, String partitionerStepName) {
         try {
             waitUntilAllPartitionsFinished(stuckJobId, partitionerStepName);
-            updateJobStatusToFailedInNewTransaction(stuckJobId, partitionerStepName);
+            int updated = updateJobStatusToFailedInNewTransaction(stuckJobId, partitionerStepName);
+            if (updated == 0) {
+                log.info("Skipping restart for job execution {}: already recovered by another node", stuckJobId);
+                return;
+            }
             jobOperator.restart(getJobExecutionOrFail(stuckJobId));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.error("Interrupted while handling stuck job execution {}", stuckJobId, e);
         } catch (Exception e) {
-            throw new RuntimeException("Exception while handling a stuck job", e);
+            log.error("Exception while handling stuck job execution {}", stuckJobId, e);
         }
     }
 
-    private void updateJobStatusToFailedInNewTransaction(Long stuckJobId, String partitionerStepName) {
-        requiresNewTransactionJdbcTemplate
-                .executeWithoutResult(status -> jobExecutionRepository.updateJobStatusToFailed(stuckJobId, partitionerStepName));
+    private int updateJobStatusToFailedInNewTransaction(Long stuckJobId, String partitionerStepName) {
+        Integer updated = requiresNewTransactionJdbcTemplate
+                .execute(status -> jobExecutionRepository.updateJobStatusToFailed(stuckJobId, partitionerStepName));
+        return updated != null ? updated : 0;
     }
 
     private void waitUntilAllPartitionsFinished(Long stuckJobId, String partitionerStepName) throws InterruptedException {
