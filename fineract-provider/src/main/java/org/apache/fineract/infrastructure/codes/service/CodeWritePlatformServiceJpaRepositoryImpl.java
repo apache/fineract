@@ -145,7 +145,7 @@ public class CodeWritePlatformServiceJpaRepositoryImpl implements CodeWritePlatf
             this.codeRepository.flush();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw ErrorHandler.getMappable(dve, "error.msg.cund.unknown.data.integrity.issue",
-                    "Unknown data integrity issue with resource: " + dve.getMostSpecificCause().getMessage());
+                    "Unknown data integrity issue with resource.");
         }
         return new CommandProcessingResultBuilder() //
                 .withEntityId(codeId) //
@@ -167,7 +167,6 @@ public class CodeWritePlatformServiceJpaRepositoryImpl implements CodeWritePlatf
         }
 
         LOG.error("Error occurred.", dve);
-        throw ErrorHandler.getMappable(dve, "error.msg.cund.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+        throw ErrorHandler.getMappable(dve, "error.msg.cund.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
     }
 }

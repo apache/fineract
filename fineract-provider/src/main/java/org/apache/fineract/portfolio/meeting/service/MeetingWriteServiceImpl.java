@@ -239,6 +239,6 @@ public class MeetingWriteServiceImpl implements MeetingWriteService {
         }
 
         return ErrorHandler.getMappable(dve, "error.msg.meeting.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 }

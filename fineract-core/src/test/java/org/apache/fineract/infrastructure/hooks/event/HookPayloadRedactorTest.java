@@ -110,4 +110,19 @@ class HookPayloadRedactorTest {
 
         assertThat(redacted).contains("10000.00").contains("12345678901234567890.123").contains("\"count\":3");
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "s3_access_key", "s3_secret_key", "tenant_app_key", "server_key", "subscriptionKey", "SMTP_PASSWORD" })
+    void secretsOfTheExternalServicesAreMasked(final String name) {
+        assertThat(HookPayloadRedactor.maskRequest("{\"" + name + "\":\"abc\",\"host\":\"h\"}"))
+                .isEqualTo("{\"" + name + "\":\"***\",\"host\":\"h\"}");
+        assertThat(HookPayloadRedactor.maskRequest("{\"configkey\":\"" + name + "\",\"value\":\"abc\"}"))
+                .isEqualTo("{\"configkey\":\"" + name + "\",\"value\":\"***\"}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{ \"amount\": 1.50, \"name\": \"Loan\", \"value\": 5 }", "not json", "", "{\"key\":\"a\"}" })
+    void aRequestWithoutSecretsIsNotChanged(final String request) {
+        assertThat(HookPayloadRedactor.maskRequest(request)).isSameAs(request);
+    }
 }

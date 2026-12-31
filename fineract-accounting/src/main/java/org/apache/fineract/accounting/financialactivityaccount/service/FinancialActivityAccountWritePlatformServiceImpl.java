@@ -149,7 +149,7 @@ public class FinancialActivityAccountWritePlatformServiceImpl implements Financi
 
         log.error("Error occurred.", dve);
         throw ErrorHandler.getMappable(dve, "error.msg.glAccount.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource GL Account: " + realCause.getMessage());
+                "Unknown data integrity issue with resource GL Account.");
     }
 
     public Map<String, Object> findChanges(JsonCommand command, FinancialActivityAccount financialActivityAccount) {

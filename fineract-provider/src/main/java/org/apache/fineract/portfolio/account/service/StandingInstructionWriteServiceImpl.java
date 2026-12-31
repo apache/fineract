@@ -337,7 +337,6 @@ public class StandingInstructionWriteServiceImpl implements StandingInstructionW
                     "Standinginstruction with name `" + name + "` already exists", "name", name);
         }
         log.error("Error occurred.", dve);
-        throw ErrorHandler.getMappable(dve, "error.msg.client.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+        throw ErrorHandler.getMappable(dve, "error.msg.client.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
     }
 }

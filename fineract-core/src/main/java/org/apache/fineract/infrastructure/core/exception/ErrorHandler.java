@@ -50,6 +50,7 @@ import org.eclipse.persistence.exceptions.OptimisticLockException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.NestedRuntimeException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
@@ -66,6 +67,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @AllArgsConstructor
 public final class ErrorHandler {
+
+    private static final String DATABASE_ERROR = "The request conflicts with the stored data.";
 
     private static final Gson JSON_HELPER = GoogleGsonSerializerHelper.createGsonBuilder().create();
 
@@ -153,7 +156,9 @@ public final class ErrorHandler {
         if (t instanceof RuntimeException re && DatabaseUnavailableSupport.isDatabaseUnavailable(re)) {
             return re; // keep it mappable to HTTP 503, not a data integrity error
         }
-        String msg = defaultMsg == null ? t.getMessage() : defaultMsg;
+        // the message of a database error can contain the values of the row, thus it is only logged
+        final boolean databaseError = t instanceof DataAccessException || t instanceof PersistenceException;
+        String msg = defaultMsg != null ? defaultMsg : databaseError ? DATABASE_ERROR : t.getMessage();
         String codePfx = "error.msg" + (param == null ? "" : ("." + param));
         Object[] args = defaultMsgArgs == null ? new Object[] { t } : defaultMsgArgs;
 
@@ -163,7 +168,7 @@ public final class ErrorHandler {
         }
         if (t instanceof NestedRuntimeException nre) {
             cause = nre.getMostSpecificCause();
-            msg = defaultMsg == null ? cause.getMessage() : defaultMsg;
+            msg = defaultMsg == null && !databaseError ? cause.getMessage() : msg;
             if (nre instanceof NonTransientDataAccessException) {
                 msgCode = msgCode == null ? codePfx + ".data.integrity.issue" : msgCode;
                 log.warn("Handled exception is", nre);
@@ -181,6 +186,7 @@ public final class ErrorHandler {
         }
         if (t instanceof PersistenceException) {
             msgCode = msgCode == null ? codePfx + ".persistence.error" : msgCode;
+            log.warn("Handled exception is", t);
             return new PlatformDataIntegrityException(msgCode, msg, param, args);
         }
         if (t instanceof AuthenticationException) {
