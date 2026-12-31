@@ -206,6 +206,9 @@ public class SchedulerJobApiResource {
     @Path("{jobId}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Operation(summary = "Update a Job", description = "Updates the details of a job.")
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(schema = @Schema(implementation = JobUpdateResponse.class)))
+    @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = JobUpdateResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid update or activation with no future cron fire time", content = @Content(schema = @Schema(implementation = ApiGlobalErrorResponse.class)))
     public JobUpdateResponse updateJobDetail(@PathParam("jobId") @Parameter(description = "jobId") final Long jobId,
             @RequestBody(required = true) @Valid JobUpdateRequest request) {
         request.setJobId(jobId);
@@ -220,6 +223,7 @@ public class SchedulerJobApiResource {
     @Operation(summary = "Update a Job", description = "Updates the details of a job.")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = SchedulerJobApiResourceSwagger.PutJobsJobIDRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CommandProcessingResult.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid update or activation with no future cron fire time", content = @Content(schema = @Schema(implementation = ApiGlobalErrorResponse.class)))
     public CommandProcessingResult updateJobDetailByShortName(
             @PathParam("shortName") @Parameter(required = true, description = SchedulerJobApiConstants.SHORT_NAME_PARAM) final String shortName,
             @Parameter(hidden = true) final String jsonRequestBody) {

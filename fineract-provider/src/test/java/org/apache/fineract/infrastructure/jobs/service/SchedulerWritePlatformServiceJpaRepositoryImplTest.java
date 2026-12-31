@@ -41,7 +41,10 @@ import java.util.List;
 import java.util.Map;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.jobs.data.JobDetailDataValidator;
 import org.apache.fineract.infrastructure.jobs.data.JobUpdateRequest;
 import org.apache.fineract.infrastructure.jobs.data.JobUpdateResponse;
@@ -50,6 +53,8 @@ import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetailReposito
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobRunHistoryRepository;
 import org.apache.fineract.infrastructure.jobs.domain.SchedulerDetailRepository;
 import org.apache.fineract.infrastructure.jobs.exception.JobNotFoundException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -70,6 +75,7 @@ class SchedulerWritePlatformServiceJpaRepositoryImplTest {
 
     private static final Long JOB_ID = 4L;
     private static final String CRON = "0 0 1 * * ?";
+    private static final String NEVER_FIRES = "0 0 0 30 2 ?";
     private static final FromJsonHelper JSON_HELPER = new FromJsonHelper();
 
     @Mock
@@ -81,6 +87,85 @@ class SchedulerWritePlatformServiceJpaRepositoryImplTest {
 
     @InjectMocks
     private SchedulerWritePlatformServiceJpaRepositoryImpl service;
+
+    @BeforeEach
+    void setTenant() {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
+    }
+
+    @AfterEach
+    void clearTenant() {
+        ThreadLocalContextUtil.reset();
+    }
+
+    @Test
+    void shortNameUpdateRejectsCronWithoutAFutureFireBeforeChangingTheJob() {
+        final ScheduledJobDetail job = existing();
+
+        assertThrows(PlatformApiDataValidationException.class,
+                () -> service.updateJobDetail(JOB_ID, command("{\"displayName\":\"Renamed\",\"cronExpression\":\"" + NEVER_FIRES + "\"}")));
+
+        assertEquals(CRON, job.getCronExpression());
+        assertEquals("Job", job.getJobDisplayName());
+        verify(scheduledJobDetailsRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void typedUpdateRejectsCronWithoutAFutureFireBeforeChangingTheJob() {
+        final ScheduledJobDetail job = new ScheduledJobDetail().setJobDisplayName("Job").setCronExpression(CRON);
+        when(scheduledJobDetailsRepository.findByJobId(JOB_ID)).thenReturn(job);
+        final JobUpdateRequest request = JobUpdateRequest.builder().jobId(JOB_ID).displayName("Renamed").cronExpression(NEVER_FIRES)
+                .build();
+
+        assertThrows(PlatformApiDataValidationException.class, () -> service.updateJobDetail(request));
+
+        assertEquals(CRON, job.getCronExpression());
+        assertEquals("Job", job.getJobDisplayName());
+        verify(scheduledJobDetailsRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shortNameActivationRejectsStoredCronWithoutAFutureFire() {
+        final ScheduledJobDetail job = existing().setActiveSchedular(false).setCronExpression(NEVER_FIRES);
+
+        assertThrows(PlatformApiDataValidationException.class, () -> service.updateJobDetail(JOB_ID, command("{\"active\":true}")));
+
+        assertFalse(job.isActiveSchedular());
+        verify(scheduledJobDetailsRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void typedActivationRejectsStoredCronWithoutAFutureFire() {
+        final ScheduledJobDetail job = new ScheduledJobDetail().setActiveSchedular(false).setCronExpression(NEVER_FIRES);
+        when(scheduledJobDetailsRepository.findByJobId(JOB_ID)).thenReturn(job);
+        final JobUpdateRequest request = JobUpdateRequest.builder().jobId(JOB_ID).active(true).build();
+
+        assertThrows(PlatformApiDataValidationException.class, () -> service.updateJobDetail(request));
+
+        assertFalse(job.isActiveSchedular());
+        verify(scheduledJobDetailsRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void activationUsesTheReplacementCron() {
+        final ScheduledJobDetail job = existing().setActiveSchedular(false).setCronExpression(NEVER_FIRES);
+
+        service.updateJobDetail(JOB_ID, command("{\"active\":true,\"cronExpression\":\"" + CRON + "\"}"));
+
+        assertTrue(job.isActiveSchedular());
+        assertEquals(CRON, job.getCronExpression());
+        verify(scheduledJobDetailsRepository).saveAndFlush(job);
+    }
+
+    @Test
+    void deactivationDoesNotRequireAFutureFire() {
+        final ScheduledJobDetail job = existing().setCronExpression(NEVER_FIRES);
+
+        service.updateJobDetail(JOB_ID, command("{\"active\":false}"));
+
+        assertFalse(job.isActiveSchedular());
+        verify(scheduledJobDetailsRepository).saveAndFlush(job);
+    }
 
     @Test
     void updateReportsTheChangedValuesInOrderAndStoresThemTrimmed() {
