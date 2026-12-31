@@ -388,6 +388,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         final BigDecimal transactionAmount = command.bigDecimalValueOfParameterNamed("transactionAmount");
         final ExternalId externalId = this.externalIdFactory.createFromCommand(command, SavingsApiConstants.externalIdParamName);
 
+        this.savingsAccountTransactionDataValidator.validateTransactionAmountNotZeroAfterRounding(transactionAmount, account.getCurrency());
         this.savingsAccountTransactionDataValidator.validateTransactionWithPivotDate(transactionDate, account);
 
         final Map<String, Object> changes = new LinkedHashMap<>();
@@ -464,6 +465,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         }
         checkClientOrGroupActive(account);
 
+        this.savingsAccountTransactionDataValidator.validateTransactionAmountNotZeroAfterRounding(transactionAmount, account.getCurrency());
         this.savingsAccountTransactionDataValidator.validateTransactionWithPivotDate(transactionDate, account);
 
         final boolean isAccountTransfer = false;
@@ -530,6 +532,7 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         }
         checkClientOrGroupActive(account);
 
+        this.savingsAccountTransactionDataValidator.validateTransactionAmountNotZeroAfterRounding(transactionAmount, account.getCurrency());
         this.savingsAccountTransactionDataValidator.validateTransactionWithPivotDate(transactionDate, account);
 
         final boolean isAccountTransfer = false;
@@ -1027,6 +1030,9 @@ public class SavingsAccountWritePlatformServiceJpaRepositoryImpl implements Savi
         final OffsetTime transactionTime = command.offsetTimeValueOfParameterNamed(transactionTimeParamName);
         final BigDecimal transactionAmount = command.bigDecimalValueOfParameterNamed(SavingsApiConstants.transactionAmountParamName);
         final ExternalId externalId = this.externalIdFactory.createFromCommand(command, SavingsApiConstants.externalIdParamName);
+
+        this.savingsAccountTransactionDataValidator.validateTransactionAmountNotZeroAfterRounding(transactionAmount, account.getCurrency());
+
         final Map<String, Object> changes = new LinkedHashMap<>();
         final PaymentDetail paymentDetail = this.paymentDetailWritePlatformService.createAndPersistPaymentDetail(command, changes);
 
