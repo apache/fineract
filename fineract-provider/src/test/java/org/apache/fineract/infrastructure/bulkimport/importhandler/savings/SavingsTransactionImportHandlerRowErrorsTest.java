@@ -46,6 +46,7 @@ class SavingsTransactionImportHandlerRowErrorsTest {
 
     @Test
     void anAmountThatIsNotANumberFailsOnlyItsRow() throws IOException {
+        when(savingsAccounts.findIdByAccountNumber("000000001")).thenReturn(1L);
         when(savingsAccounts.findClientIdById(1L)).thenReturn(1L);
         try (Workbook workbook = new HSSFWorkbook()) {
             Row paymentType = workbook.createSheet(TemplatePopulateImportConstants.EXTRAS_SHEET_NAME).createRow(0);

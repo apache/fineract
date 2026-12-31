@@ -341,7 +341,7 @@ public final class ImportHandlerUtils {
                             String res = trimEmptyDecimalPortion(value.getStringValue().trim());
                             return StringUtils.isNotEmpty(res) ? res.trim() : null;
                         } else if (value.getCellType() == CellType.NUMERIC) {
-                            return ((Double) value.getNumberValue()).intValue() + "";
+                            return ((Double) value.getNumberValue()).longValue() + "";
                         } else if (value.getCellType() == CellType.BOOLEAN) {
                             return value.getBooleanValue() + "";
                         }
@@ -355,7 +355,7 @@ public final class ImportHandlerUtils {
                 String res = trimEmptyDecimalPortion(c.getStringCellValue().trim());
                 return StringUtils.isNotEmpty(res) ? res.trim() : null;
             } else if (cachedType == CellType.NUMERIC) {
-                return ((Double) c.getNumericCellValue()).intValue() + "";
+                return ((Double) c.getNumericCellValue()).longValue() + "";
             } else if (cachedType == CellType.BOOLEAN) {
                 return c.getBooleanCellValue() + "";
             } else if (cachedType == CellType.BLANK) {
@@ -367,7 +367,7 @@ public final class ImportHandlerUtils {
             return StringUtils.isNotEmpty(res) ? res.trim() : null;
 
         } else if (c.getCellType() == CellType.NUMERIC) {
-            return ((Double) row.getCell(colIndex).getNumericCellValue()).intValue() + "";
+            return ((Double) row.getCell(colIndex).getNumericCellValue()).longValue() + "";
         } else if (c.getCellType() == CellType.BOOLEAN) {
             return c.getBooleanCellValue() + "";
         } else {

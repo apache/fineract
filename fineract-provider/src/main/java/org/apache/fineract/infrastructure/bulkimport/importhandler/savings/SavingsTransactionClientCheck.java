@@ -24,7 +24,6 @@ import java.util.regex.Pattern;
 import org.apache.fineract.infrastructure.bulkimport.constants.TransactionConstants;
 import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandlerUtils;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountRepositoryWrapper;
-import org.apache.fineract.portfolio.savings.exception.SavingsAccountNotFoundException;
 import org.apache.poi.ss.usermodel.Row;
 
 /**
@@ -40,8 +39,11 @@ public final class SavingsTransactionClientCheck {
     public static void requireAccountOfClient(final Row row, final Long savingsAccountId,
             final SavingsAccountRepositoryWrapper savingsAccountRepositoryWrapper) {
         final String accountNo = ImportHandlerUtils.readAsString(TransactionConstants.SAVINGS_ACCOUNT_NO_COL, row);
-        if (savingsAccountId == null) {
+        if (accountNo == null) {
             throw new IllegalArgumentException("Account No. is mandatory");
+        }
+        if (savingsAccountId == null) {
+            throw new IllegalArgumentException("Account No. '" + accountNo + "' not found");
         }
         final String clientName = ImportHandlerUtils.readAsString(TransactionConstants.CLIENT_NAME_COL, row);
         if (clientName == null) {
@@ -53,9 +55,6 @@ public final class SavingsTransactionClientCheck {
         }
         final Long clientId = Long.valueOf(matcher.group(1));
         final Long accountClientId = savingsAccountRepositoryWrapper.findClientIdById(savingsAccountId);
-        if (accountClientId == null && !savingsAccountRepositoryWrapper.existsById(savingsAccountId)) {
-            throw new SavingsAccountNotFoundException(savingsAccountId);
-        }
         if (!Objects.equals(clientId, accountClientId)) {
             throw new IllegalArgumentException("Account '" + accountNo + "' does not belong to client '" + clientName + "'");
         }

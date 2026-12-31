@@ -315,7 +315,7 @@ public class SavingsAccountTransactionData implements Serializable {
             String accountNumber, String checkNumber, String routingCode, String receiptNumber, String bankNumber, String note,
             Long savingsAccountId, SavingsAccountTransactionEnumData transactionType, Integer rowIndex, String locale, String dateFormat) {
         SavingsAccountTransactionData data = createImport(transactionType, null, savingsAccountId, accountNumber, transactionDate,
-                transactionAmount, false, transactionDate, false, false, false);
+                transactionAmount, false, transactionDate, false, false, null);
         data.rowIndex = rowIndex;
         data.paymentTypeId = paymentTypeId;
         data.checkNumber = checkNumber;

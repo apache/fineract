@@ -47,6 +47,7 @@ class SavingsTransactionImportHandlerMandatoryColumnsTest {
 
     @BeforeEach
     void accountBelongsToTheRowsClient() {
+        when(savingsAccounts.findIdByAccountNumber("000000001")).thenReturn(1L);
         when(savingsAccounts.findClientIdById(1L)).thenReturn(1L);
     }
 

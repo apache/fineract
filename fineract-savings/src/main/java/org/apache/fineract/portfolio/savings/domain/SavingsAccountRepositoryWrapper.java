@@ -225,13 +225,13 @@ public class SavingsAccountRepositoryWrapper {
     }
 
     @Transactional(readOnly = true)
-    public Long findClientIdById(final Long savingsAccountId) {
-        return this.repository.findClientIdById(savingsAccountId);
+    public Long findIdByAccountNumber(final String accountNumber) {
+        return this.repository.findIdByAccountNumber(accountNumber);
     }
 
     @Transactional(readOnly = true)
-    public boolean existsById(final Long savingsAccountId) {
-        return this.repository.existsById(savingsAccountId);
+    public Long findClientIdById(final Long savingsAccountId) {
+        return this.repository.findClientIdById(savingsAccountId);
     }
 
     @Transactional(readOnly = true)
