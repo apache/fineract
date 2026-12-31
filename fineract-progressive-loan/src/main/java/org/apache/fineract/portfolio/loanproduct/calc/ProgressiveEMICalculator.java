@@ -600,6 +600,9 @@ public final class ProgressiveEMICalculator implements EMICalculator {
 
     private void addCredit(ProgressiveLoanInterestScheduleModel scheduleModel, LocalDate transactionDate, Money creditedPrincipalAmount,
             Money creditedInterestAmount) {
+        if (creditedPrincipalAmount.isGreaterThanZero() || creditedInterestAmount.isGreaterThanZero()) {
+            keepPaidInterestOnLaterPeriods(scheduleModel, transactionDate);
+        }
         scheduleModel.changeOutstandingBalanceAndUpdateInterestPeriods(transactionDate, scheduleModel.zero(), creditedPrincipalAmount,
                 scheduleModel.zero()).ifPresent(repaymentPeriod -> {
                     addCreditedAmountsToInterestPeriod(scheduleModel, transactionDate, creditedPrincipalAmount, creditedInterestAmount);
@@ -607,6 +610,38 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                     calculateOutstandingBalance(scheduleModel);
                     calculateLastUnpaidRepaymentPeriodEMI(scheduleModel, transactionDate);
                 });
+    }
+
+    /**
+     * A completed period gives its remaining interest to the next period. An early payment can pay this interest on a
+     * later period. A credit, for example a chargeback, then opens the completed period again, and this period
+     * calculates the same interest again.
+     * <p>
+     * The part that is already paid stays on the later periods, so that the borrower does not pay it two times. The
+     * part that is not paid returns to the opened period.
+     */
+    private void keepPaidInterestOnLaterPeriods(final ProgressiveLoanInterestScheduleModel scheduleModel, final LocalDate creditDate) {
+        final RepaymentPeriod openedPeriod = scheduleModel.findRepaymentPeriodForBalanceChange(creditDate).orElse(null);
+        if (openedPeriod == null || openedPeriod.isInterestPaymentGrace() || openedPeriod.isInterestMovedUpward()
+                || openedPeriod.isInterestMovedDownward()) {
+            return;
+        }
+        final MathContext mc = scheduleModel.mc();
+        Money remainingInterest = openedPeriod.getUnrecognizedInterest();
+        for (RepaymentPeriod period : scheduleModel.repaymentPeriods()) {
+            if (remainingInterest.isZero()) {
+                return;
+            }
+            if (period.getFromDate().isBefore(openedPeriod.getDueDate())) {
+                continue;
+            }
+            final Money alreadyReceived = MathUtil.negativeToZero(period.getInterestMovedToOtherPeriod().negated(), mc);
+            final Money paidPart = MathUtil.min(remainingInterest,
+                    MathUtil.negativeToZero(period.getPaidInterest().minus(alreadyReceived, mc), mc), false);
+            openedPeriod.setInterestMovedToOtherPeriod(openedPeriod.getInterestMovedToOtherPeriod().plus(paidPart, mc));
+            period.setInterestMovedToOtherPeriod(period.getInterestMovedToOtherPeriod().minus(paidPart, mc));
+            remainingInterest = remainingInterest.minus(paidPart, mc);
+        }
     }
 
     /**
@@ -720,7 +755,14 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                         String.format("No repayment period found in the interest schedule model for the period from %s to %s",
                                 periodFromDate, periodDueDate),
                         periodFromDate, periodDueDate));
-        Money calculatedDueInterest = repaymentPeriod.getCalculatedDueInterest();
+        // A later period can contain a part of this interest, but the borrower owes it for the time before this date
+        final Money movedToLaterPeriods = recalculatedScheduleModelTillDate.getInterestMovedToLaterPeriods(repaymentPeriod);
+        final Money movedByEarlierPeriods = repaymentPeriod.getPrevious().map(previous -> MathUtil
+                .min(recalculatedScheduleModelTillDate.getInterestMovedToLaterPeriods(previous), movedToLaterPeriods, false))
+                .orElseGet(recalculatedScheduleModelTillDate::zero);
+        repaymentPeriod.setInterestMovedToOtherPeriod(
+                repaymentPeriod.getInterestMovedToOtherPeriod().minus(movedToLaterPeriods, mc).plus(movedByEarlierPeriods, mc));
+        Money calculatedDueInterest = repaymentPeriod.getCalculatedDueInterest().plus(movedByEarlierPeriods, mc);
         if (fixedInterestTillDate) {
             calculatedDueInterest = MathUtil.negativeToZero(
                     calculatedDueInterest.minus(repaymentPeriod.getFixedInterest()).add(repaymentPeriod.calculateFixedInterestTillDate()),
@@ -915,7 +957,7 @@ public final class ProgressiveEMICalculator implements EMICalculator {
 
         addCredit(scheduleModel, targetDate, futureCreditedPrincipals, scheduleModel.zero());
 
-        moveOutstandingAmountsFromPeriodsBeforeTransactionDate(scheduleModel.repaymentPeriods(), targetDate);
+        moveOutstandingAmountsFromPeriodsBeforeTransactionDate(scheduleModel.repaymentPeriods(), targetDate, false);
 
         collapseIntermediateStubPeriods(scheduleModel);
 
@@ -1022,13 +1064,51 @@ public final class ProgressiveEMICalculator implements EMICalculator {
     public void updateModelRepaymentPeriodsDuringReAmortization(final ProgressiveLoanInterestScheduleModel model,
             final LocalDate transactionDate) {
         liftPrincipalPaymentGrace(model);
-        moveOutstandingAmountsFromPeriodsBeforeTransactionDate(model.repaymentPeriods(), transactionDate);
+        restoreOverdueBalanceOnFullyPaidPeriod(model, transactionDate);
+        returnMovedInterestToLaterPeriods(model);
+        moveOutstandingAmountsFromPeriodsBeforeTransactionDate(model.repaymentPeriods(), transactionDate, true);
         final List<RepaymentPeriod> reAmortizedPeriods = model.repaymentPeriods().stream()
                 .filter(rp -> rp.getDueDate().isAfter(transactionDate)).toList();
         calculateEMIOnActualModel(reAmortizedPeriods, model);
+        openLastPeriodIfAllPeriodsAreFullyPaid(model);
         calculateOutstandingBalance(model);
         calculateLastUnpaidRepaymentPeriodEMI(model, transactionDate);
         checkAndAdjustEmiIfNeededOnRelatedRepaymentPeriods(model, reAmortizedPeriods);
+    }
+
+    /**
+     * If all later periods are already prepaid, no period is unpaid after the overdue amounts move. The moved principal
+     * and interest must stay in the schedule, so add them to the last period.
+     */
+    private void openLastPeriodIfAllPeriodsAreFullyPaid(final ProgressiveLoanInterestScheduleModel model) {
+        if (!model.repaymentPeriods().stream().allMatch(RepaymentPeriod::isFullyPaid)) {
+            return;
+        }
+        // The balances changed, so calculate them first. If not, the interest of the last period is not up to date.
+        calculateOutstandingBalance(model);
+        final MathContext mc = model.mc();
+        final RepaymentPeriod lastPeriod = model.getLastRepaymentPeriod();
+        final Money movedAmount = MathUtil.negativeToZero(model.getTotalDuePrincipal().minus(model.getTotalPaidPrincipal()), mc)
+                .plus(lastPeriod.getUnrecognizedInterest(), mc);
+        lastPeriod.setEmi(lastPeriod.getEmi().plus(movedAmount, mc));
+    }
+
+    /**
+     * The overdue recalculation removes the overdue principal from the balance on the transaction date. The method that
+     * moves the outstanding amounts reverses this, but it ignores a fully paid period. If the current period is fully
+     * paid, add the overdue principal to the balance again. Without this, the moved principal has no interest after the
+     * transaction date.
+     */
+    private void restoreOverdueBalanceOnFullyPaidPeriod(final ProgressiveLoanInterestScheduleModel model, final LocalDate transactionDate) {
+        if (!transactionDate.equals(model.lastOverdueBalanceChange())
+                || model.findRepaymentPeriod(transactionDate).filter(RepaymentPeriod::isFullyPaid).isEmpty()) {
+            return;
+        }
+        final Money overduePrincipal = model.repaymentPeriods().stream().filter(rp -> rp.getDueDate().isBefore(transactionDate))
+                .map(RepaymentPeriod::getOutstandingPrincipal).reduce(model.zero(), Money::add);
+        if (overduePrincipal.isGreaterThanZero()) {
+            addOverdueBalanceCorrection(model, transactionDate, overduePrincipal);
+        }
     }
 
     @Override
@@ -1320,9 +1400,15 @@ public final class ProgressiveEMICalculator implements EMICalculator {
      * * Zeroing out the EMI of the repayment periods, that are before the transaction date and not been fully paid. And
      * decreases the balance correction amount (added during interest recalculation for the business date) by the amount
      * of the principal that was moved.
+     * <p>
+     * Each step moves the unpaid interest to the next period, and this decreases the outstanding principal of that
+     * period.
+     *
+     * @param useInitialPrincipal
+     *            true: reverse the balance corrections with the outstanding principal from before the first step
      */
     private static void moveOutstandingAmountsFromPeriodsBeforeTransactionDate(final List<RepaymentPeriod> existingRepaymentPeriods,
-            final LocalDate transactionDate) {
+            final LocalDate transactionDate, final boolean useInitialPrincipal) {
         final List<RepaymentPeriod> periodsBeforeTransactionDate = existingRepaymentPeriods.stream()
                 .filter(rp -> !rp.getFromDate().isAfter(transactionDate) && !rp.isFullyPaid()).toList();
 
@@ -1333,7 +1419,11 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         final LocalDate maturityDate = existingRepaymentPeriods.getLast().getDueDate();
         final LocalDate overdueCorrectionDate = transactionDate.isAfter(maturityDate) ? maturityDate : transactionDate;
 
-        periodsBeforeTransactionDate.forEach(rp -> {
+        final List<Money> initialPrincipals = useInitialPrincipal
+                ? periodsBeforeTransactionDate.stream().map(RepaymentPeriod::getOutstandingPrincipal).toList()
+                : List.of();
+        for (int i = 0; i < periodsBeforeTransactionDate.size(); i++) {
+            final RepaymentPeriod rp = periodsBeforeTransactionDate.get(i);
             rp.getInterestPeriods().stream().filter(ip -> ip.getDueDate().isEqual(overdueCorrectionDate)).forEach(ip -> {
                 if (!ip.getBalanceCorrectionAmount().isZero()) {
                     ip.addBalanceCorrectionAmount(ip.getBalanceCorrectionAmount().negated());
@@ -1341,11 +1431,14 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             });
             final InterestPeriod lastInterestPeriod = rp.getInterestPeriods().getLast();
             if (!lastInterestPeriod.getBalanceCorrectionAmount().isZero()) {
-                lastInterestPeriod.addBalanceCorrectionAmount(rp.getOutstandingPrincipal().negated());
+                lastInterestPeriod.addBalanceCorrectionAmount(
+                        (useInitialPrincipal ? initialPrincipals.get(i) : rp.getOutstandingPrincipal()).negated());
             }
-            rp.setEmi(rp.getTotalPaidAmount());
+            // The paid part of the moved interest is added to the EMI, so the EMI must not contain it
+            rp.setEmi(useInitialPrincipal ? MathUtil.negativeToZero(rp.getTotalPaidAmount().minus(rp.getFutureUnrecognizedInterest()))
+                    : rp.getTotalPaidAmount());
             rp.moveOutstandingDueToReAging();
-        });
+        }
     }
 
     boolean isPeriodCollapsableStubPeriod(RepaymentPeriod rp) {
@@ -1401,6 +1494,9 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         }
 
         findLastUnpaidRepaymentPeriod.ifPresent(repaymentPeriod -> {
+            if (repaymentPeriod.isInterestMovedUpward()) {
+                keepPaidInterestOnEarlierPeriod(scheduleModel);
+            }
             repaymentPeriod.setFutureUnrecognizedInterest(scheduleModel.zero());
             scheduleModel.repaymentPeriods().forEach(rp -> {
                 rp.setInterestMovedUpward(false);
@@ -1458,6 +1554,52 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                 }
             }
         });
+    }
+
+    /**
+     * The later periods calculate their interest again. The part that is already paid stays on the earlier period. Do
+     * this before a balance calculation, because the balance calculation deducts the moved interest as principal if the
+     * earlier period has no outstanding amount.
+     */
+    private void returnMovedInterestToLaterPeriods(final ProgressiveLoanInterestScheduleModel scheduleModel) {
+        if (scheduleModel.repaymentPeriods().stream().anyMatch(RepaymentPeriod::isInterestMovedUpward)) {
+            keepPaidInterestOnEarlierPeriod(scheduleModel);
+            scheduleModel.repaymentPeriods().forEach(rp -> rp.setInterestMovedUpward(false));
+        }
+    }
+
+    /**
+     * The interest of the later periods is on an earlier period, because the earlier period was the last unpaid period.
+     * A credit, for example a chargeback, then opened one of these later periods again, and the later periods calculate
+     * their interest again.
+     * <p>
+     * The part that is already paid stays on the earlier period, and the later periods record it, so that the borrower
+     * does not pay it two times. The part that is not paid returns to the later periods.
+     */
+    private void keepPaidInterestOnEarlierPeriod(final ProgressiveLoanInterestScheduleModel scheduleModel) {
+        final MathContext mc = scheduleModel.mc();
+        // The interest is on the last period before the periods with the flag
+        final Optional<RepaymentPeriod> earlierPeriod = scheduleModel.repaymentPeriods().stream()
+                .takeWhile(period -> !period.isInterestMovedUpward()).reduce((first, second) -> second);
+        if (earlierPeriod.isEmpty()) {
+            return;
+        }
+        final Money movedInterest = earlierPeriod.get().getFutureUnrecognizedInterest();
+        final Money interestWithoutMoved = earlierPeriod.get().getCalculatedDueInterest().minus(movedInterest, mc);
+        final Money paidMovedInterest = MathUtil.min(movedInterest,
+                MathUtil.negativeToZero(earlierPeriod.get().getPaidInterest().minus(interestWithoutMoved, mc), mc), false);
+        earlierPeriod.get().setFutureUnrecognizedInterest(paidMovedInterest);
+
+        Money remainingInterest = paidMovedInterest;
+        for (RepaymentPeriod period : scheduleModel.repaymentPeriods()) {
+            if (period.isInterestMovedUpward()) {
+                final Money notYetRecognized = MathUtil
+                        .negativeToZero(period.getInterestOfInterestPeriods().minus(period.getInterestMovedToOtherPeriod(), mc), mc);
+                final Money recognizedPart = MathUtil.min(remainingInterest, notYetRecognized, false);
+                period.setInterestMovedToOtherPeriod(period.getInterestMovedToOtherPeriod().plus(recognizedPart, mc));
+                remainingInterest = remainingInterest.minus(recognizedPart, mc);
+            }
+        }
     }
 
     /**
@@ -2410,7 +2552,7 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                 accelerateRepaymentDueDateTo(interestSchedule, repaymentPeriod.get(), transactionDate);
             }
             if (!interestSchedule.isLastRepaymentPeriod(repaymentPeriod.get())) {
-                interestSchedule.repaymentPeriods().removeIf(rp -> rp.getDueDate().isAfter(transactionDate));
+                interestSchedule.removeRepaymentPeriodsAfter(repaymentPeriod.get());
             }
         }
     }

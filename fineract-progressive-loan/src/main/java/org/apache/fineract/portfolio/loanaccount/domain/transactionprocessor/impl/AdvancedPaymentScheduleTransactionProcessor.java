@@ -2675,8 +2675,11 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
                         .forEach(installment -> {
                             final BigDecimal interestOutstanding = installment.getInterestOutstanding(currency).getAmount();
 
-                            final BigDecimal newInterest = emiCalculator.getPeriodInterestTillDate(progressiveTransactionCtx.getModel(),
-                                    installment.getFromDate(), installment.getDueDate(), transactionDate, true, false).getAmount();
+                            // The later installments stay and contain the interest that is already paid there
+                            final BigDecimal newInterest = MathUtil.subtractToZero(
+                                    emiCalculator.getPeriodInterestTillDate(progressiveTransactionCtx.getModel(), installment.getFromDate(),
+                                            installment.getDueDate(), transactionDate, true, false).getAmount(),
+                                    getInterestMovedToLaterPeriods(progressiveTransactionCtx.getModel(), installment));
                             if (MathUtil.isGreaterThanZero(interestOutstanding) || MathUtil.isGreaterThanZero(newInterest)) {
                                 final BigDecimal interestRemoved = MathUtil.subtract(MathUtil.nullToZero(installment.getInterestCharged()),
                                         newInterest);
@@ -4220,7 +4223,7 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             });
         }
 
-        transactionCtx.getModel().repaymentPeriods().removeAll(periodsToRemove);
+        transactionCtx.getModel().removeRepaymentPeriodsAfter(lastPeriod);
 
         final BigDecimal newInterest = emiCalculator.getPeriodInterestTillDate(transactionCtx.getModel(), lastPeriod.getFromDate(),
                 lastPeriod.getDueDate(), transactionDate, false, false).getAmount();
@@ -4271,6 +4274,12 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         } else {
             updateOrRegisterNewTransaction(interestRefund, processTransaction, ctx);
         }
+    }
+
+    private BigDecimal getInterestMovedToLaterPeriods(final ProgressiveLoanInterestScheduleModel model,
+            final LoanRepaymentScheduleInstallment installment) {
+        return model.findRepaymentPeriodByFromAndDueDate(installment.getFromDate(), installment.getDueDate())
+                .map(repaymentPeriod -> model.getInterestMovedToLaterPeriods(repaymentPeriod).getAmount()).orElse(ZERO);
     }
 
     private BigDecimal getInterestTillChargeOffForPeriod(final Loan loan, final LocalDate chargeOffDate,

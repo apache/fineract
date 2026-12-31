@@ -1413,7 +1413,7 @@ Feature: Charge-off - Part4
     When Customer undo "1"th "Repayment" transaction made on "12 July 2023"
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
-      | 150.53        | 2.36     | 0.0  | 0.0       | 152.89 | 146.74 | 139.7      | 1.2  | 6.15        |
+      | 150.53        | 2.08     | 0.0  | 0.0       | 152.61 | 146.74 | 139.7      | 1.2  | 5.87        |
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type       | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 12 March 2023    | Disbursement           | 127.17 | 0.0       | 0.0      | 0.0  | 0.0       | 127.17       | false    | false    |
@@ -1444,7 +1444,7 @@ Feature: Charge-off - Part4
       | 2  | 30   | 12 May 2023       | 22 May 2023   | 116.99          | 5.37          | 0.47     | 0.0  | 0.0       | 5.84  | 5.84  | 4.64       | 1.2  | 0.0         |
       | 3  | 31   | 12 June 2023      | 22 May 2023   | 111.25          | 5.74          | 0.1      | 0.0  | 0.0       | 5.84  | 5.84  | 5.84       | 0.0  | 0.0         |
       | 4  | 30   | 12 July 2023      | 22 May 2023   | 105.41          | 5.84          | 0.0      | 0.0  | 0.0       | 5.84  | 5.84  | 5.84       | 0.0  | 0.0         |
-      | 5  | 31   | 12 August 2023    |               | 99.74           | 29.03         | 0.45     | 0.0  | 0.0       | 29.48 | 23.36 | 23.36      | 0.0  | 6.12        |
+      | 5  | 31   | 12 August 2023    |               | 99.74           | 29.03         | 0.17     | 0.0  | 0.0       | 29.2  | 23.36 | 23.36      | 0.0  | 5.84        |
       | 6  | 31   | 12 September 2023 | 12 June 2023  | 93.9            | 5.84          | 0.0      | 0.0  | 0.0       | 5.84  | 5.84  | 5.84       | 0.0  | 0.0         |
       | 7  | 30   | 12 October 2023   | 12 June 2023  | 88.06           | 5.84          | 0.0      | 0.0  | 0.0       | 5.84  | 5.84  | 5.84       | 0.0  | 0.0         |
       | 8  | 31   | 12 November 2023  | 24 July 2023  | 82.5            | 5.56          | 0.28     | 0.0  | 0.0       | 5.84  | 5.84  | 5.84       | 0.0  | 0.0         |
@@ -1466,7 +1466,7 @@ Feature: Charge-off - Part4
       | 24 | 28   | 12 March 2025     | 20 April 2023 | 0.0             | 1.91          | 0.0      | 0.0  | 0.0       | 1.91  | 1.91  | 1.91       | 0.0  | 0.0         |
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
-      | 150.53        | 2.33     | 0.0  | 0.0       | 152.86 | 146.74 | 139.7      | 1.2  | 6.12        |
+      | 150.53        | 2.05     | 0.0  | 0.0       | 152.58 | 146.74 | 139.7      | 1.2  | 5.84        |
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type       | Amount  | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 12 March 2023    | Disbursement           | 127.17  | 0.0       | 0.0      | 0.0  | 0.0       | 127.17       | false    | false    |
@@ -1487,7 +1487,7 @@ Feature: Charge-off - Part4
       | 24 July 2023     | Interest Refund        | 1.18    | 0.0       | 0.0      | 0.0  | 0.0       | 0.0          | false    | true     |
       | 25 July 2023     | Credit Balance Refund  | 23.36   | 5.84      | 0.0      | 0.0  | 0.0       | 5.84         | false    | true     |
       | 26 July 2023     | Accrual                | 0.02    | 0.0       | 0.02     | 0.0  | 0.0       | 0.0          | false    | false    |
-      | 26 July 2023     | Charge-off             | 6.12   | 5.84       | 0.28     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 26 July 2023     | Charge-off             | 5.84   | 5.84       | 0.0      | 0.0  | 0.0       | 0.0          | false    | false    |
     Then Loan status will be "ACTIVE"
 
   @TestRailId:C123837
