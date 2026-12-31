@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.loanaccount.service;
 
+import java.time.LocalDate;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 
@@ -52,6 +53,16 @@ public interface LoanJournalEntryPoster {
      *         no journal entries can be posted for it
      */
     boolean isAccountingClosedFor(LoanTransaction loanTransaction);
+
+    /**
+     * @param loan
+     *            the loan to examine
+     * @param transactionDate
+     *            the date of a transaction that does not exist yet
+     * @return true when the loan has accounting and the accounting of its office is closed for the date, so that no
+     *         journal entries can be posted for a transaction on that date
+     */
+    boolean isAccountingClosedFor(Loan loan, LocalDate transactionDate);
 
     /**
      * Create journal entries immediately for an external owner transfer

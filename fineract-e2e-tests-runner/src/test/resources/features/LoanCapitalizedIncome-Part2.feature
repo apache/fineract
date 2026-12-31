@@ -3640,6 +3640,7 @@ Feature: Capitalized Income - Part2
       | 01 January 2024  | Capitalized Income              | 30.0   | 30.0      | 0.0      | 0.0  | 0.0       | 155.0        | false    | false    |
       | 01 January 2024  | Capitalized Income Adjustment   | 5.0    | 5.0       | 0.0      | 0.0  | 0.0       | 150.0        | false    | false    |
       | 01 April 2024    | Accrual                         | 2.19   | 0.0       | 2.19     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                         | 0.42   | 0.0       | 0.42     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Amortization Allocation Mapping for the "1"th "CAPITALIZED_INCOME" transaction created on "01 January 2024" contains the following data:
@@ -3731,6 +3732,7 @@ Feature: Capitalized Income - Part2
       | 01 January 2024  | Capitalized Income              | 30.0   | 30.0      | 0.0      | 0.0  | 0.0       | 155.0        | false    | false    |
       | 01 January 2024  | Capitalized Income Adjustment   | 5.0    | 5.0       | 0.0      | 0.0  | 0.0       | 150.0        | false    | false    |
       | 01 April 2024    | Accrual                         | 2.19   | 0.0       | 2.19     | 0.0  | 0.0       | 0.0          | false    | false    |
+      | 01 April 2024    | Accrual                         | 0.42   | 0.0       | 0.42     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 14 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 April 2024    | Capitalized Income Amortization | 25.0   | 0.0       | 25.0     | 0.0  | 0.0       | 0.0          | false    | false    |
     And Loan Amortization Allocation Mapping for the "1"th "CAPITALIZED_INCOME" transaction created on "01 January 2024" contains the following data:

@@ -483,6 +483,22 @@ class LoanJournalEntryPosterImplTest {
         assertFalse(underTest.isAccountingClosedFor(loanTransaction));
     }
 
+    @Test
+    void accountingIsClosedForALoanDateUpToAndIncludingTheClosingDate() {
+        final Loan loan = mock(Loan.class);
+        when(loan.getOfficeId()).thenReturn(1L);
+        assertFalse(underTest.isAccountingClosedFor(loan, LocalDate.of(2026, 1, 3)));
+
+        final GLClosure closure = mock(GLClosure.class);
+        when(closure.getClosingDate()).thenReturn(LocalDate.of(2026, 1, 3));
+        when(glClosureRepository.getLatestGLClosureByBranch(1L)).thenReturn(closure);
+        assertTrue(underTest.isAccountingClosedFor(loan, LocalDate.of(2026, 1, 3)));
+        assertFalse(underTest.isAccountingClosedFor(loan, LocalDate.of(2026, 1, 4)));
+
+        when(loan.isAccountingDisabledOnLoanProduct()).thenReturn(true);
+        assertFalse(underTest.isAccountingClosedFor(loan, LocalDate.of(2026, 1, 3)));
+    }
+
     private void chargeAdjustment(final LocalDate date, final LoanTransactionRelation... relations) {
         final LoanCharge amortized = mock(LoanCharge.class, RETURNS_DEEP_STUBS);
         when(amortized.isAmortized()).thenReturn(true);

@@ -271,6 +271,116 @@ public class LoanAccrualsProcessingServiceImplTest {
     }
 
     /**
+     * The loan is accrued up to the last due date and its interest changes after that, for example because a repayment
+     * is reversed or backdated after maturity.
+     */
+    @ParameterizedTest(name = "accruable {0}, accrued {1}, run before the last due date: {2}, accounting closed: {3} -> {4} {5}")
+    @CsvSource({ "2.04, 1.90, false, false, ACCRUAL, 0.14", // the interest increased
+            "1.90, 2.04, false, false, ACCRUAL_ADJUSTMENT, 0.14", // the interest decreased
+            "2.04, 2.04, false, false, , ", // nothing changed
+            "2.04, 1.90, true, false, , ", // the run for the next date accrues the difference
+            "1.90, 2.04, true, false, , ", //
+            "2.04, 1.90, false, true, , ", // no posting into closed accounting
+            "1.90, 2.04, false, true, , " })
+    void addPeriodicAccruals_ShouldCorrectTheAccrual_WhenTheInterestChangedAfterTheLastDueDate(final BigDecimal accruable,
+            final BigDecimal accrued, final boolean beforeLastDueDate, final boolean accountingClosed,
+            final LoanTransactionType expectedType, final BigDecimal expectedAmount) {
+        final LocalDate lastDueDate = LocalDate.of(2026, 11, 30);
+        final LoanRepaymentScheduleInstallment installment = accruedProgressiveLoan(lastDueDate, accruable, accrued);
+        when(journalEntryPoster.isAccountingClosedFor(loan, lastDueDate)).thenReturn(accountingClosed);
+
+        accrualsProcessingService.addPeriodicAccruals(beforeLastDueDate ? lastDueDate.minusDays(1) : LocalDate.of(2026, 12, 2), loan);
+
+        final ArgumentCaptor<LoanTransaction> saved = ArgumentCaptor.forClass(LoanTransaction.class);
+        verify(loanTransactionRepository, times(expectedType == null ? 0 : 1)).save(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(transaction -> {
+            assertThat(transaction.getTypeOf()).isEqualTo(expectedType);
+            assertThat(transaction.getTransactionDate()).isEqualTo(lastDueDate);
+            assertThat(transaction.getAmount()).isEqualByComparingTo(expectedAmount);
+            assertThat(transaction.getInterestPortion()).isEqualByComparingTo(expectedAmount);
+            verify(journalEntryPoster).postJournalEntriesForLoanTransaction(transaction, false, false);
+        });
+        verify(installment, times(expectedType == null ? 0 : 1)).updateAccrualPortion(any(), any(), any());
+    }
+
+    /**
+     * The run date is after the last installment with interest, and the reprocessing already decreased the accrued
+     * interest that is stored on this installment.
+     */
+    @ParameterizedTest(name = "charge after maturity: {0}, interest recognition on the disbursement date: {1}")
+    @CsvSource({ "true, false", "false, true" })
+    void addPeriodicAccruals_ShouldDecreaseTheAccrual_WhenTheLastInterestPeriodIsPast(final boolean chargeAfterMaturity,
+            final boolean interestRecognitionOnDisbursementDate) {
+        final LocalDate maturityDate = LocalDate.of(2026, 11, 30);
+        final LoanRepaymentScheduleInstallment installment = accruedProgressiveLoan(maturityDate, new BigDecimal("1.90"),
+                new BigDecimal("2.04"));
+        final Money interest = Money.of(new MonetaryCurrency("EUR", 2, null), new BigDecimal("1.90"));
+        when(installment.getInterestCharged(any())).thenReturn(interest);
+        when(installment.getCreditedInterest()).thenReturn(BigDecimal.ZERO);
+        when(installment.getInterestAccrued()).thenReturn(new BigDecimal("1.90"));
+        final LoanProductRelatedDetail productDetail = mock(LoanProductRelatedDetail.class);
+        when(productDetail.getCurrency()).thenReturn(new MonetaryCurrency("EUR", 2, null));
+        when(productDetail.isInterestRecognitionOnDisbursementDate()).thenReturn(interestRecognitionOnDisbursementDate);
+        when(loan.getLoanProductRelatedDetail()).thenReturn(productDetail);
+        final LocalDate lastDueDate = chargeAfterMaturity ? maturityDate.plusDays(9) : maturityDate;
+        if (chargeAfterMaturity) {
+            final LoanRepaymentScheduleInstallment additional = mock(LoanRepaymentScheduleInstallment.class);
+            when(additional.getInstallmentNumber()).thenReturn(2);
+            when(additional.getFromDate()).thenReturn(maturityDate);
+            when(additional.getDueDate()).thenReturn(lastDueDate);
+            when(additional.isAdditional()).thenReturn(true);
+            when(loan.getAccruedTill()).thenReturn(lastDueDate);
+            when(loan.getLastLoanRepaymentScheduleInstallment()).thenReturn(additional);
+            when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment, additional));
+            when(loan.getRepaymentScheduleInstallments(any())).thenReturn(List.of(installment, additional));
+        }
+
+        accrualsProcessingService.addPeriodicAccruals(lastDueDate.plusDays(2), loan);
+
+        final ArgumentCaptor<LoanTransaction> saved = ArgumentCaptor.forClass(LoanTransaction.class);
+        verify(loanTransactionRepository).save(saved.capture());
+        assertThat(saved.getValue().getTypeOf()).isEqualTo(LoanTransactionType.ACCRUAL_ADJUSTMENT);
+        assertThat(saved.getValue().getTransactionDate()).isEqualTo(lastDueDate);
+        assertThat(saved.getValue().getInterestPortion()).isEqualByComparingTo("0.14");
+    }
+
+    private LoanRepaymentScheduleInstallment accruedProgressiveLoan(final LocalDate lastDueDate, final BigDecimal accruable,
+            final BigDecimal accrued) {
+        final MonetaryCurrency currency = new MonetaryCurrency("EUR", 2, null);
+        final LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getInstallmentNumber()).thenReturn(1);
+        when(installment.getFromDate()).thenReturn(lastDueDate.minusMonths(1));
+        when(installment.getDueDate()).thenReturn(lastDueDate);
+        when(installment.isObligationsMet()).thenReturn(true);
+        when(installment.getLoan()).thenReturn(loan);
+        when(installment.getInterestWaived(any())).thenReturn(Money.zero(currency));
+
+        final LoanProductRelatedDetail productDetail = mock(LoanProductRelatedDetail.class);
+        when(productDetail.getCurrency()).thenReturn(currency);
+        when(loan.getLoanProductRelatedDetail()).thenReturn(productDetail);
+        when(loan.isOpen()).thenReturn(true);
+        when(loan.isPeriodicAccrualAccountingEnabledOnLoanProduct()).thenReturn(true);
+        when(loan.isProgressiveSchedule()).thenReturn(true);
+        when(loan.isInterestBearing()).thenReturn(true);
+        when(loan.getAccruedTill()).thenReturn(lastDueDate);
+        when(loan.getOffice()).thenReturn(mock(Office.class));
+        when(loan.getLastLoanRepaymentScheduleInstallment()).thenReturn(installment);
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+        when(loan.getRepaymentScheduleInstallments(any())).thenReturn(List.of(installment));
+        when(loan.fetchRepaymentScheduleInstallment(1)).thenReturn(installment);
+
+        final LoanScheduleGenerator scheduleGenerator = mock(LoanScheduleGenerator.class);
+        final Money interest = Money.of(currency, accruable);
+        when(scheduleGenerator.getPeriodInterestTillDate(eq(installment), any())).thenReturn(interest);
+        when(loanScheduleFactory.create(any(), any())).thenReturn(scheduleGenerator);
+        when(externalIdFactory.create()).thenReturn(ExternalId.empty());
+        when(loanTransactionRepository.existsNonReversedByLoanAndTypesAndOnOrAfterDate(eq(loan), any(), any())).thenReturn(true);
+        when(loanTransactionRepository.findTotalInterestAccruedAmount(loan)).thenReturn(accrued);
+        when(loanTransactionRepository.save(any(LoanTransaction.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        return installment;
+    }
+
+    /**
      * Verifies that reprocessExistingAccruals does NOT reverse a post-due-date ACCRUAL transaction. Instead, it creates
      * an ACCRUAL_ADJUSTMENT transaction to cancel its effect.
      */
