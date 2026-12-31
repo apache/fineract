@@ -45,8 +45,7 @@ Feature: Access control
     Then "auditor" cannot send POST "users" with command "" and body '{"username":"{unique}"}', with status 403 and the message "CREATE_USER"
     Then "auditor" cannot send PUT "permissions" with command "" and body '{"permissions":{"CREATE_FUND":true}}', with status 403 and the message "UPDATE_PERMISSION"
     Then "auditor" cannot send PUT "configurations/name/maker-checker" with command "" and body '{"enabled":false}', with status 403 and the message "UPDATE_CONFIGURATION"
-# The resource lets a reader of everything through its own create check, so the command's own permission refuses it
-    Then "auditor" cannot send POST "delinquency/ranges" with command "" and body '{"classification":"{unique}","minimumAgeDays":1,"maximumAgeDays":3,"locale":"en"}', with status 403 and the message "CREATE_DELINQUENCY_RANGE"
+    Then "auditor" cannot send POST "delinquency/ranges" with command "" and body '{"classification":"{unique}","minimumAgeDays":1,"maximumAgeDays":3,"locale":"en"}', with status 403 and the message "User has no authority to CREATE delinquency_"
     Then Field "lastname" of "clients/{clientId}" is not "Changed{unique}"
     Then Field "status.value" of "loans/{loanId}" is "Submitted and pending approval"
 

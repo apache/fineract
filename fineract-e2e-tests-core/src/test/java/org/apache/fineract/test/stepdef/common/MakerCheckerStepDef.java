@@ -232,6 +232,13 @@ public class MakerCheckerStepDef extends AbstractStepDef {
         testContext().set(REFERENCE_PREFIX + name, value.asText());
     }
 
+    @When("Admin remembers field {string} of {string} as {string}")
+    public void rememberField(final String field, final String path, final String name) {
+        final JsonNode value = fieldOf(path, field);
+        assertThat(value.isValueNode() && !value.isNull()).as("%s has a field %s", path, field).isTrue();
+        testContext().set(REFERENCE_PREFIX + name, value.asText());
+    }
+
     @Then("{string} can be read")
     public void canBeRead(final String path) {
         read(path);
