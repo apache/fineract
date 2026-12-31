@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
@@ -37,6 +36,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
@@ -50,6 +50,7 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.transaction
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepositoryWrapper;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDaysRepositoryWrapper;
@@ -59,11 +60,14 @@ import org.apache.fineract.portfolio.common.domain.PeriodFrequencyType;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanChargePaidByRepository;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanInterestRecalcualtionAdditionalDetails;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanInterestRecalculationDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanproduct.domain.InterestRecalculationCompoundingMethod;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,6 +86,9 @@ class LoanScheduleMaintenanceMeetingChangeEventsTest {
     private static final LocalDate LAST_DUE_DATE = LocalDate.of(2026, 2, 11);
     private static final long ACCRUAL_ID = 10L;
     private static final long ADJUSTMENT_ID = 11L;
+    private static final long REPLACED_ACCRUAL_ID = 12L;
+    private static final long INCOME_POSTING_ID = 13L;
+    private static final long NEW_ACCRUAL_ID = 14L;
 
     @Mock
     private Loan loan;
@@ -130,11 +137,8 @@ class LoanScheduleMaintenanceMeetingChangeEventsTest {
                 .thenReturn(List.of(loan));
         when(loanTransactionRepository.findNonReversedByLoanAndTypes(eq(loan), anySet())).thenAnswer(i -> List.copyOf(transactions));
         when(loanTransactionRepository.findNonReversedByLoanAndTypesAndAfterDate(loan, Set.of(LoanTransactionType.ACCRUAL), LAST_DUE_DATE))
-                .thenAnswer(i -> transactions.stream().filter(LoanTransaction::isAccrual).toList());
-        when(loanTransactionRepository.findNonReversedByLoanAndTypesAndNotInIds(eq(loan), anySet(), anyList()))
-                .thenAnswer(i -> transactions.stream().filter(tx -> !i.<List<Long>>getArgument(2).contains(tx.getId())).toList());
-        when(loanTransactionRepository.findTransactionIdsByLoan(loan))
-                .thenAnswer(i -> transactions.stream().map(LoanTransaction::getId).toList());
+                .thenAnswer(
+                        i -> transactions.stream().filter(tx -> tx.isAccrual() && tx.getTransactionDate().isAfter(LAST_DUE_DATE)).toList());
         when(loanTransactionRepository.saveAndFlush(any())).thenAnswer(i -> {
             final LoanTransaction saved = i.getArgument(0);
             saved.setId(ADJUSTMENT_ID);
@@ -151,13 +155,18 @@ class LoanScheduleMaintenanceMeetingChangeEventsTest {
             reprocessingService.reprocessExistingAccruals(i.getArgument(0), i.getArgument(1));
             return null;
         }).when(loanAccrualsProcessingService).reprocessExistingAccruals(any(), anyBoolean());
+        final LoanIncomePostingService incomePostingService = new LoanIncomePostingServiceImpl(businessEventNotifierService,
+                configurationDomainService, loanRepositoryWrapper, loanTransactionRepository, mock(LoanBalanceService.class),
+                journalEntryPoster, accrualTransactionService);
+        doAnswer(i -> {
+            incomePostingService.processIncomePostingAndAccruals(i.getArgument(0), i.getArgument(1));
+            return null;
+        }).when(loanAccrualsProcessingService).processIncomePostingAndAccruals(any(), anyBoolean());
 
         underTest = new LoanScheduleMaintenanceWritePlatformServiceImpl(loanRepositoryWrapper, mock(LoanAssembler.class),
                 mock(HolidayRepositoryWrapper.class), configurationDomainService, mock(WorkingDaysRepositoryWrapper.class),
-                businessEventNotifierService, mock(LoanUtilService.class), mock(LoanAccountService.class),
-                new LoanAccrualTransactionBusinessEventServiceImpl(businessEventNotifierService, loanTransactionRepository),
-                loanAccrualsProcessingService, mock(LoanScheduleService.class), mock(LoanBalanceService.class),
-                mock(LoanWriteServiceHelper.class), loanTransactionRepository);
+                businessEventNotifierService, mock(LoanUtilService.class), mock(LoanAccountService.class), loanAccrualsProcessingService,
+                mock(LoanScheduleService.class), mock(LoanBalanceService.class), mock(LoanWriteServiceHelper.class));
     }
 
     @AfterEach
@@ -182,15 +191,44 @@ class LoanScheduleMaintenanceMeetingChangeEventsTest {
     }
 
     @Test
-    void meetingChangeRaisesTheEventOfAnAccrualCreatedAfterTheReprocessing() {
-        final long newAccrualId = 12L;
-        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(true);
-        doAnswer(i -> transactions.add(transaction(newAccrualId, LoanTransactionType.ACCRUAL, LAST_DUE_DATE)))
-                .when(loanAccrualsProcessingService).processIncomePostingAndAccruals(loan, false);
+    void meetingChangePostsTheJournalEntriesOfAnAccrualReplacedForCompounding() {
+        final LocalDate compoundingDate = LAST_DUE_DATE.minusDays(2);
+        final LoanTransaction oldAccrual = transaction(REPLACED_ACCRUAL_ID, LoanTransactionType.ACCRUAL, compoundingDate);
+        when(oldAccrual.getAmount()).thenReturn(BigDecimal.ONE);
+        transactions.clear();
+        transactions.add(oldAccrual);
+        enableCompoundingPostedAsTransaction(compoundingDate, BigDecimal.TWO);
+        when(loanTransactionRepository.findNonReversedByLoanAndTypesAndDate(loan,
+                Set.of(LoanTransactionType.ACCRUAL, LoanTransactionType.ACCRUAL_ADJUSTMENT), compoundingDate))
+                .thenReturn(Optional.of(oldAccrual));
+        when(loanTransactionRepository.save(any())).thenAnswer(i -> {
+            final LoanTransaction saved = i.getArgument(0);
+            saved.setId(saved.isAccrual() ? NEW_ACCRUAL_ID : INCOME_POSTING_ID);
+            return saved;
+        });
 
         moveMeeting();
 
-        assertEquals(List.of(newAccrualId), eventTransactionIds(LoanAccrualTransactionCreatedBusinessEvent.class));
+        final ArgumentCaptor<LoanTransaction> posted = ArgumentCaptor.captor();
+        verify(journalEntryPoster, atLeast(1)).postJournalEntriesForLoanTransaction(posted.capture(), eq(false), eq(false));
+        assertEquals(List.of(INCOME_POSTING_ID, REPLACED_ACCRUAL_ID, NEW_ACCRUAL_ID),
+                posted.getAllValues().stream().map(LoanTransaction::getId).toList());
+        assertEquals(List.of(REPLACED_ACCRUAL_ID), eventTransactionIds(LoanAccrualAdjustmentTransactionBusinessEvent.class));
+        assertEquals(List.of(NEW_ACCRUAL_ID), eventTransactionIds(LoanAccrualTransactionCreatedBusinessEvent.class));
+    }
+
+    private void enableCompoundingPostedAsTransaction(final LocalDate compoundingDate, final BigDecimal amount) {
+        final LoanInterestRecalculationDetails recalculationDetails = mock(LoanInterestRecalculationDetails.class);
+        when(recalculationDetails.isCompoundingToBePostedAsTransaction()).thenReturn(true);
+        when(recalculationDetails.getInterestRecalculationCompoundingMethod()).thenReturn(InterestRecalculationCompoundingMethod.INTEREST);
+        final LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getDueDate()).thenReturn(LAST_DUE_DATE);
+        when(installment.getLoanCompoundingDetails())
+                .thenReturn(Set.of(new LoanInterestRecalcualtionAdditionalDetails(compoundingDate, amount)));
+        when(loan.getCurrency()).thenReturn(new MonetaryCurrency("USD", 2, null));
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(true);
+        when(loan.getLoanInterestRecalculationDetails()).thenReturn(recalculationDetails);
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
     }
 
     private void moveMeeting() {

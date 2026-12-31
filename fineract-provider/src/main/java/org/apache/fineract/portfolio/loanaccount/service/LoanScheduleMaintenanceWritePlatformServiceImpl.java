@@ -49,7 +49,6 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
@@ -63,12 +62,10 @@ public class LoanScheduleMaintenanceWritePlatformServiceImpl implements LoanSche
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanUtilService loanUtilService;
     private final LoanAccountService loanAccountService;
-    private final LoanAccrualTransactionBusinessEventService loanAccrualTransactionBusinessEventService;
     private final LoanAccrualsProcessingService loanAccrualsProcessingService;
     private final LoanScheduleService loanScheduleService;
     private final LoanBalanceService loanBalanceService;
     private final LoanWriteServiceHelper loanWriteServiceHelper;
-    private final LoanTransactionRepository loanTransactionRepository;
 
     @Transactional
     @Override
@@ -142,14 +139,11 @@ public class LoanScheduleMaintenanceWritePlatformServiceImpl implements LoanSche
                 }
 
                 loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
-                // the events of these transactions are already raised, only the ones created below still need one
-                existingTransactionIds.addAll(loanTransactionRepository.findTransactionIdsByLoan(loan));
                 if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
-                    loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, false);
+                    loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
                 }
                 loanWriteServiceHelper.saveLoanWithDataIntegrityViolationChecks(loan);
                 businessEventNotifierService.notifyPostBusinessEvent(new LoanRescheduledDueCalendarChangeBusinessEvent(loan));
-                loanAccrualTransactionBusinessEventService.raiseBusinessEventForAccrualTransactions(loan, existingTransactionIds);
             }
         }
     }
