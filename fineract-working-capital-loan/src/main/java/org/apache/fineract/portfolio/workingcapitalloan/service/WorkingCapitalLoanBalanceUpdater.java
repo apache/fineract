@@ -31,9 +31,12 @@ import org.springframework.stereotype.Component;
  * drive it explicitly.
  *
  * <p>
- * All mutations <strong>accumulate</strong> (never overwrite); the reprocessing replay resets the buckets to zero
- * before replaying, so accumulating per transaction rebuilds the correct running state. Persistence stays with the
- * caller.
+ * {@link #apply(WorkingCapitalLoanBalance, WorkingCapitalLoanAllocationPlan)} <strong>accumulates</strong> into the
+ * running-paid buckets (never overwriting); the reprocessing replay resets the buckets to zero before replaying, so
+ * accumulating per transaction rebuilds the correct running state. In contrast,
+ * {@link #applyDiscountChange(WorkingCapitalLoanBalance, BigDecimal, boolean)} adjusts discount/principal balances and
+ * may clamp or overwrite {@code principalPaid} and {@code overpaymentAmount} when {@code totalPrincipalDue} falls at or
+ * below {@code principalPaid}. Persistence stays with the caller.
  */
 @Component
 public class WorkingCapitalLoanBalanceUpdater {

@@ -24,16 +24,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanApprovedBusinessEvent;
-import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanRejectedBusinessEvent;
-import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanStatusChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanUndoApprovalBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -42,9 +39,7 @@ import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanConsta
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanEvent;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanLifecycleStateMachine;
-import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanNote;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanNotFoundException;
-import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanNoteRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.serialization.WorkingCapitalLoanDataValidator;
 import org.apache.fineract.useradministration.domain.AppUser;
@@ -60,9 +55,10 @@ public class WorkingCapitalLoanApprovalWriteServiceImpl implements WorkingCapita
     private final WorkingCapitalLoanDataValidator validator;
     private final WorkingCapitalLoanLifecycleStateMachine stateMachine;
     private final FromJsonHelper fromApiJsonHelper;
-    private final WorkingCapitalLoanNoteRepository noteRepository;
     private final WorkingCapitalLoanAmortizationScheduleWriteService amortizationScheduleWriteService;
     private final BusinessEventNotifierService businessEventNotifierService;
+    private final WorkingCapitalLoanNoteHelper noteHelper;
+    private final WorkingCapitalLoanEventNotifier eventNotifier;
 
     @Override
     public CommandProcessingResult approveApplication(final Long loanId, final JsonCommand command) {
@@ -122,11 +118,11 @@ public class WorkingCapitalLoanApprovalWriteServiceImpl implements WorkingCapita
 
         this.amortizationScheduleWriteService.generateAndSaveAmortizationScheduleOnApproval(loan);
 
-        createNote(command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName), loan);
+        noteHelper.createNote(command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName), loan);
 
         businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanApprovedBusinessEvent(loan));
-        notifyBalanceChanged(loan);
-        notifyStatusChanged(loan, oldStatus);
+        eventNotifier.notifyBalanceChanged(loan);
+        eventNotifier.notifyStatusChanged(loan, oldStatus);
 
         final Map<String, Object> changes = new LinkedHashMap<>();
         changes.put(WorkingCapitalLoanConstants.approvedOnDateParamName, approvedOnDate);
@@ -180,11 +176,11 @@ public class WorkingCapitalLoanApprovalWriteServiceImpl implements WorkingCapita
 
         this.loanRepository.saveAndFlush(loan);
 
-        createNote(command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName), loan);
+        noteHelper.createNote(command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName), loan);
 
         businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanUndoApprovalBusinessEvent(loan));
-        notifyBalanceChanged(loan);
-        notifyStatusChanged(loan, oldStatus);
+        eventNotifier.notifyBalanceChanged(loan);
+        eventNotifier.notifyStatusChanged(loan, oldStatus);
 
         final Map<String, Object> changes = new LinkedHashMap<>();
         changes.put("status", loan.getLoanStatus());
@@ -223,10 +219,10 @@ public class WorkingCapitalLoanApprovalWriteServiceImpl implements WorkingCapita
 
         this.loanRepository.saveAndFlush(loan);
 
-        createNote(command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName), loan);
+        noteHelper.createNote(command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName), loan);
 
         businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanRejectedBusinessEvent(loan));
-        notifyStatusChanged(loan, oldStatus);
+        eventNotifier.notifyStatusChanged(loan, oldStatus);
 
         final Map<String, Object> changes = new LinkedHashMap<>();
         changes.put(WorkingCapitalLoanConstants.rejectedOnDateParamName, rejectedOnDate);
@@ -243,22 +239,5 @@ public class WorkingCapitalLoanApprovalWriteServiceImpl implements WorkingCapita
                 .withLoanId(loanId) //
                 .with(changes) //
                 .build();
-    }
-
-    private void createNote(final String noteText, final WorkingCapitalLoan loan) {
-        if (StringUtils.isNotBlank(noteText)) {
-            final WorkingCapitalLoanNote note = WorkingCapitalLoanNote.create(loan, noteText);
-            this.noteRepository.save(note);
-        }
-    }
-
-    private void notifyStatusChanged(final WorkingCapitalLoan loan, final LoanStatus oldStatus) {
-        if (oldStatus != loan.getLoanStatus()) {
-            businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanStatusChangedBusinessEvent(loan));
-        }
-    }
-
-    private void notifyBalanceChanged(final WorkingCapitalLoan loan) {
-        businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanBalanceChangedBusinessEvent(loan));
     }
 }

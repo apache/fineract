@@ -29,10 +29,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.Page;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.investor.data.ExternalTransferLoanProductAttributesData;
 import org.apache.fineract.investor.data.ExternalTransferLoanProductAttributesTemplateData;
 import org.apache.fineract.investor.data.attribute.ExcludedTransactionTypesExternalAssetOwnerLoanProductAttribute;
@@ -51,10 +56,13 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
 
 @ExtendWith(MockitoExtension.class)
 public class ExternalAssetOwnerLoanProductAttributesReadServiceTest {
@@ -204,6 +212,36 @@ public class ExternalAssetOwnerLoanProductAttributesReadServiceTest {
         verify(loanProductRepository, times(1)).existsById(loanProductId);
         verifyNoInteractions(externalAssetOwnerLoanProductAttributesRepository);
         verifyNoInteractions(mapper);
+    }
+
+    /**
+     * The cache key holds the loan product id and the attribute key. Concatenated with nothing in between, loan product
+     * 1 with attribute key "23" and loan product 12 with attribute key "3" both key on "123", and the read path does
+     * not reject a numeric attribute key.
+     */
+    @Test
+    void theCacheKeyKeepsTheLoanProductIdApartFromTheAttributeKey() {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
+        try {
+            final String first = cacheKey(Map.of("loanProductId", 1L, "attributeKey", "23"));
+            final String second = cacheKey(Map.of("loanProductId", 12L, "attributeKey", "3"));
+
+            assertEquals(2, Stream.of(first, second).collect(Collectors.toSet()).size(),
+                    "two different requests must not share a key: " + first);
+        } finally {
+            ThreadLocalContextUtil.reset();
+        }
+    }
+
+    private static String cacheKey(final Map<String, Object> arguments) {
+        final Method method = Arrays.stream(ExternalAssetOwnerLoanProductAttributesReadServiceImpl.class.getDeclaredMethods())
+                .filter(candidate -> candidate.getName().equals("retrieveAllLoanProductAttributesByLoanProductId")
+                        && candidate.isAnnotationPresent(Cacheable.class))
+                .findFirst().orElseThrow(() -> new AssertionError("retrieveAllLoanProductAttributesByLoanProductId is not cached"));
+        final StandardEvaluationContext evaluationContext = new StandardEvaluationContext();
+        arguments.forEach(evaluationContext::setVariable);
+        return new SpelExpressionParser().parseExpression(method.getAnnotation(Cacheable.class).key()).getValue(evaluationContext,
+                String.class);
     }
 
     private static Stream<Arguments> testRetrieveAllLoanProductAttributesByLoanProductIdDataProvider() {

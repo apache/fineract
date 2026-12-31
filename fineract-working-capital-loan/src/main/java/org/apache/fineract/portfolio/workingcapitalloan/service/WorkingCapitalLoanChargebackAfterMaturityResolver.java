@@ -51,6 +51,7 @@ public class WorkingCapitalLoanChargebackAfterMaturityResolver {
             LoanTransactionType.DISCOUNT_FEE);
 
     private final WorkingCapitalLoanTransactionRepository transactionRepository;
+    private final WorkingCapitalLoanChargedBackChargeTracker chargedBackChargeTracker;
 
     /**
      * The chargebacks after the maturity date, in date order. Save the transactions and their allocations before you
@@ -58,19 +59,18 @@ public class WorkingCapitalLoanChargebackAfterMaturityResolver {
      *
      * <p>
      * When two chargebacks follow one payoff, only the first one is after the maturity date. The second one comes when
-     * principal is already owed again. On one day the payments come first, then the refunds, then the chargebacks. A
+     * an amount is already owed again. On one day the payments come first, then the refunds, then the chargebacks. A
      * chargeback that an overpayment pays in full makes no principal owed, so it is not in the result.
      */
     public List<ChargebackAfterMaturity> resolve(final WorkingCapitalLoan loan) {
         final Long loanId = loan.getId();
         // Most loans have no chargeback, so they need only this query.
-        final List<TransactionDateAndAmountHolder> chargebackPrincipals = transactionRepository
-                .fetchTransactionDateAndPrincipalPortion(loanId, List.of(LoanTransactionType.CHARGEBACK)).stream()
-                .filter(chargeback -> MathUtil.isGreaterThanZero(chargeback.transactionAmount())).toList();
-        if (chargebackPrincipals.isEmpty()) {
+        final List<TransactionDateAndAmountHolder> chargebacksDueAgain = transactionRepository.fetchChargebackDateAndAmountDueAgain(loanId)
+                .stream().filter(chargeback -> MathUtil.isGreaterThanZero(chargeback.transactionAmount())).toList();
+        if (chargebacksDueAgain.isEmpty()) {
             return List.of();
         }
-        final PrincipalChanges changes = principalChanges(loanId);
+        final BalanceChanges changes = balanceChanges(loan);
 
         final List<ChargebackAfterMaturity> result = new ArrayList<>();
         // Less than zero while the loan is overpaid.
@@ -86,7 +86,7 @@ public class WorkingCapitalLoanChargebackAfterMaturityResolver {
                 paidOffOn = null;
             }
             if (paidOffOn != null && DateUtils.isBefore(paidOffOn, date)
-                    && MathUtil.isGreaterThanZero(amountOn(chargebackPrincipals, date))) {
+                    && MathUtil.isGreaterThanZero(amountOn(chargebacksDueAgain, date))) {
                 result.add(new ChargebackAfterMaturity(date, paidOffOn));
             }
             owed = owed.add(amountOn(changes.chargedBack(), date));
@@ -98,11 +98,12 @@ public class WorkingCapitalLoanChargebackAfterMaturityResolver {
     }
 
     /**
-     * The principal that the customer owes at the end of each date with a transaction. It is zero while the loan is
-     * paid off or overpaid. Save the transactions and their allocations before you call this.
+     * The amount that the customer owes at the end of each date with a transaction: the principal and the charged-back
+     * fees and penalties. It is zero while the loan is paid off or overpaid. Save the transactions and their
+     * allocations before you call this.
      */
-    public NavigableMap<LocalDate, BigDecimal> principalOwedByDate(final WorkingCapitalLoan loan) {
-        final PrincipalChanges changes = principalChanges(loan.getId());
+    public NavigableMap<LocalDate, BigDecimal> amountOwedByDate(final WorkingCapitalLoan loan) {
+        final BalanceChanges changes = balanceChanges(loan);
         final NavigableMap<LocalDate, BigDecimal> result = new TreeMap<>();
         BigDecimal owed = BigDecimal.ZERO;
         for (final LocalDate date : changes.dates()) {
@@ -113,26 +114,33 @@ public class WorkingCapitalLoanChargebackAfterMaturityResolver {
         return result;
     }
 
-    private PrincipalChanges principalChanges(final Long loanId) {
+    private BalanceChanges balanceChanges(final WorkingCapitalLoan loan) {
+        final Long loanId = loan.getId();
         final List<TransactionDateAndAmountHolder> disbursed = transactionRepository.fetchTransactionDateAndAmount(loanId, DISBURSED_TYPES);
-        final List<TransactionDateAndAmountHolder> paid = Stream.concat(transactionRepository
-                .fetchTransactionDateAndAmountWithoutCharges(loanId, LoanTransactionType.getRepaymentLikeTransactionTypes()).stream(),
-                transactionRepository.fetchTransactionDateAndAmount(loanId, List.of(LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT)).stream())
-                .toList();
+        // The paid amounts do not include the payments of charges, because the charges are not part of the balance.
+        // The balance includes the charged-back fees and penalties, so their payments are added.
+        final List<TransactionDateAndAmountHolder> paidCharges = loan.getBalance() != null && loan.getBalance().hasChargedBackCharges()
+                ? chargedBackChargeTracker.reductions(loan)
+                : List.of();
+        final List<TransactionDateAndAmountHolder> paid = Stream.of(
+                transactionRepository.fetchTransactionDateAndAmountWithoutCharges(loanId,
+                        LoanTransactionType.getRepaymentLikeTransactionTypes()),
+                transactionRepository.fetchTransactionDateAndAmount(loanId, List.of(LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT)),
+                paidCharges).flatMap(List::stream).toList();
         final List<TransactionDateAndAmountHolder> refunded = transactionRepository.fetchTransactionDateAndAmount(loanId,
                 List.of(LoanTransactionType.CREDIT_BALANCE_REFUND));
         final List<TransactionDateAndAmountHolder> chargedBack = transactionRepository.findActiveChargebackAmounts(loanId);
         final List<LocalDate> dates = Stream.of(disbursed, paid, refunded, chargedBack).flatMap(List::stream)
                 .map(TransactionDateAndAmountHolder::transactionDate).distinct().sorted().toList();
-        return new PrincipalChanges(disbursed, paid, refunded, chargedBack, dates);
+        return new BalanceChanges(disbursed, paid, refunded, chargedBack, dates);
     }
 
     private static BigDecimal amountOn(final List<TransactionDateAndAmountHolder> amounts, final LocalDate date) {
         return TransactionDateAndAmountHolder.sumBetween(amounts, date, date);
     }
 
-    /** The transactions that change the principal owed, and their dates in order. */
-    private record PrincipalChanges(List<TransactionDateAndAmountHolder> disbursed, List<TransactionDateAndAmountHolder> paid,
+    /** The transactions that change the amount owed, and their dates in order. */
+    private record BalanceChanges(List<TransactionDateAndAmountHolder> disbursed, List<TransactionDateAndAmountHolder> paid,
             List<TransactionDateAndAmountHolder> refunded, List<TransactionDateAndAmountHolder> chargedBack, List<LocalDate> dates) {
     }
 }

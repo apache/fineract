@@ -33,8 +33,10 @@ import java.util.stream.Stream;
 import lombok.Setter;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.investor.data.ExternalAssetOwnerLoanProductAttributeRequestParameters;
 import org.apache.fineract.investor.data.attribute.ExcludedTransactionTypesExternalAssetOwnerLoanProductAttribute;
 import org.apache.fineract.investor.domain.ExternalAssetOwnerLoanProductAttributes;
@@ -62,6 +64,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -615,6 +620,48 @@ public class ExternalAssetOwnerLoanProductAttributesWriteServiceImplTest {
         Assertions.assertNotNull(cacheEvict, "createExternalAssetOwnerLoanProductAttribute must be annotated with @CacheEvict");
         Assertions.assertTrue(cacheEvict.allEntries(), "the whole attribute cache must be evicted on create");
         Assertions.assertArrayEquals(new String[] { "externalAssetOwnerLoanProductAttributes" }, cacheEvict.cacheNames());
+    }
+
+    /**
+     * Update evicts one key rather than the whole cache, so its key expression has to spell the key exactly as the read
+     * builds it. The two are written out separately, in two classes, and nothing but this test holds them together: an
+     * eviction keyed differently from the read matches no entry, and the read goes on answering the previous value
+     * until the entry expires. Both expressions are evaluated here against the same loan product and attribute key, and
+     * the keys they produce must be the same string.
+     */
+    @Test
+    public void testUpdateEvictsTheKeyThatTheReadCachedUnder() throws NoSuchMethodException {
+        final Long loanProductId = 12L;
+        final String attributeKey = "CAPITALIZED_INCOME_AMORTIZATION_STRATEGY";
+
+        final String evictKeyExpression = ExternalAssetOwnerLoanProductAttributesWriteServiceImpl.class
+                .getMethod("updateExternalAssetOwnerLoanProductAttribute", JsonCommand.class, String.class, String.class)
+                .getAnnotation(CacheEvict.class).key();
+        final String readKeyExpression = ExternalAssetOwnerLoanProductAttributesReadServiceImpl.class
+                .getMethod("retrieveAllLoanProductAttributesByLoanProductId", Long.class, String.class).getAnnotation(Cacheable.class)
+                .key();
+
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
+        try {
+            final JsonCommand command = createJsonCommand("{}", loanProductId, 1L);
+
+            final StandardEvaluationContext evictContext = new StandardEvaluationContext();
+            evictContext.setVariable("command", command);
+            evictContext.setVariable("attributeKey", attributeKey);
+
+            final StandardEvaluationContext readContext = new StandardEvaluationContext();
+            readContext.setVariable("loanProductId", loanProductId);
+            readContext.setVariable("attributeKey", attributeKey);
+
+            final SpelExpressionParser parser = new SpelExpressionParser();
+            final String evictKey = parser.parseExpression(evictKeyExpression).getValue(evictContext, String.class);
+            final String readKey = parser.parseExpression(readKeyExpression).getValue(readContext, String.class);
+
+            Assertions.assertEquals(readKey, evictKey,
+                    "the update eviction must name the key the read cached under, or the stale value is served on");
+        } finally {
+            ThreadLocalContextUtil.reset();
+        }
     }
 
     private static Stream<Arguments> externalAssetOwnerLoanProductAttributeApiRequestDataValidationErrors() {

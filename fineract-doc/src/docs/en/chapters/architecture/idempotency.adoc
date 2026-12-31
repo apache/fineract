@@ -33,6 +33,7 @@ In batch requests, you can set the idempotency key for every batch item, in the 
 
 * When the request is already executed and completed, the system will return a `x-served-from-cache` header with the value `true` in the response and return the original request body.
 * When the request is already executed but still not completed, the system will return a HTTP 425 Too Early error code
+* When the request has been in that state for longer than `fineract.command.idempotency.claim-timeout`, the system will return a HTTP 409 Conflict error code instead, see <<A claim that never finishes>>
 * When the request is not executed, the system runs it normally and stores the result in the date
 
 
@@ -218,8 +219,12 @@ it: set the timeout comfortably above the slowest command rather than tightly, b
 telling a caller their request failed while it is still running.
 
 The timeout is on by default, at 10 minutes. Setting `claim-timeout` to `0` (or leaving it empty) switches it off: an
-unfinished claim is then answered `425 Too Early` for as long as it stays unfinished, which is what the legacy command
-processing does. A negative value is refused at startup.
+unfinished claim is then answered `425 Too Early` for as long as it stays unfinished. A negative value is refused at
+startup.
+
+The legacy command processing reads the same setting. A command that still goes through it and has been
+`UNDER_PROCESSING` for longer than `claim-timeout` gets the same `409 Conflict` with the same text for a repeat of its
+key, and its row is left as it is.
 
 IMPORTANT: The key is refused, not released. The command that claimed it may have reached the database before whatever
 stopped it, so running it again is exactly the duplicate this mechanism exists to prevent. Whether the original took

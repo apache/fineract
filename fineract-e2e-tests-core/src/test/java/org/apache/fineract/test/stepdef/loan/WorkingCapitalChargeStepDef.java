@@ -373,6 +373,8 @@ public class WorkingCapitalChargeStepDef extends AbstractStepDef {
                         charge.getAmountPaid() == null ? null : new Utils.DoubleFormatter(charge.getAmountPaid().doubleValue()).format());
                 case "Amount Waived" -> actualValues.add(charge.getAmountWaived() == null ? null
                         : new Utils.DoubleFormatter(charge.getAmountWaived().doubleValue()).format());
+                case "Amount Charged Back" -> actualValues.add(charge.getAmountChargedBack() == null ? null
+                        : new Utils.DoubleFormatter(charge.getAmountChargedBack().doubleValue()).format());
                 case "Amount Outstanding" -> actualValues.add(charge.getAmountOutstanding() == null ? null
                         : new Utils.DoubleFormatter(charge.getAmountOutstanding().doubleValue()).format());
                 case "Paid" -> actualValues.add(charge.getPaid() == null ? null : String.valueOf(charge.getPaid()));

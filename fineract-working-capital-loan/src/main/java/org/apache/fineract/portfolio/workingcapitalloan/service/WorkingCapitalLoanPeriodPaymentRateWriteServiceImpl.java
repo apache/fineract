@@ -38,11 +38,9 @@ import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanConsta
 import org.apache.fineract.portfolio.workingcapitalloan.calc.ProjectedAmortizationScheduleModel;
 import org.apache.fineract.portfolio.workingcapitalloan.calc.ProjectedAmortizationScheduleModel.RateChangeSolve;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
-import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanNote;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodPaymentRateChange;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodPaymentRateHistoryHelper;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanNotFoundException;
-import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanNoteRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanPeriodPaymentRateChangeRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.serialization.WorkingCapitalLoanDataValidator;
@@ -59,8 +57,8 @@ public class WorkingCapitalLoanPeriodPaymentRateWriteServiceImpl implements Work
     private final FromJsonHelper fromApiJsonHelper;
     private final WorkingCapitalLoanPeriodPaymentRateChangeRepository rateChangeRepository;
     private final WorkingCapitalLoanAmortizationScheduleWriteService amortizationScheduleWriteService;
-    private final WorkingCapitalLoanNoteRepository noteRepository;
     private final BusinessEventNotifierService businessEventNotifierService;
+    private final WorkingCapitalLoanNoteHelper noteHelper;
 
     @Override
     @Transactional
@@ -124,7 +122,7 @@ public class WorkingCapitalLoanPeriodPaymentRateWriteServiceImpl implements Work
         recordCalculatedValues(rateChange, model);
 
         final String noteText = command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName);
-        createNote(noteText, loan);
+        noteHelper.createNote(noteText, loan);
         this.loanRepository.saveAndFlush(loan);
 
         businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanPeriodPaymentRateChangedBusinessEvent(loan));
@@ -153,12 +151,5 @@ public class WorkingCapitalLoanPeriodPaymentRateWriteServiceImpl implements Work
         }
         rateChange.applyCalculatedValues(solve.calculatedAnnualEir(), solve.periodPayment().getAmount(), solve.term());
         this.rateChangeRepository.save(rateChange);
-    }
-
-    private void createNote(final String noteText, final WorkingCapitalLoan loan) {
-        if (StringUtils.isNotBlank(noteText)) {
-            final WorkingCapitalLoanNote note = WorkingCapitalLoanNote.create(loan, noteText);
-            this.noteRepository.save(note);
-        }
     }
 }

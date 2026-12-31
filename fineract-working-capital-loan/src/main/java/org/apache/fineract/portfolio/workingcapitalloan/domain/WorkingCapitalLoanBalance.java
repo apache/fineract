@@ -32,6 +32,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.apache.fineract.infrastructure.core.domain.AbstractAuditableWithUTCDateTimeCustom;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
+import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAllocationPlan;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetails;
 
 /**
@@ -74,17 +75,32 @@ public class WorkingCapitalLoanBalance extends AbstractAuditableWithUTCDateTimeC
     @Setter
     private BigDecimal principalChargedBack = BigDecimal.ZERO;
 
+    /** All fees that are due: the fee charges plus {@link #feeChargedBack}. */
     @Column(name = "fee", scale = 6, precision = 19, nullable = false)
     @Setter
     private BigDecimal fee = BigDecimal.ZERO;
+
+    /**
+     * The part of {@link #fee} that comes from chargebacks: the fees that are due again on the original charges, less
+     * what the overpayment paid back at once.
+     */
+    @Column(name = "fee_charged_back", scale = 6, precision = 19, nullable = false)
+    @Setter
+    private BigDecimal feeChargedBack = BigDecimal.ZERO;
 
     @Column(name = "fee_paid", scale = 6, precision = 19, nullable = false)
     @Setter
     private BigDecimal feePaid = BigDecimal.ZERO;
 
+    /** All penalties that are due: the penalty charges plus {@link #penaltyChargedBack}. */
     @Column(name = "penalty", scale = 6, precision = 19, nullable = false)
     @Setter
     private BigDecimal penalty = BigDecimal.ZERO;
+
+    /** The part of {@link #penalty} that comes from chargebacks, as {@link #feeChargedBack}. */
+    @Column(name = "penalty_charged_back", scale = 6, precision = 19, nullable = false)
+    @Setter
+    private BigDecimal penaltyChargedBack = BigDecimal.ZERO;
 
     @Column(name = "penalty_paid", scale = 6, precision = 19, nullable = false)
     @Setter
@@ -174,28 +190,40 @@ public class WorkingCapitalLoanBalance extends AbstractAuditableWithUTCDateTimeC
     }
 
     /**
-     * Books a chargeback of {@code amount} on the balance: the overpayment pays it back as far as it reaches, and the
-     * rest is principal owed again. The paid columns are left alone, so the charged-back repayment keeps counting as
-     * paid on its own date.
-     *
-     * @return the part of the chargeback the overpayment paid back; the remainder is the principal charged back
+     * Books the split of a chargeback on the balance. The principal, fee and penalty portions are owed again, and the
+     * overpayment portion is the part that the overpayment paid back at once. The paid columns do not change, so the
+     * charged-back repayment counts as paid on its own date.
      */
-    public BigDecimal applyChargeback(final BigDecimal amount) {
-        final BigDecimal chargebackAmount = MathUtil.nullToZero(amount);
-        final BigDecimal overpayment = MathUtil.nullToZero(getOverpaymentAmount());
-        final BigDecimal overpaymentConsumed = chargebackAmount.min(overpayment).max(BigDecimal.ZERO);
-        this.overpaymentAmount = overpayment.subtract(overpaymentConsumed);
-        this.principalChargedBack = MathUtil.nullToZero(getPrincipalChargedBack()).add(chargebackAmount.subtract(overpaymentConsumed));
-        return overpaymentConsumed;
+    public void applyChargeback(final WorkingCapitalLoanAllocationPlan split) {
+        this.overpaymentAmount = MathUtil.nullToZero(getOverpaymentAmount()).subtract(split.overpaymentPortion());
+        this.principalChargedBack = MathUtil.nullToZero(getPrincipalChargedBack()).add(split.principalPortion());
+        this.fee = MathUtil.nullToZero(getFee()).add(split.feeChargesPortion());
+        this.feeChargedBack = MathUtil.nullToZero(getFeeChargedBack()).add(split.feeChargesPortion());
+        this.penalty = MathUtil.nullToZero(getPenalty()).add(split.penaltyChargesPortion());
+        this.penaltyChargedBack = MathUtil.nullToZero(getPenaltyChargedBack()).add(split.penaltyChargesPortion());
     }
 
     /**
-     * Takes back what {@link #applyChargeback(BigDecimal)} booked: the principal charged back and the overpayment it
-     * used up.
+     * Removes what a chargeback without a fee or penalty portion booked: the principal charged back and the overpayment
+     * it used. A chargeback with these portions is undone by a replay, because it also changes the charges.
      */
     public void undoChargeback(final BigDecimal principalPortion, final BigDecimal overpaymentPortion) {
         this.principalChargedBack = MathUtil.nullToZero(getPrincipalChargedBack()).subtract(MathUtil.nullToZero(principalPortion));
         this.overpaymentAmount = MathUtil.nullToZero(getOverpaymentAmount()).add(MathUtil.nullToZero(overpaymentPortion));
+    }
+
+    /** Removes the effect of all chargebacks before a replay books them again. */
+    public void resetChargebacks() {
+        this.principalChargedBack = BigDecimal.ZERO;
+        this.fee = MathUtil.nullToZero(getFee()).subtract(MathUtil.nullToZero(getFeeChargedBack()));
+        this.feeChargedBack = BigDecimal.ZERO;
+        this.penalty = MathUtil.nullToZero(getPenalty()).subtract(MathUtil.nullToZero(getPenaltyChargedBack()));
+        this.penaltyChargedBack = BigDecimal.ZERO;
+    }
+
+    /** Whether a chargeback made a fee or a penalty due again. */
+    public boolean hasChargedBackCharges() {
+        return MathUtil.isGreaterThanZero(getFeeChargedBack()) || MathUtil.isGreaterThanZero(getPenaltyChargedBack());
     }
 
     public BigDecimal getTotalPrincipalDue() {

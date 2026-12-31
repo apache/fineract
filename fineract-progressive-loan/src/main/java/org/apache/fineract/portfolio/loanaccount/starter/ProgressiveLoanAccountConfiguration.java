@@ -30,6 +30,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepositor
 import org.apache.fineract.portfolio.loanaccount.repository.LoanBuyDownFeeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeWindowHistoryRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanceReadService;
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanceReadServiceImpl;
@@ -104,10 +105,11 @@ public class ProgressiveLoanAccountConfiguration {
             LoanTransactionRepository loanTransactionRepository, LoanDeferredChargeBalanceRepository deferredChargeBalanceRepository,
             BusinessEventNotifierService businessEventNotifierService, ExternalIdFactory externalIdFactory,
             LoanJournalEntryPoster journalEntryPoster, LoanAmortizationAllocationService loanAmortizationAllocationService,
-            LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository) {
+            LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository,
+            LoanDeferredChargeWindowHistoryRepository loanDeferredChargeWindowHistoryRepository) {
         return new LoanDeferredChargeWritePlatformServiceImpl(loanTransactionRepository, deferredChargeBalanceRepository,
                 businessEventNotifierService, externalIdFactory, journalEntryPoster, loanAmortizationAllocationService,
-                loanAmortizationAllocationMappingRepository);
+                loanAmortizationAllocationMappingRepository, loanDeferredChargeWindowHistoryRepository);
     }
 
 }

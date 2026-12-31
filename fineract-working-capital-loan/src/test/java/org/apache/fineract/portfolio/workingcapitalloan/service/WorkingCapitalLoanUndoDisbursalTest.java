@@ -72,6 +72,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -109,6 +110,10 @@ public class WorkingCapitalLoanUndoDisbursalTest {
     private WorkingCapitalLoanBalanceRepository balanceRepository;
     @Mock
     private WorkingCapitalLoanPeriodPaymentRateChangeRepository rateChangeRepository;
+    @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+    @Mock
+    private WorkingCapitalLoanEventNotifier eventNotifier;
 
     @Mock
     private WorkingCapitalLoan loan;
@@ -126,6 +131,8 @@ public class WorkingCapitalLoanUndoDisbursalTest {
 
     @BeforeEach
     public void setUp() {
+        ReflectionTestUtils.setField(writePlatformService, "transactionHelper",
+                new WorkingCapitalLoanTransactionHelper(null, transactionRepository));
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "Asia/Kolkata", null));
         ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
         ThreadLocalContextUtil

@@ -1363,10 +1363,9 @@ public class LoanProductData implements Serializable {
 
     @Override
     public boolean equals(final Object obj) {
-        if (!(obj instanceof LoanProductData)) {
+        if (!(obj instanceof LoanProductData loanProductData)) {
             return false;
         }
-        final LoanProductData loanProductData = (LoanProductData) obj;
         return loanProductData.id.equals(this.id);
     }
 

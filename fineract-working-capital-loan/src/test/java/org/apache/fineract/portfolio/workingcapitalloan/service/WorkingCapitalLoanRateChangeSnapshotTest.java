@@ -61,6 +61,9 @@ class WorkingCapitalLoanRateChangeSnapshotTest {
     @Mock
     private ProjectedAmortizationScheduleModel model;
 
+    @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+
     @InjectMocks
     private WorkingCapitalLoanPeriodPaymentRateWriteServiceImpl service;
 

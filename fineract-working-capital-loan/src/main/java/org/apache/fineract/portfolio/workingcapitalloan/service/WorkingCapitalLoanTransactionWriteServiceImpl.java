@@ -18,15 +18,13 @@
  */
 package org.apache.fineract.portfolio.workingcapitalloan.service;
 
-import com.google.gson.JsonElement;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.NotImplementedException;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepository;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
@@ -39,8 +37,6 @@ import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.event.business.domain.BusinessEvent;
-import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanBalanceChangedBusinessEvent;
-import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.loan.WorkingCapitalLoanStatusChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanChargebackTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.workingcapitalloan.transaction.WorkingCapitalLoanGoodwillCreditTransactionBusinessEvent;
@@ -52,23 +48,22 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationTypeEnum;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.paymentdetail.domain.PaymentDetail;
-import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanConstants;
 import org.apache.fineract.portfolio.workingcapitalloan.accounting.WorkingCapitalLoanAccountingProcessor;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBalance;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanCharge;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanEvent;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanLifecycleStateMachine;
-import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanNote;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionAllocation;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionFinder;
-import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionRelation;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionRelationRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanNotFoundException;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanTransactionNotFoundException;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanBalanceRepository;
-import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanNoteRepository;
+import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanChargePaidByRepository;
+import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanChargeRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionAllocationRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionRepository;
@@ -85,11 +80,9 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
     private final WorkingCapitalLoanDataValidator validator;
     private final WorkingCapitalLoanLifecycleStateMachine stateMachine;
     private final FromJsonHelper fromApiJsonHelper;
-    private final WorkingCapitalLoanNoteRepository noteRepository;
     private final ExternalIdFactory externalIdFactory;
     private final WorkingCapitalLoanTransactionRepository transactionRepository;
     private final WorkingCapitalLoanTransactionAllocationRepository allocationRepository;
-    private final PaymentDetailWritePlatformService paymentDetailService;
     private final WorkingCapitalLoanBalanceRepository balanceRepository;
     private final WorkingCapitalLoanAmortizationScheduleWriteService amortizationScheduleWriteService;
     private final CodeValueRepository codeValueRepository;
@@ -102,6 +95,12 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
     private final WorkingCapitalLoanTransactionProcessor transactionProcessor;
     private final WorkingCapitalLoanChargeAccrualService chargeAccrualService;
     private final WorkingCapitalLoanTransactionFinder transactionFinder;
+    private final WorkingCapitalLoanChargeRepository chargeRepository;
+    private final WorkingCapitalLoanChargePaidByRepository chargePaidByRepository;
+    private final WorkingCapitalLoanChargebackAllocator chargebackAllocator;
+    private final WorkingCapitalLoanNoteHelper noteHelper;
+    private final WorkingCapitalLoanEventNotifier eventNotifier;
+    private final WorkingCapitalLoanTransactionHelper transactionHelper;
 
     @Override
     public CommandProcessingResult makeRepayment(final Long loanId, final JsonCommand command) {
@@ -151,7 +150,7 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
         final Map<String, Object> changes = new LinkedHashMap<>();
         changes.put(WorkingCapitalLoanConstants.transactionDateParamName, transactionDate);
         changes.put(WorkingCapitalLoanConstants.transactionAmountParamName, transactionAmount);
-        final PaymentDetail paymentDetail = createAndPersistPaymentDetailFromCommand(command, changes);
+        final PaymentDetail paymentDetail = transactionHelper.createAndPersistPaymentDetailFromCommand(command, changes);
 
         final Long classificationId = command.longValueOfParameterNamed(WorkingCapitalLoanConstants.classificationIdParamName);
         final CodeValue classification = classificationId != null
@@ -194,7 +193,7 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
         // Closing an overpaid loan via a full credit balance refund must still recognize any pending charge accrual.
         chargeAccrualService.accrueOnClosure(loan, transactionProcessor.closureIncomeDate(loan, transactionDate));
         changes.put("status", loan.getLoanStatus());
-        handleNote(loan, command, changes);
+        noteHelper.handleNote(loan, command, changes);
 
         this.loanRepository.saveAndFlush(loan);
 
@@ -209,8 +208,8 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
         businessEventNotifierService.notifyPostBusinessEvent(
                 new WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent(creditBalanceRefundTransaction, loan.getId()));
 
-        notifyBalanceChanged(loan);
-        notifyStatusChanged(loan, oldStatus);
+        eventNotifier.notifyBalanceChanged(loan);
+        eventNotifier.notifyStatusChanged(loan, oldStatus);
 
         return new CommandProcessingResultBuilder() //
                 .withCommandId(command.commandId()) //
@@ -243,31 +242,36 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
         final Map<String, Object> changes = new LinkedHashMap<>();
         changes.put(WorkingCapitalLoanConstants.transactionDateParamName, transactionDate);
         changes.put(WorkingCapitalLoanConstants.transactionAmountParamName, transactionAmount);
-        final PaymentDetail paymentDetail = createAndPersistPaymentDetailFromCommand(command, changes);
+        final PaymentDetail paymentDetail = transactionHelper.createAndPersistPaymentDetailFromCommand(command, changes);
         final ExternalId txnExternalId = this.externalIdFactory.createFromCommand(command,
                 WorkingCapitalLoanConstants.externalIdParameterName);
 
         final WorkingCapitalLoanTransaction chargeback = WorkingCapitalLoanTransaction.chargeback(loan, transactionAmount, paymentDetail,
                 transactionDate, txnExternalId);
         this.transactionRepository.saveAndFlush(chargeback);
-        saveNewTransactionRelation(chargeback, originalTransaction, LoanTransactionRelationTypeEnum.CHARGEBACK);
+        transactionHelper.saveNewTransactionRelation(chargeback, originalTransaction, LoanTransactionRelationTypeEnum.CHARGEBACK);
 
-        // The overpayment pays the chargeback back as far as it reaches; the rest is principal owed again. The paid
-        // columns are left alone: the charged-back repayment still counts as paid on its own date.
+        // The overpayment pays the chargeback back as far as it reaches; the rest is owed again, as principal or on the
+        // charges that the repayment paid. The paid columns are left alone: the charged-back repayment still counts as
+        // paid on its own date.
         final WorkingCapitalLoanBalance balance = this.balanceRepository.findByWcLoan_Id(loan.getId())
                 .orElseThrow(() -> new GeneralPlatformDomainRuleException("error.msg.wc.loan.balance.not.found",
                         "No balance found for Working Capital Loan " + loan.getId(), loan.getId()));
-        final BigDecimal overpaymentPortion = balance.applyChargeback(transactionAmount);
-        final BigDecimal principalPortion = transactionAmount.subtract(overpaymentPortion);
-        final WorkingCapitalLoanTransactionAllocation allocation = WorkingCapitalLoanTransactionAllocation.forChargeback(chargeback,
-                principalPortion, overpaymentPortion);
+        final List<WorkingCapitalLoanCharge> charges = chargeRepository.findByLoanIdAndActiveTrueOrderByDueDateAscIdAsc(loanId);
+        final WorkingCapitalLoanTransactionAllocation allocation = chargebackAllocator
+                .allocate(loan, balance, charges, chargeback, originalTransaction,
+                        chargePaidByRepository.findByTransactionIdIn(List.of(originalTransaction.getId())), alreadyChargedBack)
+                .allocation();
         this.allocationRepository.saveAndFlush(allocation);
+        this.chargeRepository.saveAllAndFlush(charges);
+        this.transactionRepository.saveAndFlush(chargeback);
         this.balanceRepository.saveAndFlush(balance);
 
         // The principal owed again is a negative payment on the chargeback date in the amortization schedule: the money
         // collected goes down, the discount fee earned is read again at the lower total, and the expected payment of
-        // the day goes up. The charged-back repayment and everything before today stay as they are.
-        amortizationScheduleWriteService.applyChargeback(loan, transactionDate, principalPortion);
+        // the day goes up. The charged-back repayment and everything before today stay as they are. The fees and
+        // penalties owed again are not in the schedule, as the payments of charges are not.
+        amortizationScheduleWriteService.applyChargeback(loan, transactionDate, allocation.getPrincipalPortion());
 
         stateMachine.determineAndTransition(loan, transactionDate);
         final boolean reopened = loan.getLoanStatus() != oldStatus && loan.getLoanStatus() == LoanStatus.ACTIVE;
@@ -290,7 +294,7 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
 
         changes.put("status", loan.getLoanStatus());
         changes.put(WorkingCapitalLoanConstants.relatedResourceIdParamName, originalTransaction.getId());
-        handleNote(loan, command, changes);
+        noteHelper.handleNote(loan, command, changes);
         this.loanRepository.saveAndFlush(loan);
 
         accountingProcessor.postJournalEntries(loan, chargeback, allocation,
@@ -299,8 +303,8 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
                 loan.getLoanStatus() != oldStatus ? WorkingCapitalLoanDelinquencyClassificationMode.ALWAYS : delinquencyClassification);
 
         businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanChargebackTransactionBusinessEvent(chargeback, loanId));
-        notifyBalanceChanged(loan);
-        notifyStatusChanged(loan, oldStatus);
+        eventNotifier.notifyBalanceChanged(loan);
+        eventNotifier.notifyStatusChanged(loan, oldStatus);
 
         return new CommandProcessingResultBuilder() //
                 .withCommandId(command.commandId()) //
@@ -330,7 +334,7 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
         final Map<String, Object> changes = new LinkedHashMap<>();
         changes.put(WorkingCapitalLoanConstants.transactionDateParamName, transactionDate);
         changes.put(WorkingCapitalLoanConstants.transactionAmountParamName, transactionAmount);
-        final PaymentDetail paymentDetail = createAndPersistPaymentDetailFromCommand(command, changes);
+        final PaymentDetail paymentDetail = transactionHelper.createAndPersistPaymentDetailFromCommand(command, changes);
 
         final Long classificationId = command.longValueOfParameterNamed(WorkingCapitalLoanConstants.classificationIdParamName);
         final CodeValue classification = classificationId != null
@@ -340,8 +344,8 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
 
         final ExternalId txnExternalId = this.externalIdFactory.createFromCommand(command,
                 WorkingCapitalLoanConstants.externalIdParameterName);
-        final WorkingCapitalLoanTransaction transaction = resolveNewTransaction(transactionType, loan, transactionAmount, paymentDetail,
-                transactionDate, classification, txnExternalId);
+        final WorkingCapitalLoanTransaction transaction = transactionHelper.resolveNewTransaction(transactionType, loan, transactionAmount,
+                paymentDetail, transactionDate, classification, txnExternalId);
         this.transactionRepository.saveAndFlush(transaction);
 
         final WorkingCapitalLoanDelinquencyClassificationMode delinquencyClassification = transactionProcessor
@@ -349,14 +353,14 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
 
         changes.put("status", loan.getLoanStatus());
 
-        handleNote(loan, command, changes);
+        noteHelper.handleNote(loan, command, changes);
 
         this.loanRepository.saveAndFlush(loan);
         delinquencyClassificationService.classifyDelinquencyOnFinalState(loan, delinquencyClassification);
 
         notifyPostBusinessEvent(transactionType, transaction, loan);
-        notifyBalanceChanged(loan);
-        notifyStatusChanged(loan, oldStatus);
+        eventNotifier.notifyBalanceChanged(loan);
+        eventNotifier.notifyStatusChanged(loan, oldStatus);
 
         return new CommandProcessingResultBuilder() //
                 .withCommandId(command.commandId()) //
@@ -402,65 +406,5 @@ public class WorkingCapitalLoanTransactionWriteServiceImpl implements WorkingCap
         } else {
             breachScheduleService.generateInitialPeriod(loan);
         }
-    }
-
-    private WorkingCapitalLoanTransaction resolveNewTransaction(final LoanTransactionType transactionType, final WorkingCapitalLoan loan,
-            final BigDecimal transactionAmount, final PaymentDetail paymentDetail, final LocalDate transactionDate,
-            final CodeValue classification, final ExternalId txnExternalId) {
-        return switch (transactionType) {
-            case REPAYMENT -> WorkingCapitalLoanTransaction.repayment(loan, transactionAmount, paymentDetail, transactionDate,
-                    classification, txnExternalId);
-            case GOODWILL_CREDIT -> WorkingCapitalLoanTransaction.goodwillCredit(loan, transactionAmount, paymentDetail, transactionDate,
-                    classification, txnExternalId);
-            case PAYOUT_REFUND -> WorkingCapitalLoanTransaction.payoutRefund(loan, transactionAmount, paymentDetail, transactionDate,
-                    classification, txnExternalId);
-            case CHARGE_ADJUSTMENT ->
-                WorkingCapitalLoanTransaction.chargeAdjustment(loan, txnExternalId, transactionAmount, transactionDate, paymentDetail);
-            default -> throw new NotImplementedException("Missing implementation for : " + transactionType.getCode());
-        };
-    }
-
-    private PaymentDetail createAndPersistPaymentDetailFromCommand(final JsonCommand command, final Map<String, Object> changes) {
-        final JsonElement paymentDetailsElement = command.jsonElement(WorkingCapitalLoanConstants.paymentDetailsParamName);
-        if (paymentDetailsElement != null && paymentDetailsElement.isJsonNull()) {
-            return null;
-        }
-        if (paymentDetailsElement != null && paymentDetailsElement.isJsonObject()) {
-            final JsonCommand paymentDetailsCommand = JsonCommand.fromExistingCommand(command, paymentDetailsElement);
-            return paymentDetailService.createPaymentDetail(paymentDetailsCommand, changes);
-        }
-        return paymentDetailService.createPaymentDetail(command, changes);
-    }
-
-    private void saveNewTransactionRelation(final WorkingCapitalLoanTransaction fromTxn, final WorkingCapitalLoanTransaction toTxn,
-            final LoanTransactionRelationTypeEnum relationType) {
-        final WorkingCapitalLoanTransactionRelation relation = new WorkingCapitalLoanTransactionRelation(fromTxn, toTxn, relationType);
-        fromTxn.getLoanTransactionRelations().add(relation);
-        transactionRepository.saveAndFlush(fromTxn);
-    }
-
-    private void handleNote(final WorkingCapitalLoan loan, final JsonCommand command, final Map<String, Object> changes) {
-        final String noteText = command.stringValueOfParameterNamed(WorkingCapitalLoanConstants.noteParamName);
-        if (StringUtils.isNotBlank(noteText)) {
-            changes.put(WorkingCapitalLoanConstants.noteParamName, noteText);
-        }
-        createNote(noteText, loan);
-    }
-
-    private void createNote(final String noteText, final WorkingCapitalLoan loan) {
-        if (StringUtils.isNotBlank(noteText)) {
-            final WorkingCapitalLoanNote note = WorkingCapitalLoanNote.create(loan, noteText);
-            this.noteRepository.save(note);
-        }
-    }
-
-    private void notifyStatusChanged(final WorkingCapitalLoan loan, final LoanStatus oldStatus) {
-        if (oldStatus != loan.getLoanStatus()) {
-            businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanStatusChangedBusinessEvent(loan));
-        }
-    }
-
-    private void notifyBalanceChanged(final WorkingCapitalLoan loan) {
-        businessEventNotifierService.notifyPostBusinessEvent(new WorkingCapitalLoanBalanceChangedBusinessEvent(loan));
     }
 }

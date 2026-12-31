@@ -75,6 +75,10 @@ public class WorkingCapitalLoanUndoApprovalTest {
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
     @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+    @Mock
+    private WorkingCapitalLoanEventNotifier eventNotifier;
+    @Mock
     private WorkingCapitalLoan loan;
     @Mock
     private WorkingCapitalLoanProductRelatedDetails loanProductRelatedDetails;

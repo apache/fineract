@@ -94,6 +94,7 @@ import org.apache.fineract.portfolio.loanaccount.mapper.LoanTransactionMapper;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanBuyDownFeeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeWindowHistoryRepository;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.domain.LoanTermVariationsRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationTransitionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationValidator;
@@ -875,10 +876,13 @@ public class LoanAccountConfiguration {
             final BusinessEventNotifierService businessEventNotifierService, final LoanJournalEntryPoster journalEntryPoster,
             final ExternalIdFactory externalIdFactory, final LoanAmortizationAllocationService loanAmortizationAllocationService,
             final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService,
-            final ExternalAssetOwnerTransferRepository externalAssetOwnerTransferRepository) {
+            final ExternalAssetOwnerTransferRepository externalAssetOwnerTransferRepository,
+            final LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository,
+            final LoanDeferredChargeWindowHistoryRepository loanDeferredChargeWindowHistoryRepository) {
         return new LoanDeferredChargeAmortizationProcessingServiceImpl(loanTransactionRepository, loanDeferredChargeBalanceRepository,
                 businessEventNotifierService, journalEntryPoster, externalIdFactory, loanAmortizationAllocationService,
-                loanDeferredChargeWritePlatformService, externalAssetOwnerTransferRepository);
+                loanDeferredChargeWritePlatformService, externalAssetOwnerTransferRepository, loanAmortizationAllocationMappingRepository,
+                loanDeferredChargeWindowHistoryRepository);
     }
 
     @Bean

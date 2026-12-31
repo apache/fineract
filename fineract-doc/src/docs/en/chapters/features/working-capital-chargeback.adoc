@@ -1,0 +1,149 @@
+//
+// Licensed to the Apache Software Foundation (ASF) under one
+// or more contributor license agreements. See the NOTICE file
+// distributed with this work for additional information
+// regarding copyright ownership. The ASF licenses this file
+// to you under the Apache License, Version 2.0 (the
+// "License"); you may not use this file except in compliance
+// with the License. You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
+//
+
+= Working Capital Loan — Chargeback
+
+== Purpose
+
+A chargeback takes back a repayment, or a part of it. The customer then owes the amount again.
+
+This page describes how the system splits a chargeback, and two effects that are correct but can be a surprise.
+
+== API
+
+[source,http]
+----
+POST /working-capital-loans/{loanId}/transactions/{transactionId}?command=chargeback
+----
+
+* `transactionId` is the repayment. Other transaction types are not permitted.
+* One repayment can have more than one chargeback. The total of the chargebacks cannot be more than the repayment.
+* The loan must be active, closed (obligations met) or overpaid.
+
+== Split of the Amount
+
+The credit allocation strategy of the loan controls the split:
+
+* `PRINCIPAL_ONLY`: the full amount is principal. This is also the result when the loan has no rule.
+* `RULE_BASED`: the system takes the amount from the penalties, fees and principal that the repayment paid. The rule gives the order.
+
+With `RULE_BASED`, these rules also apply:
+
+* Each chargeback takes only the amounts that the earlier chargebacks of the same repayment did not take.
+* If the repayment paid more than one fee, the system takes the fees in the order of payment.
+* A fee or a penalty is due again on its original charge. The system does not record its income a second time.
+
+[[wc-chargeback-waiver]]
+== Waiver of a Fee That Is Due Again
+
+You can waive a fee or a penalty that a chargeback made due again. The transaction date of the waiver is the later of these dates:
+
+* The due date of the charge. If the due date is not in the past, this is the business date.
+* The date of the latest chargeback that made the charge due again.
+
+Thus, the waiver does not change what occurred before the chargeback:
+
+* If the charge-off is before the chargeback, the waiver does not change the charge-off.
+* If the charge-off is after the chargeback, the waiver decreases the charge-off, because the customer did not owe the fee on that date.
+* A replay does not remove the fee from the repayment that was charged back.
+* Other repayments can pay the part of the fee that is not waived. They do not pay the waived part.
+
+A replay can change the split of the chargeback, and the chargeback then takes back a smaller part of the fee. The repayment then pays only that part of the waived fee. The amount of the waiver does not change.
+
+== Overpaid Loans
+
+If the loan is overpaid, the overpayment pays the chargeback back immediately:
+
+. The system splits the chargeback as shown above.
+. The overpayment first pays the part of the repayment that was an overpayment.
+. The overpayment then pays the other parts. The default payment allocation rule gives the order.
+. The part that the overpayment does not pay is due again.
+
+[[wc-chargeback-partial-overpaid]]
+=== More Than One Chargeback on an Overpaid Loan
+
+On an overpaid loan, one full chargeback and two partial chargebacks can give a different split. The total amount due is the same.
+
+In this example, a repayment of 150 pays principal of 100 and a fee of 10. The overpayment is 40. The rule order is penalty, fee, principal.
+
+[cols="2,1,1,1"]
+|===
+|Chargebacks |Principal due again |Fee due again |Total
+
+|150
+|100
+|10
+|110
+
+|20, then 130
+|110
+|0
+|110
+|===
+
+The chargeback of 20 takes the fee of 10 and principal of 10. The overpayment pays the two amounts immediately, and an overpayment of 20 stays.
+
+The chargeback of 130 takes the other principal of 90 and the overpaid part of 40. The overpayment pays only 20 of the 40. The other 20 becomes principal.
+
+The sequence in which you charge back different repayments can have the same effect.
+
+[[wc-chargeback-replay]]
+== Effect of a Replay
+
+A backdated transaction or an undo can cause a replay. The replay does the allocation of all the transactions again, in date order. It splits each chargeback again from the new allocation of its repayment.
+
+The replay uses all the charges of the loan from the start. Thus, an earlier overpayment can pay a charge that was added later. Less overpayment is then available for a chargeback, and the amount due again from the chargeback increases.
+
+This can change the minimum payment of an earlier delinquency period. The total amount due does not change.
+
+Example:
+
+. A loan has a balance of 100. The customer pays 130 in January. The overpayment is 30.
+. A chargeback of 130 on 30 January makes 100 due again.
+. The customer pays 40 in February. The shortfall of that period is 60.
+. A fee of 12.50 is added in March.
+. A backdated repayment and its undo cause a replay. The January overpayment now pays the fee of 12.50, and the chargeback makes 112.50 due again.
+. The shortfall of the February period is now 72.50. The total amount due was 72.50 before the replay, and it is 72.50 after the replay.
+
+With `PRINCIPAL_ONLY`, the 12.50 moves from the fee to the principal. With `RULE_BASED`, it stays on the fee as a charged-back amount.
+
+== Accounting
+
+[cols="2,2,2"]
+|===
+|Part of the chargeback |Debit |Debit on a charged-off loan
+
+|Part that the overpayment pays
+|Overpayment Liability
+|Overpayment Liability
+
+|Principal
+|Loan Portfolio
+|Charge-off Expense, or Charge-off Fraud Expense
+
+|Fee
+|Fees Receivable
+|Income from Charge-off Fees
+
+|Penalty
+|Penalties Receivable
+|Income from Charge-off Penalties
+|===
+
+The credit is always to the Fund Source, for the full amount.

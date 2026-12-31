@@ -19,14 +19,17 @@
 package org.apache.fineract.organisation.teller.serialization;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.exception.InvalidJsonException;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
@@ -35,6 +38,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TellerCommandFromApiJsonDeserializerTest {
 
@@ -61,6 +66,14 @@ class TellerCommandFromApiJsonDeserializerTest {
                 () -> underTest.validateForCashTxnForCashier(cashTxnJson(null, "10 September 2022", "Test note", "USD")));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "-0.01", "-1000000" })
+    public void testCashTxnNonPositiveTxnAmountThrowsValidationException(final String txnAmount) {
+        assertPlatformValidationException("The parameter `txnAmount` must be greater than 0.",
+                "validation.msg.teller.txnAmount.not.greater.than.zero", () -> underTest
+                        .validateForCashTxnForCashier(cashTxnJson(new BigDecimal(txnAmount), "10 September 2022", "Test note", "USD")));
+    }
+
     @Test
     public void testCashTxnMissingTxnDateThrowsValidationException() {
         assertPlatformValidationException("The parameter `txnDate` is mandatory.", "validation.msg.teller.txnDate.cannot.be.blank",
@@ -79,6 +92,55 @@ class TellerCommandFromApiJsonDeserializerTest {
         assertPlatformValidationException("The parameter `currencyCode` exceeds max length of 3.",
                 "validation.msg.teller.currencyCode.exceeds.max.length", () -> underTest
                         .validateForCashTxnForCashier(cashTxnJson(BigDecimal.valueOf(1000), "10 September 2022", "Test note", "ABCD")));
+    }
+
+    /**
+     * isFullDay used to be unboxed right after it was validated, and a validator collects its errors instead of
+     * throwing, so a request that left isFullDay out answered HTTP 500 with a NullPointerException instead of the
+     * mandatory-parameter error the line above had just recorded.
+     */
+    @Test
+    void allocateCashierWithoutIsFullDayIsReportedAsAMissingParameter() throws JsonProcessingException {
+        assertPlatformValidationException("The parameter `isFullDay` is mandatory.", "validation.msg.teller.isFullDay.cannot.be.blank",
+                () -> underTest.validateForAllocateCashier(allocateCashierJson(null)));
+    }
+
+    @Test
+    void allocateCashierWithAnExplicitlyNullIsFullDayIsReportedAsAMissingParameter() throws JsonProcessingException {
+        final String json = allocateCashierJson(null).replace("\"endDate\"", "\"isFullDay\": null,\n  \"endDate\"");
+
+        assertPlatformValidationException("The parameter `isFullDay` is mandatory.", "validation.msg.teller.isFullDay.cannot.be.blank",
+                () -> underTest.validateForAllocateCashier(json));
+    }
+
+    @Test
+    void allocateCashierForAFullDayNeedsNoTimes() throws JsonProcessingException {
+        assertDoesNotThrow(() -> underTest.validateForAllocateCashier(allocateCashierJson(true)));
+    }
+
+    /**
+     * The errors of the two start-time parameters used to be reported against "startTime", which is not a parameter the
+     * command accepts, while the two end-time parameters were reported under their own names.
+     */
+    @Test
+    void allocateCashierForAHalfDayNamesTheTimeParametersItIsMissing() throws JsonProcessingException {
+        final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> underTest.validateForAllocateCashier(allocateCashierJson(false)));
+
+        assertEquals(List.of("hourStartTime", "minStartTime", "hourEndTime", "minEndTime"),
+                exception.getErrors().stream().map(ApiParameterError::getParameterName).toList());
+    }
+
+    @NonNull
+    private String allocateCashierJson(@Nullable Boolean isFullDay) throws JsonProcessingException {
+        final Map<String, Object> map = new HashMap<>();
+        map.put("dateFormat", "dd MMMM yyyy");
+        map.put("locale", "en");
+        map.put("staffId", 1L);
+        map.put("startDate", "10 September 2022");
+        map.put("endDate", "11 September 2022");
+        Optional.ofNullable(isFullDay).ifPresent(value -> map.put("isFullDay", value));
+        return createJsonCommand(map);
     }
 
     @NonNull

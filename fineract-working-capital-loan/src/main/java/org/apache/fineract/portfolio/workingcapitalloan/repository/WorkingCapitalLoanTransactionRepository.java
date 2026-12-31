@@ -159,6 +159,21 @@ public interface WorkingCapitalLoanTransactionRepository extends JpaRepository<W
             @Param("transactionTypes") List<LoanTransactionType> transactionTypes);
 
     /**
+     * The total amount that the non-reversed chargebacks of the loan made due again for each transaction date: the
+     * principal, fee and penalty portions. The part that the overpayment paid back at once is not included.
+     */
+    @Query("""
+            SELECT t.transactionDate, SUM(a.principalPortion + a.feeChargesPortion + a.penaltyChargesPortion)
+            FROM WorkingCapitalLoanTransaction t
+            JOIN t.allocation a
+            WHERE t.reversed = FALSE
+            AND t.wcLoan.id = :wcLoanId
+            AND t.transactionType = org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType.CHARGEBACK
+            GROUP BY t.transactionDate
+            """)
+    List<TransactionDateAndAmountHolder> fetchChargebackDateAndAmountDueAgain(@Param("wcLoanId") Long wcLoanId);
+
+    /**
      * The total amount of the non-reversed transactions of the given types that did not pay charges, for each
      * transaction date: the principal portion plus the overpayment portion.
      */

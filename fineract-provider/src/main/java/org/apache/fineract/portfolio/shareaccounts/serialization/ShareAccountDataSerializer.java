@@ -383,30 +383,35 @@ public class ShareAccountDataSerializer {
             Long requestedShares = this.fromApiJsonHelper.extractLongNamed(ShareAccountApiConstants.requestedshares_paramname, element);
             baseDataValidator.reset().parameter(ShareAccountApiConstants.requestedshares_paramname).value(requestedShares).notNull()
                     .longGreaterThanZero();
-            LocalDate applicationDate = null;
-            purchaseTransactionsList.clear();
-            if (this.fromApiJsonHelper.parameterExists(ShareAccountApiConstants.applicationdate_param, element)) {
-                applicationDate = this.fromApiJsonHelper.extractLocalDateNamed(ShareAccountApiConstants.applicationdate_param, element);
-                baseDataValidator.reset().parameter(ShareAccountApiConstants.applicationdate_param).value(applicationDate).notNull();
-            } else {
-                applicationDate = existingApplicationDate;
-            }
-            BigDecimal unitPrice = shareProduct.deriveMarketPrice(applicationDate);
-            ShareAccountTransaction transaction = new ShareAccountTransaction(applicationDate, requestedShares, unitPrice);
-            transaction.setPaymentDetail(existingPaymentDetail);
-            purchaseTransactionsList.add(transaction);
-            actualChanges.put(ShareAccountApiConstants.requestedshares_paramname, "Transaction");
+            // A share count sent as JSON null is already rejected above, and everything below unboxes it - the
+            // transaction's amount is shareValue.multiply(BigDecimal.valueOf(totalShares)) - so the request answered
+            // HTTP 500 instead. The create path guards the same two product checks the same way.
+            if (requestedShares != null) {
+                LocalDate applicationDate = null;
+                purchaseTransactionsList.clear();
+                if (this.fromApiJsonHelper.parameterExists(ShareAccountApiConstants.applicationdate_param, element)) {
+                    applicationDate = this.fromApiJsonHelper.extractLocalDateNamed(ShareAccountApiConstants.applicationdate_param, element);
+                    baseDataValidator.reset().parameter(ShareAccountApiConstants.applicationdate_param).value(applicationDate).notNull();
+                } else {
+                    applicationDate = existingApplicationDate;
+                }
+                BigDecimal unitPrice = shareProduct.deriveMarketPrice(applicationDate);
+                ShareAccountTransaction transaction = new ShareAccountTransaction(applicationDate, requestedShares, unitPrice);
+                transaction.setPaymentDetail(existingPaymentDetail);
+                purchaseTransactionsList.add(transaction);
+                actualChanges.put(ShareAccountApiConstants.requestedshares_paramname, "Transaction");
 
-            if (shareProduct.getMinimumClientShares() != null && requestedShares < shareProduct.getMinimumClientShares()) {
-                baseDataValidator.reset().parameter(ShareAccountApiConstants.requestedshares_paramname).value(requestedShares).failWithCode(
-                        "client.can.not.purchase.shares.lessthan.product.definition",
-                        "Client can not purchase shares less than product definition");
-            }
+                if (shareProduct.getMinimumClientShares() != null && requestedShares < shareProduct.getMinimumClientShares()) {
+                    baseDataValidator.reset().parameter(ShareAccountApiConstants.requestedshares_paramname).value(requestedShares)
+                            .failWithCode("client.can.not.purchase.shares.lessthan.product.definition",
+                                    "Client can not purchase shares less than product definition");
+                }
 
-            if (shareProduct.getMaximumClientShares() != null && requestedShares > shareProduct.getMaximumClientShares()) {
-                baseDataValidator.reset().parameter(ShareAccountApiConstants.requestedshares_paramname).value(requestedShares).failWithCode(
-                        "client.can.not.purchase.shares.morethan.product.definition",
-                        "Client can not purchase shares more than product definition");
+                if (shareProduct.getMaximumClientShares() != null && requestedShares > shareProduct.getMaximumClientShares()) {
+                    baseDataValidator.reset().parameter(ShareAccountApiConstants.requestedshares_paramname).value(requestedShares)
+                            .failWithCode("client.can.not.purchase.shares.morethan.product.definition",
+                                    "Client can not purchase shares more than product definition");
+                }
             }
         }
 
@@ -695,6 +700,7 @@ public class ShareAccountDataSerializer {
                     if (jsonObject.has("chargeId")) {
                         final Long id = jsonObject.get("chargeId").getAsLong();
                         BigDecimal amount = jsonObject.get("amount").getAsBigDecimal();
+                        validateChargeAmountNotNegative(amount);
                         final Charge charge = this.chargeRepository.findOneWithNotFoundDetection(id);
                         if (!currencyCode.equals(charge.getCurrencyCode())) {
                             final String errorMessage = "Charge and Share Account must have the same currency.";
@@ -1103,6 +1109,14 @@ public class ShareAccountDataSerializer {
         handleRedeemSharesChargeTransactions(account, transaction);
         actualChanges.put(ShareAccountApiConstants.requestedshares_paramname, transaction);
         return actualChanges;
+    }
+
+    private static void validateChargeAmountNotNegative(final BigDecimal amount) {
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        new DataValidatorBuilder(dataValidationErrors).resource("sharesaccount").parameter("amount").value(amount).zeroOrPositiveAmount();
+        if (!dataValidationErrors.isEmpty()) {
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
     }
 
     private void validateChargeAmountNotZero(BigDecimal amount) {

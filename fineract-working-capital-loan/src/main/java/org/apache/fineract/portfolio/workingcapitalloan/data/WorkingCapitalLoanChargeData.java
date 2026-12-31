@@ -61,6 +61,11 @@ public final class WorkingCapitalLoanChargeData {
 
     private final BigDecimal amountWaived;
 
+    /**
+     * The paid amount that chargebacks made due again. Included in {@code amountOutstanding}, not in {@code amount}.
+     */
+    private final BigDecimal amountChargedBack;
+
     private final BigDecimal amountOutstanding;
 
     private final List<ChargeData> chargeOptions;
@@ -80,8 +85,8 @@ public final class WorkingCapitalLoanChargeData {
     public WorkingCapitalLoanChargeData(Long id, Long chargeId, String name, ChargeTimeType chargeTimeType, LocalDate submittedOnDate,
             LocalDate dueDate, ChargeCalculationType chargeCalculationType, String cCode, String cName, Integer cDecimalPlaces,
             Integer cInMultiplesOf, String cDisplaySymbol, String cNameCode, BigDecimal amount, BigDecimal amountPaid,
-            BigDecimal amountWrittenOff, BigDecimal amountWaived, boolean penalty, ChargePaymentMode chargePaymentMode, boolean paid,
-            Long loanId, ExternalId externalId, ExternalId externalLoanId) {
+            BigDecimal amountWrittenOff, BigDecimal amountWaived, BigDecimal amountChargedBack, boolean penalty,
+            ChargePaymentMode chargePaymentMode, boolean paid, Long loanId, ExternalId externalId, ExternalId externalLoanId) {
         this.id = id;
         this.chargeId = chargeId;
         this.name = name;
@@ -94,7 +99,8 @@ public final class WorkingCapitalLoanChargeData {
         this.amountPaid = amountPaid;
         this.amountWrittenOff = amountWrittenOff;
         this.amountWaived = amountWaived;
-        this.amountOutstanding = MathUtil.subtract(amount, amountPaid, amountWrittenOff, amountWaived);
+        this.amountChargedBack = amountChargedBack;
+        this.amountOutstanding = MathUtil.subtract(MathUtil.add(amount, amountChargedBack), amountPaid, amountWrittenOff, amountWaived);
         this.chargeOptions = null;
         this.penalty = penalty;
         this.chargePaymentMode = ChargeEnumerations.chargePaymentMode(chargePaymentMode);

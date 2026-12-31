@@ -146,6 +146,12 @@ class WorkingCapitalLoanUndoReopenNearBreachTest {
     private WorkingCapitalLoanChargeWaiverDomainService chargeWaiverDomainService;
     @Mock
     private WorkingCapitalLoanBalanceUpdater balanceUpdater;
+    @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+    @Mock
+    private WorkingCapitalLoanEventNotifier eventNotifier;
+    @Mock
+    private WorkingCapitalLoanTransactionHelper transactionHelper;
 
     @Mock
     private WorkingCapitalLoan loan;

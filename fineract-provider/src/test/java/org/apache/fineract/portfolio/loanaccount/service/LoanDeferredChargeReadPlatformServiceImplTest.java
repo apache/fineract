@@ -283,7 +283,6 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
                 ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.EFFECTIVE_RATE);
         stubLoan(loan);
         when(loanDeferredChargeBalanceRepository.findAllByLoanIdAndDeletedFalseAndClosedFalse(LOAN_ID)).thenReturn(List.of(balance));
-        when(loanChargeRepository.findById(CHARGE_ID)).thenReturn(Optional.of(balance.getLoanCharge()));
         when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
                 .thenReturn(Optional.of(balance));
 
@@ -328,13 +327,60 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
     void missingOpenBalanceIsNotFound() {
         final Loan loan = enabledLoan(singleInstallment());
         stubLoan(loan);
-        final LoanCharge loanCharge = mock(LoanCharge.class);
-        when(loanCharge.getLoan()).thenReturn(loan);
-        when(loanChargeRepository.findById(CHARGE_ID)).thenReturn(Optional.of(loanCharge));
         when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
                 .thenReturn(Optional.empty());
 
-        assertThrows(LoanChargeNotFoundException.class, () -> underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID));
+        final LoanChargeNotFoundException failure = assertThrows(LoanChargeNotFoundException.class,
+                () -> underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID));
+
+        assertThat(failure.getGlobalisationMessageCode()).isEqualTo("error.msg.loanCharge.id.invalid.for.given.loan");
+    }
+
+    @Test
+    void chargeExternalIdOutsideTheLoanIsNotFoundByThatExternalId() {
+        final Loan loan = enabledLoan(singleInstallment());
+        stubLoan(loan);
+        final ExternalId externalId = new ExternalId("charge-of-another-loan");
+        when(loanChargeRepository.findIdByExternalIdAndLoanId(externalId, LOAN_ID)).thenReturn(Optional.empty());
+
+        final LoanChargeNotFoundException failure = assertThrows(LoanChargeNotFoundException.class,
+                () -> underTest.retrieveAmortizationSchedule(LOAN_ID, externalId));
+
+        assertThat(failure.getGlobalisationMessageCode()).isEqualTo("error.msg.loanCharge.external.id.invalid");
+        assertThat(failure.getDefaultUserMessage()).contains("charge-of-another-loan");
+    }
+
+    @Test
+    void missingOpenBalanceByExternalIdDoesNotExposeTheInternalId() {
+        final Loan loan = enabledLoan(singleInstallment());
+        stubLoan(loan);
+        final ExternalId externalId = new ExternalId("charge-without-balance");
+        when(loanChargeRepository.findIdByExternalIdAndLoanId(externalId, LOAN_ID)).thenReturn(Optional.of(CHARGE_ID));
+        when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
+                .thenReturn(Optional.empty());
+
+        final LoanChargeNotFoundException failure = assertThrows(LoanChargeNotFoundException.class,
+                () -> underTest.retrieveAmortizationSchedule(LOAN_ID, externalId));
+
+        assertThat(failure.getGlobalisationMessageCode()).isEqualTo("error.msg.loanCharge.external.id.invalid");
+    }
+
+    @Test
+    void balanceWithoutAppliedWindowKeepsTheContractualPlan() {
+        final LocalDate middle = LocalDate.of(2026, 1, 16);
+        final Loan loan = enabledLoan(installment(1, START, middle), installment(2, middle, MATURITY));
+        final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
+        assertThat(balance.getAppliedWindowEndDate()).isNull();
+        balance.setUnrecognizedAmount(new BigDecimal("9.33"));
+        stubSchedule(loan, balance,
+                List.of(mapping(START, AmortizationType.AM, "0.33"), mapping(START.plusDays(1), AmortizationType.AM, "0.34")));
+
+        final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
+
+        assertContractualTwoPeriodPlan(schedule);
+        assertThat(schedule.periods().getFirst().actualAmount()).isEqualByComparingTo("0.67");
+        assertThat(schedule.periods().get(1).actualAmount()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -471,9 +517,56 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
         when(loan.getExpectedMaturityDate()).thenReturn(acceleratedDue);
         final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
                 ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
+        balance.setAppliedWindowEndDate(MATURITY);
         balance.setUnrecognizedAmount(BigDecimal.ZERO);
         balance.setChargedOffAmount(new BigDecimal("8.00"));
         stubSchedule(loan, balance, List.of(mapping(acceleratedDue, AmortizationType.AM, "10.00")));
+
+        final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
+
+        assertThat(schedule.periods()).hasSize(1);
+        assertThat(schedule.periods().getFirst().projectedAmount()).isEqualByComparingTo("10.00");
+        assertThat(schedule.periods().getFirst().actualAmount()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void accelerateMaturityRemapsThePlanOntoTwoShortenedInstallments() {
+        final LocalDate firstDue = LocalDate.of(2026, 1, 31);
+        final LocalDate acceleratedDue = LocalDate.of(2026, 2, 15);
+        final LocalDate originalMaturity = LocalDate.of(2026, 4, 1);
+        final Loan loan = enabledLoan(installment(1, START, firstDue), installment(2, firstDue, acceleratedDue));
+        when(loan.getExpectedMaturityDate()).thenReturn(acceleratedDue);
+        final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
+        balance.setAppliedWindowEndDate(originalMaturity);
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        balance.setChargedOffAmount(new BigDecimal("4.89"));
+        stubSchedule(loan, balance, List.of(mapping(acceleratedDue, AmortizationType.AM, "10.00")));
+
+        final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
+
+        final BigDecimal firstPeriod = EqualAmortizationUtil
+                .calculateTotalAmortizationTillDate(new BigDecimal("10.00"), START, List.of(), acceleratedDue, firstDue, EUR).getAmount();
+        assertThat(schedule.periods()).hasSize(2);
+        assertThat(schedule.periods().getFirst().projectedAmount()).isEqualByComparingTo(firstPeriod);
+        assertThat(schedule.periods().get(1).projectedAmount()).isEqualByComparingTo(new BigDecimal("10.00").subtract(firstPeriod));
+        assertThat(schedule.periods().getFirst().projectedAmount()).isEqualByComparingTo("6.67");
+        assertThat(schedule.periods().get(1).projectedAmount()).isEqualByComparingTo("3.33");
+    }
+
+    @Test
+    void contractTerminationProjectsTheFullAmountOnTheShortenedInstallment() {
+        final LocalDate originalMaturity = LocalDate.of(2026, 1, 6);
+        final LocalDate terminationDate = LocalDate.of(2026, 1, 4);
+        final Loan loan = enabledLoan(installment(1, START, terminationDate));
+        when(loan.getExpectedMaturityDate()).thenReturn(terminationDate);
+        final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
+        balance.setAppliedWindowEndDate(originalMaturity);
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        stubSchedule(loan, balance,
+                List.of(mapping(START, AmortizationType.AM, "2.00"), mapping(START.plusDays(1), AmortizationType.AM, "2.00"),
+                        mapping(START.plusDays(2), AmortizationType.AM, "2.00"), mapping(terminationDate, AmortizationType.AM, "4.00")));
 
         final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
 
@@ -511,6 +604,52 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
     }
 
     @Test
+    void lengtheningAfterRecognitionKeepsElapsedPlanAndSpreadsRemainingOverDaysLeft() {
+        final LocalDate originalMaturity = LocalDate.of(2026, 1, 6);
+        final LocalDate extendedMaturity = LocalDate.of(2026, 1, 31);
+        final LocalDate windowStart = LocalDate.of(2026, 1, 4);
+        final Loan loan = enabledLoan(installment(1, START, windowStart), installment(2, windowStart, extendedMaturity));
+        when(loan.getExpectedMaturityDate()).thenReturn(extendedMaturity);
+        final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
+        balance.setAppliedWindowEndDate(originalMaturity);
+        balance.setUnrecognizedAmount(new BigDecimal("4.00"));
+        stubSchedule(loan, balance, List.of(mapping(START, AmortizationType.AM, "2.00"),
+                mapping(START.plusDays(1), AmortizationType.AM, "2.00"), mapping(START.plusDays(2), AmortizationType.AM, "2.00")));
+
+        final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
+
+        assertThat(schedule.periods()).hasSize(2);
+        assertThat(schedule.periods().getFirst().projectedAmount()).isEqualByComparingTo("6.00");
+        assertThat(schedule.periods().get(1).projectedAmount()).isEqualByComparingTo("4.00");
+        assertThat(schedule.periods().getFirst().actualAmount()).isEqualByComparingTo("6.00");
+        assertThat(schedule.periods().get(1).actualAmount()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void fullyRecognizedLengthenedLoanKeepsTheStoredRemainingWindowPlan() {
+        final LocalDate extendedMaturity = LocalDate.of(2026, 1, 31);
+        final LocalDate windowStart = LocalDate.of(2026, 1, 4);
+        final Loan loan = enabledLoan(installment(1, START, windowStart), installment(2, windowStart, extendedMaturity));
+        when(loan.getExpectedMaturityDate()).thenReturn(extendedMaturity);
+        final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), START, null,
+                ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
+        balance.setAppliedWindowEndDate(extendedMaturity);
+        balance.setWindowStartDate(windowStart);
+        balance.setRecognizedBeforeWindow(new BigDecimal("6.00"));
+        balance.setUnrecognizedAmount(BigDecimal.ZERO);
+        stubSchedule(loan, balance,
+                List.of(mapping(START, AmortizationType.AM, "2.00"), mapping(START.plusDays(1), AmortizationType.AM, "2.00"),
+                        mapping(START.plusDays(2), AmortizationType.AM, "2.00"), mapping(windowStart, AmortizationType.AM, "4.00")));
+
+        final LoanDeferredChargeAmortizationSchedule schedule = underTest.retrieveAmortizationSchedule(LOAN_ID, CHARGE_ID);
+
+        assertThat(schedule.periods()).hasSize(2);
+        assertThat(schedule.periods().getFirst().projectedAmount()).isEqualByComparingTo("6.00");
+        assertThat(schedule.periods().get(1).projectedAmount()).isEqualByComparingTo("4.00");
+    }
+
+    @Test
     void chargeOnMaturityProjectsTheFullAmountOnTheZeroLengthWindow() {
         final Loan loan = enabledLoan(singleInstallment());
         final LoanDeferredChargeBalance balance = openBalance(loan, new BigDecimal("10.00"), MATURITY, null,
@@ -531,7 +670,6 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
                 ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
         balance.setAmountAdjustment(new BigDecimal("4.00"));
         stubLoan(loan);
-        when(loanChargeRepository.findById(CHARGE_ID)).thenReturn(Optional.of(balance.getLoanCharge()));
         when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
                 .thenReturn(Optional.of(balance));
         when(loanAmortizationAllocationMappingRepository.findNonReversedAmortizationMappingsByBaseTransactionAndLoan(TXN_ID, LOAN_ID))
@@ -551,7 +689,6 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
                 ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
         balance.setAmountAdjustment(new BigDecimal("4.00"));
         stubLoan(loan);
-        when(loanChargeRepository.findById(CHARGE_ID)).thenReturn(Optional.of(balance.getLoanCharge()));
         when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
                 .thenReturn(Optional.of(balance));
         when(loanAmortizationAllocationMappingRepository.findNonReversedAmortizationMappingsByBaseTransactionAndLoan(TXN_ID, LOAN_ID))
@@ -584,7 +721,6 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
                 ChargeAmortizationPeriodType.FULL_LOAN_TERM, ChargeAmortizationCalculationType.FLAT);
         balance.setAmountAdjustment(new BigDecimal("4.00"));
         stubLoan(loan);
-        when(loanChargeRepository.findById(CHARGE_ID)).thenReturn(Optional.of(balance.getLoanCharge()));
         when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
                 .thenReturn(Optional.of(balance));
         when(loanAmortizationAllocationMappingRepository.findNonReversedAmortizationMappingsByBaseTransactionAndLoan(TXN_ID, LOAN_ID))
@@ -766,7 +902,6 @@ class LoanDeferredChargeReadPlatformServiceImplTest {
     private void stubSchedule(final Loan loan, final LoanDeferredChargeBalance balance,
             final List<AmortizationAllocationMappingDTO> mappings) {
         stubLoan(loan);
-        when(loanChargeRepository.findById(CHARGE_ID)).thenReturn(Optional.of(balance.getLoanCharge()));
         when(loanDeferredChargeBalanceRepository.findByLoanIdAndLoanChargeIdAndDeletedFalseAndClosedFalse(LOAN_ID, CHARGE_ID))
                 .thenReturn(Optional.of(balance));
         when(loanAmortizationAllocationMappingRepository.findNonReversedAmortizationMappingsByBaseTransactionAndLoan(TXN_ID, LOAN_ID))

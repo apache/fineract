@@ -137,6 +137,8 @@ final class RecurringDepositProductsApiResourceSwagger {
         public Integer lockinPeriodFrequencyType;
         @Schema(example = "true")
         public Boolean isMandatoryDeposit;
+        @Schema(example = "true")
+        public Boolean allowWithdrawal;
         @Schema(example = "1")
         public Integer recurringFrequency;
         @Schema(example = "2")

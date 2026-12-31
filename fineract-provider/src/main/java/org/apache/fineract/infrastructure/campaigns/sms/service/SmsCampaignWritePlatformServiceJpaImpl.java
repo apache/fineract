@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.campaigns.constants.CampaignType;
 import org.apache.fineract.infrastructure.campaigns.sms.constants.SmsCampaignTriggerType;
 import org.apache.fineract.infrastructure.campaigns.sms.data.CampaignPreviewData;
@@ -124,6 +125,7 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
             Report report = this.reportRepository.findById(runReportId).orElseThrow(() -> new ReportNotFoundException(runReportId));
             LocalDateTime tenantDateTime = DateUtils.getLocalDateTimeOfTenant();
             SmsCampaign smsCampaign = newCampaign(currentUser, report, command);
+            validateReportPermissions(currentUser, report, smsCampaign.getParamValue());
             LocalDateTime recurrenceStartDate = smsCampaign.getRecurrenceStartDate();
             if (recurrenceStartDate != null && DateUtils.isBefore(recurrenceStartDate, tenantDateTime)) {
                 throw new GeneralPlatformDomainRuleException("error.msg.campaign.recurrenceStartDate.in.the.past",
@@ -146,7 +148,7 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
     @Override
     public CommandProcessingResult update(final Long resourceId, final JsonCommand command) {
         try {
-            this.context.authenticatedUser();
+            final AppUser currentUser = this.context.authenticatedUser();
 
             this.smsCampaignValidator.validateForUpdate(command.json());
             final SmsCampaign smsCampaign = this.smsCampaignRepository.findById(resourceId)
@@ -168,6 +170,11 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
                 final Long newValue = command.longValueOfParameterNamed(SmsCampaignValidator.runReportId);
                 final Report reportId = this.reportRepository.findById(newValue).orElseThrow(() -> new ReportNotFoundException(newValue));
                 smsCampaign.updateBusinessRuleId(reportId);
+            }
+
+            if (changes.containsKey(SmsCampaignValidator.runReportId) || changes.containsKey(SmsCampaignValidator.paramValue)
+                    || changes.containsKey(SmsCampaignValidator.message)) {
+                validateReportPermissions(currentUser, smsCampaign.getBusinessRuleId(), smsCampaign.getParamValue());
             }
 
             if (!changes.isEmpty()) {
@@ -400,6 +407,8 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate activationDate = command.localDateValueOfParameterNamed("activationDate");
 
+        smsCampaign.requireNotActive(activationDate, fmt);
+        smsCampaignValidator.validateActivationDates(smsCampaign.getSubmittedOnDate(), activationDate);
         smsCampaign.activate(currentUser, fmt, activationDate);
 
         smsCampaignRepository.saveAndFlush(smsCampaign);
@@ -446,6 +455,8 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate closureDate = command.localDateValueOfParameterNamed("closureDate");
 
+        smsCampaign.requireNotClosed();
+        smsCampaignValidator.validateClosureDate(closureDate);
         smsCampaign.close(currentUser, fmt, closureDate);
 
         this.smsCampaignRepository.saveAndFlush(smsCampaign);
@@ -550,6 +561,8 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
         final Locale locale = command.extractLocale();
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate reactivationDate = command.localDateValueOfParameterNamed("activationDate");
+        smsCampaign.requireClosedForReactivation();
+        smsCampaignValidator.validateReactivationDates(smsCampaign.getSubmittedOnDate(), reactivationDate);
         smsCampaign.reactivate(currentUser, fmt, reactivationDate);
         if (smsCampaign.isDirect()) {
             insertDirectCampaignIntoSmsOutboundTable(smsCampaign);
@@ -702,6 +715,31 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
             repeatsOnDay = command.integerValueOfParameterNamed(SmsCampaignValidator.repeatsOnDayParamName);
         }
         return SmsCampaign.constructRecurrence(frequencyType, interval, repeatsOnDay);
+    }
+
+    /**
+     * Whoever decides what a campaign sends must be allowed to run its reports. The report that selects the recipients
+     * is the one named in the parameters, which need not be the selected one, so both are checked.
+     */
+    private static void validateReportPermissions(final AppUser user, final Report report, final String paramValue) {
+        if (report != null) {
+            validateReportPermission(user, report.getReportName());
+        }
+        validateReportPermission(user, reportNameOf(paramValue));
+    }
+
+    private static String reportNameOf(final String paramValue) {
+        if (StringUtils.isBlank(paramValue)) {
+            return null;
+        }
+        try {
+            final Map<String, String> params = new ObjectMapper().readValue(paramValue, new TypeReference<HashMap<String, String>>() {});
+            return params == null ? null : params.get("reportName");
+        } catch (final JacksonException e) {
+            // the campaign reads its parameters in the same way, so it cannot run a report with these either
+            log.debug("Campaign parameters name no report", e);
+            return null;
+        }
     }
 
     private static void validateReportPermission(final AppUser user, final String reportName) {

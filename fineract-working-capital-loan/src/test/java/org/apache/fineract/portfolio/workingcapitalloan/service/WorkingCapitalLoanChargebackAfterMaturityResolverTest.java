@@ -35,6 +35,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.workingcapitalloan.data.ChargebackAfterMaturity;
 import org.apache.fineract.portfolio.workingcapitalloan.data.TransactionDateAndAmountHolder;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBalance;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,16 +48,18 @@ class WorkingCapitalLoanChargebackAfterMaturityResolverTest {
     private final WorkingCapitalLoanTransactionRepository repository = mock(WorkingCapitalLoanTransactionRepository.class);
     private final WorkingCapitalLoan loan = new WorkingCapitalLoan();
     private final List<Booked> booked = new ArrayList<>();
+    private final WorkingCapitalLoanChargedBackChargeTracker chargedBackChargeTracker = mock(
+            WorkingCapitalLoanChargedBackChargeTracker.class);
     private final WorkingCapitalLoanChargebackAfterMaturityResolver underTest = new WorkingCapitalLoanChargebackAfterMaturityResolver(
-            repository);
+            repository, chargedBackChargeTracker);
 
     @BeforeEach
     void setUp() {
         loan.setId(LOAN_ID);
         when(repository.fetchTransactionDateAndAmount(eq(LOAN_ID), any()))
                 .thenAnswer(invocation -> amounts(invocation.getArgument(1), Booked::amount));
-        when(repository.fetchTransactionDateAndPrincipalPortion(eq(LOAN_ID), any()))
-                .thenAnswer(invocation -> amounts(invocation.getArgument(1), Booked::principal));
+        when(repository.fetchChargebackDateAndAmountDueAgain(LOAN_ID))
+                .thenAnswer(invocation -> amounts(List.of(LoanTransactionType.CHARGEBACK), Booked::dueAgain));
         when(repository.fetchTransactionDateAndAmountWithoutCharges(eq(LOAN_ID), any()))
                 .thenAnswer(invocation -> amounts(invocation.getArgument(1), Booked::amount));
         when(repository.findActiveChargebackAmounts(LOAN_ID))
@@ -166,8 +169,25 @@ class WorkingCapitalLoanChargebackAfterMaturityResolverTest {
         chargeback(15, "200");
         repay(15, "40");
 
-        assertThat(underTest.principalOwedByDate(loan).values()).usingElementComparator(BigDecimal::compareTo)
+        assertThat(underTest.amountOwedByDate(loan).values()).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("1100"), new BigDecimal("50"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("130"));
+    }
+
+    /** The payment of a charged-back fee is not in the amounts without charges, so the tracker gives it. */
+    @Test
+    void theRepaidChargedBackFeePaysTheLoanOff() {
+        final WorkingCapitalLoanBalance balance = WorkingCapitalLoanBalance.createFor(loan);
+        balance.setFeeChargedBack(BigDecimal.TEN);
+        loan.setBalance(balance);
+        when(chargedBackChargeTracker.reductions(loan))
+                .thenReturn(List.of(new TransactionDateAndAmountHolder(LocalDate.of(2026, 1, 20), BigDecimal.TEN)));
+        repay(6, "1100");
+        chargeback(15, "10");
+        chargeback(25, "10");
+
+        assertThat(underTest.resolve(loan)).containsExactly(afterMaturity(15, 6), afterMaturity(25, 20));
+        assertThat(underTest.amountOwedByDate(loan).values()).usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("1100"), BigDecimal.ZERO, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN);
     }
 
     @Test
@@ -217,6 +237,6 @@ class WorkingCapitalLoanChargebackAfterMaturityResolverTest {
         return new ChargebackAfterMaturity(LocalDate.of(2026, 1, chargebackDay), LocalDate.of(2026, 1, maturityDay));
     }
 
-    private record Booked(LoanTransactionType type, LocalDate date, BigDecimal amount, BigDecimal principal) {
+    private record Booked(LoanTransactionType type, LocalDate date, BigDecimal amount, BigDecimal dueAgain) {
     }
 }

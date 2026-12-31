@@ -240,14 +240,14 @@ class LoanJournalEntryPosterImplTest {
     }
 
     @Test
-    void amortizedDeferredChargeWaiveDatedBeforeChargeOffIsTreatedAsNotChargedOff() {
+    void amortizedDeferredChargeWaiveDatedBeforeChargeOffIsTreatedAsNotChargedOffOnlyWhenLinked() {
         final Loan loan = loanTransaction.getLoan();
         when(loan.isChargedOff()).thenReturn(true);
         when(loan.getChargedOffOnDate()).thenReturn(LocalDate.of(2026, 1, 3));
         when(loanTransaction.getTransactionDate()).thenReturn(LocalDate.of(2026, 1, 1));
-        when(loanTransaction.isChargesWaiver()).thenReturn(true);
         when(loanTransaction.isWaiveCharge()).thenReturn(true);
         when(loanTransaction.getTypeOf()).thenReturn(LoanTransactionType.WAIVE_CHARGES);
+        linkWaiveToDeferredCharge();
         final LoanCharge amortized = mock(LoanCharge.class, RETURNS_DEEP_STUBS);
         when(amortized.getId()).thenReturn(55L);
         when(amortized.isAmortized()).thenReturn(true);
@@ -262,14 +262,35 @@ class LoanJournalEntryPosterImplTest {
     }
 
     @Test
-    void amortizedDeferredChargeWaiveDatedOnChargeOffDateIsTreatedAsNotChargedOff() {
+    void amortizedDeferredChargeWaiveDatedBeforeChargeOffIsTreatedAsChargedOffWhenNotLinked() {
+        final Loan loan = loanTransaction.getLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(LocalDate.of(2026, 1, 3));
+        when(loanTransaction.getTransactionDate()).thenReturn(LocalDate.of(2026, 1, 1));
+        when(loanTransaction.isWaiveCharge()).thenReturn(true);
+        when(loanTransaction.getTypeOf()).thenReturn(LoanTransactionType.WAIVE_CHARGES);
+        final LoanCharge amortized = mock(LoanCharge.class, RETURNS_DEEP_STUBS);
+        when(amortized.getId()).thenReturn(55L);
+        when(amortized.isAmortized()).thenReturn(true);
+        when(amortized.isPenaltyCharge()).thenReturn(false);
+        when(loanTransaction.getLoanChargesPaid()).thenReturn(new LinkedHashSet<>(List.of(row(amortized, null, "10.00"))));
+
+        underTest.postJournalEntriesForLoanTransaction(loanTransaction, false, false);
+
+        ArgumentCaptor<AccountingBridgeDataDTO> captor = ArgumentCaptor.forClass(AccountingBridgeDataDTO.class);
+        verify(journalEntryWritePlatformService).createJournalEntriesForLoanTransaction(captor.capture(), anyBoolean());
+        assertTrue(captor.getValue().isChargeOff());
+    }
+
+    @Test
+    void amortizedDeferredChargeWaiveDatedOnChargeOffDateIsTreatedAsNotChargedOffOnlyWhenLinked() {
         final Loan loan = loanTransaction.getLoan();
         when(loan.isChargedOff()).thenReturn(true);
         when(loan.getChargedOffOnDate()).thenReturn(LocalDate.of(2026, 1, 3));
         when(loanTransaction.getTransactionDate()).thenReturn(LocalDate.of(2026, 1, 3));
-        when(loanTransaction.isChargesWaiver()).thenReturn(true);
         when(loanTransaction.isWaiveCharge()).thenReturn(true);
         when(loanTransaction.getTypeOf()).thenReturn(LoanTransactionType.WAIVE_CHARGES);
+        linkWaiveToDeferredCharge();
         final LoanCharge amortized = mock(LoanCharge.class, RETURNS_DEEP_STUBS);
         when(amortized.getId()).thenReturn(55L);
         when(amortized.isAmortized()).thenReturn(true);
@@ -284,7 +305,30 @@ class LoanJournalEntryPosterImplTest {
     }
 
     @Test
-    void amortizedDeferredChargeWaiveDatedAfterChargeOffIsTreatedAsChargedOff() {
+    void amortizedDeferredChargeWaiveDatedAfterChargeOffIsTreatedAsNotChargedOff() {
+        final Loan loan = loanTransaction.getLoan();
+        when(loan.isChargedOff()).thenReturn(true);
+        when(loan.getChargedOffOnDate()).thenReturn(LocalDate.of(2026, 1, 3));
+        when(loanTransaction.getTransactionDate()).thenReturn(LocalDate.of(2026, 1, 4));
+        when(loanTransaction.isChargesWaiver()).thenReturn(true);
+        when(loanTransaction.isWaiveCharge()).thenReturn(true);
+        when(loanTransaction.getTypeOf()).thenReturn(LoanTransactionType.WAIVE_CHARGES);
+        linkWaiveToDeferredCharge();
+        final LoanCharge amortized = mock(LoanCharge.class, RETURNS_DEEP_STUBS);
+        when(amortized.getId()).thenReturn(55L);
+        when(amortized.isAmortized()).thenReturn(true);
+        when(amortized.isPenaltyCharge()).thenReturn(false);
+        when(loanTransaction.getLoanChargesPaid()).thenReturn(new LinkedHashSet<>(List.of(row(amortized, null, "10.00"))));
+
+        underTest.postJournalEntriesForLoanTransaction(loanTransaction, false, false);
+
+        ArgumentCaptor<AccountingBridgeDataDTO> captor = ArgumentCaptor.forClass(AccountingBridgeDataDTO.class);
+        verify(journalEntryWritePlatformService).createJournalEntriesForLoanTransaction(captor.capture(), anyBoolean());
+        assertFalse(captor.getValue().isChargeOff());
+    }
+
+    @Test
+    void amortizedDeferredChargeWaiveDatedAfterChargeOffIsTreatedAsChargedOffWhenChargeOffStillIncludesTheFee() {
         final Loan loan = loanTransaction.getLoan();
         when(loan.isChargedOff()).thenReturn(true);
         when(loan.getChargedOffOnDate()).thenReturn(LocalDate.of(2026, 1, 3));
@@ -528,6 +572,15 @@ class LoanJournalEntryPosterImplTest {
 
     private LoanChargePaidBy row(LoanCharge loanCharge, Integer installmentNumber, String amount) {
         return new LoanChargePaidBy(loanTransaction, loanCharge, new BigDecimal(amount), installmentNumber);
+    }
+
+    private void linkWaiveToDeferredCharge() {
+        final LoanTransaction deferredCharge = mock(LoanTransaction.class, RETURNS_DEEP_STUBS);
+        when(deferredCharge.getTypeOf().isDeferredCharge()).thenReturn(true);
+        final LoanTransactionRelation relation = mock(LoanTransactionRelation.class);
+        when(relation.getRelationType()).thenReturn(LoanTransactionRelationTypeEnum.ADJUSTMENT);
+        when(relation.getToTransaction()).thenReturn(deferredCharge);
+        when(loanTransaction.getLoanTransactionRelations()).thenReturn(Set.of(relation));
     }
 
     private static LoanCharge taxedCharge(String amount, String tax) {

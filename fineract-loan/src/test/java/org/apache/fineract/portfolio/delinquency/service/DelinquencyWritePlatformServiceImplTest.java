@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.portfolio.delinquency.api.DelinquencyApiConstants;
 import org.apache.fineract.portfolio.delinquency.data.DelinquencyBucketData;
@@ -282,6 +283,75 @@ class DelinquencyWritePlatformServiceImplTest {
         assertThat(result.getChanges()).containsEntry(DelinquencyApiConstants.CLASSIFICATION_PARAM_NAME, "61-90")
                 .containsEntry(DelinquencyApiConstants.MAXIMUMAGEDAYS_PARAM_NAME, 90);
         verify(repositoryRange).saveAndFlush(existingRange);
+    }
+
+    @Test
+    void deleteDelinquencyRangeReferencedInTagHistoryThrowsPlatformDataIntegrityException() {
+        JsonCommand command = mock(JsonCommand.class);
+        DelinquencyRange range = DelinquencyRange.instance("1-30", 1, 30);
+        range.setId(5L);
+
+        when(repositoryRange.getReferenceById(5L)).thenReturn(range);
+        when(loanDelinquencyTagRepository.countByDelinquencyRange(range)).thenReturn(1L);
+        when(repositoryBucketMappings.countByDelinquencyRange(range)).thenReturn(0L);
+        when(loanInstallmentDelinquencyTagRepository.countByDelinquencyRange(range)).thenReturn(0L);
+
+        assertThatThrownBy(() -> service.deleteDelinquencyRange(5L, command)).isInstanceOf(PlatformDataIntegrityException.class)
+                .extracting(ex -> ((PlatformDataIntegrityException) ex).getGlobalisationMessageCode())
+                .isEqualTo("error.msg.data.integrity.issue.entity.linked");
+        verify(repositoryRange, never()).delete(any(DelinquencyRange.class));
+    }
+
+    @Test
+    void deleteDelinquencyRangeReferencedInBucketMappingsThrowsPlatformDataIntegrityException() {
+        JsonCommand command = mock(JsonCommand.class);
+        DelinquencyRange range = DelinquencyRange.instance("1-30", 1, 30);
+        range.setId(5L);
+
+        when(repositoryRange.getReferenceById(5L)).thenReturn(range);
+        when(loanDelinquencyTagRepository.countByDelinquencyRange(range)).thenReturn(0L);
+        when(repositoryBucketMappings.countByDelinquencyRange(range)).thenReturn(1L);
+        when(loanInstallmentDelinquencyTagRepository.countByDelinquencyRange(range)).thenReturn(0L);
+
+        assertThatThrownBy(() -> service.deleteDelinquencyRange(5L, command)).isInstanceOf(PlatformDataIntegrityException.class)
+                .extracting(ex -> ((PlatformDataIntegrityException) ex).getGlobalisationMessageCode())
+                .isEqualTo("error.msg.data.integrity.issue.entity.linked");
+        verify(repositoryRange, never()).delete(any(DelinquencyRange.class));
+    }
+
+    @Test
+    void deleteDelinquencyRangeReferencedInInstallmentTagsThrowsPlatformDataIntegrityException() {
+        JsonCommand command = mock(JsonCommand.class);
+        DelinquencyRange range = DelinquencyRange.instance("1-30", 1, 30);
+        range.setId(5L);
+
+        when(repositoryRange.getReferenceById(5L)).thenReturn(range);
+        when(loanDelinquencyTagRepository.countByDelinquencyRange(range)).thenReturn(0L);
+        when(repositoryBucketMappings.countByDelinquencyRange(range)).thenReturn(0L);
+        when(loanInstallmentDelinquencyTagRepository.countByDelinquencyRange(range)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.deleteDelinquencyRange(5L, command)).isInstanceOf(PlatformDataIntegrityException.class)
+                .extracting(ex -> ((PlatformDataIntegrityException) ex).getGlobalisationMessageCode())
+                .isEqualTo("error.msg.data.integrity.issue.entity.linked");
+        verify(repositoryRange, never()).delete(any(DelinquencyRange.class));
+    }
+
+    @Test
+    void deleteDelinquencyRangeUnlinkedSucceeds() {
+        JsonCommand command = mock(JsonCommand.class);
+        DelinquencyRange range = DelinquencyRange.instance("1-30", 1, 30);
+        range.setId(5L);
+
+        when(repositoryRange.getReferenceById(5L)).thenReturn(range);
+        when(loanDelinquencyTagRepository.countByDelinquencyRange(range)).thenReturn(0L);
+        when(repositoryBucketMappings.countByDelinquencyRange(range)).thenReturn(0L);
+        when(loanInstallmentDelinquencyTagRepository.countByDelinquencyRange(range)).thenReturn(0L);
+
+        CommandProcessingResult result = service.deleteDelinquencyRange(5L, command);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getResourceId()).isEqualTo(5L);
+        verify(repositoryRange).delete(range);
     }
 
     private void stubSortDelinquencyRangesByMinAge() {

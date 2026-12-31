@@ -57,7 +57,7 @@ public final class FineractFeignClientHelper {
             Consumer<FineractFeignClient.Builder> customizer) {
         String url = apiUrl();
         FineractFeignClient.Builder builder = FineractFeignClient.builder().baseUrl(url).credentials(username, password)
-                .disableSslVerification(true).readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                .tenantId(ConfigProperties.Backend.TENANT).disableSslVerification(true).readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         customizer.accept(builder);
         return builder.build();
     }

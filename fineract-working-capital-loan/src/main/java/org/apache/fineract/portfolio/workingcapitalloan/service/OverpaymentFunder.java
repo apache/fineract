@@ -37,6 +37,9 @@ class OverpaymentFunder {
 
     private final WorkingCapitalLoanTransaction transaction;
     private final WorkingCapitalLoanTransactionAllocation allocation;
+    /** What this transaction paid on fees and on penalties in this settlement. */
+    private BigDecimal fundedFees = BigDecimal.ZERO;
+    private BigDecimal fundedPenalties = BigDecimal.ZERO;
 
     OverpaymentFunder(final WorkingCapitalLoanTransaction transaction, final WorkingCapitalLoanTransactionAllocation allocation) {
         this.transaction = transaction;
@@ -61,8 +64,10 @@ class OverpaymentFunder {
     void fund(final BigDecimal amount, final boolean penalty) {
         if (penalty) {
             allocation.setPenaltyChargesPortion(MathUtil.nullToZero(allocation.getPenaltyChargesPortion()).add(amount));
+            fundedPenalties = fundedPenalties.add(amount);
         } else {
             allocation.setFeeChargesPortion(MathUtil.nullToZero(allocation.getFeeChargesPortion()).add(amount));
+            fundedFees = fundedFees.add(amount);
         }
         allocation.setOverpaymentPortion(MathUtil.subtract(MathUtil.nullToZero(allocation.getOverpaymentPortion()), amount));
     }

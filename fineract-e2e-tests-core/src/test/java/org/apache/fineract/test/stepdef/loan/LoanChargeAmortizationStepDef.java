@@ -178,6 +178,14 @@ public class LoanChargeAmortizationStepDef extends AbstractStepDef {
         addCharge(dueDate);
     }
 
+    @When("Admin adds the last created charge to the loan with due date {string} and amount {double}")
+    public void addLastCreatedChargeWithDueDateAndAmount(final String dueDate, final double amount) {
+        final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);
+        final PostLoansLoanIdChargesRequest request = LoanChargeRequestFactory.defaultLoanChargeRequest().chargeId(createdChargeId())
+                .dueDate(dueDate).amount(amount);
+        ok(() -> fineractClient.loanCharges().createOrPayLoanCharge(loanResponse.getLoanId(), request, Map.of()));
+    }
+
     @When("Admin waives the added amortized charge")
     public void waiveAddedAmortizedCharge() {
         final PostLoansResponse loanResponse = testContext().get(TestContextKey.LOAN_CREATE_RESPONSE);

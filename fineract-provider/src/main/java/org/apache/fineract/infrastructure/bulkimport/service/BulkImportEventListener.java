@@ -105,7 +105,22 @@ public class BulkImportEventListener implements ApplicationListener<BulkImportEv
             log.error("Bulk import error:", e);
             recordFailedImport(event, count);
         } finally {
+            closeWorkbook(event);
             ThreadLocalContextUtil.reset();
+        }
+    }
+
+    /**
+     * The import owns the workbook from here on: BulkImportWorkbookServiceImpl hands it over with the event and closes
+     * it itself only when the event never goes out. Nothing closed it on this side, so every import left a POI workbook
+     * open - an OPC package for an .xlsx, a POIFS file system for an .xls, and the temporary files that the zip parts
+     * of a large .xlsx are spooled to.
+     */
+    private void closeWorkbook(final BulkImportEvent event) {
+        try {
+            event.getWorkbook().close();
+        } catch (Exception e) {
+            log.warn("Could not close the workbook of bulk import {}", event.getImportDocument().getId(), e);
         }
     }
 
