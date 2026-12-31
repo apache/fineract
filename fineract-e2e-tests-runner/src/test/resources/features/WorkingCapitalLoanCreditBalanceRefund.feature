@@ -1224,6 +1224,7 @@ Feature: Working Capital Loan Credit Balance Refund
       | 05 January 2026 | Repayment             | 9100.0            | 9000.0           | 0.0               | 0.0                   | false    |
       | 07 January 2026 | Credit Balance Refund | 150.0             | 50.0             | 0.0               | 0.0                   | false    |
 
+  @TestRailId:C132512
   Scenario: Verify that undoing a full credit balance refund returns the closed loan to overpaid and mirrors its journal entries
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data
@@ -1267,6 +1268,7 @@ Feature: Working Capital Loan Credit Balance Refund
       | 05 January 2026 | Repayment             | 9300.0            | 9000.0           | 0.0               | 0.0                   | false    |
       | 07 January 2026 | Credit Balance Refund | 300.0             | 0.0              | 0.0               | 0.0                   | true     |
 
+  @TestRailId:C132513
   Scenario: Verify that undoing an over-refunded credit balance refund removes the principal it made due again and mirrors the restated journal entries
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data

@@ -1,6 +1,7 @@
 @SavingsAccountInteropFeature
 Feature: Savings account interoperation transfers
 
+  @TestRailId:C132499
   Scenario: Interop PREPARE puts the transfer amount on hold for a user with only the PREPARE_INTERTRANSFER permission
     When Admin sets the business date to "01 January 2026"
     When Admin creates a client with random data
@@ -14,7 +15,7 @@ Feature: Savings account interoperation transfers
     When Created user prepares an interop transfer of 100 EUR from the savings account
     Then The savings account has 100 EUR on hold and 900 EUR available balance
 
-  # FINERACT-3441
+  @TestRailId:C132500
   Scenario: Interop PREPARE is refused and holds nothing when debits are blocked on the savings account
     When Admin sets the business date to "01 January 2026"
     When Admin creates a client with random data
@@ -29,7 +30,7 @@ Feature: Savings account interoperation transfers
     Then Created user cannot prepare an interop transfer of 100 EUR from the savings account and gets 403 with "error.msg.savings.account.debit.transaction.not.allowed" error code
     Then The savings account has 0 EUR on hold and 1000 EUR available balance
 
-  # FINERACT-3441
+  @TestRailId:C132501
   Scenario: Interop PREPARE is refused and holds nothing when the savings account is blocked
     When Admin sets the business date to "01 January 2026"
     When Admin creates a client with random data

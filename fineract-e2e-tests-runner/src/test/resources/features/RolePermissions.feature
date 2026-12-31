@@ -1,6 +1,7 @@
 @RolePermissionsFeature
 Feature: Role permissions
 
+  @TestRailId:C132497
   Scenario: A user can only grant permissions that the user holds
     When Admin creates a role named "INPUT_VALIDATION_TARGET_ROLE"
     When Admin creates new user with "INPUT_VALIDATION_ROLE_EDITOR" username, "INPUT_VALIDATION_ROLE_EDITOR_ROLE" role name and given permissions:
@@ -11,6 +12,7 @@ Feature: Role permissions
     Then Created user cannot grant permission "ALL_FUNCTIONS" to the last created role
     Then Created user cannot grant permission "CREATE_LOAN" to the last created role
 
+  @TestRailId:C132498
   Scenario: The super user role can only be modified by a user holding all functions
     When Admin creates new user with "INPUT_VALIDATION_SUPER_ROLE" username, "INPUT_VALIDATION_SUPER_ROLE_ROLE" role name and given permissions:
       | READ_ROLE        |

@@ -1,6 +1,7 @@
 @FixedDepositAccountNote
 Feature: FixedDepositAccountNote
 
+  @TestRailId:C132467
   Scenario: As a user I would like the note I send with a fixed deposit to be saved
     When Admin sets the business date to "1 June 2022"
     And Admin creates a client with random data

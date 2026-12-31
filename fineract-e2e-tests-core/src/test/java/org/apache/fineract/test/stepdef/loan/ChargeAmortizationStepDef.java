@@ -126,6 +126,30 @@ public class ChargeAmortizationStepDef extends AbstractStepDef {
         assertFailure(fail(() -> fineractClient.charges().createCharge(request)), data);
     }
 
+    @Then("Creating a savings charge with the following amortization configuration results an error:")
+    public void createSavingsChargeWithAmortizationFails(final DataTable table) {
+        final Map<String, String> data = table.asMaps().get(0);
+        final ChargeCreateRequest request = withAmortization(
+                loanCharge(ChargeTimeType.SAVINGS_ACTIVATION, false, Utils.randomStringGenerator("AMORTIZED_SAVINGS_FEE_", 8))
+                        .chargeAppliesTo(ChargeProductAppliesTo.SAVINGS.value),
+                data);
+        assertFailure(fail(() -> fineractClient.charges().createCharge(request)), data);
+    }
+
+    @Then("Updating the charge with the following values results an error:")
+    public void updateChargeFails(final DataTable table) {
+        final Map<String, String> data = table.asMaps().get(0);
+        final String chargeTimeType = cell(data, "chargeTimeType");
+        final String days = cell(data, DAYS);
+        final ChargeUpdateRequest request = new ChargeUpdateRequest().locale(LOCALE_EN) //
+                .chargeTimeType(chargeTimeType == null ? null : ChargeTimeType.valueOf(chargeTimeType).value) //
+                .amortizationPeriodType(cell(data, PERIOD_TYPE)) //
+                .amortizationDays(days == null ? null : Integer.valueOf(days)) //
+                .amortizationCalculationType(cell(data, CALCULATION_TYPE)) //
+                .amortizationIncomeType(cell(data, INCOME_TYPE));
+        assertFailure(fail(() -> fineractClient.charges().updateCharge(createdChargeId(), request)), data);
+    }
+
     @Then("Turning the charge into a penalty results an error:")
     public void turnChargeIntoPenaltyFails(final DataTable table) {
         final ChargeUpdateRequest request = new ChargeUpdateRequest().penalty(true).locale(LOCALE_EN);
