@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
+import org.apache.fineract.infrastructure.core.data.OffsetValidator;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
@@ -169,6 +170,7 @@ public class ShareAccountReadPlatformServiceImpl implements ShareAccountReadPlat
 
     @Override
     public Page<AccountData> retrieveAll(final Integer offSet, final Integer limit) {
+        OffsetValidator.validate(offSet);
         final Collection<ShareAccountChargeData> charges = null;
         final Collection<ShareAccountTransactionData> purchasedShares = null;
         ShareAccountMapper mapper = new ShareAccountMapper(charges, purchasedShares);
