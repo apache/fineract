@@ -20,18 +20,24 @@ package org.apache.fineract.infrastructure.dataqueries.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.dataqueries.data.DataTableValidator;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -90,5 +96,17 @@ class DatatableReadServiceImplCountTest {
         assertTrue(sql.contains("\"" + FK_COLUMN + "\""), "SQL should contain escaped FK column name");
         assertTrue(sql.contains("\"" + DATATABLE_NAME + "\""), "SQL should contain escaped datatable name");
         assertEquals(3L, count, "Should return the count from the query");
+    }
+
+    @Test
+    void entriesAreReadOnlyWithThePermissionOnTheTable() {
+        final AppUser user = mock(AppUser.class);
+        when(context.authenticatedUser()).thenReturn(user);
+        doThrow(new NoAuthorizationException("not allowed")).when(user).validateHasDatatableReadPermission(DATATABLE_NAME);
+
+        assertThrows(NoAuthorizationException.class,
+                () -> underTest.retrieveDataTableGenericResultSet(DATATABLE_NAME, APP_TABLE_ID, null, null));
+
+        verifyNoInteractions(datatableUtil, jdbcTemplate);
     }
 }
