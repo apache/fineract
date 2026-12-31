@@ -144,6 +144,33 @@ public class StuckJobExecutorServiceImplTest {
         assertThat(jobExecutionRepository.getActivePartitionsCount(jobExecutionId, PARTITIONER_STEP)).isEqualTo(1L);
     }
 
+    @Test
+    public void jobWithARecentlyUpdatedActiveStepHasALiveStep() {
+        long jobExecutionId = insertStartedJobExecution();
+        insertStep(jobExecutionId, PARTITIONER_STEP, "STARTED", minutesAgo(30));
+        insertStep(jobExecutionId, "partition0", "STARTED", minutesAgo(1));
+
+        assertThat(jobExecutionRepository.hasLiveStep(JOB_NAME)).isTrue();
+        assertThat(jobExecutionRepository.hasLiveStep("ANOTHER_JOB")).isFalse();
+    }
+
+    @Test
+    public void stepLeftStartedByAKilledWorkerIsNotLive() {
+        long jobExecutionId = insertStartedJobExecution();
+        insertStep(jobExecutionId, "partition0", "STARTED", minutesAgo(20));
+
+        assertThat(jobExecutionRepository.hasLiveStep(JOB_NAME)).isFalse();
+    }
+
+    @Test
+    public void startedJobWhoseStepsHaveAllEndedHasNoLiveStep() {
+        long jobExecutionId = insertStartedJobExecution();
+        insertStep(jobExecutionId, "partition0", "COMPLETED", minutesAgo(1));
+        insertStep(jobExecutionId, "partition1", "FAILED", minutesAgo(1));
+
+        assertThat(jobExecutionRepository.hasLiveStep(JOB_NAME)).isFalse();
+    }
+
     private LocalDateTime minutesAgo(long minutes) {
         return DateUtils.getLocalDateTimeOfSystem().minusMinutes(minutes);
     }

@@ -28,4 +28,11 @@ public interface RunningJobBusinessDateService {
      */
     LocalDate getBusinessDateOfRunningJobByExecutionParameter(String jobName, String jobCustomParamKeyName, String parameterKeyName,
             String parameterValue, String dateParameterName);
+
+    /**
+     * Whether a run of {@code jobName} has a live step: one that is active and was updated within the stuck partition
+     * timeout. A working step is updated on every chunk commit, so a step left active by a killed instance stops
+     * counting once the timeout has passed.
+     */
+    boolean hasLiveStep(String jobName);
 }
