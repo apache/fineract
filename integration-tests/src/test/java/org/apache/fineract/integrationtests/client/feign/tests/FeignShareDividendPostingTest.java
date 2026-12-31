@@ -100,6 +100,32 @@ class FeignShareDividendPostingTest extends FeignSavingsTestBase {
         });
     }
 
+    @Test
+    void redemptionAfterPeriodEndDoesNotChangeAllocations() {
+        runAt(BUSINESS_DATE, () -> {
+            final Long savingsProductId = createSavingsProduct(SavingsRequestBuilders.defaultSavingsProduct()).getResourceId();
+            final Long shareProductId = shareAccountHelper
+                    .createShareProduct(FeignShareAccountHelper.defaultShareProduct().digitsAfterDecimal(2));
+            final Long redeemingAccountId = createActiveShareAccount(shareProductId, savingsProductId);
+            final Long holdingAccountId = createActiveShareAccount(shareProductId, savingsProductId);
+            shareAccountHelper.redeemShares(redeemingAccountId, 40L, "20 February 2025", DATE_FORMAT, "en");
+
+            final Long dividendId = shareAccountHelper.createDividend(shareProductId,
+                    new PostShareProductDividendsRequest().dividendPeriodStartDate(START_DATE).dividendPeriodEndDate("31 January 2025")
+                            .dividendAmount(new BigDecimal("100.00")).dateFormat(DATE_FORMAT).locale("en"));
+
+            final Map<Long, BigDecimal> amounts = new HashMap<>();
+            shareAccountHelper.getDividendDetails(shareProductId, dividendId).getPageItems()
+                    .forEach(detail -> amounts.put(detail.getAccountData().getId(), detail.getAmount().setScale(2)));
+            assertEquals(Map.of(redeemingAccountId, new BigDecimal("50.00"), holdingAccountId, new BigDecimal("50.00")), amounts);
+        });
+    }
+
+    private Long createActiveShareAccount(final Long shareProductId, final Long savingsProductId) {
+        final Long clientId = createClient(START_DATE);
+        return createActiveShareAccount(clientId, shareProductId, createApproveActivateSavings(clientId, savingsProductId, START_DATE));
+    }
+
     private Long createActiveShareAccount(final Long clientId, final Long shareProductId, final Long savingsId) {
         final Long shareAccountId = shareAccountHelper.applyShareAccount(
                 new AccountRequest().clientId(clientId).productId(shareProductId).savingsAccountId(savingsId).submittedDate(START_DATE)

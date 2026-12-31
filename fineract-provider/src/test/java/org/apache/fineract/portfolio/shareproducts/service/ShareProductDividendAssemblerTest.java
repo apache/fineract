@@ -188,6 +188,24 @@ class ShareProductDividendAssemblerTest {
         assertThat(sumOfAllocations(payout)).isEqualByComparingTo("100.00");
     }
 
+    @ParameterizedTest(name = "{0} of 100 shares redeemed")
+    @ValueSource(longs = { 40, 100 })
+    void redemptionAfterPeriodEndDoesNotChangeAllocations(long redeemedShares) {
+        givenAccounts(null, account(1L, purchase(START.minusDays(100), 100), redemption(END.plusDays(31), redeemedShares)),
+                account(2L, purchase(START.minusDays(100), 100)));
+
+        assertAllocations(calculate(), "50.00", "50.00");
+    }
+
+    @Test
+    void redemptionWithinPeriodStopsCountingFromRedemptionDate() {
+        // 11 of 31 days x 100 shares against 31 x 100
+        givenAccounts(null, account(1L, purchase(START.minusDays(100), 100), redemption(START.plusDays(11), 100)),
+                account(2L, purchase(START.minusDays(100), 100)));
+
+        assertAllocations(calculate(), "26.19", "73.81");
+    }
+
     @Test
     void declaredAmountNotInMultiplesOfCurrencyIsRejected() {
         givenProduct(new CurrencyData("USD", 0, 50), null);
