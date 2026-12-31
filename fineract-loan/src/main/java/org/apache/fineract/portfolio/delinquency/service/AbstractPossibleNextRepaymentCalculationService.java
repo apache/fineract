@@ -20,16 +20,22 @@ package org.apache.fineract.portfolio.delinquency.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 
-@RequiredArgsConstructor
+@RequiredArgsConstructor(access = AccessLevel.PROTECTED)
 public abstract class AbstractPossibleNextRepaymentCalculationService implements PossibleNextRepaymentCalculationService {
 
+    protected final LoanBalanceService loanBalanceService;
+
     @Override
-    public BigDecimal possibleNextRepaymentAmount(Loan loan, LocalDate nextPaymentDueDate, boolean isDisbursedAmountGreaterThanZero) {
+    public BigDecimal possibleNextRepaymentAmount(Loan loan, LocalDate nextPaymentDueDate) {
         LoanRepaymentScheduleInstallment nextInstallment = loan.getRelatedRepaymentScheduleInstallment(nextPaymentDueDate);
         if (nextInstallment == null || nextInstallment.isObligationsMet()) {
             return BigDecimal.ZERO;
@@ -43,7 +49,8 @@ public abstract class AbstractPossibleNextRepaymentCalculationService implements
                 // all strategy works like same as repayment on installment due date.
                 && nextInstallment.getDueDate().isAfter(ThreadLocalContextUtil.getBusinessDate())
                 // there is no overdue / overdue related to that installment is calculated.
-                && !nextInstallment.getFromDate().isEqual(ThreadLocalContextUtil.getBusinessDate()) && isDisbursedAmountGreaterThanZero) {
+                && !nextInstallment.getFromDate().isEqual(ThreadLocalContextUtil.getBusinessDate())
+                && MathUtil.isGreaterThanZero(loanBalanceService.getDisbursedAmount(loan))) {
             // try to predict future outstanding balances with interest recalculation
             return calculateInterestRecalculationFutureOutstandingValue(loan, nextPaymentDueDate, nextInstallment);
         }

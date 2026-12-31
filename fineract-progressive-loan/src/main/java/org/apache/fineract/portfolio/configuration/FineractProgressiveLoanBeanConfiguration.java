@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.configuration;
 import org.apache.fineract.portfolio.delinquency.service.ProgressivePossibleNextRepaymentCalculationServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.AdvancedPaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.service.InterestScheduleModelRepositoryWrapper;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,8 +33,9 @@ public class FineractProgressiveLoanBeanConfiguration {
     @ConditionalOnMissingBean(ProgressivePossibleNextRepaymentCalculationServiceImpl.class)
     public ProgressivePossibleNextRepaymentCalculationServiceImpl progressivePossibleNextRepaymentCalculationService(
             InterestScheduleModelRepositoryWrapper interestScheduleModelRepository,
-            AdvancedPaymentScheduleTransactionProcessor advancedPaymentScheduleTransactionProcessor) {
+            AdvancedPaymentScheduleTransactionProcessor advancedPaymentScheduleTransactionProcessor,
+            LoanBalanceService loanBalanceService) {
         return new ProgressivePossibleNextRepaymentCalculationServiceImpl(interestScheduleModelRepository,
-                advancedPaymentScheduleTransactionProcessor);
+                advancedPaymentScheduleTransactionProcessor, loanBalanceService);
     }
 }

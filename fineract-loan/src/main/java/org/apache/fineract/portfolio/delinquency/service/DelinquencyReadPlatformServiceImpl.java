@@ -207,8 +207,8 @@ public class DelinquencyReadPlatformServiceImpl implements DelinquencyReadPlatfo
             PossibleNextRepaymentCalculationService possibleNextRepaymentCalculationService = possibleNextRepaymentCalculationServiceDiscovery
                     .getService(loan);
             if (possibleNextRepaymentCalculationService != null) {
-                collectionData.setNextPaymentAmount(possibleNextRepaymentCalculationService.possibleNextRepaymentAmount(loan,
-                        collectionData.getNextPaymentDueDate(), MathUtil.isGreaterThanZero(loanBalanceService.getDisbursedAmount(loan))));
+                collectionData.setNextPaymentAmount(
+                        possibleNextRepaymentCalculationService.possibleNextRepaymentAmount(loan, collectionData.getNextPaymentDueDate()));
             }
 
             final LoanTransaction lastPayment = loan.getLastPaymentTransaction();
