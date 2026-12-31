@@ -33,6 +33,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
 import org.apache.fineract.accounting.common.AccountingRuleType;
@@ -391,17 +392,20 @@ public class ShareProduct extends AbstractAuditableCustom {
         return allowed;
     }
 
+    /**
+     * The latest market price that has started by the given date, or the unit price if there is none. The market prices
+     * are a set, so their iteration order says nothing about which one is the latest.
+     */
     public BigDecimal deriveMarketPrice(final LocalDate currentDate) {
-        BigDecimal marketValue = this.unitPrice;
-        if (this.marketPrice != null && !this.marketPrice.isEmpty()) {
-            for (ShareProductMarketPrice data : this.marketPrice) {
-                LocalDate startDate = data.getStartDate();
-                if (!DateUtils.isAfter(startDate, currentDate)) {
-                    marketValue = data.getPrice();
-                }
-            }
+        if (this.marketPrice == null) {
+            return this.unitPrice;
         }
-        return marketValue;
+        return this.marketPrice.stream() //
+                .filter(price -> !DateUtils.isAfter(price.getStartDate(), currentDate)) //
+                .max(Comparator.comparing(ShareProductMarketPrice::getStartDate, Comparator.nullsFirst(Comparator.naturalOrder())) //
+                        .thenComparing(ShareProductMarketPrice::getId, Comparator.nullsFirst(Comparator.naturalOrder()))) //
+                .map(ShareProductMarketPrice::getPrice) //
+                .orElse(this.unitPrice);
     }
 
     public void addSubscribedShares(final Long subscribedShares) {
