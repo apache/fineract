@@ -54,8 +54,10 @@ import org.apache.fineract.infrastructure.core.annotation.PartialResponseParamet
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.UploadRequest;
+import org.apache.fineract.infrastructure.core.exception.UnrecognizedQueryParamException;
 import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
+import org.apache.fineract.infrastructure.core.service.CommandParameterUtil;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.data.OfficeData;
 import org.apache.fineract.organisation.office.service.OfficeReadPlatformService;
@@ -73,6 +75,8 @@ public class UsersApiResource {
 
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "USER";
 
+    private static final String UNLOCK_COMMAND = "unlock";
+
     private final PlatformSecurityContext context;
     private final AppUserReadPlatformService readPlatformService;
     private final OfficeReadPlatformService officeReadPlatformService;
@@ -89,7 +93,7 @@ public class UsersApiResource {
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = UsersApiResourceSwagger.GetUsersResponse.class)))) })
     @Produces({ MediaType.APPLICATION_JSON })
     @PartialResponseParameters({ "id", "officeId", "officeName", "username", "firstname", "lastname", "email", "allowedOffices",
-            "availableRoles", "selectedRoles", "staff" })
+            "availableRoles", "selectedRoles", "staff", "accountLocked" })
     @JsonLocalDateArrayFormat
     public Collection<AppUserData> retrieveAll(@Context final UriInfo uriInfo) {
 
@@ -109,7 +113,7 @@ public class UsersApiResource {
             @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = UsersApiResourceSwagger.GetUsersUserIdResponse.class))) })
     @Produces({ MediaType.APPLICATION_JSON })
     @PartialResponseParameters({ "id", "officeId", "officeName", "username", "firstname", "lastname", "email", "allowedOffices",
-            "availableRoles", "selectedRoles", "staff" })
+            "availableRoles", "selectedRoles", "staff", "accountLocked" })
     @JsonLocalDateArrayFormat
     public AppUserData retrieveOne(@PathParam("userId") @Parameter(description = "userId") final Long userId,
             @Context final UriInfo uriInfo) {
@@ -215,6 +219,28 @@ public class UsersApiResource {
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
         return result;
+    }
+
+    @POST
+    @Path("{userId}")
+    @Operation(summary = "Unlock a User", operationId = "handleCommandsUser", tags = {
+            "Users" }, description = "Unlocks a user whose account was locked after too many failed logins, and resets the failed login attempts. The login retry limit of the user stays enabled.\n\n"
+                    + "Example Request:\n\n" + "users/1?command=unlock")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = UsersApiResourceSwagger.PostUsersUserIdResponse.class))) })
+    @Produces({ MediaType.APPLICATION_JSON })
+    public CommandProcessingResult handleCommands(@PathParam("userId") @Parameter(description = "userId") final Long userId,
+            @QueryParam("command") @Parameter(description = "command") final String commandParam) {
+
+        if (!CommandParameterUtil.is(commandParam, UNLOCK_COMMAND)) {
+            throw new UnrecognizedQueryParamException("command", commandParam, UNLOCK_COMMAND);
+        }
+
+        final CommandWrapper commandRequest = new CommandWrapperBuilder() //
+                .unlockUser(userId) //
+                .build();
+
+        return this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @DELETE

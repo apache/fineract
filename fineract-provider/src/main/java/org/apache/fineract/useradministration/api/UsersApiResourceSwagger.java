@@ -57,6 +57,8 @@ final class UsersApiResourceSwagger {
         public String email;
         @Schema(example = "false")
         public Boolean passwordNeverExpires;
+        @Schema(example = "false")
+        public Boolean accountLocked;
         public StaffData staff;
         public Collection<RoleData> selectedRoles;
 
@@ -85,6 +87,8 @@ final class UsersApiResourceSwagger {
         public String email;
         @Schema(example = "false")
         public Boolean passwordNeverExpires;
+        @Schema(example = "false")
+        public Boolean accountLocked;
         public StaffData staff;
         public Collection<RoleData> availableRoles;
         public Collection<RoleData> selectedRoles;
@@ -244,6 +248,30 @@ final class UsersApiResourceSwagger {
         @Schema(example = "11")
         public Long resourceId;
         public PutUsersUserIdResponseChanges changes;
+    }
+
+    @Schema(description = "PostUsersUserIdResponse")
+    public static final class PostUsersUserIdResponse {
+
+        private PostUsersUserIdResponse() {
+
+        }
+
+        static final class PostUsersUserIdResponseChanges {
+
+            private PostUsersUserIdResponseChanges() {
+
+            }
+
+            @Schema(example = "false")
+            public Boolean accountLocked;
+        }
+
+        @Schema(example = "1")
+        public Long officeId;
+        @Schema(example = "11")
+        public Long resourceId;
+        public PostUsersUserIdResponseChanges changes;
     }
 
     @Schema(description = "DeleteUsersUserIdResponse")

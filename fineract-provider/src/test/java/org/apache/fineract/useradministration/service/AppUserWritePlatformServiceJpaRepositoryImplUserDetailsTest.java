@@ -65,6 +65,7 @@ import org.apache.fineract.useradministration.domain.AppUserRepository;
 import org.apache.fineract.useradministration.domain.Role;
 import org.apache.fineract.useradministration.domain.RoleRepository;
 import org.apache.fineract.useradministration.domain.UserDomainService;
+import org.apache.fineract.useradministration.exception.UserNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -430,6 +431,99 @@ class AppUserWritePlatformServiceJpaRepositoryImplUserDetailsTest {
         assertTrue(PASSWORD_ENCODER.matches(newPassword, user.getPassword()));
         verify(countingEncoder, times(1)).encode(any());
         verify(countingEncoder, times(1)).matches(anyString(), anyString());
+    }
+
+    @Test
+    void updateOfThePasswordUnlocksTheAccount() {
+        final AppUser user = lockedUser();
+
+        underTest.updateUser(USER_ID, command("{\"password\": \"Zx7#vB2!nM5@q\", \"repeatPassword\": \"Zx7#vB2!nM5@q\"}"));
+
+        assertUnlockedWithLoginRetryLimit(user);
+        verify(appUserRepository).unlock(USER_ID);
+    }
+
+    @Test
+    void changePasswordUnlocksTheAccount() {
+        final AppUser user = lockedUser();
+
+        underTest.changeUserPassword(USER_ID, command("{\"password\": \"Zx7#vB2!nM5@q\", \"repeatPassword\": \"Zx7#vB2!nM5@q\"}"));
+
+        assertUnlockedWithLoginRetryLimit(user);
+        verify(appUserRepository).unlock(USER_ID);
+    }
+
+    @Test
+    void updateWithoutANewPasswordKeepsTheAccountLocked() {
+        final AppUser user = lockedUser();
+
+        underTest.updateUser(USER_ID, command(
+                "{\"firstname\": \"Jane\", \"password\": \"" + CURRENT_PASSWORD + "\", \"repeatPassword\": \"" + CURRENT_PASSWORD + "\"}"));
+
+        assertEquals("Jane", user.getFirstname());
+        assertFalse(user.isAccountNonLocked());
+        assertEquals(2, user.getFailedLoginAttempts());
+        verify(appUserRepository, never()).unlock(any());
+    }
+
+    @Test
+    void updateDisablingLoginRetriesUnlocksTheAccount() {
+        final AppUser user = lockedUser();
+
+        underTest.updateUser(USER_ID, command("{\"isLoginRetriesEnabled\": false}"));
+
+        assertTrue(user.isAccountNonLocked());
+        verify(appUserRepository).unlock(USER_ID);
+    }
+
+    @Test
+    void unlockResetsTheLockAndTheFailedLoginAttempts() {
+        lockedUser();
+
+        final CommandProcessingResult result = underTest.unlockUser(USER_ID);
+
+        assertEquals(Map.of("accountLocked", false), result.getChanges());
+        assertEquals(USER_ID, result.getResourceId());
+        assertEquals(OFFICE_ID, result.getOfficeId());
+        verify(appUserRepository).unlock(USER_ID);
+    }
+
+    @Test
+    void unlockOfAnUnlockedUserResetsTheFailedLoginAttemptsAndReportsNoChange() {
+        final AppUser user = existingUser("jdoe");
+        user.updateLoginRetryLimitEnabled(true);
+        user.registerFailedLoginAttempt(2);
+
+        final CommandProcessingResult result = underTest.unlockUser(USER_ID);
+
+        assertTrue(result.getChanges() == null || result.getChanges().isEmpty());
+        verify(appUserRepository).unlock(USER_ID);
+    }
+
+    @Test
+    void unlockOfADeletedOrUnknownUserIsRejected() {
+        final AppUser user = lockedUser();
+        user.delete();
+
+        assertThrows(UserNotFoundException.class, () -> underTest.unlockUser(USER_ID));
+        assertThrows(UserNotFoundException.class, () -> underTest.unlockUser(404L));
+
+        verify(appUserRepository, never()).unlock(any());
+    }
+
+    private AppUser lockedUser() {
+        final AppUser user = existingUser("jdoe");
+        user.updateLoginRetryLimitEnabled(true);
+        user.registerFailedLoginAttempt(2);
+        user.registerFailedLoginAttempt(2);
+        assertFalse(user.isAccountNonLocked());
+        return user;
+    }
+
+    private static void assertUnlockedWithLoginRetryLimit(final AppUser user) {
+        assertTrue(user.isAccountNonLocked());
+        assertEquals(0, user.getFailedLoginAttempts());
+        assertTrue(user.isLoginRetryLimitEnabled());
     }
 
     private PlatformPasswordEncoder serviceWithCountingEncoder() {

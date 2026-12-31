@@ -358,11 +358,19 @@ public class AppUser extends AbstractPersistableCustom<Long> implements Platform
         this.failedLoginAttempts = 0;
     }
 
+    /**
+     * Unlocks the account and resets the failed login attempts, so that the next failed login does not lock it again.
+     * The login retry limit of the user stays as it is.
+     */
+    public void unlock() {
+        this.failedLoginAttempts = 0;
+        this.accountNonLocked = true;
+    }
+
     public void updateLoginRetryLimitEnabled(final boolean loginRetryLimitEnabled) {
         this.loginRetryLimitEnabled = resolveLoginRetryLimitEnabled(this.username, loginRetryLimitEnabled);
         if (!this.loginRetryLimitEnabled) {
-            this.failedLoginAttempts = 0;
-            this.accountNonLocked = true;
+            unlock();
         }
     }
 

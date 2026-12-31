@@ -171,6 +171,7 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
             if (!changes.isEmpty()) {
                 userToUpdate.updatePasswordResetRequired(false);
                 this.appUserRepository.saveAndFlush(userToUpdate);
+                this.appUserRepository.unlock(userId);
                 if (currentPasswordToSaveAsPreview != null) {
                     this.appUserPreviewPasswordRepository.save(currentPasswordToSaveAsPreview);
                 }
@@ -265,6 +266,10 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
                     userToUpdate.updatePasswordResetRequired(true);
                 }
                 this.appUserRepository.saveAndFlush(userToUpdate);
+                if (changes.containsKey(AppUserConstants.PASSWORD)
+                        || Boolean.FALSE.equals(changes.get(AppUserConstants.IS_LOGIN_RETRIES_ENABLED))) {
+                    this.appUserRepository.unlock(userId);
+                }
 
                 if (currentPasswordToSaveAsPreview != null) {
                     this.appUserPreviewPasswordRepository.save(currentPasswordToSaveAsPreview);
@@ -470,6 +475,8 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
         if (command.hasParameter(passwordParamName) && encodedPassword != null) {
             actualChanges.put(passwordParamName, true);
             user.updatePassword(encodedPassword);
+            // the failed logins were made against the old password
+            user.unlock();
         }
     }
 
@@ -535,6 +542,28 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
         return new CommandProcessingResultBuilder() //
                 .withEntityId(userId) //
                 .withOfficeId(user.getOffice().getId()) //
+                .build();
+    }
+
+    @Override
+    @Transactional
+    @Caching(evict = { @CacheEvict(value = "users", allEntries = true), @CacheEvict(value = "usersByUsername", allEntries = true) })
+    public CommandProcessingResult unlockUser(final Long userId) {
+        final AppUser user = this.appUserRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        if (user.isDeleted()) {
+            throw new UserNotFoundException(userId);
+        }
+
+        final Map<String, Object> changes = new LinkedHashMap<>(1);
+        if (!user.isAccountNonLocked()) {
+            changes.put(AppUserConstants.ACCOUNT_LOCKED, false);
+        }
+        this.appUserRepository.unlock(userId);
+
+        return new CommandProcessingResultBuilder() //
+                .withEntityId(userId) //
+                .withOfficeId(user.getOffice().getId()) //
+                .with(changes) //
                 .build();
     }
 

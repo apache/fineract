@@ -45,6 +45,7 @@ public final class AppUserData {
     private final String lastname;
     private final String email;
     private final Boolean passwordNeverExpires;
+    private final Boolean accountLocked;
 
     // import fields
     private List<Long> roles;
@@ -79,6 +80,7 @@ public final class AppUserData {
         this.lastname = lastname;
         this.email = email;
         this.passwordNeverExpires = passwordNeverExpires;
+        this.accountLocked = null;
         this.roles = roleIds;
         this.sendPasswordToEmail = sendPasswordToEmail;
         this.staffId = staffId;
@@ -92,28 +94,29 @@ public final class AppUserData {
 
     public static AppUserData template(final AppUserData user, final Collection<OfficeData> officesForDropdown) {
         return new AppUserData(user.id, user.username, user.email, user.officeId, user.officeName, user.firstname, user.lastname,
-                user.availableRoles, user.selectedRoles, officesForDropdown, user.staff, user.passwordNeverExpires);
+                user.availableRoles, user.selectedRoles, officesForDropdown, user.staff, user.passwordNeverExpires, user.accountLocked);
     }
 
     public static AppUserData template(final Collection<OfficeData> offices, final Collection<RoleData> availableRoles) {
-        return new AppUserData(null, null, null, null, null, null, null, availableRoles, null, offices, null, null);
+        return new AppUserData(null, null, null, null, null, null, null, availableRoles, null, offices, null, null, null);
     }
 
     public static AppUserData dropdown(final Long id, final String username) {
-        return new AppUserData(id, username, null, null, null, null, null, null, null, null, null, null);
+        return new AppUserData(id, username, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public static AppUserData instance(final Long id, final String username, final String email, final Long officeId,
             final String officeName, final String firstname, final String lastname, final Collection<RoleData> availableRoles,
-            final Collection<RoleData> selectedRoles, final StaffData staff, final Boolean passwordNeverExpire) {
+            final Collection<RoleData> selectedRoles, final StaffData staff, final Boolean passwordNeverExpire,
+            final Boolean accountLocked) {
         return new AppUserData(id, username, email, officeId, officeName, firstname, lastname, availableRoles, selectedRoles, null, staff,
-                passwordNeverExpire);
+                passwordNeverExpire, accountLocked);
     }
 
     private AppUserData(final Long id, final String username, final String email, final Long officeId, final String officeName,
             final String firstname, final String lastname, final Collection<RoleData> availableRoles,
             final Collection<RoleData> selectedRoles, final Collection<OfficeData> allowedOffices, final StaffData staff,
-            final Boolean passwordNeverExpire) {
+            final Boolean passwordNeverExpire, final Boolean accountLocked) {
         this.id = id;
         this.username = username;
         this.officeId = officeId;
@@ -126,6 +129,7 @@ public final class AppUserData {
         this.selectedRoles = selectedRoles;
         this.staff = staff;
         this.passwordNeverExpires = passwordNeverExpire;
+        this.accountLocked = accountLocked;
     }
 
     public boolean hasIdentifyOf(final Long createdById) {
