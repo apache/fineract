@@ -26,6 +26,7 @@ import static org.apache.fineract.infrastructure.hooks.api.HookApiConstants.webT
 import jakarta.persistence.PersistenceException;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -154,7 +155,7 @@ public class HookWritePlatformServiceImpl implements HookWritePlatformService {
                 changed = true;
             }
             if (Objects.nonNull(request.getConfig()) && !request.getConfig().isEmpty()) {
-                hook.setConfig(assembleConfig(request.getConfig(), hook.getTemplate()));
+                hook.setConfig(assembleConfig(keepStoredSecrets(request.getConfig(), hook.getConfig()), hook.getTemplate()));
                 hook.getConfig().forEach(hookConfiguration -> hookConfiguration.setHook(hook));
                 validatePayloadUrl(hook.getConfig());
                 changed = true;
