@@ -228,8 +228,6 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
         changes.put("locale", command.locale());
         changes.put("dateFormat", command.dateFormat());
 
-        loanCounterService.updateLoanCounters(loan, loan.getDisbursementDate());
-
         LocalDate recalculateFrom = null;
         if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
             recalculateFrom = command.localDateValueOfParameterNamed("transactionDate");
