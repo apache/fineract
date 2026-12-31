@@ -22,8 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -32,23 +35,33 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.cob.service.AccountLockService;
+import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
+import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.dataqueries.service.EntityDatatableChecksWritePlatformService;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanAdjustTransactionBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.holiday.domain.HolidayRepositoryWrapper;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
+import org.apache.fineract.organisation.monetary.domain.Money;
+import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.organisation.teller.data.CashierTransactionDataValidator;
 import org.apache.fineract.organisation.workingdays.domain.WorkingDaysRepositoryWrapper;
 import org.apache.fineract.portfolio.account.domain.AccountAssociationsRepository;
@@ -64,6 +77,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.GLIMAccountInfoRepositor
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanChargePaidBy;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallmentRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleTransactionProcessorFactory;
@@ -82,14 +96,18 @@ import org.apache.fineract.portfolio.loanaccount.serialization.LoanApplicationVa
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanUpdateCommandFromApiJsonDeserializer;
+import org.apache.fineract.portfolio.loanaccount.service.adjustment.LoanAdjustmentParameter;
 import org.apache.fineract.portfolio.loanaccount.service.adjustment.LoanAdjustmentServiceImpl;
 import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.apache.fineract.portfolio.repaymentwithpostdatedchecks.domain.PostDatedChecksRepository;
 import org.apache.fineract.portfolio.repaymentwithpostdatedchecks.service.RepaymentWithPostDatedChecksAssembler;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -205,6 +223,19 @@ class LoanAdjustmentServiceImplTest {
     @Mock
     private LoanJournalEntryPoster journalEntryPoster;
 
+    @BeforeEach
+    void setUp() {
+        ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "test", "Test", "UTC", null));
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, LocalDate.of(2026, 1, 2))));
+        MoneyHelper.initializeTenantRoundingMode("test", RoundingMode.HALF_EVEN.ordinal());
+    }
+
+    @AfterEach
+    void tearDown() {
+        ThreadLocalContextUtil.reset();
+        MoneyHelper.clearCache();
+    }
+
     @Test
     void givenMerchantIssuedRefundTransactionWithRelatedTransactions_whenAdjustExistingTransaction_thenRelatedTransactionsAreReversedAndEventsTriggered() {
         // Arrange
@@ -284,6 +315,18 @@ class LoanAdjustmentServiceImplTest {
     }
 
     @Test
+    void givenListenerRejectsTheAdjustment_whenAdjustLoanTransaction_thenTheTransactionIsNotReversed() {
+        final LoanTransaction transaction = mock(LoanTransaction.class);
+        doThrow(new IllegalStateException("rejected")).when(businessEventNotifierService)
+                .notifyPreBusinessEvent(any(LoanAdjustTransactionBusinessEvent.class));
+
+        assertThrows(IllegalStateException.class, () -> underTest.adjustLoanTransaction(mock(Loan.class), transaction,
+                LoanAdjustmentParameter.builder().transactionAmount(BigDecimal.ZERO).build(), null, new HashMap<>()));
+
+        verify(transaction, never()).reverse(any());
+    }
+
+    @Test
     void givenChargeAdjustmentWithoutChargeLink_whenValidateReplacement_thenAdjustmentIsRejected() {
         LoanTransaction unlinked = chargeAdjustment(Set.of());
         doCallRealMethod().when(loanChargeValidator).getAdjustedCharge(any());
@@ -321,6 +364,45 @@ class LoanAdjustmentServiceImplTest {
         LoanChargeAdjustmentException exception = assertThrows(LoanChargeAdjustmentException.class,
                 () -> underTest.validateReplacement(loan, linked, BigDecimal.TEN, LocalDate.of(2024, 1, 14)));
         assertEquals("error.msg.loan.charge.adjustment.date.before.charge.date", exception.getGlobalisationMessageCode());
+    }
+
+    @Test
+    void givenChargeRefund_whenAdjustLoanTransaction_thenTheNewRefundIsLinkedToTheChargeAndSplitBeforePosting() {
+        final MonetaryCurrency currency = new MonetaryCurrency("EUR", 2, null);
+        final LocalDate refundDate = LocalDate.of(2026, 1, 2);
+        final Loan loan = mock(Loan.class, RETURNS_DEEP_STUBS);
+        when(loan.getCurrency()).thenReturn(currency);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(false);
+        when(loanUtilService.buildScheduleGeneratorDTO(any(), any())).thenReturn(mock(ScheduleGeneratorDTO.class, RETURNS_DEEP_STUBS));
+        when(loanRepositoryWrapper.saveAndFlush(loan)).thenReturn(loan);
+        final LoanCharge loanCharge = mock(LoanCharge.class);
+        final Set<LoanChargePaidBy> paidByOfCharge = new HashSet<>();
+        when(loanCharge.getLoanChargePaidBySet()).thenReturn(paidByOfCharge);
+        final LoanTransaction oldRefund = LoanTransaction.repaymentType(LoanTransactionType.CHARGE_REFUND, loan.getOffice(),
+                Money.of(currency, new BigDecimal("4.00")), null, refundDate, ExternalId.empty(), "F");
+        oldRefund.updateLoan(loan);
+        // The refund pays another charge and refunds this one.
+        oldRefund.getLoanChargesPaid().add(new LoanChargePaidBy(oldRefund, mock(LoanCharge.class), new BigDecimal("1.00"), 1));
+        oldRefund.getLoanChargesPaid().add(new LoanChargePaidBy(oldRefund, loanCharge, new BigDecimal("-4.00"), 2));
+
+        underTest.adjustLoanTransaction(loan, oldRefund, LoanAdjustmentParameter.builder().transactionAmount(new BigDecimal("3.00"))
+                .transactionDate(refundDate).txnExternalId(ExternalId.empty()).build(), null, new HashMap<>());
+
+        final ArgumentCaptor<LoanTransaction> newRefund = ArgumentCaptor.forClass(LoanTransaction.class);
+        final InOrder order = inOrder(loanTransactionRepository, loanDeferredChargeWritePlatformService, journalEntryPoster,
+                loanDeferredChargeAmortizationProcessingService);
+        order.verify(loanDeferredChargeWritePlatformService).restoreChargeLifecycleAdjustment(oldRefund);
+        order.verify(loanTransactionRepository).saveAndFlush(newRefund.capture());
+        order.verify(loanDeferredChargeWritePlatformService).applyChargeRefund(loanCharge, newRefund.getValue());
+        order.verify(journalEntryPoster).postJournalEntriesForLoanTransaction(newRefund.getValue(), false, false);
+        order.verify(loanDeferredChargeAmortizationProcessingService)
+                .processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(newRefund.getValue());
+        assertEquals(1, newRefund.getValue().getLoanChargesPaid().size());
+        final LoanChargePaidBy refundedCharge = newRefund.getValue().getLoanChargesPaid().iterator().next();
+        assertEquals(loanCharge, refundedCharge.getLoanCharge());
+        assertEquals(new BigDecimal("-3.00"), refundedCharge.getAmount().setScale(2));
+        assertEquals(2, refundedCharge.getInstallmentNumber());
+        assertEquals(Set.of(refundedCharge), paidByOfCharge);
     }
 
     private static LoanTransaction chargeAdjustment(Set<LoanTransactionRelation> relations) {

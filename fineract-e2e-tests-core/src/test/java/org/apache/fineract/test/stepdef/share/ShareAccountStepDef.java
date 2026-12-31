@@ -86,14 +86,6 @@ public class ShareAccountStepDef extends AbstractStepDef {
                 "undoapproval"));
     }
 
-    @When("Admin closes the share account linked to the {string} EUR savings account on {string} date")
-    public void closeShareAccount(String savingsAccountAlias, String date) {
-        Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
-        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId,
-                new PostAccountsTypeAccountIdRequest().closedDate(date).dateFormat(SavingsAccountStepDef.DATE_FORMAT).locale(LOCALE),
-                "close"));
-    }
-
     @When("Admin activates the share account linked to the {string} EUR savings account on {string} date")
     public void activateShareAccount(String savingsAccountAlias, String date) {
         Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
@@ -129,7 +121,7 @@ public class ShareAccountStepDef extends AbstractStepDef {
         return new PostAccountsTypeAccountIdRequest().approvedDate(date).dateFormat(SavingsAccountStepDef.DATE_FORMAT).locale(LOCALE);
     }
 
-    private static String shareAccountKey(String savingsAccountAlias) {
+    static String shareAccountKey(String savingsAccountAlias) {
         return "SHARE_ACCOUNT_ID_" + savingsAccountAlias;
     }
 }

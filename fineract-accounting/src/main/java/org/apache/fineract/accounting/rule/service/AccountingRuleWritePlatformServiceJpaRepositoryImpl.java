@@ -74,7 +74,7 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
 
         log.error("Error occurred.", dve);
         throw ErrorHandler.getMappable(dve, "error.msg.accounting.rule.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource Accounting Rule: " + realCause.getMessage());
+                "Unknown data integrity issue with resource Accounting Rule.");
     }
 
     @Transactional

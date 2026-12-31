@@ -1377,6 +1377,81 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         return chargeback;
     }
 
+    /**
+     * The recalculation can decrease the due amount of an installment to the amount that is already paid. Such an
+     * installment is complete on the calculation date. The other installments do not change.
+     */
+    @Test
+    public void testRecalculationMarksInstallmentWithNothingOutstandingAsMet() {
+        final MonetaryCurrency currency = MONETARY_CURRENCY;
+        final LocalDate disbursementDate = LocalDate.of(2023, 1, 1);
+        final LocalDate firstDueDate = LocalDate.of(2023, 2, 1);
+        final LocalDate secondDueDate = LocalDate.of(2023, 3, 1);
+        final LocalDate thirdDueDate = LocalDate.of(2023, 4, 1);
+        final LocalDate earlierPaymentDate = LocalDate.of(2023, 3, 15);
+        // Money.of() reads the statically mocked MoneyHelper, so it must not be evaluated inside a when() call
+        final Money zeroMoney = Money.zero(currency);
+        final Money ten = Money.of(currency, BigDecimal.valueOf(10.00));
+        final Money one = Money.of(currency, BigDecimal.valueOf(1.00));
+
+        final Loan loan = mock(Loan.class);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(Boolean.TRUE);
+        final LoanInterestRecalculationDetails interestRecalculationDetails = mock(LoanInterestRecalculationDetails.class);
+        when(interestRecalculationDetails.disallowInterestCalculationOnPastDue()).thenReturn(Boolean.FALSE);
+        when(loan.getLoanInterestRecalculationDetails()).thenReturn(interestRecalculationDetails);
+
+        // Installment 1: the principal and 1.00 of the 2.00 interest are paid
+        final LoanRepaymentScheduleInstallment lowered = new LoanRepaymentScheduleInstallment(loan, 1, disbursementDate, firstDueDate,
+                BigDecimal.valueOf(10.00), BigDecimal.valueOf(2.00), BigDecimal.ZERO, BigDecimal.ZERO, false, null, BigDecimal.ZERO);
+        lowered.payPrincipalComponent(earlierPaymentDate, ten);
+        lowered.payInterestComponent(earlierPaymentDate, one);
+        // Installment 2: not paid
+        final LoanRepaymentScheduleInstallment unpaid = new LoanRepaymentScheduleInstallment(loan, 2, firstDueDate, secondDueDate,
+                BigDecimal.valueOf(10.00), BigDecimal.valueOf(1.00), BigDecimal.ZERO, BigDecimal.ZERO, false, null, BigDecimal.ZERO);
+        // Installment 3: complete on an earlier date
+        final LoanRepaymentScheduleInstallment alreadyMet = new LoanRepaymentScheduleInstallment(loan, 3, secondDueDate, thirdDueDate,
+                BigDecimal.valueOf(10.00), BigDecimal.valueOf(1.00), BigDecimal.ZERO, BigDecimal.ZERO, false, null, BigDecimal.ZERO);
+        alreadyMet.payPrincipalComponent(earlierPaymentDate, ten);
+        alreadyMet.payInterestComponent(earlierPaymentDate, one);
+
+        Assertions.assertFalse(lowered.isObligationsMet());
+        Assertions.assertFalse(unpaid.isObligationsMet());
+        assertTrue(alreadyMet.isObligationsMet());
+
+        // The recalculation decreases the interest of installment 1 to the 1.00 that is paid
+        final List<RepaymentPeriod> periods = List.of(repaymentPeriod(disbursementDate, firstDueDate, ten, one),
+                repaymentPeriod(firstDueDate, secondDueDate, ten, one), repaymentPeriod(secondDueDate, thirdDueDate, ten, one));
+        final ProgressiveLoanInterestScheduleModel model = mock(ProgressiveLoanInterestScheduleModel.class);
+        when(model.repaymentPeriods()).thenReturn(periods);
+        when(emiCalculator.recalculateModelOverdueAmountsTillDate(any(), any(), Mockito.anyBoolean())).thenReturn(true);
+
+        final ProgressiveTransactionCtx ctx = new ProgressiveTransactionCtx(currency, List.of(lowered, unpaid, alreadyMet), Set.of(),
+                new MoneyHolder(zeroMoney), mock(ChangedTransactionDetail.class), model, zeroMoney, loan.getActiveLoanTermVariations());
+
+        final LocalDate recalculationDate = LocalDate.of(2023, 5, 1);
+        underTest.recalculateInterestForDate(recalculationDate, ctx);
+
+        assertEquals(0, lowered.getTotalOutstanding(currency).getAmount().compareTo(BigDecimal.ZERO));
+        assertTrue(lowered.isObligationsMet());
+        assertEquals(recalculationDate, lowered.getObligationsMetOnDate());
+
+        assertEquals(0, unpaid.getTotalOutstanding(currency).getAmount().compareTo(BigDecimal.valueOf(11.00)));
+        Assertions.assertFalse(unpaid.isObligationsMet());
+
+        assertTrue(alreadyMet.isObligationsMet());
+        assertEquals(earlierPaymentDate, alreadyMet.getObligationsMetOnDate());
+    }
+
+    private static RepaymentPeriod repaymentPeriod(final LocalDate fromDate, final LocalDate dueDate, final Money duePrincipal,
+            final Money dueInterest) {
+        final RepaymentPeriod period = mock(RepaymentPeriod.class);
+        lenient().when(period.getFromDate()).thenReturn(fromDate);
+        lenient().when(period.getDueDate()).thenReturn(dueDate);
+        lenient().when(period.getDuePrincipal()).thenReturn(duePrincipal);
+        lenient().when(period.getDueInterest()).thenReturn(dueInterest);
+        return period;
+    }
+
     @Test
     public void calculateChargebackAllocationMap() {
         Map<AllocationType, Money> result;
@@ -1712,6 +1787,25 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
 
         Mockito.verify(charge, Mockito.times(1)).undoPaidOrPartiallyAmountBy(
                 Mockito.argThat(amount -> BigDecimal.TEN.compareTo(amount.getAmount()) == 0), Mockito.eq(2), Mockito.any());
+    }
+
+    @Test
+    public void accelerateMaturityKeepsDownPaymentFeePaidWhenFeeRefundIsReplayed() {
+        final LoanCharge downPaymentFee = mock(LoanCharge.class);
+        when(downPaymentFee.isAmortized()).thenReturn(true);
+        when(downPaymentFee.isDueAtDownPayment()).thenReturn(true);
+        final LoanCharge laterFee = mock(LoanCharge.class);
+        final LoanTransaction feeRefund = mock(LoanTransaction.class);
+        when(feeRefund.isFeeRefund()).thenReturn(true);
+        final LoanChargePaidBy deferredShare = new LoanChargePaidBy(feeRefund, downPaymentFee, BigDecimal.valueOf(2), null);
+        final LoanChargePaidBy paidLaterFee = new LoanChargePaidBy(feeRefund, laterFee, BigDecimal.ONE, 3);
+        when(feeRefund.getLoanChargesPaid()).thenReturn(new LinkedHashSet<>(List.of(deferredShare, paidLaterFee)));
+
+        ReflectionTestUtils.invokeMethod(underTest, "undoChargePayments", feeRefund, MONETARY_CURRENCY);
+
+        Mockito.verify(downPaymentFee, Mockito.never()).undoPaidOrPartiallyAmountBy(Mockito.any(), Mockito.any(), Mockito.any());
+        Mockito.verify(laterFee, Mockito.times(1)).undoPaidOrPartiallyAmountBy(
+                Mockito.argThat(amount -> BigDecimal.ONE.compareTo(amount.getAmount()) == 0), Mockito.eq(3), Mockito.any());
     }
 
     // Identity on purpose: picks the mapping that is not the very one on the past installment

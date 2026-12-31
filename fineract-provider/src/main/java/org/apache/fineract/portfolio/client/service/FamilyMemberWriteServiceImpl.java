@@ -203,6 +203,6 @@ public class FamilyMemberWriteServiceImpl implements FamilyMemberWriteService {
     private RuntimeException handleDataIntegrityIssues(final Throwable realCause, final Exception dve) {
         log.error("Error occurred.", dve);
         return ErrorHandler.getMappable(dve, "error.msg.familymember.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 }

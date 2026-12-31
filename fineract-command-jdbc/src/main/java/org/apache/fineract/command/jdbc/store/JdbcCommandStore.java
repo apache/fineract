@@ -232,11 +232,10 @@ public class JdbcCommandStore implements CommandStore {
         return false;
     }
 
+    // the idempotency key is chosen by the client, thus it is only in the content of the file
     private void write(Command<?> command) throws IOException {
         var file = Path
-                .of(properties.getFileDeadLetterQueuePath(),
-                        command.getCreatedAt().toEpochMilli() + "-"
-                                + Optional.ofNullable(command.getIdempotencyKey()).orElseGet(() -> UUID.randomUUID().toString()) + ".json")
+                .of(properties.getFileDeadLetterQueuePath(), command.getCreatedAt().toEpochMilli() + "-" + UUID.randomUUID() + ".json")
                 .toFile();
         FileUtils.write(file, objectMapper.writeValueAsString(command), UTF_8);
     }

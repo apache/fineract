@@ -69,4 +69,12 @@ public class LoanTransactionDTO {
     /** Used by accounting processors to split the fee income credit into net income + tax liability entries */
     @Setter
     private List<ChargeTaxPaymentDTO> chargeTaxPayments = new ArrayList<>();
+
+    /** Still-deferred part of a new amortized waiver or refund. Null keeps the earlier full-amount waiver journals. */
+    @Setter
+    private BigDecimal unrecognizedIncomePortion;
+
+    /** Part of the recognized income of a refund that the amortization credited to interest income. */
+    @Setter
+    private BigDecimal recognizedInterestIncomePortion;
 }

@@ -32,6 +32,7 @@ import org.apache.fineract.portfolio.loanproduct.calc.data.EqualAmortizationValu
 import org.apache.fineract.portfolio.loanproduct.calc.data.LoanReAgeParameterData;
 import org.apache.fineract.portfolio.loanproduct.calc.data.OutstandingDetails;
 import org.apache.fineract.portfolio.loanproduct.calc.data.PeriodDueDetails;
+import org.apache.fineract.portfolio.loanproduct.calc.data.PlannedRepaymentPeriodData;
 import org.apache.fineract.portfolio.loanproduct.calc.data.ProcessedTransactionData;
 import org.apache.fineract.portfolio.loanproduct.calc.data.ProgressiveLoanInterestScheduleModel;
 import org.apache.fineract.portfolio.loanproduct.calc.data.RepaymentPeriod;
@@ -166,6 +167,20 @@ public interface EMICalculator {
             boolean fixedInterestTillDate);
 
     void calculateRateFactorForRepaymentPeriod(RepaymentPeriod repaymentPeriod, ProgressiveLoanInterestScheduleModel scheduleModel);
+
+    /**
+     * Year fraction of the interval {@code [fromDate, toDate)} using the same days-in-month, days-in-year and interest
+     * calculation period settings as the loan interest calculation. Independent of the nominal interest rate, so a 0%
+     * loan still yields a positive fraction.
+     */
+    BigDecimal calculateYearFraction(@NotNull ProgressiveLoanInterestScheduleModel scheduleModel, @NotNull LocalDate fromDate,
+            @NotNull LocalDate toDate);
+
+    BigDecimal calculateYearFraction(@NotNull ProgressiveLoanInterestScheduleModel scheduleModel, @NotNull RepaymentPeriod repaymentPeriod,
+            @NotNull LocalDate fromDate, @NotNull LocalDate toDate);
+
+    List<PlannedRepaymentPeriodData> getPlannedRepaymentPeriods(@NotNull ProgressiveLoanInterestScheduleModel scheduleModel,
+            @NotNull LocalDate fromDate);
 
     Money getSumOfDueInterestsOnDate(ProgressiveLoanInterestScheduleModel scheduleModel, LocalDate subjectDate);
 

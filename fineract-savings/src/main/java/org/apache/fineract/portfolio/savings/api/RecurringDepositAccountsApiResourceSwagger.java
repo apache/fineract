@@ -66,6 +66,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "savingsAccountStatusType.submitted.and.pending.approval")
             public String code;
             @Schema(example = "Submitted and pending approval")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
             @Schema(example = "true")
             public Boolean submittedAndPendingApproval;
@@ -101,6 +103,22 @@ final class RecurringDepositAccountsApiResourceSwagger {
             public String submittedByFirstname;
             @Schema(example = "Administrator")
             public String submittedByLastname;
+            @Schema(example = "[2014, 3, 1]")
+            public LocalDate approvedOnDate;
+            @Schema(example = "mifos")
+            public String approvedByUsername;
+            @Schema(example = "App")
+            public String approvedByFirstname;
+            @Schema(example = "Administrator")
+            public String approvedByLastname;
+            @Schema(example = "[2014, 3, 1]")
+            public LocalDate activatedOnDate;
+            @Schema(example = "mifos")
+            public String activatedByUsername;
+            @Schema(example = "App")
+            public String activatedByFirstname;
+            @Schema(example = "Administrator")
+            public String activatedByLastname;
         }
 
         static final class GetRecurringDepositAccountsCurrency {
@@ -132,6 +150,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "savings.interest.period.savingsCompoundingInterestPeriodType.monthly")
             public String code;
             @Schema(example = "Monthly")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -144,6 +164,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly")
             public String code;
             @Schema(example = "Monthly")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -156,6 +178,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "savingsInterestCalculationType.dailybalance")
             public String code;
             @Schema(example = "Daily Balance")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -168,6 +192,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "savingsInterestCalculationDaysInYearType.days365")
             public String code;
             @Schema(example = "365 Days")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -195,6 +221,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.months")
             public String code;
             @Schema(example = "Months")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -207,6 +235,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.years")
             public String code;
             @Schema(example = "Years")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -219,6 +249,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "deposit.period.savingsPeriodFrequencyType.months")
             public String code;
             @Schema(example = "Months")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -231,7 +263,21 @@ final class RecurringDepositAccountsApiResourceSwagger {
             @Schema(example = "recurring.deposit.savingsPeriodFrequencyType.months")
             public String code;
             @Schema(example = "Months")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
+        }
+
+        static final class GetRecurringDepositAccountsListDepositType {
+
+            private GetRecurringDepositAccountsListDepositType() {}
+
+            @Schema(example = "300")
+            public Long id;
+            @Schema(example = "depositAccountType.recurringDeposit")
+            public String code;
+            @Schema(example = "Recurring Deposit")
+            public String value;
         }
 
         @Schema(example = "1")
@@ -243,8 +289,12 @@ final class RecurringDepositAccountsApiResourceSwagger {
         @Schema(example = "Sangamesh N")
         public String clientName;
         @Schema(example = "3")
-        public Long savingsProductId;
+        public Long depositProductId;
         @Schema(example = "RD01")
+        public String depositProductName;
+        @Schema(deprecated = true, description = "Not returned by the API, use depositProductId instead")
+        public Long savingsProductId;
+        @Schema(deprecated = true, description = "Not returned by the API, use depositProductName instead")
         public String savingsProductName;
         @Schema(example = "0")
         public Long fieldOfficerId;
@@ -278,6 +328,29 @@ final class RecurringDepositAccountsApiResourceSwagger {
         @Schema(example = "6")
         public Integer depositPeriod;
         public GetRecurringDepositAccountsDepositPeriodFrequency depositPeriodFrequency;
+        @Schema(example = "5")
+        public BigDecimal nominalAnnualInterestRate;
+        @Schema(example = "false", description = "Determines whether product level interest rate chart is overridden by custom nominal annual interest rate")
+        public Boolean isRateChartOverridden;
+        @Schema(example = "100")
+        public BigDecimal totalOverdueAmount;
+        @Schema(example = "1")
+        public Integer noOfOverdueInstallments;
+        @Schema(example = "false")
+        public Boolean isMandatoryDeposit;
+        @Schema(example = "false")
+        public Boolean allowWithdrawal;
+        @Schema(example = "true")
+        public Boolean adjustAdvanceTowardsFuturePayments;
+        @Schema(example = "[2014, 4, 2]")
+        public LocalDate expectedFirstDepositOnDate;
+        @Schema(example = "false")
+        public Boolean isCalendarInherited;
+        @Schema(example = "false")
+        public Boolean withdrawalFeeForTransfers;
+        @Schema(example = "false")
+        public Boolean withHoldTax;
+        public GetRecurringDepositAccountsListDepositType depositType;
     }
 
     @Schema(description = "PostRecurringDepositAccountsRequest")

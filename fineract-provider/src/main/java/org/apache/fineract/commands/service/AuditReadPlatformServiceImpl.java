@@ -67,6 +67,7 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.hooks.event.HookPayloadRedactor;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.organisation.office.data.OfficeData;
@@ -465,8 +466,9 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
         return AuditData.builder().id(row.get(AUD.id)).actionName(row.get(AUD.actionName)).entityName(row.get(AUD.entityName))
                 .resourceId(row.get(RESOURCE_ID)).subresourceId(row.get(SUBRESOURCE_ID)).maker(row.get(MAKER.username))
                 .madeOnDate(madeOnDate).checker(row.get(CHECKER.username)).checkedOnDate(checkedOnDate)
-                .processingResult(row.get(PROCESSING_RESULT.enumValue)).commandAsJson(row.get(AUD.commandAsJson))
-                .officeName(row.get(OFFICE.name)).groupLevelName(row.get(GROUP_LEVEL.levelName)).groupName(row.get(GROUP.displayName))
+                .processingResult(row.get(PROCESSING_RESULT.enumValue))
+                .commandAsJson(HookPayloadRedactor.maskRequest(row.get(AUD.commandAsJson))).officeName(row.get(OFFICE.name))
+                .groupLevelName(row.get(GROUP_LEVEL.levelName)).groupName(row.get(GROUP.displayName))
                 .clientName(row.get(CLIENT.displayName)).loanAccountNo(row.get(LOAN.accountNo))
                 .savingsAccountNo(row.get(SAVINGS_ACCOUNT.accountNo)).clientId(row.get(CLIENT_ID)).loanId(row.get(LOAN_ID))
                 .url(row.get(AUD.apiGetUrl)).ip(row.get(AUD.clientIp)) //

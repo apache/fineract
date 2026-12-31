@@ -32,6 +32,8 @@ public enum TransactionType {
     ACCRUAL("accrual"), //
     CHARGE_OFF("chargeOff"), //
     CHARGE_ADJUSTMENT("chargeAdjustment"), //
+    CHARGE_PAYMENT("chargePayment"), //
+    CHARGE_REFUND("chargeRefund"), //
     INTEREST_PAYMENT_WAIVER("interestPaymentWaiver"), //
     REPAYMENT_AT_DISBURSEMENT("repaymentAtDisbursement"), //
     CAPITALIZED_INCOME("capitalizedIncome"), //

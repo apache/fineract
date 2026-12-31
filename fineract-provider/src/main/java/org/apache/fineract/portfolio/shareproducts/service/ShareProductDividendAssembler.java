@@ -165,6 +165,9 @@ public class ShareProductDividendAssembler {
                 if (status.isApproved() && !type.isChargePayment()) {
 
                     LocalDate shareStartDate = purchasedSharesData.getPurchasedDate();
+                    if (DateUtils.isAfter(shareStartDate, postingDate)) { // no effect on the shares held in the period
+                        continue;
+                    }
                     int holdingAgeInDays = DateUtils.getExactDifferenceInDays(shareStartDate, postingDate);
                     if (type.isPurchased() && holdingAgeInDays < minimumActivePeriod) {
                         continue;

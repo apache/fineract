@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.fineract.infrastructure.bulkimport.constants.TemplatePopulateImportConstants;
 import org.apache.fineract.infrastructure.bulkimport.data.Count;
 import org.apache.fineract.infrastructure.bulkimport.data.GlobalEntityType;
@@ -253,7 +254,7 @@ public final class ImportHandlerUtils {
         Row header = row.getSheet().getRow(TemplatePopulateImportConstants.ROWHEADER_INDEX);
         Cell cell = header == null ? null : header.getCell(colIndex);
         String label = cell != null && cell.getCellType() == CellType.STRING ? cell.getStringCellValue().trim() : "";
-        label = StringUtils.removeEnd(label, "*").trim();
+        label = Strings.CS.removeEnd(label, "*").trim();
         return label.isEmpty() ? "Column " + CellReference.convertNumToColString(colIndex) : label;
     }
 
@@ -274,7 +275,7 @@ public final class ImportHandlerUtils {
         if (StringUtils.isBlank(text)) {
             return null;
         }
-        String digits = StringUtils.removeStart(text, "+");
+        String digits = Strings.CS.removeStart(text, "+");
         if (!digits.matches("[0-9]+")) {
             throw new IllegalArgumentException(label + " must contain digits only");
         }

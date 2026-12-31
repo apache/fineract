@@ -28,6 +28,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -215,6 +216,55 @@ public class LoanDeferredChargeReadStepDef extends AbstractStepDef {
         assertSchedulePeriods(combinedPeriods(combined), table);
     }
 
+    @Then("Deferred charge schedule projected amounts add up to {string}")
+    public void scheduleProjectedAddsUpTo(final String expected) {
+        final LoanDeferredChargeDetails details = singleDeferredCharge();
+        final LoanDeferredChargeAmortizationSchedule schedule = retrieveSchedule(loanChargeId(details));
+        assertThat(sumPeriods(schedulePeriods(schedule), LoanDeferredChargeAmortizationPeriod::getProjectedAmount)).as("schedule projected")
+                .isEqualByComparingTo(new BigDecimal(expected));
+    }
+
+    @Then("Deferred charge schedule projected amounts are stored")
+    public void storeScheduleProjectedAmounts() {
+        testContext().set("deferredChargeScheduleProjected", projectedAmounts());
+    }
+
+    @Then("Deferred charge schedule projected amounts are unchanged")
+    public void scheduleProjectedAmountsAreUnchanged() {
+        final List<BigDecimal> stored = testContext().get("deferredChargeScheduleProjected");
+        assertThat(stored).as("stored projected amounts").isNotNull();
+        assertSameProjectedAmounts(projectedAmounts(), stored);
+    }
+
+    @Then("Deferred charge schedule projected amounts changed")
+    public void scheduleProjectedAmountsChanged() {
+        final List<BigDecimal> stored = testContext().get("deferredChargeScheduleProjected");
+        assertThat(stored).as("stored projected amounts").isNotNull();
+        final List<BigDecimal> current = projectedAmounts();
+        assertThat(current).as("projected amounts").hasSameSizeAs(stored);
+        boolean changed = false;
+        for (int i = 0; i < current.size(); i++) {
+            if (current.get(i).compareTo(stored.get(i)) != 0) {
+                changed = true;
+                break;
+            }
+        }
+        assertThat(changed).as("projected amounts changed").isTrue();
+    }
+
+    @Then("Deferred charge recognized amount is greater than {string}")
+    public void recognizedAmountIsGreaterThan(final String amount) {
+        final LoanDeferredChargeDetails details = singleDeferredCharge();
+        assertThat(nullToZero(details.getRecognized())).as("recognized amount").isGreaterThan(new BigDecimal(amount));
+    }
+
+    private static void assertSameProjectedAmounts(final List<BigDecimal> current, final List<BigDecimal> stored) {
+        assertThat(current).as("projected amounts").hasSameSizeAs(stored);
+        for (int i = 0; i < current.size(); i++) {
+            assertThat(current.get(i)).as("projected amount of period " + (i + 1)).isEqualByComparingTo(stored.get(i));
+        }
+    }
+
     @Then("Deferred charge schedule actual amounts add up to the recognized amount")
     public void scheduleActualAddsUpToRecognized() {
         final LoanDeferredChargeDetails details = singleDeferredCharge();
@@ -252,9 +302,15 @@ public class LoanDeferredChargeReadStepDef extends AbstractStepDef {
     private void assertDeferredChargeRows(final List<LoanDeferredChargeDetails> actual, final DataTable table) {
         final List<Map<String, String>> expectedRows = table.asMaps();
         assertThat(actual).as("deferred charges").hasSize(expectedRows.size());
+        // The list API orders by date, then createdDate. Two charges on the same day can appear in either order,
+        // while the effective-rate remainder goes to the last loanChargeId. Different dates stay in date order.
+        final List<LoanDeferredChargeDetails> rows = actual.stream()
+                .sorted(Comparator.comparing(LoanDeferredChargeDetails::getDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(LoanDeferredChargeReadStepDef::loanChargeId))
+                .toList();
         for (int i = 0; i < expectedRows.size(); i++) {
             final Map<String, String> expected = expectedRows.get(i);
-            final LoanDeferredChargeDetails row = actual.get(i);
+            final LoanDeferredChargeDetails row = rows.get(i);
             assertAmount(row.getAmount(), expected.get("amount"), "amount");
             assertAmount(row.getAdjustment(), expected.get("adjustment"), "adjustment");
             assertAmount(row.getRecognized(), expected.get("recognized"), "recognized");
@@ -278,6 +334,12 @@ public class LoanDeferredChargeReadStepDef extends AbstractStepDef {
                 .add(nullToZero(details.getChargedOff())).add(nullToZero(details.getAdjustment()));
         assertThat(reconstructed).as("recognized + unrecognized + chargedOff + adjustment")
                 .isEqualByComparingTo(nullToZero(details.getAmount()));
+    }
+
+    private List<BigDecimal> projectedAmounts() {
+        final LoanDeferredChargeDetails details = singleDeferredCharge();
+        return schedulePeriods(retrieveSchedule(loanChargeId(details))).stream().map(period -> nullToZero(period.getProjectedAmount()))
+                .toList();
     }
 
     private List<LoanDeferredChargeDetails> retrieveDeferredCharges() {

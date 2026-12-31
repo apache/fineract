@@ -29,7 +29,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -64,6 +68,9 @@ public class JdbcCommandStoreTest extends CommandBaseTest {
     @Autowired
     protected JdbcCommandRepository repository;
 
+    @Autowired
+    protected JdbcCommandProperties properties;
+
     @Test
     public void aStoredResponseIsReplayedAsTheObjectTheCommandProduced() {
         var key = UUID.randomUUID().toString();
@@ -75,6 +82,28 @@ public class JdbcCommandStoreTest extends CommandBaseTest {
         assertNotNull(replayed, "A processed command should replay its stored response.");
         assertInstanceOf(DummyResponse.class, replayed, "The response is rehydrated to its own type, not handed back as text.");
         assertEquals("HELLO", ((DummyResponse) replayed).getContent(), "The replay must carry the original response content.");
+    }
+
+    @Test
+    public void aCommandThatCannotBeStoredIsWrittenToTheQueueFolderWhateverItsKey() throws IOException {
+        // too long for the column, so the command goes to the folder instead
+        var key = "/../" + UUID.randomUUID() + "x".repeat(300);
+
+        store.store(processed(key, "hello"));
+
+        var queue = Path.of(properties.getFileDeadLetterQueuePath());
+        try (var files = Files.list(queue)) {
+            assertEquals(1, files.filter(Files::isRegularFile).filter(file -> contains(file, key)).count(),
+                    "The command must be in a file directly in the queue folder.");
+        }
+    }
+
+    private static boolean contains(Path file, String text) {
+        try {
+            return Files.readString(file).contains(text);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

@@ -18,6 +18,10 @@
  */
 package org.apache.fineract.portfolio.calendar.service;
 
+import static org.apache.fineract.query.QMCalendarInstance.mCalendarInstance;
+
+import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -41,6 +45,7 @@ import org.apache.fineract.portfolio.common.domain.NthDayType;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 @RequiredArgsConstructor
@@ -48,6 +53,7 @@ public class CalendarReadPlatformServiceImpl implements CalendarReadPlatformServ
 
     private final JdbcTemplate jdbcTemplate;
     private final ConfigurationDomainService configurationDomainService;
+    private final SQLQueryFactory queryFactory;
 
     private static final class CalendarDataMapper implements RowMapper<CalendarData> {
 
@@ -274,15 +280,17 @@ public class CalendarReadPlatformServiceImpl implements CalendarReadPlatformServ
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Boolean isCalendarAssociatedWithEntity(final Long entityId, final Long calendarId, final Long entityTypeId) {
-        String query = "Select COUNT(*) from m_calendar_instance ci where ci.entity_id = ? and ci.calendar_id = ? and "
-                + " ci.entity_type_enum = ?";
-        try {
-            int calendarInstaneId = this.jdbcTemplate.queryForObject(query, Integer.class, entityId, calendarId, entityTypeId);
-            return calendarInstaneId > 0;
-        } catch (final EmptyResultDataAccessException e) {
+        // a calendar that is not saved yet has no id, and eq(null) throws
+        if (calendarId == null) {
             return false;
         }
+        final Long calendarInstanceCount = this.queryFactory
+                .select(Wildcard.count).from(mCalendarInstance).where(mCalendarInstance.entityId.eq(entityId),
+                        mCalendarInstance.calendarId.eq(calendarId), mCalendarInstance.entityTypeEnum.eq(entityTypeId.intValue()))
+                .fetchOne();
+        return calendarInstanceCount != null && calendarInstanceCount > 0;
     }
 
     private LocalDate getSeedDate(LocalDate date) {

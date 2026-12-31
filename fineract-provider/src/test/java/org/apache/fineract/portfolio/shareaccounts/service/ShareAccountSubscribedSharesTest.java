@@ -92,6 +92,7 @@ class ShareAccountSubscribedSharesTest {
     @Test
     void closeReleasesTheSharesOfTheAccount() {
         ShareAccount account = approvedAccount(60L, purchase(60L));
+        account.activate(PURCHASE_DATE, null);
 
         service.closeShareAccount(ACCOUNT_ID,
                 command("{\"closedDate\":\"01 March 2025\",\"dateFormat\":\"dd MMMM yyyy\",\"locale\":\"en\"}"));

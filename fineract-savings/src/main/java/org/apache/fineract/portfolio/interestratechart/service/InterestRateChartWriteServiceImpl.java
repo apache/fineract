@@ -44,7 +44,8 @@ public class InterestRateChartWriteServiceImpl implements InterestRateChartWrite
     @Transactional
     public InterestRateChartCreateResponse createInterestRateChart(InterestRateChartCreateRequest request) {
         final String dateFormat = request.getDateFormat() != null ? request.getDateFormat() : "dd MMMM yyyy";
-        final Locale locale = request.getLocale() != null ? Locale.forLanguageTag(request.getLocale()) : Locale.getDefault();
+        final Locale locale = request.getLocale() != null ? Locale.forLanguageTag(request.getLocale().replace('_', '-'))
+                : Locale.getDefault();
         final DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateFormat, locale);
         final LocalDate fromDate = request.getFromDate() != null ? LocalDate.parse(request.getFromDate(), formatter) : null;
 

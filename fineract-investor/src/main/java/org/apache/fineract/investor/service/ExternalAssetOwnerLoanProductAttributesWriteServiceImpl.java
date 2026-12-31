@@ -69,7 +69,7 @@ public class ExternalAssetOwnerLoanProductAttributesWriteServiceImpl implements 
     @Override
     // Keyed exactly as the read in ExternalAssetOwnerLoanProductAttributesReadServiceImpl, separator included: an
     // eviction that does not spell the key the same way matches nothing and leaves the previous value to be served.
-    @CacheEvict(cacheNames = "externalAssetOwnerLoanProductAttributes", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#command.getProductId().toString() + '_' + #attributeKey)")
+    @CacheEvict(cacheNames = "externalAssetOwnerLoanProductAttributes", key = "{T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier(), #command.getProductId(), #attributeKey}")
     public CommandProcessingResult updateExternalAssetOwnerLoanProductAttribute(JsonCommand command, String attributeKey,
             String attributeValue) {
         Long loanProductId = command.getProductId();

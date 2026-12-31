@@ -3251,7 +3251,7 @@ Feature: LoanReAmortization - Part1
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C132519 @AdvancedPaymentAllocation
   Scenario: Verify that re-amortization and undoing the re-amortization refresh the overdue amount of the loan
     When Admin sets the business date to "01 January 2024"
     When Admin creates a client with random data

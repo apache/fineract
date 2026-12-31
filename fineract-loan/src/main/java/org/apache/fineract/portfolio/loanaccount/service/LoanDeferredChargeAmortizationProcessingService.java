@@ -55,9 +55,9 @@ public interface LoanDeferredChargeAmortizationProcessingService {
 
     /**
      * One-shot release of remaining deferred charge income when an external asset owner sale or transfer settles.
-     * Creates specified-due-date deferrals due on or before {@code transactionDate}, then recalculates each open FLAT
-     * balance to its window end (same remainder rule as closure). Transaction date is the settlement date. Does not
-     * mark non-deleted balances closed so a later COB run can keep the sale release via the
+     * Creates specified-due-date deferrals due on or before {@code transactionDate}, then releases remaining
+     * unrecognized income (FLAT to window end, EFFECTIVE_RATE remaining unrecognized). Transaction date is the
+     * settlement date. Does not mark non-deleted balances closed so a later COB run can keep the sale release via the
      * fully-amortized-on-sale-or-closure window.
      */
     void processDeferredChargeAmortizationOnLoanSale(@NonNull Loan loan, @NonNull LocalDate transactionDate, boolean addJournal);
@@ -107,6 +107,9 @@ public interface LoanDeferredChargeAmortizationProcessingService {
      * does not run on charged-off loans): settles the balance linked by {@code ADJUSTMENT} from
      * {@code lifecycleTransaction} on the charge-off date, as the charge-off replay does. The posted transactions are
      * RELATED to the charge-off so undo charge-off reverses them, except the AM for missing income. No-op otherwise.
+     * <p>
+     * A new fee refund or a changed charge refund dated before the charge-off settles all balances of the loan again,
+     * because a fee refund can change more than one of them.
      */
     void processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(@NonNull LoanTransaction lifecycleTransaction);
 

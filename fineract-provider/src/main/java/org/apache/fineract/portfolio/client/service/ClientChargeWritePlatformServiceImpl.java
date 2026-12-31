@@ -438,7 +438,7 @@ public class ClientChargeWritePlatformServiceImpl implements ClientChargeWritePl
 
         log.error("Error occurred.", dve);
         throw ErrorHandler.getMappable(dve, "error.msg.client.charges.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 
     private Money calculateRoundedChargeAmount(final ClientChargeDefinitionData charge, final JsonCommand command) {

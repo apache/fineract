@@ -1,6 +1,7 @@
 @ChargeAmortizationConfigurationFeature
 Feature: Charge amortization configuration on the charge definition
 
+  @TestRailId:C132457
   Scenario: Verify that a loan fee without amortization configuration is not amortized
     When Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -9,6 +10,7 @@ Feature: Charge amortization configuration on the charge definition
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
       | NONE                   |                  |                             |                        |
 
+  @TestRailId:C132458
   Scenario Outline: Verify that a <charge_time_type> loan fee amortized over the full loan term defaults to flat fee income
     When Admin creates a loan fee with "<charge_time_type>" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -23,6 +25,7 @@ Feature: Charge amortization configuration on the charge definition
       | TRANCHE_DISBURSEMENT |
       | SPECIFIED_DUE_DATE   |
 
+  @TestRailId:C132459
   Scenario: Verify that a loan fee can be amortized over a number of days as interest income
     When Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -31,6 +34,7 @@ Feature: Charge amortization configuration on the charge definition
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
       | NUMBER_OF_DAYS         | 30               | FLAT                        | INTEREST               |
 
+  @TestRailId:C132460
   Scenario: Verify that the effective rate method is accepted with the full loan term
     When Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -39,6 +43,7 @@ Feature: Charge amortization configuration on the charge definition
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
       | FULL_LOAN_TERM         |                  | EFFECTIVE_RATE              | FEE                    |
 
+  @TestRailId:C132461
   Scenario: Verify that the amortization configuration of a charge can be changed and removed
     When Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -62,6 +67,7 @@ Feature: Charge amortization configuration on the charge definition
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
       | NONE                   |                  |                             |                        |
 
+  @TestRailId:C132462
   Scenario Outline: Verify that an invalid amortization configuration is rejected: <case>
     Then Creating a loan charge with "<charge_time_type>" charge time type, penalty "<penalty>" and the following amortization configuration results an error:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType | httpCode | errorMessage    |
@@ -79,6 +85,7 @@ Feature: Charge amortization configuration on the charge definition
       | installment fee                     | INSTALLMENT_FEE    | false   | FULL_LOAN_TERM |      |                  |             | Only Disbursement, Tranche Disbursement, Specified due date and Down Payment charges can be amortized |
       | unknown period type                 | DISBURSEMENT       | false   | WEEKLY         |      |                  |             | The parameter `amortizationPeriodType` must be one of [ NONE, FULL_LOAN_TERM, NUMBER_OF_DAYS ] .      |
 
+  @TestRailId:C132463
   Scenario: Verify that an amortized fee cannot be turned into a penalty
     When Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -90,6 +97,7 @@ Feature: Charge amortization configuration on the charge definition
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
       | FULL_LOAN_TERM         |                  | FLAT                        | FEE                    |
 
+  @TestRailId:C132464
   Scenario: Verify that the charge template lists the amortization options
     Then The loan charge template lists the following amortization options:
       | amortizationPeriodTypeOptions        | amortizationCalculationTypeOptions | amortizationIncomeTypeOptions |

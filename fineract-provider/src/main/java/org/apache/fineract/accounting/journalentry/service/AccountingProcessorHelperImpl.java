@@ -195,6 +195,8 @@ public class AccountingProcessorHelperImpl implements AccountingProcessorHelper 
 
             transaction.setLoanToLoanTransfer(loanTxnDto.isLoanToLoanTransfer());
             transaction.setChargeTaxPayments(chargeTaxPayments);
+            transaction.setUnrecognizedIncomePortion(loanTxnDto.getUnrecognizedIncomePortion());
+            transaction.setRecognizedInterestIncomePortion(loanTxnDto.getRecognizedInterestIncomePortion());
             newLoanTransactions.add(transaction);
         }
 

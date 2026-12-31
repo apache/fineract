@@ -45,6 +45,8 @@ import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerialize
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 public class DateUtilsTest {
 
@@ -250,5 +252,12 @@ public class DateUtilsTest {
     public void safeMonthDay_firstDayOfMonth_preserved() {
         assertEquals(MonthDay.of(2, 1), DateUtils.safeMonthDay(2, 1));
         assertEquals(MonthDay.of(7, 1), DateUtils.safeMonthDay(7, 1));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "fr_FR, 15 mars 2026", "fr-FR, 15 mars 2026", "de_DE, 15 März 2026", "de-DE, 15 März 2026", "es_ES, 15 marzo 2026",
+            "es-ES, 15 marzo 2026" })
+    public void toLocalDateParsesUnderscoreAndHyphenRegionalLocales(final String locale, final String date) {
+        assertEquals(LocalDate.of(2026, 3, 15), DateUtils.toLocalDate(locale, date, "dd MMMM yyyy"));
     }
 }

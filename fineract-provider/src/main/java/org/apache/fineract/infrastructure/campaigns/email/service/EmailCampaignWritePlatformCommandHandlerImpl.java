@@ -482,7 +482,7 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
     private void handleDataIntegrityIssues(@SuppressWarnings("unused") final JsonCommand command, final Throwable realCause,
             final NonTransientDataAccessException dve) {
         throw ErrorHandler.getMappable(dve, "error.msg.email.campaign.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 
     private static EmailCampaign newCampaign(final AppUser submittedBy, final Report businessRuleId, final Report stretchyReport,

@@ -31,6 +31,7 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.charge.Loan
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanTransactionContractTerminationPostBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanTransactionFeeRefundPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoContractTerminationBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
@@ -55,6 +56,7 @@ public class LoanDeferredChargeAmortizationEventService {
     private final LoanDeferredChargeAmortizationProcessingService loanDeferredChargeAmortizationProcessingService;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
     private final ExternalAssetOwnerTransferLoanMappingRepository externalAssetOwnerTransferLoanMappingRepository;
+    private final LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
 
     @PostConstruct
     public void addListeners() {
@@ -72,6 +74,8 @@ public class LoanDeferredChargeAmortizationEventService {
                 new LoanContractTerminationListener());
         businessEventNotifierService.addPostBusinessEventListener(LoanUndoContractTerminationBusinessEvent.class,
                 new LoanUndoContractTerminationListener());
+        businessEventNotifierService.addPostBusinessEventListener(LoanTransactionFeeRefundPostBusinessEvent.class,
+                new LoanFeeRefundListener());
     }
 
     /**
@@ -179,8 +183,8 @@ public class LoanDeferredChargeAmortizationEventService {
     /**
      * Charge-off reverse-replay replaces the charge-off transaction. Reverse RELATED deferred-charge release on the old
      * charge-off and re-release against the new one when still applicable. When the replay leaves nothing to charge
-     * off, only reverse the release. Undo of a waive or a charge adjustment on a sold loan releases the restored income
-     * again.
+     * off, only reverse the release. A reversed or replayed fee refund changes its part of the deferred income. Undo of
+     * a waive, a charge adjustment, a charge refund or a fee refund on a sold loan releases the restored income again.
      */
     private final class LoanAdjustTransactionListener implements BusinessEventListener<LoanAdjustTransactionBusinessEvent> {
 
@@ -193,9 +197,17 @@ public class LoanDeferredChargeAmortizationEventService {
             }
             // A reverse-replay also sends this event, but it does not change the deferred balance. Only a manual undo
             // or change does.
-            if (oldTransaction.isManuallyAdjustedOrReversed()
-                    && (oldTransaction.getTypeOf().isWaiveCharges() || oldTransaction.getTypeOf().isChargeAdjustment())) {
+            if (oldTransaction.isManuallyAdjustedOrReversed() && (oldTransaction.getTypeOf().isWaiveCharges()
+                    || oldTransaction.getTypeOf().isChargeAdjustment() || oldTransaction.getTypeOf().isChargeRefund())) {
                 releaseRestoredIncomeOnSoldLoan(oldTransaction.getLoan());
+                return;
+            }
+            if (oldTransaction.isFeeRefund()) {
+                final Loan loan = oldTransaction.getLoan();
+                if (loan.getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+                    loanDeferredChargeWritePlatformService.reapplyFeeRefund(oldTransaction, newTransaction);
+                    releaseRestoredIncomeOnSoldLoan(loan);
+                }
                 return;
             }
             // Old charge-off is already reversed here, so use typeOf (isChargeOff excludes reversed).
@@ -220,6 +232,21 @@ public class LoanDeferredChargeAmortizationEventService {
             log.debug("Replay deferred charge amortization after charge-off reverse-replay for loan {}", loan.getId());
             loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargeOffReplay(oldTransaction,
                     newTransaction);
+        }
+    }
+
+    /**
+     * Splits every new fee refund: automatic, manual, and the one a replay creates for a refund that had none.
+     */
+    private final class LoanFeeRefundListener implements BusinessEventListener<LoanTransactionFeeRefundPostBusinessEvent> {
+
+        @Override
+        public void onBusinessEvent(final LoanTransactionFeeRefundPostBusinessEvent event) {
+            final LoanTransaction feeRefund = event.get();
+            if (feeRefund.getLoan().getLoanProductRelatedDetail().isEnableChargeAmortization()) {
+                loanDeferredChargeWritePlatformService.applyFeeRefund(feeRefund);
+                loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(feeRefund);
+            }
         }
     }
 

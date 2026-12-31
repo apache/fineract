@@ -460,3 +460,23 @@
         | ASSET   | 112601       | Loans Receivable        |         | 1000.0 |
         | ASSET   | 112603       | Interest/Fee Receivable |         | 25.13  |
         | EXPENSE | e4           | Written off             | 1025.13 |        |
+    Scenario: Verify that write-off of a cumulative multi-disbursement loan keeps the earlier repayment - FINERACT-3595
+      When Admin sets the business date to "01 March 2026"
+      And Admin creates a client with random data
+      And Admin creates a fully customized loan with the following data:
+        | LoanProduct                                           | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy                        |
+        | LP1_INTEREST_DECLINING_BALANCE_DAILY_360_30_MULTIDISB | 01 March 2026     | 1000           | 24                     | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 0                    | PENALTIES_FEES_INTEREST_PRINCIPAL_ORDER |
+      And Admin successfully approves the loan on "01 March 2026" with "1000" amount and expected disbursement date on "01 March 2026"
+      And Admin successfully disburse the loan on "01 March 2026" with "600" EUR transaction amount
+      When Admin sets the business date to "01 April 2026"
+      And Customer makes "AUTOPAY" repayment on "01 April 2026" with 155 EUR transaction amount
+      When Admin sets the business date to "09 June 2026"
+      And Admin does write-off the loan on "09 June 2026"
+      Then Loan status will be "CLOSED_WRITTEN_OFF"
+      And Loan has 0 outstanding amount
+      And Loan has 0 overpaid amount
+      And Loan Transactions tab has the following data:
+        | Transaction date | Transaction Type       | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
+        | 01 March 2026    | Disbursement           | 600.0  | 0.0       | 0.0      | 0.0  | 0.0       | 600.0        | false    | false    |
+        | 01 April 2026    | Repayment              | 155.0  | 143.0     | 12.0     | 0.0  | 0.0       | 457.0        | false    | false    |
+        | 09 June 2026     | Close (as written-off) | 475.24 | 457.0     | 18.24    | 0.0  | 0.0       | 0.0          | false    | false    |

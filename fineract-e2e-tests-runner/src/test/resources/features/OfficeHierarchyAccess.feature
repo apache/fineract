@@ -1,6 +1,7 @@
 @OfficeHierarchyAccessFeature
 Feature: Office hierarchy access
 
+  @TestRailId:C132487
   Scenario: User cannot repay a loan in a sibling office
     When Admin sets the business date to "1 January 2025"
     When Admin creates a new office
@@ -13,6 +14,7 @@ Feature: Office hierarchy access
       | REPAYMENT_LOAN |
     Then Created user cannot make "AUTOPAY" repayment on "1 January 2025" with 100 EUR transaction amount
 
+  @TestRailId:C132488
   Scenario: User cannot mark a loan in a sibling office as fraud
     When Admin sets the business date to "1 January 2025"
     When Admin creates a new office
@@ -25,6 +27,7 @@ Feature: Office hierarchy access
       | SETFRAUD_LOAN |
     Then Created user cannot mark the loan as fraud
 
+  @TestRailId:C132489
   Scenario: User cannot deposit to a savings account in a sibling office
     When Admin sets the business date to "1 January 2025"
     When Admin creates a new office

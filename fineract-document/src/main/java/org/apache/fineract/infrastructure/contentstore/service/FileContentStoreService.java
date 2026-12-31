@@ -155,7 +155,7 @@ public class FileContentStoreService implements ContentStoreService {
             var tail = Path.of(path);
             var file = tail.getFileName();
 
-            p = getRootPath().resolve(tail.getParent()).resolve(pathRandomizer.randomize()).resolve(file);
+            p = resolveInRoot(tail.getParent().resolve(pathRandomizer.randomize()).resolve(file));
 
             try {
                 if (Files.notExists(p.getParent())) {
@@ -165,10 +165,21 @@ public class FileContentStoreService implements ContentStoreService {
                 throw new ContentStoreException(e);
             }
         } else {
-            p = getRootPath().resolve(path);
+            p = resolveInRoot(Path.of(path));
         }
 
         return p;
+    }
+
+    private Path resolveInRoot(Path path) {
+        final var root = getRootPath();
+        final var target = root.resolve(path).normalize();
+
+        if (!target.startsWith(root) || target.equals(root)) {
+            throw new ContentPolicyException("The file path is outside of the content folder");
+        }
+
+        return target;
     }
 
     private Path getRelativePath(Path fullPath) {
@@ -177,7 +188,7 @@ public class FileContentStoreService implements ContentStoreService {
 
     private Path getRootPath() {
         return Path.of(properties.getContent().getFilesystem().getRootFolder(),
-                ThreadLocalContextUtil.getTenant().getName().replaceAll(" ", "").trim());
+                ThreadLocalContextUtil.getTenant().getName().replaceAll(" ", "").trim()).toAbsolutePath().normalize();
     }
 
     private InputStream getInputStream(Path path) {

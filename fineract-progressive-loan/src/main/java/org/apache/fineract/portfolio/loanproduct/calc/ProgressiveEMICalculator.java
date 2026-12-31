@@ -66,6 +66,7 @@ import org.apache.fineract.portfolio.loanproduct.calc.data.InterestPeriod;
 import org.apache.fineract.portfolio.loanproduct.calc.data.LoanReAgeParameterData;
 import org.apache.fineract.portfolio.loanproduct.calc.data.OutstandingDetails;
 import org.apache.fineract.portfolio.loanproduct.calc.data.PeriodDueDetails;
+import org.apache.fineract.portfolio.loanproduct.calc.data.PlannedRepaymentPeriodData;
 import org.apache.fineract.portfolio.loanproduct.calc.data.ProcessedTransactionData;
 import org.apache.fineract.portfolio.loanproduct.calc.data.ProgressiveLoanInterestScheduleModel;
 import org.apache.fineract.portfolio.loanproduct.calc.data.RepaymentPeriod;
@@ -540,7 +541,9 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                         rp.setEmi(rp.getTotalPaidAmount().minus(rp.getTotalCreditedAmount()));
                     }
                 }
-                calculateLastUnpaidRepaymentPeriodEMI(scheduleModel, balanceCorrectionDate);
+                // Use the payment date, not the due date of the period. With the due date, a late payment removes the
+                // late interest from the schedule.
+                calculateLastUnpaidRepaymentPeriodEMI(scheduleModel, transactionDate);
             });
         }
     }
@@ -1405,6 +1408,10 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             });
 
             MathContext mc = scheduleModel.mc();
+            // Late interest on an installment with prepaid principal must stay interest. If the EMI is too low,
+            // getDueInterest() ignores the calculated interest, and this interest later becomes principal. The
+            // balance calculation below then corrects the principal.
+            raiseEmiToKeepCalculatedInterest(repaymentPeriod, mc);
             Money totalDueInterest = scheduleModel.repaymentPeriods().stream().map(RepaymentPeriod::getDueInterest)
                     .reduce(scheduleModel.zero(), (m1, m2) -> m1.plus(m2, mc)); // 1.46
             Money totalEMI = scheduleModel.repaymentPeriods().stream()
@@ -1430,10 +1437,48 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                     .isLessThan(repaymentPeriod.getTotalPaidAmount().minus(repaymentPeriod.getTotalCreditedAmount(), mc))) {
                 repaymentPeriod.setEmi(repaymentPeriod.getTotalPaidAmount().minus(repaymentPeriod.getTotalCreditedAmount(), mc));
                 calculateLastUnpaidRepaymentPeriodEMI(scheduleModel, tillDate);
+                // The recursive call already did the steps below. A second run removes the overlap from the EMI again.
+                return;
             }
 
             calculateUnrecognizedInterestTillDateOnScheduleModelCopyAndDefer(scheduleModel, repaymentPeriod, tillDate);
+            // The EMI already contains the late interest that is paid, because the due interest is not less than the
+            // paid interest. The unrecognized interest contains the same late interest and is added to the EMI. Remove
+            // this overlap from the EMI. If not, the late interest is counted two times and becomes principal.
+            final Money unrecognizedInterest = repaymentPeriod.getFutureUnrecognizedInterest();
+            if (unrecognizedInterest.isGreaterThanZero()) {
+                final Money calculatedInterestWithoutUnrecognized = repaymentPeriod.calculateCalculatedDueInterest()
+                        .minus(unrecognizedInterest, mc);
+                final Money paidInterestAboveCalculated = MathUtil
+                        .negativeToZero(repaymentPeriod.getPaidInterest().minus(calculatedInterestWithoutUnrecognized, mc), mc);
+                final Money overlap = MathUtil.min(unrecognizedInterest, paidInterestAboveCalculated, false);
+                if (overlap.isGreaterThanZero()) {
+                    final Money reducedEmi = repaymentPeriod.getEmi().minus(overlap, mc);
+                    // A lower EMI moves the remaining interest into the principal
+                    repaymentPeriod.setEmi(MathUtil.max(reducedEmi, minimumEmiKeepingCalculatedInterest(repaymentPeriod, mc), false));
+                }
+            }
         });
+    }
+
+    /**
+     * The EMI for which the calculated due principal is equal to the paid principal. With a lower EMI,
+     * {@link RepaymentPeriod#getDueInterest()} returns the paid interest, not the calculated interest.
+     */
+    private Money minimumEmiKeepingCalculatedInterest(final RepaymentPeriod repaymentPeriod, final MathContext mc) {
+        return repaymentPeriod.getPaidPrincipal().plus(repaymentPeriod.getCalculatedDueInterest(), mc)
+                .minus(repaymentPeriod.getTotalCreditedAmount(), mc).minus(repaymentPeriod.getFutureUnrecognizedInterest(), mc);
+    }
+
+    private void raiseEmiToKeepCalculatedInterest(final RepaymentPeriod repaymentPeriod, final MathContext mc) {
+        if (repaymentPeriod.isInterestPaymentGrace()) {
+            // The due interest does not depend on the EMI during this grace, so a higher EMI only adds principal
+            return;
+        }
+        final Money minimumEmi = minimumEmiKeepingCalculatedInterest(repaymentPeriod, mc);
+        if (repaymentPeriod.getEmi().isLessThan(minimumEmi)) {
+            repaymentPeriod.setEmi(minimumEmi);
+        }
     }
 
     private void calculateUnrecognizedInterestTillDateOnScheduleModelCopyAndDefer(ProgressiveLoanInterestScheduleModel scheduleModel,
@@ -1462,6 +1507,8 @@ public final class ProgressiveEMICalculator implements EMICalculator {
 
         futureUnrecognizedInterestPeriod.ifPresent(period -> {
             repaymentPeriod.setFutureUnrecognizedInterest(period.getUnrecognizedInterest());
+            // The unrecognized interest is added to the EMI and must stay interest
+            raiseEmiToKeepCalculatedInterest(repaymentPeriod, mc);
             scheduleModel.repaymentPeriods().stream().filter(rp -> rp.getDueDate().isAfter(repaymentPeriod.getDueDate())) //
                     .forEach(rp -> {
                         rp.setInterestMovedUpward(true);
@@ -1571,12 +1618,89 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         return BigDecimal.valueOf(numberOfDays);
     }
 
+    @Override
+    public BigDecimal calculateYearFraction(@NotNull final ProgressiveLoanInterestScheduleModel scheduleModel,
+            @NotNull final LocalDate fromDate, @NotNull final LocalDate toDate) {
+        if (!fromDate.isBefore(toDate)) {
+            return BigDecimal.ZERO;
+        }
+        // Installment due dates belong to the period that ends on that date, but the next period starts on the same
+        // day. Year fraction of [fromDate, toDate) must use the period that starts on fromDate.
+        final RepaymentPeriod repaymentPeriod = scheduleModel.repaymentPeriods().stream()
+                .filter(period -> isInPeriodFromInclusiveToExclusive(fromDate, period.getFromDate(), period.getDueDate())).findFirst()
+                .or(() -> scheduleModel.findRepaymentPeriod(toDate.minusDays(1)))
+                .orElseGet(() -> scheduleModel.repaymentPeriods().getFirst());
+        return calculateRateFactorPerPeriodForInterest(scheduleModel, repaymentPeriod, fromDate, toDate, BigDecimal.ONE);
+    }
+
+    @Override
+    public BigDecimal calculateYearFraction(@NotNull final ProgressiveLoanInterestScheduleModel scheduleModel,
+            @NotNull final RepaymentPeriod repaymentPeriod, @NotNull final LocalDate fromDate, @NotNull final LocalDate toDate) {
+        if (!fromDate.isBefore(toDate)) {
+            return BigDecimal.ZERO;
+        }
+        return calculateRateFactorPerPeriodForInterest(scheduleModel, repaymentPeriod, fromDate, toDate, BigDecimal.ONE);
+    }
+
+    @Override
+    public List<PlannedRepaymentPeriodData> getPlannedRepaymentPeriods(final ProgressiveLoanInterestScheduleModel scheduleModel,
+            final LocalDate fromDate) {
+        final ProgressiveLoanInterestScheduleModel plannedModel = scheduleModel.deepCopy(scheduleModel.mc());
+        if (!plannedModel.overdueCorrections().isEmpty()) {
+            plannedModel.reverseOverdueCorrections();
+            calculateRateFactorForPeriods(plannedModel.repaymentPeriods(), plannedModel);
+            calculateOutstandingBalance(plannedModel);
+            calculateLastUnpaidRepaymentPeriodEMI(plannedModel, fromDate);
+        }
+        return plannedModel.repaymentPeriods().stream().filter(repaymentPeriod -> DateUtils.isAfter(repaymentPeriod.getDueDate(), fromDate)
+                && DateUtils.isBefore(repaymentPeriod.getFromDate(), repaymentPeriod.getDueDate())).map(repaymentPeriod -> {
+                    final LocalDate periodStart = DateUtils.isAfter(fromDate, repaymentPeriod.getFromDate()) ? fromDate
+                            : repaymentPeriod.getFromDate();
+                    return new PlannedRepaymentPeriodData(periodStart, repaymentPeriod.getDueDate(),
+                            calculateYearFraction(plannedModel, repaymentPeriod, periodStart, repaymentPeriod.getDueDate()),
+                            repaymentPeriod.getDuePrincipal().add(repaymentPeriod.getDueInterest()).getAmount(),
+                            repaymentPeriod.getTotalPaidAmount().getAmount(), calculateInterestEarnedFrom(repaymentPeriod, periodStart));
+                }).toList();
+    }
+
+    private BigDecimal calculateInterestEarnedFrom(final RepaymentPeriod repaymentPeriod, final LocalDate fromDate) {
+        final MathContext mc = repaymentPeriod.getMc();
+        final Money fixedInterest = repaymentPeriod.getFixedInterest();
+        final BigDecimal fixedInterestFromDate = fixedInterest.minus(repaymentPeriod.calculateFixedInterestTillDate(fromDate)).getAmount();
+        if (repaymentPeriod.isReAged() || repaymentPeriod.isInterestMovedUpward() || repaymentPeriod.isInterestMovedDownward()) {
+            return fixedInterestFromDate;
+        }
+        BigDecimal periodInterest = BigDecimal.ZERO;
+        BigDecimal interestBeforeDate = BigDecimal.ZERO;
+        for (final InterestPeriod interestPeriod : repaymentPeriod.getInterestPeriods()) {
+            final long length = interestPeriod.getLength();
+            if (interestPeriod.isPaused() || length == 0) {
+                continue;
+            }
+            final BigDecimal interest = interestPeriod.getCalculatedDueInterest(
+                    repaymentPeriod.getLoanProductRelatedDetail().getInterestMethod(), interestPeriod.getLengthTillPeriodDueDate());
+            final long daysBeforeDate = Math.clamp(DateUtils.getDifferenceInDays(interestPeriod.getFromDate(), fromDate), 0, length);
+            periodInterest = periodInterest.add(interest, mc);
+            interestBeforeDate = interestBeforeDate
+                    .add(interest.multiply(BigDecimal.valueOf(daysBeforeDate), mc).divide(BigDecimal.valueOf(length), mc), mc);
+        }
+        return fixedInterestFromDate.add(Money.of(fixedInterest.getCurrencyData(), periodInterest, mc).getAmount(), mc)
+                .subtract(interestBeforeDate, mc);
+    }
+
     BigDecimal calculateRateFactorPerPeriodForInterest(final ProgressiveLoanInterestScheduleModel scheduleModel,
             final RepaymentPeriod repaymentPeriod, final LocalDate interestPeriodFromDate, final LocalDate interestPeriodDueDate) {
-        final MathContext mc = scheduleModel.mc();
-        final ILoanConfigurationDetails loanProductRelatedDetail = scheduleModel.loanProductRelatedDetail();
         final BigDecimal interestRate = calcNominalInterestRatePercentage(scheduleModel.getInterestRate(interestPeriodFromDate),
                 scheduleModel.mc());
+        return calculateRateFactorPerPeriodForInterest(scheduleModel, repaymentPeriod, interestPeriodFromDate, interestPeriodDueDate,
+                interestRate);
+    }
+
+    private BigDecimal calculateRateFactorPerPeriodForInterest(final ProgressiveLoanInterestScheduleModel scheduleModel,
+            final RepaymentPeriod repaymentPeriod, final LocalDate interestPeriodFromDate, final LocalDate interestPeriodDueDate,
+            final BigDecimal interestRate) {
+        final MathContext mc = scheduleModel.mc();
+        final ILoanConfigurationDetails loanProductRelatedDetail = scheduleModel.loanProductRelatedDetail();
         final DaysInYearType daysInYearType = DaysInYearType.fromInt(loanProductRelatedDetail.getDaysInYearType());
         final DaysInMonthType daysInMonthType = DaysInMonthType.fromInt(loanProductRelatedDetail.getDaysInMonthType());
         final PeriodFrequencyType repaymentFrequency = loanProductRelatedDetail.getRepaymentPeriodFrequencyType();

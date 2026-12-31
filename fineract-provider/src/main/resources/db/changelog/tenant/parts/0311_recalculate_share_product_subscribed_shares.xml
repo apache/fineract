@@ -39,9 +39,9 @@
         statement updates only the products with a wrong total. Each statement gives the same result when it runs again,
         so it is safe to run the changeSet again after a failure.
     -->
-    <changeSet author="fineract" id="0307-recalculate-subscribed-shares-postgresql" context="postgresql" runInTransaction="false">
-        <sql>DROP TABLE IF EXISTS tmp_0307_product_shares</sql>
-        <sql>CREATE TEMPORARY TABLE tmp_0307_product_shares (product_id BIGINT NOT NULL, shares BIGINT NOT NULL)</sql>
+    <changeSet author="fineract" id="0311-recalculate-subscribed-shares-postgresql" context="postgresql" runInTransaction="false">
+        <sql>DROP TABLE IF EXISTS tmp_0311_product_shares</sql>
+        <sql>CREATE TEMPORARY TABLE tmp_0311_product_shares (product_id BIGINT NOT NULL, shares BIGINT NOT NULL)</sql>
         <sql splitStatements="false">
             DO $$
             DECLARE
@@ -84,7 +84,7 @@
                     WHERE pending.account_id = m_share_account.id AND m_share_account.status_enum = 100
                       AND COALESCE(m_share_account.total_pending_shares, 0) &lt;&gt; pending.shares;
 
-                    INSERT INTO tmp_0307_product_shares (product_id, shares)
+                    INSERT INTO tmp_0311_product_shares (product_id, shares)
                     SELECT sa.product_id, SUM(CASE WHEN sat.type_enum = 500 THEN sat.total_shares ELSE -sat.total_shares END)
                     FROM m_share_account sa
                     JOIN m_share_account_transactions sat ON sat.account_id = sa.id
@@ -102,16 +102,16 @@
             SET totalsubscribed_shares = held.shares
             FROM (SELECT sp.id, COALESCE(SUM(ps.shares), 0) AS shares
                   FROM m_share_product sp
-                  LEFT JOIN tmp_0307_product_shares ps ON ps.product_id = sp.id
+                  LEFT JOIN tmp_0311_product_shares ps ON ps.product_id = sp.id
                   GROUP BY sp.id) held
             WHERE held.id = m_share_product.id AND COALESCE(m_share_product.totalsubscribed_shares, 0) &lt;&gt; held.shares
         </sql>
-        <sql>DROP TABLE tmp_0307_product_shares</sql>
+        <sql>DROP TABLE tmp_0311_product_shares</sql>
     </changeSet>
 
-    <changeSet author="fineract" id="0307-recalculate-subscribed-shares-mysql" context="mysql" runInTransaction="false">
-        <sql>DROP TEMPORARY TABLE IF EXISTS tmp_0307_product_shares</sql>
-        <sql>CREATE TEMPORARY TABLE tmp_0307_product_shares (product_id BIGINT NOT NULL, shares BIGINT NOT NULL)</sql>
+    <changeSet author="fineract" id="0311-recalculate-subscribed-shares-mysql" context="mysql" runInTransaction="false">
+        <sql>DROP TEMPORARY TABLE IF EXISTS tmp_0311_product_shares</sql>
+        <sql>CREATE TEMPORARY TABLE tmp_0311_product_shares (product_id BIGINT NOT NULL, shares BIGINT NOT NULL)</sql>
         <sql>DROP PROCEDURE IF EXISTS sum_subscribed_shares</sql>
         <sql splitStatements="false">
             CREATE PROCEDURE sum_subscribed_shares()
@@ -154,7 +154,7 @@
                     SET sa.total_pending_shares = pending.shares
                     WHERE sa.status_enum = 100 AND COALESCE(sa.total_pending_shares, 0) &lt;&gt; pending.shares;
 
-                    INSERT INTO tmp_0307_product_shares (product_id, shares)
+                    INSERT INTO tmp_0311_product_shares (product_id, shares)
                     SELECT sa.product_id, SUM(CASE WHEN sat.type_enum = 500 THEN sat.total_shares ELSE -sat.total_shares END)
                     FROM m_share_account sa
                     JOIN m_share_account_transactions sat ON sat.account_id = sa.id
@@ -171,11 +171,11 @@
         <sql>DROP PROCEDURE sum_subscribed_shares</sql>
         <sql>
             UPDATE m_share_product sp
-            LEFT JOIN (SELECT product_id, SUM(shares) AS shares FROM tmp_0307_product_shares GROUP BY product_id) held
+            LEFT JOIN (SELECT product_id, SUM(shares) AS shares FROM tmp_0311_product_shares GROUP BY product_id) held
                 ON held.product_id = sp.id
             SET sp.totalsubscribed_shares = COALESCE(held.shares, 0)
             WHERE COALESCE(sp.totalsubscribed_shares, 0) &lt;&gt; COALESCE(held.shares, 0)
         </sql>
-        <sql>DROP TEMPORARY TABLE tmp_0307_product_shares</sql>
+        <sql>DROP TEMPORARY TABLE tmp_0311_product_shares</sql>
     </changeSet>
 </databaseChangeLog>

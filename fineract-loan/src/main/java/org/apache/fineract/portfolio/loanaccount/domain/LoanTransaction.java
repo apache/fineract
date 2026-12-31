@@ -339,6 +339,14 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
                 || LoanTransactionType.REPAYMENT_AT_DISBURSEMENT.equals(loanTransaction.getTypeOf())) {
             newTransaction.getLoanChargesPaid().addAll(loanTransaction.getLoanChargesPaid());
         }
+        if (LoanTransactionType.CHARGE_REFUND.equals(loanTransaction.getTypeOf())) {
+            newTransaction.updateLoanChargePaidMappings(loanTransaction.getLoanChargesPaid());
+        }
+        if (LoanTransactionType.FEE_REFUND.equals(loanTransaction.getTypeOf())) {
+            // The replay adds the charges the fee refund pays again, so only the deferred shares are copied.
+            newTransaction.updateLoanChargePaidMappings(
+                    loanTransaction.getLoanChargesPaid().stream().filter(LoanTransaction::isDeferredShareOfFeeRefund).toList());
+        }
         if (LoanTransactionType.REAGE.equals(loanTransaction.getTypeOf())) {
             newTransaction.setLoanReAgeParameter(loanTransaction.getLoanReAgeParameter().getCopy(newTransaction));
         }
@@ -348,6 +356,7 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
         newTransaction.setClassification(loanTransaction.getClassification());
         newTransaction.setFeeRefundCalculation(loanTransaction.getFeeRefundCalculation());
         newTransaction.foreclosure = loanTransaction.foreclosure;
+        newTransaction.unrecognizedIncomePortion = loanTransaction.unrecognizedIncomePortion;
         return newTransaction;
     }
 
@@ -922,6 +931,60 @@ public class LoanTransaction extends AbstractAuditableWithUTCDateTimeCustom<Long
 
     public boolean isWaiveCharge() {
         return getTypeOf().isWaiveCharges();
+    }
+
+    /**
+     * Stores the still-deferred part of an amortized waiver or refund. Zero stays zero: a later reader treats null as
+     * the earlier full-amount waiver behaviour.
+     */
+    public void updateUnrecognizedIncomePortionAllowingZero(final BigDecimal unrecognizedIncomePortion) {
+        this.unrecognizedIncomePortion = unrecognizedIncomePortion;
+    }
+
+    /**
+     * Amount this transaction removes from a deferred-charge balance. A new waiver or refund stores that amount in the
+     * unrecognized portion, including zero. A waiver made before that split keeps a null unrecognized portion and still
+     * uses the full transaction amount.
+     */
+    public BigDecimal deferredChargeLifecycleAdjustmentAmount() {
+        if (getUnrecognizedIncomePortion() != null
+                && (getTypeOf().isWaiveCharges() || getTypeOf().isChargeRefund() || getTypeOf().isFeeRefund())) {
+            return getUnrecognizedIncomePortion();
+        }
+        return MathUtil.nullToZero(getAmount());
+    }
+
+    /**
+     * A fee refund keeps how much it removes from the deferred income of each amortized down-payment fee as a charge
+     * paid without an installment number. The charges it pays have the number of the paid installment.
+     */
+    public static boolean isDeferredShareOfFeeRefund(final LoanChargePaidBy chargePaidBy) {
+        return chargePaidBy.getInstallmentNumber() == null && chargePaidBy.getLoanCharge() != null
+                && chargePaidBy.getLoanCharge().isAmortized() && chargePaidBy.getLoanCharge().isDueAtDownPayment();
+    }
+
+    /**
+     * Amount this transaction removes from the deferred income of {@code loanCharge}. Only a fee refund can be shared
+     * by more than one charge.
+     */
+    public BigDecimal deferredChargeLifecycleAdjustmentAmount(final LoanCharge loanCharge) {
+        if (!isFeeRefund() || getUnrecognizedIncomePortion() == null) {
+            return deferredChargeLifecycleAdjustmentAmount();
+        }
+        return getLoanChargesPaid().stream()
+                .filter(chargePaidBy -> isDeferredShareOfFeeRefund(chargePaidBy) && chargePaidBy.getLoanCharge().equals(loanCharge))
+                .map(LoanChargePaidBy::getAmount).map(MathUtil::nullToZero).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Date used to spread a deferred-charge reduction. A new waiver is often dated on the charge due date, so the
+     * reduction starts on the day the waiver was submitted. Date filters still use the transaction date.
+     */
+    public LocalDate deferredChargeAdjustmentSpreadDate() {
+        if (getTypeOf().isWaiveCharges() && getUnrecognizedIncomePortion() != null && getSubmittedOnDate() != null) {
+            return getSubmittedOnDate();
+        }
+        return getTransactionDate();
     }
 
     public boolean isWaiveInterest() {

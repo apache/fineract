@@ -592,7 +592,7 @@ public class SmsCampaignWritePlatformServiceJpaImpl implements SmsCampaignWriteP
             throw new SmsCampaignNameAlreadyExistsException(name);
         }
         throw ErrorHandler.getMappable(realCause, "error.msg.sms.campaign.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 
     private static SmsCampaign newCampaign(final AppUser submittedBy, final Report report, final JsonCommand command) {

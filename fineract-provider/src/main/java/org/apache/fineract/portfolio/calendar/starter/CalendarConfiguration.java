@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.calendar.starter;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.portfolio.calendar.domain.CalendarHistoryRepository;
 import org.apache.fineract.portfolio.calendar.domain.CalendarInstanceRepository;
@@ -50,8 +51,8 @@ public class CalendarConfiguration {
     @Bean
     @ConditionalOnMissingBean(CalendarReadPlatformService.class)
     public CalendarReadPlatformService calendarReadPlatformService(JdbcTemplate jdbcTemplate,
-            ConfigurationDomainService configurationDomainService) {
-        return new CalendarReadPlatformServiceImpl(jdbcTemplate, configurationDomainService);
+            ConfigurationDomainService configurationDomainService, SQLQueryFactory queryFactory) {
+        return new CalendarReadPlatformServiceImpl(jdbcTemplate, configurationDomainService, queryFactory);
     }
 
     @Bean
