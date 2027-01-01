@@ -20,7 +20,6 @@ package org.apache.fineract.organisation.provisioning.service;
 
 import static org.apache.fineract.query.QMProvisioningCriteria.mProvisioningCriteria;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import com.querydsl.sql.SQLQueryFactory;
 import java.util.List;
@@ -31,18 +30,18 @@ import org.apache.fineract.portfolio.loanproduct.service.LoanProductReadPlatform
 import org.apache.fineract.test.querydsl.QuerydslDatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 @TestConstructor(autowireMode = AutowireMode.ALL)
-@Import(ProvisioningCriteriaListDatabaseTest.ServiceConfiguration.class)
+@Import(ProvisioningCriteriaReadPlatformServiceImpl.class)
+@MockitoBean(types = { ProvisioningCategoryReadPlatformService.class, LoanProductReadPlatformService.class,
+        GLAccountReadPlatformService.class })
 @Transactional
 class ProvisioningCriteriaListDatabaseTest extends QuerydslDatabaseTest {
 
@@ -51,19 +50,6 @@ class ProvisioningCriteriaListDatabaseTest extends QuerydslDatabaseTest {
 
     private final ProvisioningCriteriaReadPlatformService service;
     private final SQLQueryFactory queryFactory;
-
-    @Configuration
-    static class ServiceConfiguration {
-
-        // A bean, so that the service's own @Transactional runs.
-        @Bean
-        ProvisioningCriteriaReadPlatformService provisioningCriteriaReadPlatformService(final JdbcTemplate jdbcTemplate,
-                final SQLQueryFactory queryFactory) {
-            final LoanProductReadPlatformService loanProducts = mock(LoanProductReadPlatformService.class);
-            return new ProvisioningCriteriaReadPlatformServiceImpl(jdbcTemplate, mock(ProvisioningCategoryReadPlatformService.class),
-                    loanProducts, mock(GLAccountReadPlatformService.class), loanProducts, queryFactory);
-        }
-    }
 
     @BeforeEach
     void insertFixtures() {
