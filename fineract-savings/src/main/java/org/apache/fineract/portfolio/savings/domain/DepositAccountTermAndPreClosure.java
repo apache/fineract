@@ -165,15 +165,13 @@ public class DepositAccountTermAndPreClosure extends AbstractPersistableCustom<L
             this.transferInterestToLinkedAccount = newValue;
         }
 
-        if (command.isChangeInIntegerParameterNamed(maturityInstructionIdParamName, this.onAccountClosureType)
-                || command.integerValueOfParameterNamed(maturityInstructionIdParamName) == null) {
+        if (command.isChangeInIntegerParameterNamed(maturityInstructionIdParamName, this.onAccountClosureType)) {
             final Integer newValue = command.integerValueOfParameterNamed(maturityInstructionIdParamName);
             actualChanges.put(maturityInstructionIdParamName, newValue);
             this.onAccountClosureType = newValue != null ? DepositAccountOnClosureType.fromInt(newValue).getValue() : null;
         }
 
-        if (command.isChangeInLongParameterNamed(transferToSavingsIdParamName, this.transferToSavingsAccountId)
-                || command.integerValueOfParameterNamed(transferToSavingsIdParamName) == null) {
+        if (command.isChangeInLongParameterNamed(transferToSavingsIdParamName, this.transferToSavingsAccountId)) {
             final Long newValue = command.longValueOfParameterNamed(transferToSavingsIdParamName);
             actualChanges.put(transferToSavingsIdParamName, newValue);
             this.transferToSavingsAccountId = newValue;
