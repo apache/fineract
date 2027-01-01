@@ -50,4 +50,10 @@ public final class RateRequestBuilders {
                 .percentage(MODIFIED_PERCENTAGE)//
                 .locale(FeignTestConstants.LOCALE);
     }
+
+    public static RateRequest approveUser(Long approveUserId) {
+        return new RateRequest()//
+                .approveUserId(approveUserId)//
+                .locale(FeignTestConstants.LOCALE);
+    }
 }
