@@ -19,6 +19,8 @@
 package org.apache.fineract.portfolio.charge.data;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -107,14 +109,51 @@ public class ChargeUpdateRequest implements Serializable {
     private String amortizationCalculationType;
     private String amortizationIncomeType;
 
+    @JsonIgnore
     public void setFeeInterval(final Integer feeInterval) {
         this.feeInterval = feeInterval;
         this.feeIntervalProvided = true;
     }
 
+    @JsonSetter("feeInterval")
+    void deserializeFeeInterval(final JsonNode node) {
+        if (isEmptyString(node)) {
+            return;
+        }
+        this.feeInterval = toNullableInteger(node, "feeInterval");
+        this.feeIntervalProvided = true;
+    }
+
+    @JsonIgnore
     public void setFeeFrequency(final Integer feeFrequency) {
         this.feeFrequency = feeFrequency;
         this.feeFrequencyProvided = true;
+    }
+
+    @JsonSetter("feeFrequency")
+    void deserializeFeeFrequency(final JsonNode node) {
+        if (isEmptyString(node)) {
+            return;
+        }
+        this.feeFrequency = toNullableInteger(node, "feeFrequency");
+        this.feeFrequencyProvided = true;
+    }
+
+    private static boolean isEmptyString(final JsonNode node) {
+        return node != null && node.isTextual() && node.asText().isEmpty();
+    }
+
+    private static Integer toNullableInteger(final JsonNode node, final String fieldName) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (node.isIntegralNumber() && node.canConvertToInt()) {
+            return node.intValue();
+        }
+        if (node.isTextual()) {
+            return Integer.valueOf(node.asText().trim());
+        }
+        throw new IllegalArgumentException("Invalid integer value for " + fieldName + ": " + node);
     }
 
     public MonthDay feeOnMonthDayAsMonthDay() {
