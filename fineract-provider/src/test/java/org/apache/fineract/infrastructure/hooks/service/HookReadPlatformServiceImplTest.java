@@ -20,7 +20,6 @@ package org.apache.fineract.infrastructure.hooks.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,13 +36,14 @@ import org.apache.fineract.infrastructure.hooks.data.HookDetailsData;
 import org.apache.fineract.infrastructure.hooks.data.HookEntityData;
 import org.apache.fineract.infrastructure.hooks.data.HookGroupingData;
 import org.apache.fineract.infrastructure.hooks.domain.HookRepository;
+import org.apache.fineract.query.QMHookTemplates;
 import org.apache.fineract.query.QMPermission;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
 class HookReadPlatformServiceImplTest {
 
+    private static final QMHookTemplates TEMPLATE = new QMHookTemplates("s");
     private static final QMPermission PERMISSION = new QMPermission("p");
 
     @SuppressWarnings("unchecked")
@@ -53,12 +53,17 @@ class HookReadPlatformServiceImplTest {
         final HookRepository hookRepository = mock(HookRepository.class);
         final SQLQueryFactory queryFactory = mock(SQLQueryFactory.class);
         final SQLQuery<Tuple> query = mock(SQLQuery.class);
+        final SQLQuery<Tuple> templateQuery = mock(SQLQuery.class);
 
-        when(jdbcTemplate.query(anyString(), any(RowMapper.class))).thenReturn(List.of());
         when(queryFactory.select(PERMISSION.grouping, PERMISSION.entityName, PERMISSION.actionName)).thenReturn(query);
         when(query.from(any(RelationalPath.class))).thenReturn(query);
         when(query.where(any(Predicate[].class))).thenReturn(query);
         when(query.orderBy(any(OrderSpecifier[].class))).thenReturn(query);
+        when(queryFactory.select(TEMPLATE.id, TEMPLATE.name)).thenReturn(templateQuery);
+        when(templateQuery.from(any(RelationalPath.class))).thenReturn(templateQuery);
+        when(templateQuery.orderBy(any(OrderSpecifier[].class))).thenReturn(templateQuery);
+        when(templateQuery.orderBy(any(OrderSpecifier.class))).thenReturn(templateQuery);
+        when(templateQuery.fetch()).thenReturn(List.of());
 
         final Tuple row1 = mockTuple("portfolio", "LOAN", "UPDATE");
         final Tuple row2 = mockTuple("portfolio", "CLIENT", "CREATE");

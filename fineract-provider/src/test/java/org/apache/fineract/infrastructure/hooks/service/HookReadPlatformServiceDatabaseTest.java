@@ -66,6 +66,8 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
 
     private static final int TEST_TEMPLATE_ID = 30_001;
     private static final int EMPTY_TEMPLATE_ID = 30_002;
+    // the template list query before it moved to QueryDSL, run here as the reference
+    private static final String NATIVE_TEMPLATES_SQL = "select s.id, s.name from m_hook_templates s order by s.name";
     // the template schema query before it moved to QueryDSL, run here as the reference
     private static final String NATIVE_SCHEMA_SQL = "select hs.field_type, hs.field_name, hs.placeholder, hs.optional from m_hook_templates s "
             + " inner join m_hook_schema hs on s.id = hs.hook_template_id where s.id= ? order by hs.field_name ";
@@ -192,6 +194,20 @@ class HookReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
         assertThat(hookReadPlatformService.retrieveHook(HOOK_WITH_UGD_TEMPLATE_ID).getEvents())
                 .usingRecursiveFieldByFieldElementComparator()
                 .containsExactlyInAnyOrder(HookEventData.instance("CREATE", "CLIENT"), HookEventData.instance("APPROVE", "LOAN"));
+    }
+
+    @Test
+    void listsTheSameTemplatesAsTheNativeQueryInNameOrder() {
+        final List<HookTemplateData> expected = jdbcTemplate.query(NATIVE_TEMPLATES_SQL,
+                (rs, rowNum) -> HookTemplateData.instance(rs.getLong("id"), rs.getString("name"), List.of()));
+
+        final List<HookTemplateData> actual = hookReadPlatformService.retrieveNewHookDetails(null).getTemplates();
+
+        assertThat(actual).extracting(HookTemplateData::getName)
+                .containsExactlyElementsOf(expected.stream().map(HookTemplateData::getName).toList());
+
+        assertThat(actual).extracting(HookTemplateData::getId)
+                .containsExactlyElementsOf(expected.stream().map(HookTemplateData::getId).toList());
     }
 
     @Test
