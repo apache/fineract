@@ -1292,6 +1292,7 @@ final class LoansApiResourceSwagger {
         public String transactionProcessingStrategyCode;
         public GetLoansLoanIdTimeline timeline;
         public GetLoansLoanIdSummary summary;
+        public GetLoansLoanIdSummary.GetLoansLoanIdLinkedAccount linkedAccount;
         public GetLoansLoanIdRepaymentSchedule repaymentSchedule;
         @Schema(description = "Set of GetLoansLoanIdTransactions")
         public List<GetLoansLoanIdTransactions> transactions;
