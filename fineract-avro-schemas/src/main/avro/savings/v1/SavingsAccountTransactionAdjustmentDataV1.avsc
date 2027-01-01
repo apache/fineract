@@ -1,0 +1,23 @@
+{
+    "name": "SavingsAccountTransactionAdjustmentDataV1",
+    "namespace": "org.apache.fineract.avro.savings.v1",
+    "type": "record",
+    "fields": [
+        {
+            "default": null,
+            "name": "transactionToAdjust",
+            "type": [
+                "null",
+                "org.apache.fineract.avro.savings.v1.SavingsAccountTransactionDataV1"
+            ]
+        },
+        {
+            "default": null,
+            "name": "newTransactionDetail",
+            "type": [
+                "null",
+                "org.apache.fineract.avro.savings.v1.SavingsAccountTransactionDataV1"
+            ]
+        }
+    ]
+}

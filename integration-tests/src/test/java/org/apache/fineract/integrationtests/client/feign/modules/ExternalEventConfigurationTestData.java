@@ -170,6 +170,7 @@ public final class ExternalEventConfigurationTestData {
             "LoanApprovedAmountChangedBusinessEvent", //
             "SavingsAccountsStayedLockedBusinessEvent", //
             "SavingsAccountForceWithdrawalBusinessEvent", //
+            "SavingsAdjustTransactionBusinessEvent", //
             "WorkingCapitalLoanDiscountFeeTransactionBusinessEvent", //
             "WorkingCapitalLoanDiscountFeeAdjustmentTransactionBusinessEvent", //
             "WorkingCapitalLoanChargeAdjustmentPreBusinessEvent", //
