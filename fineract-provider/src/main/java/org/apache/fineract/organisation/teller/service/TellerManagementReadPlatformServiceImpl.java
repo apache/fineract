@@ -333,11 +333,15 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
                 + ctm.savingsTxnSchema() + " where sav_txn.is_reversed = false and c.id = ? and sav.currency_code = ? "
                 + "and sav_txn.transaction_date between c.start_date and " + nextDay
                 + " and renum.enum_value in ('deposit','withdrawal fee', 'Pay Charge', 'withdrawal', 'Annual Fee', 'Waive Charge', 'Interest Posting', 'Overdraft Interest') "
-                + " and (sav_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) AND acnttrans.id IS NULL ) "
+                + " and (sav_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) "
+                + " AND NOT EXISTS (SELECT 1 FROM m_account_transfer_transaction t WHERE t.from_savings_transaction_id = sav_txn.id) "
+                + " AND NOT EXISTS (SELECT 1 FROM m_account_transfer_transaction t WHERE t.to_savings_transaction_id = sav_txn.id)) "
                 + " union (select " + ctm.loansTxnSchema() + " where loan_txn.is_reversed = false and c.id = ? and loan.currency_code = ? "
                 + "and loan_txn.transaction_date between c.start_date and " + nextDay
                 + " and renum.enum_value IN ('REPAYMENT_AT_DISBURSEMENT','REPAYMENT', 'RECOVERY_REPAYMENT','DISBURSEMENT', 'CHARGE_PAYMENT', 'WAIVE_CHARGES', 'WAIVE_INTEREST', 'WRITEOFF') "
-                + " and (loan_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) " + " AND acnttrans.id IS NULL ) "
+                + " and (loan_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) "
+                + " AND NOT EXISTS (SELECT 1 FROM m_account_transfer_transaction t WHERE t.from_loan_transaction_id = loan_txn.id) "
+                + " AND NOT EXISTS (SELECT 1 FROM m_account_transfer_transaction t WHERE t.to_loan_transaction_id = loan_txn.id)) "
                 + " union (select " + ctm.clientTxnSchema()
                 + " where cli_txn.is_reversed = false and c.id = ? and cli_txn.currency_code = ? " + "and cli_txn.transaction_date "
                 + " between c.start_date and  " + nextDay + " and renum.enum_value IN ('PAY_CHARGE', 'WAIVE_CHARGE') "
@@ -459,9 +463,6 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
             sqlBuilder.append(" left join m_cashiers c on c.staff_id = staff.id ");
             sqlBuilder.append(" left join m_payment_detail payDetails on payDetails.id = sav_txn.payment_detail_id ");
             sqlBuilder.append(" left join m_payment_type payType on payType.id = payDetails.payment_type_id ");
-            sqlBuilder.append(" left join m_account_transfer_transaction acnttrans ");
-            sqlBuilder.append(" on (acnttrans.from_savings_transaction_id = sav_txn.id ");
-            sqlBuilder.append(" or acnttrans.to_savings_transaction_id = sav_txn.id) ");
 
             return sqlBuilder.toString();
         }
@@ -498,9 +499,6 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
             sqlBuilder.append(" left join m_cashiers c on c.staff_id = staff.id ");
             sqlBuilder.append(" left join m_payment_detail payDetails on payDetails.id = loan_txn.payment_detail_id ");
             sqlBuilder.append(" left join m_payment_type payType on payType.id = payDetails.payment_type_id ");
-            sqlBuilder.append(" left join m_account_transfer_transaction acnttrans ");
-            sqlBuilder.append(" on (acnttrans.from_loan_transaction_id = loan_txn.id ");
-            sqlBuilder.append(" or acnttrans.to_loan_transaction_id = loan_txn.id) ");
 
             return sqlBuilder.toString();
         }
@@ -623,14 +621,14 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
             sqlBuilder.append("    left join m_cashiers c on c.staff_id = staff.id ");
             sqlBuilder.append(" left join m_payment_detail payDetails on payDetails.id = sav_txn.payment_detail_id ");
             sqlBuilder.append(" left join m_payment_type payType on payType.id = payDetails.payment_type_id ");
-            sqlBuilder.append(" left join m_account_transfer_transaction acnttrans ");
-            sqlBuilder.append(" on (acnttrans.from_savings_transaction_id = sav_txn.id ");
-            sqlBuilder.append(" or acnttrans.to_savings_transaction_id = sav_txn.id) ");
             sqlBuilder.append("    where sav_txn.is_reversed = false and c.id = ? ");
             sqlBuilder.append(" and sav.currency_code = ? ");
             sqlBuilder.append("    and sav_txn.transaction_date between c.start_date and c.end_date ");
             sqlBuilder.append("    and (sav_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) ");
-            sqlBuilder.append("    AND acnttrans.id IS NULL  ");
+            sqlBuilder.append(
+                    "    AND NOT EXISTS (SELECT 1 FROM m_account_transfer_transaction t WHERE t.from_savings_transaction_id = sav_txn.id) ");
+            sqlBuilder.append(
+                    "    AND NOT EXISTS (SELECT 1 FROM m_account_transfer_transaction t WHERE t.to_savings_transaction_id = sav_txn.id) ");
             sqlBuilder.append("    ) ");
             sqlBuilder.append("    UNION ");
             sqlBuilder.append("    ( ");
@@ -661,14 +659,14 @@ public class TellerManagementReadPlatformServiceImpl implements TellerManagement
             sqlBuilder.append("    left join m_cashiers c on c.staff_id = staff.id ");
             sqlBuilder.append(" left join m_payment_detail payDetails on payDetails.id = loan_txn.payment_detail_id ");
             sqlBuilder.append(" left join m_payment_type payType on payType.id = payDetails.payment_type_id ");
-            sqlBuilder.append(" left join m_account_transfer_transaction acnttrans ");
-            sqlBuilder.append(" on (acnttrans.from_loan_transaction_id = loan_txn.id ");
-            sqlBuilder.append(" or acnttrans.to_loan_transaction_id = loan_txn.id) ");
             sqlBuilder.append("    where loan_txn.is_reversed = false and c.id = ? ");
             sqlBuilder.append(" and loan.currency_code = ? ");
-            sqlBuilder.append("    and loan_txn.transaction_date between c.start_date and " + nextDay);
-            sqlBuilder.append("    and (loan_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) ");
-            sqlBuilder.append("    AND acnttrans.id IS NULL  ");
+            sqlBuilder.append(" and loan_txn.transaction_date between c.start_date and " + nextDay);
+            sqlBuilder.append(" and (loan_txn.payment_detail_id IS NULL OR payType.is_cash_payment = true) ");
+            sqlBuilder.append(" AND NOT EXISTS (SELECT 1 FROM m_account_transfer_transaction t ");
+            sqlBuilder.append(" WHERE t.from_loan_transaction_id = loan_txn.id) ");
+            sqlBuilder.append(" AND NOT EXISTS (SELECT 1 FROM m_account_transfer_transaction t ");
+            sqlBuilder.append(" WHERE t.to_loan_transaction_id = loan_txn.id) ");
             sqlBuilder.append("    ) ");
             sqlBuilder.append("    UNION ");
             sqlBuilder.append("    ( ");
