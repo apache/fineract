@@ -102,6 +102,7 @@ public final class GlobalConfigurationConstants {
     public static final String IDEMPOTENCY_RECOVERABLE_ERROR_CODES = "idempotency-recoverable-error-codes";
 
     public static final String LOAN_LOSS_PROVISIONING_JOB_AUTO_POST = "loan-loss-provisioning-job-auto-post";
+    public static final String LOAN_LOSS_PROVISIONING_APPROVAL_REQUIRED = "loan-loss-provisioning-approval-required";
 
     private GlobalConfigurationConstants() {}
 }

@@ -641,6 +641,13 @@ public final class GlobalConfigurationHelper {
         loanLossProvisioningJobAutoPost.put("trapDoor", false);
         defaults.add(loanLossProvisioningJobAutoPost);
 
+        HashMap<String, Object> loanLossProvisioningApprovalRequired = new HashMap<>();
+        loanLossProvisioningApprovalRequired.put("name", GlobalConfigurationConstants.LOAN_LOSS_PROVISIONING_APPROVAL_REQUIRED);
+        loanLossProvisioningApprovalRequired.put("value", 0L);
+        loanLossProvisioningApprovalRequired.put("enabled", false);
+        loanLossProvisioningApprovalRequired.put("trapDoor", false);
+        defaults.add(loanLossProvisioningApprovalRequired);
+
         return defaults;
     }
 }

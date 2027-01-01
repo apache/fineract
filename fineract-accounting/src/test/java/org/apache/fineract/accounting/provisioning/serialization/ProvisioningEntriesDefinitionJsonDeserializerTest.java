@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.accounting.provisioning.serialization;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,6 +29,7 @@ import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.core.domain.ActionContext;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
+import org.apache.fineract.infrastructure.core.exception.UnsupportedParameterException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -69,5 +71,74 @@ class ProvisioningEntriesDefinitionJsonDeserializerTest {
 
         assertTrue(ex.getErrors().stream().anyMatch(e -> "locale".equals(e.getParameterName())),
                 "Expected validation error for parameter 'locale'");
+    }
+
+    @Test
+    void validateForApproveAcceptsEmptyAndValidBody() {
+        assertDoesNotThrow(() -> deserializer.validateForApprove(null));
+        assertDoesNotThrow(() -> deserializer.validateForApprove(""));
+        assertDoesNotThrow(() -> deserializer.validateForApprove("{}"));
+        assertDoesNotThrow(() -> deserializer.validateForApprove("""
+                {
+                  "approvedOnDate": "01 January 2024",
+                  "dateFormat": "dd MMMM yyyy",
+                  "locale": "en"
+                }
+                """));
+    }
+
+    @Test
+    void validateForApproveRejectsFutureDate() {
+        String json = """
+                {
+                  "approvedOnDate": "02 January 2024",
+                  "dateFormat": "dd MMMM yyyy",
+                  "locale": "en"
+                }
+                """;
+
+        PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> deserializer.validateForApprove(json));
+
+        assertTrue(ex.getErrors().stream().anyMatch(e -> "approvedOnDate".equals(e.getParameterName())),
+                "Expected validation error for parameter 'approvedOnDate'");
+    }
+
+    @Test
+    void validateForApproveRejectsUnknownParameter() {
+        String json = """
+                {
+                  "unknownParam": "value"
+                }
+                """;
+
+        assertThrows(UnsupportedParameterException.class, () -> deserializer.validateForApprove(json));
+    }
+
+    @Test
+    void validateForRejectRejectsFutureDateAndUnknownParameter() {
+        String futureJson = """
+                {
+                  "rejectedOnDate": "02 January 2024",
+                  "dateFormat": "dd MMMM yyyy",
+                  "locale": "en"
+                }
+                """;
+
+        PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> deserializer.validateForReject(futureJson));
+
+        assertTrue(ex.getErrors().stream().anyMatch(e -> "rejectedOnDate".equals(e.getParameterName())),
+                "Expected validation error for parameter 'rejectedOnDate'");
+
+        assertThrows(UnsupportedParameterException.class,
+                () -> deserializer.validateForReject("{\"approvedOnDate\": \"01 January 2024\"}"));
+    }
+
+    @Test
+    void validateForUndoApprovalAcceptsEmptyAndRejectsUnknownParameter() {
+        assertDoesNotThrow(() -> deserializer.validateForUndoApproval(""));
+        assertDoesNotThrow(() -> deserializer.validateForUndoApproval("{}"));
+        assertThrows(UnsupportedParameterException.class, () -> deserializer.validateForUndoApproval("{\"foo\": \"bar\"}"));
     }
 }

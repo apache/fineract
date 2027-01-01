@@ -73,6 +73,18 @@ final class ProvisioningEntriesApiResourceSwagger {
 
         @Schema(example = "recreateprovisioningentry")
         public String command;
+
+        @Schema(example = "16 October 2015")
+        public String approvedOnDate;
+
+        @Schema(example = "16 October 2015")
+        public String rejectedOnDate;
+
+        @Schema(example = "dd MMMM yyyy")
+        public String dateFormat;
+
+        @Schema(example = "en")
+        public String locale;
     }
 
     @Schema(description = "PutProvisioningEntriesResponse")

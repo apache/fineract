@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.3.xsd">
+
+    <changeSet id="1" author="fineract">
+        <addColumn tableName="m_provisioning_history">
+            <column name="status_enum" type="SMALLINT" defaultValueNumeric="100">
+                <constraints nullable="false"/>
+            </column>
+            <column name="approved_on_date" type="DATE">
+                <constraints nullable="true"/>
+            </column>
+            <column name="approvedby_id" type="BIGINT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="rejected_on_date" type="DATE">
+                <constraints nullable="true"/>
+            </column>
+            <column name="rejectedby_id" type="BIGINT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addForeignKeyConstraint baseColumnNames="approvedby_id" baseTableName="m_provisioning_history"
+                                 constraintName="FK_m_provisioning_history_approvedby_id" deferrable="false"
+                                 initiallyDeferred="false" onDelete="RESTRICT" onUpdate="RESTRICT"
+                                 referencedColumnNames="id" referencedTableName="m_appuser" validate="true"/>
+        <addForeignKeyConstraint baseColumnNames="rejectedby_id" baseTableName="m_provisioning_history"
+                                 constraintName="FK_m_provisioning_history_rejectedby_id" deferrable="false"
+                                 initiallyDeferred="false" onDelete="RESTRICT" onUpdate="RESTRICT"
+                                 referencedColumnNames="id" referencedTableName="m_appuser" validate="true"/>
+    </changeSet>
+
+    <changeSet id="2" author="fineract">
+        <!--
+            Backfill only entries whose journal entries have already been created as APPROVED (200).
+            Unposted entries remain DRAFT (100) so enabling the review workflow later does not treat
+            unreviewed entries as already approved.
+        -->
+        <update tableName="m_provisioning_history">
+            <column name="status_enum" valueNumeric="200"/>
+            <where>journal_entry_created = true</where>
+        </update>
+    </changeSet>
+
+    <changeSet id="3" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(1) from c_configuration where name = 'loan-loss-provisioning-approval-required'</sqlCheck>
+        </preConditions>
+        <insert tableName="c_configuration">
+            <column name="name" value="loan-loss-provisioning-approval-required"/>
+            <column name="value"/>
+            <column name="date_value"/>
+            <column name="string_value"/>
+            <column name="enabled" valueBoolean="false"/>
+            <column name="is_trap_door" valueBoolean="false"/>
+            <column name="description" value="Requires loan loss provisioning entries to be reviewed and approved before journal entries can be posted"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="4" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(1) from m_permission where code = 'APPROVE_PROVISIONENTRIES'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_permission">
+            <column name="grouping" value="LOAN_PROVISIONING"/>
+            <column name="code" value="APPROVE_PROVISIONENTRIES"/>
+            <column name="entity_name" value="PROVISIONINGENTRIES"/>
+            <column name="action_name" value="APPROVE"/>
+            <column name="can_maker_checker" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="5" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(1) from m_permission where code = 'APPROVE_PROVISIONENTRIES_CHECKER'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_permission">
+            <column name="grouping" value="LOAN_PROVISIONING"/>
+            <column name="code" value="APPROVE_PROVISIONENTRIES_CHECKER"/>
+            <column name="entity_name" value="PROVISIONINGENTRIES"/>
+            <column name="action_name" value="APPROVE_CHECKER"/>
+            <column name="can_maker_checker" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="6" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(1) from m_permission where code = 'REJECT_PROVISIONENTRIES'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_permission">
+            <column name="grouping" value="LOAN_PROVISIONING"/>
+            <column name="code" value="REJECT_PROVISIONENTRIES"/>
+            <column name="entity_name" value="PROVISIONINGENTRIES"/>
+            <column name="action_name" value="REJECT"/>
+            <column name="can_maker_checker" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="7" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(1) from m_permission where code = 'REJECT_PROVISIONENTRIES_CHECKER'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_permission">
+            <column name="grouping" value="LOAN_PROVISIONING"/>
+            <column name="code" value="REJECT_PROVISIONENTRIES_CHECKER"/>
+            <column name="entity_name" value="PROVISIONINGENTRIES"/>
+            <column name="action_name" value="REJECT_CHECKER"/>
+            <column name="can_maker_checker" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="8" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(1) from m_permission where code = 'UNDOAPPROVAL_PROVISIONENTRIES'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_permission">
+            <column name="grouping" value="LOAN_PROVISIONING"/>
+            <column name="code" value="UNDOAPPROVAL_PROVISIONENTRIES"/>
+            <column name="entity_name" value="PROVISIONINGENTRIES"/>
+            <column name="action_name" value="UNDOAPPROVAL"/>
+            <column name="can_maker_checker" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="9" author="fineract">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(1) from m_permission where code = 'UNDOAPPROVAL_PROVISIONENTRIES_CHECKER'</sqlCheck>
+        </preConditions>
+        <insert tableName="m_permission">
+            <column name="grouping" value="LOAN_PROVISIONING"/>
+            <column name="code" value="UNDOAPPROVAL_PROVISIONENTRIES_CHECKER"/>
+            <column name="entity_name" value="PROVISIONINGENTRIES"/>
+            <column name="action_name" value="UNDOAPPROVAL_CHECKER"/>
+            <column name="can_maker_checker" valueBoolean="false"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>
