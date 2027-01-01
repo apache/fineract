@@ -459,6 +459,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
                     @Schema(example = "interestChartPeriodType.days")
                     public String code;
                     @Schema(example = "Days")
+                    public String value;
+                    @Schema(deprecated = true, description = "Not returned by the API, use value instead")
                     public String description;
                 }
 
@@ -501,6 +503,8 @@ final class RecurringDepositAccountsApiResourceSwagger {
                 @Schema(example = "interestChartPeriodType.days")
                 public String code;
                 @Schema(example = "Days")
+                public String value;
+                @Schema(deprecated = true, description = "Not returned by the API, use value instead")
                 public String description;
             }
 
