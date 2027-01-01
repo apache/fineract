@@ -324,4 +324,25 @@ class DataqueriesGsonEquivalenceTest {
     void genericResultSetSqlTimestampMatchesGson() throws Exception {
         assertGenericValueMatchesGson("timestamp", java.sql.Timestamp.valueOf("2024-03-05 10:15:30"));
     }
+
+    @Test
+    void savingsProductLookupMatchesGson() throws Exception {
+        var product = org.apache.fineract.portfolio.savings.data.SavingsProductData.lookup(2L, "Savings");
+
+        assertThat(viaJackson(SavingsProductLookupData.from(product))).isEqualTo(viaGson(product));
+    }
+
+    @Test
+    void checksTemplateMatchesGson() throws Exception {
+        var loan = org.apache.fineract.portfolio.loanproduct.data.LoanProductData.lookup(1L, "Loan", true);
+        var savings = org.apache.fineract.portfolio.savings.data.SavingsProductData.lookup(2L, "Savings");
+        var template = new EntityDataTableChecksTemplateData(java.util.List.of("m_loan"),
+                java.util.List.of(new DatatableCheckStatusData("CLIENT", 1)), java.util.List.of(new DatatableCheckStatusData("GROUP", 2)),
+                java.util.List.of(new DatatableCheckStatusData("LOAN_PRODUCT", 3)),
+                java.util.List.of(new DatatableCheckStatusData("SAVINGS", 4)), java.util.List.of(new DatatableCheckStatusData("LOAN", 5)),
+                java.util.List.of(new DatatableChecksData("m_loan", "extra_loan")), java.util.List.of(loan),
+                java.util.List.of(SavingsProductLookupData.from(savings)));
+
+        assertThat(viaJackson(template)).isEqualTo(viaGson(template));
+    }
 }
