@@ -2113,7 +2113,7 @@ class ProgressiveEMICalculatorTest {
         checkPeriod(interestSchedule, 2, 0, 17.01, 0.005833333333, 0.394566666645, 0.39, 16.62, 51.02);
         checkPeriod(interestSchedule, 3, 0, 17.01, 0.005833333333, 0.29761666665, 0.30, 16.71, 34.31);
         checkPeriod(interestSchedule, 4, 0, 17.01, 0.005833333333, 0.200141666655, 0.20, 16.81, 17.50);
-        checkPeriod(interestSchedule, 5, 0, 19.85, 0.005833333333, 2.34791666667, 2.35, 17.50, 0.0);
+        checkPeriod(interestSchedule, 5, 0, 17.60, 0.005833333333, 0.0954973118225, 0.10, 17.50, 0.0);
     }
 
     @Test
@@ -2157,7 +2157,7 @@ class ProgressiveEMICalculatorTest {
         checkPeriod(interestSchedule, 2, 0, 17.01, 0.005833333333, 0.789133333354, 0.79, 16.22, 51.42);
         checkPeriod(interestSchedule, 3, 0, 17.01, 0.005833333333, 0.299949999983, 0.30, 16.71, 34.71);
         checkPeriod(interestSchedule, 4, 0, 17.01, 0.005833333333, 0.202474999988, 0.20, 16.81, 17.90);
-        checkPeriod(interestSchedule, 5, 0, 20.41, 0.005833333333, 2.506, 2.51, 17.90, 0.0);
+        checkPeriod(interestSchedule, 5, 0, 18.00, 0.005833333333, 0.0976801075213, 0.10, 17.90, 0.0);
     }
 
     @Test
@@ -2199,7 +2199,84 @@ class ProgressiveEMICalculatorTest {
         checkPeriod(interestSchedule, 2, 0, 17.01, 0.005833333333, 0.395266666644, 0.40, 16.61, 51.15);
         checkPeriod(interestSchedule, 3, 0, 17.01, 0.005833333333, 0.298374999983, 0.3, 16.71, 34.44);
         checkPeriod(interestSchedule, 4, 0, 17.01, 0.005833333333, 0.200899999989, 0.20, 16.81, 17.63);
-        checkPeriod(interestSchedule, 5, 0, 21.59, 0.005833333333, 3.96283222223, 3.96, 17.63, 0.0);
+        checkPeriod(interestSchedule, 5, 0, 17.73, 0.005833333333, 0.102841666661, 0.10, 17.63, 0.0);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({ //
+            "MONTHS, 2024-02-01, 2024-03-01, 2024-04-01, 2024-02-10, 2024-04-10", //
+            "WEEKS, 2024-01-08, 2024-01-15, 2024-01-22, 2024-01-17, 2024-01-31" })
+    public void test_reschedule_fixedLength_shiftsLastDueDateByDays(final PeriodFrequencyType frequency, final LocalDate firstDueDate,
+            final LocalDate secondDueDate, final LocalDate lastDueDate, final LocalDate newFirstDueDate,
+            final LocalDate expectedLastDueDate) {
+        final ProgressiveLoanInterestScheduleModel interestSchedule = zeroInterestSchedule(frequency, 1, LocalDate.of(2024, 1, 1),
+                firstDueDate, secondDueDate, lastDueDate);
+
+        emiCalculator.changeDueDate(interestSchedule, fixedLengthTerms(frequency, 1, 3, newFirstDueDate), firstDueDate, newFirstDueDate);
+
+        Assertions.assertEquals(expectedLastDueDate, interestSchedule.repaymentPeriods().getLast().getDueDate());
+    }
+
+    @Test
+    public void test_two_reschedules_fixedLength_keepsShiftOfFirstReschedule() {
+        final ProgressiveLoanInterestScheduleModel interestSchedule = zeroInterestSchedule(PeriodFrequencyType.DAYS, 15,
+                LocalDate.of(2024, 2, 1), LocalDate.of(2024, 2, 16), LocalDate.of(2024, 3, 2), LocalDate.of(2024, 3, 12));
+
+        final LocalDate newFirstDueDate = LocalDate.of(2024, 3, 10);
+        emiCalculator.changeDueDate(interestSchedule, fixedLengthTerms(PeriodFrequencyType.DAYS, 15, 40, newFirstDueDate),
+                LocalDate.of(2024, 2, 16), newFirstDueDate);
+        Assertions.assertEquals(LocalDate.of(2024, 4, 4), interestSchedule.repaymentPeriods().getLast().getDueDate());
+
+        final LocalDate newSecondDueDate = LocalDate.of(2024, 3, 30);
+        emiCalculator.changeDueDate(interestSchedule, fixedLengthTerms(PeriodFrequencyType.DAYS, 15, 40, newSecondDueDate),
+                LocalDate.of(2024, 3, 25), newSecondDueDate);
+
+        Assertions.assertAll(
+                () -> Assertions.assertEquals(LocalDate.of(2024, 4, 9), interestSchedule.repaymentPeriods().getLast().getDueDate()),
+                () -> interestSchedule.repaymentPeriods()
+                        .forEach(period -> Assertions.assertFalse(period.getDueDate().isBefore(period.getFromDate()),
+                                () -> "due date " + period.getDueDate() + " is before from date " + period.getFromDate())));
+    }
+
+    // Month-end rule is under discussion on dev@; this pins option (a): current final due date + rescheduled days
+    @Test
+    public void test_reschedule_fixedLength_monthEndFinalDueDate_shiftsCurrentFinalDueDateByDays() {
+        final LocalDate firstDueDate = LocalDate.of(2024, 2, 29);
+        final LocalDate newFirstDueDate = LocalDate.of(2024, 3, 4);
+        final ProgressiveLoanInterestScheduleModel interestSchedule = zeroInterestSchedule(PeriodFrequencyType.MONTHS, 1,
+                LocalDate.of(2024, 1, 30), firstDueDate, LocalDate.of(2024, 3, 30), LocalDate.of(2024, 4, 30));
+
+        emiCalculator.changeDueDate(interestSchedule, fixedLengthTerms(PeriodFrequencyType.MONTHS, 1, 3, newFirstDueDate), firstDueDate,
+                newFirstDueDate);
+
+        Assertions.assertEquals(LocalDate.of(2024, 5, 4), interestSchedule.repaymentPeriods().getLast().getDueDate());
+    }
+
+    private ProgressiveLoanInterestScheduleModel zeroInterestSchedule(final PeriodFrequencyType frequency, final int repayEvery,
+            final LocalDate startDate, final LocalDate firstDueDate, final LocalDate secondDueDate, final LocalDate lastDueDate) {
+        // Fixed length is only allowed for zero interest products
+        Mockito.when(loanProductRelatedDetail.getAnnualNominalInterestRate()).thenReturn(BigDecimal.ZERO);
+        Mockito.when(loanProductRelatedDetail.getDaysInYearType()).thenReturn(DaysInYearType.DAYS_360.getValue());
+        Mockito.when(loanProductRelatedDetail.getDaysInMonthType()).thenReturn(DaysInMonthType.DAYS_30.getValue());
+        Mockito.when(loanProductRelatedDetail.getRepaymentPeriodFrequencyType()).thenReturn(frequency);
+        Mockito.when(loanProductRelatedDetail.getRepayEvery()).thenReturn(repayEvery);
+
+        final List<LoanScheduleModelRepaymentPeriod> expectedRepaymentPeriods = List.of(periodData(startDate, firstDueDate),
+                periodData(firstDueDate, secondDueDate), periodData(secondDueDate, lastDueDate));
+        final ProgressiveLoanInterestScheduleModel interestSchedule = emiCalculator
+                .generatePeriodInterestScheduleModel(expectedRepaymentPeriods, loanProductRelatedDetail, null, mc);
+        emiCalculator.addDisbursement(interestSchedule, startDate, toMoney(100.0));
+        return interestSchedule;
+    }
+
+    private LoanApplicationTerms fixedLengthTerms(final PeriodFrequencyType frequency, final int repaymentEvery, final int fixedLength,
+            final LocalDate newDueDate) {
+        final LoanApplicationTerms loanApplicationTerms = Mockito.mock(LoanApplicationTerms.class);
+        Mockito.when(loanApplicationTerms.getRepaymentPeriodFrequencyType()).thenReturn(frequency);
+        Mockito.when(loanApplicationTerms.getRepaymentEvery()).thenReturn(repaymentEvery);
+        Mockito.when(loanApplicationTerms.getSeedDate()).thenReturn(newDueDate);
+        Mockito.when(loanApplicationTerms.getFixedLength()).thenReturn(fixedLength);
+        return loanApplicationTerms;
     }
 
     @Test

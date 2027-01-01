@@ -1033,7 +1033,7 @@ public final class ProgressiveEMICalculator implements EMICalculator {
 
         final int targetRepaymentPeriodIndex = scheduleModel.repaymentPeriods().indexOf(targetRepaymentPeriod);
         final int lastRepaymentPeriodIndex = scheduleModel.repaymentPeriods().size() - 1;
-        final LocalDate originalNewDueDate = newDueDate;
+        final long variationDays = DateUtils.getDifferenceInDays(targetRepaymentPeriodDueDate, newDueDate);
         for (int i = targetRepaymentPeriodIndex + 1; i < scheduleModel.repaymentPeriods().size(); ++i) {
             final RepaymentPeriod nextRepaymentPeriod = scheduleModel.repaymentPeriods().get(i);
             nextRepaymentPeriod.setFromDate(newDueDate);
@@ -1041,8 +1041,8 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             LocalDate nextRepaymentDate = scheduledDateGenerator.generateNextRepaymentDate(newDueDate, loanApplicationTerms, false);
 
             if (i == lastRepaymentPeriodIndex && loanApplicationTerms.getFixedLength() != null) {
-                nextRepaymentDate = calculateDateForFixedLength(scheduleModel, loanApplicationTerms, targetRepaymentPeriodDueDate,
-                        originalNewDueDate);
+                // keeps the shift of earlier due date changes, which start date + fixed length would lose
+                nextRepaymentDate = nextRepaymentPeriod.getDueDate().plusDays(variationDays);
             }
             nextRepaymentPeriod.setDueDate(nextRepaymentDate);
 
@@ -1188,25 +1188,6 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             rp.moveOutstandingDueToReAging();
             rp.setInterestMovedDownward(true);
         });
-    }
-
-    private LocalDate calculateDateForFixedLength(final ProgressiveLoanInterestScheduleModel scheduleModel,
-            final LoanApplicationTerms loanApplicationTerms, final LocalDate targetRepaymentPeriodDueDate, final LocalDate newDueDate) {
-        final long variationDays = DateUtils.getDifferenceInDays(targetRepaymentPeriodDueDate, newDueDate);
-        final LocalDate repaymentStartDate = scheduleModel.repaymentPeriods().getFirst().getFromDate();
-
-        return switch (loanApplicationTerms.getRepaymentPeriodFrequencyType()) {
-            case DAYS -> repaymentStartDate.plusDays(loanApplicationTerms.getFixedLength() + variationDays);
-            case WEEKS -> repaymentStartDate.plusWeeks(loanApplicationTerms.getFixedLength() + variationDays);
-            case MONTHS -> MonthlyDueDateResolver.plusMonths(repaymentStartDate, loanApplicationTerms.getFixedLength() + variationDays,
-                    loanApplicationTerms.getMonthEndDueDateStrategy());
-            case YEARS -> repaymentStartDate.plusYears(loanApplicationTerms.getFixedLength() + variationDays);
-            // The periods are of unequal length, so the fixed length is walked one due date at a time.
-            case SEMI_MONTHLY -> SemiMonthlyScheduleDates.plusPeriods(repaymentStartDate, loanApplicationTerms.getFixedLength(),
-                    scheduleModel.loanProductRelatedDetail().semiMonthlyDueDays()).plusDays(variationDays);
-            case INVALID, WHOLE_TERM -> throw new IllegalArgumentException(
-                    "Unsupported period frequency type for fixed length: " + loanApplicationTerms.getRepaymentPeriodFrequencyType());
-        };
     }
 
     private List<RepaymentPeriod> findPossiblyOverdueRepaymentPeriods(final LocalDate targetDate,
