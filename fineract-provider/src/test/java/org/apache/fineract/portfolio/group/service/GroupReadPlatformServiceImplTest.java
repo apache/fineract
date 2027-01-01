@@ -19,15 +19,18 @@
 package org.apache.fineract.portfolio.group.service;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 import org.apache.fineract.infrastructure.core.data.PaginationParameters;
 import org.apache.fineract.infrastructure.core.data.PaginationParametersDataValidator;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
@@ -40,10 +43,13 @@ import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
 @ExtendWith(MockitoExtension.class)
 class GroupReadPlatformServiceImplTest {
@@ -56,7 +62,7 @@ class GroupReadPlatformServiceImplTest {
     private PaginationHelper paginationHelper;
     @Mock
     private DatabaseSpecificSQLGenerator sqlGenerator;
-    @Mock
+    @Spy
     private PaginationParametersDataValidator paginationParametersDataValidator;
     @Mock
     private ColumnValidator columnValidator;
@@ -121,5 +127,40 @@ class GroupReadPlatformServiceImplTest {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
         verify(paginationHelper).fetchPage(any(JdbcTemplate.class), sqlCaptor.capture(), any(Object[].class), any());
         return sqlCaptor.getValue();
+    }
+
+    @Test
+    void testRetrieveAll_UnsupportedOrderBy_ThrowsValidationErrorBeforeQuerying() {
+        // Arrange
+        SearchParameters searchParameters = SearchParameters.builder().build();
+        PaginationParameters parameters = PaginationParameters.builder().orderBy("nonexistent").build();
+
+        // Act
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> groupReadPlatformService.retrieveAll(searchParameters, parameters));
+
+        // Assert
+        String errorCode = exception.getErrors().get(0).getUserMessageGlobalisationCode();
+        assertTrue(errorCode.endsWith(".orderBy.value.is.not.supported"), "Unexpected validation error: " + errorCode);
+        verifyNoInteractions(jdbcTemplate);
+    }
+
+    @Test
+    void testRetrieveAll_SupportedOrderBy_QueriesWithOrderBy() {
+        // Arrange
+        SearchParameters searchParameters = SearchParameters.builder().build();
+        PaginationParameters parameters = PaginationParameters.builder().orderBy("name").build();
+        when(context.authenticatedUser()).thenReturn(appUser);
+        when(appUser.getOffice()).thenReturn(office);
+        when(office.getHierarchy()).thenReturn(".");
+
+        // Act
+        groupReadPlatformService.retrieveAll(searchParameters, parameters);
+
+        // Assert
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<GroupGeneralData>>any(), any(Object[].class));
+        String sql = sqlCaptor.getValue();
+        assertTrue(sql.endsWith(" order by name"), "SQL should end with the order by column: " + sql);
     }
 }
