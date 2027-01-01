@@ -49,6 +49,9 @@ public class HolidayReadPlatformServiceImpl implements HolidayReadPlatformServic
     public Collection<HolidayData> retrieveAllHolidaysBySearchParamerters(final Long officeId, final LocalDate fromDate,
             final LocalDate toDate) {
         this.context.authenticatedUser();
+        if (officeId == null) {
+            return List.of();
+        }
 
         final QMHoliday h = new QMHoliday("h");
         final QMHolidayOffice hf = new QMHolidayOffice("hf");

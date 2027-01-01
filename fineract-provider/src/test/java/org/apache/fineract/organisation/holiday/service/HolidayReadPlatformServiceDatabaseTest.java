@@ -107,6 +107,12 @@ class HolidayReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     }
 
     @Test
+    void returnsEmptyListWhenOfficeIdIsNull() {
+        assertEquals(List.of(), holidayReadPlatformService.retrieveAllHolidaysBySearchParamerters(null, null, null));
+        assertEquals(nativeSearch(null, null, null), holidayReadPlatformService.retrieveAllHolidaysBySearchParamerters(null, null, null));
+    }
+
+    @Test
     void returnsAllHolidaysOfTheOfficeWithoutDates() {
         assertSearch(HEAD_OFFICE_ID, null, null, REPUBLIC_DAY_ID, MARCH_BREAK_ID, INDEPENDENCE_DAY_ID);
     }
@@ -157,9 +163,10 @@ class HolidayReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     }
 
     // the native query with its date filters, built as before; dates are bound as DATE values here
-    private List<HolidayData> nativeSearch(final long officeId, final LocalDate fromDate, final LocalDate toDate) {
+    private List<HolidayData> nativeSearch(final Long officeId, final LocalDate fromDate, final LocalDate toDate) {
         String sql = NATIVE_SQL;
-        final List<Object> parameters = new ArrayList<>(List.of(officeId));
+        final List<Object> parameters = new ArrayList<>();
+        parameters.add(officeId);
         if (fromDate != null || toDate != null) {
             sql += "and ";
             if (fromDate != null) {
