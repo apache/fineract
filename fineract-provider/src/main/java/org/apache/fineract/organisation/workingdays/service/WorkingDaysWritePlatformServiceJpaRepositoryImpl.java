@@ -35,8 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class WorkingDaysWritePlatformServiceJpaRepositoryImpl implements WorkingDaysWritePlatformService {
 
-    private final WorkingDaysRepositoryWrapper daysRepositoryWrapper;
-    private final WorkingDaysUpdateRequestValidator validator;
+    protected final WorkingDaysRepositoryWrapper daysRepositoryWrapper;
+    protected final WorkingDaysUpdateRequestValidator validator;
 
     @Transactional
     @Override

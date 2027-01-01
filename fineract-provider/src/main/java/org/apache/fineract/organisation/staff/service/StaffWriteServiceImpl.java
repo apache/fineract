@@ -45,10 +45,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StaffWriteServiceImpl implements StaffWriteService {
 
-    private final StaffRepository staffRepository;
-    private final OfficeRepository officeRepository;
-    private final StaffCreateRequestMapper staffCreateRequestMapper;
-    private final StaffDateMapper dateMapper = new StaffDateMapper();
+    protected final StaffRepository staffRepository;
+    protected final OfficeRepository officeRepository;
+    protected final StaffCreateRequestMapper staffCreateRequestMapper;
+    protected final StaffDateMapper dateMapper = new StaffDateMapper();
 
     @Transactional
     @Override

@@ -60,11 +60,11 @@ public class NotificationReadPlatformServiceImpl implements NotificationReadPlat
     // is concurrent: concurrent puts into a plain HashMap can corrupt it. One entry per user, swept once it has gone
     // ENTRY_RETENTION_SECONDS without a write, so the map holds the users seen in that window rather than every user
     // who has ever authenticated.
-    private final ConcurrentMap<UserKey, CachedUnreadCheck> unreadCheckCache = new ConcurrentHashMap<>();
-    private final AtomicLong lastSweepAtSeconds = new AtomicLong();
+    protected final ConcurrentMap<UserKey, CachedUnreadCheck> unreadCheckCache = new ConcurrentHashMap<>();
+    protected final AtomicLong lastSweepAtSeconds = new AtomicLong();
 
-    private final PlatformSecurityContext context;
-    private final NotificationMapperRepository notificationMapperRepository;
+    protected final PlatformSecurityContext context;
+    protected final NotificationMapperRepository notificationMapperRepository;
 
     private record UserKey(Long tenantId, Long appUserId) {
     }

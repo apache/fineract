@@ -38,9 +38,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PermissionWritePlatformServiceJpaRepositoryImpl implements PermissionWritePlatformService {
 
-    private final PlatformSecurityContext context;
-    private final PermissionRepository permissionRepository;
-    private final PermissionsCommandFromApiJsonDeserializer fromApiJsonDeserializer;
+    protected final PlatformSecurityContext context;
+    protected final PermissionRepository permissionRepository;
+    protected final PermissionsCommandFromApiJsonDeserializer fromApiJsonDeserializer;
 
     @Caching(evict = { @CacheEvict(value = "users", allEntries = true), @CacheEvict(value = "usersByUsername", allEntries = true) })
     @Transactional

@@ -38,11 +38,11 @@ import org.apache.fineract.useradministration.domain.AppUserRepository;
 @Slf4j
 public class UserNotificationServiceImpl implements UserNotificationService {
 
-    private final NotificationEventPublisher notificationEventPublisher;
-    private final AppUserRepository appUserRepository;
-    private final FineractProperties fineractProperties;
-    private final NotificationReadPlatformService notificationReadPlatformService;
-    private final NotificationWritePlatformService notificationWritePlatformService;
+    protected final NotificationEventPublisher notificationEventPublisher;
+    protected final AppUserRepository appUserRepository;
+    protected final FineractProperties fineractProperties;
+    protected final NotificationReadPlatformService notificationReadPlatformService;
+    protected final NotificationWritePlatformService notificationWritePlatformService;
 
     @Override
     public void notifyUsers(String permission, String objectType, Long objectIdentifier, String notificationContent, String eventType,

@@ -197,13 +197,13 @@ public class JournalEntryReadPlatformServiceImpl implements JournalEntryReadPlat
             Map.entry("savingstransaction.transaction_type_enum", SAVINGS_TRANSACTION.transactionTypeEnum),
             Map.entry("st.transaction_type_enum", SAVINGS_TRANSACTION.transactionTypeEnum));
 
-    private final JdbcTemplate jdbcTemplate;
-    private final GLAccountReadPlatformService glAccountReadPlatformService;
-    private final OfficeReadPlatformService officeReadPlatformService;
-    private final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final GLAccountReadPlatformService glAccountReadPlatformService;
+    protected final OfficeReadPlatformService officeReadPlatformService;
+    protected final FinancialActivityAccountRepositoryWrapper financialActivityAccountRepositoryWrapper;
 
-    private final PaginationHelper paginationHelper;
-    private final SQLQueryFactory sqlQueryFactory;
+    protected final PaginationHelper paginationHelper;
+    protected final SQLQueryFactory sqlQueryFactory;
 
     protected static class GLJournalEntryMapper implements RowMapper<JournalEntryData> {
 
