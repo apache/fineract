@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Objects;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
-import org.apache.fineract.portfolio.savings.data.SavingsProductData;
 
 /**
  * Immutable data object for role data.
@@ -39,12 +38,12 @@ public class EntityDataTableChecksTemplateData implements Serializable {
     private final List<DatatableCheckStatusData> statusLoans;
     private final List<DatatableChecksData> datatables;
     private final Collection<LoanProductData> loanProductDatas;
-    private final Collection<SavingsProductData> savingsProductDatas;
+    private final Collection<SavingsProductLookupData> savingsProductDatas;
 
     public EntityDataTableChecksTemplateData(final List<String> entities, List<DatatableCheckStatusData> statusClient,
             List<DatatableCheckStatusData> statusGroup, List<DatatableCheckStatusData> statusLoanProduct,
             List<DatatableCheckStatusData> statusSavings, List<DatatableCheckStatusData> statusLoans, List<DatatableChecksData> datatables,
-            Collection<LoanProductData> loanProductDatas, Collection<SavingsProductData> savingsProductDatas) {
+            Collection<LoanProductData> loanProductDatas, Collection<SavingsProductLookupData> savingsProductDatas) {
 
         this.entities = entities;
         this.statusClient = statusClient;
