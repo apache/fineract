@@ -27,6 +27,7 @@ import org.apache.fineract.infrastructure.configuration.data.ExternalServicesDat
 import org.apache.fineract.infrastructure.configuration.domain.ExternalServicesDataProjection;
 import org.apache.fineract.infrastructure.configuration.exception.ExternalServiceConfigurationNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +36,7 @@ public class ExternalServicesReadPlatformServiceImpl implements ExternalServices
     private final SQLQueryFactory queryFactory;
 
     @Override
+    @Transactional(readOnly = true)
     public ExternalServicesData getExternalServiceDetailsByServiceName(final String serviceName) {
         final String serviceNameToUse = switch (serviceName) {
             case "S3" -> ExternalServicesConstants.S3_SERVICE_NAME;

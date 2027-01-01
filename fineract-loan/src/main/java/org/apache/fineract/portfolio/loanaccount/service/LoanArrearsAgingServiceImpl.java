@@ -120,6 +120,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     @Override
+    @Transactional
     public void updateLoanArrearsAgeingDetailsWithOriginalSchedule(final Loan loan) {
         int count = this.jdbcTemplate.queryForObject("select count(mla.loan_id) from m_loan_arrears_aging mla where mla.loan_id =?",
                 Integer.class, loan.getId());
@@ -137,6 +138,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<Long, List<LoanSchedulePeriodData>> getScheduleDate(String loanId) {
         // The string may hold one loan id or a comma-separated list of loan ids
         List<Long> loanIds = Splitter.on(',').trimResults().splitToStream(loanId).map(Long::valueOf).toList();
@@ -235,6 +237,7 @@ public class LoanArrearsAgingServiceImpl implements LoanArrearsAgingService {
     }
 
     @Override
+    @Transactional
     public int insertOriginalScheduleArrears(final Map<Long, List<LoanSchedulePeriodData>> schedules) {
         if (schedules.isEmpty()) {
             return 0;

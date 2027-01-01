@@ -82,6 +82,7 @@ public abstract class AbstractLockingService implements LockingService {
     }
 
     @Override
+    @Transactional
     public void upgradeLock(final List<Long> accountsToLock, final LockOwner lockOwner) {
         if (accountsToLock.isEmpty()) {
             return;
@@ -141,6 +142,7 @@ public abstract class AbstractLockingService implements LockingService {
     }
 
     @Override
+    @Transactional
     public void deleteByLoanIdInAndLockOwner(final List<Long> loanIds, final LockOwner lockOwner) {
         if (loanIds.isEmpty()) {
             return;
