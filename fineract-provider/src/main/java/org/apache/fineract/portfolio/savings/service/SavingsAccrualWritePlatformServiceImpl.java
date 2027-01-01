@@ -103,10 +103,6 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
 
         List<Throwable> errors = new ArrayList<>();
         for (SavingsAccrualData savingsAccrual : savingsAccrualData) {
-            if (savingsAccrual.getDepositType() == DepositAccountType.SAVINGS_DEPOSIT && savingsAccrual.getIsAllowOverdraft()
-                    && !savingsAccrual.getIsTypeInterestReceivable()) {
-                continue;
-            }
             try {
                 accountProcessor.accept(() -> addAccrualEntriesFor(savingsAccrual, tillDate, financialYearBeginningMonth,
                         isSavingsInterestPostingAtCurrentPeriodEnd, mc));
@@ -144,12 +140,22 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
         }
         log.debug("Processing savings account {} from date {} till date {}", savingsAccrual.getAccountNo(), fromDate, tillDate);
         addAccrualTransactions(savingsAccount, fromDate, tillDate, financialYearBeginningMonth, isSavingsInterestPostingAtCurrentPeriodEnd,
-                mc, null);
+                mc, null, accruesOverdraftInterest(savingsAccrual));
+    }
+
+    /**
+     * Overdraft interest is accrued to Interest Receivable. Without that account, only the overdraft interest is
+     * skipped, and the interest earned on a positive balance is still accrued.
+     */
+    static boolean accruesOverdraftInterest(final SavingsAccrualData savingsAccrual) {
+        return savingsAccrual.getDepositType() != DepositAccountType.SAVINGS_DEPOSIT
+                || !Boolean.TRUE.equals(savingsAccrual.getIsAllowOverdraft())
+                || Boolean.TRUE.equals(savingsAccrual.getIsTypeInterestReceivable());
     }
 
     private void addAccrualTransactions(SavingsAccount savingsAccount, final LocalDate fromDate, final LocalDate tillDate,
             final Integer financialYearBeginningMonth, final boolean isSavingsInterestPostingAtCurrentPeriodEnd, final MathContext mc,
-            final Function<LocalDate, String> refNoProvider) {
+            final Function<LocalDate, String> refNoProvider, final boolean accrueOverdraftInterest) {
         final Set<Long> existingTransactionIds = new HashSet<>();
         final Set<Long> existingReversedTransactionIds = new HashSet<>();
 
@@ -218,6 +224,9 @@ public class SavingsAccrualWritePlatformServiceImpl implements SavingsAccrualWri
             List<LocalDate> matchingAccrualReverseDates = reversedAccrualTransactionDates.stream()
                     .filter(accrualDate -> accrualDate.equals(valueDate)).toList();
             period.calculateInterest(compoundInterestValues);
+            if (!accrueOverdraftInterest && period.getInterestEarned().isLessThanZero()) {
+                continue;
+            }
             final boolean missing = !accrualTransactionDates.contains(valueDate)
                     || (!matchingAccrualReverseDates.isEmpty() && matchingAccrualDates.size() == matchingAccrualReverseDates.size());
             periodAccruals.add(new PeriodAccrual(valueDate, period.getInterestEarned().abs().getAmount(), period.getClosingBalance(),
