@@ -21,14 +21,15 @@ package org.apache.fineract.portfolio.loanaccount.api;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.core.UriInfo;
 import org.apache.fineract.portfolio.loanaccount.api.request.ReAgePreviewRequest;
+import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleData;
 
 public interface LoanTransactionsApi {
 
-    String retrieveTransaction(Long loanId, Long transactionId, String fields, UriInfo uriInfo);
+    LoanTransactionData retrieveTransaction(Long loanId, Long transactionId, String fields, UriInfo uriInfo);
 
-    String retrieveTransactionByLoanExternalIdAndTransactionExternalId(String loanExternalId, String externalTransactionId, String fields,
-            UriInfo uriInfo);
+    LoanTransactionData retrieveTransactionByLoanExternalIdAndTransactionExternalId(String loanExternalId, String externalTransactionId,
+            String fields, UriInfo uriInfo);
 
     String executeLoanTransaction(Long loanId, String commandParam, String apiRequestBodyAsJson);
 
