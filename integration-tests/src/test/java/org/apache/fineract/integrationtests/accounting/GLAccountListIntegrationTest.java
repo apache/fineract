@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -94,8 +93,10 @@ import org.apache.fineract.client.models.GetWorkingCapitalLoanProductsProductIdR
 import org.apache.fineract.client.models.GlobalConfigurationPropertyData;
 import org.apache.fineract.client.models.JobUpdateRequest;
 import org.apache.fineract.client.models.JournalEntryCommand;
+import org.apache.fineract.client.models.JournalEntryData;
 import org.apache.fineract.client.models.JournalEntryTransactionItem;
 import org.apache.fineract.client.models.LoanProductData;
+import org.apache.fineract.client.models.OfficeOpeningBalancesData;
 import org.apache.fineract.client.models.PostFinancialActivityAccountsRequest;
 import org.apache.fineract.client.models.PostFixedDepositProductsRequest;
 import org.apache.fineract.client.models.PostGLAccountsRequest;
@@ -316,26 +317,25 @@ class GLAccountListIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
-    void excludesTheContraAccountAndNonPostingAccountsFromOpeningBalances() throws JsonProcessingException {
+    void excludesTheContraAccountAndNonPostingAccountsFromOpeningBalances() {
         final GLAccountFixtures fixtures = createAccountFixtures(DETAIL);
         final Long equity = fixtures.expected(GLAccountType.EQUITY).getFirst();
         openingBalanceMapping(equity);
-        final String response = ok(() -> fineractClient().journalEntries().retrieveOpeningBalance(1L, "USD"));
-        final OpeningBalances openingBalances = ObjectMapperFactory.getShared().readValue(response, OpeningBalances.class);
-        final GLAccountData contraAccount = openingBalances.contraAccount();
+        final OfficeOpeningBalancesData openingBalances = ok(() -> fineractClient().journalEntries().retrieveOpeningBalance(1L, "USD"));
+        final GLAccountData contraAccount = openingBalances.getContraAccount();
         assertNotNull(contraAccount);
         assertEquals(equity, contraAccount.getId());
         for (final GLAccountType type : GLAccountType.values()) {
-            final List<OpeningBalanceEntry> balances = switch (type) {
-                case ASSET -> openingBalances.assetAccountOpeningBalances();
-                case LIABILITY -> openingBalances.liabilityAccountOpeningBalances();
-                case EQUITY -> openingBalances.equityAccountOpeningBalances();
-                case INCOME -> openingBalances.incomeAccountOpeningBalances();
-                case EXPENSE -> openingBalances.expenseAccountOpeningBalances();
+            final List<JournalEntryData> balances = switch (type) {
+                case ASSET -> openingBalances.getAssetAccountOpeningBalances();
+                case LIABILITY -> openingBalances.getLiabityAccountOpeningBalances();
+                case EQUITY -> openingBalances.getEquityAccountOpeningBalances();
+                case INCOME -> openingBalances.getIncomeAccountOpeningBalances();
+                case EXPENSE -> openingBalances.getExpenseAccountOpeningBalances();
             };
             assertNotNull(balances, type.name());
             final List<Long> expected = fixtures.expected(type).stream().filter(id -> !equity.equals(id)).toList();
-            final List<Long> actual = balances.stream().map(OpeningBalanceEntry::glAccountId).filter(fixtures.fixtureIds()::contains)
+            final List<Long> actual = balances.stream().map(JournalEntryData::getGlAccountId).filter(fixtures.fixtureIds()::contains)
                     .toList();
             assertEquals(expected, actual, type.name());
         }
@@ -729,15 +729,6 @@ class GLAccountListIntegrationTest extends FeignIntegrationTest {
         assertEquals(expectedIds, ids(withBalances));
         assertEquals(List.of(balance, 0L), withBalances.stream().map(GetGLAccountsResponse::getOrganizationRunningBalance).toList());
         return withBalances;
-    }
-
-    private record OpeningBalances(GLAccountData contraAccount, List<OpeningBalanceEntry> assetAccountOpeningBalances,
-            @JsonProperty("liabityAccountOpeningBalances") List<OpeningBalanceEntry> liabilityAccountOpeningBalances,
-            List<OpeningBalanceEntry> equityAccountOpeningBalances, List<OpeningBalanceEntry> incomeAccountOpeningBalances,
-            List<OpeningBalanceEntry> expenseAccountOpeningBalances) {
-    }
-
-    private record OpeningBalanceEntry(Long glAccountId) {
     }
 
     private record ProductTemplate(Map<String, List<GLAccountData>> accountingMappingOptions) {

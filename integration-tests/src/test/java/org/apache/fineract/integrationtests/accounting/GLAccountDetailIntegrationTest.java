@@ -27,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -60,7 +59,9 @@ import org.apache.fineract.client.models.GetJournalEntriesTransactionIdResponse;
 import org.apache.fineract.client.models.GlobalConfigurationPropertyData;
 import org.apache.fineract.client.models.JobUpdateRequest;
 import org.apache.fineract.client.models.JournalEntryCommand;
+import org.apache.fineract.client.models.JournalEntryData;
 import org.apache.fineract.client.models.JournalEntryTransactionItem;
+import org.apache.fineract.client.models.OfficeOpeningBalancesData;
 import org.apache.fineract.client.models.PostFinancialActivityAccountsRequest;
 import org.apache.fineract.client.models.PostGLAccountsRequest;
 import org.apache.fineract.client.models.PostGLAccountsResponse;
@@ -204,7 +205,7 @@ class GLAccountDetailIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
-    void retrievesTheOpeningBalanceContraAccountWithoutJournalEntries() throws JsonProcessingException {
+    void retrievesTheOpeningBalanceContraAccountWithoutJournalEntries() {
         final String prefix = Utils.uniqueRandomStringGenerator("GL", 8);
         final PostGLAccountsRequest request = accountRequest(prefix + " Contra", GLAccountType.EQUITY, GLAccountUsage.DETAIL)
                 .description(prefix + " opening balance contra");
@@ -212,13 +213,14 @@ class GLAccountDetailIntegrationTest extends FeignIntegrationTest {
         final Long equity = createAccount(accountRequest(prefix + " Equity", GLAccountType.EQUITY, GLAccountUsage.DETAIL)).getResourceId();
         mapOpeningBalanceAccount(contra);
 
-        final String response = ok(() -> fineractClient().journalEntries().retrieveOpeningBalance(HEAD_OFFICE_ID, "USD"));
-        final OpeningBalances balances = ObjectMapperFactory.getShared().readValue(response, OpeningBalances.class);
-        assertEquals(expectedAccount(contra, request, false, null), balances.contraAccount());
-        final List<OpeningBalanceEntry> entries = balances.equityAccountOpeningBalances();
+        final OfficeOpeningBalancesData balances = ok(
+                () -> fineractClient().journalEntries().retrieveOpeningBalance(HEAD_OFFICE_ID, "USD"));
+        assertEquals(expectedAccount(contra, request, false, null),
+                ObjectMapperFactory.getShared().convertValue(balances.getContraAccount(), GetGLAccountsResponse.class));
+        final List<JournalEntryData> entries = balances.getEquityAccountOpeningBalances();
         assertNotNull(entries);
         final Set<Long> fixtureIds = Set.of(contra, equity);
-        assertEquals(List.of(equity), entries.stream().map(OpeningBalanceEntry::glAccountId).filter(fixtureIds::contains).toList());
+        assertEquals(List.of(equity), entries.stream().map(JournalEntryData::getGlAccountId).filter(fixtureIds::contains).toList());
     }
 
     private static PostGLAccountsRequest accountRequest(final String name, final GLAccountType type, final GLAccountUsage usage) {
@@ -380,11 +382,5 @@ class GLAccountDetailIntegrationTest extends FeignIntegrationTest {
         final BigDecimal actual = entry.getOrganizationRunningBalance();
         assertNotNull(actual);
         assertEquals(0, balance.compareTo(actual));
-    }
-
-    private record OpeningBalances(GetGLAccountsResponse contraAccount, List<OpeningBalanceEntry> equityAccountOpeningBalances) {
-    }
-
-    private record OpeningBalanceEntry(Long glAccountId) {
     }
 }

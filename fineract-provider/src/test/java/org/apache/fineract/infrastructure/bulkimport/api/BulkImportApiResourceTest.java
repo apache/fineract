@@ -26,8 +26,6 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import org.apache.fineract.infrastructure.bulkimport.data.ImportData;
 import org.apache.fineract.infrastructure.bulkimport.service.BulkImportWorkbookService;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.documentmanagement.data.DocumentContent;
 import org.apache.fineract.infrastructure.documentmanagement.data.DocumentData;
 import org.apache.fineract.infrastructure.documentmanagement.exception.DocumentNotFoundException;
@@ -46,12 +44,6 @@ class BulkImportApiResourceTest {
 
     @Mock
     private DocumentReadPlatformService documentReadPlatformService;
-
-    @Mock
-    private DefaultToApiJsonSerializer bulkImportSerializer;
-
-    @Mock
-    private ApiRequestParameterHelper apiRequestParameterHelper;
 
     @InjectMocks
     private BulkImportApiResource underTest;

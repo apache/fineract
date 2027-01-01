@@ -24,6 +24,7 @@ import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.models.QuestionData;
 import org.apache.fineract.client.models.ResponseData;
@@ -67,7 +68,7 @@ public class SurveyHelper {
         return ok(() -> FineractFeignClientHelper.getFineractFeignClient().spmSurveys().fetchAllSurveys(true));
     }
 
-    public String updateSurvey(Long surveyId, SurveyData surveyData) {
+    public Map<String, Long> updateSurvey(Long surveyId, SurveyData surveyData) {
         return ok(() -> FineractFeignClientHelper.getFineractFeignClient().spmSurveys().editSurvey(surveyId, surveyData));
     }
 

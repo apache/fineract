@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.core.jersey.serializer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +31,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JacksonLocalDateArrayModule;
 import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonZonedDateTimeEpochFormat;
+import org.apache.fineract.notification.data.NotificationData;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 
@@ -72,5 +74,30 @@ class JacksonZonedDateTimeEpochFormatTest {
 
         assertNotEquals(TIMESTAMP.toInstant().toEpochMilli(), json.get("madeOnDate").asLong(),
                 "the legacy epoch format must not leak into classes that did not ask for it");
+    }
+
+    @Test
+    void withZonedDateTimeEpochFormatWritesEpochMillisecondsAndRestoresTheDefaultFormat() throws Exception {
+        final JsonNode json = JacksonLocalDateBeanSerializerModifier
+                .withZonedDateTimeEpochFormat(() -> objectMapper.valueToTree(new NotAnnotated(TIMESTAMP)));
+
+        assertTrue(json.get("madeOnDate").isNumber(), "expected a number, got " + json.get("madeOnDate"));
+        assertEquals(TIMESTAMP.toInstant().toEpochMilli(), json.get("madeOnDate").asLong());
+
+        final JsonNode restored = objectMapper.valueToTree(new NotAnnotated(TIMESTAMP));
+        final JsonNode regular = new Jackson2ObjectMapperBuilder().build().valueToTree(new NotAnnotated(TIMESTAMP));
+
+        assertEquals(regular.get("madeOnDate"), restored.get("madeOnDate"));
+    }
+
+    @Test
+    void notificationDataKeepsItsBooleanPropertyNames() throws Exception {
+        final JsonNode json = objectMapper
+                .valueToTree(new NotificationData(1L, "object", 2L, 3L, "action", "content", true, false, null));
+
+        assertTrue(json.get("isSystemGenerated").asBoolean());
+        assertFalse(json.get("isRead").asBoolean());
+        assertFalse(json.has("systemGenerated"));
+        assertFalse(json.has("read"));
     }
 }

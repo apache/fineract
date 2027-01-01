@@ -21,9 +21,11 @@ package org.apache.fineract.portfolio.shareproducts.data;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
+import lombok.Getter;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.portfolio.shareaccounts.data.ShareAccountDividendData;
 
+@Getter
 public class ShareProductDividendPayOutData {
 
     @SuppressWarnings("unused")
