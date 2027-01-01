@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,7 +43,6 @@ import org.apache.fineract.infrastructure.dataqueries.data.ResultsetColumnHeader
 import org.apache.fineract.infrastructure.dataqueries.data.ResultsetRowData;
 import org.apache.fineract.infrastructure.report.service.ReportParameterTypeResolver;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
-import org.apache.fineract.infrastructure.security.service.SqlInjectionPreventerService;
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +52,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.rowset.SqlRowSet;
 
 @ExtendWith(MockitoExtension.class)
 public class ReadReportingServiceImplTest {
@@ -71,22 +68,22 @@ public class ReadReportingServiceImplTest {
     @Mock
     private GenericDataService genericDataService;
     @Mock
-    private SqlInjectionPreventerService sqlInjectionPreventerService;
-    @Mock
     private DatabaseSpecificSQLGenerator sqlGenerator;
     @Mock
     private FineractProperties fineractProperties;
     @Mock
     private ReportParameterTypeResolver reportParameterTypeResolver;
     @Mock
-    private SQLQueryFactory queryFactory;
+    private ReportSqlLookupService reportSqlLookupService;
+    @Mock
+    private SQLQueryFactory sqlQueryFactory;
 
     private ReadReportingServiceImpl readReportingService;
 
     @BeforeEach
     public void setUp() {
-        readReportingService = new ReadReportingServiceImpl(jdbcTemplate, context, genericDataService, sqlInjectionPreventerService,
-                sqlGenerator, fineractProperties, reportParameterTypeResolver, queryFactory);
+        readReportingService = new ReadReportingServiceImpl(jdbcTemplate, context, genericDataService, sqlGenerator, fineractProperties,
+                reportParameterTypeResolver, reportSqlLookupService, sqlQueryFactory);
     }
 
     @Test
@@ -95,13 +92,7 @@ public class ReadReportingServiceImplTest {
         String reportType = "report";
         String mockSql = "select * from loans where office_id = ${officeId} and loan_officer_id = ${loanOfficerId}";
 
-        SqlRowSet rs = mock(SqlRowSet.class);
-        when(rs.next()).thenReturn(true);
-        when(rs.getString("the_sql")).thenReturn(mockSql);
-        when(jdbcTemplate.queryForRowSet(anyString(), any(Object[].class))).thenReturn(rs);
-        when(genericDataService.wrapSQL(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
-
-        when(sqlInjectionPreventerService.quoteIdentifier(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        stubReportLookup(mockSql);
         when(reportParameterTypeResolver.loadParamFormatTypes(reportName)).thenReturn(new HashMap<>());
 
         AppUser appUser = mock(AppUser.class);
@@ -172,11 +163,7 @@ public class ReadReportingServiceImplTest {
     public void nowAndCurdateAreAnsweredFromTheSameToday() {
         final String reportSql = "select c.id from m_client c where c.activation_date "
                 + "between DATE_SUB(CURDATE(), INTERVAL 12 DAY) and DATE(NOW() - INTERVAL 1 DAY)";
-        SqlRowSet rowSet = mock(SqlRowSet.class);
-        when(rowSet.next()).thenReturn(true);
-        when(rowSet.getString("the_sql")).thenReturn(reportSql);
-        when(jdbcTemplate.queryForRowSet(anyString(), eq("ClientTrendsByDay"))).thenReturn(rowSet);
-        when(sqlInjectionPreventerService.quoteIdentifier(anyString())).thenAnswer(call -> call.getArgument(0));
+        stubReportLookup(reportSql);
         when(reportParameterTypeResolver.loadParamFormatTypes("ClientTrendsByDay")).thenReturn(Map.of());
 
         AppUser appUser = mock(AppUser.class);
@@ -188,7 +175,6 @@ public class ReadReportingServiceImplTest {
 
         when(sqlGenerator.currentBusinessDate()).thenReturn("DATE '2026-03-05'");
         when(sqlGenerator.currentBusinessDateTime()).thenReturn("TIMESTAMP '2026-03-05 09:15:00'");
-        when(genericDataService.wrapSQL(anyString())).thenAnswer(call -> call.getArgument(0));
         when(genericDataService.replace(anyString(), anyString(), anyString())).thenAnswer(call -> call.getArgument(0));
         // the report declares no parameters, so the bound array is empty: an Object[] matcher, not a single any()
         when(genericDataService.fillGenericResultSet(anyString(), any(Object[].class))).thenReturn(mock(GenericResultsetData.class));
@@ -204,13 +190,13 @@ public class ReadReportingServiceImplTest {
         verify(sqlGenerator, never()).currentTenantDateTime();
     }
 
+    private void stubReportLookup(final String reportSql) {
+        when(reportSqlLookupService.getSql(anyString(), anyString())).thenReturn(reportSql);
+    }
+
     /** Serves {@link #CASCADED_REPORT_SQL} for {@link #CASCADED_REPORT_NAME} with the given declared format types. */
     private void stubCascadedReport(Map<String, String> paramFormatTypes) {
-        SqlRowSet rowSet = mock(SqlRowSet.class);
-        when(rowSet.next()).thenReturn(true);
-        when(rowSet.getString("the_sql")).thenReturn(CASCADED_REPORT_SQL);
-        when(jdbcTemplate.queryForRowSet(anyString(), eq(CASCADED_REPORT_NAME))).thenReturn(rowSet);
-        when(sqlInjectionPreventerService.quoteIdentifier(anyString())).thenAnswer(call -> call.getArgument(0));
+        stubReportLookup(CASCADED_REPORT_SQL);
         when(reportParameterTypeResolver.loadParamFormatTypes(CASCADED_REPORT_NAME)).thenReturn(paramFormatTypes);
 
         AppUser appUser = mock(AppUser.class);
@@ -224,7 +210,6 @@ public class ReadReportingServiceImplTest {
         when(sqlGenerator.currentBusinessDateTime()).thenReturn("'2024-01-01 00:00:00'");
 
         // pass the SQL through untouched so the assertions are about the bound values, not the rewriting
-        when(genericDataService.wrapSQL(anyString())).thenAnswer(call -> call.getArgument(0));
         when(genericDataService.replace(anyString(), anyString(), anyString())).thenAnswer(call -> call.getArgument(0));
         when(genericDataService.fillGenericResultSet(anyString(), any())).thenReturn(mock(GenericResultsetData.class));
     }
