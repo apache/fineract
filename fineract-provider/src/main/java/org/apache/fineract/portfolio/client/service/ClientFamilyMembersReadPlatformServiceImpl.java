@@ -18,103 +18,106 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.client.data.ClientFamilyMembersData;
 import org.apache.fineract.portfolio.client.exception.FamilyMemberNotFoundException;
+import org.apache.fineract.query.QMCodeValue;
+import org.apache.fineract.query.QMFamilyMembers;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ClientFamilyMembersReadPlatformServiceImpl implements ClientFamilyMembersReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
     private final PlatformSecurityContext context;
     private final CodeValueReadPlatformService codeValueReadPlatformService;
 
+    private final QMFamilyMembers fmb = new QMFamilyMembers("fmb");
+    private final QMCodeValue relationship = new QMCodeValue("relationship");
+    private final QMCodeValue maritalStatus = new QMCodeValue("maritalStatus");
+    private final QMCodeValue gender = new QMCodeValue("gender");
+    private final QMCodeValue profession = new QMCodeValue("profession");
+
     @Autowired
-    public ClientFamilyMembersReadPlatformServiceImpl(final PlatformSecurityContext context, final JdbcTemplate jdbcTemplate,
+    public ClientFamilyMembersReadPlatformServiceImpl(final PlatformSecurityContext context, final SQLQueryFactory queryFactory,
             final CodeValueReadPlatformService codeValueReadPlatformService) {
         this.context = context;
-        this.jdbcTemplate = jdbcTemplate;
+        this.queryFactory = queryFactory;
         this.codeValueReadPlatformService = codeValueReadPlatformService;
-
     }
 
-    private static final class ClientFamilyMembersMapper implements RowMapper<ClientFamilyMembersData> {
-
-        private String schema() {
-            return "fmb.id AS id, fmb.client_id AS clientId, fmb.firstname AS firstName, fmb.middlename AS middleName,"
-                    + "fmb.lastname AS lastName,fmb.qualification AS qualification,fmb.mobile_number as mobileNumber,fmb.age as age,fmb.is_dependent as isDependent,cv.code_value AS relationship,fmb.relationship_cv_id AS relationshipId,"
-                    + "c.code_value AS maritalStatus,fmb.marital_status_cv_id AS maritalStatusId,"
-                    + "c1.code_value AS gender, fmb.gender_cv_id AS genderId, fmb.date_of_birth AS dateOfBirth, c2.code_value AS profession, fmb.profession_cv_id AS professionId"
-                    + " FROM m_family_members fmb" + " LEFT JOIN m_code_value cv ON fmb.relationship_cv_id=cv.id"
-                    + " LEFT JOIN m_code_value c ON fmb.marital_status_cv_id=c.id" + " LEFT JOIN m_code_value c1 ON fmb.gender_cv_id=c1.id"
-                    + " LEFT JOIN m_code_value c2 ON fmb.profession_cv_id=c2.id";
-        }
-
-        @Override
-        public ClientFamilyMembersData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final long id = rs.getLong("id");
-            final long clientId = rs.getLong("clientId");
-            final String firstName = rs.getString("firstName");
-            final String middleName = rs.getString("middleName");
-            final String lastName = rs.getString("lastName");
-            final String qualification = rs.getString("qualification");
-            final String mobileNumber = rs.getString("mobileNumber");
-            final long age = rs.getLong("age");
-            final boolean isDependent = rs.getBoolean("isDependent");
-            final String relationship = rs.getString("relationship");
-            final long relationshipId = rs.getLong("relationshipId");
-            final String maritalStatus = rs.getString("maritalStatus");
-            final long maritalStatusId = rs.getLong("maritalStatusId");
-            final String gender = rs.getString("gender");
-            final long genderId = rs.getLong("genderId");
-            final LocalDate dateOfBirth = JdbcSupport.getLocalDate(rs, "dateOfBirth");
-            final String profession = rs.getString("profession");
-            final long professionId = rs.getLong("professionId");
-
-            return ClientFamilyMembersData.builder().id(id).clientId(clientId).firstName(firstName).middleName(middleName)
-                    .lastName(lastName).qualification(qualification).mobileNumber(mobileNumber).age(age).isDependent(isDependent)
-                    .relationship(relationship).relationshipId(relationshipId).maritalStatus(maritalStatus).maritalStatusId(maritalStatusId)
-                    .gender(gender).genderId(genderId).dateOfBirth(dateOfBirth).profession(profession).professionId(professionId).build();
-        }
+    private SQLQuery<Tuple> familyMembersQuery() {
+        return queryFactory
+                .select(fmb.id, fmb.clientId, fmb.firstname, fmb.middlename, fmb.lastname, fmb.qualification, fmb.mobileNumber, fmb.age,
+                        fmb.isDependent, relationship.codeValue, fmb.relationshipCvId, maritalStatus.codeValue, fmb.maritalStatusCvId,
+                        gender.codeValue, fmb.genderCvId, fmb.dateOfBirth, profession.codeValue, fmb.professionCvId)
+                .from(fmb).leftJoin(relationship).on(fmb.relationshipCvId.eq(relationship.id)).leftJoin(maritalStatus)
+                .on(fmb.maritalStatusCvId.eq(maritalStatus.id)).leftJoin(gender).on(fmb.genderCvId.eq(gender.id)).leftJoin(profession)
+                .on(fmb.professionCvId.eq(profession.id));
     }
 
-    @Override
-    public List<ClientFamilyMembersData> getClientFamilyMembers(long clientId) {
+    private ClientFamilyMembersData mapFamilyMember(final Tuple row) {
+        final long id = getLong(row.get(fmb.id));
+        final long clientId = getLong(row.get(fmb.clientId));
+        final String firstName = row.get(fmb.firstname);
+        final String middleName = row.get(fmb.middlename);
+        final String lastName = row.get(fmb.lastname);
+        final String qualification = row.get(fmb.qualification);
+        final String mobileNumber = row.get(fmb.mobileNumber);
+        final long age = getLong(row.get(fmb.age));
+        final boolean isDependent = Boolean.TRUE.equals(row.get(fmb.isDependent));
+        final String relationshipValue = row.get(relationship.codeValue);
+        final long relationshipId = getLong(row.get(fmb.relationshipCvId));
+        final String maritalStatusValue = row.get(maritalStatus.codeValue);
+        final long maritalStatusId = getLong(row.get(fmb.maritalStatusCvId));
+        final String genderValue = row.get(gender.codeValue);
+        final long genderId = getLong(row.get(fmb.genderCvId));
+        final Date dateOfBirthValue = row.get(fmb.dateOfBirth);
+        final LocalDate dateOfBirth = dateOfBirthValue == null ? null : dateOfBirthValue.toLocalDate();
+        final String professionValue = row.get(profession.codeValue);
+        final long professionId = getLong(row.get(fmb.professionCvId));
 
-        this.context.authenticatedUser();
+        return ClientFamilyMembersData.builder().id(id).clientId(clientId).firstName(firstName).middleName(middleName).lastName(lastName)
+                .qualification(qualification).mobileNumber(mobileNumber).age(age).isDependent(isDependent).relationship(relationshipValue)
+                .relationshipId(relationshipId).maritalStatus(maritalStatusValue).maritalStatusId(maritalStatusId).gender(genderValue)
+                .genderId(genderId).dateOfBirth(dateOfBirth).profession(professionValue).professionId(professionId).build();
+    }
 
-        final ClientFamilyMembersMapper rm = new ClientFamilyMembersMapper();
-        final String sql = "select " + rm.schema() + " where fmb.client_id=?";
-
-        return this.jdbcTemplate.query(sql, rm, clientId); // NOSONAR
+    private long getLong(final Number value) {
+        return value == null ? 0L : value.longValue();
     }
 
     @Override
-    public ClientFamilyMembersData getClientFamilyMember(long clientId, long familyMemberId) {
-
+    @Transactional(readOnly = true)
+    public List<ClientFamilyMembersData> getClientFamilyMembers(final long clientId) {
         this.context.authenticatedUser();
 
-        final ClientFamilyMembersMapper rm = new ClientFamilyMembersMapper();
-        final String sql = "select " + rm.schema() + " where fmb.client_id=? and fmb.id=? ";
+        return familyMembersQuery().where(fmb.clientId.eq(clientId)).fetch().stream().map(this::mapFamilyMember).toList();
+    }
 
-        try {
-            return this.jdbcTemplate.queryForObject(sql, rm, clientId, familyMemberId); // NOSONAR
-        } catch (final EmptyResultDataAccessException e) {
-            throw new FamilyMemberNotFoundException(familyMemberId, clientId, e);
+    @Override
+    @Transactional(readOnly = true)
+    public ClientFamilyMembersData getClientFamilyMember(final long clientId, final long familyMemberId) {
+        this.context.authenticatedUser();
+
+        final Tuple row = familyMembersQuery().where(fmb.clientId.eq(clientId), fmb.id.eq(familyMemberId)).fetchOne();
+
+        if (row == null) {
+            throw new FamilyMemberNotFoundException(familyMemberId, clientId);
         }
+
+        return mapFamilyMember(row);
     }
 
     @Override
