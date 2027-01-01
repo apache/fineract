@@ -84,7 +84,7 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void undoDisbursalRequiresDeletingStandingInstruction() {
+    public void undoDisbursalRequiresDisabledStandingInstruction() {
         runAt("01 March 2023", () -> {
             Long clientId = createClient();
             Long loanId = createDisbursedLoanWithStandingInstruction(clientId);
@@ -112,16 +112,51 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
 
             assertEquals(StandingInstructionStatus.DISABLED.getValue(),
                     listStandingInstructions(null, clientId, loanId).get(0).getStatus().getId());
-            assertUndoDisbursalRejected(loanId);
-
-            ok(() -> client.standingInstructions().updateStandingInstruction(instructionId, "delete",
-                    new StandingInstructionUpdateRequest()));
 
             undoDisbursement(loanId);
 
             GetLoansLoanIdResponse loan = getLoanDetails(loanId);
             assertEquals("loanStatusType.approved", loan.getStatus().getCode());
             assertTrue(loan.getStatus().getWaitingForDisbursal());
+
+            List<GetPageItemsStandingInstructionSwagger> instructionsAfterUndo = listStandingInstructions(null, clientId, loanId);
+            assertEquals(1, instructionsAfterUndo.size());
+            assertEquals(instructionId, instructionsAfterUndo.get(0).getId());
+            assertEquals(StandingInstructionStatus.DISABLED.getValue(), instructionsAfterUndo.get(0).getStatus().getId());
+        });
+    }
+
+    @Test
+    public void redisbursalAfterUndoReactivatesTheDisabledStandingInstruction() {
+        runAt("01 March 2023", () -> {
+            Long clientId = createClient();
+            Long loanId = createDisbursedLoanWithStandingInstruction(clientId);
+
+            List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, loanId);
+            assertEquals(1, instructions.size());
+
+            Long instructionId = instructions.get(0).getId();
+
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), instructions.get(0).getStatus().getId());
+            assertUndoDisbursalRejected(loanId);
+
+            ok(() -> client.standingInstructions().updateStandingInstruction(instructionId, "update",
+                    new StandingInstructionUpdateRequest().status(StandingInstructionStatus.DISABLED.getValue())));
+
+            undoDisbursement(loanId);
+
+            List<GetPageItemsStandingInstructionSwagger> instructionsAfterUndo = listStandingInstructions(null, clientId, loanId);
+            assertEquals(1, instructionsAfterUndo.size());
+            assertEquals(instructionId, instructionsAfterUndo.get(0).getId());
+            assertEquals(StandingInstructionStatus.DISABLED.getValue(), instructionsAfterUndo.get(0).getStatus().getId());
+
+            disburseLoan(loanId, BigDecimal.valueOf(1000), "01 March 2023");
+            assertEquals(0, BigDecimal.valueOf(1000).compareTo(getLoanDetails(loanId).getSummary().getPrincipalDisbursed()));
+
+            List<GetPageItemsStandingInstructionSwagger> instructionsAfterRedisbursal = listStandingInstructions(null, clientId, loanId);
+            assertEquals(1, instructionsAfterRedisbursal.size());
+            assertEquals(instructionId, instructionsAfterRedisbursal.get(0).getId());
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), instructionsAfterRedisbursal.get(0).getStatus().getId());
         });
     }
 
@@ -254,7 +289,7 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
         assertErrorGlobalisationCode(failure, "error.msg.loan.undo.disbursal.standing.instruction.exists");
         assertEquals(
                 "Undo disbursal is not allowed for loan " + loanId
-                        + " because it has active or disabled standing instructions. Delete them and try again.",
+                        + " because it has active standing instructions. Disable them and try again.",
                 FeignErrors.firstError(failure).defaultUserMessage());
         assertEquals(Boolean.TRUE, getLoanDetails(loanId).getStatus().getActive());
     }

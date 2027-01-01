@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.account.domain;
 
 import java.util.Collection;
+import java.util.Optional;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -41,7 +42,7 @@ public interface StandingInstructionRepository
             + "and (accountTransferStandingInstruction.accountTransferDetails.toSavingsAccount = :savingsAccount "
             + "or accountTransferStandingInstruction.accountTransferDetails.fromSavingsAccount = :savingsAccount)";
 
-    boolean existsByName(String name);
+    Optional<AccountTransferStandingInstruction> findByName(String name);
 
     @Query(FIND_BY_LOAN_AND_STATUS_QUERY)
     Collection<AccountTransferStandingInstruction> findByLoanAccountAndStatus(@Param("loan") Loan loan, @Param("status") Integer status);
