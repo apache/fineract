@@ -18,11 +18,19 @@
  */
 package org.apache.fineract.infrastructure.security.exception;
 
-import org.apache.fineract.infrastructure.core.exception.AbstractPlatformDomainRuleException;
+import java.util.List;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 
-public class InputValidationException extends AbstractPlatformDomainRuleException {
+public class InputValidationException extends PlatformApiDataValidationException {
 
     public InputValidationException(final String message) {
-        super("error.msg.input.validation", "Input validation error: " + message);
+        super("error.msg.input.validation", "Input validation error: " + message,
+                List.of(ApiParameterError.generalError("error.msg.input.validation", "Input validation error: " + message)));
+    }
+
+    public InputValidationException(final String message, final Throwable cause) {
+        super("error.msg.input.validation", "Input validation error: " + message,
+                List.of(ApiParameterError.generalError("error.msg.input.validation", "Input validation error: " + message)), cause);
     }
 }

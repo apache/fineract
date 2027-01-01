@@ -39,6 +39,7 @@ import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecific
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
 import org.apache.fineract.infrastructure.security.utils.SQLBuilder;
+import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 import org.apache.fineract.organisation.office.data.OfficeData;
 import org.apache.fineract.organisation.office.service.OfficeReadPlatformService;
 import org.apache.fineract.organisation.staff.data.StaffData;
@@ -181,6 +182,7 @@ public class GroupReadPlatformServiceImpl implements GroupReadPlatformService {
 
         if (parameters != null) {
             if (parameters.hasOrderBy()) {
+                SqlIdentifierValidator.validateOrderByColumns(parameters.getOrderBy(), sqlBuilder);
                 sqlBuilder.append(parameters.orderBySql());
                 this.columnValidator.validateSqlInjection(sqlBuilder.toString(), parameters.orderBySql());
             }

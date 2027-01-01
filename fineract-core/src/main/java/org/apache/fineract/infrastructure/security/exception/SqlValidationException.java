@@ -18,13 +18,16 @@
  */
 package org.apache.fineract.infrastructure.security.exception;
 
+import java.util.List;
 import lombok.Getter;
-import org.apache.fineract.infrastructure.core.exception.AbstractPlatformDomainRuleException;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 
 @Getter
-public class SqlValidationException extends AbstractPlatformDomainRuleException {
+public class SqlValidationException extends PlatformApiDataValidationException {
 
     public SqlValidationException(final String message) {
-        super("error.msg.sql.validation", "SQL validation error: " + message);
+        super("error.msg.sql.validation", "SQL validation error: " + message,
+                List.of(ApiParameterError.generalError("error.msg.sql.validation", "SQL validation error: " + message)));
     }
 }

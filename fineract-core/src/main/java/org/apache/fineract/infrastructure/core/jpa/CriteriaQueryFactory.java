@@ -24,6 +24,7 @@ import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Order;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.security.exception.InputValidationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -54,11 +56,13 @@ public class CriteriaQueryFactory {
         Sort sort = pageable.getSort();
         if (sort.isSorted()) {
             for (Sort.Order order : sort) {
-                if (order.isAscending()) {
-                    orders.add(cb.asc(root.get(order.getProperty())));
-                } else {
-                    orders.add(cb.desc(root.get(order.getProperty())));
+                final Path<Object> property;
+                try {
+                    property = root.get(order.getProperty());
+                } catch (IllegalArgumentException e) {
+                    throw new InputValidationException("sort property '" + order.getProperty() + "' is not supported", e);
                 }
+                orders.add(order.isAscending() ? cb.asc(property) : cb.desc(property));
             }
         } else {
             Order defaultOrder = defaultOrderSupplier.get();

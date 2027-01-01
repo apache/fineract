@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 import org.glassfish.jersey.server.ContainerRequest;
 import org.glassfish.jersey.server.model.Parameter;
 import org.glassfish.jersey.server.spi.internal.ValueParamProvider;
@@ -73,11 +74,12 @@ public class PageableParamProvider implements ValueParamProvider {
             if (sort.get() != null) {
                 for (String propOrder : sort.get()) {
                     List<String> propOrderSplit = Splitter.on(',').splitToList(propOrder);
-                    String property = propOrderSplit.get(0);
+                    String property = SqlIdentifierValidator.validateSortProperty(propOrderSplit.get(0));
                     if (propOrderSplit.size() == 1) {
                         sortingOrders.add(Sort.Order.by(property));
                     } else {
-                        Sort.Direction direction = Sort.Direction.fromString(propOrderSplit.get(1));
+                        Sort.Direction direction = Sort.Direction
+                                .fromOptionalString(SqlIdentifierValidator.validateSortOrder(propOrderSplit.get(1))).orElse(null);
                         sortingOrders.add(new Sort.Order(direction, property));
                     }
                 }

@@ -56,6 +56,7 @@ import org.apache.fineract.infrastructure.core.serialization.JsonParserHelper;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.PagedLocalRequest;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
+import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 import org.apache.fineract.portfolio.paymenttype.data.PaymentTypeData;
 import org.apache.fineract.portfolio.paymenttype.service.PaymentTypeReadService;
 import org.apache.fineract.portfolio.savings.DepositAccountType;
@@ -199,7 +200,7 @@ public class SavingsAccountTransactionsApiResource {
             @QueryParam("offset") @Parameter(description = "offset") final Integer offset,
             @QueryParam("limit") @Parameter(description = "limit") final Integer limit,
             @QueryParam("orderBy") @Parameter(description = "sort properties", example = "createdDate,transactionDate,id") final String orderBy,
-            @QueryParam("sortOrder") @Parameter(description = "sort direction") final Sort.Direction sortOrder,
+            @QueryParam("sortOrder") @Parameter(description = "sort direction", schema = @Schema(implementation = Sort.Direction.class)) final String sortOrder,
             @QueryParam("locale") @Parameter(description = "locale") final String localeString,
             @QueryParam("dateFormat") @Parameter(description = "date format", example = "yyyy-MM-dd") String dateFormat) {
 
@@ -226,7 +227,7 @@ public class SavingsAccountTransactionsApiResource {
             @QueryParam("offset") @Parameter(description = "offset") final Integer offset,
             @QueryParam("limit") @Parameter(description = "limit") final Integer limit,
             @QueryParam("orderBy") @Parameter(description = "sort properties", example = "createdDate,transactionDate,id") final String orderBy,
-            @QueryParam("sortOrder") @Parameter(description = "sort direction") final Sort.Direction sortOrder,
+            @QueryParam("sortOrder") @Parameter(description = "sort direction", schema = @Schema(implementation = Sort.Direction.class)) final String sortOrder,
             @QueryParam("locale") @Parameter(description = "locale") final String localeString,
             @QueryParam("dateFormat") @Parameter(description = "date format", example = "yyyy-MM-dd") final String dateFormat) {
         return searchTransactions(null, savingsExternalId, fromDate, toDate, fromSubmittedDate, toSubmittedDate, fromAmount, toAmount,
@@ -236,14 +237,15 @@ public class SavingsAccountTransactionsApiResource {
     private String searchTransactions(final Long savingsId, final String savingsExternalIdStr, final String fromDate, final String toDate,
             final String fromSubmittedDate, final String toSubmittedDate, final BigDecimal fromAmount, final BigDecimal toAmount,
             final String types, final Boolean credit, final Boolean debit, final Integer offset, final Integer limit, final String orderBy,
-            final Sort.Direction sortOrder, final String localeString, final String dateFormat) {
+            final String sortOrder, final String localeString, final String dateFormat) {
         final Long resolvedSavingsId = getResolvedSavingsId(savingsId, ExternalIdFactory.produce(savingsExternalIdStr));
         final Locale locale = localeString == null ? null : JsonParserHelper.localeFromString(localeString);
         TransactionSearchRequest searchParameters = new TransactionSearchRequest().accountId(resolvedSavingsId)
                 .fromDate(fromDate, dateFormat, locale).toDate(toDate, dateFormat, locale)
                 .fromSubmittedDate(fromSubmittedDate, dateFormat, locale).toSubmittedDate(toSubmittedDate, dateFormat, locale)
-                .fromAmount(fromAmount).toAmount(toAmount).types(types).credit(credit).debit(debit)
-                .pageable(offset, limit, orderBy, sortOrder);
+                .fromAmount(fromAmount).toAmount(toAmount).types(types).credit(credit).debit(debit).pageable(offset, limit,
+                        SqlIdentifierValidator.validateOrderBy(StringUtils.trimToNull(orderBy)),
+                        Sort.Direction.fromOptionalString(SqlIdentifierValidator.validateSortOrder(sortOrder)).orElse(null));
         Page<SavingsAccountTransactionData> transactionsData = transactionsSearchService.searchTransactions(resolvedSavingsId,
                 searchParameters);
         return toApiJsonSerializer.serialize(transactionsData);

@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -211,12 +211,12 @@ class DatatableUtilTest {
                 ResultsetColumnHeaderData.basic("client_id", "bigint", DatabaseType.MYSQL),
                 ResultsetColumnHeaderData.basic("Birth Date", "date", DatabaseType.MYSQL)));
 
-        final PlatformDataIntegrityException error = assertThrows(PlatformDataIntegrityException.class,
+        final PlatformApiDataValidationException error = assertThrows(PlatformApiDataValidationException.class,
                 () -> underTest.retrieveDataTableGenericResultSet(EntityTables.LOAN, "test_datatable", APP_TABLE_ID, order, null));
 
         assertEquals("error.msg.datatables.orderby.invalid", error.getGlobalisationMessageCode());
-        assertEquals("order", error.getParameterName());
-        assertEquals(order, error.getDefaultUserMessageArgs()[0]);
+        assertEquals("order", error.getErrors().getFirst().getParameterName());
+        assertEquals(order, error.getErrors().getFirst().getArgs().getFirst().getValue());
         verifyNoInteractions(jdbcTemplate);
     }
 }

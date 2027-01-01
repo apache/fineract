@@ -21,6 +21,7 @@ package org.apache.fineract.infrastructure.security.utils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Locale;
 import org.apache.fineract.infrastructure.core.data.PaginationParameters;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.exception.InputValidationException;
@@ -54,7 +55,7 @@ class SqlIdentifierValidatorTest {
     @ParameterizedTest
     @ValueSource(strings = { "ASC", "desc", "Asc" })
     void acceptsSortDirections(String sortOrder) {
-        assertThat(SqlIdentifierValidator.validateSortOrder(sortOrder)).isEqualTo(sortOrder);
+        assertThat(SqlIdentifierValidator.validateSortOrder(sortOrder)).isEqualTo(sortOrder.toUpperCase(Locale.ROOT));
     }
 
     @ParameterizedTest
@@ -72,5 +73,31 @@ class SqlIdentifierValidatorTest {
         assertThatThrownBy(search::getOrderBy).isInstanceOf(InputValidationException.class);
         assertThatThrownBy(pagination::getOrderBy).isInstanceOf(InputValidationException.class);
         assertThatThrownBy(pagination::orderBySql).isInstanceOf(InputValidationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "approvedBy.password", "unknown column", "\u0131d" }) // non-ASCII look-alike
+    void rejectsSortPropertyThatIsNotAPlainName(final String property) {
+        assertThatThrownBy(() -> SqlIdentifierValidator.validateSortProperty(property)).isInstanceOf(InputValidationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "a\u017fc", "de\u017fc", "A\u017fC" }) // non-ASCII look-alike
+    void sortOrderRejectsNonAsciiLetters(final String sortOrder) {
+        assertThatThrownBy(() -> SqlIdentifierValidator.validateSortOrder(sortOrder)).isInstanceOf(InputValidationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "id", "sa.id", "accountNo", "account_no", "sa.account_no, id" })
+    void orderByColumnsAcceptsWhatTheQueryRefersTo(final String orderBy) {
+        SqlIdentifierValidator.validateOrderByColumns(orderBy, "select sa.id as id, sa.account_no as accountNo from m_savings_account sa");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "password", "u.password", "m_savings_account", "id,password", "\u0131d" }) // non-ASCII
+                                                                                                        // look-alike
+    void orderByColumnsRejectsAnythingElse(final String orderBy) {
+        assertThatThrownBy(() -> SqlIdentifierValidator.validateOrderByColumns(orderBy,
+                "select sa.id as id, sa.account_no as accountNo from m_savings_account sa")).isInstanceOf(InputValidationException.class);
     }
 }

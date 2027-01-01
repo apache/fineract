@@ -239,7 +239,7 @@ public class ReportsTest extends FeignIntegrationTest {
 
     /**
      * A number-typed parameter containing an arithmetic expression used in the reported time-based blind SQL injection
-     * (e.g. {@code 1-SLEEP(5)}) must be rejected with 403 before reaching SQL execution. Prepared statements would
+     * (e.g. {@code 1-SLEEP(5)}) must be rejected with 400 before reaching SQL execution. Prepared statements would
      * neutralise it at the driver level, but type-literal validation must reject it earlier.
      */
     @ParameterizedTest(name = "Arithmetic injection in number param rejected: {0}")
@@ -247,11 +247,11 @@ public class ReportsTest extends FeignIntegrationTest {
     void numericParamWithArithmeticExpressionIsRejected(String maliciousValue) {
         CallFailedRuntimeException e = fail(
                 () -> fineractClient().runReports().runReportGetData("Client Listing", Map.of("R_officeId", maliciousValue)));
-        assertThat(e.getStatus()).isEqualTo(403);
+        assertThat(e.getStatus()).isEqualTo(400);
     }
 
     /**
-     * A UNION-based injection payload in a number-typed parameter must be rejected with 403. This covers the second
+     * A UNION-based injection payload in a number-typed parameter must be rejected with 400. This covers the second
      * reported vulnerability pattern.
      */
     @ParameterizedTest(name = "UNION injection in number param rejected: {0}")
@@ -260,18 +260,18 @@ public class ReportsTest extends FeignIntegrationTest {
     void numericParamWithUnionInjectionIsRejected(String maliciousValue) {
         CallFailedRuntimeException e = fail(
                 () -> fineractClient().runReports().runReportGetData("Client Listing", Map.of("R_officeId", maliciousValue)));
-        assertThat(e.getStatus()).isEqualTo(403);
+        assertThat(e.getStatus()).isEqualTo(400);
     }
 
     /**
-     * A parameter name not registered in stretchy_parameter for the given report must be rejected with 403. Allowing
+     * A parameter name not registered in stretchy_parameter for the given report must be rejected with 400. Allowing
      * unknown parameters would silently pass unvalidated input into the SQL template.
      */
     @Test
     void unknownParamNotRegisteredForReportIsRejected() {
         CallFailedRuntimeException e = fail(() -> fineractClient().runReports().runReportGetData("Client Listing",
                 Map.of("R_officeId", "1", "R_unregisteredParamXyz", "anything")));
-        assertThat(e.getStatus()).isEqualTo(403);
+        assertThat(e.getStatus()).isEqualTo(400);
     }
 
     // --- String parameter AS-header sanitisation tests ---
@@ -287,12 +287,12 @@ public class ReportsTest extends FeignIntegrationTest {
     void stringParamWithValidValueIsRejectedInAsHeaderPosition() {
         CallFailedRuntimeException e = fail(
                 () -> fineractClient().runReports().runReportGetData(STRING_PARAM_TEST_REPORT, Map.of("R_transactionId", "TXN-001")));
-        assertEquals(403, e.getStatus());
+        assertEquals(400, e.getStatus());
     }
 
     /**
      * SQL injection payloads in a string-typed parameter occupying the AS-header position of the SELECT list must be
-     * rejected with 403. This is a structurally distinct surface from WHERE-clause injection — the parameter is
+     * rejected with 400. This is a structurally distinct surface from WHERE-clause injection — the parameter is
      * substituted as a column alias, not a predicate value.
      */
     @ParameterizedTest(name = "SQL injection in string AS-header param rejected: {0}")
@@ -302,7 +302,7 @@ public class ReportsTest extends FeignIntegrationTest {
     void stringParamWithSqlInjectionInAsHeaderPositionIsRejected(String maliciousValue) {
         CallFailedRuntimeException e = fail(
                 () -> fineractClient().runReports().runReportGetData(STRING_PARAM_TEST_REPORT, Map.of("R_transactionId", maliciousValue)));
-        assertThat(e.getStatus()).isEqualTo(403);
+        assertThat(e.getStatus()).isEqualTo(400);
     }
 
     @Headers("Accept: application/json")

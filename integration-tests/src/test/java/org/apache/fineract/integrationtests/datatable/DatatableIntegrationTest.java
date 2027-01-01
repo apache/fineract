@@ -1005,15 +1005,15 @@ public class DatatableIntegrationTest extends FeignLoanTestBase {
         result = readDatatableEntryWithOrder(datatableName, clientID, "`" + spacedColumn + "` ASC");
         assertNotNull(result);
 
-        // invalid: unknown column -- expect 403
-        assertEquals(403, fail(() -> readDatatableEntryWithOrder(datatableName, clientID, "not_a_real_column")).getStatus());
+        // invalid: unknown column -- expect 400
+        assertEquals(400, fail(() -> readDatatableEntryWithOrder(datatableName, clientID, "not_a_real_column")).getStatus());
 
-        // invalid: classic SQL injection payload -- expect 403
-        assertEquals(403,
+        // invalid: classic SQL injection payload -- expect 400
+        assertEquals(400,
                 fail(() -> readDatatableEntryWithOrder(datatableName, clientID, plainColumn + "; DROP TABLE m_client;--")).getStatus());
 
-        // invalid: unquoted column name containing a space -- expect 403 (quoting is required)
-        assertEquals(403, fail(() -> readDatatableEntryWithOrder(datatableName, clientID, spacedColumn)).getStatus());
+        // invalid: unquoted column name containing a space -- expect 400 (quoting is required)
+        assertEquals(400, fail(() -> readDatatableEntryWithOrder(datatableName, clientID, spacedColumn)).getStatus());
 
         // cleanup
         deleteDatatableEntries(datatableName, clientID);
@@ -1062,17 +1062,17 @@ public class DatatableIntegrationTest extends FeignLoanTestBase {
         result = readDatatableManyEntryWithOrder(datatableName, clientID, datatableId, "\"" + spacedColumn + "\"");
         assertNotNull(result);
 
-        // invalid: unknown column -- expect 403
-        assertEquals(403,
+        // invalid: unknown column -- expect 400
+        assertEquals(400,
                 fail(() -> readDatatableManyEntryWithOrder(datatableName, clientID, datatableId, "not_a_real_column")).getStatus());
 
-        // invalid: classic SQL injection payload -- expect 403
-        assertEquals(403,
+        // invalid: classic SQL injection payload -- expect 400
+        assertEquals(400,
                 fail(() -> readDatatableManyEntryWithOrder(datatableName, clientID, datatableId, plainColumn + "; DROP TABLE m_client;--"))
                         .getStatus());
 
-        // invalid: subquery-based injection (the exact class of payload from the security report) -- expect 403
-        assertEquals(403, fail(() -> readDatatableManyEntryWithOrder(datatableName, clientID, datatableId, "(SELECT 1 FROM pg_sleep(3))"))
+        // invalid: subquery-based injection (the exact class of payload from the security report) -- expect 400
+        assertEquals(400, fail(() -> readDatatableManyEntryWithOrder(datatableName, clientID, datatableId, "(SELECT 1 FROM pg_sleep(3))"))
                 .getStatus());
 
         // cleanup
