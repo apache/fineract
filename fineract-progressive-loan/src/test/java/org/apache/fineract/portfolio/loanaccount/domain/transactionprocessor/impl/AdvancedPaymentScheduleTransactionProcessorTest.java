@@ -1331,6 +1331,165 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
                 CreditAllocationStrategy.PRINCIPAL_ONLY);
     }
 
+    /**
+     * 250 was owed and 400 was paid, so 150 is held as overpayment. When all 400 are charged back, 250 is owed again.
+     */
+    @Test
+    public void chargebackOfAnOverpaidRepaymentPutsTheWholeAmountBackOnTheLoan() {
+        // given
+        final Loan loan = overpaidLoanWithCreditAllocationRule();
+        final LoanTransaction chargebackTransaction = createChargebackTransaction(loan, 400.0);
+        final LoanTransaction repayment = createRepayment(loan, chargebackTransaction, 250, 0, 0, 0);
+        when(chargebackTransaction.isBefore(LocalDate.of(2023, 1, 31))).thenReturn(true);
+        lenient().when(loan.getLoanTransactions()).thenReturn(List.of(repayment));
+        final LoanRepaymentScheduleInstallment installment = paidInstallment(loan, BigDecimal.valueOf(250));
+        final MoneyHolder overpaymentHolder = new MoneyHolder(Money.of(MONETARY_CURRENCY, BigDecimal.valueOf(150)));
+
+        // when
+        underTest.processCreditTransaction(chargebackTransaction, new TransactionCtx(MONETARY_CURRENCY,
+                new ArrayList<>(List.of(installment)), Set.of(), overpaymentHolder, null, new ArrayList<>()));
+
+        // then
+        assertEquals(250.0, installment.getTotalOutstanding(MONETARY_CURRENCY).getAmount().doubleValue());
+        verifyChargebackComponents(chargebackTransaction, 400.0, 0.0, 0.0, 0.0);
+        assertTrue(overpaymentHolder.getMoneyObject().isZero());
+    }
+
+    @Test
+    public void chargebackOfOnlyTheOverpaidPartOfARepaymentLeavesNothingOwed() {
+        // given
+        final Loan loan = overpaidLoanWithCreditAllocationRule();
+        final LoanTransaction chargebackTransaction = createChargebackTransaction(loan, 150.0);
+        final LoanTransaction repayment = createRepayment(loan, chargebackTransaction, 250, 0, 0, 0);
+        when(chargebackTransaction.isBefore(LocalDate.of(2023, 1, 31))).thenReturn(true);
+        lenient().when(loan.getLoanTransactions()).thenReturn(List.of(repayment));
+        final LoanRepaymentScheduleInstallment installment = paidInstallment(loan, BigDecimal.valueOf(250));
+        final MoneyHolder overpaymentHolder = new MoneyHolder(Money.of(MONETARY_CURRENCY, BigDecimal.valueOf(150)));
+
+        // when
+        underTest.processCreditTransaction(chargebackTransaction, new TransactionCtx(MONETARY_CURRENCY,
+                new ArrayList<>(List.of(installment)), Set.of(), overpaymentHolder, null, new ArrayList<>()));
+
+        // then
+        assertEquals(0.0, installment.getTotalOutstanding(MONETARY_CURRENCY).getAmount().doubleValue());
+        verifyChargebackComponents(chargebackTransaction, 150.0, 0.0, 0.0, 0.0);
+        assertTrue(overpaymentHolder.getMoneyObject().isZero());
+    }
+
+    /**
+     * The first chargeback takes more than the 250 that was paid on the loan, so nothing of it is left for the second
+     * one.
+     */
+    @Test
+    public void chargebackOfAnOverpaidRepaymentInTwoPartsPutsTheWholeAmountBackOnTheLoan() {
+        // given
+        final Loan loan = overpaidLoanWithCreditAllocationRule();
+        final LoanTransaction firstChargeback = createChargebackTransaction(loan, 300.0);
+        final LoanTransaction secondChargeback = createChargebackTransaction(loan, 100.0);
+        lenient().when(secondChargeback.getId()).thenReturn(2L);
+        final LoanTransactionRelation firstRelation = createChargebackRelation(firstChargeback);
+        final LoanTransactionRelation secondRelation = createChargebackRelation(secondChargeback);
+        final LoanTransaction repayment = createRepayment(loan, firstChargeback, 250, 0, 0, 0);
+        when(repayment.getLoanTransactionRelations()).thenReturn(Set.of(firstRelation, secondRelation));
+        when(firstChargeback.isBefore(LocalDate.of(2023, 1, 31))).thenReturn(true);
+        when(loan.getLoanTransactions()).thenReturn(List.of(repayment, firstChargeback, secondChargeback));
+        final LoanRepaymentScheduleInstallment installment = paidInstallment(loan, BigDecimal.valueOf(250));
+        final MoneyHolder overpaymentHolder = new MoneyHolder(Money.of(MONETARY_CURRENCY, BigDecimal.valueOf(150)));
+        final TransactionCtx ctx = new TransactionCtx(MONETARY_CURRENCY, new ArrayList<>(List.of(installment)), Set.of(), overpaymentHolder,
+                null, new ArrayList<>());
+
+        // when
+        underTest.processCreditTransaction(firstChargeback, ctx);
+
+        // then
+        assertEquals(150.0, installment.getTotalOutstanding(MONETARY_CURRENCY).getAmount().doubleValue());
+        verifyChargebackComponents(firstChargeback, 300.0, 0.0, 0.0, 0.0);
+        assertTrue(overpaymentHolder.getMoneyObject().isZero());
+
+        // when
+        underTest.processCreditTransaction(secondChargeback, ctx);
+
+        // then
+        assertEquals(250.0, installment.getTotalOutstanding(MONETARY_CURRENCY).getAmount().doubleValue());
+        verifyChargebackComponents(secondChargeback, 100.0, 0.0, 0.0, 0.0);
+    }
+
+    /**
+     * 230 principal, 10 interest and a 10 fee were owed and 400 was paid, so 150 is held as overpayment. Principal is
+     * first in the credit allocation order, so the first chargeback takes all the principal and half of the fee, and
+     * the second one takes the rest and the overpaid part.
+     */
+    @Test
+    public void chargebackInTwoPartsWithPrincipalFirstPutsInterestFeeAndTheOverpaidPartBackOnTheLoan() {
+        // given
+        final Loan loan = overpaidLoanWithCreditAllocationRule();
+        when(loan.getCreditAllocationRules()).thenReturn(List.of(createRuleBasedCreditAllocationRule(PRINCIPAL, PENALTY, FEE, INTEREST)));
+        final LoanTransaction firstChargeback = createChargebackTransaction(loan, 235.0);
+        final LoanTransaction secondChargeback = createChargebackTransaction(loan, 165.0);
+        lenient().when(secondChargeback.getId()).thenReturn(2L);
+        final LoanTransactionRelation firstRelation = createChargebackRelation(firstChargeback);
+        final LoanTransactionRelation secondRelation = createChargebackRelation(secondChargeback);
+        final LoanTransaction repayment = createRepayment(loan, firstChargeback, 230, 10, 10, 0);
+        when(repayment.getLoanTransactionRelations()).thenReturn(Set.of(firstRelation, secondRelation));
+        when(firstChargeback.isBefore(LocalDate.of(2023, 1, 31))).thenReturn(true);
+        when(loan.getLoanTransactions()).thenReturn(List.of(repayment, firstChargeback, secondChargeback));
+        final LoanRepaymentScheduleInstallment installment = new LoanRepaymentScheduleInstallment(loan, 1, LocalDate.of(2022, 12, 31),
+                LocalDate.of(2023, 1, 31), BigDecimal.valueOf(230), BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, false, null,
+                BigDecimal.ZERO);
+        final LocalDate paidOn = LocalDate.of(2023, 1, 1);
+        installment.payPrincipalComponent(paidOn, Money.of(MONETARY_CURRENCY, BigDecimal.valueOf(230)));
+        installment.payInterestComponent(paidOn, Money.of(MONETARY_CURRENCY, BigDecimal.TEN));
+        installment.payFeeChargesComponent(paidOn, Money.of(MONETARY_CURRENCY, BigDecimal.TEN));
+        final MoneyHolder overpaymentHolder = new MoneyHolder(Money.of(MONETARY_CURRENCY, BigDecimal.valueOf(150)));
+        final TransactionCtx ctx = new TransactionCtx(MONETARY_CURRENCY, new ArrayList<>(List.of(installment)), Set.of(), overpaymentHolder,
+                null, new ArrayList<>());
+
+        // when
+        underTest.processCreditTransaction(firstChargeback, ctx);
+
+        // then
+        assertEquals(85.0, installment.getTotalOutstanding(MONETARY_CURRENCY).getAmount().doubleValue());
+        verifyChargebackComponents(firstChargeback, 230.0, 0.0, 5.0, 0.0);
+        assertTrue(overpaymentHolder.getMoneyObject().isZero());
+
+        // when
+        underTest.processCreditTransaction(secondChargeback, ctx);
+
+        // then
+        assertEquals(250.0, installment.getTotalOutstanding(MONETARY_CURRENCY).getAmount().doubleValue());
+        verifyChargebackComponents(secondChargeback, 150.0, 10.0, 5.0, 0.0);
+    }
+
+    private LoanTransactionRelation createChargebackRelation(final LoanTransaction chargeback) {
+        final LoanTransactionRelation relation = mock(LoanTransactionRelation.class);
+        lenient().when(relation.getRelationType()).thenReturn(LoanTransactionRelationTypeEnum.CHARGEBACK);
+        lenient().when(relation.getToTransaction()).thenReturn(chargeback);
+        return relation;
+    }
+
+    private Loan overpaidLoanWithCreditAllocationRule() {
+        final Loan loan = mock(Loan.class);
+        when(loan.getCurrency()).thenReturn(MONETARY_CURRENCY);
+        when(loan.getCreditAllocationRules()).thenReturn(List.of(createRuleBasedCreditAllocationRule(PENALTY, FEE, INTEREST, PRINCIPAL)));
+        final LoanPaymentAllocationRule defaultRule = mock(LoanPaymentAllocationRule.class);
+        when(defaultRule.getTransactionType()).thenReturn(PaymentAllocationTransactionType.DEFAULT);
+        when(defaultRule.getAllocationTypes()).thenReturn(List.of(PaymentAllocationType.PAST_DUE_PRINCIPAL,
+                PaymentAllocationType.DUE_PRINCIPAL, PaymentAllocationType.IN_ADVANCE_PRINCIPAL));
+        lenient().when(defaultRule.getFutureInstallmentAllocationRule()).thenReturn(FutureInstallmentAllocationRule.NEXT_INSTALLMENT);
+        when(loan.getPaymentAllocationRules()).thenReturn(List.of(defaultRule));
+        final LoanProductRelatedDetail productDetail = mock(LoanProductRelatedDetail.class);
+        when(productDetail.getLoanScheduleProcessingType()).thenReturn(LoanScheduleProcessingType.HORIZONTAL);
+        when(loan.getLoanProductRelatedDetail()).thenReturn(productDetail);
+        return loan;
+    }
+
+    private LoanRepaymentScheduleInstallment paidInstallment(final Loan loan, final BigDecimal principal) {
+        final LoanRepaymentScheduleInstallment installment = new LoanRepaymentScheduleInstallment(loan, 1, LocalDate.of(2022, 12, 31),
+                LocalDate.of(2023, 1, 31), principal, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, false, null, BigDecimal.ZERO);
+        installment.payPrincipalComponent(LocalDate.of(2023, 1, 1), Money.of(MONETARY_CURRENCY, principal));
+        return installment;
+    }
+
     private void verifyChargebackComponents(LoanTransaction chargebackTransaction, double expectedPrincipal, double expectedInterest,
             double expectedFee, double expectedPenalty) {
         ArgumentCaptor<Money> principal = ArgumentCaptor.forClass(Money.class);
@@ -1476,6 +1635,11 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
         result = underTest.calculateChargebackAllocationMap(allocationMap(40.0, 100.0, 200.0, 12.0, currency), BigDecimal.valueOf(352.0),
                 List.of(PRINCIPAL, FEE, PENALTY, INTEREST), currency);
         verify(allocationMap(40.0, 100.0, 200.0, 12.0, currency), result);
+
+        // 48 of the original transaction was an overpayment
+        result = underTest.calculateChargebackAllocationMap(allocationMap(40.0, 100.0, 200.0, 12.0, currency), BigDecimal.valueOf(400.0),
+                List.of(PENALTY, FEE, INTEREST, PRINCIPAL), currency);
+        verify(allocationMap(88.0, 100.0, 200.0, 12.0, currency), result);
     }
 
     private void verify(Map<AllocationType, Money> expected, Map<AllocationType, Money> actual) {

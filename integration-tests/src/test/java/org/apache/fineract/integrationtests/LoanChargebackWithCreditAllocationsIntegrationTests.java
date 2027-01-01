@@ -1246,6 +1246,110 @@ public class LoanChargebackWithCreditAllocationsIntegrationTests extends FeignLo
     }
 
     @Test
+    public void testAccountingChargebackOfTheWholeOverpaidRepayment() {
+        runAt("01 January 2023", () -> {
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
+            // Apply and Approve Loan
+            Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
+
+            // Disburse Loan
+            disburseLoan(loanId, BigDecimal.valueOf(750), "01 January 2023");
+
+            // Repayment #1
+            updateBusinessDate("01 February 2023");
+            addRepaymentForLoan(loanId, 250.0, "01 February 2023");
+
+            // Repayment #2
+            updateBusinessDate("01 March 2023");
+            addRepaymentForLoan(loanId, 250.0, "01 March 2023");
+
+            // Repayment #3, 150 overpayment
+            updateBusinessDate("30 March 2023");
+            Long repaymentTransaction3 = addRepaymentForLoan(loanId, 400.0, "30 March 2023");
+
+            // Chargeback 400
+            updateBusinessDate("31 March 2023");
+            Long chargeback = addChargebackForLoan(loanId, repaymentTransaction3, 400.0);
+
+            verifyTransactions(loanId, //
+                    transaction(750.0, "Disbursement", "01 January 2023", 750.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
+                    transaction(250.0, "Repayment", "01 February 2023", 500.0, 250.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
+                    transaction(250.0, "Repayment", "01 March 2023", 250.0, 250.0, 0.0, 0.0, 0.0, 0.0, 0.0), //
+                    transaction(400.0, "Repayment", "30 March 2023", 0.0, 250.0, 0.0, 0.0, 0.0, 0.0, 150.0), //
+                    transaction(400.0, "Chargeback", "31 March 2023", 250.0, 400.0, 0.0, 0.0, 0.0, 0.0, 150.0) //
+            );
+
+            verifyRepaymentSchedule(loanId, //
+                    installment(750.0, null, "01 January 2023"), //
+                    installment(250.0, 0, 0, 0, 0.0, true, "01 February 2023"), //
+                    installment(250.0, 0, 0, 0, 0.0, true, "01 March 2023"), //
+                    installment(650.0, 0, 0, 0, 250.0, false, "01 April 2023") //
+            );
+
+            // Verify GL entries
+            verifyTRJournalEntries(repaymentTransaction3, //
+                    debit(getAccounts().getFundSource(), 400), //
+                    credit(getAccounts().getLoansReceivableAccount(), 250), //
+                    credit(getAccounts().getOverpaymentAccount(), 150) //
+            );
+
+            verifyTRJournalEntries(chargeback, //
+                    debit(getAccounts().getLoansReceivableAccount(), 250), //
+                    debit(getAccounts().getOverpaymentAccount(), 150), //
+                    credit(getAccounts().getFundSource(), 400) //
+            );
+        });
+    }
+
+    @Test
+    public void testAccountingChargebackOfTheWholeOverpaidRepaymentInTwoParts() {
+        runAt("01 January 2023", () -> {
+            Long loanProductId = penaltyFeeInterestPrincipalProductId;
+            // Apply and Approve Loan
+            Long loanId = applyAndApproveLoan(clientId, loanProductId, 3);
+
+            // Disburse Loan
+            disburseLoan(loanId, BigDecimal.valueOf(750), "01 January 2023");
+
+            // Repayment #1
+            updateBusinessDate("01 February 2023");
+            addRepaymentForLoan(loanId, 250.0, "01 February 2023");
+
+            // Repayment #2
+            updateBusinessDate("01 March 2023");
+            addRepaymentForLoan(loanId, 250.0, "01 March 2023");
+
+            // Repayment #3, 150 overpayment
+            updateBusinessDate("30 March 2023");
+            Long repaymentTransaction3 = addRepaymentForLoan(loanId, 400.0, "30 March 2023");
+
+            // Chargeback 300, then the remaining 100
+            updateBusinessDate("31 March 2023");
+            Long chargeback1 = addChargebackForLoan(loanId, repaymentTransaction3, 300.0);
+            Long chargeback2 = addChargebackForLoan(loanId, repaymentTransaction3, 100.0);
+
+            // Verify GL entries
+            verifyTRJournalEntries(chargeback1, //
+                    debit(getAccounts().getLoansReceivableAccount(), 150), //
+                    debit(getAccounts().getOverpaymentAccount(), 150), //
+                    credit(getAccounts().getFundSource(), 300) //
+            );
+
+            verifyTRJournalEntries(chargeback2, //
+                    debit(getAccounts().getLoansReceivableAccount(), 100), //
+                    credit(getAccounts().getFundSource(), 100) //
+            );
+
+            verifyRepaymentSchedule(loanId, //
+                    installment(750.0, null, "01 January 2023"), //
+                    installment(250.0, 0, 0, 0, 0.0, true, "01 February 2023"), //
+                    installment(250.0, 0, 0, 0, 0.0, true, "01 March 2023"), //
+                    installment(650.0, 0, 0, 0, 250.0, false, "01 April 2023") //
+            );
+        });
+    }
+
+    @Test
     public void testAccountingOverpaymentAmountIsBiggerThanChargeback() {
         runAt("01 January 2023", () -> {
             Long loanProductId = penaltyFeeInterestPrincipalProductId;
