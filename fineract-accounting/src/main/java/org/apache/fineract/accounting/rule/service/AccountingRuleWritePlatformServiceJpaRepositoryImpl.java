@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -142,7 +143,7 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
                     .booleanPrimitiveValueOfParameterNamed(AccountingRuleJsonInputParams.ALLOW_MULTIPLE_CREDIT_ENTRIES.getValue());
         }
 
-        final AccountingRule accountingRule = AccountingRule.fromJson(office, debitAccount, creditAccount, command,
+        final AccountingRule accountingRule = assembleAccountingRule(office, debitAccount, creditAccount, command,
                 allowMultipleCreditEntries, allowMultipleDebitEntries);
         accountingRule.updateAccountingRuleForTags(accountingTagRules);
 
@@ -205,7 +206,7 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
             }
 
             final AccountingRule accountingRule = this.accountingRuleRepositoryWrapper.findOneWithNotFoundDetection(accountingRuleId);
-            final Map<String, Object> changesOnly = accountingRule.update(command);
+            final Map<String, Object> changesOnly = applyChanges(accountingRule, command);
 
             if (accountToDebitId != null && changesOnly.containsKey(AccountingRuleJsonInputParams.ACCOUNT_TO_DEBIT.getValue())) {
                 final GLAccount accountToDebit = this.accountRepositoryWrapper.findOneWithNotFoundDetection(accountToDebitId);
@@ -274,6 +275,87 @@ public class AccountingRuleWritePlatformServiceJpaRepositoryImpl implements Acco
             return CommandProcessingResult.empty();
         }
 
+    }
+
+    private static AccountingRule assembleAccountingRule(final Office office, final GLAccount accountToDebit,
+            final GLAccount accountToCredit, final JsonCommand command, final boolean allowMultipleCreditEntries,
+            final boolean allowMultipleDebitEntries) {
+        final String name = command.stringValueOfParameterNamed(AccountingRuleJsonInputParams.NAME.getValue());
+        final String description = command.stringValueOfParameterNamed(AccountingRuleJsonInputParams.DESCRIPTION.getValue());
+        final boolean systemDefined = false;
+        return new AccountingRule().setOffice(office).setAccountToDebit(accountToDebit).setAccountToCredit(accountToCredit).setName(name)
+                .setDescription(StringUtils.trim(description)).setSystemDefined(systemDefined)
+                .setAllowMultipleCreditEntries(allowMultipleCreditEntries).setAllowMultipleDebitEntries(allowMultipleDebitEntries);
+    }
+
+    private static Map<String, Object> applyChanges(final AccountingRule accountingRule, final JsonCommand command) {
+        final Map<String, Object> actualChanges = new LinkedHashMap<>(10);
+        handlePropertyUpdate(accountingRule, command, actualChanges, AccountingRuleJsonInputParams.OFFICE_ID.getValue(),
+                accountingRule.getOffice() == null ? 0L : accountingRule.getOffice().getId());
+        handlePropertyUpdate(accountingRule, command, actualChanges, AccountingRuleJsonInputParams.ACCOUNT_TO_DEBIT.getValue(),
+                accountingRule.getAccountToDebit() == null ? 0L : accountingRule.getAccountToDebit().getId());
+        handlePropertyUpdate(accountingRule, command, actualChanges, AccountingRuleJsonInputParams.ACCOUNT_TO_CREDIT.getValue(),
+                accountingRule.getAccountToCredit() == null ? 0L : accountingRule.getAccountToCredit().getId());
+        handlePropertyUpdate(accountingRule, command, actualChanges, AccountingRuleJsonInputParams.NAME.getValue(),
+                accountingRule.getName());
+        handlePropertyUpdate(accountingRule, command, actualChanges, AccountingRuleJsonInputParams.DESCRIPTION.getValue(),
+                accountingRule.getDescription());
+        handlePropertyUpdate(accountingRule, command, actualChanges, AccountingRuleJsonInputParams.SYSTEM_DEFINED.getValue(),
+                accountingRule.getSystemDefined());
+        handlePropertyUpdate(accountingRule, command, actualChanges, AccountingRuleJsonInputParams.ALLOW_MULTIPLE_CREDIT_ENTRIES.getValue(),
+                accountingRule.isAllowMultipleCreditEntries());
+        handlePropertyUpdate(accountingRule, command, actualChanges, AccountingRuleJsonInputParams.ALLOW_MULTIPLE_DEBIT_ENTRIES.getValue(),
+                accountingRule.isAllowMultipleDebitEntries());
+        return actualChanges;
+    }
+
+    private static void handlePropertyUpdate(final AccountingRule accountingRule, final JsonCommand command,
+            final Map<String, Object> actualChanges, final String paramName, final String propertyToBeUpdated) {
+        if (command.isChangeInStringParameterNamed(paramName, propertyToBeUpdated)) {
+            final String newValue = command.stringValueOfParameterNamed(paramName);
+            actualChanges.put(paramName, newValue);
+            // now update actual property
+            if (paramName.equals(AccountingRuleJsonInputParams.DESCRIPTION.getValue())) {
+                accountingRule.setDescription(newValue);
+            } else if (paramName.equals(AccountingRuleJsonInputParams.NAME.getValue())) {
+                accountingRule.setName(newValue);
+            }
+        }
+    }
+
+    private static void handlePropertyUpdate(final AccountingRule accountingRule, final JsonCommand command,
+            final Map<String, Object> actualChanges, final String paramName, final boolean propertyToBeUpdated) {
+        if (command.isChangeInBooleanParameterNamed(paramName, propertyToBeUpdated)) {
+            final Boolean newValue = command.booleanObjectValueOfParameterNamed(paramName);
+            actualChanges.put(paramName, newValue);
+            // now update actual property
+            if (paramName.equals(AccountingRuleJsonInputParams.SYSTEM_DEFINED.getValue())) {
+                accountingRule.setSystemDefined(newValue);
+            } else if (paramName.equals(AccountingRuleJsonInputParams.ALLOW_MULTIPLE_CREDIT_ENTRIES.getValue())) {
+                if (accountingRule.getAccountToCredit() == null) {
+                    accountingRule.setAllowMultipleCreditEntries(newValue);
+                }
+            } else if (paramName.equals(AccountingRuleJsonInputParams.ALLOW_MULTIPLE_DEBIT_ENTRIES.getValue())
+                    && accountingRule.getAccountToDebit() == null) {
+                accountingRule.setAllowMultipleDebitEntries(newValue);
+            }
+        }
+    }
+
+    private static void handlePropertyUpdate(final AccountingRule accountingRule, final JsonCommand command,
+            final Map<String, Object> actualChanges, final String paramName, final Long propertyToBeUpdated) {
+        if (command.isChangeInLongParameterNamed(paramName, propertyToBeUpdated)) {
+            final Long newValue = command.longValueOfParameterNamed(paramName);
+            actualChanges.put(paramName, newValue);
+            // now update actual property
+            if (paramName.equals(AccountingRuleJsonInputParams.ACCOUNT_TO_CREDIT.getValue())) {
+                // do nothing as this is a nested property
+            } else if (paramName.equals(AccountingRuleJsonInputParams.ACCOUNT_TO_DEBIT.getValue())) {
+                // do nothing as this is a nested property
+            } else if (paramName.equals(AccountingRuleJsonInputParams.OFFICE_ID.getValue())) {
+                // do nothing as this is a nested property
+            }
+        }
     }
 
     private Set<String> determineCreditTagToAddAndRemoveOldTags(final String[] creditOrDebitTags, final JournalEntryType type,
