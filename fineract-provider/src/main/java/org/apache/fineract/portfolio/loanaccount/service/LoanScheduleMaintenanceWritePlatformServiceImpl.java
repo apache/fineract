@@ -62,7 +62,6 @@ public class LoanScheduleMaintenanceWritePlatformServiceImpl implements LoanSche
     private final BusinessEventNotifierService businessEventNotifierService;
     private final LoanUtilService loanUtilService;
     private final LoanAccountService loanAccountService;
-    private final LoanAccrualTransactionBusinessEventService loanAccrualTransactionBusinessEventService;
     private final LoanAccrualsProcessingService loanAccrualsProcessingService;
     private final LoanScheduleService loanScheduleService;
     private final LoanBalanceService loanBalanceService;
@@ -139,13 +138,12 @@ public class LoanScheduleMaintenanceWritePlatformServiceImpl implements LoanSche
                             holidays, workingDays, isSkipRepaymentOnFirstMonth, numberOfDays);
                 }
 
-                loanAccrualsProcessingService.reprocessExistingAccruals(loan, false);
+                loanAccrualsProcessingService.reprocessExistingAccruals(loan, true);
                 if (loan.isInterestBearingAndInterestRecalculationEnabled()) {
-                    loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, false);
+                    loanAccrualsProcessingService.processIncomePostingAndAccruals(loan, true);
                 }
                 loanWriteServiceHelper.saveLoanWithDataIntegrityViolationChecks(loan);
                 businessEventNotifierService.notifyPostBusinessEvent(new LoanRescheduledDueCalendarChangeBusinessEvent(loan));
-                loanAccrualTransactionBusinessEventService.raiseBusinessEventForAccrualTransactions(loan, existingTransactionIds);
             }
         }
     }
