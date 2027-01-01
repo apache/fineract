@@ -51,15 +51,12 @@ public class UnrecognizedQueryParamExceptionMapper implements ExceptionMapper<Un
         final String parameterName = exception.getQueryParamKey();
         final String parameterValue = exception.getQueryParamValue();
 
-        final StringBuilder validationErrorCode = new StringBuilder("error.msg.query.parameter.value.unsupported");
-        final StringBuilder defaultEnglishMessage = new StringBuilder("The query parameter ") //
-                .append(parameterName) //
-                .append(" has an unsupported value of: ") //
-                .append(parameterValue);
+        final String validationErrorCode = "error.msg.query.parameter.value.unsupported";
+        final String defaultEnglishMessage = "The query parameter " + parameterName + " has an unsupported value of: " + parameterValue;
         log.warn("Exception occurred", ErrorHandler.findMostSpecificException(exception));
 
-        final ApiParameterError error = ApiParameterError.parameterError(validationErrorCode.toString(), defaultEnglishMessage.toString(),
-                parameterName, parameterName, parameterValue, exception.getSupportedParams());
+        final ApiParameterError error = ApiParameterError.parameterError(validationErrorCode, defaultEnglishMessage, parameterName,
+                parameterName, parameterValue, exception.getSupportedParams());
 
         final List<ApiParameterError> errors = new ArrayList<>();
         errors.add(error);

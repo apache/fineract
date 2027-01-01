@@ -47,7 +47,7 @@ public class UnsupportedCommandExceptionMapper implements ExceptionMapper<Unsupp
     public Response toResponse(final UnsupportedCommandException exception) {
         final List<ApiParameterError> errors = new ArrayList<>();
 
-        final StringBuilder validationErrorCode = new StringBuilder("error.msg.command.unsupported");
+        final String validationErrorCode = "error.msg.command.unsupported";
         String message = exception.getMessage();
         final StringBuilder defaultEnglishMessage = new StringBuilder("The command ").append(exception.getUnsupportedCommandName())
                 .append(" is not supported.");
@@ -55,7 +55,7 @@ public class UnsupportedCommandExceptionMapper implements ExceptionMapper<Unsupp
             defaultEnglishMessage.append(" ").append(message);
         }
         log.warn("Exception occurred", ErrorHandler.findMostSpecificException(exception));
-        final ApiParameterError error = ApiParameterError.parameterError(validationErrorCode.toString(), defaultEnglishMessage.toString(),
+        final ApiParameterError error = ApiParameterError.parameterError(validationErrorCode, defaultEnglishMessage.toString(),
                 exception.getUnsupportedCommandName(), exception.getUnsupportedCommandName());
 
         errors.add(error);
