@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.springbatch;
 
+import java.util.List;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
@@ -54,6 +55,9 @@ import org.springframework.batch.core.repository.JobRepository;
 public final class NextJobParametersResolver {
 
     private static final JobParametersIncrementer RUN_ID_INCREMENTER = new RunIdIncrementer();
+    private static final String RUN_ID_KEY = "run.id";
+    static final int INSTANCES_SCANNED = 100;
+    static final int MAX_TAKEN_RUN_IDS_SKIPPED = 1_000;
 
     private NextJobParametersResolver() {}
 
@@ -64,13 +68,26 @@ public final class NextJobParametersResolver {
      *            repository to read the last instance/execution from
      * @param job
      *            the job about to be launched
-     * @return the last execution's parameters with {@code run.id} advanced, or a fresh set starting at
-     *         {@code run.id = 1} when the job has no execution history
+     * @return the parameters of the newest execution that carries a {@code run.id}, with {@code run.id} advanced past
+     *         any value an existing job instance already holds, or a fresh set starting at {@code run.id = 1} when the
+     *         job has no execution history
      */
     public static JobParameters resolve(final JobRepository jobRepository, final Job job) {
-        final JobInstance lastInstance = jobRepository.getLastJobInstance(job.getName());
-        final JobExecution lastExecution = lastInstance == null ? null : jobRepository.getLastJobExecution(lastInstance);
-        final JobParameters parameters = lastExecution == null ? new JobParameters() : lastExecution.getJobParameters();
-        return RUN_ID_INCREMENTER.getNext(parameters);
+        JobParameters next = RUN_ID_INCREMENTER.getNext(lastRunParameters(jobRepository, job.getName()));
+        for (int skipped = 0; skipped < MAX_TAKEN_RUN_IDS_SKIPPED && jobRepository.getJobInstance(job.getName(), next) != null; skipped++) {
+            next = RUN_ID_INCREMENTER.getNext(next);
+        }
+        return next;
+    }
+
+    private static JobParameters lastRunParameters(final JobRepository jobRepository, final String jobName) {
+        final List<JobInstance> instances = jobRepository.getJobInstances(jobName, 0, INSTANCES_SCANNED);
+        for (final JobInstance instance : instances) {
+            final JobExecution execution = jobRepository.getLastJobExecution(instance);
+            if (execution != null && execution.getJobParameters().getParameter(RUN_ID_KEY) != null) {
+                return execution.getJobParameters();
+            }
+        }
+        return new JobParameters();
     }
 }
