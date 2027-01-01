@@ -48,39 +48,26 @@ jobs:
           java-version: '25'
           distribution: 'zulu'
 
-      - name: Download workspace
-        id: download-workspace
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with:
-          name: fineract-workspace-${{ github.run_id }}
-          path: .
-
-      - name: Extract workspace
-        if: steps.download-workspace.outcome == 'success'
-        run: tar -xf fineract-workspace.tar
-
+      # The image is built from a clean checkout without any cache, as in the backfill job below. The workspace of
+      # build-core and the Gradle caches can hold build cache entries that other builds wrote, also through the
+      # remote build cache, and a published image must not contain them.
       - name: Checkout
-        if: steps.download-workspace.outcome != 'success'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Build workspace fallback
-        if: steps.download-workspace.outcome != 'success'
-        uses: $/.github/actions/setup-and-build-fineract
-        with:
-          cache-read-only: false
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
 
+      # 8g as in setup-and-build-fineract, because this job compiles everything that the image needs.
       - name: Apply Gradle memory budget
         uses: $/.github/actions/gradle-memory-budget
         with:
-          max-heap: '4g'
+          max-heap: '8g'
           workers-max: '2'
 
       - name: Get Git Hashes
@@ -109,7 +96,9 @@ jobs:
             TAGS="develop,$SHORT_HASH,$LONG_HASH"
           fi
           echo "Publishing $IMAGE with the tags $TAGS"
-          ./gradlew --no-daemon --console=plain :fineract-provider:jib -x test -x cucumber -x buildJavaSdk  \
+          # --no-build-cache: no local or remote build cache, whatever settings.gradle says.
+          # No "-x buildJavaSdk": compileJava needs the Avro schemas that :fineract-avro-schemas:buildJavaSdk makes.
+          ./gradlew --no-daemon --console=plain --no-build-cache :fineract-provider:jib -x test -x cucumber \
             -Djib.to.auth.username="$DOCKERHUB_USER" \
             -Djib.to.auth.password="$DOCKERHUB_TOKEN" \
             -Djib.from.platforms=linux/amd64,linux/arm64 \
@@ -177,7 +166,7 @@ jobs:
           # The image name contains the release tag, thus Jib does not push "latest".
           # Do not exclude buildJavaSdk. This is a clean checkout, and fineract-provider needs the generated Avro classes.
           echo "Publishing apache/fineract:$RELEASE_TAG"
-          ./gradlew --no-daemon --console=plain :fineract-provider:jib -x test -x cucumber \
+          ./gradlew --no-daemon --console=plain --no-build-cache :fineract-provider:jib -x test -x cucumber \
             -Djib.to.auth.username="$DOCKERHUB_USER" \
             -Djib.to.auth.password="$DOCKERHUB_TOKEN" \
             -Djib.from.platforms=linux/amd64,linux/arm64 \

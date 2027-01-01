@@ -48,9 +48,22 @@ develocity {
     }
 }
 
+// In CI, only pull requests and the scheduled develop build use a build cache. Release branches, release tags and
+// manual runs build everything themselves, because a release must not contain data that another build wrote.
+// The local cache is off for them too: setup-gradle restores it from the GitHub Actions cache, where the scheduled
+// develop build saves it, and it holds the entries that develop got from the remote cache.
+def ciEvent = System.getenv('GITHUB_EVENT_NAME')
+def useBuildCache = !isCI || ciEvent in ['pull_request', 'schedule']
+
 buildCache {
     local {
-        enabled = true
+        enabled = useBuildCache
+    }
+    // Only the scheduled build writes to the cache of the ASF Develocity server. The server must also refuse writes
+    // from pull requests, because a pull request can change this file.
+    remote(develocity.buildCache) {
+        enabled = isCI && useBuildCache
+        push = ciEvent == 'schedule' && System.getenv('DEVELOCITY_ACCESS_KEY') as boolean
     }
 }
 
