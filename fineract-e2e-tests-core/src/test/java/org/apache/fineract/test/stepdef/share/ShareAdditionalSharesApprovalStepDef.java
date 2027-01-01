@@ -48,9 +48,12 @@ public class ShareAdditionalSharesApprovalStepDef extends AbstractStepDef {
 
     @When("Admin approves the last purchase of the share account linked to the {string} EUR savings account as additional shares")
     public void approveLastPurchase(String savingsAccountAlias) {
-        Long shareAccountId = shareAccountId(savingsAccountAlias);
-        PostAccountsTypeAccountIdRequest request = lastPurchase(shareAccountId);
-        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, request, APPROVE));
+        handleLastPurchase(savingsAccountAlias, APPROVE);
+    }
+
+    @When("Admin rejects the last purchase of the share account linked to the {string} EUR savings account as additional shares")
+    public void rejectLastPurchase(String savingsAccountAlias) {
+        handleLastPurchase(savingsAccountAlias, REJECT);
     }
 
     @Then("Approving the last purchase of the share account linked to the {string} EUR savings account as additional shares is refused with {string}")
@@ -61,6 +64,12 @@ public class ShareAdditionalSharesApprovalStepDef extends AbstractStepDef {
     @Then("Rejecting the last purchase of the share account linked to the {string} EUR savings account as additional shares is refused with {string}")
     public void rejectLastPurchaseIsRefused(String savingsAccountAlias, String errorCode) {
         verifyLastPurchaseIsRefused(savingsAccountAlias, REJECT, errorCode);
+    }
+
+    private void handleLastPurchase(String savingsAccountAlias, String command) {
+        Long shareAccountId = shareAccountId(savingsAccountAlias);
+        PostAccountsTypeAccountIdRequest request = lastPurchase(shareAccountId);
+        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, request, command));
     }
 
     private void verifyLastPurchaseIsRefused(String savingsAccountAlias, String command, String errorCode) {

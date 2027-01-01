@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.shareaccounts.serialization;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -37,9 +38,11 @@ import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.accounts.constants.ShareAccountApiConstants;
 import org.apache.fineract.portfolio.shareaccounts.domain.PurchasedSharesStatusType;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccount;
+import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountStatusType;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountTransaction;
 import org.apache.fineract.portfolio.shareproducts.domain.ShareProduct;
 import org.junit.jupiter.api.AfterEach;
@@ -55,11 +58,12 @@ class ShareAccountAdditionalSharesStatusTest {
 
     private static final String NOT_PENDING = "validation.msg.sharesaccount.requestedShares.is.not.pending.for.approval";
     private static final String NOT_ACTIVE = "validation.msg.sharesaccount.is.not.in.active.state";
+    private static final String PENDING_PURCHASES = "validation.msg.sharesaccount.share.account.cannot.be.closed.with.pending.purchases";
     private static final LocalDate DATE = LocalDate.of(2025, 1, 1);
 
     private final FromJsonHelper fromJsonHelper = new FromJsonHelper();
-    private final ShareAccountDataSerializer serializer = new ShareAccountDataSerializer(null, fromJsonHelper, null, null, null, null,
-            null);
+    private final ShareAccountDataSerializer serializer = new ShareAccountDataSerializer(mock(PlatformSecurityContext.class),
+            fromJsonHelper, null, null, null, null, null);
 
     private ShareAccountTransaction submitted;
     private ShareAccountTransaction pending;
@@ -70,6 +74,7 @@ class ShareAccountAdditionalSharesStatusTest {
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, DATE)));
         ShareProduct product = mock(ShareProduct.class);
         when(product.getSharesIssued()).thenReturn(10_000L);
+        when(product.deriveMarketPrice(any())).thenReturn(BigDecimal.TEN);
         account = new ShareAccount(null, product, null, null, null, "000000001", null, 20L, new HashSet<>(Set.of(purchase(1L, 20L))), true,
                 null, null, null, null, new HashSet<>(), null, DATE, null, null, null, null, null, null, null, null, null, null);
         submitted = account.retrievePurchasedShares(1L);
@@ -170,6 +175,43 @@ class ShareAccountAdditionalSharesStatusTest {
         assertNull(account.getTotalApprovedShares());
     }
 
+    @Test
+    void refusesToCloseTheAccountWhileAPurchaseIsPending() {
+        activateWithPendingPurchase();
+
+        PlatformApiDataValidationException e = assertThrows(PlatformApiDataValidationException.class,
+                () -> serializer.validateAndClose(closeCommand(), account));
+
+        assertEquals(1, e.getErrors().size());
+        assertEquals(PENDING_PURCHASES, e.getErrors().get(0).getUserMessageGlobalisationCode());
+        assertEquals(ShareAccountStatusType.ACTIVE.getValue(), account.status());
+        assertEquals(20L, account.getTotalApprovedShares());
+        assertEquals(PurchasedSharesStatusType.APPLIED.getValue(), pending.getTransactionStatus());
+    }
+
+    @Test
+    void closesTheAccountAfterThePendingPurchaseIsRejected() {
+        activateWithPendingPurchase();
+        serializer.validateAndRejectAddtionalShares(command(2L), account);
+
+        assertEquals(20L, redeemedByClosing());
+        assertEquals(ShareAccountStatusType.CLOSED.getValue(), account.status());
+    }
+
+    @Test
+    void closesTheAccountAfterThePendingPurchaseIsApproved() {
+        activateWithPendingPurchase();
+        serializer.validateAndApproveAddtionalShares(command(2L), account);
+
+        assertEquals(25L, redeemedByClosing());
+        assertEquals(ShareAccountStatusType.CLOSED.getValue(), account.status());
+    }
+
+    private Long redeemedByClosing() {
+        Map<String, Object> changes = serializer.validateAndClose(closeCommand(), account);
+        return ((ShareAccountTransaction) changes.get(ShareAccountApiConstants.requestedshares_paramname)).getTotalShares();
+    }
+
     private void activateWithPendingPurchase() {
         account.approve(DATE, null);
         account.activate(DATE, null);
@@ -195,8 +237,17 @@ class ShareAccountAdditionalSharesStatusTest {
         return transaction;
     }
 
+    private JsonCommand closeCommand() {
+        return command("""
+                {"closedDate": "01 January 2025", "dateFormat": "dd MMMM yyyy", "locale": "en"}""");
+    }
+
     private JsonCommand command(Long... purchaseIds) {
-        String json = fromJsonHelper.toJson(Map.of("requestedShares", List.of(purchaseIds).stream().map(id -> Map.of("id", id)).toList()));
+        return command(
+                fromJsonHelper.toJson(Map.of("requestedShares", List.of(purchaseIds).stream().map(id -> Map.of("id", id)).toList())));
+    }
+
+    private JsonCommand command(String json) {
         JsonElement parsed = fromJsonHelper.parse(json);
         return JsonCommand.from(json, parsed, fromJsonHelper, null, null, null, null, null, null, null, null, null, null, null, null, null,
                 null);
