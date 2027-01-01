@@ -37,6 +37,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCreditAllocationRule;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanDisbursementDetails;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanInstallmentCharge;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanOverdueInstallmentCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleProcessingWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
@@ -220,9 +221,13 @@ public class LoanBalanceService {
     }
 
     public void updateLoanToLastDisbursalState(final Loan loan, final LoanDisbursementDetails disbursementDetail) {
+        final LocalDate trancheDate = disbursementDetail.actualDisbursementDate();
         for (final LoanCharge charge : loan.getActiveCharges()) {
             if (charge.isOverdueInstallmentCharge()) {
-                charge.setActive(false);
+                // The tranche does not change installments due before it, so their penalties stay, paid or not
+                if (!isPenaltyOfInstallmentDueBefore(charge, trancheDate)) {
+                    charge.setActive(false);
+                }
             } else if (charge.isTrancheDisbursementChargeOf(disbursementDetail)) {
                 charge.resetToOriginal(loan.getCurrency());
             }
@@ -231,6 +236,11 @@ public class LoanBalanceService {
         disbursementDetail.updateActualDisbursementDate(null);
         disbursementDetail.reverse();
         updateLoanSummaryDerivedFields(loan);
+    }
+
+    private static boolean isPenaltyOfInstallmentDueBefore(final LoanCharge charge, final LocalDate date) {
+        final LoanOverdueInstallmentCharge overdueInstallmentCharge = charge.getOverdueInstallmentCharge();
+        return overdueInstallmentCharge != null && DateUtils.isBefore(overdueInstallmentCharge.getInstallment().getDueDate(), date);
     }
 
     public Money getReceivableInterest(final Loan loan, final LocalDate tillDate) {
