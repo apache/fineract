@@ -954,11 +954,21 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         // calculate already paid balances from transaction date
         final OutstandingDetails paidBalancesFromTransactionDate = calculatePaidBalancesAfterDate(scheduleModel, targetDate);
 
+        // A credit of the re-age date is already on the balance, take it off before it is booked again below
+        final Money creditedPrincipalOnTargetDate = scheduleModel.repaymentPeriods().stream()
+                .filter(rp -> rp.getFromDate().isEqual(targetDate)).flatMap(rp -> rp.getInterestPeriods().stream())
+                .filter(ip -> ip.getFromDate().isEqual(targetDate)).map(InterestPeriod::getCreditedPrincipal)
+                .reduce(scheduleModel.zero(), Money::add);
+        if (creditedPrincipalOnTargetDate.isGreaterThanZero()) {
+            scheduleModel.changeOutstandingBalanceAndUpdateInterestPeriods(targetDate, scheduleModel.zero(),
+                    creditedPrincipalOnTargetDate.negated(), scheduleModel.zero());
+        }
+
         accelerateMaturityDateTo(scheduleModel, targetDate);
 
         addCredit(scheduleModel, targetDate, futureCreditedPrincipals, scheduleModel.zero());
 
-        moveOutstandingAmountsFromPeriodsBeforeTransactionDate(scheduleModel.repaymentPeriods(), targetDate, false);
+        moveOutstandingAmountsFromPeriodsBeforeTransactionDate(scheduleModel, targetDate, false);
 
         collapseIntermediateStubPeriods(scheduleModel);
 
@@ -1067,7 +1077,7 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         liftPrincipalPaymentGrace(model);
         restoreOverdueBalanceOnFullyPaidPeriod(model, transactionDate);
         returnMovedInterestToLaterPeriods(model);
-        moveOutstandingAmountsFromPeriodsBeforeTransactionDate(model.repaymentPeriods(), transactionDate, true);
+        moveOutstandingAmountsFromPeriodsBeforeTransactionDate(model, transactionDate, true);
         final List<RepaymentPeriod> reAmortizedPeriods = model.repaymentPeriods().stream()
                 .filter(rp -> rp.getDueDate().isAfter(transactionDate)).toList();
         calculateEMIOnActualModel(reAmortizedPeriods, model);
@@ -1408,8 +1418,9 @@ public final class ProgressiveEMICalculator implements EMICalculator {
      * @param useInitialPrincipal
      *            true: reverse the balance corrections with the outstanding principal from before the first step
      */
-    private static void moveOutstandingAmountsFromPeriodsBeforeTransactionDate(final List<RepaymentPeriod> existingRepaymentPeriods,
+    private void moveOutstandingAmountsFromPeriodsBeforeTransactionDate(final ProgressiveLoanInterestScheduleModel model,
             final LocalDate transactionDate, final boolean useInitialPrincipal) {
+        final List<RepaymentPeriod> existingRepaymentPeriods = model.repaymentPeriods();
         final List<RepaymentPeriod> periodsBeforeTransactionDate = existingRepaymentPeriods.stream()
                 .filter(rp -> !rp.getFromDate().isAfter(transactionDate) && !rp.isFullyPaid()).toList();
 
@@ -1419,19 +1430,19 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         // start from the balance net of that correction instead of the full outstanding principal.
         final LocalDate maturityDate = existingRepaymentPeriods.getLast().getDueDate();
         final LocalDate overdueCorrectionDate = transactionDate.isAfter(maturityDate) ? maturityDate : transactionDate;
+        reverseAggregatedOverdueCorrection(model, periodsBeforeTransactionDate, overdueCorrectionDate, maturityDate);
 
         final List<Money> initialPrincipals = useInitialPrincipal
                 ? periodsBeforeTransactionDate.stream().map(RepaymentPeriod::getOutstandingPrincipal).toList()
                 : List.of();
         for (int i = 0; i < periodsBeforeTransactionDate.size(); i++) {
             final RepaymentPeriod rp = periodsBeforeTransactionDate.get(i);
-            rp.getInterestPeriods().stream().filter(ip -> ip.getDueDate().isEqual(overdueCorrectionDate)).forEach(ip -> {
-                if (!ip.getBalanceCorrectionAmount().isZero()) {
-                    ip.addBalanceCorrectionAmount(ip.getBalanceCorrectionAmount().negated());
-                }
-            });
             final InterestPeriod lastInterestPeriod = rp.getInterestPeriods().getLast();
-            if (!lastInterestPeriod.getBalanceCorrectionAmount().isZero()) {
+            // The correction of a period's own overdue principal is on its due date. A period that ends on the
+            // correction date is not overdue yet, so it has none.
+            // Without overdue recalculation there is none at all, a correction there is a late repayment.
+            if (model.hasOverdueCorrections() && !lastInterestPeriod.getDueDate().isEqual(overdueCorrectionDate)
+                    && !lastInterestPeriod.getBalanceCorrectionAmount().isZero()) {
                 lastInterestPeriod.addBalanceCorrectionAmount(
                         (useInitialPrincipal ? initialPrincipals.get(i) : rp.getOutstandingPrincipal()).negated());
             }
@@ -1440,6 +1451,24 @@ public final class ProgressiveEMICalculator implements EMICalculator {
                     : rp.getTotalPaidAmount());
             rp.moveOutstandingDueToReAging();
         }
+    }
+
+    /**
+     * Adds back the principal that is still overdue. Repayments and chargebacks of the same date have their balance
+     * corrections on the same interest period, those must stay.
+     */
+    private void reverseAggregatedOverdueCorrection(final ProgressiveLoanInterestScheduleModel model,
+            final List<RepaymentPeriod> periodsBeforeTransactionDate, final LocalDate overdueCorrectionDate, final LocalDate maturityDate) {
+        final LocalDate lastOverdueBalanceChange = model.lastOverdueBalanceChange();
+        // With interest recalculated till the installment due date, the re-age may have shortened that installment
+        if (lastOverdueBalanceChange == null || !overdueCorrectionDate
+                .isEqual(lastOverdueBalanceChange.isAfter(maturityDate) ? maturityDate : lastOverdueBalanceChange)) {
+            return;
+        }
+        periodsBeforeTransactionDate.stream().flatMap(rp -> rp.getInterestPeriods().stream())
+                .filter(ip -> ip.getDueDate().isEqual(overdueCorrectionDate)).findFirst()
+                .ifPresent(ip -> ip.addBalanceCorrectionAmount(findPossiblyOverdueRepaymentPeriods(overdueCorrectionDate, model).stream()
+                        .map(RepaymentPeriod::getOutstandingPrincipal).reduce(model.zero(), Money::add)));
     }
 
     boolean isPeriodCollapsableStubPeriod(RepaymentPeriod rp) {

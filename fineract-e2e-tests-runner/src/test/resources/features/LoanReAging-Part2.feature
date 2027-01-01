@@ -1071,15 +1071,15 @@ Feature: LoanReAging - Part2
       | Nr | Days | Date             | Paid date        | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late | Outstanding |
       |    |      | 01 January 2024  |                  | 100.0           |               |          | 0.0  |           | 0.0   | 0.0   |            |      |             |
       | 1  | 31   | 01 February 2024 | 01 February 2024 | 100.58          | 16.43         | 0.58     | 0.0  | 0.0       | 17.01 | 17.01 | 0.0        | 0.0  | 0.0         |
-      | 2  | 0    | 01 February 2024 |                  | 83.58           | 17.0          | 0.0      | 0.0  | 0.0       | 17.0  | 0.0   | 0.0        | 0.0  | 17.0        |
-      | 3  | 29   | 01 March 2024    |                  | 67.16           | 16.42         | 0.58     | 0.0  | 0.0       | 17.0  | 0.0   | 0.0        | 0.0  | 17.0        |
-      | 4  | 31   | 01 April 2024    |                  | 50.74           | 16.42         | 0.58     | 0.0  | 0.0       | 17.0  | 0.0   | 0.0        | 0.0  | 17.0        |
-      | 5  | 30   | 01 May 2024      |                  | 34.32           | 16.42         | 0.58     | 0.0  | 0.0       | 17.0  | 0.0   | 0.0        | 0.0  | 17.0        |
-      | 6  | 31   | 01 June 2024     |                  | 17.52           | 16.8          | 0.2      | 0.0  | 0.0       | 17.0  | 0.0   | 0.0        | 0.0  | 17.0        |
-      | 7  | 30   | 01 July 2024     |                  | 0.0             | 17.52         | 0.1      | 0.0  | 0.0       | 17.62 | 0.0   | 0.0        | 0.0  | 17.62       |
+      | 2  | 0    | 01 February 2024 |                  | 83.57           | 17.01         | 0.0      | 0.0  | 0.0       | 17.01 | 0.0   | 0.0        | 0.0  | 17.01       |
+      | 3  | 29   | 01 March 2024    |                  | 67.15           | 16.42         | 0.59     | 0.0  | 0.0       | 17.01 | 0.0   | 0.0        | 0.0  | 17.01       |
+      | 4  | 31   | 01 April 2024    |                  | 50.73           | 16.42         | 0.59     | 0.0  | 0.0       | 17.01 | 0.0   | 0.0        | 0.0  | 17.01       |
+      | 5  | 30   | 01 May 2024      |                  | 34.31           | 16.42         | 0.59     | 0.0  | 0.0       | 17.01 | 0.0   | 0.0        | 0.0  | 17.01       |
+      | 6  | 31   | 01 June 2024     |                  | 17.5            | 16.81         | 0.2      | 0.0  | 0.0       | 17.01 | 0.0   | 0.0        | 0.0  | 17.01       |
+      | 7  | 30   | 01 July 2024     |                  | 0.0             | 17.5          | 0.1      | 0.0  | 0.0       | 17.6  | 0.0   | 0.0        | 0.0  | 17.6        |
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
-      | 117.01        | 2.62     | 0.0  | 0.0       | 119.63 | 17.01 | 0.0        | 0.0  | 102.62      |
+      | 117.01        | 2.65     | 0.0  | 0.0       | 119.66 | 17.01 | 0.0        | 0.0  | 102.65      |
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 01 January 2024  | Disbursement     | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
