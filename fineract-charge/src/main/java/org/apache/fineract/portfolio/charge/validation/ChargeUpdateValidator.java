@@ -94,7 +94,8 @@ final class ChargeUpdateValidator implements ConstraintValidator<ValidChargeUpda
             valid = violation(context, MSG_PREFIX + "fee-interval.not-null}", FEE_INTERVAL);
         }
 
-        if (ChargeTimeType.fromInt(effectiveChargeTimeType).isMonthlyFee() && request.isFeeIntervalProvided()
+        final ChargeTimeType effectiveTimeType = ChargeTimeType.fromInt(effectiveChargeTimeType);
+        if ((effectiveTimeType.isMonthlyFee() || effectiveTimeType.isWeeklyFee()) && request.isFeeIntervalProvided()
                 && effectiveFeeInterval == null) {
             valid = violation(context, MSG_PREFIX + "fee-interval.not-null}", FEE_INTERVAL);
         }
