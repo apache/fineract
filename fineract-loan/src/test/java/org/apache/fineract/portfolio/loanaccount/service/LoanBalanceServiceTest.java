@@ -181,6 +181,45 @@ class LoanBalanceServiceTest {
         assertThat(income[0].getAmount()).isEqualByComparingTo("0.30");
     }
 
+    @Test
+    void totalPrincipalOutstandingUntilIncludesDueOnOrBeforeAndExcludesAfter() {
+        LocalDate targetDate = LocalDate.of(2026, 3, 1);
+        LoanRepaymentScheduleInstallment beforeDate = principalInstallment(LocalDate.of(2026, 2, 1), "200");
+        LoanRepaymentScheduleInstallment onDate = principalInstallment(targetDate, "300");
+        LoanRepaymentScheduleInstallment afterDate = principalInstallment(LocalDate.of(2026, 4, 1), "400");
+        Loan loan = loanWithInstallments(beforeDate, onDate, afterDate);
+
+        Money result = service.getTotalPrincipalOutstandingUntil(loan, targetDate);
+
+        assertThat(result.getAmount()).isEqualByComparingTo("500");
+        assertThat(result.getCurrencyCode()).isEqualTo(USD.getCode());
+    }
+
+    @Test
+    void totalPrincipalOutstandingUntilReturnsZeroForEmptyInstallments() {
+        Loan loan = loanWithInstallments();
+
+        Money result = service.getTotalPrincipalOutstandingUntil(loan, LocalDate.of(2026, 3, 1));
+
+        assertThat(result.isZero()).isTrue();
+        assertThat(result.getCurrencyCode()).isEqualTo(USD.getCode());
+    }
+
+    private static Loan loanWithInstallments(LoanRepaymentScheduleInstallment... installments) {
+        Loan loan = mock(Loan.class);
+        when(loan.getCurrency()).thenReturn(USD);
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installments));
+        return loan;
+    }
+
+    private static LoanRepaymentScheduleInstallment principalInstallment(LocalDate dueDate, String principalOutstanding) {
+        Money amount = Money.of(USD, new BigDecimal(principalOutstanding));
+        LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getDueDate()).thenReturn(dueDate);
+        when(installment.getPrincipalOutstanding(USD)).thenReturn(amount);
+        return installment;
+    }
+
     private static Loan loanWithInstallment(LoanRepaymentScheduleInstallment installment) {
         Loan loan = mock(Loan.class);
         when(loan.getCurrency()).thenReturn(USD);
