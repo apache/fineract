@@ -60,6 +60,7 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanChargeReadPlatformS
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanSummaryProviderDelegate;
+import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionDataReadService;
 import org.apache.fineract.portfolio.loanproduct.service.LoanDropdownReadPlatformService;
 import org.apache.fineract.portfolio.loanproduct.service.LoanProductReadPlatformService;
 import org.apache.fineract.portfolio.note.service.NoteReadPlatformService;
@@ -141,6 +142,6 @@ class LoansApiResourceRetrieveApprovalTemplateTest {
                 mock(LoanCollateralManagementReadService.class), mock(DelinquencyReadPlatformService.class), mock(SqlValidator.class),
                 mock(LoanSummaryBalancesRepository.class), mock(ClientReadPlatformService.class), mock(LoanTermVariationsRepository.class),
                 mock(LoanSummaryProviderDelegate.class), mock(LoanCapitalizedIncomeBalanceRepository.class),
-                mock(LoanApprovedAmountHistoryRepository.class), Optional.empty());
+                mock(LoanApprovedAmountHistoryRepository.class), Optional.empty(), mock(LoanTransactionDataReadService.class));
     }
 }

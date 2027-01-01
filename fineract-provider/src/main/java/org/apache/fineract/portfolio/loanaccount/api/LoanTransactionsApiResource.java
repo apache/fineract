@@ -77,6 +77,7 @@ import org.apache.fineract.portfolio.loanaccount.exception.LoanTransactionNotFou
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.LoanScheduleData;
 import org.apache.fineract.portfolio.loanaccount.service.LoanChargePaidByReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.reaging.LoanReAgingService;
 import org.apache.fineract.portfolio.loanaccount.service.reamortization.LoanReAmortizationService;
 import org.apache.fineract.portfolio.paymenttype.data.PaymentTypeData;
@@ -116,6 +117,7 @@ public class LoanTransactionsApiResource implements LoanTransactionsApi {
     private final LoanChargePaidByReadService loanChargePaidByReadService;
     private final LoanReAgingService loanReAgingService;
     private final LoanReAmortizationService loanReAmortizationService;
+    private final LoanTransactionDataReadService loanTransactionDataReadService;
 
     @GET
     @Path("{loanId}/transactions/template")
@@ -502,7 +504,7 @@ public class LoanTransactionsApiResource implements LoanTransactionsApi {
         Long resolvedLoanId = loanId == null ? loanReadPlatformService.getResolvedLoanId(loanExternalId) : loanId;
         Long resolvedLoanTransactionId = getResolvedLoanTransactionId(transactionId, transactionExternalId);
 
-        LoanTransactionData transactionData = this.loanReadPlatformService.retrieveLoanTransaction(resolvedLoanId,
+        LoanTransactionData transactionData = this.loanTransactionDataReadService.retrieveLoanTransaction(resolvedLoanId,
                 resolvedLoanTransactionId);
         transactionData
                 .setLoanChargePaidByList(loanChargePaidByReadService.fetchLoanChargesPaidByDataTransactionId(transactionData.getId()));
@@ -528,7 +530,7 @@ public class LoanTransactionsApiResource implements LoanTransactionsApi {
             excludedTypes.forEach(x -> excludedTransactionTypes.add(transactionTypeFromParam(x)));
         }
 
-        return loanReadPlatformService.retrieveLoanTransactions(resolvedLoanId, excludedTransactionTypes, pageable);
+        return loanTransactionDataReadService.retrieveLoanTransactions(resolvedLoanId, excludedTransactionTypes, pageable);
     }
 
     private LoanTransactionType transactionTypeFromParam(LoanTransactionApiConstants.TransactionType transactionTypeParam) {
