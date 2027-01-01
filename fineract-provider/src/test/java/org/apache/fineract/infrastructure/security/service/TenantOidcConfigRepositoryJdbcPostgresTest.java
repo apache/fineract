@@ -56,8 +56,12 @@ class TenantOidcConfigRepositoryJdbcPostgresTest {
         jdbc.execute("CREATE SCHEMA public");
         SpringLiquibase liquibase = new SpringLiquibase();
         liquibase.setDataSource(dataSource);
-        liquibase.setResourceLoader(new DefaultResourceLoader());
-        liquibase.setChangeLog("classpath:db/changelog/tenant-store/parts/0012_m_tenant_oidc_config.xml");
+        DefaultResourceLoader resources = new DefaultResourceLoader();
+        liquibase.setResourceLoader(resources);
+        // After archiving, the tenant store DDL owns this table and its indexes.
+        String standalone = "classpath:db/changelog/tenant-store/parts/0012_m_tenant_oidc_config.xml";
+        liquibase.setChangeLog(resources.getResource(standalone).exists() ? standalone
+                : "classpath:db/changelog/tenant-store/aggregated/postgresql/ddl.xml");
         liquibase.setContexts("tenant_store_db");
         liquibase.afterPropertiesSet();
         repository = new TenantOidcConfigRepositoryJdbc(dataSource);

@@ -1,0 +1,40 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements. See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership. The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License. You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied. See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# Known differences between a database built through the standalone changelogs of the release (A) and one installed
+# from the aggregated changelogs (B), for scripts/compare-liquibase-aggregated-databases.sh and
+# .github/workflows/verify-liquibase-aggregated-diff.yml.
+#
+# Format: <engine> <database> <schema|data> <diff line>
+#   engine: postgresql, mysql, mariadb, or * for all
+#   database: tenant or tenant-store
+#   diff line: exactly as in the <database>-<schema|data>-diff.txt the script writes, "< " for A, "> " for B
+#
+# Every entry needs a reason. Differences the compare already treats as equal are not listed here:
+# - columns whose value differs on every install (install time, encrypted tenant passwords) are left out of the data;
+# - MySQL and MariaDB: a foreign key rule RESTRICT is read as NO ACTION (MySQL shows NO ACTION and MariaDB RESTRICT
+#   for a foreign key without a rule; InnoDB treats both the same).
+# The MySQL and MariaDB servers use the repository's config/docker/mysql/conf.d/server_collation.cnf, as the other CI
+# jobs do. Without it the release changelogs leave mixed column collations (the tables created before the
+# ALTER DATABASE in tenant part 0218 and tenant store part 0011 keep the server default), while the aggregated
+# changelogs start with that ALTER DATABASE and give every column utf8mb4_unicode_ci.
+
+# PostgreSQL: m_loan_installment_delinquency_tag was renamed from m_loan_installment_delinquency_tag_history, and a
+# rename keeps the name of its id sequence. The aggregated changelogs create the table under its new name, so the
+# sequence gets the new name too. Same table, column and position.
+postgresql tenant schema < sequence | m_loan_installment_delinquency_tag_history_id_seq | m_loan_installment_delinquency_tag | id | 1 | false
+postgresql tenant schema > sequence | m_loan_installment_delinquency_tag_id_seq | m_loan_installment_delinquency_tag | id | 1 | false

@@ -1,6 +1,6 @@
 ---
 name: fineract-database
-description: Add or change Apache Fineract database schema and seed data with Liquibase, covering where a changelog part goes and how it is included, the PostgreSQL and MySQL contexts, the DDL safety, registration and backward-compatibility checks, seed rows such as permissions and configurations, and how Java code reaches the database. Use when adding or editing a Liquibase changelog, a table, column, index or seed row, a JPA relationship or a native SQL query, or when a database check fails in CI.
+description: Add or change Apache Fineract database schema and seed data with Liquibase, covering where a changelog part goes and how it is included, the PostgreSQL and MySQL contexts, the DDL safety, registration and backward-compatibility checks, the generated aggregated and archived changelogs and the release markers, seed rows such as permissions and configurations, and how Java code reaches the database. Use when adding or editing a Liquibase changelog, a table, column, index or seed row, a JPA relationship or a native SQL query, or when a database check fails in CI.
 ---
 
 # Fineract Database Changes
@@ -22,6 +22,16 @@ its own `parts` directory, its own numbering and its own master changelog:
 | The tenant store (`fineract_tenants`) | `fineract-provider/src/main/resources/db/changelog/tenant-store/parts` | `tenant-store/changelog-tenant-store.xml` |
 | A module with its own tree (loan, savings, progressive loan, working capital loan, loan origination, investor, command) | `<module>/src/main/resources/db/changelog/tenant/module/<name>/.../parts` | The `module-changelog-master.xml` that includes the other parts of that directory |
 
+Never put a change in these places:
+
+| Directory | What it holds |
+| --- | --- |
+| `fineract-provider/src/main/resources/db/changelog/<tenant\|tenant-store>/aggregated/<postgresql\|mysql>` | The aggregated changelogs (`ddl.xml`, `dml.xml`, `fk.xml`), generated after each release by `generateAggregatedChangelogs` (release step 13). They replace the standalone changesets of all earlier releases on a fresh install. The task also generates `tenant-store/aggregated/default-tenant.xml` and both `guard.xml` files. Keep the optional PostgreSQL trigram indexes in standalone part 0301 so Liquibase can retry them |
+| `<module>/src/archive` | Standalone changelogs of earlier releases, moved there by `archiveReleaseChangelogs`. Outside the jar; nothing may include them |
+| `fineract-provider/src/main/resources/db/changelog/<tenant\|tenant-store>/release-markers.xml` | The `release-<version>` marker changesets, added only by the release manager (release step 3). Their includes stay last in `db.changelog-master.xml` |
+
+`persistence.adoc`, "Aggregated changelogs" and "Rules to follow", describes the layout.
+
 1. Put the change in the tree of the module that owns the table. A core part that alters a
    module's tables goes in `tenant/final-changelog-tenant.xml`, which runs after the modules
    (comment in `db.changelog-master.xml`).
@@ -33,6 +43,10 @@ its own `parts` directory, its own numbering and its own master changelog:
    fails on a part that no master includes, a master that `db.changelog-master.xml` does not
    reach, a file included twice or an include of a missing file, and warns when a new part
    reuses a number. CI runs it in `.github/workflows/verify-liquibase-changelog-registration.yml`.
+   It only looks at `src/main/resources`, so the archived changelogs in `src/archive` are
+   left out, and only at numbered files under `parts/`, so it does not check the aggregated
+   changelogs or their includes in `db.changelog-master.xml`. Once the aggregates are present,
+   run `python3 scripts/check_aggregated_includes.py` to check their order and contexts.
    Run it again after resolving a conflict in a master changelog: a lost `<include>` breaks
    nothing visibly, the part just never runs.
 4. Never edit, rename or move a changeset that is already on develop; add a new one.
@@ -40,6 +54,12 @@ its own `parts` directory, its own numbering and its own master changelog:
    again, and it refuses to start when the checksum of a changeset it has run changes. The
    few old changesets that were edited carry `<validCheckSum>` entries, for example
    `fineract-provider/src/main/resources/db/changelog/tenant/parts/0015_add_business_date.xml`.
+   The same goes for the aggregated changelogs: a fix to a table they create is a new
+   standalone changeset, never an edit of `ddl.xml` or `dml.xml`. Only the release step
+   regenerates them, and only the archive task moves files to `src/archive`.
+5. Do not use `runOnChange` or `runAlways` in a new changeset. Once its release is archived,
+   the changeset no longer exists for Liquibase, and the aggregated changelogs only hold the
+   state it left (`persistence.adoc`, "Rules to follow").
 
 ## Databases and contexts
 
@@ -69,7 +89,12 @@ its own `parts` directory, its own numbering and its own master changelog:
 ## DDL safety
 
 `.github/workflows/verify-liquibase-ddl-safety.yml` runs `scripts/check-liquibase-ddl-safety.sh`
-on the changelog files a PR changes. Run it locally with
+on the changelog files a PR changes. It leaves out the aggregated changelogs (`/aggregated/`)
+and the archived ones (`src/archive`): the first are generated and only run on a fresh
+install, the second are moved, not new. A PR that changes the aggregated or archived
+changelogs is checked by `.github/workflows/verify-liquibase-aggregated-diff.yml` instead,
+which compares a fresh install from the aggregated changelogs with one through the
+release's changelogs on PostgreSQL, MySQL and MariaDB. Run it locally with
 `./scripts/check-liquibase-ddl-safety.sh --base-ref origin/develop --head-ref HEAD`.
 
 1. On MySQL, declare date-time columns as `DATETIME(6)`. A plain `DATETIME` blocks the
