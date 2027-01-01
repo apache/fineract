@@ -22,6 +22,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -75,8 +76,10 @@ public class ChargeUpdateRequest implements Serializable {
     private String monthDayFormat;
     private String locale;
     private String feeOnMonthDay;
+    @Schema(type = "integer", format = "int32")
     @Positive(message = "{org.apache.fineract.portfolio.charge.fee-interval.positive}")
     private Integer feeInterval;
+    @Schema(type = "integer", format = "int32")
     @Min(value = 0, message = "{org.apache.fineract.portfolio.charge.fee-frequency.range}")
     @Max(value = 3, message = "{org.apache.fineract.portfolio.charge.fee-frequency.range}")
     private Integer feeFrequency;
@@ -115,6 +118,7 @@ public class ChargeUpdateRequest implements Serializable {
         this.feeIntervalProvided = true;
     }
 
+    @Schema(type = "integer", format = "int32")
     @JsonSetter("feeInterval")
     void deserializeFeeInterval(final JsonNode node) {
         if (isEmptyString(node)) {
@@ -130,6 +134,7 @@ public class ChargeUpdateRequest implements Serializable {
         this.feeFrequencyProvided = true;
     }
 
+    @Schema(type = "integer", format = "int32")
     @JsonSetter("feeFrequency")
     void deserializeFeeFrequency(final JsonNode node) {
         if (isEmptyString(node)) {
