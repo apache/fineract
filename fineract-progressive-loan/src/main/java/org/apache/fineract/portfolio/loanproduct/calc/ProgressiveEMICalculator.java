@@ -1141,23 +1141,13 @@ public final class ProgressiveEMICalculator implements EMICalculator {
             }
         }));
 
-        final List<RepaymentPeriod> allPeriods = model.repaymentPeriods();
-        for (int i = 0; i < allPeriods.size(); i++) {
-            final RepaymentPeriod rp = allPeriods.get(i);
-            if (rp.isFullyPaid() && !rp.getDueDate().isAfter(transactionDate)) {
-                Money nextPeriodCreditedPrincipal = model.zero();
-                if (i + 1 < allPeriods.size()) {
-                    nextPeriodCreditedPrincipal = allPeriods.get(i + 1).getCreditedPrincipal();
-                }
-                final Money effectivePaidPrincipal = rp.getPaidPrincipal().minus(nextPeriodCreditedPrincipal, mc);
-                if (effectivePaidPrincipal.isGreaterThanZero()) {
-                    final InterestPeriod lastInterestPeriod = rp.getInterestPeriods().getLast();
-                    lastInterestPeriod.addBalanceCorrectionAmount(effectivePaidPrincipal.negated());
-                }
-            }
-        }
+        model.repaymentPeriods().stream().filter(rp -> rp.isFullyPaid() && !rp.getDueDate().isAfter(transactionDate))
+                .filter(rp -> rp.getPaidPrincipal().isGreaterThanZero())
+                .forEach(rp -> rp.getLastInterestPeriod().addBalanceCorrectionAmount(rp.getPaidPrincipal().negated()));
 
         moveOutstandingAmountsFromPeriodsBeforeTransactionDateForEqualInterestSplit(periodsBeforeTransactionDate, transactionDate);
+
+        restoreCreditedPrincipalOnBalance(model);
 
         calculateRateFactorForPeriods(futurePeriods, model);
 
@@ -1169,6 +1159,17 @@ public final class ProgressiveEMICalculator implements EMICalculator {
         calculateOutstandingBalance(model);
         calculateLastUnpaidRepaymentPeriodEMI(model, transactionDate);
         checkAndAdjustEmiIfNeededOnRelatedRepaymentPeriods(model, futurePeriods);
+    }
+
+    /**
+     * A chargeback or a credit balance refund increases the balance from its own date. Add these amounts again after
+     * the balance corrections are cleared. Without this, the credited principal is still due, but it has no interest.
+     */
+    private void restoreCreditedPrincipalOnBalance(final ProgressiveLoanInterestScheduleModel model) {
+        final List<InterestPeriod> creditedInterestPeriods = model.repaymentPeriods().stream()
+                .flatMap(rp -> rp.getInterestPeriods().stream()).filter(ip -> ip.getCreditedPrincipal().isGreaterThanZero()).toList();
+        creditedInterestPeriods.forEach(ip -> model.changeOutstandingBalanceAndUpdateInterestPeriods(ip.getFromDate(), model.zero(),
+                ip.getCreditedPrincipal(), model.zero()));
     }
 
     private void moveOutstandingAmountsFromPeriodsBeforeTransactionDateForEqualInterestSplit(
