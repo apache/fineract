@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.dataqueries.service;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -30,8 +31,6 @@ import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
-import org.apache.fineract.infrastructure.core.service.database.JdbcJavaType;
-import org.apache.fineract.infrastructure.core.service.database.SqlOperator;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableCheckStatusData;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableChecksData;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
@@ -45,28 +44,31 @@ import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
 import org.apache.fineract.portfolio.loanproduct.service.LoanProductReadPlatformService;
 import org.apache.fineract.portfolio.savings.data.SavingsProductData;
 import org.apache.fineract.portfolio.savings.service.SavingsProductReadPlatformService;
+import org.apache.fineract.query.QXRegisteredTable;
 import org.jspecify.annotations.NonNull;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class EntityDatatableChecksReadPlatformServiceImpl implements EntityDatatableChecksReadService {
 
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
-    private final RegisterDataTableMapper registerDataTableMapper;
     private final EntityDataTableChecksMapper entityDataTableChecksMapper;
     private final EntityDatatableChecksRepository entityDatatableChecksRepository;
     private final DatatableReadService datatableReadService;
     private final LoanProductReadPlatformService loanProductReadPlatformService;
     private final SavingsProductReadPlatformService savingsProductReadPlatformService;
     private final PaginationHelper paginationHelper;
+    private final SQLQueryFactory queryFactory;
 
     public EntityDatatableChecksReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
             final EntityDatatableChecksRepository entityDatatableChecksRepository, final DatatableReadService datatableReadService,
             final LoanProductReadPlatformService loanProductReadPlatformService,
-            final SavingsProductReadPlatformService savingsProductReadPlatformService, final PaginationHelper paginationHelper) {
+            final SavingsProductReadPlatformService savingsProductReadPlatformService, final PaginationHelper paginationHelper,
+            final SQLQueryFactory queryFactory) {
         this.jdbcTemplate = jdbcTemplate;
         this.sqlGenerator = sqlGenerator;
         this.entityDatatableChecksRepository = entityDatatableChecksRepository;
@@ -74,7 +76,7 @@ public class EntityDatatableChecksReadPlatformServiceImpl implements EntityDatat
         this.loanProductReadPlatformService = loanProductReadPlatformService;
         this.savingsProductReadPlatformService = savingsProductReadPlatformService;
         this.paginationHelper = paginationHelper;
-        this.registerDataTableMapper = new RegisterDataTableMapper();
+        this.queryFactory = queryFactory;
         this.entityDataTableChecksMapper = new EntityDataTableChecksMapper();
     }
 
@@ -144,6 +146,7 @@ public class EntityDatatableChecksReadPlatformServiceImpl implements EntityDatat
     }
 
     @Override
+    @Transactional(readOnly = true)
     public EntityDataTableChecksTemplateData retrieveTemplate() {
         List<DatatableChecksData> dataTables = getDataTables();
         List<String> entities = EntityTables.getCheckableEntityNames();
@@ -171,27 +174,11 @@ public class EntityDatatableChecksReadPlatformServiceImpl implements EntityDatat
     }
 
     private List<DatatableChecksData> getDataTables() {
-        final String sql = "select " + this.registerDataTableMapper.schema();
+        final QXRegisteredTable t = new QXRegisteredTable("t");
 
-        return this.jdbcTemplate.query(sql, this.registerDataTableMapper); // NOSONAR
-    }
-
-    protected final class RegisterDataTableMapper implements RowMapper<DatatableChecksData> {
-
-        public static final String SELECT_FROM = " t.application_table_name as entity, t.registered_table_name as tableName FROM x_registered_table t WHERE ";
-
-        @Override
-        public DatatableChecksData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-            final String entity = rs.getString("entity");
-            final String tableName = rs.getString("tableName");
-
-            return new DatatableChecksData(entity, tableName);
-        }
-
-        public String schema() {
-            String[] values = EntityTables.getFiltered(EntityTables::hasCheck).stream().map(EntityTables::getName).toArray(String[]::new);
-            return SELECT_FROM + SqlOperator.IN.formatSql(sqlGenerator, JdbcJavaType.VARCHAR, "application_table_name", null, values);
-        }
+        return this.queryFactory.select(t.applicationTableName, t.registeredTableName).from(t)
+                .where(t.applicationTableName.in(EntityTables.getCheckableEntityNames())).fetch().stream()
+                .map(row -> new DatatableChecksData(row.get(t.applicationTableName), row.get(t.registeredTableName))).toList();
     }
 
     protected static final class EntityDataTableChecksMapper implements RowMapper<EntityDataTableChecksData> {
