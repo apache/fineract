@@ -203,7 +203,6 @@ public class LoanTest {
      */
     @Test
     public void testTransactionComparator() {
-        final Loan loan = new Loan();
         LocalDate today = LocalDate.of(2023, 10, 12);
         OffsetDateTime now = DateUtils.getAuditOffsetDateTime();
 

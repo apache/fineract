@@ -235,7 +235,7 @@ public class LoanTemplateReadPlatformServiceImpl implements LoanTemplateReadPlat
         final BigDecimal outstandingLoanBalance = outstandingAmounts.principal().getAmount();
         final BigDecimal unrecognizedIncomePortion = null;
 
-        BigDecimal adjustedChargeAmount = adjustPrepayInstallmentCharge(loan, onDate);
+        BigDecimal adjustedChargeAmount = adjustPrepayInstallmentCharge();
         BigDecimal totalAdjusted = outstandingAmounts.getTotalOutstanding().getAmount().subtract(adjustedChargeAmount);
 
         return LoanTransactionData.builder().type(transactionType).currency(currencyData).date(earliestUnpaidInstallmentDate)
@@ -247,7 +247,7 @@ public class LoanTemplateReadPlatformServiceImpl implements LoanTemplateReadPlat
                 .manuallyReversed(false).loanId(loanId).externalLoanId(loan.getExternalId()).build();
     }
 
-    private BigDecimal adjustPrepayInstallmentCharge(Loan loan, final LocalDate onDate) {
+    private BigDecimal adjustPrepayInstallmentCharge() {
         BigDecimal chargeAmount = BigDecimal.ZERO;
         /*
          * for(LoanCharge loanCharge: loan.charges()){ if(loanCharge.isInstalmentFee() &&

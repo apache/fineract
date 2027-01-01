@@ -29,7 +29,6 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.util.function.Consumer;
-import org.apache.fineract.infrastructure.contentstore.detector.ContentDetectorManager;
 import org.apache.fineract.infrastructure.contentstore.exception.ContentPolicyException;
 import org.apache.fineract.infrastructure.contentstore.exception.ContentStoreException;
 import org.apache.fineract.infrastructure.contentstore.policy.DefaultDeleteContentPolicy;
@@ -71,9 +70,6 @@ class S3ContentStoreServiceTest {
     private DefaultPostUploadContentPolicy postUploadContentPolicy;
     @Mock
     private DefaultDeleteContentPolicy deleteContentPolicy;
-    @Mock
-    private ContentDetectorManager contentDetectorManager;
-
     private S3ContentStoreService service;
 
     @BeforeEach
@@ -87,7 +83,7 @@ class S3ContentStoreServiceTest {
 
         when(pathSanitizer.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         service = new S3ContentStoreService(s3Client, pathSanitizer, downloadContentPolicy, preUploadContentPolicy, postUploadContentPolicy,
-                deleteContentPolicy, contentDetectorManager, properties);
+                deleteContentPolicy, properties);
         setTenant("tenant-a");
     }
 

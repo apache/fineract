@@ -23,7 +23,6 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.commands.data.AuditData;
 import org.apache.fineract.commands.data.request.AuditRequest;
 import org.apache.fineract.commands.service.AuditReadPlatformService;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.data.PaginationParameters;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.springframework.stereotype.Component;
@@ -33,7 +32,6 @@ import org.springframework.stereotype.Component;
 public class AuditsV2ApiDelegate implements AuditsV2Api {
 
     private final AuditReadPlatformService auditReadPlatformService;
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
 
     @Override
     public Page<AuditData> retrieveAllAudits(UriInfo uriInfo, AuditRequest auditRequest, Integer offset, Integer limit, String orderBy,

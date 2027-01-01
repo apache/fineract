@@ -80,7 +80,7 @@ class HolidayReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
 
         @Bean
         HolidayReadPlatformService holidayReadPlatformService(final JdbcTemplate jdbcTemplate, final SQLQueryFactory queryFactory) {
-            return new HolidayReadPlatformServiceImpl(mock(PlatformSecurityContext.class), jdbcTemplate, queryFactory);
+            return new HolidayReadPlatformServiceImpl(mock(PlatformSecurityContext.class), queryFactory);
         }
     }
 

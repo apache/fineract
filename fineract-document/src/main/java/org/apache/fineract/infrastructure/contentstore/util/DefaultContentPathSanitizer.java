@@ -20,18 +20,13 @@ package org.apache.fineract.infrastructure.contentstore.util;
 
 import java.nio.file.Path;
 import java.util.Locale;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
-import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.springframework.stereotype.Component;
 
 @Slf4j
-@RequiredArgsConstructor
 @Component
 public class DefaultContentPathSanitizer implements ContentPathSanitizer {
-
-    private final FineractProperties properties;
 
     @Override
     public String sanitize(String path) {

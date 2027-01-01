@@ -385,7 +385,7 @@ public class SavingsConfiguration {
     @ConditionalOnMissingBean(GroupSavingsIndividualMonitoringWritePlatformService.class)
     public GroupSavingsIndividualMonitoringWritePlatformService groupSavingsIndividualMonitoringWritePlatformService(
             PlatformSecurityContext context, GSIMRepositoy gsimAccountRepository, LoanRepository loanRepository) {
-        return new GroupSavingsIndividualMonitoringWritePlatformServiceImpl(context, gsimAccountRepository, loanRepository);
+        return new GroupSavingsIndividualMonitoringWritePlatformServiceImpl(gsimAccountRepository);
     }
 
     @Bean

@@ -502,9 +502,8 @@ public class LoanAccountConfiguration {
         return new LoanReadPlatformServiceImpl(jdbcTemplate, context, loanRepositoryWrapper, loanProductReadPlatformService,
                 clientReadPlatformService, groupReadPlatformService, calendarReadPlatformService, staffReadPlatformService,
                 paginationHelper, floatingRatesReadPlatformService, configurationDomainService, columnValidator, sqlGenerator,
-                delinquencyReadPlatformService, loanTransactionRepository, loanChargePaidByReadService, loanTransactionRelationReadService,
-                loanTransactionMapper, loanCapitalizedIncomeBalanceRepository, loanRepaymentScheduleService, loanAccountDataReadService,
-                loanTemplateReadPlatformService, loanIdentifierResolverService, loanDisbursementDataReadService,
+                delinquencyReadPlatformService, loanCapitalizedIncomeBalanceRepository, loanRepaymentScheduleService,
+                loanAccountDataReadService, loanTemplateReadPlatformService, loanIdentifierResolverService, loanDisbursementDataReadService,
                 loanTransactionDataReadService);
     }
 

@@ -47,7 +47,6 @@ import org.apache.fineract.infrastructure.core.api.ApiParameterHelper;
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.calendar.command.CalendarCreateCommand;
 import org.apache.fineract.portfolio.calendar.command.CalendarDeleteCommand;
@@ -75,7 +74,6 @@ public class CalendarsApiResource {
 
     private final PlatformSecurityContext context;
     private final CalendarReadPlatformService readPlatformService;
-    private final DefaultToApiJsonSerializer<CalendarData> toApiJsonSerializer;
     private final ApiRequestParameterHelper apiRequestParameterHelper;
     private final CalendarDropdownReadPlatformService dropdownReadPlatformService;
     private final CommandDispatcher dispatcher;

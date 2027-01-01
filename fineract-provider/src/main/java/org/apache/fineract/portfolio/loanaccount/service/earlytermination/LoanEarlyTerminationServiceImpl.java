@@ -47,7 +47,6 @@ import org.apache.fineract.infrastructure.event.business.service.BusinessEventNo
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanSubStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
@@ -56,7 +55,6 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanSchedul
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
-import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanUtilService;
 import org.apache.fineract.portfolio.loanaccount.service.ProgressiveLoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.service.ReprocessLoanTransactionsService;
@@ -71,7 +69,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class LoanEarlyTerminationServiceImpl {
 
     private final LoanAssembler loanAssembler;
-    private final LoanRepository loanRepository;
     private final LoanTransactionRepository loanTransactionRepository;
     private final NoteRepository noteRepository;
     private final ReprocessLoanTransactionsService reprocessLoanTransactionsService;
@@ -81,7 +78,6 @@ public class LoanEarlyTerminationServiceImpl {
     private final LoanScheduleService loanScheduleService;
     private final LoanChargeValidator loanChargeValidator;
     private final ProgressiveLoanTransactionValidator loanTransactionValidator;
-    private final LoanTransactionService loanTransactionService;
 
     private static final TerminationKind CONTRACT_TERMINATION = new TerminationKind("Contract termination",
             LoanTransactionType.CONTRACT_TERMINATION, LoanSubStatus.CONTRACT_TERMINATION,

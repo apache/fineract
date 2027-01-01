@@ -34,14 +34,12 @@ import org.apache.fineract.organisation.holiday.domain.RescheduleType;
 import org.apache.fineract.organisation.holiday.exception.HolidayNotFoundException;
 import org.apache.fineract.query.QMHoliday;
 import org.apache.fineract.query.QMHolidayOffice;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 public class HolidayReadPlatformServiceImpl implements HolidayReadPlatformService {
 
     private final PlatformSecurityContext context;
-    private final JdbcTemplate jdbcTemplate;
     private final SQLQueryFactory queryFactory;
 
     @Override

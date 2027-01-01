@@ -20,7 +20,6 @@ package org.apache.fineract.infrastructure.contentstore.policy;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.springframework.stereotype.Component;
 
 @Slf4j
@@ -29,7 +28,6 @@ import org.springframework.stereotype.Component;
 public class DefaultDownloadContentPolicy implements ContentPolicy {
 
     private final TraversalContentPolicy traversalContentPolicy;
-    private final FineractProperties properties;
 
     @Override
     public void check(ContentPolicyContext ctx) {

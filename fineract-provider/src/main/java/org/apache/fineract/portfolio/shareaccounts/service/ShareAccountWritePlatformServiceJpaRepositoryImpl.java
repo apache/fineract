@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.infrastructure.accountnumberformat.domain.AccountNumberFormat;
 import org.apache.fineract.infrastructure.accountnumberformat.domain.AccountNumberFormatRepositoryWrapper;
@@ -99,11 +98,10 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .withEntityId(account.getId()) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         } catch (final PersistenceException dve) {
-            Throwable throwable = ExceptionUtils.getRootCause(dve.getCause());
-            handleDataIntegrityIssues(jsonCommand, throwable, dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -193,11 +191,10 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         } catch (final PersistenceException dve) {
-            Throwable throwable = ExceptionUtils.getRootCause(dve.getCause());
-            handleDataIntegrityIssues(jsonCommand, throwable, dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -230,7 +227,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -274,7 +271,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -308,7 +305,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -345,7 +342,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -367,7 +364,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -404,7 +401,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -433,7 +430,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -472,7 +469,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -509,7 +506,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
                     .with(changes) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
-            handleDataIntegrityIssues(jsonCommand, dve.getMostSpecificCause(), dve);
+            handleDataIntegrityIssues(dve);
             return CommandProcessingResult.empty();
         }
     }
@@ -524,7 +521,7 @@ public class ShareAccountWritePlatformServiceJpaRepositoryImpl implements ShareA
         return paymentDetailChanges;
     }
 
-    private void handleDataIntegrityIssues(final JsonCommand command, final Throwable realCause, final Exception dve) {
+    private void handleDataIntegrityIssues(final Exception dve) {
         throw ErrorHandler.getMappable(dve, "error.msg.shareaccount.unknown.data.integrity.issue",
                 "Unknown data integrity issue with resource.");
     }

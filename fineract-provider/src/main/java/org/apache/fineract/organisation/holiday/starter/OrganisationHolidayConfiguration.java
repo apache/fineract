@@ -42,7 +42,7 @@ public class OrganisationHolidayConfiguration {
     @ConditionalOnMissingBean(HolidayReadPlatformService.class)
     public HolidayReadPlatformService holidayReadPlatformService(PlatformSecurityContext context, JdbcTemplate jdbcTemplate,
             SQLQueryFactory queryFactory) {
-        return new HolidayReadPlatformServiceImpl(context, jdbcTemplate, queryFactory);
+        return new HolidayReadPlatformServiceImpl(context, queryFactory);
     }
 
     @Bean
@@ -51,6 +51,6 @@ public class OrganisationHolidayConfiguration {
             HolidayRepositoryWrapper holidayRepository, PlatformSecurityContext context, OfficeRepositoryWrapper officeRepositoryWrapper,
             OfficeRepository officeRepository, FromJsonHelper fromApiJsonHelper, WorkingDaysRepositoryWrapper daysRepositoryWrapper) {
         return new HolidayWritePlatformServiceJpaRepositoryImpl(fromApiJsonDeserializer, holidayRepository, daysRepositoryWrapper, context,
-                officeRepositoryWrapper, officeRepository, fromApiJsonHelper);
+                officeRepository, fromApiJsonHelper);
     }
 }
