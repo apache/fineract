@@ -18,6 +18,10 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
+import static org.apache.fineract.query.QMClient.mClient;
+import static org.apache.fineract.query.QMOffice.mOffice;
+
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -53,6 +57,7 @@ import org.apache.fineract.portfolio.client.data.ClientNonPersonData;
 import org.apache.fineract.portfolio.client.data.ClientTimelineData;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.domain.ClientEnumerations;
+import org.apache.fineract.portfolio.client.domain.ClientLookupProjection;
 import org.apache.fineract.portfolio.client.domain.ClientNonPerson;
 import org.apache.fineract.portfolio.client.domain.ClientNonPersonRepositoryWrapper;
 import org.apache.fineract.portfolio.client.domain.ClientRepositoryWrapper;
@@ -74,6 +79,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ClientReadPlatformServiceImpl implements ClientReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
     private final PlatformSecurityContext context;
     private final CodeValueReadPlatformService codeValueReadPlatformService;
     // data mappers
@@ -286,10 +292,11 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
 
     @Override
     public Collection<ClientData> retrieveAllForLookupByOfficeId(final Long officeId) {
-
-        final String sql = "select " + this.lookupMapper.schema() + " where c.office_id = ? and c.status_enum != ?";
-
-        return this.jdbcTemplate.query(sql, this.lookupMapper, officeId, ClientStatus.CLOSED.getValue()); // NOSONAR
+        if (officeId == null) {
+            return new ArrayList<>();
+        }
+        return queryFactory.select(new ClientLookupProjection()).from(mClient).join(mOffice).on(mOffice.id.eq(mClient.officeId))
+                .where(mClient.officeId.eq(officeId), mClient.statusEnum.ne(ClientStatus.CLOSED.getValue())).fetch();
     }
 
     @Override
