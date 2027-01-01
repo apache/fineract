@@ -23,9 +23,8 @@ import static org.apache.fineract.infrastructure.core.service.migration.TenantDa
 import static org.apache.fineract.infrastructure.core.service.migration.TenantDatabaseUpgradeService.TENANT_DB_CONTEXT;
 import static org.apache.fineract.infrastructure.core.service.migration.TenantDatabaseUpgradeService.TENANT_STORE_DB_CONTEXT;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -40,6 +39,8 @@ import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.migration.ExtendedSpringLiquibase;
 import org.apache.fineract.infrastructure.core.service.migration.ExtendedSpringLiquibaseFactory;
+import org.apache.fineract.infrastructure.core.service.migration.ReleaseUpgradeVerifier;
+import org.apache.fineract.infrastructure.core.service.migration.SchemaUpgradeNeededException;
 import org.apache.fineract.infrastructure.core.service.migration.TenantDataSourceFactory;
 import org.apache.fineract.infrastructure.core.service.migration.TenantDatabaseStateVerifier;
 import org.apache.fineract.infrastructure.core.service.migration.TenantDatabaseUpgradeService;
@@ -68,6 +69,7 @@ public class LiquibaseStepDefinitions implements En {
     private RuntimeException executionException;
     private HikariDataSource defaultTenantDataSource;
     private Environment environment;
+    private ReleaseUpgradeVerifier releaseUpgradeVerifier;
 
     public LiquibaseStepDefinitions() {
         Given("Liquibase is disabled with a default tenant", () -> {
@@ -79,24 +81,17 @@ public class LiquibaseStepDefinitions implements En {
         Given("Liquibase runs the very first time for the tenant store", () -> {
             given(databaseStateVerifier.isFirstLiquibaseMigration(tenantStoreDataSource)).willReturn(true);
         });
-        Given("A previously Flyway migrated tenant store database on the latest version", () -> {
-            given(databaseStateVerifier.isFlywayPresent(tenantStoreDataSource)).willReturn(true);
-            given(databaseStateVerifier.isTenantStoreOnLatestUpgradableVersion(tenantStoreDataSource)).willReturn(true);
-        });
-        Given("A previously Flyway migrated tenant store database on an earlier version", () -> {
-            given(databaseStateVerifier.isFlywayPresent(tenantStoreDataSource)).willReturn(true);
-            given(databaseStateVerifier.isTenantStoreOnLatestUpgradableVersion(tenantStoreDataSource)).willReturn(false);
+        Given("The tenant store database was last migrated with Flyway", () -> {
+            given(databaseStateVerifier.isFlywayOnly(tenantStoreDataSource)).willReturn(true);
         });
         Given("Liquibase runs the very first time for the default tenant", () -> {
             given(databaseStateVerifier.isFirstLiquibaseMigration(defaultTenantDataSource)).willReturn(true);
         });
-        Given("A previously Flyway migrated default tenant database on the latest version", () -> {
-            given(databaseStateVerifier.isFlywayPresent(defaultTenantDataSource)).willReturn(true);
-            given(databaseStateVerifier.isTenantOnLatestUpgradableVersion(defaultTenantDataSource)).willReturn(true);
+        Given("The default tenant database was last migrated with Flyway", () -> {
+            given(databaseStateVerifier.isFlywayOnly(defaultTenantDataSource)).willReturn(true);
         });
-        Given("A previously Flyway migrated default tenant database on an earlier version", () -> {
-            given(databaseStateVerifier.isFlywayPresent(defaultTenantDataSource)).willReturn(true);
-            given(databaseStateVerifier.isTenantOnLatestUpgradableVersion(defaultTenantDataSource)).willReturn(false);
+        Given("The databases are not on the previous release", () -> {
+            willThrow(new SchemaUpgradeNeededException("Upgrade first")).given(releaseUpgradeVerifier).verify();
         });
 
         When("The database migration process is executed", () -> {
@@ -120,21 +115,21 @@ public class LiquibaseStepDefinitions implements En {
         });
 
         Then("The tenant store upgrade fails with a schema upgrade needed", () -> {
-            assertThat(executionException).isNotNull();
-            verify(liquibaseFactory).create(eq(tenantStoreDataSource), anyString(), anyString());
-            verifyNoMoreInteractions(liquibaseFactory);
-            verifyNoInteractions(initialTenantStoreLiquibase, tenantStoreLiquibase, initialTenantLiquibase, tenantLiquibase);
+            assertThat(executionException).isInstanceOf(SchemaUpgradeNeededException.class)
+                    .hasMessageContaining("Upgrade to Fineract 1.6, then to 1.17.0, first");
+            verifyNoInteractions(liquibaseFactory, tenantDetailsService, tenantDataSourceFactory);
         });
 
         Then("The default tenant upgrade fails with a schema upgrade needed", () -> {
-            assertThat(executionException).isNotNull();
-            verify(liquibaseFactory).create(eq(tenantStoreDataSource), anyString(), anyString());
-            verify(liquibaseFactory).create(eq(tenantStoreDataSource), anyString());
-            verify(liquibaseFactory).create(eq(defaultTenantDataSource), anyString(), anyString(), anyString(), anyString());
-            verifyNoMoreInteractions(liquibaseFactory);
-            verify(initialTenantStoreLiquibase).changeLogSync();
+            assertThat(executionException).hasMessageContaining("defaultTenant")
+                    .hasMessageContaining("Upgrade to Fineract 1.6, then to 1.17.0, first");
             verify(tenantStoreLiquibase).afterPropertiesSet();
             verifyNoInteractions(initialTenantLiquibase, tenantLiquibase);
+        });
+
+        Then("No database is upgraded", () -> {
+            assertThat(executionException).isInstanceOf(SchemaUpgradeNeededException.class).hasMessage("Upgrade first");
+            verifyNoInteractions(liquibaseFactory, tenantDetailsService, tenantDataSourceFactory);
         });
 
         Then("The tenant store and the default tenant gets upgraded from scratch", () -> {
@@ -143,19 +138,13 @@ public class LiquibaseStepDefinitions implements En {
             verify(initialTenantLiquibase).afterPropertiesSet();
             verify(tenantLiquibase).afterPropertiesSet();
         });
-
-        Then("The tenant store and the default tenant gets synced and then upgraded", () -> {
-            verify(initialTenantStoreLiquibase).changeLogSync();
-            verify(tenantStoreLiquibase).afterPropertiesSet();
-            verify(initialTenantLiquibase).changeLogSync();
-            verify(tenantLiquibase).afterPropertiesSet();
-        });
     }
 
     private void initializeLiquibase(boolean liquibaseEnabled) {
         tenantDataSourceFactory = mock(TenantDataSourceFactory.class);
         tenantDetailsService = mock(TenantDetailsService.class);
         databaseStateVerifier = mock(TenantDatabaseStateVerifier.class);
+        releaseUpgradeVerifier = mock(ReleaseUpgradeVerifier.class);
         environment = new MockEnvironment();
 
         liquibaseFactory = mock(ExtendedSpringLiquibaseFactory.class);
@@ -189,6 +178,7 @@ public class LiquibaseStepDefinitions implements En {
                 .willReturn(tenantLiquibase);
 
         tenantDatabaseUpgradeService = new TenantDatabaseUpgradeService(tenantDetailsService, tenantStoreDataSource, fineractProperties,
-                databaseStateVerifier, liquibaseFactory, tenantDataSourceFactory, environment, Arrays.asList(tenantPasswordEncryptor));
+                databaseStateVerifier, liquibaseFactory, tenantDataSourceFactory, environment, releaseUpgradeVerifier,
+                Arrays.asList(tenantPasswordEncryptor));
     }
 }
