@@ -41,10 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.fineract.infrastructure.core.service.Page;
-import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
-import org.apache.fineract.infrastructure.security.service.SqlValidator;
-import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
 import org.apache.fineract.infrastructure.sms.data.SmsData;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageStatusType;
 import org.apache.fineract.infrastructure.sms.exception.SmsNotFoundException;
@@ -351,8 +348,7 @@ class SmsReadPlatformServiceImplTest {
         });
         when(statement.executeQuery()).thenReturn(resultSet(rows));
         final SQLQueryFactory factory = new SQLQueryFactory(new Configuration(templates), () -> connection);
-        return new SmsReadPlatformServiceImpl(mock(JdbcTemplate.class), mock(DatabaseSpecificSQLGenerator.class),
-                mock(PaginationHelper.class), mock(ColumnValidator.class), mock(SqlValidator.class), factory);
+        return new SmsReadPlatformServiceImpl(mock(JdbcTemplate.class), mock(DatabaseSpecificSQLGenerator.class), factory);
     }
 
     private static ResultSet resultSet(final Object[]... rows) {
