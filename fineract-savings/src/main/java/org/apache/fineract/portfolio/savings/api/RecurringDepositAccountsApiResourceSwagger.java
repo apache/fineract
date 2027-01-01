@@ -482,11 +482,17 @@ final class RecurringDepositAccountsApiResourceSwagger {
 
                 @Schema(example = "13")
                 public Long id;
+                @Schema(example = "1 to 24 months")
+                public String description;
                 public GetRecurringDepositAccountsPeriodType periodType;
                 @Schema(example = "181")
                 public Integer fromPeriod;
                 @Schema(example = "365")
                 public Integer toPeriod;
+                @Schema(example = "1000")
+                public BigDecimal amountRangeFrom;
+                @Schema(example = "5000")
+                public BigDecimal amountRangeTo;
                 @Schema(example = "5.5")
                 public Double annualInterestRate;
                 public GetRecurringDepositAccountsAccountChartCurrency currency;
@@ -508,12 +514,26 @@ final class RecurringDepositAccountsApiResourceSwagger {
             public Long id;
             @Schema(example = "[2013, 10, 2]")
             public LocalDate fromDate;
+            @Schema(example = "false")
+            public Boolean isPrimaryGroupingByAmount;
             @Schema(example = "5")
             public Long accountId;
             @Schema(example = "RD000023")
             public String accountNumber;
             public Set<GetRecurringDepositAccountsChartSlabs> chartSlabs;
             public Set<GetRecurringDepositAccountsPeriodTypes> periodTypes;
+        }
+
+        static final class GetRecurringDepositAccountsDepositType {
+
+            private GetRecurringDepositAccountsDepositType() {}
+
+            @Schema(example = "300")
+            public Long id;
+            @Schema(example = "depositAccountType.recurringDeposit")
+            public String code;
+            @Schema(example = "Recurring Deposit")
+            public String value;
         }
 
         @Schema(example = "1")
@@ -527,8 +547,12 @@ final class RecurringDepositAccountsApiResourceSwagger {
         @Schema(example = "Sangamesh N")
         public String clientName;
         @Schema(example = "3")
-        public Long savingsProductId;
+        public Long depositProductId;
         @Schema(example = "RD01")
+        public String depositProductName;
+        @Schema(deprecated = true, description = "Not returned by the API, use depositProductId instead")
+        public Long savingsProductId;
+        @Schema(deprecated = true, description = "Not returned by the API, use depositProductName instead")
         public String savingsProductName;
         @Schema(example = "0")
         public Long fieldOfficerId;
@@ -569,6 +593,25 @@ final class RecurringDepositAccountsApiResourceSwagger {
         public GetRecurringDepositAccountsResponse.GetRecurringDepositAccountsDepositPeriodFrequency depositPeriodFrequency;
         public GetRecurringDepositAccountsResponse.GetRecurringDepositAccountsSummary summary;
         public GetRecurringDepositAccountsAccountChart accountChart;
+        @Schema(example = "[2014, 10, 2]")
+        public LocalDate maturityDate;
+        @Schema(example = "100")
+        public BigDecimal totalOverdueAmount;
+        @Schema(example = "1")
+        public Integer noOfOverdueInstallments;
+        @Schema(example = "false")
+        public Boolean isMandatoryDeposit;
+        @Schema(example = "false")
+        public Boolean allowWithdrawal;
+        @Schema(example = "true")
+        public Boolean adjustAdvanceTowardsFuturePayments;
+        @Schema(example = "false")
+        public Boolean isCalendarInherited;
+        @Schema(example = "false")
+        public Boolean withdrawalFeeForTransfers;
+        @Schema(example = "false")
+        public Boolean withHoldTax;
+        public GetRecurringDepositAccountsDepositType depositType;
     }
 
     @Schema(description = "PutRecurringDepositAccountsAccountIdRequest")
