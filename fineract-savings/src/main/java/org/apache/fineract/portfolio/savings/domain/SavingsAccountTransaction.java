@@ -988,7 +988,7 @@ public final class SavingsAccountTransaction extends AbstractAuditableWithUTCDat
     }
 
     public boolean isAmountOnHoldNotReleased() {
-        return (isAmountOnHold() && getReleaseIdOfHoldAmountTransaction() == null);
+        return isAmountOnHold() && isNotReversed() && getReleaseIdOfHoldAmountTransaction() == null;
     }
 
     public SavingsAccountTransactionDetailsForPostingPeriod toSavingsAccountTransactionDetailsForPostingPeriod(MonetaryCurrency currency,
