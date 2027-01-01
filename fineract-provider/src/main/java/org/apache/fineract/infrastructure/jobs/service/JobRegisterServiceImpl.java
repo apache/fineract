@@ -210,7 +210,7 @@ public class JobRegisterServiceImpl implements JobRegisterService, ApplicationLi
                             }
                         }
                         jobDetail.setTriggerMisfired(false);
-                        this.schedulerWritePlatformService.saveOrUpdate(jobDetail);
+                        this.schedulerWritePlatformService.updateMisfireState(jobDetail);
                     }
                 }
             }
@@ -225,14 +225,11 @@ public class JobRegisterServiceImpl implements JobRegisterService, ApplicationLi
     private void replayMissedRuns() {
         for (final ScheduledJobDetail jobDetail : this.scheduledJobReadService.retrieveAllJobs(fineractProperties.getNodeId())) {
             if (jobDetail.isActiveSchedular() && isInThePast(jobDetail.getNextRunTime())) {
-                final boolean currentlyRunning = jobDetail.isCurrentlyRunning();
                 deleteFromScheduler(jobDetail);
                 scheduleJob(jobDetail, true);
-                // a manually started run may be in progress: keep the veto that stops a second one
-                jobDetail.setCurrentlyRunning(currentlyRunning);
             }
             jobDetail.setTriggerMisfired(false);
-            this.schedulerWritePlatformService.saveOrUpdate(jobDetail);
+            this.schedulerWritePlatformService.updateReplayMissedRunsState(jobDetail);
         }
     }
 
