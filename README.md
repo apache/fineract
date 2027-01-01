@@ -80,6 +80,33 @@ Follow these steps to quickly set up and run Apache Fineract locally.
 > Use the appropriate zone for your environment. Unset `JAVA_TOOL_OPTIONS`
 > after the setup session if you no longer need the override.
 
+### PostgreSQL credential configuration
+
+By default, Fineract connects to PostgreSQL on `localhost:5432` with username `root` and password `postgres`
+for both the tenant store database (`fineract_tenants`) and the default tenant database (`fineract_default`).
+These defaults match the Docker PostgreSQL command in [Database and tables](#database-and-tables).
+A local PostgreSQL installation typically uses `postgres` as its default superuser and a password you chose
+during installation, so you will usually need to override the credentials as described below.
+
+#### Creating the databases with Gradle
+
+The `createPGDB` and `dropPGDB` tasks always connect to `jdbc:postgresql://localhost:5432/` using
+`project.ext.pgUser` and `project.ext.pgPassword` from `fineract-provider/build.gradle` (default username:
+`root`, default password: `postgres`).
+
+If your local PostgreSQL credentials differ from these defaults, either:
+
+1. Create the databases yourself with `psql` or any PostgreSQL client using an administrator account, and skip
+   `createPGDB`:
+
+   ```sql
+   CREATE DATABASE fineract_tenants;
+   CREATE DATABASE fineract_default;
+   ```
+
+2. Or temporarily edit `project.ext.pgUser` and `project.ext.pgPassword` in `fineract-provider/build.gradle`
+   (around lines 220–221) before running `createPGDB`, and do not commit your local credentials.
+
 ```bash
 # get code
 git clone https://github.com/apache/fineract.git
@@ -88,7 +115,37 @@ cd fineract
 # create dbs
 ./gradlew createPGDB -PdbName=fineract_tenants
 ./gradlew createPGDB -PdbName=fineract_default
+```
 
+#### Configuring runtime credentials
+
+If your PostgreSQL server uses different credentials, set the environment variables below **in the same
+terminal session before starting Fineract**. Skip this step if you use the default username and password above
+or the Docker PostgreSQL command linked above.
+
+**Linux / macOS:**
+```bash
+export FINERACT_HIKARI_USERNAME="<your_postgres_username>"
+export FINERACT_HIKARI_PASSWORD="<your_postgres_password>"
+export FINERACT_DEFAULT_TENANTDB_UID="<your_postgres_username>"
+export FINERACT_DEFAULT_TENANTDB_PWD="<your_postgres_password>"
+```
+
+**Windows (PowerShell):**
+```powershell
+$env:FINERACT_HIKARI_USERNAME="<your_postgres_username>"
+$env:FINERACT_HIKARI_PASSWORD="<your_postgres_password>"
+$env:FINERACT_DEFAULT_TENANTDB_UID="<your_postgres_username>"
+$env:FINERACT_DEFAULT_TENANTDB_PWD="<your_postgres_password>"
+```
+
+- `FINERACT_HIKARI_*` configures the tenant store connection; also override `FINERACT_HIKARI_JDBC_URL` if the host,
+  port, or database name differs from `jdbc:postgresql://localhost:5432/fineract_tenants`.
+- `FINERACT_DEFAULT_TENANTDB_*` seeds the default tenant's connection entry during the first database
+  initialization. On an already-initialized database, the credentials stored in the tenant store are used
+  instead, so set these variables correctly before the first startup.
+  
+```bash
 # start backend
 ./gradlew devRun
 ```
