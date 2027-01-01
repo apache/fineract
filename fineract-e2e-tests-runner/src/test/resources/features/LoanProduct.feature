@@ -285,3 +285,20 @@ Feature: LoanProduct
       | lp_field_name       | lp_invalid_field_value   | lp_error_message                                                                   |
       | delinquencyBucketId | "WC_DELINQUENCY_BUCKET"  | "The parameter `delinquencyBucketId` must reference a REGULAR delinquency bucket." |
 
+  @FINERACT-2052
+  Scenario: Verify loan creation on a loan product without min/max constraints does not dirty or update the product row
+    When Admin sets the business date to "01 January 2024"
+    And Admin creates a client with random data
+    And Admin creates a new Loan Product without min max constraints
+    And Admin creates a new Loan using the created Loan Product on "01 January 2024" with principal "1000"
+    Then Loan status will be "SUBMITTED_AND_PENDING_APPROVAL"
+    And the created Loan Product still has null min max constraints in API and database without product row update
+
+  @FINERACT-2052
+  Scenario: Verify loan creation enforces configured min/max constraints on a loan product
+    When Admin sets the business date to "01 January 2024"
+    And Admin creates a client with random data
+    And Admin creates a new Loan Product
+    And Admin creates a new Loan using the created Loan Product on "01 January 2024" with principal "1000"
+    Then Loan status will be "SUBMITTED_AND_PENDING_APPROVAL"
+    And Admin fails to create a new Loan using the created Loan Product on "01 January 2024" with principal "50" and gets a 400 error
