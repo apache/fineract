@@ -334,7 +334,9 @@ public class TaxValidator {
     public void validateTaxComponentForUpdate(final TaxComponent taxComponent) {
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
         final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(TAX_COMPONENT);
-        validateGroupTotal(taxComponent.getTaxGroupMappings(), baseDataValidator, GROUP_TOTAL + TaxApiConstants.percentageParamName);
+        taxComponent.getTaxGroupMappings().stream().map(TaxGroupMappings::getTaxGroup).distinct()
+                .forEach(taxGroup -> validateGroupTotal(taxGroup.getTaxGroupMappings(), baseDataValidator,
+                        GROUP_TOTAL + TaxApiConstants.percentageParamName));
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
     }
 
@@ -418,7 +420,10 @@ public class TaxValidator {
     private void validateGroupTotal(final Set<TaxGroupMappings> taxMappings, final DataValidatorBuilder baseDataValidator,
             final String paramenter) {
         for (TaxGroupMappings groupMappingsOne : taxMappings) {
-            Collection<LocalDate> dates = groupMappingsOne.getTaxComponent().allStartDates();
+            Collection<LocalDate> dates = new ArrayList<>(groupMappingsOne.getTaxComponent().allStartDates());
+            if (groupMappingsOne.startDate() != null) {
+                dates.add(groupMappingsOne.startDate());
+            }
             for (LocalDate date : dates) {
                 LocalDate applicableDate = date.plusDays(1);
                 BigDecimal total = BigDecimal.ZERO;
