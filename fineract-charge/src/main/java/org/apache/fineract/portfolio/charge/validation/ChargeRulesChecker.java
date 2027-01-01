@@ -19,6 +19,7 @@
 package org.apache.fineract.portfolio.charge.validation;
 
 import jakarta.validation.ConstraintValidatorContext;
+import java.math.BigDecimal;
 import java.util.Arrays;
 import org.apache.fineract.portfolio.charge.domain.ChargeAppliesTo;
 import org.apache.fineract.portfolio.charge.domain.ChargeCalculationType;
@@ -40,6 +41,8 @@ final class ChargeRulesChecker {
     static final String FREE_WITHDRAWAL_FREQUENCY = "freeWithdrawalFrequency";
     static final String RESTART_COUNT_FREQUENCY = "restartCountFrequency";
     static final String COUNT_FREQUENCY_TYPE = "countFrequencyType";
+    static final String MIN_CAP = "minCap";
+    static final String MAX_CAP = "maxCap";
 
     private static final String MSG_PREFIX = "{org.apache.fineract.portfolio.charge.";
 
@@ -111,5 +114,12 @@ final class ChargeRulesChecker {
     static boolean violation(final ConstraintValidatorContext context, final String template, final String property) {
         context.buildConstraintViolationWithTemplate(template).addPropertyNode(property).addConstraintViolation();
         return false;
+    }
+
+    static boolean checkMinAndMaxCap(final BigDecimal minCap, final BigDecimal maxCap, final ConstraintValidatorContext context) {
+        if (minCap != null && maxCap != null && minCap.compareTo(maxCap) > 0) {
+            return violation(context, MSG_PREFIX + "min-cap.greater-than-max-cap}", MIN_CAP);
+        }
+        return true;
     }
 }

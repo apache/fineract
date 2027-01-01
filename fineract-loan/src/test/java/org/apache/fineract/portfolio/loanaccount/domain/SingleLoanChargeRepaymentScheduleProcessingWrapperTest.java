@@ -175,6 +175,7 @@ public class SingleLoanChargeRepaymentScheduleProcessingWrapperTest {
         when(charge.isPenalty()).thenReturn(penalty);
         Loan loan = mock(Loan.class);
         when(loan.isInterestBearing()).thenReturn(false);
+        when(loan.getCurrency()).thenReturn(currency);
 
         return loanChargeService.create(loan, charge, new BigDecimal(1000), new BigDecimal(10), ChargeTimeType.SPECIFIED_DUE_DATE,
                 ChargeCalculationType.FLAT, LocalDate.of(2023, 1, 15), ChargePaymentMode.REGULAR, 1, null, null);
@@ -190,6 +191,7 @@ public class SingleLoanChargeRepaymentScheduleProcessingWrapperTest {
         when(charge.getMaxCap()).thenReturn(maxCap);
         Loan loan = mock(Loan.class);
         when(loan.isInterestBearing()).thenReturn(false);
+        when(loan.getCurrency()).thenReturn(currency);
 
         return loanChargeService.create(loan, charge, new BigDecimal(1000), new BigDecimal(10), ChargeTimeType.SPECIFIED_DUE_DATE,
                 ChargeCalculationType.PERCENT_OF_AMOUNT, LocalDate.of(2023, 1, 15), ChargePaymentMode.REGULAR, 1, BigDecimal.ZERO, null);
