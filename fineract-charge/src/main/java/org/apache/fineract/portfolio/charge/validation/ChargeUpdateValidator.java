@@ -83,14 +83,19 @@ final class ChargeUpdateValidator implements ConstraintValidator<ValidChargeUpda
                 : charge.getChargeTimeType();
         final Integer effectiveChargeCalculationType = request.getChargeCalculationType() != null ? request.getChargeCalculationType()
                 : charge.getChargeCalculation();
-        final Integer effectiveFeeInterval = request.getFeeInterval() != null ? request.getFeeInterval() : charge.getFeeInterval();
-        final Integer effectiveFeeFrequency = request.getFeeFrequency() != null ? request.getFeeFrequency() : charge.getFeeFrequency();
+        final Integer effectiveFeeInterval = request.isFeeIntervalProvided() ? request.getFeeInterval() : charge.getFeeInterval();
+        final Integer effectiveFeeFrequency = request.isFeeFrequencyProvided() ? request.getFeeFrequency() : charge.getFeeFrequency();
 
         if (StringUtils.isNotBlank(request.getFeeOnMonthDay()) && request.feeOnMonthDayAsMonthDay() == null) {
             valid = violation(context, MSG_PREFIX + "fee-on-month-day.invalid}", FEE_ON_MONTH_DAY);
         }
 
         if (effectiveFeeFrequency != null && effectiveFeeInterval == null) {
+            valid = violation(context, MSG_PREFIX + "fee-interval.not-null}", FEE_INTERVAL);
+        }
+
+        if (ChargeTimeType.fromInt(effectiveChargeTimeType).isMonthlyFee() && request.isFeeIntervalProvided()
+                && effectiveFeeInterval == null) {
             valid = violation(context, MSG_PREFIX + "fee-interval.not-null}", FEE_INTERVAL);
         }
 
