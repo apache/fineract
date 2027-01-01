@@ -128,13 +128,17 @@ import org.apache.fineract.portfolio.savings.service.SavingsAccountApplicationTr
 import org.apache.fineract.portfolio.savings.service.SavingsAccountApplicationTransitionValidator;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountChargeReadPlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountChargeReadPlatformServiceImpl;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountChargeWritePlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountDomainService;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountHoldBlockWritePlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestCalculationService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestCalculationServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestPostingReadService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestPostingReadServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestPostingService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestPostingServiceImpl;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountInterestWritePlatformService;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountLifecycleWritePlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountPostInterestService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountPostInterestServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountReadPlatformService;
@@ -143,6 +147,8 @@ import org.apache.fineract.portfolio.savings.service.SavingsAccountTemplateReadP
 import org.apache.fineract.portfolio.savings.service.SavingsAccountTemplateReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountTransactionReadService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountTransactionReadServiceImpl;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountTransactionWritePlatformService;
+import org.apache.fineract.portfolio.savings.service.SavingsAccountWriteHelper;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountWritePlatformService;
 import org.apache.fineract.portfolio.savings.service.SavingsAccountWritePlatformServiceJpaRepositoryImpl;
 import org.apache.fineract.portfolio.savings.service.SavingsApplicationProcessWritePlatformService;
@@ -500,35 +506,121 @@ public class SavingsConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(SavingsAccountWritePlatformService.class)
-    public SavingsAccountWritePlatformService savingsAccountWritePlatformService(PlatformSecurityContext context,
+    @ConditionalOnMissingBean(SavingsAccountWriteHelper.class)
+    public SavingsAccountWriteHelper savingsAccountWriteHelper(PlatformSecurityContext context,
+            SavingsAccountTransactionRepository savingsAccountTransactionRepository,
+            SavingsAccountDomainService savingsAccountDomainService) {
+        return new SavingsAccountWriteHelper(context, savingsAccountTransactionRepository, savingsAccountDomainService);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SavingsAccountTransactionWritePlatformService.class)
+    public SavingsAccountTransactionWritePlatformService savingsAccountTransactionWritePlatformService(PlatformSecurityContext context,
+            SavingsAccountRepositoryWrapper savingAccountRepositoryWrapper,
+            SavingsAccountTransactionRepository savingsAccountTransactionRepository, SavingsAccountAssembler savingAccountAssembler,
+            SavingsAccountInterestCalculationService savingsAccountInterestCalculationService,
+            SavingsAccountTransactionDataValidator savingsAccountTransactionDataValidator,
+            PaymentDetailWritePlatformService paymentDetailWritePlatformService, SavingsAccountDomainService savingsAccountDomainService,
+            NoteRepository noteRepository, AccountTransfersReadPlatformService accountTransfersReadPlatformService,
+            org.apache.fineract.portfolio.client.domain.ClientTransactionRepository clientTransactionRepository,
+            ConfigurationDomainService configurationDomainService,
+            DepositAccountOnHoldTransactionRepository depositAccountOnHoldTransactionRepository, GSIMRepositoy gsimRepository,
+            SavingsAccountPostInterestService savingsAccountPostInterestService, ExternalIdFactory externalIdFactory,
+            SavingsAccountWriteHelper savingsAccountWriteHelper) {
+        return new SavingsAccountTransactionWritePlatformService(context, savingAccountRepositoryWrapper,
+                savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountInterestCalculationService,
+                savingsAccountTransactionDataValidator, paymentDetailWritePlatformService, savingsAccountDomainService, noteRepository,
+                accountTransfersReadPlatformService, clientTransactionRepository, configurationDomainService,
+                depositAccountOnHoldTransactionRepository, gsimRepository, savingsAccountPostInterestService, externalIdFactory,
+                savingsAccountWriteHelper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SavingsAccountInterestWritePlatformService.class)
+    public SavingsAccountInterestWritePlatformService savingsAccountInterestWritePlatformService(
+            SavingsAccountRepositoryWrapper savingAccountRepositoryWrapper,
+            SavingsAccountTransactionRepository savingsAccountTransactionRepository, SavingsAccountAssembler savingAccountAssembler,
+            SavingsAccountInterestCalculationService savingsAccountInterestCalculationService,
+            SavingsAccountTransactionDataValidator savingsAccountTransactionDataValidator,
+            ConfigurationDomainService configurationDomainService, BusinessEventNotifierService businessEventNotifierService,
+            SavingsAccountInterestPostingService savingsAccountInterestPostingService,
+            SavingsAccountPostInterestService savingsAccountPostInterestService, ExternalIdFactory externalIdFactory,
+            SavingsAccountWriteHelper savingsAccountWriteHelper) {
+        return new SavingsAccountInterestWritePlatformService(savingAccountRepositoryWrapper, savingsAccountTransactionRepository,
+                savingAccountAssembler, savingsAccountInterestCalculationService, savingsAccountTransactionDataValidator,
+                configurationDomainService, businessEventNotifierService, savingsAccountInterestPostingService,
+                savingsAccountPostInterestService, externalIdFactory, savingsAccountWriteHelper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SavingsAccountChargeWritePlatformService.class)
+    public SavingsAccountChargeWritePlatformService savingsAccountChargeWritePlatformService(PlatformSecurityContext context,
+            SavingsAccountRepositoryWrapper savingAccountRepositoryWrapper,
+            SavingsAccountTransactionRepository savingsAccountTransactionRepository, SavingsAccountAssembler savingAccountAssembler,
+            SavingsAccountInterestCalculationService savingsAccountInterestCalculationService,
+            SavingsAccountChargeDataValidator savingsAccountChargeDataValidator, NoteRepository noteRepository,
+            ChargeRepositoryWrapper chargeRepository, SavingsAccountChargeRepositoryWrapper savingsAccountChargeRepository,
+            HolidayRepositoryWrapper holidayRepository, WorkingDaysRepositoryWrapper workingDaysRepository,
+            ConfigurationDomainService configurationDomainService,
+            DepositAccountOnHoldTransactionRepository depositAccountOnHoldTransactionRepository,
+            SavingsAccountPostInterestService savingsAccountPostInterestService,
+            SavingsAccountTransactionWritePlatformService savingsAccountTransactionWritePlatformService,
+            SavingsAccountWriteHelper savingsAccountWriteHelper) {
+        return new SavingsAccountChargeWritePlatformService(context, savingAccountRepositoryWrapper, savingsAccountTransactionRepository,
+                savingAccountAssembler, savingsAccountInterestCalculationService, savingsAccountChargeDataValidator, noteRepository,
+                chargeRepository, savingsAccountChargeRepository, holidayRepository, workingDaysRepository, configurationDomainService,
+                depositAccountOnHoldTransactionRepository, savingsAccountPostInterestService, savingsAccountTransactionWritePlatformService,
+                savingsAccountWriteHelper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SavingsAccountHoldBlockWritePlatformService.class)
+    public SavingsAccountHoldBlockWritePlatformService savingsAccountHoldBlockWritePlatformService(PlatformSecurityContext context,
+            SavingsAccountRepositoryWrapper savingAccountRepositoryWrapper,
+            SavingsAccountTransactionRepository savingsAccountTransactionRepository, SavingsAccountAssembler savingAccountAssembler,
+            SavingsAccountTransactionDataValidator savingsAccountTransactionDataValidator,
+            SavingsAccountDomainService savingsAccountDomainService, ExternalIdFactory externalIdFactory,
+            SavingsAccountWriteHelper savingsAccountWriteHelper) {
+        return new SavingsAccountHoldBlockWritePlatformService(context, savingAccountRepositoryWrapper, savingsAccountTransactionRepository,
+                savingAccountAssembler, savingsAccountTransactionDataValidator, savingsAccountDomainService, externalIdFactory,
+                savingsAccountWriteHelper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SavingsAccountLifecycleWritePlatformService.class)
+    public SavingsAccountLifecycleWritePlatformService savingsAccountLifecycleWritePlatformService(PlatformSecurityContext context,
             SavingsAccountDataValidator fromApiJsonDeserializer, SavingsAccountRepositoryWrapper savingAccountRepositoryWrapper,
             StaffRepositoryWrapper staffRepository, SavingsAccountTransactionRepository savingsAccountTransactionRepository,
             SavingsAccountAssembler savingAccountAssembler,
             SavingsAccountInterestCalculationService savingsAccountInterestCalculationService,
             SavingsAccountTransactionDataValidator savingsAccountTransactionDataValidator,
-            SavingsAccountChargeDataValidator savingsAccountChargeDataValidator,
             PaymentDetailWritePlatformService paymentDetailWritePlatformService, SavingsAccountDomainService savingsAccountDomainService,
-            NoteRepository noteRepository, AccountTransfersReadPlatformService accountTransfersReadPlatformService,
-            org.apache.fineract.portfolio.client.domain.ClientTransactionRepository clientTransactionRepository,
-            AccountAssociationsReadPlatformService accountAssociationsReadPlatformService, ChargeRepositoryWrapper chargeRepository,
-            SavingsAccountChargeRepositoryWrapper savingsAccountChargeRepository, HolidayRepositoryWrapper holidayRepository,
-            WorkingDaysRepositoryWrapper workingDaysRepository, ConfigurationDomainService configurationDomainService,
+            NoteRepository noteRepository, AccountAssociationsReadPlatformService accountAssociationsReadPlatformService,
+            ConfigurationDomainService configurationDomainService,
             DepositAccountOnHoldTransactionRepository depositAccountOnHoldTransactionRepository,
             EntityDatatableChecksWritePlatformService entityDatatableChecksWritePlatformService, AppUserRepositoryWrapper appuserRepository,
             StandingInstructionRepository standingInstructionRepository, BusinessEventNotifierService businessEventNotifierService,
-            GSIMRepositoy gsimRepository, SavingsAccountInterestPostingService savingsAccountInterestPostingService,
-            SavingsAccountPostInterestService savingsAccountPostInterestService,
-            SavingsAccountActivationService savingsAccountActivationService, ExternalIdFactory externalIdFactory) {
-        return new SavingsAccountWritePlatformServiceJpaRepositoryImpl(context, fromApiJsonDeserializer, savingAccountRepositoryWrapper,
+            GSIMRepositoy gsimRepository, SavingsAccountActivationService savingsAccountActivationService,
+            SavingsAccountWriteHelper savingsAccountWriteHelper) {
+        return new SavingsAccountLifecycleWritePlatformService(context, fromApiJsonDeserializer, savingAccountRepositoryWrapper,
                 staffRepository, savingsAccountTransactionRepository, savingAccountAssembler, savingsAccountInterestCalculationService,
-                savingsAccountTransactionDataValidator, savingsAccountChargeDataValidator, paymentDetailWritePlatformService,
-                savingsAccountDomainService, noteRepository, accountTransfersReadPlatformService, clientTransactionRepository,
-                accountAssociationsReadPlatformService, chargeRepository, savingsAccountChargeRepository, holidayRepository,
-                workingDaysRepository, configurationDomainService, depositAccountOnHoldTransactionRepository,
+                savingsAccountTransactionDataValidator, paymentDetailWritePlatformService, savingsAccountDomainService, noteRepository,
+                accountAssociationsReadPlatformService, configurationDomainService, depositAccountOnHoldTransactionRepository,
                 entityDatatableChecksWritePlatformService, appuserRepository, standingInstructionRepository, businessEventNotifierService,
-                gsimRepository, savingsAccountInterestPostingService, savingsAccountPostInterestService, savingsAccountActivationService,
-                externalIdFactory);
+                gsimRepository, savingsAccountActivationService, savingsAccountWriteHelper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SavingsAccountWritePlatformService.class)
+    public SavingsAccountWritePlatformService savingsAccountWritePlatformService(
+            SavingsAccountTransactionWritePlatformService savingsAccountTransactionWritePlatformService,
+            SavingsAccountInterestWritePlatformService savingsAccountInterestWritePlatformService,
+            SavingsAccountChargeWritePlatformService savingsAccountChargeWritePlatformService,
+            SavingsAccountHoldBlockWritePlatformService savingsAccountHoldBlockWritePlatformService,
+            SavingsAccountLifecycleWritePlatformService savingsAccountLifecycleWritePlatformService) {
+        return new SavingsAccountWritePlatformServiceJpaRepositoryImpl(savingsAccountTransactionWritePlatformService,
+                savingsAccountInterestWritePlatformService, savingsAccountChargeWritePlatformService,
+                savingsAccountHoldBlockWritePlatformService, savingsAccountLifecycleWritePlatformService);
     }
 
     @Bean
