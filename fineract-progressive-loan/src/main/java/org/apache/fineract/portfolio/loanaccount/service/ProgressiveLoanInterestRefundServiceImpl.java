@@ -53,7 +53,7 @@ public class ProgressiveLoanInterestRefundServiceImpl implements InterestRefundS
     private final EMICalculator emiCalculator;
     private final LoanAssembler loanAssembler;
     private final LoanScheduleService loanScheduleService;
-    private final LoanUtilService loanUtilService;
+    private final ILoanUtilService loanUtilService;
     private final LoanTransactionProcessingService loanTransactionProcessingService;
 
     private static void copyTransactionForSimulation(LoanTransaction lt, List<LoanTransaction> collect) {
