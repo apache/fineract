@@ -567,6 +567,28 @@ public class ChargeValidationTest {
         assertThat(validate(request)).containsExactly(CHARGE_CALCULATION_TYPE_INVALID);
     }
 
+    @Test
+    public void updateWeeklySavingsChargeWithNullFeeIntervalFails() {
+        final Charge charge = savingsCharge(ChargeTimeType.WEEKLY_FEE, ChargeCalculationType.FLAT);
+        charge.setFeeInterval(2);
+        givenCharge(charge);
+        final ChargeUpdateRequest request = updateRequest();
+        request.setFeeInterval(null);
+
+        assertThat(validate(request)).containsExactly(FEE_INTERVAL_NOT_NULL);
+    }
+
+    @Test
+    public void updateMonthlySavingsChargeWithNullFeeIntervalFails() {
+        final Charge charge = savingsCharge(ChargeTimeType.MONTHLY_FEE, ChargeCalculationType.FLAT);
+        charge.setFeeInterval(1);
+        givenCharge(charge);
+        final ChargeUpdateRequest request = updateRequest();
+        request.setFeeInterval(null);
+
+        assertThat(validate(request)).containsExactly(FEE_INTERVAL_NOT_NULL);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Set<String> validate(final Object request) {
