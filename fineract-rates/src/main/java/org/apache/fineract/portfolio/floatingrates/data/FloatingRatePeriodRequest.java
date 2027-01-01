@@ -32,6 +32,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 
 @Data
 @NoArgsConstructor
@@ -57,8 +58,7 @@ public class FloatingRatePeriodRequest implements Serializable {
         if (StringUtils.isBlank(this.dateFormat)) {
             return LocalDate.parse(this.fromDate, DateTimeFormatter.ISO_LOCAL_DATE);
         }
-        final Locale parseLocale = StringUtils.isBlank(this.locale) ? Locale.getDefault()
-                : Locale.forLanguageTag(this.locale.replace('_', '-'));
+        final Locale parseLocale = DateUtils.resolveLocale(this.locale);
         final DateTimeFormatter formatter = new DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(this.dateFormat)
                 .toFormatter(parseLocale);
         return LocalDate.parse(this.fromDate, formatter);

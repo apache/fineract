@@ -245,7 +245,7 @@ public class LoanReAgingValidator {
         final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
         final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource("loan.reAge");
 
-        final Locale locale = resolveLocale(reAgePreviewRequest.getLocale());
+        final Locale locale = DateUtils.resolveLocale(reAgePreviewRequest.getLocale());
         final LocalDate startDate = JsonParserHelper.convertFrom(reAgePreviewRequest.getStartDate(), LoanReAgingApiConstants.startDate,
                 reAgePreviewRequest.getDateFormat(), locale);
 
@@ -264,7 +264,7 @@ public class LoanReAgingValidator {
 
     private void validateReAgeOutstandingBalance(final Loan loan, final ReAgePreviewRequest reAgePreviewRequest) {
         final LocalDate businessDate = getBusinessLocalDate();
-        final Locale locale = resolveLocale(reAgePreviewRequest.getLocale());
+        final Locale locale = DateUtils.resolveLocale(reAgePreviewRequest.getLocale());
         final LocalDate startDate = JsonParserHelper.convertFrom(reAgePreviewRequest.getStartDate(), LoanReAgingApiConstants.startDate,
                 reAgePreviewRequest.getDateFormat(), locale);
 
@@ -277,10 +277,6 @@ public class LoanReAgingValidator {
             throw new GeneralPlatformDomainRuleException("error.msg.loan.reage.no.outstanding.balance.to.reage",
                     "Loan cannot be re-aged as there are no outstanding balances to be re-aged", loan.getId());
         }
-    }
-
-    private Locale resolveLocale(final String locale) {
-        return locale != null ? Locale.forLanguageTag(locale.replace('_', '-')) : Locale.getDefault();
     }
 
 }

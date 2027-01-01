@@ -34,6 +34,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
@@ -246,6 +247,14 @@ public class DateUtilsTest {
     @Test
     public void safeMonthDay_november31_clampedTo30() {
         assertEquals(MonthDay.of(11, 30), DateUtils.safeMonthDay(11, 31));
+    }
+
+    @Test
+    public void resolveLocale_normalizesUnderscoresAndDefaultsOnNullOrBlank() {
+        assertEquals(Locale.forLanguageTag("fr-FR"), DateUtils.resolveLocale("fr_FR"));
+        assertEquals(Locale.forLanguageTag("fr-FR"), DateUtils.resolveLocale("fr-FR"));
+        assertEquals(Locale.getDefault(), DateUtils.resolveLocale(null));
+        assertEquals(Locale.getDefault(), DateUtils.resolveLocale("   "));
     }
 
     @Test

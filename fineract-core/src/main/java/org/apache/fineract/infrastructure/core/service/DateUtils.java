@@ -398,8 +398,12 @@ public final class DateUtils {
         }
     }
 
+    public static Locale resolveLocale(final String locale) {
+        return locale == null || locale.isBlank() ? Locale.getDefault() : Locale.forLanguageTag(locale.replace('_', '-'));
+    }
+
     public static LocalDate toLocalDate(String local, String date, String dateFormat) {
-        Locale locale = Locale.forLanguageTag(local.replace('_', '-'));
+        Locale locale = resolveLocale(local);
         String patternISO = dateFormat.replace("y", "u");
         DateTimeFormatter formatter = new DateTimeFormatterBuilder().parseCaseInsensitive().parseLenient().appendPattern(patternISO)
                 .optionalStart().appendPattern(" HH:mm:ss").optionalEnd().parseDefaulting(ChronoField.HOUR_OF_DAY, 0)
