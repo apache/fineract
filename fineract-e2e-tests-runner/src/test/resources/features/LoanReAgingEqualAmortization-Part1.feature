@@ -2249,13 +2249,13 @@ Feature: LoanReAgingEqualAmortization - Part1
       | 3  | 14   | 15 March 2024     | 15 March 2024    | 83.57           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0   | 0.0   | 0.0        | 0.0  | 0.0         |
       | 4  | 17   | 01 April 2024     | 01 April 2024    | 69.64           | 13.93         | 0.12     | 0.0  | 0.0       | 14.05 | 14.05 | 0.0        | 0.0  | 0.0         |
       | 5  | 30   | 01 May 2024       | 01 April 2024    | 55.71           | 13.93         | 0.12     | 0.0  | 0.0       | 14.05 | 14.05 | 14.05      | 0.0  | 0.0         |
-      | 6  | 31   | 01 June 2024      |                  | 41.78           | 13.93         | 0.12     | 0.0  | 0.0       | 14.05 | 6.41  | 6.41       | 0.0  | 7.64        |
+      | 6  | 31   | 01 June 2024      |                  | 41.78           | 13.93         | 0.12     | 0.0  | 0.0       | 14.05 | 6.29  | 6.29       | 0.0  | 7.76        |
       | 7  | 30   | 01 July 2024      |                  | 27.85           | 13.93         | 0.12     | 0.0  | 0.0       | 14.05 | 0.0   | 0.0        | 0.0  | 14.05       |
       | 8  | 31   | 01 August 2024    |                  | 13.92           | 13.93         | 0.12     | 0.0  | 0.0       | 14.05 | 0.0   | 0.0        | 0.0  | 14.05       |
       | 9  | 31   | 01 September 2024 |                  | 0.0             | 13.92         | 0.11     | 0.0  | 0.0       | 14.03 | 0.0   | 0.0        | 0.0  | 14.03       |
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
-      | 100.0         | 1.29     | 0.0  | 0.0       | 101.29 | 51.52 | 20.46      | 0.0  | 49.77       |
+      | 100.0         | 1.29     | 0.0  | 0.0       | 101.29 | 51.4  | 20.34      | 0.0  | 49.89       |
     Then Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 01 January 2024  | Disbursement     | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
@@ -2263,7 +2263,7 @@ Feature: LoanReAgingEqualAmortization - Part1
       | 01 February 2024 | Accrual Activity | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 March 2024    | Re-age           | 84.28  | 83.57     | 0.71     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2024    | Payout Refund    | 34.02  | 33.78     | 0.24     | 0.0  | 0.0       | 49.79        | false    | false    |
-      | 01 April 2024    | Interest Refund  | 0.49   | 0.49      | 0.0      | 0.0  | 0.0       | 49.3         | false    | false    |
+      | 01 April 2024    | Interest Refund  | 0.37   | 0.37      | 0.0      | 0.0  | 0.0       | 49.42        | false    | false    |
     Then Loan Transactions tab has the following new accrual data:
       | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 14 March 2024    | Accrual            | 1.27   | 0.0       | 1.27     | 0.0  | 0.0       | 0.0          | false    | false    |
@@ -2289,7 +2289,7 @@ Feature: LoanReAgingEqualAmortization - Part1
       | 01 February 2024 | Accrual Activity | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 March 2024    | Re-age           | 84.28  | 83.57     | 0.71     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2024    | Payout Refund    | 34.02  | 33.78     | 0.24     | 0.0  | 0.0       | 49.79        | false    | false    |
-      | 01 April 2024    | Interest Refund  | 0.49   | 0.49      | 0.0      | 0.0  | 0.0       | 49.3         | false    | false    |
+      | 01 April 2024    | Interest Refund  | 0.37   | 0.37      | 0.0      | 0.0  | 0.0       | 49.42        | false    | false    |
       | 01 April 2024    | Accrual Activity | 0.12   | 0.0       | 0.12     | 0.0  | 0.0       | 0.0          | false    | false    |
     Then Loan Transactions tab has the following new accrual data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
@@ -4527,13 +4527,13 @@ Feature: LoanReAgingEqualAmortization - Part1
       | 3  | 14   | 15 March 2024     | 15 March 2024    | 83.57           | 0.0           | 0.0      | 0.0  | 0.0       | 0.0   | 0.0   | 0.0        | 0.0  | 0.0         |
       | 4  | 17   | 01 April 2024     | 01 April 2024    | 69.64           | 13.93         | 0.25     | 0.0  | 0.0       | 14.18 | 14.18 | 0.0        | 0.0  | 0.0         |
       | 5  | 30   | 01 May 2024       | 01 April 2024    | 55.71           | 13.93         | 0.25     | 0.0  | 0.0       | 14.18 | 14.18 | 14.18      | 0.0  | 0.0         |
-      | 6  | 31   | 01 June 2024      |                  | 41.78           | 13.93         | 0.25     | 0.0  | 0.0       | 14.18 | 6.43  | 6.43       | 0.0  | 7.75        |
+      | 6  | 31   | 01 June 2024      |                  | 41.78           | 13.93         | 0.25     | 0.0  | 0.0       | 14.18 | 6.2   | 6.2        | 0.0  | 7.98        |
       | 7  | 30   | 01 July 2024      |                  | 27.85           | 13.93         | 0.25     | 0.0  | 0.0       | 14.18 | 0.0   | 0.0        | 0.0  | 14.18       |
       | 8  | 31   | 01 August 2024    |                  | 13.92           | 13.93         | 0.25     | 0.0  | 0.0       | 14.18 | 0.0   | 0.0        | 0.0  | 14.18       |
       | 9  | 31   | 01 September 2024 |                  | 0.0             | 13.92         | 0.26     | 0.0  | 0.0       | 14.18 | 0.0   | 0.0        | 0.0  | 14.18       |
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid  | In advance | Late | Outstanding |
-      | 100.0         | 2.09     | 0.0  | 0.0       | 102.09 | 51.80 | 20.61      | 0.0  | 50.29       |
+      | 100.0         | 2.09     | 0.0  | 0.0       | 102.09 | 51.57 | 20.38      | 0.0  | 50.52       |
     Then Loan Transactions tab has the following data without accruals:
       | Transaction date | Transaction Type       | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 01 January 2024  | Disbursement           | 100.0  | 0.0       | 0.0      | 0.0  | 0.0       | 100.0        | false    | false    |
@@ -4541,7 +4541,7 @@ Feature: LoanReAgingEqualAmortization - Part1
       | 01 February 2024 | Accrual Activity       | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 March 2024    | Re-age                 | 85.08  | 83.57     | 1.51     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2024    | Merchant Issued Refund | 34.02  | 33.52     | 0.5      | 0.0  | 0.0       | 50.05        | false    | false    |
-      | 01 April 2024    | Interest Refund        | 0.77   | 0.77      | 0.0      | 0.0  | 0.0       | 49.28        | false    | false    |
+      | 01 April 2024    | Interest Refund        | 0.54   | 0.54      | 0.0      | 0.0  | 0.0       | 49.51        | false    | false    |
     Then Loan Transactions tab has the following new accrual data:
       | Transaction date | Transaction Type   | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
       | 14 March 2024    | Accrual            | 1.27   | 0.0       | 1.27     | 0.0  | 0.0       | 0.0          | false    | false    |
@@ -4572,7 +4572,7 @@ Feature: LoanReAgingEqualAmortization - Part1
       | 01 February 2024 | Accrual Activity       | 0.58   | 0.0       | 0.58     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 15 March 2024    | Re-age                 | 85.08  | 83.57     | 1.51     | 0.0  | 0.0       | 0.0          | false    | false    |
       | 01 April 2024    | Merchant Issued Refund | 34.02  | 33.52     | 0.5      | 0.0  | 0.0       | 50.05        | false    | false    |
-      | 01 April 2024    | Interest Refund        | 0.77   | 0.77      | 0.0      | 0.0  | 0.0       | 49.28        | false    | false    |
+      | 01 April 2024    | Interest Refund        | 0.54   | 0.54      | 0.0      | 0.0  | 0.0       | 49.51        | false    | false    |
       | 01 April 2024    | Accrual Activity       | 0.25   | 0.0       | 0.25     | 0.0  | 0.0       | 0.0          | false    | false    |
     Then Loan Transactions tab has the following new accrual data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted | Replayed |
