@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 import com.querydsl.sql.Configuration;
 import com.querydsl.sql.MySQLTemplates;
 import com.querydsl.sql.PostgreSQLTemplates;
+import com.querydsl.sql.SQLBindings;
 import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
 import java.sql.Connection;
@@ -60,7 +61,10 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.mockito.stubbing.Answer;
 
-/** Runs the office listing query through a real QueryDSL factory, so the generated SQL is checked on both dialects. */
+/**
+ * Runs the office listing and dropdown queries through a real QueryDSL factory, so the generated SQL is checked on both
+ * dialects.
+ */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class OfficeReadPlatformServiceImplTest {
@@ -148,6 +152,40 @@ class OfficeReadPlatformServiceImplTest {
         final SearchParameters params = SearchParameters.builder().orderBy("parent_id").build();
         assertThatThrownBy(() -> service(PostgreSQLTemplates.builder().build()).retrieveAllOffices(false, params))
                 .isInstanceOf(InputValidationException.class).hasMessage("Input validation error: invalid orderBy value 'parent_id'");
+    }
+
+    @ParameterizedTest
+    @MethodSource("templates")
+    void retrievesDropdownOfficesScopedToUserHierarchy(final SQLTemplates templates) throws SQLException {
+        when(statement.executeQuery())
+                .thenReturn(resultSet(new Object[] { 2L, "....North", "North" }, new Object[] { 3L, "........Alpha", "Alpha" }));
+
+        final Collection<OfficeData> offices = service(templates).retrieveAllOfficesForDropdown();
+
+        assertThat(offices).extracting(OfficeData::getId, OfficeData::getName, OfficeData::getNameDecorated, OfficeData::getHierarchy)
+                .containsExactly(tuple(2L, "North", "....North", null), tuple(3L, "Alpha", "........Alpha", null));
+        verify(statement).setString(1, ".2.%");
+    }
+
+    @ParameterizedTest
+    @MethodSource("templates")
+    void returnsEmptyDropdownWhenNoOfficeMatches(final SQLTemplates templates) throws SQLException {
+        when(statement.executeQuery()).thenReturn(resultSet());
+
+        assertThat(service(templates).retrieveAllOfficesForDropdown()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("templates")
+    void buildsDropdownQueryForBothDialects(final SQLTemplates templates) {
+        final SQLQueryFactory factory = new SQLQueryFactory(new Configuration(templates), () -> connection);
+
+        final SQLBindings bindings = OfficeReadPlatformServiceImpl.buildDropdownQuery(factory, ".2.%").getSQL();
+
+        assertThat(bindings.getSQL().replaceAll("\\s+", " ")).startsWith("select o.id, ").contains(
+                "SUBSTRING('........................................', 1, ((LENGTH(o.hierarchy) - LENGTH(REPLACE(o.hierarchy, '.', '')) - 1) * 4))",
+                "o.name from m_office o where o.hierarchy like ?").endsWith("order by o.hierarchy asc");
+        assertThat(bindings.getNullFriendlyBindings()).containsExactly(".2.%");
     }
 
     private OfficeReadPlatformService service(final SQLTemplates templates) {
