@@ -108,6 +108,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 class DatatableWriteServiceImplTest {
 
     private static final String DATATABLE_NAME = "dt_test_loan";
+    private static final String EXPECTED_POSTGRESQL_DATATABLE_EXISTS_SQL = """
+            select "tables".table_name
+            from information_schema.tables "tables"
+            where "tables".table_schema = CURRENT_SCHEMA() and "tables".table_name = ?""";
+    private static final String EXPECTED_MYSQL_DATATABLE_EXISTS_SQL = """
+            select tables.table_name
+            from information_schema.tables tables
+            where tables.table_schema = SCHEMA() and tables.table_name = ?""";
 
     @Mock
     private JdbcTemplate jdbcTemplate;
@@ -205,7 +213,8 @@ class DatatableWriteServiceImplTest {
 
     @Test
     void testRegisterPpiDatatableEvictsTheGlobalConfigurationCache() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
+        when(sqlGenerator.currentSchema()).thenReturn("CURRENT_SCHEMA()");
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), anyString())).thenReturn(List.of(DATATABLE_NAME));
         SQLInsertClause insert = setupRegisterInsertMock();
 
         ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
@@ -218,7 +227,8 @@ class DatatableWriteServiceImplTest {
 
     @Test
     void testRegisterDefaultDatatableDoesNotTouchTheGlobalConfigurationCache() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), anyString())).thenReturn("true");
+        when(sqlGenerator.currentSchema()).thenReturn("CURRENT_SCHEMA()");
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), anyString())).thenReturn(List.of(DATATABLE_NAME));
         SQLInsertClause insert = setupRegisterInsertMock();
 
         ReflectionTestUtils.invokeMethod(datatableSchemaService, "registerDataTable", "m_client", DATATABLE_NAME, null,
@@ -442,7 +452,7 @@ class DatatableWriteServiceImplTest {
         when(fromJsonHelper.extractStringNamed(eq("entitySubType"), eq(payload))).thenReturn("PERSON");
         when(fromJsonHelper.extractStringNamed(eq("apptableName"), eq(payload))).thenReturn("m_client");
         when(fromJsonHelper.extractBooleanNamed(eq("multiRow"), eq(payload))).thenReturn(false);
-        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), eq("dt_charset_test"))).thenReturn("true");
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq("dt_charset_test"))).thenReturn(List.of("dt_charset_test"));
 
         underTest.createDatatable(command);
 
@@ -741,5 +751,41 @@ class DatatableWriteServiceImplTest {
             verify(statement).setInt(2, 42);
             verify(statement).executeUpdate();
         }
+    }
+
+    @Test
+    void testRegisterDatatableChecksTheTableExistsOnPostgreSQL() {
+        assertRegisterDatatableChecksTheTableExists(true, "CURRENT_SCHEMA()", EXPECTED_POSTGRESQL_DATATABLE_EXISTS_SQL);
+    }
+
+    @Test
+    void testRegisterDatatableChecksTheTableExistsOnMySQL() {
+        assertRegisterDatatableChecksTheTableExists(false, "SCHEMA()", EXPECTED_MYSQL_DATATABLE_EXISTS_SQL);
+    }
+
+    @Test
+    void testRegisterDatatableRejectsATableThatDoesNotExist() {
+        when(databaseTypeResolver.isPostgreSQL()).thenReturn(true);
+        when(sqlGenerator.currentSchema()).thenReturn("CURRENT_SCHEMA()");
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(DATATABLE_NAME))).thenReturn(List.of());
+
+        final PlatformDataIntegrityException exception = assertThrows(PlatformDataIntegrityException.class,
+                () -> datatableSchemaService.registerDatatable(DATATABLE_NAME, "m_loan", null));
+
+        assertEquals("error.msg.invalid.datatable", exception.getGlobalisationMessageCode());
+        verify(queryFactory, never()).insert(any(RelationalPath.class));
+    }
+
+    private void assertRegisterDatatableChecksTheTableExists(final boolean postgreSQL, final String currentSchema,
+            final String expectedSql) {
+        when(databaseTypeResolver.isPostgreSQL()).thenReturn(postgreSQL);
+        when(sqlGenerator.currentSchema()).thenReturn(currentSchema);
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(DATATABLE_NAME))).thenReturn(List.of(DATATABLE_NAME));
+        SQLInsertClause insert = setupRegisterInsertMock();
+
+        datatableSchemaService.registerDatatable(DATATABLE_NAME, "m_loan", null);
+
+        verify(jdbcTemplate).queryForList(expectedSql, String.class, DATATABLE_NAME);
+        verify(insert).execute();
     }
 }
