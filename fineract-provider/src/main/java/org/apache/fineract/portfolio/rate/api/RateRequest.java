@@ -37,5 +37,6 @@ public class RateRequest implements Serializable {
     private BigDecimal percentage;
     private Integer productApply;
     private Boolean active;
+    private Long approveUserId;
     private String locale;
 }

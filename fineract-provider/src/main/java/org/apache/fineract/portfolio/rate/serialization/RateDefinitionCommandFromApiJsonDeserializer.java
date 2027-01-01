@@ -45,7 +45,7 @@ public class RateDefinitionCommandFromApiJsonDeserializer {
      * The parameters supported for this command.
      */
     private static final Set<String> SUPPORTED_PARAMETERS = new HashSet<>(
-            Arrays.asList("id", "name", "percentage", "productApply", "active", "approveUser", "locale"));
+            Arrays.asList("id", "name", "percentage", "productApply", "active", "approveUserId", "locale"));
 
     private final FromJsonHelper fromApiJsonHelper;
 
