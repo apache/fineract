@@ -257,6 +257,25 @@ public class ChargesTest extends FeignIntegrationTest {
     }
 
     @Test
+    public void testTrancheChargeCapUpdatePersistsDecimalValues() {
+        final Long chargeId = chargesHelper.createCharge(new ChargeCreateRequest().name(Utils.randomStringGenerator("TRANCHE_CAP_", 8))
+                .chargeAppliesTo(ChargeAppliesTo.LOAN.getValue()).chargeTimeType(ChargeTimeType.TRANCHE_DISBURSEMENT.getValue())
+                .chargeCalculationType(ChargeCalculationType.PERCENT_OF_DISBURSEMENT_AMOUNT.getValue())
+                .chargePaymentMode(ChargePaymentMode.REGULAR.getValue()).currencyCode("USD").locale(LOCALE).penalty(false).active(true)
+                .amount(5.0).minCap(BigDecimal.TEN).maxCap(BigDecimal.valueOf(100))).getResourceId();
+
+        final BigDecimal minCap = new BigDecimal("15.25");
+        final BigDecimal maxCap = new BigDecimal("120.75");
+        final var updated = chargesHelper.updateCharge(chargeId, new ChargeUpdateRequest().locale(LOCALE).minCap(minCap).maxCap(maxCap));
+        Assertions.assertTrue(updated.getChanges().containsKey("minCap"));
+        Assertions.assertTrue(updated.getChanges().containsKey("maxCap"));
+
+        final ChargeData saved = chargesHelper.getCharge(chargeId);
+        Assertions.assertEquals(0, minCap.compareTo(saved.getMinCap()));
+        Assertions.assertEquals(0, maxCap.compareTo(saved.getMaxCap()));
+    }
+
+    @Test
     public void testChargeCreationWithTaxGroup() {
         final PostTaxesComponentsRequest taxComponentRequest = new PostTaxesComponentsRequest()
                 .name(Utils.randomStringGenerator("TAX_COM_", 4)).percentage(12.0f).startDate("01 January 2023").dateFormat("dd MMMM yyyy")

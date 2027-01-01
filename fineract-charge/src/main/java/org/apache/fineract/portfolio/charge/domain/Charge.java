@@ -195,7 +195,7 @@ public class Charge extends AbstractPersistableCustom<Long> {
             }
         }
 
-        if (isPercentageOfDisbursementAmount() || isPercentageOfApprovedAmount()) {
+        if (supportsChargeCaps()) {
             this.minCap = minCap;
             this.maxCap = maxCap;
         }
@@ -241,6 +241,10 @@ public class Charge extends AbstractPersistableCustom<Long> {
 
     public boolean isAllowedClientChargeCalculationType() {
         return ChargeCalculationType.fromInt(this.chargeCalculation).isAllowedClientChargeCalculationType();
+    }
+
+    public boolean supportsChargeCaps() {
+        return isPercentageOfApprovedAmount() || isPercentageOfDisbursementAmount();
     }
 
     public boolean isPercentageOfApprovedAmount() {

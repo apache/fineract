@@ -35,6 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.ChargeCreateRequest;
 import org.apache.fineract.client.models.ChargeCreateResponse;
+import org.apache.fineract.client.models.ChargeUpdateRequest;
 import org.apache.fineract.client.models.GetLoansLoanIdLoanChargeData;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
@@ -296,6 +297,26 @@ public class LoanChargeRoundingTest extends FeignLoanTestBase {
     // -----------------------------
     // HELPERS
     // -----------------------------
+
+    @Test
+    public void shouldApplyUpdatedCapsToNewTrancheCharges() {
+        runAt(DATE, () -> {
+            final Long productId = createMultiDisbursementLoanProduct(0, 1);
+            final List<PostLoansDisbursementData> tranches = List.of(
+                    new PostLoansDisbursementData().expectedDisbursementDate(DATE).principal(new BigDecimal("615")),
+                    new PostLoansDisbursementData().expectedDisbursementDate("01 February 2026").principal(new BigDecimal("385")));
+            final Long chargeId = createPercentageOfTrancheDisbursementCharge(5.0).getResourceId();
+            final BigDecimal minCap = BigDecimal.valueOf(21);
+            final BigDecimal maxCap = BigDecimal.valueOf(26);
+            chargesHelper.updateCharge(chargeId, new ChargeUpdateRequest().locale("en").minCap(minCap).maxCap(maxCap));
+
+            final Long loanId = applyAndApproveMultiTrancheLoan(productId, tranches);
+            addLoanCharge(loanId, chargeId, DATE, 5.0);
+
+            // The uncapped tranche fees are 30.75 and 19.25; the updated caps apply to each tranche.
+            assertBigDecimalListEquals(List.of(minCap, maxCap), extractAndSortAmounts(getLoanChargesByChargeId(loanId, chargeId)));
+        });
+    }
 
     private Long createLoanProduct(int digitsAfterDecimal, int inMultiplesOf) {
         return createLoanProduct(baseLoanProductRequest().digitsAfterDecimal(digitsAfterDecimal).inMultiplesOf(inMultiplesOf));

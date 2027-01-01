@@ -457,6 +457,50 @@ class ChargeWriteServiceImplTest {
         verify(loanProductChargeUsageChecker, never()).isChargeAttachedToLoanProductNotSupportingDownPaymentCharges(any());
     }
 
+    @Test
+    void updatesDecimalCapsOnATrancheDisbursementCharge() {
+        final Charge charge = givenCharge(create(trancheFee()));
+        final BigDecimal minCap = new BigDecimal("15.25");
+        final BigDecimal maxCap = new BigDecimal("120.75");
+
+        final Map<String, Object> changes = update(updateRequest(r -> {
+            r.setMinCap(minCap);
+            r.setMaxCap(maxCap);
+        }));
+
+        assertEquals(minCap, changes.get("minCap"));
+        assertEquals(maxCap, changes.get("maxCap"));
+        assertEquals(minCap, charge.getMinCap());
+        assertEquals(maxCap, charge.getMaxCap());
+
+        assertNull(update(updateRequest(r -> r.setMinCap(null))));
+        assertEquals(minCap, charge.getMinCap());
+        assertEquals(maxCap, charge.getMaxCap());
+    }
+
+    @Test
+    void ignoresCapUpdatesForAnUnsupportedCalculationTypeAndKeepsExistingCaps() {
+        final Charge charge = givenCharge(create(trancheFee()));
+        final Map<String, Object> changes = update(updateRequest(r -> {
+            r.setChargeCalculationType(ChargeCalculationType.FLAT.getValue());
+            r.setMinCap(BigDecimal.ONE);
+            r.setMaxCap(BigDecimal.valueOf(90));
+        }));
+
+        assertFalse(changes.containsKey("minCap"));
+        assertFalse(changes.containsKey("maxCap"));
+        assertEquals(BigDecimal.TEN, charge.getMinCap());
+        assertEquals(BigDecimal.valueOf(100), charge.getMaxCap());
+    }
+
+    private static ChargeCreateRequest trancheFee() {
+        final ChargeCreateRequest request = loanFee(ChargeTimeType.TRANCHE_DISBURSEMENT);
+        request.setChargeCalculationType(ChargeCalculationType.PERCENT_OF_DISBURSEMENT_AMOUNT.getValue());
+        request.setMinCap(BigDecimal.TEN);
+        request.setMaxCap(BigDecimal.valueOf(100));
+        return request;
+    }
+
     // ------------------------------------------------------------- helpers
 
     private Charge create(final ChargeCreateRequest request) {

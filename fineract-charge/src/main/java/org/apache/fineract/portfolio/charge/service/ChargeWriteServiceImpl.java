@@ -412,8 +412,7 @@ public class ChargeWriteServiceImpl implements ChargeWriteService {
             actualChanges.put(ACTIVE_PARAM_NAME, request.getActive());
         }
 
-        // allow min and max cap to be only added to PERCENT_OF_AMOUNT for now
-        if (charge.isPercentageOfApprovedAmount()) {
+        if (charge.supportsChargeCaps()) {
             if (isChangedAmount(request.getMinCap(), charge.getMinCap())) {
                 charge.setMinCap(request.getMinCap());
                 actualChanges.put(MIN_CAP_PARAM_NAME, request.getMinCap());
