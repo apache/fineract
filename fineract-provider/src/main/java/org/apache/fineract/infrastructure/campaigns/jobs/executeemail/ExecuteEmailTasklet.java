@@ -156,11 +156,31 @@ public class ExecuteEmailTasklet implements Tasklet {
                         emailMessage.setErrorMessage(e.getMessage());
                         emailMessage.setStatusType(EmailMessageStatusType.FAILED.getValue());
                         emailMessageRepository.save(emailMessage);
+                    } finally {
+                        deleteGeneratedAttachments(attachmentList);
                     }
                 }
             }
         }
         return RepeatStatus.FINISHED;
+    }
+
+    /**
+     * Removes the report files generated for one message once the mail service has been handed them. Nothing else
+     * clears them, so without this the content root grows by one file per attachment for the life of the instance.
+     *
+     * <p>
+     * A file that cannot be deleted is logged rather than thrown: the message has already been sent, and failing the
+     * batch over leftover scratch output would be the larger problem.
+     */
+    private void deleteGeneratedAttachments(final List<File> attachments) {
+        for (final File attachment : attachments) {
+            try {
+                Files.deleteIfExists(attachment.toPath());
+            } catch (IOException e) {
+                log.warn("Could not delete the generated report attachment {}", attachment.getAbsolutePath(), e);
+            }
+        }
     }
 
     public static boolean isValidEmail(String email) {
@@ -211,8 +231,11 @@ public class ExecuteEmailTasklet implements Tasklet {
                     emailAttachmentFileFormat.getValue(), reportParams, null, emailCampaign.getApprovedBy(), errorLog);
             final Path fileLocation = Path.of(fineractProperties.getContent().getFilesystem().getRootFolder());
             final Path fileName = ReportOutputFiles.resolve(fileLocation, reportName, emailAttachmentFileFormat.getValue());
-            if (!Files.isDirectory(fileLocation)) {
-                Files.createDirectories(fileLocation);
+            // The report now lives in a per-tenant folder, so the directory to create is the file's own parent
+            // rather than the shared content root.
+            final Path reportFolder = fileName.getParent();
+            if (reportFolder != null && !Files.isDirectory(reportFolder)) {
+                Files.createDirectories(reportFolder);
             }
             if (byteArrayOutputStream.size() == 0) {
                 errorLog.append("Pentaho report processing failed, empty output stream created");
