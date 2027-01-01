@@ -22,6 +22,7 @@ import static org.apache.fineract.query.QAccProductMapping.accProductMapping;
 
 import com.querydsl.core.types.dsl.Wildcard;
 import com.querydsl.sql.SQLQueryFactory;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.accounting.common.AccountingConstants;
@@ -93,7 +94,7 @@ public class GLAccountWritePlatformServiceJpaRepositoryImpl implements GLAccount
                 glAccountTagType = retrieveTagId(tagId, accountType);
             }
 
-            final GLAccount glAccount = GLAccount.fromJson(parentGLAccount, command, glAccountTagType);
+            final GLAccount glAccount = assembleGLAccount(parentGLAccount, command, glAccountTagType);
 
             this.glAccountRepository.saveAndFlush(glAccount);
 
@@ -130,7 +131,7 @@ public class GLAccountWritePlatformServiceJpaRepositoryImpl implements GLAccount
             final GLAccount glAccount = this.glAccountRepository.findById(glAccountId)
                     .orElseThrow(() -> new GLAccountNotFoundException(glAccountId));
 
-            final Map<String, Object> changesOnly = glAccount.update(command);
+            final Map<String, Object> changesOnly = applyChanges(glAccount, command);
 
             // is the new parent valid
             if (changesOnly.containsKey(GLAccountJsonInputParams.PARENT_ID.getValue())) {
@@ -173,6 +174,104 @@ public class GLAccountWritePlatformServiceJpaRepositoryImpl implements GLAccount
             final Throwable throwable = dve.getMostSpecificCause();
             handleGLAccountDataIntegrityIssues(command, throwable, dve);
             return CommandProcessingResult.empty();
+        }
+    }
+
+    private static GLAccount assembleGLAccount(final GLAccount parent, final JsonCommand command, final CodeValue glAccountTagType) {
+        final String name = command.stringValueOfParameterNamed(GLAccountJsonInputParams.NAME.getValue());
+        final String glCode = command.stringValueOfParameterNamed(GLAccountJsonInputParams.GL_CODE.getValue());
+        final boolean disabled = command.booleanPrimitiveValueOfParameterNamed(GLAccountJsonInputParams.DISABLED.getValue());
+        final boolean manualEntriesAllowed = command
+                .booleanPrimitiveValueOfParameterNamed(GLAccountJsonInputParams.MANUAL_ENTRIES_ALLOWED.getValue());
+        final Integer usage = command.integerValueSansLocaleOfParameterNamed(GLAccountJsonInputParams.USAGE.getValue());
+        final Integer type = command.integerValueSansLocaleOfParameterNamed(GLAccountJsonInputParams.TYPE.getValue());
+        final String description = command.stringValueOfParameterNamed(GLAccountJsonInputParams.DESCRIPTION.getValue());
+        return new GLAccount().setParent(parent).setName(name).setGlCode(glCode).setDisabled(disabled)
+                .setManualEntriesAllowed(manualEntriesAllowed).setType(type).setUsage(usage).setDescription(description)
+                .setTagId(glAccountTagType);
+    }
+
+    private static Map<String, Object> applyChanges(final GLAccount glAccount, final JsonCommand command) {
+        final Map<String, Object> actualChanges = new LinkedHashMap<>(15);
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.DESCRIPTION.getValue(),
+                glAccount.getDescription());
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.DISABLED.getValue(), glAccount.isDisabled());
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.GL_CODE.getValue(), glAccount.getGlCode());
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.MANUAL_ENTRIES_ALLOWED.getValue(),
+                glAccount.isManualEntriesAllowed());
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.NAME.getValue(), glAccount.getName());
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.PARENT_ID.getValue(), 0L);
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.TYPE.getValue(), glAccount.getType(), true);
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.USAGE.getValue(), glAccount.getUsage(), true);
+        handlePropertyUpdate(glAccount, command, actualChanges, GLAccountJsonInputParams.TAGID.getValue(),
+                glAccount.getTagId() == null ? 0L : glAccount.getTagId().getId());
+        return actualChanges;
+    }
+
+    private static void handlePropertyUpdate(final GLAccount glAccount, final JsonCommand command, final Map<String, Object> actualChanges,
+            final String paramName, final Integer propertyToBeUpdated, final boolean sansLocale) {
+        boolean changeDetected = false;
+        if (sansLocale) {
+            changeDetected = command.isChangeInIntegerSansLocaleParameterNamed(paramName, propertyToBeUpdated);
+        } else {
+            changeDetected = command.isChangeInIntegerParameterNamed(paramName, propertyToBeUpdated);
+        }
+        if (changeDetected) {
+            Integer newValue = null;
+            if (sansLocale) {
+                newValue = command.integerValueSansLocaleOfParameterNamed(paramName);
+            } else {
+                newValue = command.integerValueOfParameterNamed(paramName);
+            }
+            actualChanges.put(paramName, newValue);
+            // now update actual property
+            if (paramName.equals(GLAccountJsonInputParams.TYPE.getValue())) {
+                glAccount.setType(newValue);
+            } else if (paramName.equals(GLAccountJsonInputParams.USAGE.getValue())) {
+                glAccount.setUsage(newValue);
+            }
+        }
+    }
+
+    private static void handlePropertyUpdate(final GLAccount glAccount, final JsonCommand command, final Map<String, Object> actualChanges,
+            final String paramName, final String propertyToBeUpdated) {
+        if (command.isChangeInStringParameterNamed(paramName, propertyToBeUpdated)) {
+            final String newValue = command.stringValueOfParameterNamed(paramName);
+            actualChanges.put(paramName, newValue);
+            // now update actual property
+            if (paramName.equals(GLAccountJsonInputParams.DESCRIPTION.getValue())) {
+                glAccount.setDescription(newValue);
+            } else if (paramName.equals(GLAccountJsonInputParams.GL_CODE.getValue())) {
+                glAccount.setGlCode(newValue);
+            } else if (paramName.equals(GLAccountJsonInputParams.NAME.getValue())) {
+                glAccount.setName(newValue);
+            }
+        }
+    }
+
+    private static void handlePropertyUpdate(final GLAccount glAccount, final JsonCommand command, final Map<String, Object> actualChanges,
+            final String paramName, final Long propertyToBeUpdated) {
+        if (command.isChangeInLongParameterNamed(paramName, propertyToBeUpdated)) {
+            final Long newValue = command.longValueOfParameterNamed(paramName);
+            actualChanges.put(paramName, newValue);
+            // now update actual property
+            if (paramName.equals(GLAccountJsonInputParams.PARENT_ID.getValue())) {
+                // do nothing as this is a nested property
+            }
+        }
+    }
+
+    private static void handlePropertyUpdate(final GLAccount glAccount, final JsonCommand command, final Map<String, Object> actualChanges,
+            final String paramName, final boolean propertyToBeUpdated) {
+        if (command.isChangeInBooleanParameterNamed(paramName, propertyToBeUpdated)) {
+            final Boolean newValue = command.booleanObjectValueOfParameterNamed(paramName);
+            actualChanges.put(paramName, newValue);
+            // now update actual property
+            if (paramName.equals(GLAccountJsonInputParams.MANUAL_ENTRIES_ALLOWED.getValue())) {
+                glAccount.setManualEntriesAllowed(newValue);
+            } else if (paramName.equals(GLAccountJsonInputParams.DISABLED.getValue())) {
+                glAccount.setDisabled(newValue);
+            }
         }
     }
 
