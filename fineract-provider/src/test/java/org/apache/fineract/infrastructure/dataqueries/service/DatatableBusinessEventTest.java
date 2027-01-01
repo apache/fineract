@@ -118,6 +118,8 @@ class DatatableBusinessEventTest {
     private DatatableUtil datatableUtil;
     @Mock
     private SQLQueryFactory queryFactory;
+    @Mock
+    private DatatableConstraintSqlGenerator constraintSqlGenerator;
 
     @InjectMocks
     private DatatableSchemaServiceImpl datatableSchemaService;
