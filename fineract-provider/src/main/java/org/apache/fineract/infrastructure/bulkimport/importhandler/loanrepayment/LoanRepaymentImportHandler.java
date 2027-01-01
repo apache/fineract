@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.infrastructure.bulkimport.importhandler.loanrepayment;
 
-import com.google.common.base.Splitter;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import java.math.BigDecimal;
@@ -39,7 +38,9 @@ import org.apache.fineract.infrastructure.bulkimport.importhandler.ImportHandler
 import org.apache.fineract.infrastructure.bulkimport.importhandler.helper.DateSerializer;
 import org.apache.fineract.infrastructure.core.serialization.GoogleGsonSerializerHelper;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionData;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
+import org.apache.fineract.portfolio.loanproduct.service.LoanEnumerations;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
@@ -99,8 +100,12 @@ public class LoanRepaymentImportHandler implements ImportHandler {
             final String dateFormat) {
         String loanaccountInfo = ImportHandlerUtils.readAsString(LoanRepaymentConstants.LOAN_ACCOUNT_NO_COL, row);
         if (loanaccountInfo != null) {
-            List<String> loanAccountAr = Splitter.on(SEPARATOR).splitToList(loanaccountInfo);
-            loanAccountId = this.loanReadPlatformService.retrieveLoanIdByAccountNumber(loanAccountAr.get(0));
+            String loanAccountNumber = loanaccountInfo;
+            // Only the full template has a Clients sheet, and only the full template adds the status
+            if (workbook.getSheet(TemplatePopulateImportConstants.CLIENT_SHEET_NAME) != null) {
+                loanAccountNumber = removeLoanStatus(loanaccountInfo);
+            }
+            loanAccountId = this.loanReadPlatformService.retrieveLoanIdByAccountNumber(loanAccountNumber);
         }
         BigDecimal repaymentAmount = null;
         if (ImportHandlerUtils.readAsDouble(LoanRepaymentConstants.AMOUNT_COL, row) != null) {
@@ -117,6 +122,17 @@ public class LoanRepaymentImportHandler implements ImportHandler {
         Integer bankNumber = ImportHandlerUtils.readAsInt(LoanRepaymentConstants.BANK_NO_COL, row);
         return LoanTransactionData.importInstance(repaymentAmount, repaymentDate, repaymentTypeId, accountNumber, checkNumber, routingCode,
                 receiptNumber, bankNumber, loanAccountId, EMPTY_STR, row.getRowNum(), locale, dateFormat);
+    }
+
+    // The full template writes "accountNumber-status"
+    private static String removeLoanStatus(final String loanAccountInfo) {
+        for (LoanStatus status : LoanStatus.values()) {
+            String suffix = SEPARATOR + LoanEnumerations.status(status).getValue();
+            if (loanAccountInfo.endsWith(suffix)) {
+                return loanAccountInfo.substring(0, loanAccountInfo.length() - suffix.length());
+            }
+        }
+        return loanAccountInfo;
     }
 
     private Count importEntity(final Workbook workbook, final List<LoanTransactionData> loanRepayments, final String dateFormat,
