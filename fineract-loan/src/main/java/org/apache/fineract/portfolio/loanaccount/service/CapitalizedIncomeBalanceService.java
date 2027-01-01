@@ -18,12 +18,16 @@
  */
 package org.apache.fineract.portfolio.loanaccount.service;
 
+import java.util.List;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepaymentPeriodData;
 
 public interface CapitalizedIncomeBalanceService {
 
     Money calculateCapitalizedIncome(Loan loan);
 
     Money calculateCapitalizedIncomeAdjustment(Loan loan);
+
+    List<LoanTransactionRepaymentPeriodData> findRepaymentPeriodDataByLoanId(Long loanId);
 }
