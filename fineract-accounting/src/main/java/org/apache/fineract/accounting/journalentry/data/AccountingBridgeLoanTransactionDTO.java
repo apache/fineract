@@ -53,5 +53,7 @@ public class AccountingBridgeLoanTransactionDTO {
     private BigDecimal penaltyPaid;
     private LoanChargeDTO loanChargeDTO;
     private boolean loanToLoanTransfer;
+    private BigDecimal unrecognizedIncomePortion;
+    private BigDecimal recognizedInterestIncomePortion;
 
 }

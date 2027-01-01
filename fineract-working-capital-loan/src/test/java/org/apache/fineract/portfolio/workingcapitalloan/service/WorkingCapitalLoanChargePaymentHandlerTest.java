@@ -83,4 +83,20 @@ class WorkingCapitalLoanChargePaymentHandlerTest {
         assertNull(charge.getAmountPaid());
         assertFalse(charge.isPaid());
     }
+
+    @Test
+    @DisplayName("A charged-back charge is paid again only when the charged-back amount is paid too")
+    void chargedBackAmountMustBePaidAgain() {
+        final WorkingCapitalLoanTransaction transaction = mock(WorkingCapitalLoanTransaction.class);
+        final WorkingCapitalLoanCharge charge = charge("100");
+        handler.applyChargePayment(transaction, charge, new BigDecimal("100"));
+        charge.chargeBack(new BigDecimal("60"));
+        assertFalse(charge.isPaid());
+
+        handler.applyChargePayment(transaction, charge, new BigDecimal("20"));
+        assertFalse(charge.isPaid());
+
+        handler.applyChargePayment(transaction, charge, new BigDecimal("40"));
+        assertTrue(charge.isPaid());
+    }
 }

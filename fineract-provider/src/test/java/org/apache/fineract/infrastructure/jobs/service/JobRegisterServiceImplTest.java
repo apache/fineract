@@ -22,12 +22,15 @@ import static org.apache.fineract.infrastructure.jobs.service.MissedRunsFixture.
 import static org.apache.fineract.infrastructure.jobs.service.MissedRunsFixture.midnightDaysAgo;
 import static org.apache.fineract.infrastructure.jobs.service.MissedRunsFixture.missedDailyRuns;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Set;
 import org.apache.fineract.infrastructure.jobs.domain.ScheduledJobDetail;
+import org.apache.fineract.infrastructure.jobs.exception.JobAlreadyRunningException;
 import org.junit.jupiter.api.Test;
 
 class JobRegisterServiceImplTest {
@@ -120,6 +123,20 @@ class JobRegisterServiceImplTest {
             // thread processes it (FINERACT-2918). Firing it as "misfire" bypasses that veto, so the replay runs
             // reliably instead of racing the veto check.
             await().atMost(TIMEOUT).untilAsserted(() -> assertThat(fixture.executionCount(JobName.UPDATE_LOAN_ARREARS_AGEING)).isOne());
+        }
+    }
+
+    @Test
+    void executeJobWithParametersRefusesAJobThatIsAlreadyRunning() throws Exception {
+        try (MissedRunsFixture fixture = new MissedRunsFixture(true)) {
+            final ScheduledJobDetail job = fixture.addJob(JobName.LOAN_COB, DAILY_AT_MIDNIGHT,
+                    new Date(System.currentTimeMillis() + 3_600_000));
+            fixture.boot();
+            job.setCurrentlyRunning(true);
+            assertThatThrownBy(() -> fixture.asRequest(() -> fixture.jobRegisterService.executeJobWithParameters(job.getId(), Set.of())))
+                    .isInstanceOf(JobAlreadyRunningException.class)
+                    .hasMessage("Job Loan COB is already running. Wait for it to finish before starting it again.");
+            assertThat(fixture.executionCount(JobName.LOAN_COB)).isZero();
         }
     }
 }

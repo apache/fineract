@@ -23,6 +23,7 @@ import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -81,7 +82,7 @@ public class TableColumnReader {
             }
         } catch (SQLException e) {
             throw new PlatformApiDataValidationException("error.msg.database.access.error",
-                    "Database access error during column validation", e.getMessage(), e);
+                    "Database access error during column validation", "tableName", e);
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
@@ -94,7 +95,7 @@ public class TableColumnReader {
      * so a concurrent lookup before the commit still reads the old structure and would cache it again.
      */
     public void evict(final String tableName) {
-        final String key = cacheKey(tableName);
+        final List<String> key = cacheKey(tableName);
         evictKey(key);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -108,15 +109,15 @@ public class TableColumnReader {
     }
 
     /** Cache key of a table for the current tenant; fails when there is no tenant in context. */
-    public static String cacheKey(final String tableName) {
+    public static List<String> cacheKey(final String tableName) {
         final FineractPlatformTenant tenant = ThreadLocalContextUtil.getTenant();
         if (tenant == null) {
             throw new IllegalStateException("No tenant in context for the table column lookup of " + tableName);
         }
-        return tenant.getTenantIdentifier() + "_" + tableName.toLowerCase(Locale.ROOT);
+        return List.of(tenant.getTenantIdentifier(), tableName.toLowerCase(Locale.ROOT));
     }
 
-    private void evictKey(final String key) {
+    private void evictKey(final List<String> key) {
         final Cache cache = cacheManager.getCache(TABLE_COLUMNS_CACHE_NAME);
         if (cache != null) {
             cache.evict(key);

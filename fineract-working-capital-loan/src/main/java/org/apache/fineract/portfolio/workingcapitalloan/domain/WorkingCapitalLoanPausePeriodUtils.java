@@ -19,10 +19,12 @@
 package org.apache.fineract.portfolio.workingcapitalloan.domain;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import org.apache.fineract.infrastructure.core.domain.AbstractAuditableWithUTCDateTimeCustom;
 
 /**
  * The single implementation of how recorded pauses reshape a schedule period, shared by the breach and the delinquency
@@ -42,6 +44,17 @@ public final class WorkingCapitalLoanPausePeriodUtils {
             return false;
         }
         return !parsedPauseStart.isAfter(existingPauseEnd) && !parsedPauseEnd.isBefore(existingPauseStart);
+    }
+
+    /**
+     * Returns whether the action was recorded after the period was created. The end date that a period keeps for its
+     * previous period does not contain such an action. A missing creation date counts as later.
+     */
+    public static boolean isRecordedAfter(final AbstractAuditableWithUTCDateTimeCustom<Long> action,
+            final AbstractAuditableWithUTCDateTimeCustom<Long> period) {
+        final OffsetDateTime recordedOn = action.getCreatedDate().orElse(null);
+        final OffsetDateTime createdOn = period.getCreatedDate().orElse(null);
+        return recordedOn == null || createdOn == null || !recordedOn.isBefore(createdOn);
     }
 
     /**

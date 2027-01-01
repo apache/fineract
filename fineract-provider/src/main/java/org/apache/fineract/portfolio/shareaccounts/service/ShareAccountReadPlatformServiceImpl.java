@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
+import org.apache.fineract.infrastructure.core.data.OffsetValidator;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
@@ -60,7 +61,6 @@ import org.apache.fineract.portfolio.shareaccounts.data.ShareAccountTransactionD
 import org.apache.fineract.portfolio.shareaccounts.domain.PurchasedSharesStatusType;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountStatusType;
 import org.apache.fineract.portfolio.shareproducts.data.ShareProductData;
-import org.apache.fineract.portfolio.shareproducts.data.ShareProductMarketPriceData;
 import org.apache.fineract.portfolio.shareproducts.service.ShareProductDropdownReadPlatformService;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -92,7 +92,7 @@ public class ShareAccountReadPlatformServiceImpl implements ShareAccountReadPlat
 
         if (productId != null) {
             final ShareProductData productData = (ShareProductData) service.retrieveOne(productId, false);
-            final BigDecimal marketPrice = deriveMarketPrice(productData);
+            final BigDecimal marketPrice = productData.deriveMarketPrice(DateUtils.getBusinessLocalDate());
             final Collection<ChargeData> productCharges = this.chargeReadService.retrieveShareProductCharges(productId, clientOfficeId);
             final Collection<ShareAccountChargeData> charges = convertChargesToShareAccountCharges(productCharges);
             final Collection<EnumOptionData> lockinPeriodFrequencyTypeOptions = this.shareProductDropdownReadPlatformService
@@ -112,21 +112,6 @@ public class ShareAccountReadPlatformServiceImpl implements ShareAccountReadPlat
         return toReturn;
     }
 
-    private BigDecimal deriveMarketPrice(final ShareProductData shareProductData) {
-        BigDecimal marketValue = shareProductData.getUnitPrice();
-        Collection<ShareProductMarketPriceData> marketDataSet = shareProductData.getMarketPrice();
-        if (marketDataSet != null && !marketDataSet.isEmpty()) {
-            LocalDate currentDate = DateUtils.getBusinessLocalDate();
-            for (ShareProductMarketPriceData data : marketDataSet) {
-                LocalDate fromDate = data.getFromDate();
-                if (DateUtils.isBefore(fromDate, currentDate)) {
-                    marketValue = data.getShareValue();
-                }
-            }
-        }
-        return marketValue;
-    }
-
     @Override
     public ShareAccountData retrieveOne(final Long id, final boolean includeTemplate) {
         Collection<ShareAccountChargeData> charges = this.shareAccountChargeReadPlatformService.retrieveAccountCharges(id, "active");
@@ -138,7 +123,7 @@ public class ShareAccountReadPlatformServiceImpl implements ShareAccountReadPlat
         String serviceName = "share" + ProductsApiConstants.READPLATFORM_NAME;
         ShareProductReadPlatformService service = (ShareProductReadPlatformService) this.applicationContext.getBean(serviceName);
         final ShareProductData productData = (ShareProductData) service.retrieveOne(data.getProductId(), false);
-        final BigDecimal currentMarketPrice = deriveMarketPrice(productData);
+        final BigDecimal currentMarketPrice = productData.deriveMarketPrice(DateUtils.getBusinessLocalDate());
         data.setCurrentMarketPrice(currentMarketPrice);
         if (!includeTemplate) {
             Collection<ShareAccountDividendData> dividends = this.retrieveAssociatedDividends(id);
@@ -169,6 +154,7 @@ public class ShareAccountReadPlatformServiceImpl implements ShareAccountReadPlat
 
     @Override
     public Page<AccountData> retrieveAll(final Integer offSet, final Integer limit) {
+        OffsetValidator.validate(offSet);
         final Collection<ShareAccountChargeData> charges = null;
         final Collection<ShareAccountTransactionData> purchasedShares = null;
         ShareAccountMapper mapper = new ShareAccountMapper(charges, purchasedShares);

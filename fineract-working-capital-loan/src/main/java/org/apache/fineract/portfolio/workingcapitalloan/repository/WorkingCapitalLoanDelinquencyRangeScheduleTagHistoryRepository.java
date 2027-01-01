@@ -20,6 +20,7 @@
 package org.apache.fineract.portfolio.workingcapitalloan.repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanDelinquencyRangeSchedule;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanDelinquencyRangeScheduleTagHistory;
@@ -41,6 +42,9 @@ public interface WorkingCapitalLoanDelinquencyRangeScheduleTagHistoryRepository
     List<WorkingCapitalLoanDelinquencyRangeScheduleTagHistory> findByLoanIdOrderByAddedOnDateDesc(Long loanId);
 
     List<WorkingCapitalLoanDelinquencyRangeScheduleTagHistory> findByLoanIdAndLiftedOnDateIsNull(Long loanId);
+
+    List<WorkingCapitalLoanDelinquencyRangeScheduleTagHistory> findByRangeScheduleIn(
+            Collection<WorkingCapitalLoanDelinquencyRangeSchedule> rangeSchedules);
 
     @Query("select max(coalesce(tag.liftedOnDate, tag.addedOnDate)) from WorkingCapitalLoanDelinquencyRangeScheduleTagHistory tag where tag.rangeSchedule = :rangeSchedule")
     LocalDate findLatestTagChangeDate(@Param("rangeSchedule") WorkingCapitalLoanDelinquencyRangeSchedule rangeSchedule);

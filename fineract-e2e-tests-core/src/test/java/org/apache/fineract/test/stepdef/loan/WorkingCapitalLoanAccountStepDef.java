@@ -5141,6 +5141,14 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
                 .chargebackRaisesBreachMinimumPayment(parseNullableBoolean(data.get("breach"))));
     }
 
+    @When("Admin creates a Working Capital Loan Product with the created delinquency bucket and breach and chargeback credit allocation strategy {string} and order {string}")
+    public void createProductWithBucketBreachAndChargebackCreditAllocation(final String strategy, final String order) {
+        createChargebackProduct(buildChargebackProductRequest() //
+                .delinquencyBucketId(testContext().get(TestContextKey.DELINQUENCY_BUCKET_ID)) //
+                .breachId(testContext().get(TestContextKey.WORKING_CAPITAL_BREACH_ID)) //
+                .creditAllocation(List.of(buildCreditAllocation(CHARGEBACK, strategy, order))));
+    }
+
     @When("Admin updates the created Working Capital Loan Product with the following chargeback minimum payment settings:")
     public void updateProductWithChargebackMinimumPaymentSettings(final DataTable table) {
         final Map<String, String> data = table.asMaps().getFirst();
@@ -5793,6 +5801,10 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
             case "feeWaived" -> balance.getFeeWaived();
             case "penaltyWaived" -> balance.getPenaltyWaived();
             case "principalChargedBack" -> balance.getPrincipalChargedBack();
+            case "feeChargedBack" -> balance.getFeeChargedBack();
+            case "penaltyChargedBack" -> balance.getPenaltyChargedBack();
+            case "feeOutstanding" -> balance.getFeeOutstanding();
+            case "penaltyOutstanding" -> balance.getPenaltyOutstanding();
             default -> throw new IllegalArgumentException("Unknown balance field: " + field);
         };
         assertNotNull(actual, "Balance field " + field + " should not be null");

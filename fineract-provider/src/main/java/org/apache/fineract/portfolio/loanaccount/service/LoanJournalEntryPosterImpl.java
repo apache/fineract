@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.loanaccount.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -39,6 +40,8 @@ import org.apache.fineract.accounting.journalentry.data.AdvancedMappingtDTO;
 import org.apache.fineract.accounting.journalentry.data.ChargeTaxDetailDTO;
 import org.apache.fineract.accounting.journalentry.data.LoanChargeDTO;
 import org.apache.fineract.accounting.journalentry.data.LoanChargePaidByDTO;
+import org.apache.fineract.accounting.journalentry.domain.JournalEntryRepository;
+import org.apache.fineract.accounting.journalentry.service.AccountingProcessorHelper;
 import org.apache.fineract.accounting.journalentry.service.ExternalOwnerJournalEntryWriteService;
 import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
@@ -51,6 +54,7 @@ import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationIncomeType;
 import org.apache.fineract.portfolio.loanaccount.domain.AmortizationType;
+import org.apache.fineract.portfolio.loanaccount.domain.AmortizedChargeLifecycleSplit;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMapping;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAmortizationAllocationMappingRepository;
@@ -90,6 +94,7 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
     private final LoanTransactionRepository loanTransactionRepository;
     private final LoanDeferredChargeBalanceRepository loanDeferredChargeBalanceRepository;
     private final GLClosureRepository glClosureRepository;
+    private final JournalEntryRepository journalEntryRepository;
 
     @Override
     public void postJournalEntriesForLoanTransaction(final LoanTransaction loanTransaction, final boolean isAccountTransfer,
@@ -108,12 +113,27 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
     }
 
     @Override
+    public boolean hasJournalEntries(final LoanTransaction loanTransaction) {
+        return !journalEntryRepository.findUnReversedSystemJournalEntriesByTransactionId(
+                AccountingProcessorHelper.LOAN_TRANSACTION_IDENTIFIER + loanTransaction.getId()).isEmpty();
+    }
+
+    @Override
     public boolean isAccountingClosedFor(final LoanTransaction loanTransaction) {
-        if (loanTransaction.getLoan().isAccountingDisabledOnLoanProduct()) {
+        return isAccountingClosedFor(loanTransaction.getLoan(), loanTransaction.getOffice().getId(), loanTransaction.getTransactionDate());
+    }
+
+    @Override
+    public boolean isAccountingClosedFor(final Loan loan, final LocalDate transactionDate) {
+        return isAccountingClosedFor(loan, loan.getOfficeId(), transactionDate);
+    }
+
+    private boolean isAccountingClosedFor(final Loan loan, final Long officeId, final LocalDate transactionDate) {
+        if (loan.isAccountingDisabledOnLoanProduct()) {
             return false;
         }
-        final GLClosure latestClosure = glClosureRepository.getLatestGLClosureByBranch(loanTransaction.getOffice().getId());
-        return latestClosure != null && !DateUtils.isBefore(latestClosure.getClosingDate(), loanTransaction.getTransactionDate());
+        final GLClosure latestClosure = glClosureRepository.getLatestGLClosureByBranch(officeId);
+        return latestClosure != null && !DateUtils.isBefore(latestClosure.getClosingDate(), transactionDate);
     }
 
     @Override
@@ -141,13 +161,19 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
 
         boolean wasChargedOffAtTransactionTime = loan.isChargedOff();
         if (loan.isChargedOff() && loan.getChargedOffOnDate() != null) {
-            // If transaction date is before charge-off date, treat as non-charged-off. Same for an amortized waive
-            // dated on that date: the replayed charge-off no longer includes the fee, so the waive clears it. Same also
-            // for an amortized charge adjustment made on that date before the charge-off, and for the fee income
-            // recognized up to that date, which is not a part of the charge-off release.
-            if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate())
+            // An amortized waive is a charged-off no-op unless apply linked it to the Deferred Charge. That link is
+            // written only when the fee left the current charge-off, including a second waive after undo waive. The
+            // waive date is not used: after contract termination a due-date waive can fall on or before charge-off
+            // while charge-off still includes the fee. Other transactions dated before charge-off stay non-charged-off.
+            // Same for an amortized charge adjustment made on the charge-off date before the charge-off, and for the
+            // fee income recognized up to that date, which is not a part of the charge-off release.
+            if (isAmortizedChargeWaive(loanTransaction)) {
+                if (isLinkedToDeferredCharge(loanTransaction)) {
+                    wasChargedOffAtTransactionTime = false;
+                }
+            } else if (loanTransaction.getTransactionDate().isBefore(loan.getChargedOffOnDate())
                     || (loanTransaction.getTransactionDate().isEqual(loan.getChargedOffOnDate())
-                            && (isAmortizedChargeWaive(loanTransaction) || isAmortizedChargeAdjustmentBeforeChargeOff(loanTransaction)
+                            && (isAmortizedChargeAdjustmentBeforeChargeOff(loanTransaction)
                                     || isDeferredChargeCatchUpAmortization(loanTransaction)))) {
                 wasChargedOffAtTransactionTime = false;
             }
@@ -253,6 +279,8 @@ public class LoanJournalEntryPosterImpl implements LoanJournalEntryPoster {
         transactionDTO.setFeeChargesPortion(loanTransaction.getFeeChargesPortion());
         transactionDTO.setPenaltyChargesPortion(loanTransaction.getPenaltyChargesPortion());
         transactionDTO.setOverPaymentPortion(loanTransaction.getOverPaymentPortion());
+        transactionDTO.setUnrecognizedIncomePortion(loanTransaction.getUnrecognizedIncomePortion());
+        transactionDTO.setRecognizedInterestIncomePortion(AmortizedChargeLifecycleSplit.recognizedInterestIncome(loanTransaction));
 
         // Handle ChargeRefund transactions
         if (transactionDTO.getType().isChargeRefund()) {

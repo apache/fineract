@@ -20,9 +20,12 @@ package org.apache.fineract.batch.exception;
 
 import static org.springframework.core.ResolvableType.forClassWithGenerics;
 
+import jakarta.persistence.PersistenceException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
+import java.sql.SQLException;
 import java.util.InputMismatchException;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
@@ -36,6 +39,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith(MockitoExtension.class)
 class ErrorHandlerTest {
@@ -135,4 +139,14 @@ class ErrorHandlerTest {
         Mockito.verifyNoMoreInteractions(defaultExceptionMapper);
     }
 
+    @Test
+    void aDatabaseErrorDoesNotReturnTheRow() {
+        final String detail = "Failing row contains (5, 100.00)";
+        final var integrity = new DataIntegrityViolationException("insert failed", new SQLException(detail));
+
+        for (final RuntimeException exception : List.of(integrity, new PersistenceException(detail))) {
+            Assertions.assertFalse(ErrorHandler.getMappable(exception).getMessage().contains("Failing row"));
+        }
+        Assertions.assertEquals("own text", ErrorHandler.getMappable(integrity, null, "own text").getMessage());
+    }
 }

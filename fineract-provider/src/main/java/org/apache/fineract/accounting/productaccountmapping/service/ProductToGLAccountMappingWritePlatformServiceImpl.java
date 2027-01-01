@@ -230,7 +230,7 @@ public class ProductToGLAccountMappingWritePlatformServiceImpl implements Produc
                 // liabilities
                 this.loanProductToGLAccountMappingHelper.saveLoanToLiabilityAccountMapping(element,
                         LoanProductAccountingParams.OVERPAYMENT.getValue(), loanProductId, AccrualAccountsForLoan.OVERPAYMENT.getValue());
-                this.loanProductToGLAccountMappingHelper.saveLoanToLiabilityAccountMapping(element,
+                this.loanProductToGLAccountMappingHelper.saveLoanToAssetOrLiabilityAccountMapping(element,
                         LoanProductAccountingParams.DEFERRED_INCOME_LIABILITY.getValue(), loanProductId,
                         AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue());
 

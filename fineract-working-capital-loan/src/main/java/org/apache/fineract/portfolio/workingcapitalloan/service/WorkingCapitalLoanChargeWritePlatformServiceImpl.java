@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -294,6 +295,9 @@ public class WorkingCapitalLoanChargeWritePlatformServiceImpl implements Working
         loanChargeRepository.saveAll(charges);
         allocationRepository.saveAll(touchedAllocations);
         chargePaidByRepository.saveAll(paidByRows);
+        funders.stream().filter(funder -> touchedAllocations.contains(funder.getAllocation()))
+                .forEach(funder -> accountingProcessor.postJournalEntriesForChargesPaidByOverpayment(loan, funder.getTransaction(),
+                        funder.getFundedFees(), funder.getFundedPenalties()));
         adjustTransactionEventPublisher.publishReprocessed(loan.getId(), preSnapshots, funders.stream()
                 .filter(funder -> touchedAllocations.contains(funder.getAllocation())).map(OverpaymentFunder::getTransaction).toList());
 
@@ -483,7 +487,8 @@ public class WorkingCapitalLoanChargeWritePlatformServiceImpl implements Working
         waiverTx.getLoanTransactionRelations().add(relation);
         transactionRepository.saveAndFlush(waiverTx);
 
-        final BigDecimal recognizedPortion = calculateRecognizedWaiverPortion(wcCharge, waivedAmount);
+        final BigDecimal unaccruedAmount = chargeAccrualService.calculateUnaccruedWaivedAmount(wcCharge, wcCharge.getAmountWaived(),
+                waivedAmount);
         final boolean isPenalty = wcCharge.isPenaltyCharge();
         final WorkingCapitalLoanTransactionAllocation allocation = WorkingCapitalLoanTransactionAllocation.forPortions(waiverTx,
                 BigDecimal.ZERO, isPenalty ? BigDecimal.ZERO : waivedAmount, isPenalty ? waivedAmount : BigDecimal.ZERO, BigDecimal.ZERO);
@@ -493,8 +498,7 @@ public class WorkingCapitalLoanChargeWritePlatformServiceImpl implements Working
         loanChargeRepository.saveAndFlush(wcCharge);
         balanceRepository.saveAndFlush(balance);
 
-        accountingProcessor.postJournalEntriesForChargeWaiver(loan, waiverTx, isPenalty ? BigDecimal.ZERO : recognizedPortion,
-                isPenalty ? recognizedPortion : BigDecimal.ZERO,
+        accountingProcessor.postJournalEntriesForChargeWaiver(loan, waiverTx, allocation, unaccruedAmount,
                 transactionFinder.isAfterActiveChargeOffForAccountingRouting(loan, waiverTx));
 
         // A waiver dated to a past due date can land before an active charge-off, which then wrote off a fee the
@@ -505,6 +509,7 @@ public class WorkingCapitalLoanChargeWritePlatformServiceImpl implements Working
         if (transactionFinder.isBeforeActiveChargeOff(loan, waiverTx)) {
             transactionReprocessingService.reprocessTransactions(loan);
             delinquencyClassification = delinquencyRangeScheduleService.reprocessSchedulePeriods(loan);
+            breachScheduleService.syncPeriodsWithChargebacksAfterMaturity(loan);
         }
 
         final LoanStatus oldStatus = loan.getLoanStatus();
@@ -553,19 +558,20 @@ public class WorkingCapitalLoanChargeWritePlatformServiceImpl implements Working
      * A past due date wins over the business date, mirroring the term-loan waiver: the relief is dated to the period
      * the obligation fell due in. With no due date, or one still ahead, the business date is all that is left. Only the
      * transaction is dated back this way - the loan's own lifecycle keeps the business date.
+     *
+     * <p>
+     * A charge that a chargeback made due again was not owed before that chargeback, so its waiver is not dated before
+     * the latest one. An earlier date can put the waiver before a charge-off that did not write off this amount.
      */
     private LocalDate resolveWaiverTransactionDate(final WorkingCapitalLoanCharge wcCharge, final LocalDate businessDate) {
-        return Optional.ofNullable(wcCharge.getDueDate()).filter(dueDate -> dueDate.isBefore(businessDate)).orElse(businessDate);
-    }
-
-    /**
-     * Only the part with a receivable behind it may reach the ledger: what the charge accrued, less what a payment
-     * already consumed of it. The rest is income that was never recognized, so there is nothing to reverse.
-     */
-    private BigDecimal calculateRecognizedWaiverPortion(final WorkingCapitalLoanCharge wcCharge, final BigDecimal waivedAmount) {
-        final BigDecimal accruedAmount = chargeAccrualService.getAccruedAmount(wcCharge);
-        final BigDecimal receivableCharge = MathUtil.subtractToZero(accruedAmount, wcCharge.getAmountPaid());
-        return MathUtil.min(waivedAmount, receivableCharge, true);
+        final LocalDate transactionDate = Optional.ofNullable(wcCharge.getDueDate()).filter(dueDate -> dueDate.isBefore(businessDate))
+                .orElse(businessDate);
+        if (!MathUtil.isGreaterThanZero(wcCharge.getAmountChargedBack())) {
+            return transactionDate;
+        }
+        return relationRepository.findActiveLinkedToCharges(List.of(wcCharge.getId()), List.of(LoanTransactionType.CHARGEBACK)).stream()
+                .map(relation -> relation.getFromTransaction().getTransactionDate()).filter(date -> date.isAfter(transactionDate))
+                .max(Comparator.naturalOrder()).orElse(transactionDate);
     }
 
     private void chargeWaiverEntranceValidation(final WorkingCapitalLoan loan, final WorkingCapitalLoanCharge wcCharge) {

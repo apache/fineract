@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.loanaccount.service;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -43,7 +44,10 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.LoanCloseBu
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanWaiveChargeUndoBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanChargeOffPreBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanTransactionContractTerminationPostBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanTransactionFeeRefundPostBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoChargeOffBusinessEvent;
+import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoContractTerminationBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.investor.domain.ExternalAssetOwnerTransfer;
 import org.apache.fineract.investor.domain.ExternalAssetOwnerTransferLoanMapping;
@@ -63,6 +67,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -81,6 +86,8 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     @Mock
     private ExternalAssetOwnerTransferLoanMappingRepository transferLoanMappingRepository;
     @Mock
+    private LoanDeferredChargeWritePlatformService writePlatformService;
+    @Mock
     private Loan loan;
     @Mock
     private LoanProductRelatedDetail productDetail;
@@ -95,6 +102,9 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     private BusinessEventListener<LoanUndoChargeOffBusinessEvent> undoChargeOffListener;
     private BusinessEventListener<LoanAdjustTransactionBusinessEvent> adjustTransactionListener;
     private BusinessEventListener<LoanWaiveChargeUndoBusinessEvent> waiveChargeUndoListener;
+    private BusinessEventListener<LoanTransactionContractTerminationPostBusinessEvent> contractTerminationListener;
+    private BusinessEventListener<LoanUndoContractTerminationBusinessEvent> undoContractTerminationListener;
+    private BusinessEventListener<LoanTransactionFeeRefundPostBusinessEvent> feeRefundListener;
     private FineractPlatformTenant originalTenant;
 
     @BeforeEach
@@ -106,7 +116,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
                 Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE, BusinessDateType.COB_DATE, BUSINESS_DATE.minusDays(1))));
 
         underTest = new LoanDeferredChargeAmortizationEventService(businessEventNotifierService, processingService, balanceRepository,
-                transferLoanMappingRepository);
+                transferLoanMappingRepository, writePlatformService);
         underTest.addListeners();
 
         final ArgumentCaptor<BusinessEventListener> preListenerCaptor = ArgumentCaptor.forClass(BusinessEventListener.class);
@@ -116,7 +126,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
 
         final ArgumentCaptor<Class> postClassCaptor = ArgumentCaptor.forClass(Class.class);
         final ArgumentCaptor<BusinessEventListener> postListenerCaptor = ArgumentCaptor.forClass(BusinessEventListener.class);
-        verify(businessEventNotifierService, org.mockito.Mockito.times(6)).addPostBusinessEventListener(postClassCaptor.capture(),
+        verify(businessEventNotifierService, org.mockito.Mockito.times(9)).addPostBusinessEventListener(postClassCaptor.capture(),
                 postListenerCaptor.capture());
         final List<Class> postClasses = postClassCaptor.getAllValues();
         final List<BusinessEventListener> postListeners = postListenerCaptor.getAllValues();
@@ -133,6 +143,12 @@ class LoanDeferredChargeAmortizationEventServiceTest {
                 adjustTransactionListener = postListeners.get(i);
             } else if (postClasses.get(i) == LoanWaiveChargeUndoBusinessEvent.class) {
                 waiveChargeUndoListener = postListeners.get(i);
+            } else if (postClasses.get(i) == LoanTransactionContractTerminationPostBusinessEvent.class) {
+                contractTerminationListener = postListeners.get(i);
+            } else if (postClasses.get(i) == LoanUndoContractTerminationBusinessEvent.class) {
+                undoContractTerminationListener = postListeners.get(i);
+            } else if (postClasses.get(i) == LoanTransactionFeeRefundPostBusinessEvent.class) {
+                feeRefundListener = postListeners.get(i);
             }
         }
 
@@ -151,10 +167,9 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     }
 
     @Test
-    void closeListener_releasesWithJournalWhenClosedWithOpenBalances() {
+    void closeListener_releasesWhenClosedWithoutOpenBalances() {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
         when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
-        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
 
         closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));
 
@@ -175,10 +190,9 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     }
 
     @Test
-    void balanceChangedListener_releasesWithJournalWhenOverpaidWithOpenBalances() {
+    void balanceChangedListener_releasesWhenOverpaidWithoutOpenBalances() {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
         when(loan.getStatus()).thenReturn(LoanStatus.OVERPAID);
-        when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of(new LoanDeferredChargeBalance()));
 
         balanceChangedListener.onBusinessEvent(new LoanBalanceChangedBusinessEvent(loan));
 
@@ -205,6 +219,35 @@ class LoanDeferredChargeAmortizationEventServiceTest {
         verify(processingService, never()).processDeferredChargeAmortizationOnLoanChargeOff(any(), any());
         verify(processingService, never()).processDeferredChargeAmortizationOnLoanUndoChargeOff(any());
         verify(processingService, never()).processDeferredChargeAmortizationOnChargeOffReplay(any(), any());
+    }
+
+    @Test
+    void feeRefundListener_splitsTheNewFeeRefundBeforeTheChargeOffIsSettledAgain() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        final LoanTransaction feeRefund = org.mockito.Mockito.mock(LoanTransaction.class);
+        when(feeRefund.getLoan()).thenReturn(loan);
+
+        feeRefundListener.onBusinessEvent(new LoanTransactionFeeRefundPostBusinessEvent(feeRefund));
+
+        final InOrder order = org.mockito.Mockito.inOrder(writePlatformService, processingService);
+        order.verify(writePlatformService).applyFeeRefund(feeRefund);
+        order.verify(processingService).processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(feeRefund);
+    }
+
+    @Test
+    void adjustTransaction_splitsTheReplayedFeeRefundAgain() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+        final LoanTransaction oldFeeRefund = org.mockito.Mockito.mock(LoanTransaction.class);
+        final LoanTransaction newFeeRefund = org.mockito.Mockito.mock(LoanTransaction.class);
+        when(oldFeeRefund.getLoan()).thenReturn(loan);
+        when(oldFeeRefund.isFeeRefund()).thenReturn(true);
+        final LoanAdjustTransactionBusinessEvent.Data adjustData = new LoanAdjustTransactionBusinessEvent.Data(oldFeeRefund);
+        adjustData.setNewTransactionDetail(newFeeRefund);
+
+        adjustTransactionListener.onBusinessEvent(new LoanAdjustTransactionBusinessEvent(adjustData));
+
+        verify(writePlatformService).reapplyFeeRefund(oldFeeRefund, newFeeRefund);
     }
 
     @Test
@@ -246,16 +289,13 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     }
 
     @Test
-    void listeners_skipWhenNoOpenBalances() {
+    void chargeOffPost_skipsWhenNoOpenBalances() {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
-        when(loan.getStatus()).thenReturn(LoanStatus.CLOSED_OBLIGATIONS_MET);
-        when(loan.isChargedOff()).thenReturn(false);
+        when(loan.isChargedOff()).thenReturn(true);
         when(balanceRepository.findAllByLoanIdAndClosedFalse(1L)).thenReturn(List.of());
 
-        closeListener.onBusinessEvent(new LoanCloseBusinessEvent(loan));
         chargeOffPostListener.onBusinessEvent(new LoanChargeOffPostBusinessEvent(chargeOffTransaction));
 
-        verify(processingService, never()).processDeferredChargeAmortizationOnLoanClosure(eq(loan), eq(true));
         verify(processingService, never()).processDeferredChargeAmortizationOnLoanChargeOff(any(), any());
     }
 
@@ -316,7 +356,7 @@ class LoanDeferredChargeAmortizationEventServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = LoanTransactionType.class, names = { "WAIVE_CHARGES", "CHARGE_ADJUSTMENT" })
+    @EnumSource(value = LoanTransactionType.class, names = { "WAIVE_CHARGES", "CHARGE_ADJUSTMENT", "CHARGE_REFUND" })
     void manualUndoOfLifecycleTransaction_releasesRestoredIncomeWhenLoanIsSold(final LoanTransactionType type) {
         when(productDetail.isEnableChargeAmortization()).thenReturn(true);
         when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
@@ -392,5 +432,57 @@ class LoanDeferredChargeAmortizationEventServiceTest {
         undoChargeOffListener.onBusinessEvent(new LoanUndoChargeOffBusinessEvent(chargeOffTransaction));
 
         verify(processingService, never()).processDeferredChargeAmortizationOnLoanUndoChargeOff(any());
+    }
+
+    @Test
+    void contractTermination_releasesWhenTerminatedOnOrBeforeBusinessDate() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isContractTermination()).thenReturn(true);
+        when(chargeOffTransaction.getTypeOf()).thenReturn(LoanTransactionType.CONTRACT_TERMINATION);
+        when(chargeOffTransaction.getTransactionDate()).thenReturn(BUSINESS_DATE);
+
+        contractTerminationListener.onBusinessEvent(new LoanTransactionContractTerminationPostBusinessEvent(chargeOffTransaction));
+
+        verify(processingService).processDeferredChargeAmortizationOnContractTermination(loan, chargeOffTransaction);
+    }
+
+    @Test
+    void contractTermination_skipsReleaseWhenTerminationDateIsAfterBusinessDate() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isContractTermination()).thenReturn(true);
+        when(chargeOffTransaction.getTypeOf()).thenReturn(LoanTransactionType.CONTRACT_TERMINATION);
+        when(chargeOffTransaction.getTransactionDate()).thenReturn(BUSINESS_DATE.plusDays(10));
+
+        contractTerminationListener.onBusinessEvent(new LoanTransactionContractTerminationPostBusinessEvent(chargeOffTransaction));
+
+        verify(processingService, never()).processDeferredChargeAmortizationOnContractTermination(any(), any());
+    }
+
+    @Test
+    void undoContractTermination_restoresWhenLoanActiveAgain() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isContractTermination()).thenReturn(false);
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+        when(chargeOffTransaction.getTypeOf()).thenReturn(LoanTransactionType.CONTRACT_TERMINATION);
+
+        undoContractTerminationListener.onBusinessEvent(new LoanUndoContractTerminationBusinessEvent(chargeOffTransaction));
+
+        verify(processingService).processDeferredChargeAmortizationOnUndoContractTermination(chargeOffTransaction);
+        verify(processingService, never()).processDeferredChargeAmortizationAfterLoanSale(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void undoContractTermination_rereleasesRestoredIncomeWhenLoanIsSold() {
+        when(productDetail.isEnableChargeAmortization()).thenReturn(true);
+        when(loan.isContractTermination()).thenReturn(false);
+        when(loan.getStatus()).thenReturn(LoanStatus.ACTIVE);
+        when(chargeOffTransaction.getTypeOf()).thenReturn(LoanTransactionType.CONTRACT_TERMINATION);
+        mockSoldLoan();
+
+        undoContractTerminationListener.onBusinessEvent(new LoanUndoContractTerminationBusinessEvent(chargeOffTransaction));
+
+        final InOrder inOrder = inOrder(processingService);
+        inOrder.verify(processingService).processDeferredChargeAmortizationOnUndoContractTermination(chargeOffTransaction);
+        inOrder.verify(processingService).processDeferredChargeAmortizationAfterLoanSale(loan, SETTLEMENT_DATE, BUSINESS_DATE, true);
     }
 }

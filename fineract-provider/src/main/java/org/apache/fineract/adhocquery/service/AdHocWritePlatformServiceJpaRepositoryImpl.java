@@ -214,8 +214,7 @@ public class AdHocWritePlatformServiceJpaRepositoryImpl implements AdHocWritePla
                     .withEntityId(adHocId) //
                     .build();
         } catch (final JpaSystemException | DataIntegrityViolationException e) {
-            throw ErrorHandler.getMappable(e, "error.msg.unknown.data.integrity.issue",
-                    "Unknown data integrity issue with resource: " + e.getMostSpecificCause());
+            throw ErrorHandler.getMappable(e, "error.msg.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
         }
     }
 
@@ -237,8 +236,7 @@ public class AdHocWritePlatformServiceJpaRepositoryImpl implements AdHocWritePla
                     .build();
 
         } catch (final JpaSystemException | DataIntegrityViolationException e) {
-            throw ErrorHandler.getMappable(e, "error.msg.unknown.data.integrity.issue",
-                    "Unknown data integrity issue with resource: " + e.getMostSpecificCause());
+            throw ErrorHandler.getMappable(e, "error.msg.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
         }
     }
 
@@ -260,8 +258,7 @@ public class AdHocWritePlatformServiceJpaRepositoryImpl implements AdHocWritePla
                     .build();
 
         } catch (final JpaSystemException | DataIntegrityViolationException e) {
-            throw ErrorHandler.getMappable(e, "error.msg.unknown.data.integrity.issue",
-                    "Unknown data integrity issue with resource: " + e.getMostSpecificCause());
+            throw ErrorHandler.getMappable(e, "error.msg.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
         }
     }
 }

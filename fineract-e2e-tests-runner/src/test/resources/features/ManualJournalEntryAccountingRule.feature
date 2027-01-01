@@ -4,6 +4,7 @@ Feature: Manual journal entries with a fixed account and account tags
   Background:
     When Admin sets the business date to "01 January 2026"
 
+  @TestRailId:C132485
   Scenario Outline: Save a manual journal entry when both accounts match the rule with a fixed <fixed side> account
     Given an accounting rule with a fixed "<fixed side>" account and tags on the other side
     Then a manual journal entry debiting the "<debit>" account and crediting the "<credit>" account is saved
@@ -13,6 +14,7 @@ Feature: Manual journal entries with a fixed account and account tags
       | debit      | fixed  | tagged |
       | credit     | tagged | fixed  |
 
+  @TestRailId:C132486
   Scenario Outline: Reject a manual journal entry with <mismatch> for a rule with a fixed <fixed side> account
     Given an accounting rule with a fixed "<fixed side>" account and tags on the other side
     Then a manual journal entry with debit "<debit>" and credit "<credit>" is rejected with "<error code>" and leaves no lines

@@ -307,18 +307,16 @@ public class LoanProductAssembler {
         if (command.parameterExists(LoanProductConstants.SUPPORTED_INTEREST_REFUND_TYPES)) {
             JsonArray supportedTransactionsForInterestRefund = command
                     .arrayOfParameterNamed(LoanProductConstants.SUPPORTED_INTEREST_REFUND_TYPES);
-            supportedTransactionsForInterestRefund.iterator().forEachRemaining(value -> {
-                supportedInterestRefundTypes.add(LoanSupportedInterestRefundTypes.valueOf(value.getAsString()));
-            });
+            supportedTransactionsForInterestRefund.iterator().forEachRemaining(
+                    value -> supportedInterestRefundTypes.add(LoanSupportedInterestRefundTypes.valueOf(value.getAsString())));
         }
 
         final List<LoanSupportedFeeRefundTypes> supportedFeeRefundTypes = new ArrayList<>();
         if (command.parameterExists(LoanProductConstants.SUPPORTED_FEE_REFUND_TYPES)) {
             final JsonArray supportedTransactionsForFeeRefund = command
                     .arrayOfParameterNamed(LoanProductConstants.SUPPORTED_FEE_REFUND_TYPES);
-            supportedTransactionsForFeeRefund.iterator().forEachRemaining(value -> {
-                supportedFeeRefundTypes.add(LoanSupportedFeeRefundTypes.valueOf(value.getAsString()));
-            });
+            supportedTransactionsForFeeRefund.iterator()
+                    .forEachRemaining(value -> supportedFeeRefundTypes.add(LoanSupportedFeeRefundTypes.valueOf(value.getAsString())));
         }
 
         final LoanChargeOffBehaviour chargeOffBehaviour;

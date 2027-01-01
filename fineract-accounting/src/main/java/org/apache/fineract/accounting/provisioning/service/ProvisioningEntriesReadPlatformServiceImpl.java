@@ -30,7 +30,6 @@ import static org.apache.fineract.query.QMProvisioningCriteriaDefinition.mProvis
 import static org.apache.fineract.query.QMProvisioningHistory.mProvisioningHistory;
 
 import com.querydsl.core.BooleanBuilder;
-import com.querydsl.core.QueryFlag.Position;
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.Ops;
 import com.querydsl.core.types.dsl.CaseBuilder;
@@ -55,6 +54,7 @@ import org.apache.fineract.accounting.provisioning.domain.LoanProductProvisionin
 import org.apache.fineract.accounting.provisioning.domain.LoanProductProvisioningEntryProjection;
 import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntryIdDateProjection;
 import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntryProjection;
+import org.apache.fineract.infrastructure.core.data.OffsetValidator;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.query.QAccGlAccount;
@@ -123,6 +123,8 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
     @Override
     @Transactional(readOnly = true)
     public Page<ProvisioningEntryData> retrieveAllProvisioningEntries(Integer offset, Integer limit) {
+        OffsetValidator.validate(offset);
+
         final QMAppuser created = new QMAppuser("created");
         final QMAppuser modified = new QMAppuser("modified");
 
@@ -240,12 +242,7 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
         if (searchParams.hasLimit()) {
             query.limit(searchParams.getLimit());
             if (searchParams.hasOffset()) {
-                final int offset = searchParams.getOffset();
-                if (offset < 0) {
-                    query.addFlag(Position.END, Expressions.stringTemplate(" offset {0s}", offset));
-                } else {
-                    query.offset(offset);
-                }
+                query.offset(searchParams.getOffset());
             }
         }
 

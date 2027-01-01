@@ -36,6 +36,7 @@ import java.sql.SQLException;
 import java.util.List;
 import javax.sql.DataSource;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -159,6 +160,26 @@ class TableColumnReaderTest {
         underTest.readColumns(TABLE);
 
         verifyMetadataReads(2);
+    }
+
+    @Test
+    void keepsATenantApartFromTheStartOfATableName() {
+        setTenant("a");
+        final Object first = TableColumnReader.cacheKey("b_c");
+        setTenant("a_b");
+
+        assertThat(TableColumnReader.cacheKey("c")).isNotEqualTo(first);
+    }
+
+    @Test
+    void leavesTheDatabaseMessageOutOfTheError() throws SQLException {
+        when(metaData.getColumns(isNull(), isNull(), eq(TABLE), isNull())).thenThrow(new SQLException("stored value"));
+
+        assertThatThrownBy(() -> underTest.readColumns(TABLE)).isInstanceOfSatisfying(PlatformApiDataValidationException.class,
+                e -> assertThat(e.getErrors()).singleElement().satisfies(error -> {
+                    assertThat(error.getParameterName()).isEqualTo("tableName");
+                    assertThat(error.getDefaultUserMessage()).doesNotContain("stored value");
+                }));
     }
 
     @Test

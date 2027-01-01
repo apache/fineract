@@ -113,6 +113,8 @@ public class DepositAccountTransactionWritePlatformService {
         final SavingsAccountTransaction withdrawal = this.depositAccountDomainService.handleWithdrawal(account, fmt, transactionDate,
                 transactionAmount, paymentDetail, true, isRegularTransaction);
 
+        this.depositAccountWriteHelper.saveTransactionNote(account, withdrawal, command);
+
         return new CommandProcessingResultBuilder() //
                 .withEntityId(withdrawal.getId()) //
                 .withOfficeId(account.officeId()) //
@@ -227,8 +229,9 @@ public class DepositAccountTransactionWritePlatformService {
                     .findBySavingsAccountAndReversedFalseOrderByCreatedDateAsc(account);
         }
 
-        account.validateAccountBalanceConstraints(SavingsApiConstants.waiveChargeTransactionAction, depositAccountOnHoldTransactions,
-                false);
+        account.validateAccountBalanceConstraints(SavingsApiConstants.waiveChargeTransactionAction, depositAccountOnHoldTransactions, false,
+                this.configurationDomainService.isForceWithdrawalOnSavingsAccountEnabled(),
+                this.configurationDomainService.getForceWithdrawalOnSavingsAccountLimit());
 
         this.savingAccountRepositoryWrapper.saveAndFlush(account);
 
@@ -325,7 +328,8 @@ public class DepositAccountTransactionWritePlatformService {
         }
 
         account.validateAccountBalanceConstraints("." + SavingsAccountTransactionType.PAY_CHARGE.getCode(),
-                depositAccountOnHoldTransactions, false);
+                depositAccountOnHoldTransactions, false, this.configurationDomainService.isForceWithdrawalOnSavingsAccountEnabled(),
+                this.configurationDomainService.getForceWithdrawalOnSavingsAccountLimit());
 
         this.savingAccountRepositoryWrapper.saveAndFlush(account);
 

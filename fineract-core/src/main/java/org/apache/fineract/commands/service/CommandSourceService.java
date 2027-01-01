@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -232,6 +233,10 @@ public class CommandSourceService {
     public record CommandExecutionResult(CommandProcessingResult result, CommandSource commandSource) {
     }
 
+    /**
+     * Masks the secrets of the request. The command is marked as sanitized only if something was masked: such a command
+     * cannot be run again from what is stored, while one that carries none of the keys is stored complete.
+     */
     private void sanitizeJson(@NonNull CommandSource commandSource, Set<String> sanitizeKeys) {
         if (sanitizeKeys == null || sanitizeKeys.isEmpty()) {
             return;
@@ -249,11 +254,11 @@ public class CommandSourceService {
             sanitizedJson = "";
         } else {
             JsonObject jsonObject = parsedCommand.getAsJsonObject();
-            for (String key : sanitizeKeys) {
-                if (jsonObject.has(key)) {
-                    jsonObject.addProperty(key, COMMAND_MASK_VALUE);
-                }
+            final List<String> keysToMask = sanitizeKeys.stream().filter(jsonObject::has).toList();
+            if (keysToMask.isEmpty()) {
+                return;
             }
+            keysToMask.forEach(key -> jsonObject.addProperty(key, COMMAND_MASK_VALUE));
             sanitizedJson = jsonObject.toString();
         }
         commandSource.setCommandAsJson(sanitizedJson);

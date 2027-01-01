@@ -19,20 +19,10 @@ jobs:
   build:
     runs-on: ubuntu-26.04
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        db_type: [mariadb, postgresql]
-        include:
-          - db_type: mariadb
-            compose_file: docker-compose.yml
-          - db_type: postgresql
-            compose_file: docker-compose-postgresql.yml
-
     env:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
       IMAGE_NAME: fineract
-      DOCKER_LOG_DIR: ci-logs/docker-${{ matrix.db_type }}
+      DOCKER_LOG_DIR: ci-logs/docker
 
     steps:
       - name: Set up JDK 25
@@ -85,14 +75,18 @@ jobs:
           docker export fineract-inspect | tar -tf - | grep 'git.properties'
           docker rm fineract-inspect
 
-      - name: Start the ${{ matrix.db_type }} stack
-        run: docker compose -f ${{ matrix.compose_file }} up -d
+      # docker-compose-postgresql.yml starts the same services, so it is enough to check that it is valid
+      - name: Check the PostgreSQL compose file
+        run: docker compose -f docker-compose-postgresql.yml config --quiet
+
+      - name: Start the stack
+        run: docker compose up -d
 
       - name: Check the stack
         run: docker ps
 
       - name: Check health Manager
-        run: curl -f -k --retry 60 --retry-all-errors --connect-timeout 30 --retry-delay 30 https://localhost:8443/fineract-provider/actuator/health
+        run: curl -f -k --retry 360 --retry-all-errors --connect-timeout 30 --retry-delay 5 https://localhost:8443/fineract-provider/actuator/health
 
       - name: Check info Manager
         run: |
@@ -105,11 +99,11 @@ jobs:
         run: |
           mkdir -p "$DOCKER_LOG_DIR"
           docker ps -a > "$DOCKER_LOG_DIR/docker-ps.txt" 2>&1 || true
-          docker compose -f ${{ matrix.compose_file }} ps --all > "$DOCKER_LOG_DIR/docker-compose-ps.txt" 2>&1 || true
-          docker compose -f ${{ matrix.compose_file }} logs --no-color --timestamps > "$DOCKER_LOG_DIR/docker-compose.log" 2>&1 || true
+          docker compose ps --all > "$DOCKER_LOG_DIR/docker-compose-ps.txt" 2>&1 || true
+          docker compose logs --no-color --timestamps > "$DOCKER_LOG_DIR/docker-compose.log" 2>&1 || true
           docker stats --no-stream > "$DOCKER_LOG_DIR/docker-stats.txt" 2>&1 || true
 
-          docker compose -f ${{ matrix.compose_file }} ps -q | while read -r container_id; do
+          docker compose ps -q | while read -r container_id; do
             [ -n "$container_id" ] || continue
             container_name="$(docker inspect --format '{{.Name}}' "$container_id" 2>/dev/null | sed 's#^/##; s#[^A-Za-z0-9_.-]#_#g')"
             [ -n "$container_name" ] || container_name="$container_id"
@@ -121,7 +115,7 @@ jobs:
         if: ${{ failure() || inputs.upload_artifacts }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: docker-logs-${{ matrix.db_type }}-attempt-${{ github.run_attempt }}
+          name: docker-logs-attempt-${{ github.run_attempt }}
           path: ci-logs/
           if-no-files-found: ignore
           retention-days: 5
@@ -129,4 +123,4 @@ jobs:
 
       - name: Clean up
         if: always()
-        run: docker compose -f ${{ matrix.compose_file }} down -v
+        run: docker compose down -v

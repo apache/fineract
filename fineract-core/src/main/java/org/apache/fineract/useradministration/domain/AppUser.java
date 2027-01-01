@@ -472,11 +472,11 @@ public class AppUser extends AbstractPersistableCustom<Long> implements Platform
                 + "s";
         final String matchPermission = prefix + "_" + resourceType.toUpperCase(java.util.Locale.ROOT);
 
-        if (!hasNotPermissionForAnyOf("ALL_FUNCTIONS", "ALL_FUNCTIONS_READ", matchPermission)) {
-            return;
+        final boolean refused = "READ".equals(prefix) ? hasNotPermissionForAnyOf("ALL_FUNCTIONS", "ALL_FUNCTIONS_READ", matchPermission)
+                : hasNotPermissionForAnyOf("ALL_FUNCTIONS", matchPermission);
+        if (refused) {
+            throw new NoAuthorizationException(authorizationMessage);
         }
-
-        throw new NoAuthorizationException(authorizationMessage);
     }
 
     private boolean hasNotPermissionTo(final String permissionCode) {

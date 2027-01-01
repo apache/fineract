@@ -8,6 +8,10 @@ on:
         required: false
         default: false
         type: boolean
+    outputs:
+      tests:
+        description: The value is "true" if the change needs the test jobs
+        value: ${{ jobs.build-core.outputs.tests }}
     secrets:
       DEVELOCITY_ACCESS_KEY:
         required: false
@@ -19,6 +23,9 @@ jobs:
   build-core:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    outputs:
+      tests: ${{ steps.detect.outputs.tests }}
+      database: ${{ steps.detect.outputs.database }}
 
     env:
       TZ: Asia/Kolkata
@@ -32,14 +39,36 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      # A pull request run checks out the merge commit. Its first parent is the target branch.
+      # This step is in this job because a separate job waits for one more runner.
+      - name: Detect changed areas
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            ./scripts/detect-ci-changes.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
+          else
+            # The database checks compare a pull request with its target branch
+            printf 'tests=true\ndatabase=false\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
       - name: Build Fineract
         uses: $/.github/actions/setup-and-build-fineract
         with:
-          cache-read-only: false
+          # All branches share 10 GB of cache, and only the pull request itself can read what it saves. Pull requests
+          # use the cache of develop and save nothing, otherwise they push the cache of develop out.
+          cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
 
+      # No later job uses the release archives, and the WAR smoke test builds the WAR itself. Together they are more than
+      # half of the workspace, which every later job downloads. "tar -xf" detects the compression.
       - name: Pack workspace
         run: |
-          tar --use-compress-program='gzip -9' -cf "${RUNNER_TEMP}/fineract-workspace.tar" -C "${GITHUB_WORKSPACE}" .
+          tar --use-compress-program='zstd -T0 -3' \
+            --exclude='./fineract-war/build/distributions' \
+            --exclude='./fineract-war/build/libs' \
+            -cf "${RUNNER_TEMP}/fineract-workspace.tar" -C "${GITHUB_WORKSPACE}" .
 
       - name: Upload workspace
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -47,7 +76,7 @@ jobs:
           name: fineract-workspace-${{ github.run_id }}
           path: ${{ runner.temp }}/fineract-workspace.tar
           retention-days: 1
-          compression-level: 9
+          compression-level: 0
 
       - name: Archive test results
         if: ${{ failure() || inputs.upload_artifacts }}

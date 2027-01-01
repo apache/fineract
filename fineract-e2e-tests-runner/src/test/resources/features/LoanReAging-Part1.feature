@@ -3235,7 +3235,7 @@ Feature: LoanReAging - Part1
     Then Loan has 0 outstanding amount
 
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C132515 @AdvancedPaymentAllocation
   Scenario: Verify that re-aging and undoing the re-aging refresh the overdue amount of the loan
     When Admin sets the business date to "01 January 2024"
     When Admin creates a client with random data

@@ -279,6 +279,7 @@ public class DatatableReadServiceImpl implements DatatableReadService {
     @Transactional(readOnly = true)
     public GenericResultsetData retrieveDataTableGenericResultSet(final String dataTableName, final Long appTableId, final String order,
             final Long id) {
+        this.context.authenticatedUser().validateHasDatatableReadPermission(dataTableName);
         final EntityTables entityTable = datatableUtil.queryForApplicationEntity(dataTableName);
         datatableUtil.checkMainResourceExistsWithinScope(entityTable, appTableId);
         return datatableUtil.retrieveDataTableGenericResultSet(entityTable, dataTableName, appTableId, order, id);

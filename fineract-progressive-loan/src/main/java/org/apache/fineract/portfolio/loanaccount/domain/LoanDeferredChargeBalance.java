@@ -70,6 +70,15 @@ public class LoanDeferredChargeBalance extends AbstractAuditableWithUTCDateTimeC
     @Column(name = "charge_off_window_end_date")
     private LocalDate chargeOffWindowEndDate;
 
+    @Column(name = "applied_window_end_date")
+    private LocalDate appliedWindowEndDate;
+
+    @Column(name = "window_start_date")
+    private LocalDate windowStartDate;
+
+    @Column(name = "recognized_before_window", scale = 6, precision = 19)
+    private BigDecimal recognizedBeforeWindow;
+
     @Column(name = "unrecognized_amount", scale = 6, precision = 19, nullable = false)
     private BigDecimal unrecognizedAmount;
 
@@ -96,4 +105,18 @@ public class LoanDeferredChargeBalance extends AbstractAuditableWithUTCDateTimeC
 
     @Column(name = "is_closed", nullable = false)
     private boolean closed = false;
+
+    @Column(name = "processed_by_contract_termination", nullable = false)
+    private boolean processedByContractTermination = false;
+
+    /**
+     * FULL_LOAN_TERM → maturity. NUMBER_OF_DAYS → min(stored window end, maturity). Missing stored window end falls
+     * back to maturity.
+     */
+    public LocalDate resolveWindowEnd(final LocalDate maturityDate) {
+        if (this.periodType == ChargeAmortizationPeriodType.NUMBER_OF_DAYS && this.windowEndDate != null) {
+            return this.windowEndDate.isAfter(maturityDate) ? maturityDate : this.windowEndDate;
+        }
+        return maturityDate;
+    }
 }

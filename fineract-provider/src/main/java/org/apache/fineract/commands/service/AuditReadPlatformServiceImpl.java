@@ -67,6 +67,7 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.hooks.event.HookPayloadRedactor;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.organisation.office.data.OfficeData;
@@ -128,6 +129,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     private static final QMSavingsAccount SAVINGS_ACCOUNT = new QMSavingsAccount("s");
     private static final QREnumValue PROCESSING_RESULT = new QREnumValue("ev");
     private static final QMOffice SCOPE_OFFICE = new QMOffice("o2");
+    private static final QMOffice MAKER_OFFICE = new QMOffice("mo");
     private static final QMPermission PERMISSION = new QMPermission("p");
     private static final QMRolePermission ROLE_PERMISSION = new QMRolePermission("rp");
     private static final QMRole ROLE = new QMRole("r");
@@ -278,6 +280,18 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     }
 
     /**
+     * Data scoping of the requests that wait for a checker: a checker sees those made in its own office or an office
+     * below it, which are the ones it may approve, reject or delete. The request itself has no office until it is
+     * processed.
+     */
+    private static SQLQuery<Tuple> scopeToMakerOffice(final SQLQuery<Tuple> query, final String hierarchy) {
+        if (!hierarchy.equals(".")) {
+            query.join(MAKER_OFFICE).on(MAKER_OFFICE.id.eq(MAKER.officeId).and(MAKER_OFFICE.hierarchy.like(hierarchy + "%")));
+        }
+        return query;
+    }
+
+    /**
      * The audit filters of an {@link AuditRequest}.
      */
     private static Predicate auditFilters(final AuditRequest auditRequest) {
@@ -352,7 +366,7 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
     @Transactional(readOnly = true)
     public List<AuditData> retrieveAllEntriesToBeChecked(final MakerCheckerRequest makerCheckerRequest, final boolean includeJson) {
         final AppUser currentUser = this.context.authenticatedUser();
-        final SQLQuery<Tuple> query = scopeToOffice(selectAudits(includeJson), currentUser.getOffice().getHierarchy());
+        final SQLQuery<Tuple> query = scopeToMakerOffice(selectAudits(includeJson), currentUser.getOffice().getHierarchy());
 
         // without one of these permissions, a checker only sees the commands it holds the _CHECKER permission for
         if (currentUser.hasNotPermissionForAnyOf("ALL_FUNCTIONS", "CHECKER_SUPER_USER")) {
@@ -452,8 +466,9 @@ public class AuditReadPlatformServiceImpl implements AuditReadPlatformService {
         return AuditData.builder().id(row.get(AUD.id)).actionName(row.get(AUD.actionName)).entityName(row.get(AUD.entityName))
                 .resourceId(row.get(RESOURCE_ID)).subresourceId(row.get(SUBRESOURCE_ID)).maker(row.get(MAKER.username))
                 .madeOnDate(madeOnDate).checker(row.get(CHECKER.username)).checkedOnDate(checkedOnDate)
-                .processingResult(row.get(PROCESSING_RESULT.enumValue)).commandAsJson(row.get(AUD.commandAsJson))
-                .officeName(row.get(OFFICE.name)).groupLevelName(row.get(GROUP_LEVEL.levelName)).groupName(row.get(GROUP.displayName))
+                .processingResult(row.get(PROCESSING_RESULT.enumValue))
+                .commandAsJson(HookPayloadRedactor.maskRequest(row.get(AUD.commandAsJson))).officeName(row.get(OFFICE.name))
+                .groupLevelName(row.get(GROUP_LEVEL.levelName)).groupName(row.get(GROUP.displayName))
                 .clientName(row.get(CLIENT.displayName)).loanAccountNo(row.get(LOAN.accountNo))
                 .savingsAccountNo(row.get(SAVINGS_ACCOUNT.accountNo)).clientId(row.get(CLIENT_ID)).loanId(row.get(LOAN_ID))
                 .url(row.get(AUD.apiGetUrl)).ip(row.get(AUD.clientIp)) //

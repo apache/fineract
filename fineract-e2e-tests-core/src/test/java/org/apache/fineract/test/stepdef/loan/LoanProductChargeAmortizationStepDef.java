@@ -40,6 +40,9 @@ import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PutLoanProductsProductIdRequest;
 import org.apache.fineract.test.data.AccountingRule;
 import org.apache.fineract.test.data.ChargeOffBehaviour;
+import org.apache.fineract.test.data.DaysInMonthType;
+import org.apache.fineract.test.data.DaysInYearType;
+import org.apache.fineract.test.data.RepaymentFrequencyType;
 import org.apache.fineract.test.data.accounttype.AccountTypeResolver;
 import org.apache.fineract.test.data.accounttype.DefaultAccountType;
 import org.apache.fineract.test.factory.LoanProductsRequestFactory;
@@ -60,12 +63,20 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
     private static final String ENABLE_CHARGE_AMORTIZATION = "enableChargeAmortization";
     private static final String ENABLE_ACCRUAL_ACTIVITY_POSTING = "enableAccrualActivityPosting";
     private static final String DEFERRED_INCOME_LIABILITY_MAPPED = "deferredIncomeLiabilityMapped";
+    private static final String DEFERRED_INCOME_ACCOUNT_TYPE = "deferredIncomeAccountType";
     private static final String ATTACH_CHARGE = "attachCharge";
     private static final String MULTI_DISBURSE = "multiDisburse";
     private static final String IN_ARREARS_TOLERANCE = "inArrearsTolerance";
     private static final String ENABLE_DOWN_PAYMENT = "enableDownPayment";
     private static final String CHARGE_OFF_BEHAVIOUR = "chargeOffBehaviour";
     private static final String PRINCIPAL_BEFORE_FEE = "principalBeforeFee";
+    private static final String FUTURE_INSTALLMENT_ALLOCATION_RULE = "futureInstallmentAllocationRule";
+    private static final String DAYS_IN_YEAR_TYPE = "daysInYearType";
+    private static final String DAYS_IN_MONTH_TYPE = "daysInMonthType";
+    private static final String REPAYMENT_FREQUENCY_TYPE = "repaymentFrequencyType";
+    private static final String REPAYMENT_EVERY = "repaymentEvery";
+    private static final String INTEREST_RECALCULATION = "isInterestRecalculationEnabled";
+    private static final String SUPPORTED_FEE_REFUND_TYPES = "supportedFeeRefundTypes";
 
     private final FineractFeignClient fineractClient;
     private final LoanProductsRequestFactory loanProductsRequestFactory;
@@ -176,6 +187,35 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
         if (Boolean.parseBoolean(cell(data, PRINCIPAL_BEFORE_FEE))) {
             request.getPaymentAllocation().forEach(LoanProductChargeAmortizationStepDef::allocatePrincipalBeforeFee);
         }
+        final String futureInstallmentAllocationRule = cell(data, FUTURE_INSTALLMENT_ALLOCATION_RULE);
+        if (futureInstallmentAllocationRule != null) {
+            request.getPaymentAllocation()
+                    .forEach(allocation -> allocation.setFutureInstallmentAllocationRule(futureInstallmentAllocationRule));
+        }
+        final String daysInYearType = cell(data, DAYS_IN_YEAR_TYPE);
+        if (daysInYearType != null) {
+            request.daysInYearType(DaysInYearType.valueOf(daysInYearType).value);
+        }
+        final String daysInMonthType = cell(data, DAYS_IN_MONTH_TYPE);
+        if (daysInMonthType != null) {
+            request.daysInMonthType(DaysInMonthType.valueOf(daysInMonthType).value);
+        }
+        final String repaymentFrequencyType = cell(data, REPAYMENT_FREQUENCY_TYPE);
+        if (repaymentFrequencyType != null) {
+            request.repaymentFrequencyType(RepaymentFrequencyType.valueOf(repaymentFrequencyType).value.longValue());
+        }
+        final String repaymentEvery = cell(data, REPAYMENT_EVERY);
+        if (repaymentEvery != null) {
+            request.repaymentEvery(Integer.valueOf(repaymentEvery));
+        }
+        if (Boolean.parseBoolean(cell(data, INTEREST_RECALCULATION))) {
+            request.isInterestRecalculationEnabled(true).preClosureInterestCalculationStrategy(1).rescheduleStrategyMethod(4)
+                    .interestRecalculationCompoundingMethod(0).recalculationRestFrequencyType(2).recalculationRestFrequencyInterval(1);
+        }
+        final String supportedFeeRefundTypes = cell(data, SUPPORTED_FEE_REFUND_TYPES);
+        if (supportedFeeRefundTypes != null) {
+            request.supportedFeeRefundTypes(List.of(supportedFeeRefundTypes.split(",\\s*")));
+        }
         return request;
     }
 
@@ -213,9 +253,17 @@ public class LoanProductChargeAmortizationStepDef extends AbstractStepDef {
     }
 
     private Long deferredIncomeLiabilityAccountId(final Map<String, String> data) {
-        return Boolean.parseBoolean(cell(data, DEFERRED_INCOME_LIABILITY_MAPPED))
-                ? accountTypeResolver.resolve(DefaultAccountType.DEFERRED_CAPITALIZED_INCOME)
-                : null;
+        if (!Boolean.parseBoolean(cell(data, DEFERRED_INCOME_LIABILITY_MAPPED))) {
+            return null;
+        }
+        final String accountType = cell(data, DEFERRED_INCOME_ACCOUNT_TYPE);
+        if ("ASSET".equals(accountType)) {
+            return accountTypeResolver.resolve(DefaultAccountType.DEFERRED_INCOME_ASSET);
+        }
+        if ("INCOME".equals(accountType)) {
+            return accountTypeResolver.resolve(DefaultAccountType.FEE_INCOME);
+        }
+        return accountTypeResolver.resolve(DefaultAccountType.DEFERRED_CAPITALIZED_INCOME);
     }
 
     private Long createdProductId() {

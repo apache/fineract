@@ -236,7 +236,10 @@ public class FeignWorkingCapitalLoanChargebackMinimumPaymentTest extends FeignWo
         });
     }
 
-    /** The backdated repayment pays 20 of the chargeback with an overpayment, and these 20 must not count two times. */
+    /**
+     * The backdated repayment pays 20 of the chargeback with an overpayment, and these 20 must not count two times. It
+     * also pays the loan off before the chargeback, so a new period starts on the chargeback date.
+     */
     @Test
     void overpaymentOfABackdatedRepaymentCountsOnce() {
         runAt(START, () -> {
@@ -249,13 +252,84 @@ public class FeignWorkingCapitalLoanChargebackMinimumPaymentTest extends FeignWo
             repay(loanId, "2026-01-21", "10 January 2026", 520);
 
             assertPrincipalOutstanding(loanId, 30);
-            assertDelinquency(loanId, 1, 1050, 1020, 30);
-            assertBreach(loanId, 1, 1050, 1020, 30);
+            assertDelinquency(loanId, 1, 1000, 1020, 0);
+            assertBreach(loanId, 1, 1000, 1020, 0);
+            assertDelinquency(loanId, 2, 30, 0, 30);
+            assertBreach(loanId, 2, 30, 0, 30);
 
             undoWcTransaction(loanId, chargebackId);
 
+            assertEquals(1, wcLoanHelper.getDelinquencyRangeSchedule(loanId).size(), "delinquency periods after the undo");
+            assertEquals(1, getBreachSchedule(loanId).size(), "breach periods after the undo");
+
             assertDelinquency(loanId, 1, 1000, 1020, 0);
             assertBreach(loanId, 1, 1000, 1020, 0);
+        });
+    }
+
+    /**
+     * The overpayment of 30 pays the full chargeback, so no breach period starts on it. The undo of the payoff opens
+     * the loan again, and the next COB makes the period. The period must include the chargeback.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void aBreachPeriodThatStartsAfterTheUndoOfThePayoffIncludesTheChargeback(final boolean raisesMinimumPayments) {
+        runAt(START, () -> {
+            final Long loanId = disburse(createProduct(raisesMinimumPayments, raisesMinimumPayments), 3000);
+            final Long payoffId = repay(loanId, "2026-01-10", "10 January 2026", 3000);
+            final Long repaymentId = repay(loanId, "2026-01-10", "10 January 2026", 30);
+            final Long chargebackId = chargeback(loanId, repaymentId, "2026-02-10", 5);
+            setBusinessDate("2026-02-20");
+            undoWcTransaction(loanId, payoffId);
+
+            advanceBusinessDateWithCob(loanId, "2026-02-20", "2026-02-21");
+
+            final long expected = raisesMinimumPayments ? 1005 : 1000;
+            assertPrincipalOutstanding(loanId, 2975);
+            assertBreach(loanId, 1, 1000, 30, 970);
+            assertBreach(loanId, 2, expected, 0, expected);
+
+            advanceBusinessDateWithCob(loanId, "2026-02-21", "2026-03-03");
+
+            assertTrue(breachPeriod(loanId, 2).getBreach(), "period 2 is breached");
+            assertBreach(loanId, 3, 1000, 0, 1000);
+            assertEqualBigDecimal(BigDecimal.valueOf(970 + expected), getBreachPastDueAmount(loanId), "breach past due amount");
+
+            undoWcTransaction(loanId, chargebackId);
+
+            assertBreach(loanId, 2, 1000, 0, 1000);
+            assertEqualBigDecimal(BigDecimal.valueOf(1970), getBreachPastDueAmount(loanId), "breach past due amount after the undo");
+        });
+    }
+
+    /**
+     * The customer pays in February while the loan is overpaid, so the repayment is in no breach period. The undo of
+     * the payoff opens the loan again, and the next COB makes the period. The period must count the repayment.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = { 30, 1000 })
+    void aBreachPeriodThatStartsAfterTheUndoOfThePayoffCountsTheRepayment(final long paid) {
+        runAt(START, () -> {
+            final Long loanId = disburse(createProduct(null, null), 5000);
+            final Long payoffId = repay(loanId, "2026-01-10", "10 January 2026", 5000);
+            final Long repaymentId = repay(loanId, "2026-02-10", "10 February 2026", paid);
+            setBusinessDate("2026-02-20");
+            undoWcTransaction(loanId, payoffId);
+
+            advanceBusinessDateWithCob(loanId, "2026-02-20", "2026-02-21");
+
+            assertBreach(loanId, 1, 1000, 0, 1000);
+            assertBreach(loanId, 2, 1000, paid, 1000 - paid);
+
+            advanceBusinessDateWithCob(loanId, "2026-02-21", "2026-03-03");
+
+            assertEquals(paid < 1000, breachPeriod(loanId, 2).getBreach(), "breach of period 2");
+            assertEqualBigDecimal(BigDecimal.valueOf(2000 - paid), getBreachPastDueAmount(loanId), "breach past due amount");
+
+            undoWcTransaction(loanId, repaymentId);
+
+            assertBreach(loanId, 2, 1000, 0, 1000);
+            assertTrue(breachPeriod(loanId, 2).getBreach(), "period 2 is breached after the undo");
         });
     }
 

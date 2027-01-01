@@ -39,6 +39,7 @@ import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.portfolio.accounts.constants.ShareAccountApiConstants;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccount;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountStatusType;
@@ -76,6 +77,7 @@ class ShareAccountDataSerializerTest {
         when(account.getTotalApprovedShares()).thenReturn(1000L);
         when(account.getShareAccountTransactions()).thenReturn(new HashSet<>());
         when(account.getCharges()).thenReturn(new HashSet<>());
+        when(product.getCurrency()).thenReturn(new MonetaryCurrency("USD", 2, null));
     }
 
     private JsonCommand command(String json) {
@@ -145,6 +147,44 @@ class ShareAccountDataSerializerTest {
         Map<String, Object> changes = serializer.validateAndUpdate(command(updateBody(shares)), account);
 
         assertEquals("Transaction", changes.get(ShareAccountApiConstants.requestedshares_paramname));
+    }
+
+    /**
+     * A share count sent as JSON null reaches the update path, because the parameter is present. Everything after the
+     * notNull error unboxes it - ShareAccountTransaction computes its amount as
+     * shareValue.multiply(BigDecimal.valueOf(totalShares)) - so the request answered HTTP 500 with a
+     * NullPointerException instead of the error that had just been recorded. The create path already guards it.
+     */
+    @Test
+    void updateWithAnExplicitlyNullShareCountIsReportedAndNotCrashed() {
+        when(product.getMinimumClientShares()).thenReturn(10L);
+        when(product.getMaximumClientShares()).thenReturn(1000L);
+
+        PlatformApiDataValidationException e = assertThrows(PlatformApiDataValidationException.class,
+                () -> serializer.validateAndUpdate(command(updateBody("null")), account));
+
+        assertSingleError(e, CANNOT_BE_BLANK);
+    }
+
+    @Test
+    void updateStillRejectsAShareCountBelowTheProductMinimum() {
+        when(product.getMinimumClientShares()).thenReturn(10L);
+
+        PlatformApiDataValidationException e = assertThrows(PlatformApiDataValidationException.class,
+                () -> serializer.validateAndUpdate(command(updateBody("5")), account));
+
+        assertSingleError(e, "validation.msg.sharesaccount.requestedShares.client.can.not.purchase.shares.lessthan.product.definition");
+    }
+
+    @Test
+    void updateRejectsANegativeChargeAmount() {
+        String json = "{\"charges\":[{\"chargeId\":1,\"amount\":-50}],\"locale\":\"en\"}";
+
+        PlatformApiDataValidationException e = assertThrows(PlatformApiDataValidationException.class,
+                () -> serializer.validateAndUpdate(command(json), account));
+
+        assertEquals("validation.msg.sharesaccount.amount.not.zero.or.greater", e.getErrors().get(0).getUserMessageGlobalisationCode());
+        verify(account, never()).addCharges(any());
     }
 
     @Test

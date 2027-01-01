@@ -19,7 +19,9 @@
 package org.apache.fineract.portfolio.shareproducts.data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import lombok.Getter;
@@ -28,6 +30,7 @@ import org.apache.fineract.accounting.glaccount.data.GLAccountData;
 import org.apache.fineract.accounting.producttoaccountmapping.data.ChargeToGLAccountMapper;
 import org.apache.fineract.accounting.producttoaccountmapping.data.PaymentTypeToGLAccountMapper;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.charge.data.ChargeData;
 import org.apache.fineract.portfolio.products.data.ProductData;
@@ -252,5 +255,21 @@ public final class ShareProductData implements ProductData {
 
     public int accountingRuleTypeId() {
         return this.accountingRule.getId().intValue();
+    }
+
+    /**
+     * The latest market price that has started by the given date, or the unit price if there is none. This is the price
+     * {@code ShareProduct.deriveMarketPrice} charges.
+     */
+    public BigDecimal deriveMarketPrice(final LocalDate date) {
+        if (this.marketPrice == null) {
+            return this.unitPrice;
+        }
+        return this.marketPrice.stream() //
+                .filter(price -> !DateUtils.isAfter(price.getFromDate(), date)) //
+                .max(Comparator.comparing(ShareProductMarketPriceData::getFromDate, Comparator.nullsFirst(Comparator.naturalOrder())) //
+                        .thenComparing(ShareProductMarketPriceData::getId, Comparator.nullsFirst(Comparator.naturalOrder()))) //
+                .map(ShareProductMarketPriceData::getShareValue) //
+                .orElse(this.unitPrice);
     }
 }

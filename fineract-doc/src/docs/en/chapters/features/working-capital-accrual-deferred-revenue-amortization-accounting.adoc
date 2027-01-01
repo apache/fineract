@@ -191,6 +191,15 @@ When a repayment is posted on a non-charged-off Working Capital Loan, the proces
 
 When the loan is already charged off, all three credit legs are redirected to `INCOME_FROM_RECOVERY` instead of the regular portfolio/receivable accounts. The fund source debit is unchanged.
 
+=== Charge Paid by an Overpayment
+
+If you add a charge to an overpaid loan, the overpayment pays the charge. The processor then moves the amount from the overpayment liability to the receivable:
+
+* a debit to `OVERPAYMENT` for the amount that the overpayment pays
+* a credit to `FEES_RECEIVABLE` for the fees, and a credit to `PENALTIES_RECEIVABLE` for the penalties
+
+The entries belong to the repayment that made the overpayment. Their date is the current business date, not the date of the repayment. Thus, an accounting closure after the repayment does not reject the charge. If two repayments pay the charge, each repayment gets its own entries.
+
 === Goodwill Credit
 
 For a goodwill credit on a non-charged-off loan, the processor posts:

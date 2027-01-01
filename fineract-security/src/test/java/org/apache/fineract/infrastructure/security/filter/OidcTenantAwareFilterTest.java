@@ -180,6 +180,23 @@ class OidcTenantAwareFilterTest {
         verify(tenantDetailsService).loadTenantById(eq(TENANT_ID), eq(false));
     }
 
+    @Test
+    void claimDecidesTheTenantWhenTheYamlIssuerHasNone() throws Exception {
+        String token = jwtWithIssuerAndCustomClaim(ISSUER, TENANT_CLAIM, TENANT_ID);
+        when(bearerTokenResolver.resolve(request)).thenReturn(token);
+        when(tenantOidcConfigService.findByIssuerUri(ISSUER)).thenReturn(Optional.empty());
+        OidcIssuerProperties yamlIssuer = new OidcIssuerProperties();
+        yamlIssuer.setIssuerUri(ISSUER);
+        when(oidcProps.getIssuers()).thenReturn(List.of(yamlIssuer));
+        request.addHeader("Fineract-Platform-TenantId", "other");
+        when(tenantDetailsService.loadTenantById(TENANT_ID, false)).thenReturn(tenant);
+
+        filter.doFilter(request, response, chain);
+
+        verify(tenantDetailsService).loadTenantById(eq(TENANT_ID), eq(false));
+        verify(tenantDetailsService, never()).loadTenantById(eq("other"), anyBoolean());
+    }
+
     // -------------------------------------------------------------------------
     // Priority 4 & 5: HTTP header and query param
     // -------------------------------------------------------------------------

@@ -87,6 +87,12 @@ jobs:
           java -cp "$EMBEDDABLE_JAR_FILE:sample-app" Main
           java -cp "$EMBEDDABLE_JAR_FILE:sample-app" Main 25
 
+      - name: Summarize the tests
+        if: ${{ !cancelled() && hashFiles('.github/scripts/test-summary.py') != '' }}
+        env:
+          TEST_SUITE: Progressive Loan Jar Tests
+        run: .github/scripts/test-summary.py "$TEST_SUITE" 'fineract-progressive-loan-embeddable-schedule-generator/build/test-results/test/*.xml'
+
       - name: Archive test results
         if: ${{ failure() || inputs.upload_artifacts }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

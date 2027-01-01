@@ -20,6 +20,7 @@ package org.apache.fineract.portfolio.loanaccount.domain;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -32,6 +33,9 @@ public interface LoanChargeRepository extends JpaRepository<LoanCharge, Long>, J
 
     @Query(FIND_ID_BY_EXTERNAL_ID)
     Long findIdByExternalId(@Param("externalId") ExternalId externalId);
+
+    @Query("SELECT loanCharge.id FROM LoanCharge loanCharge WHERE loanCharge.externalId = :externalId AND loanCharge.loan.id = :loanId")
+    Optional<Long> findIdByExternalIdAndLoanId(@Param("externalId") ExternalId externalId, @Param("loanId") Long loanId);
 
     @Query("""
             SELECT lc FROM LoanCharge lc

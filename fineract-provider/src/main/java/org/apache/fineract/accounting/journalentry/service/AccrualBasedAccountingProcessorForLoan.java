@@ -21,6 +21,7 @@ package org.apache.fineract.accounting.journalentry.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -108,9 +109,9 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
 
             // Handle Write Offs / interest waive / charge waive (amortized with deferred booking uses deferred JE)
             else if (transactionType.isWaiveCharges() && isAmortizedDeferredReceivableBooked(loanTransactionDTO)) {
-                // Waive dated after charge-off: receivable/deferred already cleared, no waive journals. Otherwise the
-                // waive is not markedAsChargeOff and posts Dr deferred / Cr receivable as usual.
-                if (!loanDTO.isMarkedAsChargeOff()) {
+                // An amortized waive posts against deferred income only when apply linked it to the Deferred Charge.
+                // A charged-off waive that left the fee in the charge-off stays unposted.
+                if (!loanDTO.isMarkedAsChargeOff() || loanTransactionDTO.getUnrecognizedIncomePortion() != null) {
                     createJournalEntriesForAmortizedChargeWaiver(loanDTO, loanTransactionDTO, office);
                 }
             } else if ((transactionType.isWriteOff() || transactionType.isWaiveInterest() || transactionType.isWaiveCharges())) {
@@ -944,19 +945,44 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
     }
 
     /**
-     * Amortized charge waive after Deferred Charge booked receivable: Dr DEFERRED_INCOME_LIABILITY / Cr
-     * FEES_RECEIVABLE.
+     * Amortized charge waive after Deferred Charge booked receivable. A waiver made before the split (null unrecognized
+     * portion) still debits deferred income for the full waived amount. A new waiver expenses the already recognized
+     * part and cancels the still-deferred part.
      */
     private void createJournalEntriesForAmortizedChargeWaiver(final LoanDTO loanDTO, final LoanTransactionDTO loanTransactionDTO,
             final Office office) {
-        final BigDecimal feesAmount = loanTransactionDTO.getFees();
-        if (!MathUtil.isGreaterThanZero(feesAmount)) {
+        final BigDecimal deferredAmount = loanTransactionDTO.getUnrecognizedIncomePortion();
+        if (deferredAmount == null) {
+            final BigDecimal feesAmount = loanTransactionDTO.getFees();
+            if (!MathUtil.isGreaterThanZero(feesAmount)) {
+                return;
+            }
+            this.helper.createJournalEntriesForLoan(office, loanDTO.getCurrencyCode(),
+                    AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue(), AccrualAccountsForLoan.FEES_RECEIVABLE.getValue(),
+                    loanDTO.getLoanProductId(), loanTransactionDTO.getPaymentTypeId(), loanDTO.getLoanId(),
+                    loanTransactionDTO.getTransactionId(), loanTransactionDTO.getTransactionDate(), feesAmount);
             return;
         }
-        this.helper.createJournalEntriesForLoan(office, loanDTO.getCurrencyCode(),
-                AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue(), AccrualAccountsForLoan.FEES_RECEIVABLE.getValue(),
-                loanDTO.getLoanProductId(), loanTransactionDTO.getPaymentTypeId(), loanDTO.getLoanId(),
-                loanTransactionDTO.getTransactionId(), loanTransactionDTO.getTransactionDate(), feesAmount);
+        final BigDecimal lossAmount = MathUtil.nullToZero(loanTransactionDTO.getFees())
+                .add(MathUtil.nullToZero(loanTransactionDTO.getPenalties()));
+        final BigDecimal receivableAmount = MathUtil.nullToZero(loanTransactionDTO.getAmount());
+        if (MathUtil.isGreaterThanZero(lossAmount)) {
+            this.helper.createDebitJournalEntryForLoan(office, loanDTO.getCurrencyCode(),
+                    AccrualAccountsForLoan.LOSSES_WRITTEN_OFF.getValue(), loanDTO.getLoanProductId(), loanTransactionDTO.getPaymentTypeId(),
+                    loanDTO.getLoanId(), loanTransactionDTO.getTransactionId(), loanTransactionDTO.getTransactionDate(), lossAmount);
+        }
+        if (MathUtil.isGreaterThanZero(deferredAmount)) {
+            this.helper.createDebitJournalEntryForLoan(office, loanDTO.getCurrencyCode(),
+                    AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue(), loanDTO.getLoanProductId(),
+                    loanTransactionDTO.getPaymentTypeId(), loanDTO.getLoanId(), loanTransactionDTO.getTransactionId(),
+                    loanTransactionDTO.getTransactionDate(), deferredAmount);
+        }
+        if (MathUtil.isGreaterThanZero(receivableAmount)) {
+            this.helper.createCreditJournalEntryForLoan(office, loanDTO.getCurrencyCode(), loanDTO.getLoanId(),
+                    loanTransactionDTO.getTransactionId(), loanTransactionDTO.getTransactionDate(), receivableAmount,
+                    this.helper.getLinkedGLAccountForLoanProduct(loanDTO.getLoanProductId(),
+                            AccrualAccountsForLoan.FEES_RECEIVABLE.getValue(), loanTransactionDTO.getPaymentTypeId()));
+        }
     }
 
     private void createJournalEntriesFromBalanceHolder(final LoanDTO loanDTO, final LoanTransactionDTO loanTransactionDTO,
@@ -1108,7 +1134,10 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
         final Long paymentTypeId = loanTransactionDTO.getPaymentTypeId();
         GLAccountBalanceHolder glAccountBalanceHolder = new GLAccountBalanceHolder();
 
-        if (isMarkedAsChargeOff) {
+        if (loanTransactionDTO.getTransactionType().isFeeRefund() && loanTransactionDTO.getUnrecognizedIncomePortion() != null) {
+            populateAmortizedFeeRefundCreditsAndDebits(loanProductId, loanTransactionDTO, debitAccountType,
+                    isMarkedAsChargeOff ? chargeOffCreditAccountType : null, glAccountBalanceHolder);
+        } else if (isMarkedAsChargeOff) {
             // ChargeOFF
             // principal payment
             if (MathUtil.isGreaterThanZero(principalAmount)) {
@@ -1907,10 +1936,7 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
          ***/
         if (MathUtil.isGreaterThanZero(totalDebitAmount)) {
             if (loanTransactionDTO.getTransactionType().isChargeRefund()) {
-                final Integer incomeAccount = this.helper
-                        .getValueForFeeOrPenaltyIncomeAccount(loanTransactionDTO.getChargeRefundChargeType());
-                this.helper.createJournalEntriesForLoan(office, currencyCode, incomeAccount, AccrualAccountsForLoan.FUND_SOURCE.getValue(),
-                        loanProductId, paymentTypeId, loanId, transactionId, transactionDate, totalDebitAmount);
+                createChargeRefundIncomeEntries(loanDTO, loanTransactionDTO, office, totalDebitAmount);
             }
         }
 
@@ -2141,9 +2167,96 @@ public class AccrualBasedAccountingProcessorForLoan implements AccountingProcess
          * repayment above
          ***/
         if (MathUtil.isGreaterThanZero(totalDebitAmount) && loanTransactionDTO.getTransactionType().isChargeRefund()) {
-            final Integer incomeAccount = this.helper.getValueForFeeOrPenaltyIncomeAccount(loanTransactionDTO.getChargeRefundChargeType());
-            this.helper.createJournalEntriesForLoan(office, currencyCode, incomeAccount, AccrualAccountsForLoan.FUND_SOURCE.getValue(),
-                    loanProductId, paymentTypeId, loanId, transactionId, transactionDate, totalDebitAmount);
+            createChargeRefundIncomeEntries(loanDTO, loanTransactionDTO, office, totalDebitAmount);
+        }
+    }
+
+    private void createChargeRefundIncomeEntries(final LoanDTO loanDTO, final LoanTransactionDTO loanTransactionDTO, final Office office,
+            final BigDecimal totalDebitAmount) {
+        final Integer incomeAccount = this.helper.getValueForFeeOrPenaltyIncomeAccount(loanTransactionDTO.getChargeRefundChargeType());
+        final BigDecimal deferredAmount = loanTransactionDTO.getUnrecognizedIncomePortion();
+        if (deferredAmount == null) {
+            this.helper.createJournalEntriesForLoan(office, loanDTO.getCurrencyCode(), incomeAccount,
+                    AccrualAccountsForLoan.FUND_SOURCE.getValue(), loanDTO.getLoanProductId(), loanTransactionDTO.getPaymentTypeId(),
+                    loanDTO.getLoanId(), loanTransactionDTO.getTransactionId(), loanTransactionDTO.getTransactionDate(), totalDebitAmount);
+            return;
+        }
+        final BigDecimal incomeAmount = MathUtil.negativeToZero(totalDebitAmount.subtract(deferredAmount));
+        final BigDecimal interestIncomeAmount = recognizedInterestIncome(loanTransactionDTO, incomeAmount);
+        final BigDecimal chargeIncomeAmount = incomeAmount.subtract(interestIncomeAmount);
+        if (MathUtil.isGreaterThanZero(chargeIncomeAmount)) {
+            this.helper.createDebitJournalEntryForLoan(office, loanDTO.getCurrencyCode(), incomeAccount, loanDTO.getLoanProductId(),
+                    loanTransactionDTO.getPaymentTypeId(), loanDTO.getLoanId(), loanTransactionDTO.getTransactionId(),
+                    loanTransactionDTO.getTransactionDate(), chargeIncomeAmount);
+        }
+        if (MathUtil.isGreaterThanZero(interestIncomeAmount)) {
+            this.helper.createDebitJournalEntryForLoan(office, loanDTO.getCurrencyCode(),
+                    AccrualAccountsForLoan.INTEREST_ON_LOANS.getValue(), loanDTO.getLoanProductId(), loanTransactionDTO.getPaymentTypeId(),
+                    loanDTO.getLoanId(), loanTransactionDTO.getTransactionId(), loanTransactionDTO.getTransactionDate(),
+                    interestIncomeAmount);
+        }
+        if (MathUtil.isGreaterThanZero(deferredAmount)) {
+            this.helper.createDebitJournalEntryForLoan(office, loanDTO.getCurrencyCode(),
+                    AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue(), loanDTO.getLoanProductId(),
+                    loanTransactionDTO.getPaymentTypeId(), loanDTO.getLoanId(), loanTransactionDTO.getTransactionId(),
+                    loanTransactionDTO.getTransactionDate(), deferredAmount);
+        }
+        this.helper.createCreditJournalEntryForLoan(office, loanDTO.getCurrencyCode(), AccrualAccountsForLoan.FUND_SOURCE.getValue(),
+                loanDTO.getLoanProductId(), loanTransactionDTO.getPaymentTypeId(), loanDTO.getLoanId(),
+                loanTransactionDTO.getTransactionId(), loanTransactionDTO.getTransactionDate(), totalDebitAmount);
+    }
+
+    /**
+     * The part of the recognized income that the amortization credited to interest income. A refund must decrease the
+     * same income account.
+     */
+    private static BigDecimal recognizedInterestIncome(final LoanTransactionDTO loanTransactionDTO, final BigDecimal incomeAmount) {
+        return MathUtil.nullToZero(loanTransactionDTO.getRecognizedInterestIncomePortion()).min(incomeAmount);
+    }
+
+    /**
+     * Fee refund of an amortized down-payment fee keeps the usual credits and splits the debit into already recognized
+     * income and still-deferred income. The deferred part does not depend on what the refund pays, because the
+     * deferred-charge balance decreases by the full deferred part. On a charged-off loan, {@code
+     * chargeOffCreditAccountType} replaces the loan portfolio and the receivables.
+     */
+    private void populateAmortizedFeeRefundCreditsAndDebits(final Long loanProductId, final LoanTransactionDTO loanTransactionDTO,
+            final Integer incomeAccountType, final Integer chargeOffCreditAccountType,
+            final GLAccountBalanceHolder glAccountBalanceHolder) {
+        final Long paymentTypeId = loanTransactionDTO.getPaymentTypeId();
+        final Map<AccrualAccountsForLoan, BigDecimal> credits = new EnumMap<>(AccrualAccountsForLoan.class);
+        credits.put(AccrualAccountsForLoan.LOAN_PORTFOLIO, MathUtil.nullToZero(loanTransactionDTO.getPrincipal()));
+        credits.put(AccrualAccountsForLoan.INTEREST_RECEIVABLE, MathUtil.nullToZero(loanTransactionDTO.getInterest()));
+        credits.put(AccrualAccountsForLoan.FEES_RECEIVABLE, MathUtil.nullToZero(loanTransactionDTO.getFees()));
+        credits.put(AccrualAccountsForLoan.PENALTIES_RECEIVABLE, MathUtil.nullToZero(loanTransactionDTO.getPenalties()));
+        credits.put(AccrualAccountsForLoan.OVERPAYMENT, MathUtil.nullToZero(loanTransactionDTO.getOverPayment()));
+
+        BigDecimal refundedAmount = BigDecimal.ZERO;
+        for (final Map.Entry<AccrualAccountsForLoan, BigDecimal> credit : credits.entrySet()) {
+            if (MathUtil.isGreaterThanZero(credit.getValue())) {
+                final Integer creditAccountType = chargeOffCreditAccountType == null
+                        || credit.getKey() == AccrualAccountsForLoan.OVERPAYMENT ? credit.getKey().getValue() : chargeOffCreditAccountType;
+                glAccountBalanceHolder.addToCredit(
+                        this.helper.getLinkedGLAccountForLoanProduct(loanProductId, creditAccountType, paymentTypeId), credit.getValue());
+                refundedAmount = refundedAmount.add(credit.getValue());
+            }
+        }
+
+        final BigDecimal deferredAmount = MathUtil.nullToZero(loanTransactionDTO.getUnrecognizedIncomePortion()).min(refundedAmount);
+        final BigDecimal incomeAmount = refundedAmount.subtract(deferredAmount);
+        final BigDecimal interestIncomeAmount = recognizedInterestIncome(loanTransactionDTO, incomeAmount);
+        addDebit(loanProductId, incomeAccountType, paymentTypeId, incomeAmount.subtract(interestIncomeAmount), glAccountBalanceHolder);
+        addDebit(loanProductId, AccrualAccountsForLoan.INTEREST_ON_LOANS.getValue(), paymentTypeId, interestIncomeAmount,
+                glAccountBalanceHolder);
+        addDebit(loanProductId, AccrualAccountsForLoan.DEFERRED_INCOME_LIABILITY.getValue(), paymentTypeId, deferredAmount,
+                glAccountBalanceHolder);
+    }
+
+    private void addDebit(final Long loanProductId, final Integer accountType, final Long paymentTypeId, final BigDecimal amount,
+            final GLAccountBalanceHolder glAccountBalanceHolder) {
+        if (MathUtil.isGreaterThanZero(amount)) {
+            glAccountBalanceHolder.addToDebit(this.helper.getLinkedGLAccountForLoanProduct(loanProductId, accountType, paymentTypeId),
+                    amount);
         }
     }
 

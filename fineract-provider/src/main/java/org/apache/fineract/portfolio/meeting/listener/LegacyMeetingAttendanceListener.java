@@ -153,7 +153,7 @@ final class LegacyMeetingAttendanceListener {
         }
 
         throw ErrorHandler.getMappable(dve, "error.msg.meeting.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 
     private Collection<MeetingAttendance> getClientsAttendance(final Meeting meeting, final JsonCommand command) {

@@ -24,6 +24,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,7 @@ import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.workingcapitalloan.data.ChargebackAfterMaturity;
 import org.apache.fineract.portfolio.workingcapitalloan.data.TransactionDateAndAmountHolder;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanBreachScheduleData;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
@@ -46,6 +49,7 @@ import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoa
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBreachSchedule;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBreachScheduleEvaluationUtils;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPausePeriod;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPausePeriodUtils;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodBounds;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanNotFoundException;
 import org.apache.fineract.portfolio.workingcapitalloan.mapper.WorkingCapitalLoanBreachScheduleMapper;
@@ -78,6 +82,8 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
     private final BusinessEventNotifierService businessEventNotifierService;
     private final WorkingCapitalLoanActiveBreachResetResolver activeBreachResetResolver;
     private final WorkingCapitalLoanNearBreachRederivation nearBreachRederivation;
+    private final WorkingCapitalLoanChargebackAfterMaturityResolver chargebackAfterMaturityResolver;
+    private final WorkingCapitalLoanChargedBackChargeTracker chargedBackChargeTracker;
 
     @Override
     public boolean generateInitialPeriod(final WorkingCapitalLoan loan) {
@@ -146,11 +152,13 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
             final WorkingCapitalLoanBreachSchedule nextPeriod = createPeriod(loan, nextPeriodNumber, newFromDate, newToDate,
                     calculateMinPaymentAmount(loan, params));
             applyRecordedPauses(nextPeriod, effectivePauses, restartResetDates);
+            closeAtRestartReset(nextPeriod, restartResetDates);
             newPeriods.add(nextPeriod);
             latestPeriod = nextPeriod;
         }
 
         if (!newPeriods.isEmpty()) {
+            addEarlierTransactionsToNewPeriods(loan, newPeriods);
             repository.saveAllAndFlush(newPeriods);
             applyActiveResetFlags(loan);
             log.debug("Generated {} next breach schedule periods for WC loan {}", newPeriods.size(), loan.getId());
@@ -184,6 +192,7 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
         final Optional<WorkingCapitalLoanBreachSchedule> currentPeriod = repository
                 .findByLoanIdAndFromDateLessThanEqualAndToDateGreaterThanEqual(loanId, transactionDate, transactionDate);
         if (currentPeriod.isEmpty()) {
+            recalculatePastDueAmountIfPeriodsHaveGap(loanId);
             return;
         }
         applyRepayment(currentPeriod.get(), amount, loanId);
@@ -203,6 +212,16 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
 
     private void recalculatePastDueAmountIfBackdated(final Long loanId, final LocalDate toDate) {
         if (toDate.isBefore(DateUtils.getBusinessLocalDate())) {
+            recalculatePastDueAmount(loanId);
+        }
+    }
+
+    /**
+     * A repayment between the payoff and a chargeback after the maturity date is in no period. It still changes the
+     * balance, so the cap of the open period is calculated again.
+     */
+    private void recalculatePastDueAmountIfPeriodsHaveGap(final Long loanId) {
+        if (repository.existsByLoanIdAndPreviousToDateBeforeChargebackIsNotNull(loanId)) {
             recalculatePastDueAmount(loanId);
         }
     }
@@ -228,6 +247,7 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
         final Optional<WorkingCapitalLoanBreachSchedule> currentPeriod = repository
                 .findByLoanIdAndFromDateLessThanEqualAndToDateGreaterThanEqual(loanId, transactionDate, transactionDate);
         if (currentPeriod.isEmpty()) {
+            recalculatePastDueAmountIfPeriodsHaveGap(loanId);
             return;
         }
         applyRepaymentUndo(currentPeriod.get(), amount, loanId);
@@ -247,9 +267,182 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
         if (!chargebackRaisesMinimumPayment(loan) || isBreachEvaluationDisabled(loan.getId())) {
             return;
         }
-        // The day before: a period that ends on the chargeback date already contains it.
-        generateNextPeriodIfNeeded(loan, transactionDate.minusDays(1));
+        // An overpayment can pay the full chargeback. Then the loan owes nothing and needs no more periods.
+        if (hasOutstandingBalance(loan)) {
+            // The day before: a period that ends on the chargeback date already contains it.
+            generateNextPeriodIfNeeded(loan, transactionDate.minusDays(1));
+        }
         syncChargebackAmounts(loan);
+    }
+
+    @Override
+    public void syncPeriodsWithChargebacksAfterMaturity(final WorkingCapitalLoan loan) {
+        final Optional<WorkingCapitalBreach> breachOpt = getBreachConfig(loan);
+        if (breachOpt.isEmpty() || isBreachEvaluationDisabled(loan.getId())) {
+            return;
+        }
+        final List<ChargebackAfterMaturity> chargebacks = chargebackAfterMaturityResolver.resolve(loan);
+        if (chargebacks.isEmpty() && !repository.existsByLoanIdAndPreviousToDateBeforeChargebackIsNotNull(loan.getId())) {
+            return;
+        }
+        final WorkingCapitalLoanNearBreachBaseline nearBreachBaseline = nearBreachBaseline(loan);
+        final boolean removed = removePeriodsOfObsoleteChargebacks(loan, breachOpt.get(), chargebacks);
+        boolean started = false;
+        for (final ChargebackAfterMaturity chargeback : chargebacks) {
+            started |= startPeriodAtChargeback(loan, breachOpt.get(), chargeback);
+        }
+        // The undo of a chargeback can pay the loan off again. Then the schedule stops where it stopped before.
+        final boolean generatePeriods = started || hasOutstandingBalance(loan);
+        final boolean rebuilt = removed || started;
+        if (rebuilt && generatePeriods) {
+            generateNextPeriodIfNeeded(loan, DateUtils.getBusinessLocalDate());
+        }
+        // The transactions of an ended period can change after the chargeback, so the cap is set on each call.
+        final boolean capped = capPeriodsToBalanceOfTheirTime(loan, rebuilt);
+        if (rebuilt || capped) {
+            reprocessBreachSchedule(loan, nearBreachBaseline, generatePeriods);
+        }
+    }
+
+    /**
+     * Starts a new period on the date of a chargeback after the maturity date. The period that contains the date stops
+     * on the day before. When no period contains it, the days without a period stay without one, because the customer
+     * owed nothing on them. The new period uses the reschedules in force on its dates, as each generated period does.
+     *
+     * @return whether a period was started
+     */
+    private boolean startPeriodAtChargeback(final WorkingCapitalLoan loan, final WorkingCapitalBreach breach,
+            final ChargebackAfterMaturity chargeback) {
+        final LocalDate chargebackDate = chargeback.chargebackDate();
+        // The periods must reach the payoff before the new period starts. The day before: a period that ends on the
+        // payoff date already contains it.
+        generateNextPeriodIfNeeded(loan, chargeback.maturityDate().minusDays(1));
+        final List<WorkingCapitalLoanBreachSchedule> periods = repository.findByLoanIdOrderByPeriodNumberAsc(loan.getId());
+        final Optional<WorkingCapitalLoanBreachSchedule> previousPeriodOpt = periods.stream()
+                .filter(period -> DateUtils.isBefore(period.getFromDate(), chargebackDate)).reduce((first, second) -> second);
+        if (previousPeriodOpt.isEmpty() || periods.stream().anyMatch(period -> chargebackDate.equals(period.getFromDate()))) {
+            return false;
+        }
+        final WorkingCapitalLoanBreachSchedule previousPeriod = previousPeriodOpt.get();
+        deletePeriodsAfter(periods, previousPeriod);
+        final LocalDate previousToDate = previousPeriod.getToDate();
+        if (!DateUtils.isBefore(previousToDate, chargebackDate)) {
+            setPeriodBounds(previousPeriod, previousPeriod.getFromDate(), chargebackDate.minusDays(1));
+        }
+        // A chargeback that was in the period before it stopped does not raise its minimum payment any more.
+        updateChargebackAmounts(loan, List.of(previousPeriod), DateUtils.getBusinessLocalDate());
+        repository.saveAndFlush(previousPeriod);
+
+        final int periodNumber = previousPeriod.getPeriodNumber() + 1;
+        final EffectiveBreachRescheduleParams params = paramsOverPeriod(loan, breach, reschedulesOnTheTimeline(loan.getId()), periodNumber,
+                chargebackDate);
+        final WorkingCapitalLoanBreachSchedule newPeriod = createPeriod(loan, periodNumber, chargebackDate,
+                naturalToDate(loan, periodNumber, chargebackDate, params), calculateMinPaymentAmount(loan, params));
+        applyRecordedPauses(newPeriod, findEffectivePauses(loan.getId()), List.of(chargebackDate));
+        // The periods that a reset restarted after the chargeback date were deleted above, so the cut is made again.
+        closeAtRestartReset(newPeriod, activeRestartResetDates(loan.getId()));
+        newPeriod.setPreviousToDateBeforeChargeback(previousToDate);
+        repository.saveAndFlush(newPeriod);
+        log.debug("Started breach schedule period {} for WC loan {} on the chargeback date {}", periodNumber, loan.getId(), chargebackDate);
+        return true;
+    }
+
+    /**
+     * Limits the minimum payment of a period to the amount that the customer could owe in it: the repayments of the
+     * period plus the principal and the charged-back charges owed at its end. This is the cap that the period had when
+     * it ended, calculated from the transactions of today. Thus, a period that ends after the payoff demands no more
+     * than its repayments, and the undo of the payoff restores the minimum payment only up to the principal that is
+     * owed again.
+     *
+     * @param allPeriods
+     *            true when periods were removed or started. If not, only the periods before the last chargeback after
+     *            the maturity date can change.
+     * @return whether the minimum payment of a period changed
+     */
+    private boolean capPeriodsToBalanceOfTheirTime(final WorkingCapitalLoan loan, final boolean allPeriods) {
+        final List<WorkingCapitalLoanBreachSchedule> periods = repository.findByLoanIdOrderByPeriodNumberAsc(loan.getId());
+        if (allPeriods) {
+            updateChargebackAmounts(loan, periods, DateUtils.getBusinessLocalDate());
+        }
+        final int endIndex = allPeriods ? periods.size() : lastPeriodStartedByChargeback(periods).map(periods::indexOf).orElse(0);
+        final List<TransactionDateAndAmountHolder> repayments = transactionRepository.fetchTransactionDateAndAmount(loan.getId(),
+                LoanTransactionType.getRepaymentLikeTransactionTypes());
+        final NavigableMap<LocalDate, BigDecimal> amountOwed = chargebackAfterMaturityResolver.amountOwedByDate(loan);
+        final List<WorkingCapitalLoanBreachSchedule> changed = periods.subList(0, endIndex).stream()
+                .filter(period -> capToBalanceOfItsTime(period, repayments, amountOwed)).toList();
+        if (changed.isEmpty()) {
+            return false;
+        }
+        repository.saveAllAndFlush(changed);
+        return true;
+    }
+
+    private boolean capToBalanceOfItsTime(final WorkingCapitalLoanBreachSchedule period,
+            final List<TransactionDateAndAmountHolder> repayments, final NavigableMap<LocalDate, BigDecimal> amountOwed) {
+        final Map.Entry<LocalDate, BigDecimal> owedAtTheEnd = amountOwed.floorEntry(period.getToDate());
+        if (owedAtTheEnd == null) {
+            // The schedule can start on the creation of the loan, so a period can end before the disbursement.
+            return false;
+        }
+        final BigDecimal minPaymentAmount = MathUtil.nullToZero(period.getMinPaymentAmount());
+        // A period without a base has nothing to restore the minimum payment from.
+        final BigDecimal uncappedAmount = period.getBaseMinPaymentAmount() == null ? minPaymentAmount
+                : MathUtil.add(period.getBaseMinPaymentAmount(), period.getChargebackAmount());
+        final BigDecimal cap = MathUtil.add(TransactionDateAndAmountHolder.sumBetween(repayments, period.getFromDate(), period.getToDate()),
+                owedAtTheEnd.getValue());
+        final BigDecimal cappedAmount = uncappedAmount.min(cap);
+        if (cappedAmount.compareTo(minPaymentAmount) == 0) {
+            return false;
+        }
+        period.setMinPaymentAmount(cappedAmount);
+        recalculateOutstanding(period);
+        return true;
+    }
+
+    /**
+     * Removes the periods from the first one on that a chargeback started which is not after the maturity date any
+     * more. The previous period gets its end date back. The actions recorded since then change this date, so they are
+     * applied again. The caller must set the caps of the remaining periods afterwards.
+     *
+     * @return whether periods were removed
+     */
+    private boolean removePeriodsOfObsoleteChargebacks(final WorkingCapitalLoan loan, final WorkingCapitalBreach breach,
+            final List<ChargebackAfterMaturity> chargebacks) {
+        final List<LocalDate> chargebackDates = chargebacks.stream().map(ChargebackAfterMaturity::chargebackDate).toList();
+        final List<WorkingCapitalLoanBreachSchedule> periods = repository.findByLoanIdOrderByPeriodNumberAsc(loan.getId());
+        final Optional<WorkingCapitalLoanBreachSchedule> obsoletePeriodOpt = periods.stream()
+                .filter(period -> period.isStartedByChargeback() && !chargebackDates.contains(period.getFromDate())).findFirst();
+        if (obsoletePeriodOpt.isEmpty()) {
+            return false;
+        }
+        final WorkingCapitalLoanBreachSchedule obsoletePeriod = obsoletePeriodOpt.get();
+        final WorkingCapitalLoanBreachSchedule previousPeriod = periods.get(periods.indexOf(obsoletePeriod) - 1);
+        setPeriodBounds(previousPeriod, previousPeriod.getFromDate(), obsoletePeriod.getPreviousToDateBeforeChargeback());
+        deletePeriodsAfter(periods, previousPeriod);
+        if (isScheduleChangedSince(loan.getId(), obsoletePeriod)) {
+            final List<WorkingCapitalLoanBreachSchedule> remaining = periods.subList(0, periods.indexOf(obsoletePeriod));
+            final List<WorkingCapitalLoanBreachSchedule> moved = lastPeriodStartedByChargeback(remaining)
+                    .map(first -> remaining.subList(remaining.indexOf(first), remaining.size())).orElse(remaining);
+            applyActionsToPeriods(loan, breach, moved);
+            repository.saveAllAndFlush(moved);
+        }
+        repository.saveAndFlush(previousPeriod);
+        log.debug("Removed the breach schedule periods from {} on for WC loan {}: no chargeback after maturity on that date",
+                obsoletePeriod.getFromDate(), loan.getId());
+        return true;
+    }
+
+    /** Whether an action that can change the dates or the minimum payment was recorded after the period was created. */
+    private boolean isScheduleChangedSince(final Long loanId, final WorkingCapitalLoanBreachSchedule period) {
+        return breachActionRepository.findByWorkingCapitalLoanIdOrderById(loanId).stream()
+                .filter(action -> action.getAction() != WorkingCapitalLoanBreachActionType.DISABLE
+                        && action.getAction() != WorkingCapitalLoanBreachActionType.ENABLE)
+                .anyMatch(action -> WorkingCapitalLoanPausePeriodUtils.isRecordedAfter(action, period));
+    }
+
+    private boolean hasOutstandingBalance(final WorkingCapitalLoan loan) {
+        return balanceRepository.findByWcLoan_Id(loan.getId()).filter(balance -> MathUtil.isGreaterThanZero(balance.getTotalOutstanding()))
+                .isPresent();
     }
 
     @Override
@@ -282,19 +475,48 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
         final List<TransactionDateAndAmountHolder> chargebacks = transactionRepository.findActiveChargebackAmounts(loan.getId());
         boolean changed = false;
         for (final WorkingCapitalLoanBreachSchedule period : periods) {
-            final BigDecimal chargebackAmount = TransactionDateAndAmountHolder.sumBetween(chargebacks, period.getFromDate(),
-                    period.getToDate());
-            final BigDecimal change = chargebackAmount.subtract(MathUtil.nullToZero(period.getChargebackAmount()));
-            if (change.signum() == 0) {
-                continue;
+            if (updateChargebackAmount(period, chargebacks)) {
+                recomputeBreach(period, businessDate);
+                changed = true;
             }
-            period.setChargebackAmount(chargebackAmount);
-            period.setMinPaymentAmount(MathUtil.nullToZero(period.getMinPaymentAmount()).add(change).max(BigDecimal.ZERO));
-            recalculateOutstanding(period);
-            recomputeBreach(period, businessDate);
-            changed = true;
         }
         return changed;
+    }
+
+    /**
+     * Adds the chargebacks and the repayments that are older than the periods. A closed or overpaid loan gets no new
+     * period, so these transactions were in no period. When the loan opens again, its new periods can contain them. The
+     * breach flag of a period that is not paid in full stays empty, because the evaluation of the breach sets it and
+     * reports the change.
+     */
+    private void addEarlierTransactionsToNewPeriods(final WorkingCapitalLoan loan,
+            final List<WorkingCapitalLoanBreachSchedule> newPeriods) {
+        if (chargebackRaisesMinimumPayment(loan)) {
+            final List<TransactionDateAndAmountHolder> chargebacks = transactionRepository.findActiveChargebackAmounts(loan.getId());
+            newPeriods.forEach(period -> updateChargebackAmount(period, chargebacks));
+        }
+        final List<TransactionDateAndAmountHolder> repayments = transactionRepository.fetchTransactionDateAndAmount(loan.getId(),
+                LoanTransactionType.getRepaymentLikeTransactionTypes());
+        for (final WorkingCapitalLoanBreachSchedule period : newPeriods) {
+            final BigDecimal paid = TransactionDateAndAmountHolder.sumBetween(repayments, period.getFromDate(), period.getToDate());
+            if (MathUtil.isGreaterThanZero(paid)) {
+                applyRepayment(period, paid, loan.getId());
+            }
+        }
+    }
+
+    private boolean updateChargebackAmount(final WorkingCapitalLoanBreachSchedule period,
+            final List<TransactionDateAndAmountHolder> chargebacks) {
+        final BigDecimal chargebackAmount = TransactionDateAndAmountHolder.sumBetween(chargebacks, period.getFromDate(),
+                period.getToDate());
+        final BigDecimal change = chargebackAmount.subtract(MathUtil.nullToZero(period.getChargebackAmount()));
+        if (change.signum() == 0) {
+            return false;
+        }
+        period.setChargebackAmount(chargebackAmount);
+        period.setMinPaymentAmount(MathUtil.nullToZero(period.getMinPaymentAmount()).add(change).max(BigDecimal.ZERO));
+        recalculateOutstanding(period);
+        return true;
     }
 
     private boolean chargebackRaisesMinimumPayment(final WorkingCapitalLoan loan) {
@@ -368,9 +590,15 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
      * restart reset landing inside it, and its demand is rewritten when those parameters resolve to a different amount.
      * The order is the rule itself: a pause moves the due date out, and a reset that lands on the period it re-dated
      * takes the days back, because the reset date is a hard boundary and the restarted period starts on it.
+     *
+     * A chargeback after the maturity date is a hard boundary too. The payoff settled the periods before it, so the
+     * replay starts at the earliest on the period that the last such chargeback started.
      */
     private void replayPeriodsFrom(final WorkingCapitalLoan loan, final WorkingCapitalBreach breach,
-            final List<WorkingCapitalLoanBreachSchedule> periods, final int firstPeriodNumber) {
+            final List<WorkingCapitalLoanBreachSchedule> periods, final int requestedFirstPeriodNumber) {
+        final Optional<WorkingCapitalLoanBreachSchedule> startedByChargeback = lastPeriodStartedByChargeback(periods);
+        final int firstPeriodNumber = startedByChargeback.map(WorkingCapitalLoanBreachSchedule::getPeriodNumber)
+                .filter(periodNumber -> periodNumber > requestedFirstPeriodNumber).orElse(requestedFirstPeriodNumber);
         final List<WorkingCapitalLoanBreachSchedule> replayed = periods.stream()
                 .filter(period -> period.getPeriodNumber() >= firstPeriodNumber).toList();
         if (replayed.isEmpty()) {
@@ -379,30 +607,46 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
             recalculatePastDueAmount(loan);
             return;
         }
-        final List<WorkingCapitalLoanBreachAction> reschedules = reschedulesOnTheTimeline(loan.getId());
-        final List<WorkingCapitalLoanPausePeriod> effectivePauses = findEffectivePauses(loan.getId());
-        final List<LocalDate> restartResetDates = activeRestartResetDates(loan.getId());
         final LocalDate businessDate = DateUtils.getBusinessLocalDate();
         final WorkingCapitalLoanNearBreachBaseline nearBreachBaseline = WorkingCapitalLoanNearBreachBaseline.of(periods, businessDate);
-        LocalDate fromDate = replayed.getFirst().getFromDate();
-        for (final WorkingCapitalLoanBreachSchedule period : replayed) {
-            final EffectiveBreachRescheduleParams params = paramsOverPeriod(loan, breach, reschedules, period.getPeriodNumber(), fromDate);
-            period.setFromDate(fromDate);
-            period.setToDate(naturalToDate(loan, period.getPeriodNumber(), fromDate, params));
-            applyRecordedPauses(period, effectivePauses, restartResetDates);
-            closeAtRestartReset(period, restartResetDates);
-            applyResolvedDemand(period, calculateMinPaymentAmount(loan, params));
-            recomputeBreach(period, businessDate);
-            fromDate = period.getToDate().plusDays(1);
-        }
+        applyActionsToPeriods(loan, breach, replayed);
+        replayed.forEach(period -> recomputeBreach(period, businessDate));
         // The new period dates can move a chargeback to a different period.
         updateChargebackAmounts(loan, periods, businessDate);
         applyActiveResetFlags(loan.getId(), periods);
         repository.saveAll(periods);
         recalculatePastDueAmount(loan);
         nearBreachRederivation.rederiveSince(loan, periods, nearBreachBaseline, false);
-        log.debug("Replayed breach schedule periods {}..{} of WC loan {} over {} effective pauses", firstPeriodNumber,
-                replayed.getLast().getPeriodNumber(), loan.getId(), effectivePauses.size());
+        log.debug("Replayed breach schedule periods {}..{} of WC loan {}", firstPeriodNumber, replayed.getLast().getPeriodNumber(),
+                loan.getId());
+    }
+
+    /**
+     * Sets the dates and the minimum payment of consecutive periods from the recorded actions. The first period keeps
+     * its start date, and each subsequent period starts on the day after the previous one.
+     */
+    private void applyActionsToPeriods(final WorkingCapitalLoan loan, final WorkingCapitalBreach breach,
+            final List<WorkingCapitalLoanBreachSchedule> periods) {
+        final List<WorkingCapitalLoanBreachAction> reschedules = reschedulesOnTheTimeline(loan.getId());
+        final List<WorkingCapitalLoanPausePeriod> effectivePauses = findEffectivePauses(loan.getId());
+        final List<LocalDate> restartResetDates = activeRestartResetDates(loan.getId());
+        final List<LocalDate> fixedFromDates = new ArrayList<>(restartResetDates);
+        lastPeriodStartedByChargeback(periods).map(WorkingCapitalLoanBreachSchedule::getFromDate).ifPresent(fixedFromDates::add);
+        LocalDate fromDate = periods.getFirst().getFromDate();
+        for (final WorkingCapitalLoanBreachSchedule period : periods) {
+            final EffectiveBreachRescheduleParams params = paramsOverPeriod(loan, breach, reschedules, period.getPeriodNumber(), fromDate);
+            period.setFromDate(fromDate);
+            period.setToDate(naturalToDate(loan, period.getPeriodNumber(), fromDate, params));
+            applyRecordedPauses(period, effectivePauses, fixedFromDates);
+            closeAtRestartReset(period, restartResetDates);
+            applyResolvedDemand(period, calculateMinPaymentAmount(loan, params));
+            fromDate = period.getToDate().plusDays(1);
+        }
+    }
+
+    private static Optional<WorkingCapitalLoanBreachSchedule> lastPeriodStartedByChargeback(
+            final List<WorkingCapitalLoanBreachSchedule> periods) {
+        return periods.stream().filter(WorkingCapitalLoanBreachSchedule::isStartedByChargeback).reduce((first, second) -> second);
     }
 
     /**
@@ -416,6 +660,9 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
      * An action dated past the end of the schedule lands on no period at all. It is left to the generation, which
      * applies the same rules to the periods it creates - taking the last, already expired period as the landing one
      * would re-date it under parameters that were not in force while it ran.
+     *
+     * An action dated in the gap before a period that a chargeback after the maturity date started lands on that
+     * period.
      */
     private int replayStartPeriod(final Long loanId, final WorkingCapitalLoanBreachAction action,
             final List<WorkingCapitalLoanBreachSchedule> periods) {
@@ -423,8 +670,7 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
             return FIRST_PERIOD_NUMBER;
         }
         return periods.stream() //
-                .filter(period -> !DateUtils.isBefore(action.getStartDate(), period.getFromDate())
-                        && !DateUtils.isAfter(action.getStartDate(), period.getToDate())) //
+                .filter(period -> !DateUtils.isAfter(action.getStartDate(), period.getToDate())) //
                 .findFirst() //
                 .map(WorkingCapitalLoanBreachSchedule::getPeriodNumber) //
                 .orElseGet(() -> periods.getLast().getPeriodNumber() + 1);
@@ -475,6 +721,12 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
         }
         final LocalDate resetDate = undoneReset.getStartDate();
         final List<WorkingCapitalLoanBreachSchedule> periods = repository.findByLoanIdOrderByPeriodNumberAsc(loan.getId());
+        if (lastPeriodStartedByChargeback(periods).filter(period -> !DateUtils.isBefore(period.getFromDate(), resetDate)).isPresent()) {
+            // The payoff settled the periods before the chargeback, and the chargeback period keeps its start date.
+            log.debug("The reset dated {} is not after the last chargeback after maturity of WC loan {}, nothing to restore", resetDate,
+                    loan.getId());
+            return;
+        }
         final Optional<WorkingCapitalLoanBreachSchedule> anchorOpt = WorkingCapitalLoanBreachScheduleEvaluationUtils
                 .resolveEvaluationPeriod(periods, resetDate.minusDays(1));
         if (anchorOpt.isEmpty()) {
@@ -535,12 +787,19 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
      * schedule as loaded here when the caller did not rebuild it first.
      */
     private void reprocessBreachSchedule(final WorkingCapitalLoan loan, final WorkingCapitalLoanNearBreachBaseline baselineBeforeRebuild) {
+        reprocessBreachSchedule(loan, baselineBeforeRebuild, true);
+    }
+
+    private void reprocessBreachSchedule(final WorkingCapitalLoan loan, final WorkingCapitalLoanNearBreachBaseline baselineBeforeRebuild,
+            final boolean generatePeriods) {
         if (isBreachEvaluationDisabled(loan.getId())) {
             log.debug("Skipping breach schedule reprocessing for WC loan {} - breach evaluation is disabled", loan.getId());
             return;
         }
         final LocalDate businessDate = DateUtils.getBusinessLocalDate();
-        generateNextPeriodIfNeeded(loan, businessDate);
+        if (generatePeriods) {
+            generateNextPeriodIfNeeded(loan, businessDate);
+        }
         final List<WorkingCapitalLoanBreachSchedule> breachPeriods = repository.findByLoanIdOrderByPeriodNumberAsc(loan.getId());
         final WorkingCapitalLoanNearBreachBaseline nearBreachBaseline = baselineBeforeRebuild != null ? baselineBeforeRebuild
                 : WorkingCapitalLoanNearBreachBaseline.of(breachPeriods, businessDate);
@@ -675,10 +934,10 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
     }
 
     /**
-     * Start dates of the active resets that restarted the schedule. A reset always falls inside an existing period and
-     * splits it on the spot, so the generation never has to cut: only the replay, which rebuilds a period the reset
-     * already cut, has to put the cut back. The generation, the replay and the undo restore all still need the dates to
-     * keep the start of a restarted period in place under a pause.
+     * Start dates of the active resets that restarted the schedule. A reset splits its period on the spot, but the
+     * replay and the chargebacks after the maturity date build periods again that the reset already cut. Thus, the
+     * replay and the generation make the cut again. They and the undo restore also need the dates to keep the start of
+     * a restarted period in place under a pause.
      */
     private List<LocalDate> activeRestartResetDates(final Long loanId) {
         return activeBreachResetResolver.activeRestartResetDates(loanId);
@@ -864,6 +1123,10 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
      * attributed to a period of its own.
      *
      * <p>
+     * The charged-back fees and penalties that are still outstanding count too, because a chargeback raises the minimum
+     * payment by its full amount.
+     *
+     * <p>
      * Only the still-open last period is capped. Once a period has expired its demand was settled by the balance of its
      * own time, so the cap it carried at expiry stands - re-capping it against today's balance would erase historical
      * breaches as soon as the loan is repaid.
@@ -883,16 +1146,17 @@ public class WorkingCapitalLoanBreachScheduleServiceImpl implements WorkingCapit
                 ? MathUtil.add(lastPeriod.getBaseMinPaymentAmount(), lastPeriod.getChargebackAmount())
                 : MathUtil.nullToZero(lastPeriod.getMinPaymentAmount());
         final BigDecimal paidAmount = MathUtil.nullToZero(lastPeriod.getPaidAmount());
-        final BigDecimal cap = MathUtil.add(paidAmount, MathUtil.nullToZero(balance.getPrincipalOutstanding()));
+        final BigDecimal remainingBalance = MathUtil.add(MathUtil.nullToZero(balance.getPrincipalOutstanding()),
+                balance.hasChargedBackCharges() ? chargedBackChargeTracker.outstanding(loanId) : BigDecimal.ZERO);
+        final BigDecimal cap = MathUtil.add(paidAmount, remainingBalance);
         final BigDecimal cappedMinPaymentAmount = uncappedMinPaymentAmount.min(cap);
 
         lastPeriod.setMinPaymentAmount(cappedMinPaymentAmount);
         lastPeriod.setOutstandingAmount(MathUtil.subtract(cappedMinPaymentAmount, paidAmount).max(BigDecimal.ZERO));
         recomputeBreach(lastPeriod, businessDate);
         if (cappedMinPaymentAmount.compareTo(uncappedMinPaymentAmount) < 0) {
-            log.debug("Capped Breach Schedule period {} minimum payment from {} to {} for WC loan {} - remaining principal {}",
-                    lastPeriod.getPeriodNumber(), uncappedMinPaymentAmount, cappedMinPaymentAmount, loanId,
-                    balance.getPrincipalOutstanding());
+            log.debug("Capped Breach Schedule period {} minimum payment from {} to {} for WC loan {} - remaining balance {}",
+                    lastPeriod.getPeriodNumber(), uncappedMinPaymentAmount, cappedMinPaymentAmount, loanId, remainingBalance);
         }
     }
 }

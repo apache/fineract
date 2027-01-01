@@ -202,4 +202,14 @@ public class DatabaseSpecificSQLGeneratorTest {
         Assertions.assertFalse(value.isBefore(before) || value.isAfter(after),
                 "expected the tenant's time (" + TENANT_ZONE + ") between " + before + " and " + after + ", got " + value);
     }
+
+    @Test
+    public void testEscapeKeepsAQuoteInsideTheName() {
+        Mockito.when(databaseTypeResolver.isMySQL()).thenReturn(true);
+        Assertions.assertEquals("`a``b\"c`", databaseSpecificSQLGenerator.escape("a`b\"c"));
+
+        Mockito.when(databaseTypeResolver.isMySQL()).thenReturn(false);
+        Mockito.when(databaseTypeResolver.isPostgreSQL()).thenReturn(true);
+        Assertions.assertEquals("\"a`b\"\"c\"", databaseSpecificSQLGenerator.escape("a`b\"c"));
+    }
 }

@@ -17,15 +17,18 @@
 # specific language governing permissions and limitations
 # under the License.
 
-# Usage: ./scripts/check-dependency-licenses.sh [--base-ref <ref>] [--check-jar] [--help]
+# Usage: ./scripts/check-dependency-licenses.sh [--base-ref <ref>] [--explain-base-ref <ref>] [--check-jar] [--help]
 set -e
 
 BASE_REF=""
+EXPLAIN_BASE_REF=""
 CHECK_JAR=""
 CLEANUP_WORKTREE=""
 FAILED=0
 RELEASE_PROJECT=":fineract-provider"
 RELEASE_MODULE_DIR="fineract-provider"
+SBOM_FILE="build/reports/cyclonedx/bom.json"
+ARTIFACT_TASKS=("$RELEASE_PROJECT:bootJar" cyclonedxBom)
 
 show_help() {
     cat << 'EOF'
@@ -36,12 +39,16 @@ Options:
                      (e.g. origin/develop). If specified, the script only gates
                      on new/changed violations. If not specified, the script
                      gates on all violations.
-  --check-jar        Also build the Fineract bootJar and fail if any dependency
-                     actually bundled in it (BOOT-INF/lib) is not on the
-                     allowlist. Unlike --base-ref, this check is absolute: it
-                     does not diff against a base branch, since a Category X
-                     dependency in the release artifact is never acceptable
-                     regardless of when it was introduced.
+  --explain-base-ref <ref>
+                     Gate on all violations. If there are any, also check this
+                     base ref and list which violations are new.
+  --check-jar        Also build the Fineract bootJar and the CycloneDX SBOM of
+                     the release, and fail if a library in them has no license
+                     that the ASF allows in a binary release. Unlike
+                     --base-ref, this check is absolute: it does not diff
+                     against a base branch, since a Category X dependency in
+                     the release artifact is never acceptable regardless of
+                     when it was introduced.
   --help             Show this help
 EOF
 }
@@ -51,6 +58,9 @@ while [[ $# -gt 0 ]]; do
         --base-ref)
             if [ $# -lt 2 ]; then echo "--base-ref requires a <ref> argument" >&2; show_help; exit 1; fi
             BASE_REF="$2"; shift 2 ;;
+        --explain-base-ref)
+            if [ $# -lt 2 ]; then echo "--explain-base-ref requires a <ref> argument" >&2; show_help; exit 1; fi
+            EXPLAIN_BASE_REF="$2"; shift 2 ;;
         --check-jar) CHECK_JAR="1"; shift ;;
         --help) show_help; exit 0 ;;
         *) echo "Unknown option: $1"; show_help; exit 1 ;;
@@ -62,11 +72,13 @@ cd "$(git rev-parse --show-toplevel)"
 
 # Fail loudly on a base ref that does not resolve to a commit, rather than
 # silently degrading to a full (non-diffed) check.
-if [ -n "$BASE_REF" ] && ! git rev-parse --verify --quiet "$BASE_REF^{commit}" > /dev/null; then
-    echo "--base-ref: '$BASE_REF' does not resolve to a commit in this repository." >&2
-    echo "Pass a branch, tag or commit SHA that exists locally (fetch it first if needed)." >&2
-    exit 1
-fi
+for ref in "$BASE_REF" "$EXPLAIN_BASE_REF"; do
+    if [ -n "$ref" ] && ! git rev-parse --verify --quiet "$ref^{commit}" > /dev/null; then
+        echo "'$ref' does not resolve to a commit in this repository." >&2
+        echo "Pass a branch, tag or commit SHA that exists locally (fetch it first if needed)." >&2
+        exit 1
+    fi
+done
 
 # Temporary directories and files
 export ALLOWED_LICENSES_FILE="$(pwd)/build/allowed-licenses.json"
@@ -78,13 +90,37 @@ cleanup() {
     rm -f "$ALLOWED_LICENSES_FILE" "$LICENSE_CHECK_INIT_SCRIPT"
     if [ -z "$GITHUB_ACTIONS" ]; then
         rm -f head-violations.json base-violations.json new-violations.json
-        rm -f bundled-jars.txt violation-jars.tsv bundled-violations.tsv
+        rm -f bundled-violations.tsv
     fi
     if [ -n "$CLEANUP_WORKTREE" ] && [ -d "$CLEANUP_WORKTREE" ]; then
         git worktree remove "$CLEANUP_WORKTREE" --force || true
     fi
 }
 trap cleanup EXIT
+
+# Tells the workflow the result of one check, so that each check can have a step of its own
+set_result() {
+    if [ -n "$GITHUB_OUTPUT" ]; then echo "$1=$2" >> "$GITHUB_OUTPUT"; fi
+}
+
+# Checks the base ref in a worktree and writes the violations that it does not have to new-violations.json
+compare_with_base() {
+    WORKTREE_PATH="../fineract-pr-base"
+    CLEANUP_WORKTREE="$WORKTREE_PATH"
+    git worktree add "$WORKTREE_PATH" "$1"
+
+    echo "Checking licenses on base branch..."
+    (cd "$WORKTREE_PATH" && ./gradlew checkLicense --init-script "$LICENSE_CHECK_INIT_SCRIPT" --continue -x aggregateLicenseReport) || true
+
+    find "$WORKTREE_PATH" -path '*/build/reports/dependency-license/dependencies-without-allowed-license.json' -exec cat {} \; \
+      | jq -s '[.[].dependenciesWithoutAllowedLicenses[]?] | unique_by(.moduleName + "::" + .moduleLicense)' \
+      > base-violations.json
+
+    jq -n --slurpfile head head-violations.json --slurpfile base base-violations.json '
+      ($base[0] | map(.moduleName + "::" + .moduleLicense)) as $baseKeys
+      | $head[0] | map(select((.moduleName + "::" + .moduleLicense) as $k | ($baseKeys | index($k)) == null))
+    ' > new-violations.json
+}
 
 # 1. Write the allowed licenses configuration
 cat > "$ALLOWED_LICENSES_FILE" <<'EOF'
@@ -168,36 +204,35 @@ EOF
 
 # 2. Check licenses on PR head / current branch
 echo "Checking licenses on current branch..."
-./gradlew checkLicense --init-script "$LICENSE_CHECK_INIT_SCRIPT" --continue -x aggregateLicenseReport || true
+# Reports of an earlier run must not hide a check that did not run
+find . -path '*/build/reports/dependency-license/dependencies-without-allowed-license.json' -delete
+rm -f "$SBOM_FILE"
+# One Gradle run, so that it checks the dependencies and builds the bootJar and the SBOM in parallel
+TASKS=(checkLicense)
+if [ -n "$CHECK_JAR" ]; then TASKS+=("${ARTIFACT_TASKS[@]}"); fi
+GRADLE_FAILED=0
+./gradlew "${TASKS[@]}" --init-script "$LICENSE_CHECK_INIT_SCRIPT" --continue -x aggregateLicenseReport || GRADLE_FAILED=1
+if [ ! -f "$RELEASE_MODULE_DIR/build/reports/dependency-license/dependencies-without-allowed-license.json" ]; then
+    echo "The license check did not write its report, see the Gradle output above." >&2
+    exit 1
+fi
 
 # Collect head violations
 find . -path '*/build/reports/dependency-license/dependencies-without-allowed-license.json' -exec cat {} \; \
   | jq -s '[.[].dependenciesWithoutAllowedLicenses[]?] | unique_by(.moduleName + "::" + .moduleLicense)' \
   > head-violations.json
 
+# Gradle failed, but not because of a violation: a module may be unchecked. Stop here if that happens again.
+if [ "$GRADLE_FAILED" -eq 1 ] && [ "$(jq 'length' head-violations.json)" -eq 0 ]; then
+    echo "Gradle failed without a license violation. Checking the licenses once more..."
+    ./gradlew checkLicense --init-script "$LICENSE_CHECK_INIT_SCRIPT" --continue -x aggregateLicenseReport
+fi
+
 # 3. Handle base branch if BASE_REF is specified
 if [ -n "$BASE_REF" ]; then
     echo "Comparing against base: $BASE_REF"
-    WORKTREE_PATH="../fineract-pr-base"
-    CLEANUP_WORKTREE="$WORKTREE_PATH"
-
-    # Add worktree
-    git worktree add "$WORKTREE_PATH" "$BASE_REF"
-
-    # Run check on base
-    echo "Checking licenses on base branch..."
-    (cd "$WORKTREE_PATH" && ./gradlew checkLicense --init-script "$LICENSE_CHECK_INIT_SCRIPT" --continue -x aggregateLicenseReport) || true
-
-    # Collect base violations
-    find "$WORKTREE_PATH" -path '*/build/reports/dependency-license/dependencies-without-allowed-license.json' -exec cat {} \; \
-      | jq -s '[.[].dependenciesWithoutAllowedLicenses[]?] | unique_by(.moduleName + "::" + .moduleLicense)' \
-      > base-violations.json
-
     # Gate on licenses that are new or changed relative to the base branch
-    jq -n --slurpfile head head-violations.json --slurpfile base base-violations.json '
-      ($base[0] | map(.moduleName + "::" + .moduleLicense)) as $baseKeys
-      | $head[0] | map(select((.moduleName + "::" + .moduleLicense) as $k | ($baseKeys | index($k)) == null))
-    ' > new-violations.json
+    compare_with_base "$BASE_REF"
 else
     # Gate on all violations if no base SHA is provided
     cp head-violations.json new-violations.json
@@ -207,8 +242,11 @@ COUNT=$(jq 'length' new-violations.json)
 
 if [ -n "$GITHUB_STEP_SUMMARY" ]; then
     {
-      echo "## SBOM license check"
-      echo "New/changed dependency licenses not on the allowlist: $COUNT"
+      echo "## License check: dependencies"
+      echo "All dependencies of all modules, also those used only for tests."
+      echo ""
+      echo "Not on the allowlist: $COUNT"
+      echo ""
     } >> "$GITHUB_STEP_SUMMARY"
 fi
 
@@ -223,66 +261,49 @@ if [ "$COUNT" -gt 0 ]; then
     if [ -n "$GITHUB_STEP_SUMMARY" ]; then
         jq -r '.[] | "- \(.moduleName) \(.moduleVersion): \(.moduleLicense)"' new-violations.json >> "$GITHUB_STEP_SUMMARY"
     fi
+    if [ -n "$EXPLAIN_BASE_REF" ]; then
+        compare_with_base "$EXPLAIN_BASE_REF"
+        NEW=$(jq -r '.[] | "- \(.moduleName) \(.moduleVersion): \(.moduleLicense)"' new-violations.json)
+        if [ -n "$NEW" ]; then
+            MESSAGE=$(printf 'Added or changed by this pull request:\n%s' "$NEW")
+        else
+            MESSAGE="The target branch has the same violations. This pull request did not add them."
+        fi
+        echo "$MESSAGE"
+        if [ -n "$GITHUB_STEP_SUMMARY" ]; then printf '\n%s\n' "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"; fi
+    fi
     FAILED=1
+    set_result dependencies failed
 else
+    set_result dependencies passed
     echo "No new or changed dependency licenses require review."
     if [ -n "$GITHUB_STEP_SUMMARY" ]; then
         echo "No new or changed dependency licenses require review." >> "$GITHUB_STEP_SUMMARY"
     fi
 fi
 
-# 4. Optionally check what is actually bundled in the release artifact.
+# 4. Optionally check what is in the release artifact, with the CycloneDX SBOM of the release.
 # This is absolute, not a diff: a Category X dependency that ends up in the
 # distributed Fineract jar is never acceptable, whether it was introduced by
-# this PR or has been there all along -- the dependency-diff check above
-# can't tell compile-only from bundled, so it isn't the one that should gate
-# on that. Building the bootJar is expensive, hence opt-in via --check-jar.
+# this PR or has been there all along -- the dependency check above can't tell
+# compile-only from bundled, so it isn't the one that should gate on that.
+# Building the bootJar is expensive, hence opt-in via --check-jar.
 if [ -n "$CHECK_JAR" ]; then
-    echo "Building $RELEASE_PROJECT bootJar to check what it actually bundles..."
-    ./gradlew "$RELEASE_PROJECT:bootJar" --init-script "$LICENSE_CHECK_INIT_SCRIPT"
+    echo "Checking the SBOM and what the $RELEASE_PROJECT bootJar actually bundles..."
+    # A license violation also fails the Gradle run above. This stops the script if it was the bootJar or the SBOM that failed.
+    if [ "$GRADLE_FAILED" -eq 1 ]; then ./gradlew "${ARTIFACT_TASKS[@]}"; fi
 
-    BOOT_JAR=$(find "$RELEASE_MODULE_DIR/build/libs" -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' | head -1)
+    BOOT_JAR=$(find "$RELEASE_MODULE_DIR/build/libs" -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -1)
     if [ -z "$BOOT_JAR" ]; then
         echo "Could not find the built bootJar under $RELEASE_MODULE_DIR/build/libs" >&2
         exit 1
     fi
 
-    VIOLATIONS_FILE="$RELEASE_MODULE_DIR/build/reports/dependency-license/dependencies-without-allowed-license.json"
-    if [ ! -f "$VIOLATIONS_FILE" ]; then
-        echo "Missing $VIOLATIONS_FILE -- was $RELEASE_PROJECT:checkLicense run above?" >&2
-        exit 1
-    fi
-
-    unzip -l "$BOOT_JAR" | awk '{print $4}' | grep '^BOOT-INF/lib/' | sed 's#BOOT-INF/lib/##' | sort -u > bundled-jars.txt
-
-    jq -r '.dependenciesWithoutAllowedLicenses[]
-        | select(.moduleLicense != null)
-        | "\(.moduleName | split(":")[1])-\(.moduleVersion).jar\t\(.moduleName)\t\(.moduleVersion)\t\(.moduleLicense)"' \
-        "$VIOLATIONS_FILE" | sort -u > violation-jars.tsv
-
-    awk -F'\t' 'NR==FNR{bundled[$0]=1; next} ($1 in bundled)' bundled-jars.txt violation-jars.tsv \
-        | cut -f2- | sort -u > bundled-violations.tsv
-
-    JAR_COUNT=$(wc -l < bundled-violations.tsv)
-    if [ -n "$GITHUB_STEP_SUMMARY" ]; then
-        {
-          echo "## SBOM license check (release artifact)"
-          echo "Disallowed-license dependencies actually bundled in the $RELEASE_PROJECT bootJar: $JAR_COUNT"
-        } >> "$GITHUB_STEP_SUMMARY"
-    fi
-
-    if [ "$JAR_COUNT" -gt 0 ]; then
-        echo "The following dependencies are bundled in the release artifact under a license that is not on the allowlist:"
-        cat bundled-violations.tsv
-        if [ -n "$GITHUB_STEP_SUMMARY" ]; then
-            cat bundled-violations.tsv >> "$GITHUB_STEP_SUMMARY"
-        fi
-        FAILED=1
+    if ./scripts/check-sbom-licenses.py "$SBOM_FILE" "$BOOT_JAR" bundled-violations.tsv; then
+        set_result artifact passed
     else
-        echo "No disallowed-license dependency is bundled in the release artifact."
-        if [ -n "$GITHUB_STEP_SUMMARY" ]; then
-            echo "No disallowed-license dependency is bundled in the release artifact." >> "$GITHUB_STEP_SUMMARY"
-        fi
+        FAILED=1
+        set_result artifact failed
     fi
 fi
 

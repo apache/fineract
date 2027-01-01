@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.1.xsd">
+    <changeSet author="fineract" id="1">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="m_loan_deferred_charge_balance" columnName="applied_window_end_date"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="m_loan_deferred_charge_balance">
+            <column name="applied_window_end_date" type="DATE">
+                <constraints nullable="true"/>
+            </column>
+            <column name="window_start_date" type="DATE">
+                <constraints nullable="true"/>
+            </column>
+            <column name="recognized_before_window" type="DECIMAL(19, 6)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet author="fineract" id="2">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="m_loan_deferred_charge_window_history"/>
+            </not>
+        </preConditions>
+        <createTable tableName="m_loan_deferred_charge_window_history">
+            <column autoIncrement="true" name="id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_m_loan_deferred_charge_window_history"/>
+            </column>
+            <column name="deferred_charge_balance_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="applied_window_end_date" type="DATE"/>
+            <column name="window_start_date" type="DATE"/>
+            <column name="recognized_before_window" type="DECIMAL(19, 6)"/>
+        </createTable>
+    </changeSet>
+    <changeSet author="fineract" id="3">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="m_loan_deferred_charge_window_history"/>
+            <not>
+                <foreignKeyConstraintExists foreignKeyName="FK_loan_deferred_charge_window_history_balance"/>
+            </not>
+        </preConditions>
+        <addForeignKeyConstraint baseColumnNames="deferred_charge_balance_id" baseTableName="m_loan_deferred_charge_window_history"
+                                 constraintName="FK_loan_deferred_charge_window_history_balance" deferrable="false"
+                                 initiallyDeferred="false" onDelete="RESTRICT" onUpdate="RESTRICT"
+                                 referencedColumnNames="id" referencedTableName="m_loan_deferred_charge_balance" validate="true"/>
+    </changeSet>
+    <changeSet author="fineract" id="4" runInTransaction="false" context="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="m_loan_deferred_charge_window_history"/>
+            <not>
+                <indexExists tableName="m_loan_deferred_charge_window_history"
+                             indexName="m_loan_deferred_charge_window_history_idx_balance"/>
+            </not>
+        </preConditions>
+        <sql>
+            create index concurrently if not exists m_loan_deferred_charge_window_history_idx_balance
+                on m_loan_deferred_charge_window_history(deferred_charge_balance_id);
+        </sql>
+    </changeSet>
+    <changeSet author="fineract" id="5" context="mysql">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="m_loan_deferred_charge_window_history"/>
+            <not>
+                <indexExists tableName="m_loan_deferred_charge_window_history"
+                             indexName="m_loan_deferred_charge_window_history_idx_balance"/>
+            </not>
+        </preConditions>
+        <createIndex indexName="m_loan_deferred_charge_window_history_idx_balance" tableName="m_loan_deferred_charge_window_history">
+            <column name="deferred_charge_balance_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet author="fineract" id="6">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="m_loan_deferred_charge_balance" columnName="processed_by_contract_termination"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="m_loan_deferred_charge_balance">
+            <column name="processed_by_contract_termination" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

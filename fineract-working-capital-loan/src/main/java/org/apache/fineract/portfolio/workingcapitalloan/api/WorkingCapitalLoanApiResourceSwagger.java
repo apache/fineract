@@ -358,6 +358,9 @@ public final class WorkingCapitalLoanApiResourceSwagger {
             public BigDecimal amountWrittenOff;
             @Schema(example = "0")
             public BigDecimal amountWaived;
+            @Schema(example = "0", description = "The paid amount that chargebacks made due again, less what the overpayment paid back at "
+                    + "once. Included in amountOutstanding, not in amount. It is not accrued again.")
+            public BigDecimal amountChargedBack;
             @Schema(example = "0")
             public BigDecimal amountOutstanding;
             @Schema(example = "false")
@@ -389,12 +392,19 @@ public final class WorkingCapitalLoanApiResourceSwagger {
                     + "Already included in principal.")
             public BigDecimal principalChargedBack;
             public BigDecimal principalOutstanding;
+            @Schema(description = "Total fees due: the fee charges plus feeChargedBack")
             public BigDecimal fee;
+            @Schema(description = "Fees due again because of chargebacks, less what the overpayment paid back at once. Already included in fee.")
+            public BigDecimal feeChargedBack;
             public BigDecimal feePaid;
             @Schema(description = "Fees moved out of the outstanding balance by a charge waiver")
             public BigDecimal feeWaived;
             public BigDecimal feeOutstanding;
+            @Schema(description = "Total penalties due: the penalty charges plus penaltyChargedBack")
             public BigDecimal penalty;
+            @Schema(description = "Penalties due again because of chargebacks, less what the overpayment paid back at once. Already "
+                    + "included in penalty.")
+            public BigDecimal penaltyChargedBack;
             public BigDecimal penaltyPaid;
             @Schema(description = "Penalties moved out of the outstanding balance by a charge waiver")
             public BigDecimal penaltyWaived;
@@ -473,12 +483,16 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         public BigDecimal principalOutstanding;
         @Schema(example = "10000.00")
         public BigDecimal fee;
+        @Schema(example = "0.00", description = "Fees due again because of chargebacks. Already included in fee.")
+        public BigDecimal feeChargedBack;
         @Schema(example = "10000.00")
         public BigDecimal feePaid;
         @Schema(example = "10000.00")
         public BigDecimal feeOutstanding;
         @Schema(example = "10000.00")
         public BigDecimal penalty;
+        @Schema(example = "0.00", description = "Penalties due again because of chargebacks. Already included in penalty.")
+        public BigDecimal penaltyChargedBack;
         @Schema(example = "10000.00")
         public BigDecimal penaltyPaid;
         @Schema(example = "10000.00")

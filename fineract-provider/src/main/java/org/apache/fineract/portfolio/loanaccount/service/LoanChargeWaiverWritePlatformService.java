@@ -33,10 +33,12 @@ import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
+import org.apache.fineract.infrastructure.core.service.MathUtil;
 import org.apache.fineract.infrastructure.event.business.domain.loan.LoanBalanceChangedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanWaiveChargeBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.domain.loan.charge.LoanWaiveChargeUndoBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.charge.exception.LoanChargeCannotBePayedException;
 import org.apache.fineract.portfolio.charge.exception.LoanChargeCannotBeWaivedException;
@@ -96,7 +98,7 @@ public class LoanChargeWaiverWritePlatformService {
     public CommandProcessingResult waiveLoanCharge(final Long loanId, final Long loanChargeId, final JsonCommand command) {
 
         final Loan loan = this.loanAssembler.assembleFromInUserScope(loanId);
-        this.loanChargeWriteHelper.checkClientOrGroupActive(loan);
+        this.loanUtilService.checkClientOrGroupActive(loan);
         this.loanChargeApiJsonValidator.validateInstallmentChargeTransaction(command.json());
         final ExternalId externalId = externalIdFactory.createFromCommand(command, LoanApiConstants.externalIdParameterName);
         final LoanCharge loanCharge = this.loanChargeWriteHelper.retrieveLoanChargeBy(loanId, loanChargeId);
@@ -158,8 +160,11 @@ public class LoanChargeWaiverWritePlatformService {
         }
 
         loanChargeValidator.validateLoanIsNotClosed(loan, loanCharge);
+        final BigDecimal waivedOnScheduleBefore = waivedChargesOnSchedule(loan);
         final LoanTransaction waiveTransaction = waiveLoanCharge(loan, loanCharge, changes, loanInstallmentNumber, scheduleGeneratorDTO,
                 accruedCharge, externalId);
+        final boolean chargeOffDroppedTheWaivedFee = loan.isChargedOff()
+                && waivedChargesOnSchedule(loan).compareTo(waivedOnScheduleBefore) > 0;
 
         if (loan.isInterestBearingAndInterestRecalculationEnabled()
                 && DateUtils.isBefore(loanCharge.getDueLocalDate(), DateUtils.getBusinessLocalDate())) {
@@ -169,7 +174,7 @@ public class LoanChargeWaiverWritePlatformService {
 
         this.loanTransactionRepository.saveAndFlush(waiveTransaction);
         loanDeferredChargeWritePlatformService.applyChargeLifecycleAdjustment(loanCharge, waiveTransaction,
-                waiveTransaction.getAmount(loan.getCurrency()).getAmount());
+                waiveTransaction.getAmount(loan.getCurrency()).getAmount(), chargeOffDroppedTheWaivedFee);
         // Due-date waive while charged off: COB does not run, so claw back income recognized above the new target now.
         loanDeferredChargeAmortizationProcessingService.processDeferredChargeAmortizationOnChargedOffLifecycleAdjustment(waiveTransaction);
         this.loanRepositoryWrapper.save(loan);
@@ -217,7 +222,7 @@ public class LoanChargeWaiverWritePlatformService {
 
         final Long loanId = loanTransaction.getLoan().getId();
         final Loan loan = this.loanAssembler.assembleFromInUserScope(loanId);
-        this.loanChargeWriteHelper.checkClientOrGroupActive(loan);
+        this.loanUtilService.checkClientOrGroupActive(loan);
         // Charges may be waived only when the loan associated with them are
         // active
         if (!loan.getStatus().isActive()) {
@@ -237,6 +242,10 @@ public class LoanChargeWaiverWritePlatformService {
         // Restore deferred balance while the ADJUSTMENT relation is still intact, then reverse the waive.
         loanDeferredChargeWritePlatformService.restoreChargeLifecycleAdjustment(loanTransaction);
         undoWaivedCharge(changes, loan, loanTransaction, loanChargePaidBy);
+        if (loan.isChargedOff()) {
+            // The waive replayed the charge-off without the charge. Its undo puts the charge back in the same way.
+            reprocessLoanTransactionsService.reprocessTransactions(loan);
+        }
         this.loanChargeWriteHelper.updateProgressiveInterestModel(loan);
 
         businessEventNotifierService.notifyPostBusinessEvent(new LoanWaiveChargeUndoBusinessEvent(loanCharge));
@@ -345,6 +354,20 @@ public class LoanChargeWaiverWritePlatformService {
         loanLifecycleStateMachine.determineAndTransition(loan, waiveLoanChargeTransaction.getTransactionDate());
 
         return waiveLoanChargeTransaction;
+    }
+
+    /**
+     * Waived fees and penalties recorded on the schedule. The charge-off sums the outstanding amounts of the
+     * installments, so it drops the waived charge exactly when the waive increases this total. An accelerated maturity
+     * carries the charges of later installments over without their waived amounts; the charge-off then keeps the
+     * charge. Undo waive can leave a negative amount on such an installment, which is not a waived amount.
+     */
+    private static BigDecimal waivedChargesOnSchedule(final Loan loan) {
+        final MonetaryCurrency currency = loan.getCurrency();
+        return loan.getRepaymentScheduleInstallments().stream()
+                .map(installment -> MathUtil.negativeToZero(installment.getFeeChargesWaived(currency).getAmount())
+                        .add(MathUtil.negativeToZero(installment.getPenaltyChargesWaived(currency).getAmount())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private void undoWaivedCharge(final Map<String, Object> changes, final Loan loan, final LoanTransaction loanTransaction,

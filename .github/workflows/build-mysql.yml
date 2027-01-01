@@ -27,8 +27,8 @@ jobs:
       max-parallel: 3
       matrix:
         # Define the number of shards (1-based indexing)
-        shard_index: [ 1, 2, 3, 4, 5 ]
-        total_shards: [ 5 ]
+        shard_index: [ 1, 2, 3 ]
+        total_shards: [ 3 ]
 
     env:
       TZ: Asia/Kolkata
@@ -37,6 +37,8 @@ jobs:
       COMPOSE_FILE: docker-compose-mysql-test.yml
       ORG_GRADLE_PROJECT_testDatabaseEngine: mysql
       DOCKER_LOG_DIR: ci-logs/mysql-shard-${{ matrix.shard_index }}
+      # One test JVM for each tenant. The tests mostly wait for the server, so four of them fit on one runner.
+      IT_TENANTS: default,it2,it3,it4
       AWS_ENDPOINT_URL: http://localhost:4566
       AWS_ACCESS_KEY_ID: localstack
       AWS_SECRET_ACCESS_KEY: localstack
@@ -87,13 +89,23 @@ jobs:
         uses: $/.github/actions/gradle-memory-budget
         with:
           max-heap: '4g'
-          workers-max: '2'
+          workers-max: '5'
 
+      # The images of the other services download while Gradle builds the Fineract image
       - name: Build the image
-        run: ./gradlew --no-daemon --console=plain :fineract-provider:jibDockerBuild -Djib.to.image=$IMAGE_NAME -x test -x cucumber -x buildJavaSdk
+        run: |
+          docker compose -f "$COMPOSE_FILE" pull --quiet db localstack mock-oauth2-server &
+          pull=$!
+          ./gradlew --no-daemon --console=plain :fineract-provider:jibDockerBuild -Djib.to.image=$IMAGE_NAME -x test -x cucumber -x buildJavaSdk
+          wait "$pull" || echo "::warning::Failed to download the images early, the next step tries again"
 
       - name: Prepare database driver plugins
         run: ./gradlew --no-daemon --console=plain :fineract-provider:copyDatabaseDriverPlugins
+
+      - name: Give the server memory for all tenants
+        run: |
+          sed -i 's/-Xmx1G/-Xmx2560m/' config/docker/env/fineract-common.env
+          grep -q -- '-Xmx2560m' config/docker/env/fineract-common.env
 
       - name: Start dependencies
         run: docker compose -f "$COMPOSE_FILE" up -d db localstack mock-oauth2-server
@@ -111,7 +123,13 @@ jobs:
         run: docker ps
 
       - name: Wait for Fineract to be ready
-        run: curl -f -k --retry 60 --retry-all-errors --connect-timeout 30 --retry-delay 30 https://localhost:8443/fineract-provider/actuator/health
+        run: curl -f -k --retry 360 --retry-all-errors --connect-timeout 30 --retry-delay 5 https://localhost:8443/fineract-provider/actuator/health
+
+      - name: Add the tenants of the other test JVMs
+        run: |
+          IFS=, read -ra tenants <<< "$IT_TENANTS"
+          ./scripts/add-e2e-tenants.sh "$(docker compose -f "$COMPOSE_FILE" ps -q db)" "$(docker compose -f "$COMPOSE_FILE" ps -q fineract)" "${tenants[@]:1}"
+          curl -f -k -s -o /dev/null --retry 360 --retry-all-errors --connect-timeout 30 --retry-delay 5 https://localhost:8443/fineract-provider/actuator/health
 
       - name: Generate test class list
         run: |
@@ -126,7 +144,7 @@ jobs:
           FINERACT_AUTH_MODE=basic
 
           wait_for_fineract() {
-            curl -f -k --retry 60 --retry-all-errors --connect-timeout 30 --retry-delay 30 https://localhost:8443/fineract-provider/actuator/health
+            curl -f -k --retry 360 --retry-all-errors --connect-timeout 30 --retry-delay 5 https://localhost:8443/fineract-provider/actuator/health
           }
 
           configure_sms_gateway_host() {
@@ -206,8 +224,14 @@ jobs:
             # Build test args
             test_args=$(for class in ${module_tests[$module]}; do echo --tests "$class"; done | xargs)
 
+            # The classes that need the server on their own run after the others
+            tasks=("$module:test" $test_args)
+            if [ "$module" = ":integration-tests" ]; then
+              tasks=(-PtestTenants="$IT_TENANTS" "${tasks[@]}" "$module:exclusiveTest" $test_args)
+            fi
+
             # Run test task for this module
-            if ! ./gradlew --no-daemon "$module:test" $test_args -x checkstyleJmh -x checkstyleMain -x checkstyleTest -x spotlessCheck -x spotlessApply -x spotbugsMain -x spotbugsTest -x javadoc -x javadocJar -x modernizer -x buildJavaSdk ; then
+            if ! ./gradlew --no-daemon --continue "${tasks[@]}" -x checkstyleJmh -x checkstyleMain -x checkstyleTest -x spotlessCheck -x spotlessApply -x spotbugsMain -x spotbugsTest -x javadoc -x javadocJar -x modernizer -x buildJavaSdk ; then
               echo "::error::Tests failed in module $module"
               FAILED=1
             fi
@@ -219,6 +243,12 @@ jobs:
             echo "::error::Some tests failed in this job"
             exit 1
           fi
+
+      - name: Summarize the tests
+        if: ${{ !cancelled() && hashFiles('.github/scripts/test-summary.py') != '' }}
+        env:
+          TEST_SUITE: MySQL Integration Tests (Shard ${{ matrix.shard_index }} of ${{ matrix.total_shards }})
+        run: .github/scripts/test-summary.py "$TEST_SUITE" '**/build/test-results/*est/*.xml'
 
       - name: Archive test results
         if: ${{ failure() || inputs.upload_artifacts }}

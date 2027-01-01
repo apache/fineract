@@ -156,6 +156,6 @@ public class TaxWritePlatformServiceImpl implements TaxWritePlatformService {
         }
         log.error("Error occurred.", dve);
         throw ErrorHandler.getMappable(dve, "error.msg." + errorCodeEntity + ".unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + message);
+                "Unknown data integrity issue with resource.");
     }
 }

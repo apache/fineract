@@ -60,6 +60,26 @@ Follow these steps to quickly set up and run Apache Fineract locally.
 - [Java JDK](https://fineract.apache.org/docs/develop/#_fineract_development_environment)
 - PostgreSQL running locally, listening on port 5432 with proper permissions (see [below](#database-and-tables) for how to run PostgreSQL in Docker)
 
+> [!NOTE]
+> If PostgreSQL reports `invalid value for parameter "TimeZone"` during database
+> creation or startup, check the JVM's default time zone. Some JVMs use legacy
+> names such as `Asia/Calcutta` that the PostgreSQL server may not recognize.
+> Set a time zone name supported by your server before running the Gradle commands.
+> For example, in a Unix shell for India:
+>
+> ```bash
+> export JAVA_TOOL_OPTIONS="-Duser.timezone=Asia/Kolkata"
+> ```
+>
+> In PowerShell, the equivalent is:
+>
+> ```powershell
+> $env:JAVA_TOOL_OPTIONS = "-Duser.timezone=Asia/Kolkata"
+> ```
+>
+> Use the appropriate zone for your environment. Unset `JAVA_TOOL_OPTIONS`
+> after the setup session if you no longer need the override.
+
 ```bash
 # get code
 git clone https://github.com/apache/fineract.git

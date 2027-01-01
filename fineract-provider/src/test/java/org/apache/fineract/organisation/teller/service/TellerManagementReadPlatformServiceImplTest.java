@@ -24,7 +24,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
@@ -45,6 +48,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
@@ -176,6 +180,24 @@ class TellerManagementReadPlatformServiceImplTest {
         assertThat(sql).doesNotContain("c.start_date is null");
         assertThat(sql).doesNotContain("c.end_date is null");
         assertThat(capturedArguments()).containsExactly(7L);
+    }
+
+    /**
+     * retrieveAllTellers(..) answers a different office scope for each value of its argument, so a caching proxy keyed
+     * only on the caller's hierarchy would serve one scope in place of the other - and the "tellers" cache had no
+     * eviction on any teller write either. The annotation never took effect in the first place, because the only caller
+     * is getTellers(..) in this same class and a self-call does not pass through the proxy. FINERACT-3365 is the same
+     * mistake on the office list.
+     */
+    @Test
+    void theTellerListIsNotCached() throws NoSuchMethodException {
+        final List<Method> cachedMethods = Arrays.stream(TellerManagementReadPlatformServiceImpl.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(Cacheable.class)).toList();
+        assertThat(cachedMethods).isEmpty();
+
+        final Method retrieveAllTellers = TellerManagementReadPlatformServiceImpl.class.getDeclaredMethod("retrieveAllTellers",
+                boolean.class);
+        assertThat(Modifier.isPrivate(retrieveAllTellers.getModifiers())).isTrue();
     }
 
     private ArgumentCaptor<String> capturedQuery() {

@@ -197,7 +197,7 @@ class WorkingCapitalLoanChargeDelinquencyClassificationOrderTest {
         when(loanCharge.getAmountOutstanding()).thenReturn(BigDecimal.TEN);
         when(loanCharge.getAmountWaived()).thenReturn(BigDecimal.ZERO);
         when(loanCharge.getAmountPaid()).thenReturn(BigDecimal.ZERO);
-        when(chargeAccrualService.getAccruedAmount(loanCharge)).thenReturn(BigDecimal.ZERO);
+        when(chargeAccrualService.calculateUnaccruedWaivedAmount(eq(loanCharge), any(), any())).thenReturn(BigDecimal.TEN);
 
         doAnswer(invocation -> statusesSeenByClassification.add(status.get())).when(delinquencyClassificationService)
                 .classifyDelinquencyOnFinalState(eq(loan), any());

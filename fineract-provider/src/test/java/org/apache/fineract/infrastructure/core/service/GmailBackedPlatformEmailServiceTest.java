@@ -96,6 +96,19 @@ class GmailBackedPlatformEmailServiceTest {
         }
     }
 
+    @Test
+    void theMailSessionDoesNotPrintTheMessages() {
+        Properties mailProperties = new Properties();
+        try (MockedConstruction<JavaMailSenderImpl> senders = mockConstruction(JavaMailSenderImpl.class,
+                (sender, context) -> when(sender.getJavaMailProperties()).thenReturn(mailProperties))) {
+            underTest.sendDefinedEmail(new EmailDetail("Subject", "Plain body", TO, "Contact"));
+
+            assertThat(senders.constructed()).hasSize(1);
+            assertThat(mailProperties).isNotEmpty();
+            assertThat(Session.getInstance(mailProperties).getDebug()).isFalse();
+        }
+    }
+
     private MockedConstruction<JavaMailSenderImpl> mockJavaMailSender() {
         return mockConstruction(JavaMailSenderImpl.class, (sender, context) -> {
             when(sender.getJavaMailProperties()).thenReturn(new Properties());

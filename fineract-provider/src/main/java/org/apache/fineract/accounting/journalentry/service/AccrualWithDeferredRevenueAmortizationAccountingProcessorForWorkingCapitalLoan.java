@@ -65,24 +65,59 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
         if (isAccountingDisabled(loan)) {
             return;
         }
+        post(loan, txn, plannedPostings(loan, txn, allocation, isChargedOff));
+    }
+
+    private void post(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn, final List<LedgerPosting> postings) {
         final Office office = loan.getClient().getOffice();
         helper.checkForBranchClosures(helper.getLatestClosureByBranch(office.getId()), txn.getTransactionDate());
 
         final JournalEntryPostingHelper accountPostHelper = new JournalEntryPostingHelper(loan, txn);
-        plannedPostings(loan, txn, allocation, isChargedOff).forEach(accountPostHelper::post);
+        postings.forEach(accountPostHelper::post);
     }
 
     @Override
     public void postJournalEntriesForChargeWaiver(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn,
-            final BigDecimal recognizedFeePortion, final BigDecimal recognizedPenaltyPortion, final boolean isChargedOff) {
+            final WorkingCapitalLoanTransactionAllocation allocation, final BigDecimal unaccruedAmount, final boolean isChargedOff) {
+        if (isAccountingDisabled(loan)) {
+            return;
+        }
+        post(loan, txn, chargeWaiverPostings(allocation, unaccruedAmount, isChargedOff));
+    }
+
+    @Override
+    public void restateJournalEntriesForChargeWaiver(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn,
+            final WorkingCapitalLoanTransactionAllocation allocation, final BigDecimal unaccruedAmount, final boolean isChargedOff) {
+        if (isAccountingDisabled(loan)) {
+            return;
+        }
+        final List<LedgerPosting> postings = chargeWaiverPostings(allocation, unaccruedAmount, isChargedOff);
+        final List<JournalEntry> effectiveEntries = effectiveJournalEntries(txn);
+        // A waiver of an unaccrued charge can have no entries at all, and then there is nothing to replace.
+        final boolean nothingBooked = effectiveEntries.isEmpty()
+                && postings.stream().noneMatch(posting -> MathUtil.isGreaterThanZero(posting.amount()));
+        if (nothingBooked || !postingsDifferFromLedger(loan, txn, postings, effectiveEntries)) {
+            return;
+        }
+        reverseExistingEntries(loan, txn, true);
+        post(loan, txn, postings);
+    }
+
+    @Override
+    public void postJournalEntriesForChargesPaidByOverpayment(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction repayment,
+            final BigDecimal feePortion, final BigDecimal penaltyPortion) {
         if (isAccountingDisabled(loan)) {
             return;
         }
         final Office office = loan.getClient().getOffice();
-        helper.checkForBranchClosures(helper.getLatestClosureByBranch(office.getId()), txn.getTransactionDate());
+        final LocalDate businessDate = DateUtils.getBusinessLocalDate();
+        helper.checkForBranchClosures(helper.getLatestClosureByBranch(office.getId()), businessDate);
 
-        final JournalEntryPostingHelper accountPostHelper = new JournalEntryPostingHelper(loan, txn);
-        chargeWaiverPostings(recognizedFeePortion, recognizedPenaltyPortion, isChargedOff).forEach(accountPostHelper::post);
+        final JournalEntryPostingHelper accountPostHelper = new JournalEntryPostingHelper(loan, repayment, businessDate);
+        // A charged-off loan does not accept a new charge, so the receivables are always the correct accounts.
+        List.of(LedgerPosting.debit(CashAccountsForLoan.OVERPAYMENT, MathUtil.add(feePortion, penaltyPortion)),
+                LedgerPosting.credit(CashAccountsForLoan.FEES_RECEIVABLE, feePortion),
+                LedgerPosting.credit(CashAccountsForLoan.PENALTIES_RECEIVABLE, penaltyPortion)).forEach(accountPostHelper::post);
     }
 
     /**
@@ -125,7 +160,7 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
      * Every entry a transaction's split books, for its type and charged-off state.
      * <p>
      * This is the single source of truth for that matrix: {@link #postJournalEntries} books the plan and
-     * {@link #splitDiffersFromLedger} compares it against the ledger. Deriving both from here is what keeps the
+     * {@link #postingsDifferFromLedger} compares it against the ledger. Deriving both from here is what keeps the
      * restatement guard exact for every transaction type - a guard that restated the account mapping itself would stop
      * describing the ledger, silently, the moment a posting rule changed.
      * </p>
@@ -146,7 +181,8 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
             case LoanTransactionType.PAYOUT_REFUND ->
                 payoutRefundPostings(loan, txn, principalPortion, feesPortion, penaltiesPortion, overpaymentPortion, isChargedOff);
             case LoanTransactionType.CREDIT_BALANCE_REFUND -> creditBalanceRefundPostings(txn, principalPortion, overpaymentPortion);
-            case LoanTransactionType.CHARGEBACK -> chargebackPostings(loan, txn, principalPortion, overpaymentPortion, isChargedOff);
+            case LoanTransactionType.CHARGEBACK ->
+                chargebackPostings(loan, txn, principalPortion, feesPortion, penaltiesPortion, overpaymentPortion, isChargedOff);
             case LoanTransactionType.CHARGE_ADJUSTMENT ->
                 chargeAdjustmentPostings(txn, principalPortion, feesPortion, penaltiesPortion, overpaymentPortion, isChargedOff);
             case LoanTransactionType.ACCRUAL -> chargeAccrualPostings(feesPortion, penaltiesPortion);
@@ -270,21 +306,32 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
     }
 
     /**
-     * Books only the recognized part of the waiver, passed in separately because the allocation carries the whole
-     * relief: a charge whose income was never accrued books nothing - crediting a receivable that does not exist would
-     * drive it negative. A waiver addresses exactly one charge, so one credit leg is always zero, and it carries no
-     * write-off reason to map the debit onto. On a charged-off loan the receivables are already off the books, so the
-     * credits go to the charged-off income accounts, as in {@link #writeOffPostings}.
+     * Only the accrued part of the waiver is a loss: income that was never recognized cannot be lost. A waiver
+     * addresses exactly one charge, and it carries no write-off reason to map the debit onto.
+     * <p>
+     * On an active loan the unaccrued part books nothing, because no accrual debited the receivable for it. On a
+     * charged-off loan the whole waived amount is on the charged-off income account: the charge-off or a later
+     * chargeback debited it there. The waiver credits it back in full. The charge-off, or a payment before it, also
+     * credited the receivable for the unaccrued part, and expected the accrual to debit it later. The waiver stops that
+     * accrual, so it debits the receivable in its place.
+     * </p>
      */
-    private List<LedgerPosting> chargeWaiverPostings(final BigDecimal feesPortion, final BigDecimal penaltiesPortion,
-            final boolean isChargedOff) {
-        final CashAccountsForLoan feesAccount = isChargedOff ? CashAccountsForLoan.INCOME_FROM_CHARGE_OFF_FEES
-                : CashAccountsForLoan.FEES_RECEIVABLE;
-        final CashAccountsForLoan penaltiesAccount = isChargedOff ? CashAccountsForLoan.INCOME_FROM_CHARGE_OFF_PENALTY
-                : CashAccountsForLoan.PENALTIES_RECEIVABLE;
-
-        return List.of(LedgerPosting.debit(CashAccountsForLoan.LOSSES_WRITTEN_OFF, MathUtil.add(feesPortion, penaltiesPortion)),
-                LedgerPosting.credit(feesAccount, feesPortion), LedgerPosting.credit(penaltiesAccount, penaltiesPortion));
+    private List<LedgerPosting> chargeWaiverPostings(final WorkingCapitalLoanTransactionAllocation allocation,
+            final BigDecimal unaccruedAmount, final boolean isChargedOff) {
+        final BigDecimal penaltiesPortion = MathUtil.nullToZero(allocation.getPenaltyChargesPortion());
+        final boolean isPenalty = MathUtil.isGreaterThanZero(penaltiesPortion);
+        final BigDecimal waivedAmount = isPenalty ? penaltiesPortion : MathUtil.nullToZero(allocation.getFeeChargesPortion());
+        final BigDecimal accruedAmount = MathUtil.subtract(waivedAmount, unaccruedAmount);
+        final CashAccountsForLoan receivable = isPenalty ? CashAccountsForLoan.PENALTIES_RECEIVABLE : CashAccountsForLoan.FEES_RECEIVABLE;
+        if (!isChargedOff) {
+            return List.of(LedgerPosting.debit(CashAccountsForLoan.LOSSES_WRITTEN_OFF, accruedAmount),
+                    LedgerPosting.credit(receivable, accruedAmount));
+        }
+        return List.of(LedgerPosting.debit(CashAccountsForLoan.LOSSES_WRITTEN_OFF, accruedAmount),
+                LedgerPosting.debit(receivable, unaccruedAmount),
+                LedgerPosting.credit(
+                        isPenalty ? CashAccountsForLoan.INCOME_FROM_CHARGE_OFF_PENALTY : CashAccountsForLoan.INCOME_FROM_CHARGE_OFF_FEES,
+                        waivedAmount));
     }
 
     /**
@@ -384,15 +431,22 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
 
     /**
      * Books a chargeback from its allocation's split: the whole amount goes back out of the fund source, the
-     * overpayment portion uses up overpayment and the principal portion is principal owed again. On a charged-off loan
-     * the portfolio is already written off, so the principal is expensed to the charge-off (or fraud) expense account
-     * instead.
+     * overpayment portion uses up overpayment and the other portions are principal, fees and penalties owed again. The
+     * fees and penalties go back on the receivable accounts, because their income was recognized with the charge. On a
+     * charged-off loan these balances are already written off, so the principal is expensed to the charge-off (or
+     * fraud) expense account, and the fees and penalties reverse the charge-off income accounts.
      */
     private List<LedgerPosting> chargebackPostings(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn,
-            final BigDecimal principalPortion, final BigDecimal overpaymentPortion, final boolean isChargedOff) {
+            final BigDecimal principalPortion, final BigDecimal feesPortion, final BigDecimal penaltiesPortion,
+            final BigDecimal overpaymentPortion, final boolean isChargedOff) {
         final CashAccountsForLoan principalAccount = isChargedOff ? chargeOffExpenseAccount(loan) : CashAccountsForLoan.LOAN_PORTFOLIO;
+        final CashAccountsForLoan feesAccount = isChargedOff ? CashAccountsForLoan.INCOME_FROM_CHARGE_OFF_FEES
+                : CashAccountsForLoan.FEES_RECEIVABLE;
+        final CashAccountsForLoan penaltiesAccount = isChargedOff ? CashAccountsForLoan.INCOME_FROM_CHARGE_OFF_PENALTY
+                : CashAccountsForLoan.PENALTIES_RECEIVABLE;
         return List.of(LedgerPosting.debit(CashAccountsForLoan.OVERPAYMENT, overpaymentPortion),
-                LedgerPosting.debit(principalAccount, principalPortion),
+                LedgerPosting.debit(principalAccount, principalPortion), LedgerPosting.debit(feesAccount, feesPortion),
+                LedgerPosting.debit(penaltiesAccount, penaltiesPortion),
                 LedgerPosting.credit(CashAccountsForLoan.FUND_SOURCE, txn.getTransactionAmount()));
     }
 
@@ -404,7 +458,7 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
         }
         retireUndoMirrors(txn);
         final List<JournalEntry> effectiveEntries = effectiveJournalEntries(txn);
-        if (!splitDiffersFromLedger(loan, txn, allocation, effectiveEntries, isChargedOff)) {
+        if (!postingsDifferFromLedger(loan, txn, plannedPostings(loan, txn, allocation, isChargedOff), effectiveEntries)) {
             // The ledger already reflects the recomputed split; re-posting would only add cancelling noise.
             return;
         }
@@ -451,17 +505,16 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
     /**
      * Whether re-booking the transaction now would land differently on the ledger than what is currently live: the
      * planned postings are aggregated per (GL account, side) and compared against the live entries aggregated the same
-     * way. Because both sides come from {@link #plannedPostings}, this holds for every transaction type and for both
+     * way. Because the plan is the same list the poster books, this holds for every transaction type and for both
      * charged-off states - including a pure routing change, where the amounts are unchanged but move to different
      * accounts, which shows up as a key mismatch.
      */
-    private boolean splitDiffersFromLedger(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn,
-            final WorkingCapitalLoanTransactionAllocation allocation, final List<JournalEntry> effectiveEntries,
-            final boolean isChargedOff) {
+    private boolean postingsDifferFromLedger(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn,
+            final List<LedgerPosting> postings, final List<JournalEntry> effectiveEntries) {
         if (effectiveEntries.isEmpty()) {
             return true;
         }
-        final Map<PostingKey, BigDecimal> planned = plannedAmountsByPosition(loan, txn, allocation, isChargedOff);
+        final Map<PostingKey, BigDecimal> planned = plannedAmountsByPosition(loan, txn, postings);
         final Map<PostingKey, BigDecimal> posted = postedAmountsByPosition(effectiveEntries);
 
         if (!planned.keySet().equals(posted.keySet())) {
@@ -472,14 +525,14 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
     }
 
     private Map<PostingKey, BigDecimal> plannedAmountsByPosition(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn,
-            final WorkingCapitalLoanTransactionAllocation allocation, final boolean isChargedOff) {
+            final List<LedgerPosting> postings) {
         final Long productId = loan.getLoanProduct().getId();
         // Resolving every account with the payment type matches the poster: the mapping is payment-type specific only
         // for FUND_SOURCE, and every FUND_SOURCE leg the poster books passes the payment type.
         final Long paymentTypeId = extractPaymentTypeId(txn);
 
         final Map<PostingKey, BigDecimal> amounts = new HashMap<>();
-        for (final LedgerPosting posting : plannedPostings(loan, txn, allocation, isChargedOff)) {
+        for (final LedgerPosting posting : postings) {
             if (!MathUtil.isGreaterThanZero(posting.amount())) {
                 continue; // a zero leg is never booked, so it must not be expected either
             }
@@ -602,8 +655,8 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
     }
 
     /**
-     * {@link #splitDiffersFromLedger}'s counterpart for the fixed debit/credit pair a discount-fee amortization (or its
-     * adjustment mirror) posts.
+     * {@link #postingsDifferFromLedger}'s counterpart for the fixed debit/credit pair a discount-fee amortization (or
+     * its adjustment mirror) posts.
      */
     private boolean discountFeeAmortizationSplitDiffersFromLedger(final WorkingCapitalLoan loan, final WorkingCapitalLoanTransaction txn,
             final List<JournalEntry> effectiveEntries, final boolean routeToExpense, final boolean amortizationAdjustment) {
@@ -740,8 +793,12 @@ public class AccrualWithDeferredRevenueAmortizationAccountingProcessorForWorking
         final PaymentDetail paymentDetail;
 
         JournalEntryPostingHelper(WorkingCapitalLoan loan, WorkingCapitalLoanTransaction txn) {
+            this(loan, txn, txn.getTransactionDate());
+        }
+
+        JournalEntryPostingHelper(WorkingCapitalLoan loan, WorkingCapitalLoanTransaction txn, LocalDate entryDate) {
             paymentTypeId = extractPaymentTypeId(txn);
-            transactionDate = txn.getTransactionDate();
+            transactionDate = entryDate;
             currencyCode = loan.getCurrencyCode();
             productId = loan.getLoanProduct().getId();
             office = loan.getClient().getOffice();

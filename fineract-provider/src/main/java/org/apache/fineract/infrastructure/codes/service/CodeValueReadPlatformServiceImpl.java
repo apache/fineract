@@ -50,7 +50,7 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
     private final QMCodeValue cv = new QMCodeValue("cv");
 
     @Override
-    @Cacheable(value = "code_values", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#code+'cv')")
+    @Cacheable(value = "code_values", key = "{T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier(), 'cv', #code}")
     public List<CodeValueData> retrieveCodeValuesByCode(final String code) {
 
         this.context.authenticatedUser();
@@ -64,8 +64,10 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
+    // The suffix tells this apart from retrieveCodeValuesByCode(..), which keys the same cache on the code *name*:
+    // with the shared 'cv' suffix a code named "7" and the code with id 7 answered each other's values.
     @Override
-    @Cacheable(value = "code_values", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#codeId+'cv')")
+    @Cacheable(value = "code_values", key = "{T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier(), 'cv_by_code_id', #codeId}")
     public Collection<CodeValueData> retrieveAllCodeValues(final Long codeId) {
 
         this.context.authenticatedUser();
@@ -79,7 +81,7 @@ public class CodeValueReadPlatformServiceImpl implements CodeValueReadPlatformSe
     }
 
     @Override
-    @Cacheable(value = "code_values", key = "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#codeValueId+'cv_by_id')")
+    @Cacheable(value = "code_values", key = "{T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier(), 'cv_by_id', #codeValueId}")
     public CodeValueData retrieveCodeValue(final Long codeValueId) {
 
         this.context.authenticatedUser();

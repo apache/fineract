@@ -174,7 +174,7 @@ public class InterestRateChart extends AbstractPersistableCustom<Long> {
         final Set<InterestRateChartSlab> chartSlabs = setOfChartSlabs();
 
         for (InterestRateChartSlab interestRateChartSlab : chartSlabs) {
-            if (interestRateChartSlab.getId().equals(chartSlabId)) {
+            if (interestRateChartSlab.getId() != null && interestRateChartSlab.getId().equals(chartSlabId)) {
                 return interestRateChartSlab;
             }
         }

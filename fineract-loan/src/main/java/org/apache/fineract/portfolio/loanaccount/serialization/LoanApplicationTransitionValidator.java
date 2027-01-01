@@ -38,16 +38,13 @@ import org.apache.fineract.infrastructure.core.exception.InvalidJsonException;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
-import org.apache.fineract.portfolio.client.domain.Client;
-import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
-import org.apache.fineract.portfolio.group.domain.Group;
-import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanEvent;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidLoanStateTransitionException;
+import org.apache.fineract.portfolio.loanaccount.service.ILoanUtilService;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -56,6 +53,7 @@ public final class LoanApplicationTransitionValidator {
 
     private final FromJsonHelper fromApiJsonHelper;
     private final LoanLifecycleStateMachine defaultLoanLifecycleStateMachine;
+    private final ILoanUtilService loanUtilService;
 
     private void throwExceptionIfValidationWarningsExist(final List<ApiParameterError> dataValidationErrors) {
         if (!dataValidationErrors.isEmpty()) {
@@ -145,7 +143,7 @@ public final class LoanApplicationTransitionValidator {
 
     private void validateLoanRejection(final JsonCommand command, final Loan loan) {
         // validate client or group is active
-        checkClientOrGroupActive(loan);
+        loanUtilService.checkClientOrGroupActive(loan);
 
         // validate Account Status
         validateAccountStatus(loan, LoanEvent.LOAN_REJECTED);
@@ -210,7 +208,7 @@ public final class LoanApplicationTransitionValidator {
 
     private void validateLoanApplicantWithdrawal(final JsonCommand command, final Loan loan) {
         // validate client or group is active
-        checkClientOrGroupActive(loan);
+        loanUtilService.checkClientOrGroupActive(loan);
 
         // validate loan state transition
         final LoanStatus statusEnum = defaultLoanLifecycleStateMachine.dryTransition(LoanEvent.LOAN_WITHDRAWN, loan);
@@ -287,14 +285,4 @@ public final class LoanApplicationTransitionValidator {
 
     }
 
-    public void checkClientOrGroupActive(final Loan loan) {
-        final Client client = loan.client();
-        if (client != null && client.isNotActive()) {
-            throw new ClientNotActiveException(client.getId());
-        }
-        final Group group = loan.group();
-        if (group != null && group.isNotActive()) {
-            throw new GroupNotActiveException(group.getId());
-        }
-    }
 }

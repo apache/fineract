@@ -1772,6 +1772,7 @@ public final class LoanApplicationValidator {
         final JsonObject topLevelJsonElement = element.getAsJsonObject();
         final Locale locale = this.fromApiJsonHelper.extractLocaleParameter(topLevelJsonElement);
         final String dateFormat = this.fromApiJsonHelper.extractDateFormatParameter(topLevelJsonElement);
+        validateTranchePrincipalsAreNotNegative(element, baseDataValidator, locale);
         if (this.fromApiJsonHelper.parameterExists(LoanApiConstants.disbursementDataParameterName, element) && expectedDisbursement != null
                 && totalPrincipal != null) {
 
@@ -1835,6 +1836,25 @@ public final class LoanApplicationValidator {
                     }
                 }
             }
+        }
+    }
+
+    /** Applies even if the request leaves out the total amount, because the tranches are stored in that case too. */
+    private void validateTranchePrincipalsAreNotNegative(final JsonElement element, final DataValidatorBuilder baseDataValidator,
+            final Locale locale) {
+        if (!this.fromApiJsonHelper.parameterExists(LoanApiConstants.disbursementDataParameterName, element)) {
+            return;
+        }
+        final JsonArray tranches = this.fromApiJsonHelper.extractJsonArrayNamed(LoanApiConstants.disbursementDataParameterName, element);
+        if (tranches == null) {
+            return;
+        }
+        for (int i = 0; i < tranches.size(); i++) {
+            final BigDecimal principal = this.fromApiJsonHelper.extractBigDecimalNamed(LoanApiConstants.disbursementPrincipalParameterName,
+                    tranches.get(i).getAsJsonObject(), locale);
+            baseDataValidator.reset().parameter(LoanApiConstants.disbursementDataParameterName)
+                    .parameterAtIndexArray(LoanApiConstants.disbursementPrincipalParameterName, i).value(principal).ignoreIfNull()
+                    .zeroOrPositiveAmount();
         }
     }
 

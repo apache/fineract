@@ -8,18 +8,24 @@ updates:
       - "/"
       - "/.github/actions/setup-and-build-fineract"
     schedule:
-      interval: "daily"
+      interval: "weekly"
     commit-message:
       # Prefix all commit messages with "FINERACT-2968: "
       prefix: "FINERACT-2968: "
+    groups:
+      github-actions:
+        patterns: ["*"]
     cooldown:
       default-days: 7
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
     commit-message:
       # Prefix all commit messages with "FINERACT-2968: "
       prefix: "FINERACT-2968: "
+    groups:
+      docker:
+        patterns: ["*"]
     cooldown:
       default-days: 7

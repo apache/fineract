@@ -154,6 +154,6 @@ public class FloatingRateWriteServiceImpl implements FloatingRateWriteService {
         }
         log.error("Error occurred.", dve);
         throw ErrorHandler.getMappable(dve, "error.msg.floatingrates.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 }

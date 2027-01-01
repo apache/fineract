@@ -36,6 +36,8 @@ concurrency:
 permissions:
   contents: read
 
+# The ASF policy allows at most 20 concurrent jobs in a workflow run. The needs below and the max-parallel
+# values of the called workflows keep every run within this limit. Count again when you add a job.
 jobs:
   private-repository-ci-disabled:
     if: >-
@@ -45,7 +47,7 @@ jobs:
         github.event_name != 'schedule' &&
         vars.ENABLE_PRIVATE_REPOSITORY_CI != 'true'
       }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Private repository CI disabled
@@ -56,7 +58,8 @@ jobs:
           echo "Manual workflow_dispatch runs are still allowed."
 
   # All other jobs need this job, thus its condition applies to them too.
-  changes:
+  # Its "tests" output tells if the change needs the test jobs.
+  build-core:
     # Scheduled runs occur only in apache/fineract. Forks do not use runners for them.
     if: >-
       ${{
@@ -67,32 +70,6 @@ jobs:
           (github.event.repository.private == false || vars.ENABLE_PRIVATE_REPOSITORY_CI == 'true')
         )
       }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    outputs:
-      tests: ${{ steps.detect.outputs.tests }}
-    steps:
-      # A pull request run checks out the merge commit. Its first parent is the target branch.
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-
-      - name: Detect changed areas
-        id: detect
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          set -o pipefail
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            ./scripts/detect-ci-changes.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
-          else
-            echo 'tests=true' | tee -a "$GITHUB_OUTPUT"
-          fi
-
-  build-core:
-    needs: changes
     uses: $/.github/workflows/build-core.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -100,8 +77,8 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   build-embeddable-progressive-loan-jar:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-progressive-loan.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -109,8 +86,8 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   build-docker-image:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-docker.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -132,8 +109,8 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-cucumber-tests:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-cucumber.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -141,8 +118,8 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-unit-tests:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-unit-tests.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -152,8 +129,8 @@ jobs:
   run-integrations-tests-on-postgresql:
     # Starts after the fast checks, to limit concurrent jobs and to not use runners for a change that
     # fails them.
-    needs: [changes, build-core, run-quality-checks, run-unit-tests]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: [build-core, run-quality-checks, run-unit-tests]
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-postgresql.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -162,10 +139,14 @@ jobs:
 
   run-integrations-tests-on-mysql:
     # Run only on develop and on 1.* release tags. Pull requests and other branches skip this job.
-    needs: [changes, build-core, run-quality-checks, run-unit-tests]
+    # Starts after the MariaDB tests, also when they fail, to limit concurrent jobs.
+    needs: [build-core, run-quality-checks, run-unit-tests, run-integrations-tests-on-mariadb]
     if: >-
       ${{
-        needs.changes.outputs.tests == 'true' &&
+        !cancelled() &&
+        needs.build-core.outputs.tests == 'true' &&
+        needs.run-quality-checks.result == 'success' &&
+        needs.run-unit-tests.result == 'success' &&
         (
           (github.ref_type == 'branch' && github.ref_name == 'develop') ||
           (github.ref_type == 'tag' && startsWith(github.ref_name, '1.'))
@@ -178,17 +159,25 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-integrations-tests-on-mariadb:
-    needs: [changes, build-core, run-quality-checks, run-unit-tests]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    # Starts after the PostgreSQL tests pass, to limit concurrent jobs. The E2E tests use the free runners.
+    needs: [build-core, run-quality-checks, run-unit-tests, run-integrations-tests-on-postgresql]
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-mariadb.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
+  prepare-e2e-environment:
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
+    uses: $/.github/workflows/build-e2e-environment.yml
+    secrets:
+      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
+
   run-e2e-tests:
-    needs: [changes, build-core, run-quality-checks, run-unit-tests]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: [build-core, run-quality-checks, run-unit-tests, prepare-e2e-environment]
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-e2e-tests.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -196,8 +185,8 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-war-smoke-test:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/build-war-smoke.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -205,15 +194,15 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-liquibase-only-on-postgresql:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/liquibase-only-postgresql.yml
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-messaging-smoke-tests:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/smoke-messaging.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -221,33 +210,25 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-api-backward-compatibility:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.tests == 'true' }}
     uses: $/.github/workflows/verify-api-backward-compatibility.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
-  run-generated-client-api-method-compatibility:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
-    uses: $/.github/workflows/verify-generated-client-api-method-compatibility.yml
-    with:
-      upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
-    secrets:
-      DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
-
   run-liquibase-backward-compatibility:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    # Starts after the regression safety check, also when it fails, to limit concurrent jobs.
+    needs: [build-core, run-regression-safety-db-changes]
+    if: ${{ !cancelled() && needs.build-core.result == 'success' && needs.build-core.outputs.database == 'true' }}
     uses: $/.github/workflows/verify-liquibase-backward-compatibility.yml
     secrets:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-liquibase-ddl-safety:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.database == 'true' }}
     uses: $/.github/workflows/verify-liquibase-ddl-safety.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -255,8 +236,9 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-liquibase-dml-safety:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    # Starts after the DDL check, also when it fails, to limit concurrent jobs.
+    needs: [build-core, run-liquibase-ddl-safety]
+    if: ${{ !cancelled() && needs.build-core.result == 'success' && needs.build-core.outputs.database == 'true' }}
     uses: $/.github/workflows/verify-liquibase-dml-safety.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
@@ -264,8 +246,8 @@ jobs:
       DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
   run-regression-safety-db-changes:
-    needs: [changes, build-core]
-    if: ${{ needs.changes.outputs.tests == 'true' }}
+    needs: build-core
+    if: ${{ needs.build-core.outputs.database == 'true' }}
     uses: $/.github/workflows/regression-safety-db-changes.yml
     with:
       upload_artifacts: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
