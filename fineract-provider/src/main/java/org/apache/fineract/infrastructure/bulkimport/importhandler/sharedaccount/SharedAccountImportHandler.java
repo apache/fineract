@@ -132,10 +132,11 @@ public class SharedAccountImportHandler implements ImportHandler {
                 .readAsBoolean(SharedAccountsConstants.ALLOW_DIVIDEND_CALCULATION_FOR_INACTIVE_CLIENTS_COL, row);
 
         List<ShareAccountChargeData> charges = new ArrayList<>();
-        for (int cellNo = SharedAccountsConstants.CHARGES_NAME_1_COL; cellNo < SharedAccountsConstants.CHARGES_NAME_3_COL; cellNo += 2) {
+        for (int cellNo = SharedAccountsConstants.CHARGES_NAME_1_COL; cellNo <= SharedAccountsConstants.CHARGES_NAME_3_COL; cellNo += 2) {
             String chargeName = ImportHandlerUtils.readAsString(cellNo, row);
-            if (chargeName == null || chargeName.equals(ZERO)) {
-                break;
+            // The template fills in the charge names itself, so a charge without an amount is not wanted
+            if (chargeName == null || chargeName.equals(ZERO) || ImportHandlerUtils.readAsString(cellNo + 1, row) == null) {
+                continue;
             }
             Long chargeId = ImportHandlerUtils.getIdByName(workbook.getSheet(TemplatePopulateImportConstants.SHARED_PRODUCTS_SHEET_NAME),
                     chargeName);
