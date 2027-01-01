@@ -23,6 +23,9 @@ import static org.apache.fineract.client.models.FilterData.OperatorEnum.EQ;
 import static org.apache.fineract.client.models.FilterData.OperatorEnum.GT;
 import static org.apache.fineract.client.models.FilterData.OperatorEnum.GTE;
 import static org.apache.fineract.client.models.FilterData.OperatorEnum.IN;
+import static org.apache.fineract.client.models.FilterData.OperatorEnum.NBTW;
+import static org.apache.fineract.client.models.FilterData.OperatorEnum.NIN;
+import static org.apache.fineract.client.models.FilterData.OperatorEnum.NLIKE;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.API_FIELD_TYPE_BOOLEAN;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.API_FIELD_TYPE_DATE;
 import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiConstant.API_FIELD_TYPE_DECIMAL;
@@ -32,6 +35,7 @@ import static org.apache.fineract.infrastructure.dataqueries.api.DataTableApiCon
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -43,6 +47,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.AdvancedQueryData;
 import org.apache.fineract.client.models.AdvancedQueryRequest;
 import org.apache.fineract.client.models.ColumnFilterData;
@@ -178,6 +183,7 @@ public class DatatableAdvancedQueryTest extends FeignIntegrationTest {
             assertNotNull(content);
             assertEquals(3, content.size());
             first = content.get(0);
+
             assertEquals(transactionIdW1, first.path(COLUMN_TRANSACTION_ID).asLong());
             assertFalse(first.hasNonNull(COLUMN_TEXT));
             assertFalse(first.hasNonNull(COLUMN_DATE));
@@ -185,6 +191,60 @@ public class DatatableAdvancedQueryTest extends FeignIntegrationTest {
             assertFalse(first.hasNonNull(COLUMN_INTEGER));
             assertFalse(first.hasNonNull(COLUMN_DECIMAL));
             assertEquals(transactionIdD2, content.get(1).path(COLUMN_TRANSACTION_ID).asLong());
+
+            pagedQuery.size(1);
+
+            query.columnFilters(List.of(
+                    new ColumnFilterData().column(COLUMN_INTEGER).addFiltersItem(new FilterData().operator(IN).values(List.of("1", "3")))));
+
+            response = datatableHelper.queryDatatable(datatable, pagedQuery);
+
+            assertEquals(2, response.required("total").asInt());
+            assertEquals(1, response.required("content").size());
+            assertEquals(transactionIdW1, response.required("content").get(0).required(COLUMN_TRANSACTION_ID).asLong());
+
+            query.columnFilters(List
+                    .of(new ColumnFilterData().column(COLUMN_INTEGER).addFiltersItem(new FilterData().operator(GT).values(List.of("3")))));
+
+            response = datatableHelper.queryDatatable(datatable, pagedQuery);
+
+            assertEquals(0, response.required("total").asInt());
+            assertEquals(0, response.required("content").size());
+
+            query.columnFilters(List.of(new ColumnFilterData().column(COLUMN_INTEGER)
+                    .addFiltersItem(new FilterData().operator(NIN).values(List.of("1", "3")))));
+
+            response = datatableHelper.queryDatatable(datatable, pagedQuery);
+
+            assertEquals(1, response.required("total").asInt());
+            assertEquals(1, response.required("content").size());
+            assertEquals(transactionIdD2, response.required("content").get(0).required(COLUMN_TRANSACTION_ID).asLong());
+
+            query.columnFilters(List.of(new ColumnFilterData().column(COLUMN_INTEGER)
+                    .addFiltersItem(new FilterData().operator(NBTW).values(List.of("2", "3")))));
+
+            response = datatableHelper.queryDatatable(datatable, pagedQuery);
+
+            assertEquals(1, response.required("total").asInt());
+            assertEquals(1, response.required("content").size());
+            assertEquals(transactionIdD1, response.required("content").get(0).required(COLUMN_TRANSACTION_ID).asLong());
+
+            query.columnFilters(List.of(new ColumnFilterData().column(COLUMN_TEXT)
+                    .addFiltersItem(new FilterData().operator(NLIKE).values(List.of(transactionIdW1.toString())))));
+
+            response = datatableHelper.queryDatatable(datatable, pagedQuery);
+
+            assertEquals(2, response.required("total").asInt());
+            assertEquals(1, response.required("content").size());
+            assertEquals(transactionIdD2, response.required("content").get(0).required(COLUMN_TRANSACTION_ID).asLong());
+
+            query.columnFilters(List
+                    .of(new ColumnFilterData().column(COLUMN_INTEGER).addFiltersItem(new FilterData().operator(BTW).values(List.of("1")))));
+
+            var exception = assertThrows(CallFailedRuntimeException.class, () -> datatableHelper.queryDatatable(datatable, pagedQuery));
+
+            assertEquals(503, exception.getStatus());
+            assertTrue(exception.getResponseBody().contains("error.msg.database.operator.invalid"));
 
             deleteDatatable(datatable, transactionIdD1, transactionIdD2, transactionIdW1);
 
