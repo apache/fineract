@@ -77,8 +77,7 @@ public class MeetingWriteServiceImpl implements MeetingWriteService {
     public MeetingCreateResponse createMeeting(@Valid final MeetingCreateRequest request) {
         var isTransactionDateOnNonMeetingDate = false;
 
-        var meetingDate = LocalDate.parse(request.getMeetingDate(),
-                DateTimeFormatter.ofPattern(request.getDateFormat(), Locale.of(request.getLocale())));
+        var meetingDate = parseMeetingDate(request.getMeetingDate(), request.getDateFormat(), request.getLocale());
 
         try {
             var calendarInstance = getCalendarInstance(request.getCalendarId(), request.getEntityId(), request.getEntityType());
@@ -127,8 +126,7 @@ public class MeetingWriteServiceImpl implements MeetingWriteService {
 
         var meeting = meetingRepository.findById(request.getId()).orElseThrow(() -> new MeetingNotFoundException(request.getId()));
 
-        var meetingDate = LocalDate.parse(request.getMeetingDate(),
-                DateTimeFormatter.ofPattern(request.getDateFormat(), Locale.of(request.getLocale())));
+        var meetingDate = parseMeetingDate(request.getMeetingDate(), request.getDateFormat(), request.getLocale());
 
         if (!meetingDate.equals(meeting.getMeetingDate())) {
             meeting.setMeetingDate(meetingDate);
@@ -230,6 +228,12 @@ public class MeetingWriteServiceImpl implements MeetingWriteService {
         }
 
         return meetingAttendances;
+    }
+
+    private static LocalDate parseMeetingDate(final String meetingDate, final String dateFormat, final String locale) {
+        final Locale resolvedLocale = locale == null || locale.isBlank() ? Locale.getDefault()
+                : Locale.forLanguageTag(locale.replace('_', '-'));
+        return LocalDate.parse(meetingDate, DateTimeFormatter.ofPattern(dateFormat, resolvedLocale));
     }
 
     private RuntimeException handleMeetingDataIntegrityIssues(final LocalDate meetingDate, final Throwable realCause, final Exception dve) {
