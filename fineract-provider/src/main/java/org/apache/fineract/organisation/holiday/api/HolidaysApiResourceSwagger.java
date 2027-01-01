@@ -144,19 +144,8 @@ final class HolidaysApiResourceSwagger {
 
         }
 
-        static final class PutHolidaysHolidayIdResponseChanges {
-
-            private PutHolidaysHolidayIdResponseChanges() {}
-
-            @Schema(example = "Independence day")
-            public String name;
-            @Schema(example = "Holiday for Independence day celebration")
-            public String description;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutHolidaysHolidayIdResponseChanges changes;
     }
 
     @Schema(description = "DeleteHolidaysHolidayIdResponse")

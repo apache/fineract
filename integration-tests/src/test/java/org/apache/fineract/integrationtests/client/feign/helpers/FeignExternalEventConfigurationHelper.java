@@ -26,7 +26,6 @@ import java.util.Map;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.models.ExternalEventConfigurationResponse;
 import org.apache.fineract.client.models.ExternalEventConfigurationUpdateRequest;
-import org.apache.fineract.client.models.ExternalEventConfigurationUpdateResponse;
 
 public class FeignExternalEventConfigurationHelper {
 
@@ -47,15 +46,15 @@ public class FeignExternalEventConfigurationHelper {
         return enabledByEventType;
     }
 
-    public ExternalEventConfigurationUpdateResponse updateConfigurations(Map<String, Boolean> enabledByEventType) {
+    public void updateConfigurations(Map<String, Boolean> enabledByEventType) {
         ExternalEventConfigurationUpdateRequest request = new ExternalEventConfigurationUpdateRequest()//
                 .externalEventConfigurations(enabledByEventType);
-        return ok(() -> fineractClient.externalEventConfiguration().updateExternalEventConfigurations(request));
+        ok(() -> fineractClient.externalEventConfiguration().updateExternalEventConfigurations(request));
     }
 
-    public ExternalEventConfigurationUpdateResponse disableEventTypes(Collection<String> eventTypes) {
+    public void disableEventTypes(Collection<String> eventTypes) {
         Map<String, Boolean> disabled = new LinkedHashMap<>();
         eventTypes.forEach(eventType -> disabled.put(eventType, false));
-        return updateConfigurations(disabled);
+        updateConfigurations(disabled);
     }
 }

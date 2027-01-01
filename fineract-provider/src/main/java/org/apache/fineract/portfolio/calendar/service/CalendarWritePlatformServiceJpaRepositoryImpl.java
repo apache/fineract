@@ -338,7 +338,7 @@ public class CalendarWritePlatformServiceJpaRepositoryImpl implements CalendarWr
             }
         }
 
-        return CalendarUpdateResponse.builder().resourceId(calendarForUpdate.getId()).changes(changes).build();
+        return CalendarUpdateResponse.builder().resourceId(calendarForUpdate.getId()).build();
     }
 
     private static CalendarEntityType resolveEntityType(final String entityType) {

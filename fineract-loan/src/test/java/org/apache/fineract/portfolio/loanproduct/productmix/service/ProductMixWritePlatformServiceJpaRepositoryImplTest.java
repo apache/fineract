@@ -19,7 +19,6 @@
 package org.apache.fineract.portfolio.loanproduct.productmix.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -32,12 +31,12 @@ import org.apache.fineract.infrastructure.security.service.PlatformSecurityConte
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRepository;
 import org.apache.fineract.portfolio.loanproduct.productmix.data.ProductMixUpdateRequest;
-import org.apache.fineract.portfolio.loanproduct.productmix.data.ProductMixUpdateResponse;
 import org.apache.fineract.portfolio.loanproduct.productmix.domain.ProductMix;
 import org.apache.fineract.portfolio.loanproduct.productmix.domain.ProductMixRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -72,12 +71,12 @@ class ProductMixWritePlatformServiceJpaRepositoryImplTest {
         product(3L);
         when(productMixRepository.findByProductId(1L)).thenReturn(existing);
 
-        final ProductMixUpdateResponse response = service
-                .updateProductMix(ProductMixUpdateRequest.builder().productId(1L).restrictedProducts(List.of(2L, 3L)).build());
+        service.updateProductMix(ProductMixUpdateRequest.builder().productId(1L).restrictedProducts(List.of(2L, 3L)).build());
 
         @SuppressWarnings("unchecked")
-        final List<Long> restricted = (List<Long>) response.getChanges().get("restrictedProductsForMix");
-        assertEquals(List.of(2L, 3L), restricted.stream().sorted().toList());
-        verify(productMixRepository).saveAll(anyList());
+        final ArgumentCaptor<List<ProductMix>> saved = ArgumentCaptor.forClass(List.class);
+        verify(productMixRepository).saveAll(saved.capture());
+        final List<Long> savedIds = saved.getValue().stream().map(ProductMix::getRestrictedProductId).sorted().toList();
+        assertEquals(List.of(3L), savedIds);
     }
 }

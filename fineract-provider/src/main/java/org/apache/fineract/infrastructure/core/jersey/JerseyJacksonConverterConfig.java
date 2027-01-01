@@ -24,6 +24,7 @@ import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.jersey.converter.JsonConverter;
@@ -51,7 +52,7 @@ public class JerseyJacksonConverterConfig {
                 .serializers(mergedSerializers.toArray(new JsonSerializer[0])) //
                 .serializationInclusion(JsonInclude.Include.NON_NULL) //
                 .deserializers(mergedDeserializers.toArray(new JsonDeserializer[0])) //
-                .featuresToDisable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES) //
+                .featuresToDisable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, SerializationFeature.FAIL_ON_EMPTY_BEANS) //
                 .featuresToEnable(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS) //
                 .mixIns(DataqueriesJacksonMixins.MIXINS) //
                 .mixIns(SecurityApiJacksonMixins.MIXINS) //

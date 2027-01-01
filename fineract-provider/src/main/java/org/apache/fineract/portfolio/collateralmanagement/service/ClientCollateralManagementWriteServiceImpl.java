@@ -74,20 +74,12 @@ public class ClientCollateralManagementWriteServiceImpl implements ClientCollate
         final ClientCollateralManagement collateral = this.clientCollateralManagementRepositoryWrapper
                 .getCollateral(request.getCollateralId());
         final BigDecimal oldQuantity = collateral.getQuantity();
-        boolean changed = false;
         if (request.getQuantity() != null && request.getQuantity().compareTo(oldQuantity) != 0) {
             collateral.updateQuantity(request.getQuantity());
-            changed = true;
         }
         this.clientCollateralManagementRepositoryWrapper.updateClientCollateralProduct(collateral);
 
-        ClientCollateralUpdateResponse.ClientCollateralUpdateResponseBuilder builder = ClientCollateralUpdateResponse.builder()
-                .resourceId(request.getCollateralId()).clientId(request.getClientId());
-        if (changed) {
-            builder.changes(
-                    ClientCollateralUpdateResponse.Changes.builder().quantity(request.getQuantity()).locale(request.getLocale()).build());
-        }
-        return builder.build();
+        return ClientCollateralUpdateResponse.builder().resourceId(request.getCollateralId()).clientId(request.getClientId()).build();
     }
 
     @Override

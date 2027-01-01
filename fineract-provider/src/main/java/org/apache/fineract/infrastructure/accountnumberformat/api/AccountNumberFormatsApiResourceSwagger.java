@@ -114,19 +114,8 @@ final class AccountNumberFormatsApiResourceSwagger {
 
         }
 
-        public static final class PutAccountNumberFormatschangesSwagger {
-
-            private PutAccountNumberFormatschangesSwagger() {
-
-            }
-
-            @Schema(example = "OFFICE_NAME")
-            public Long prefixType;
-        }
-
         @Schema(example = "2")
         public Long resourceId;
-        public PutAccountNumberFormatschangesSwagger changes;
 
     }
 

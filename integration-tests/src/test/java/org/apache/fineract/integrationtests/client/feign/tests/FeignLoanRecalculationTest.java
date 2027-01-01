@@ -246,7 +246,6 @@ public class FeignLoanRecalculationTest extends FeignLoanTestBase {
             assertTrue(fetchModel(loanId).isEmpty());
 
             PostLoansLoanIdResponse result = recalculateLoan(loanId);
-            assertTrue(result.getChanges() == null || result.getChanges().getStatus() == null, "the status should not change");
 
             assertEquals(modelBefore, fetchModel(loanId), "The rebuilt model should match the one that was lost");
             GetLoansLoanIdResponse after = getLoanDetails(loanId);

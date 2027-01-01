@@ -185,13 +185,7 @@ Content-Type: application/json
 
 {
 "loanId": 1,
-"resourceId": 2,
-"changes": {
-"locale": "en",
-"dateFormat": "dd MMMM yyyy",
-"approvedOnDate": "11 September 2014",
-"approvedByUserId": 3
-}
+"resourceId": 2
 }
 ```
 

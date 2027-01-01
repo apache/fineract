@@ -23,7 +23,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.Map;
 import org.apache.fineract.portfolio.calendar.command.CalendarUpdateCommand;
 import org.apache.fineract.portfolio.calendar.data.CalendarUpdateRequest;
 import org.apache.fineract.portfolio.calendar.data.CalendarUpdateResponse;
@@ -48,7 +47,7 @@ class CalendarUpdateCommandHandlerTest {
         CalendarUpdateRequest req = CalendarUpdateRequest.builder().calendarId(1L).title("Updated Title").build();
         CalendarUpdateCommand cmd = new CalendarUpdateCommand();
         cmd.setPayload(req);
-        CalendarUpdateResponse expected = CalendarUpdateResponse.builder().resourceId(1L).changes(Map.of("title", "Updated Title")).build();
+        CalendarUpdateResponse expected = CalendarUpdateResponse.builder().resourceId(1L).build();
         when(writeService.updateCalendar(any())).thenReturn(expected);
 
         CalendarUpdateResponse result = handler.handle(cmd);

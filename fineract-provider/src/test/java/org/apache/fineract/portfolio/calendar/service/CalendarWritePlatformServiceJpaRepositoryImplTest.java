@@ -45,7 +45,6 @@ import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.portfolio.calendar.data.CalendarCreateRequest;
 import org.apache.fineract.portfolio.calendar.data.CalendarDeleteRequest;
 import org.apache.fineract.portfolio.calendar.data.CalendarUpdateRequest;
-import org.apache.fineract.portfolio.calendar.data.CalendarUpdateResponse;
 import org.apache.fineract.portfolio.calendar.domain.Calendar;
 import org.apache.fineract.portfolio.calendar.domain.CalendarEntityType;
 import org.apache.fineract.portfolio.calendar.domain.CalendarFrequencyType;
@@ -188,10 +187,9 @@ class CalendarWritePlatformServiceJpaRepositoryImplTest {
     void updateWithOnlyIntervalKeepsTheStoredDay() {
         final Calendar calendar = storedWeeklyCalendar();
 
-        final CalendarUpdateResponse response = service.updateCalendar(updateRequest().interval(3).build());
+        service.updateCalendar(updateRequest().interval(3).build());
 
         assertThat(calendar.getRecurrence()).isEqualTo("FREQ=WEEKLY;INTERVAL=3;BYDAY=MO");
-        assertThat(response.getChanges()).containsEntry("recurrence", "FREQ=WEEKLY;INTERVAL=3;BYDAY=MO");
     }
 
     @Test
@@ -207,11 +205,10 @@ class CalendarWritePlatformServiceJpaRepositoryImplTest {
     void updateOfTheTitleLeavesTheRecurrenceAlone() {
         final Calendar calendar = storedWeeklyCalendar();
 
-        final CalendarUpdateResponse response = service.updateCalendar(updateRequest().title("Renamed").build());
+        service.updateCalendar(updateRequest().title("Renamed").build());
 
         assertThat(calendar.getTitle()).isEqualTo("Renamed");
         assertThat(calendar.getRecurrence()).isEqualTo("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO");
-        assertThat(response.getChanges()).containsOnlyKeys("title");
     }
 
     @Test

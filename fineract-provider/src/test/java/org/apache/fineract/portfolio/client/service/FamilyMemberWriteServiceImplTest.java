@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -26,7 +25,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.Map;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.codes.domain.CodeValue;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepository;
@@ -68,27 +66,25 @@ public class FamilyMemberWriteServiceImplTest {
         CodeValue spouse = mock(CodeValue.class);
         when(codeValueRepository.getReferenceById(22L)).thenReturn(spouse);
 
-        var response = service.updateFamilyMember(
+        service.updateFamilyMember(
                 FamilyMemberUpdateRequest.builder().id(FAMILY_MEMBER_ID).clientId(CLIENT_ID).relationshipId(22L).build());
 
         verify(familyMember).setRelationship(spouse);
         verify(clientFamilyRepository).saveAndFlush(familyMember);
-        assertEquals(22L, response.getChanges().get(FamilyMemberUpdateRequest.Fields.relationshipId));
     }
 
     @Test
     public void updateFamilyMemberTreatsZeroCodeValueIdsAsNotProvidedAndStoresZeroAge() {
         ClientFamilyMembers familyMember = familyMemberOf(CLIENT_ID);
 
-        var response = service.updateFamilyMember(FamilyMemberUpdateRequest.builder().id(FAMILY_MEMBER_ID).clientId(CLIENT_ID).age(0L)
-                .maritalStatusId(0L).genderId(0L).professionId(0L).build());
+        service.updateFamilyMember(FamilyMemberUpdateRequest.builder().id(FAMILY_MEMBER_ID).clientId(CLIENT_ID).age(0L).maritalStatusId(0L)
+                .genderId(0L).professionId(0L).build());
 
         verify(familyMember).setAge(0L);
         verify(familyMember, never()).setMaritalStatus(any());
         verify(familyMember, never()).setGender(any());
         verify(familyMember, never()).setProfession(any());
         verify(codeValueRepository, never()).getReferenceById(any());
-        assertEquals(Map.of(FamilyMemberUpdateRequest.Fields.age, 0L), response.getChanges());
     }
 
     @Test

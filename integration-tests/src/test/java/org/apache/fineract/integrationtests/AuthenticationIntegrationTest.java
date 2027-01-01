@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.models.ApiResponse;
+import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.client.models.PostLoansLoanIdRequest;
 import org.apache.fineract.client.models.PostLoansLoanIdResponse;
 import org.apache.fineract.client.models.PostLoansRequest;
@@ -76,7 +77,8 @@ public class AuthenticationIntegrationTest extends FeignLoanTestBase {
                 createLoanApprovalRequest(), APPROVE_COMMAND, Map.of()));
 
         assertEquals(200, response.getStatusCode());
-        assertEquals(200L, response.getData().getChanges().getStatus().getId());
+        GetLoansLoanIdResponse loanDetails = ok(() -> fineractClient().loans().retrieveOneLoan(loanID, Map.of()));
+        assertEquals(200L, Long.valueOf(loanDetails.getStatus().getId()));
     }
 
     @Test

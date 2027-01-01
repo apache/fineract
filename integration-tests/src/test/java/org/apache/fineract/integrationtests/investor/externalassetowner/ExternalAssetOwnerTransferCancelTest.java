@@ -245,7 +245,6 @@ public class ExternalAssetOwnerTransferCancelTest extends FeignLoanTestBase {
         assertNotNull(transferResponse.getSubResourceId());
         assertEquals(loanId, transferResponse.getSubResourceId());
         assertNotNull(transferResponse.getSubResourceExternalId());
-        assertNull(transferResponse.getChanges());
     }
 
     @RequiredArgsConstructor

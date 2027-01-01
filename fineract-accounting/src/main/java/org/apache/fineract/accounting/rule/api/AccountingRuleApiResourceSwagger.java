@@ -49,17 +49,8 @@ final class AccountingRuleApiResourceSwagger {
 
         }
 
-        public static class PutAccountingRulesResponsechangesSwagger {
-
-            PutAccountingRulesResponsechangesSwagger() {}
-
-            @Schema(example = "Employee Salary posting rule")
-            public String name;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutAccountingRulesResponsechangesSwagger changes;
     }
 
     @Schema(description = "DeleteAccountingRulesResponse")

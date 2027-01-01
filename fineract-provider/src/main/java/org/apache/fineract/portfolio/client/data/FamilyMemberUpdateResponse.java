@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.portfolio.client.data;
 
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -32,5 +31,4 @@ public class FamilyMemberUpdateResponse {
 
     private Long clientId;
     private Long resourceId;
-    private Map<String, Object> changes;
 }

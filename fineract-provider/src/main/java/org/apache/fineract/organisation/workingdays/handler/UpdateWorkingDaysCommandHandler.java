@@ -48,8 +48,8 @@ public class UpdateWorkingDaysCommandHandler implements CommandHandler<WorkingDa
             changes = Collections.emptyMap();
         }
 
-        return WorkingDaysUpdateResponse.builder().resourceId((Long) changes.get("resourceId")).changes(changes)
-                .recurrence(request.getRecurrence()).repaymentRescheduleType(request.getRepaymentRescheduleType())
+        return WorkingDaysUpdateResponse.builder().resourceId((Long) changes.get("resourceId")).recurrence(request.getRecurrence())
+                .repaymentRescheduleType(request.getRepaymentRescheduleType())
                 .extendTermForDailyRepayments(request.getExtendTermForDailyRepayments())
                 .extendTermForRepaymentsOnHolidays(request.getExtendTermForRepaymentsOnHolidays()).build();
     }

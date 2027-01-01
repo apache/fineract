@@ -18,8 +18,6 @@
  */
 package org.apache.fineract.portfolio.group.service;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -82,7 +80,6 @@ public class GroupRolesWritePlatformServiceJpaRepositoryImpl implements GroupRol
 
             final Group group = this.groupRepository.findOneWithNotFoundDetection(request.getGroupId());
             final GroupRole groupRole = this.groupRoleRepository.findOneWithNotFoundDetection(request.getRoleId());
-            final Map<String, Object> actualChanges = new LinkedHashMap<>(2);
 
             if (request.getClientId() != null && !Objects.equals(request.getClientId(), groupRole.getClient().getId())) {
                 final Client client = this.clientRepository.findOneWithNotFoundDetection(request.getClientId());
@@ -90,16 +87,14 @@ public class GroupRolesWritePlatformServiceJpaRepositoryImpl implements GroupRol
                     throw new ClientNotInGroupException(request.getClientId(), request.getGroupId());
                 }
                 groupRole.updateClient(client);
-                actualChanges.put(GroupingTypesApiConstants.clientIdParamName, request.getClientId());
             }
 
             if (request.getRole() != null && !Objects.equals(request.getRole(), groupRole.getRole().getId())) {
                 groupRole.updateRole(this.codeValueRepository.findOneWithNotFoundDetection(request.getRole()));
-                actualChanges.put(GroupingTypesApiConstants.roleParamName, request.getRole());
             }
 
             this.groupRoleRepository.saveAndFlush(groupRole);
-            return GroupCommandResponse.builder().resourceId(groupRole.getId()).groupId(group.getId()).changes(actualChanges).build();
+            return GroupCommandResponse.builder().resourceId(groupRole.getId()).groupId(group.getId()).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleGroupRoleDataIntegrityIssues(request.getGroupId(), request.getClientId(), request.getRole(),
                     dve.getMostSpecificCause(), dve);

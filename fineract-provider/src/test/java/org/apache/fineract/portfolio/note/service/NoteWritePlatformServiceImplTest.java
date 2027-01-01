@@ -135,7 +135,6 @@ class NoteWritePlatformServiceImplTest {
 
         assertEquals(10L, response.getResourceId());
         assertEquals(7L, response.getOfficeId());
-        assertEquals(Map.of("note", "updated"), response.getChanges());
         verify(noteRepository).saveAndFlush(note);
     }
 

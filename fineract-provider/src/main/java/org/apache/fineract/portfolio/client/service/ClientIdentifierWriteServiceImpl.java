@@ -42,7 +42,6 @@ import org.apache.fineract.portfolio.client.data.ClientIdentifierDeleteRequest;
 import org.apache.fineract.portfolio.client.data.ClientIdentifierDeleteResponse;
 import org.apache.fineract.portfolio.client.data.ClientIdentifierUpdateRequest;
 import org.apache.fineract.portfolio.client.data.ClientIdentifierUpdateResponse;
-import org.apache.fineract.portfolio.client.data.ClientIdentifierUpdateResponse.ClientIdentifierUpdateChanges;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.domain.ClientIdentifier;
 import org.apache.fineract.portfolio.client.domain.ClientIdentifierRepository;
@@ -130,14 +129,12 @@ public class ClientIdentifierWriteServiceImpl implements ClientIdentifierWriteSe
             documentTypeId = entity.getDocumentType().getId();
             documentTypeLabel = entity.getDocumentType().getLabel();
 
-            final ClientIdentifierUpdateChanges changes = new ClientIdentifierUpdateChanges();
             boolean changed = false;
 
             if (request.getDocumentTypeId() != null && !request.getDocumentTypeId().equals(entity.getDocumentType().getId())) {
                 // Any code value is accepted here, same as the legacy path.
                 final CodeValue documentType = codeValueRepository.findOneWithNotFoundDetection(request.getDocumentTypeId());
                 entity.setDocumentType(documentType);
-                changes.setDocumentTypeId(request.getDocumentTypeId());
                 changed = true;
                 documentTypeId = documentType.getId();
                 documentTypeLabel = documentType.getLabel();
@@ -149,34 +146,30 @@ public class ClientIdentifierWriteServiceImpl implements ClientIdentifierWriteSe
                 }
                 if (!request.getDocumentKey().equals(entity.getDocumentKey())) {
                     entity.setDocumentKey(request.getDocumentKey());
-                    changes.setDocumentKey(request.getDocumentKey());
                     changed = true;
                     documentKey = request.getDocumentKey();
                 }
             }
             if (request.getDescription() != null && !request.getDescription().equals(entity.getDescription())) {
                 entity.setDescription(StringUtils.defaultIfEmpty(request.getDescription(), null));
-                changes.setDescription(request.getDescription());
                 changed = true;
             }
             if (StringUtils.isNotBlank(request.getStatus())) {
                 // Raw valueOf, same as the legacy update path: unlike create, update never upper-cases this.
                 final ClientIdentifierStatus statusEnum = ClientIdentifierStatus.valueOf(request.getStatus());
                 entity.setStatus(statusEnum.getValue());
-                changes.setStatus(request.getStatus());
                 changed = true;
             }
             changed |= applyDateChange("issuanceDate", request.isIssuanceDateProvided(), request.getIssuanceDate(), request.getDateFormat(),
-                    request.getLocale(), entity::getIssuanceDate, entity::setIssuanceDate, changes::setIssuanceDate);
+                    request.getLocale(), entity::getIssuanceDate, entity::setIssuanceDate);
             changed |= applyDateChange("expiryDate", request.isExpiryDateProvided(), request.getExpiryDate(), request.getDateFormat(),
-                    request.getLocale(), entity::getExpiryDate, entity::setExpiryDate, changes::setExpiryDate);
+                    request.getLocale(), entity::getExpiryDate, entity::setExpiryDate);
 
             if (changed) {
                 clientIdentifierRepository.saveAndFlush(entity);
             }
-            // changes is always returned; with nothing changed it serializes as {}, same as the legacy result
             return ClientIdentifierUpdateResponse.builder().resourceId(entity.getId()).clientId(request.getClientId())
-                    .officeId(client.officeId()).changes(changes).build();
+                    .officeId(client.officeId()).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleDataIntegrityIssues(documentTypeId, documentTypeLabel, documentKey, dve.getMostSpecificCause(), dve);
         } catch (final PersistenceException dve) {
@@ -201,13 +194,12 @@ public class ClientIdentifierWriteServiceImpl implements ClientIdentifierWriteSe
 
     /**
      * Not sent leaves the stored date unchanged; an explicit {@code null} or an empty string clears it; anything else
-     * is parsed. Only recorded in {@code changes} if it actually differs from the current value.
+     * is parsed.
      *
      * @return whether the stored date changed
      */
     private boolean applyDateChange(final String parameterName, final boolean provided, final String value, final String dateFormat,
-            final String locale, final Supplier<LocalDate> getter, final Consumer<LocalDate> setter,
-            final Consumer<LocalDate> changeRecorder) {
+            final String locale, final Supplier<LocalDate> getter, final Consumer<LocalDate> setter) {
         if (!provided && value == null) {
             return false;
         }
@@ -216,7 +208,6 @@ public class ClientIdentifierWriteServiceImpl implements ClientIdentifierWriteSe
             return false;
         }
         setter.accept(parsed);
-        changeRecorder.accept(parsed);
         return true;
     }
 

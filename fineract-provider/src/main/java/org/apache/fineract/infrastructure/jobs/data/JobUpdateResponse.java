@@ -19,6 +19,7 @@
 
 package org.apache.fineract.infrastructure.jobs.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Map;
@@ -37,5 +38,7 @@ public class JobUpdateResponse implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private Long resourceId; // the jobId
-    private Map<String, Object> changes; // what actually changed — kept for backward compatibility
+
+    @JsonIgnore
+    private transient Map<String, Object> changes;
 }

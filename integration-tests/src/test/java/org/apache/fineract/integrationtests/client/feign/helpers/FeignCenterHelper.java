@@ -33,14 +33,14 @@ import org.apache.fineract.client.models.DeleteCentersCenterIdResponse;
 import org.apache.fineract.client.models.GetCentersCenterIdResponse;
 import org.apache.fineract.client.models.GetCentersPageItems;
 import org.apache.fineract.client.models.GetCentersResponse;
-import org.apache.fineract.client.models.PostCentersCenterIdChanges;
 import org.apache.fineract.client.models.PostCentersCenterIdRequest;
+import org.apache.fineract.client.models.PostCentersCenterIdResponse;
 import org.apache.fineract.client.models.PostCentersRequest;
 import org.apache.fineract.client.models.PostCentersResponse;
-import org.apache.fineract.client.models.PostGroupsGroupIdChanges;
 import org.apache.fineract.client.models.PostGroupsGroupIdRequest;
+import org.apache.fineract.client.models.PostGroupsGroupIdResponse;
 import org.apache.fineract.client.models.PutCentersCenterIdRequest;
-import org.apache.fineract.client.models.PutCentersChanges;
+import org.apache.fineract.client.models.PutCentersCenterIdResponse;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.Utils;
 
@@ -168,30 +168,29 @@ public class FeignCenterHelper {
         return fail(() -> fineractClient.centers().retrieveAllCenters(queryParams));
     }
 
-    /** Updates a center with the given fields; returns the {@code changes} object. */
-    public PutCentersChanges updateCenter(Long centerId, PutCentersCenterIdRequest request) {
-        return ok(() -> fineractClient.centers().updateCenter(centerId, request)).getChanges();
+    /** Updates a center with the given fields. */
+    public PutCentersCenterIdResponse updateCenter(Long centerId, PutCentersCenterIdRequest request) {
+        return ok(() -> fineractClient.centers().updateCenter(centerId, request));
     }
 
-    /** Associates groups with the center; returns the associated group ids from the {@code changes} response. */
-    public List<Long> associateGroups(Long centerId, List<Long> groupMembers) {
-        PostCentersCenterIdChanges changes = ok(() -> fineractClient.centers().handleCommandsCenter(centerId,
-                new PostCentersCenterIdRequest().groupMembers(groupMembers), ASSOCIATE_GROUPS_COMMAND)).getChanges();
-        return changes.getGroupMembers().stream().map(Long::valueOf).toList();
+    /** Associates groups with the center. */
+    public PostCentersCenterIdResponse associateGroups(Long centerId, List<Long> groupMembers) {
+        return ok(() -> fineractClient.centers().handleCommandsCenter(centerId, new PostCentersCenterIdRequest().groupMembers(groupMembers),
+                ASSOCIATE_GROUPS_COMMAND));
     }
 
-    /** Assigns a staff member to the center; returns the {@code changes} object. */
-    public PostGroupsGroupIdChanges assignStaff(Long centerId, Long staffId) {
+    /** Assigns a staff member to the center. */
+    public PostGroupsGroupIdResponse assignStaff(Long centerId, Long staffId) {
         return postGroupCommand(centerId, ASSIGN_STAFF_COMMAND, new PostGroupsGroupIdRequest().staffId(staffId));
     }
 
-    /** Unassigns the staff member from the center; returns the {@code changes} object (staffId becomes null). */
-    public PostGroupsGroupIdChanges unassignStaff(Long centerId, Long staffId) {
+    /** Unassigns the staff member from the center. */
+    public PostGroupsGroupIdResponse unassignStaff(Long centerId, Long staffId) {
         return postGroupCommand(centerId, UNASSIGN_STAFF_COMMAND, new PostGroupsGroupIdRequest().staffId(staffId));
     }
 
     // A center is a group server-side: the /centers command endpoint rejects assignStaff/unassignStaff.
-    private PostGroupsGroupIdChanges postGroupCommand(Long centerId, String command, PostGroupsGroupIdRequest request) {
-        return ok(() -> fineractClient.groups().handleCommandsGroup(centerId, request, Map.of("command", command))).getChanges();
+    private PostGroupsGroupIdResponse postGroupCommand(Long centerId, String command, PostGroupsGroupIdRequest request) {
+        return ok(() -> fineractClient.groups().handleCommandsGroup(centerId, request, Map.of("command", command)));
     }
 }

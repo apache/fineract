@@ -84,17 +84,8 @@ final class CodesApiResourceSwagger {
 
         }
 
-        private static final class PutCodesApichangesSwagger {
-
-            private PutCodesApichangesSwagger() {}
-
-            @Schema(example = "MyNewCode(changed)")
-            public String name;
-        }
-
         @Schema(example = "4")
         public Long resourceId;
-        public PutCodesApichangesSwagger changes;
     }
 
     @Schema(description = "DeleteCodesResponse")

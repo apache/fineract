@@ -195,8 +195,7 @@ public class BatchApiTest extends FeignLoanTestBase {
     }
 
     /**
-     * Tests that a client information was successfully updated through updateClientCommand. A 'changes' parameter is
-     * returned in the response after successful update of client information.
+     * Tests that a client information was successfully updated through updateClientCommand.
      *
      * @see org.apache.fineract.batch.command.internal.UpdateClientCommandStrategy
      */
@@ -207,16 +206,17 @@ public class BatchApiTest extends FeignLoanTestBase {
 
         // Create a createClient Request
         final List<BatchRequest> batchRequests = List.of(BatchRequestBuilders.createClient(createClientRequestId, ""),
-                // Get the changes parameter from updateClient Response
                 BatchRequestBuilders.updateClient(updateClientRequestId, createClientRequestId));
 
         // Create a clientUpdate Request
         final List<BatchResponse> responses = batchHelper.executeWithoutEnclosingTransaction(batchRequests);
 
-        final JsonObject changes = bodyAsObject(responses.get(1)).getAsJsonObject("changes");
-        assertEquals("TestFirstName", changes.get("firstname").getAsString());
+        assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for update client");
+        final Long clientId = bodyAsObject(responses.get(1)).get("clientId").getAsLong();
+        final var updatedClient = clientHelper.getClient(clientId);
+        assertEquals("TestFirstName", updatedClient.getFirstname());
         // Asserts the client information is successfully updated
-        assertEquals("TestLastName", changes.get("lastname").getAsString());
+        assertEquals("TestLastName", updatedClient.getLastname());
     }
 
     /**
@@ -998,8 +998,10 @@ public class BatchApiTest extends FeignLoanTestBase {
             assertEquals(SC_OK, responses.get(0).getStatusCode(), "Verify Status Code 200 for query datatable entries");
             assertEquals(SC_OK, responses.get(1).getStatusCode(), "Verify Status Code 200 for update datatable entry");
 
-            final JsonObject changes = bodyAsObject(responses.get(1)).getAsJsonObject("changes");
-            assertEquals(updatedColumnValue2, changes.get(columnName2).getAsString());
+            final String rows = ok(() -> fineractClient().dataTables().queryValues(datatableName, columnName1, columnValue1, columnName2));
+            final JsonArray jsonArray = JsonParser.parseString(rows).getAsJsonArray();
+            assertEquals(1, jsonArray.size());
+            assertEquals(updatedColumnValue2, jsonArray.get(0).getAsJsonObject().get(columnName2).getAsString());
         } finally {
             deleteDatatableWithEntriesOf(datatableName, loanId);
         }
@@ -1092,8 +1094,10 @@ public class BatchApiTest extends FeignLoanTestBase {
             assertEquals(SC_OK, queryAndUpdateResponses.get(0).getStatusCode(), "Verify Status Code 200 for query datatable entries");
             assertEquals(SC_OK, queryAndUpdateResponses.get(1).getStatusCode(), "Verify Status Code 200 for update datatable entry");
 
-            final JsonObject changes = bodyAsObject(queryAndUpdateResponses.get(1)).getAsJsonObject("changes");
-            assertEquals(updatedColumnValue2, changes.get(columnName2).getAsString());
+            final String rows = ok(() -> fineractClient().dataTables().queryValues(datatableName, columnName1, columnValue1, columnName2));
+            final JsonArray jsonArray = JsonParser.parseString(rows).getAsJsonArray();
+            assertEquals(1, jsonArray.size());
+            assertEquals(updatedColumnValue2, jsonArray.get(0).getAsJsonObject().get(columnName2).getAsString());
         } finally {
             deleteDatatableWithEntriesOf(datatableName, loanId);
         }
@@ -1126,9 +1130,8 @@ public class BatchApiTest extends FeignLoanTestBase {
 
         assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for update loan application");
 
-        // Get the changes parameter from updateLoan Response
-        final JsonObject changes = bodyAsObject(responses.get(3)).getAsJsonObject("changes");
-        assertTrue(changes.get("fraud").getAsBoolean());
+        final Long loanId = bodyAsObject(responses.get(3)).get("loanId").getAsLong();
+        assertTrue(Boolean.TRUE.equals(getLoanDetails(loanId).getFraud()));
     }
 
     /**
@@ -1167,9 +1170,7 @@ public class BatchApiTest extends FeignLoanTestBase {
         assertEquals(SC_OK, responses.get(3).getStatusCode(), "Verify Status Code 200 for update loan application");
         assertEquals(SC_OK, responses.get(4).getStatusCode(), "Verify Status Code 200 for Get Loan");
 
-        // Get the changes parameter from updateLoan Response
-        final JsonObject changes = bodyAsObject(responses.get(3)).getAsJsonObject("changes");
-        assertTrue(changes.get("fraud").getAsBoolean());
+        assertTrue(bodyAsObject(responses.get(4)).get("fraud").getAsBoolean());
     }
 
     /**

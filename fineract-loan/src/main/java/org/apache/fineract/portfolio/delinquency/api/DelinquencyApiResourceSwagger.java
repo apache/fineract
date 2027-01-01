@@ -43,7 +43,6 @@ public final class DelinquencyApiResourceSwagger {
 
         @Schema(example = "1")
         public Long resourceId;
-        public DelinquencyRangeRequest changes;
     }
 
     @Schema(description = "DeleteDelinquencyRangeResponse")

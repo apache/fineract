@@ -112,17 +112,8 @@ final class ProvisioningCriteriaApiResourceSwagger {
 
         }
 
-        static final class PutProvisioningCriteriaResponseChanges {
-
-            private PutProvisioningCriteriaResponseChanges() {}
-
-            @Schema(example = "High Risk Products Criteria")
-            public String criteriaName;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutProvisioningCriteriaResponseChanges changes;
     }
 
     @Schema(description = "DeleteProvisioningCriteriaResponse")

@@ -54,6 +54,5 @@ final class FundsApiResourceSwagger {
 
         @Schema(example = "1")
         public Long resourceId;
-        public PutFundsFundIdRequest changes;
     }
 }

@@ -20,8 +20,6 @@ package org.apache.fineract.infrastructure.event.external.data;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.HashMap;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -29,11 +27,8 @@ import lombok.NoArgsConstructor;
 @Builder
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 public class ExternalEventConfigurationUpdateResponse implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
-
-    private HashMap<String, Object> changes;
 }

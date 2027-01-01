@@ -565,22 +565,7 @@ final class AccountsApiResourceSwagger {
 
         private PutAccountsTypeAccountIdResponse() {}
 
-        static final class PutAccountsChanges {
-
-            private PutAccountsChanges() {}
-
-            @Schema(example = "dd MMMM yyyy")
-            public String dateFormat;
-            @Schema(example = "01 April 2016")
-            public String applicationDate;
-            @Schema(example = "Transaction", description = "The server reports a changed share request with the literal \"Transaction\", not the count")
-            public String requestedShares;
-            @Schema(example = "en")
-            public String locale;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutAccountsChanges changes;
     }
 }

@@ -117,21 +117,11 @@ public class OfficeWriteServiceImpl implements OfficeWriteService {
                 }
             }
 
-            if (newOpeningDate != null && changes.containsKey("openingDate")) {
-                changes.put("openingDate", request.getOpeningDate());
-                if (request.getDateFormat() != null) {
-                    changes.put("dateFormat", request.getDateFormat());
-                }
-                if (request.getLocale() != null) {
-                    changes.put("locale", request.getLocale());
-                }
-            }
-
             if (!changes.isEmpty()) {
                 this.officeRepositoryWrapper.saveAndFlush(office);
             }
 
-            return OfficeUpdateResponse.builder().officeId(office.getId()).resourceId(office.getId()).changes(changes).build();
+            return OfficeUpdateResponse.builder().officeId(office.getId()).resourceId(office.getId()).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleOfficeDataIntegrityIssues(request.getName(), request.getExternalId(), dve.getMostSpecificCause(), dve);
         } catch (final PersistenceException dve) {

@@ -19,14 +19,9 @@
 package org.apache.fineract.portfolio.meeting.service;
 
 import static java.util.Objects.requireNonNull;
-import static org.apache.fineract.portfolio.meeting.MeetingApiConstants.attendanceTypeParamName;
-import static org.apache.fineract.portfolio.meeting.MeetingApiConstants.clientIdParamName;
-import static org.apache.fineract.portfolio.meeting.MeetingApiConstants.clientsAttendanceParamName;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +48,7 @@ public class MeetingAttendanceWriteServiceImpl implements MeetingAttendanceWrite
     public MeetingAttendanceUpdateResponse updateMeetingAttendance(final MeetingAttendanceUpdateRequest request) {
         var meeting = meetingRepository.findById(request.getId()).orElseThrow(() -> new MeetingNotFoundException(request.getId()));
         var clientsAttendance = writeService.getClientsAttendance(meeting, request.getMeetingAttendance());
-        var changes = updateAttendance(meeting, clientsAttendance);
+        updateAttendance(meeting, clientsAttendance);
 
         meetingRepository.saveAndFlush(meeting);
 
@@ -61,14 +56,11 @@ public class MeetingAttendanceWriteServiceImpl implements MeetingAttendanceWrite
                 ? meeting.getCalendarInstance().getEntityId()
                 : null;
 
-        return MeetingAttendanceUpdateResponse.builder().entityId(meeting.getId()).groupId(groupId).changes(changes).build();
+        return MeetingAttendanceUpdateResponse.builder().entityId(meeting.getId()).groupId(groupId).build();
     }
 
-    private Map<String, Object> updateAttendance(Meeting meeting, Set<MeetingAttendance> clientsAttendance) {
+    private void updateAttendance(Meeting meeting, Set<MeetingAttendance> clientsAttendance) {
         var result = new ArrayList<MeetingAttendance>();
-
-        var actualChanges = new HashMap<String, Object>();
-        var clientAttendanceChanges = new HashMap<String, Object>();
 
         // TODO: never use "goto" statemements... ever; leaving it here, because the whole class will eventually
         // disappear
@@ -80,29 +72,16 @@ public class MeetingAttendanceWriteServiceImpl implements MeetingAttendanceWrite
                 if (requireNonNull(clientAttendanceOriginal.getClient().getId()).equals(clientAttendance.getClient().getId())) {
                     if (!clientAttendance.getAttendanceTypeId().equals(clientAttendanceOriginal.getAttendanceTypeId())) {
                         clientAttendanceOriginal.setAttendanceTypeId(clientAttendance.getAttendanceTypeId());
-                        var clientAttendanceChange = new HashMap<String, Object>();
-                        clientAttendanceChange.put(clientIdParamName, clientAttendanceOriginal.getClient().getId());
-                        clientAttendanceChange.put(attendanceTypeParamName, clientAttendance.getAttendanceTypeId());
-                        clientAttendanceChanges.put(clientAttendanceOriginal.getClient().getId().toString(), clientAttendanceChange);
                     }
                     continue updateAttendanceLoop;
                 }
             }
 
-            var clientAttendanceChange = new HashMap<String, Object>();
-            clientAttendanceChange.put(clientIdParamName, clientAttendance.getClient().getId());
-            clientAttendanceChange.put(attendanceTypeParamName, clientAttendance.getAttendanceTypeId());
-            clientAttendanceChanges.put(clientAttendance.getClient().getId().toString(), clientAttendanceChange);
-
             result.add(clientAttendance);
         }
-
-        actualChanges.put(clientsAttendanceParamName, clientAttendanceChanges);
 
         if (!result.isEmpty()) {
             meeting.getClientsAttendance().addAll(result);
         }
-
-        return actualChanges;
     }
 }

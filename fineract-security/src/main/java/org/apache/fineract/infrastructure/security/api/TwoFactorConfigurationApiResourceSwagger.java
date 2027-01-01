@@ -90,8 +90,5 @@ public final class TwoFactorConfigurationApiResourceSwagger {
         private PutTwoFactorConfigurationResponse() {
 
         }
-
-        @Schema(description = "The settings whose value changed")
-        public PutTwoFactorConfigurationRequest changes;
     }
 }

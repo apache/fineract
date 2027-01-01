@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.tax.api;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -137,31 +136,7 @@ final class TaxGroupApiResourceSwagger {
 
         private PutTaxesGroupTaxGroupIdResponse() {}
 
-        static final class PutTaxesGroupChanges {
-
-            private PutTaxesGroupChanges() {}
-
-            static final class PutTaxesGroupModifiedComponents {
-
-                private PutTaxesGroupModifiedComponents() {}
-
-                @Schema(example = "[2016, 4, 22]")
-                public LocalDate startDate;
-                @Schema(example = "[2016, 4, 22]")
-                public LocalDate endDate;
-                @Schema(example = "7")
-                public Long taxComponentId;
-            }
-
-            @Schema(example = "[6]")
-            public List<Long> addComponents;
-            public Set<PutTaxesGroupModifiedComponents> modifiedComponents;
-            @Schema(example = "tax group 2")
-            public String name;
-        }
-
         @Schema(example = "7")
         public Long resourceId;
-        public PutTaxesGroupChanges changes;
     }
 }

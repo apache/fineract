@@ -27,7 +27,6 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.MonthDay;
-import java.util.Map;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.organisation.office.domain.Office;
@@ -95,10 +94,10 @@ class StandingInstructionWriteServiceImplTest {
         final StandingInstructionUpdateRequest request = request();
         request.setAllowPartialTransfer(true);
 
-        assertThat(service.update(request).getChanges()).containsEntry("allowPartialTransfer", true);
+        final StandingInstructionUpdateResponse response = service.update(request);
+
+        assertThat(response.getResourceId()).isEqualTo(INSTRUCTION_ID);
         assertThat(instruction.isAllowPartialTransfer()).isTrue();
-        // the new value is stored: sending it again is no longer a change
-        assertThat(service.update(request).getChanges()).doesNotContainKey("allowPartialTransfer");
     }
 
     @Test
@@ -109,7 +108,7 @@ class StandingInstructionWriteServiceImplTest {
         final StandingInstructionUpdateResponse response = service.update(request);
 
         assertThat(response.getResourceId()).isEqualTo(INSTRUCTION_ID);
-        assertThat(response.getChanges()).containsOnlyKeys("recurrenceInterval");
+        assertThat(instruction.getRecurrenceInterval()).isEqualTo(2);
         assertThat(instruction.isAllowPartialTransfer()).isFalse();
     }
 
@@ -121,8 +120,8 @@ class StandingInstructionWriteServiceImplTest {
         request.setStatus(StandingInstructionStatus.DISABLED.getValue());
         request.setValidTill("30 November 2026");
 
-        assertThat(service.update(request).getChanges()).containsOnlyKeys("status", "validTill").containsEntry("validTill",
-                LocalDate.of(2026, 11, 30));
+        service.update(request);
+
         assertThat(instruction.getStatus()).isEqualTo(StandingInstructionStatus.DISABLED.getValue());
         assertThat(instruction.getValidTill()).isEqualTo(LocalDate.of(2026, 11, 30));
     }
@@ -132,7 +131,8 @@ class StandingInstructionWriteServiceImplTest {
         final StandingInstructionUpdateRequest request = request();
         request.setRecurrenceOnMonthDay("20 March");
 
-        assertThat(service.update(request).getChanges()).containsEntry("recurrenceOnMonthDay", "20 March");
+        service.update(request);
+
         assertThat(instruction.getRecurrenceOnDay()).isEqualTo(20);
         assertThat(instruction.getRecurrenceOnMonth()).isEqualTo(3);
     }
@@ -158,8 +158,9 @@ class StandingInstructionWriteServiceImplTest {
 
     @Test
     void deleteReportsTheDeletedStatus() {
-        assertThat(service.delete(StandingInstructionDeleteRequest.builder().id(INSTRUCTION_ID).build()).getChanges())
-                .isEqualTo(Map.of("status", StandingInstructionStatus.DELETED.getValue()));
+        service.delete(StandingInstructionDeleteRequest.builder().id(INSTRUCTION_ID).build());
+
+        assertThat(instruction.getStatus()).isEqualTo(StandingInstructionStatus.DELETED.getValue());
     }
 
     @Test

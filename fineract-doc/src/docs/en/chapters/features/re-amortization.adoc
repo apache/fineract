@@ -124,11 +124,7 @@ For **interest-bearing loans**, re-amortization supports three strategies:
     "clientId": 1,
     "loanId": 1,
     "resourceId": 15,
-    "resourceExternalId": "ext-123",
-    "changes": {
-        "locale": "en",
-        "dateFormat": "dd MMMM yyyy"
-    }
+    "resourceExternalId": "ext-123"
 }
 ----
 
@@ -157,11 +153,7 @@ For **interest-bearing loans**, re-amortization supports three strategies:
     "clientId": 1,
     "loanId": 1,
     "resourceId": 15,
-    "resourceExternalId": "ext-123",
-    "changes": {
-        "locale": "en",
-        "dateFormat": "dd MMMM yyyy"
-    }
+    "resourceExternalId": "ext-123"
 }
 ----
 

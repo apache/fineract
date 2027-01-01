@@ -171,21 +171,10 @@ final class UsersApiResourceSwagger {
 
         }
 
-        static final class ChangePwdUsersUserIdResponseChanges {
-
-            private ChangePwdUsersUserIdResponseChanges() {
-
-            }
-
-            @Schema(example = "true")
-            public boolean password;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "11")
         public Long resourceId;
-        public ChangePwdUsersUserIdResponseChanges changes;
     }
 
     @Schema(description = "PutUsersUserIdRequest")
@@ -229,21 +218,10 @@ final class UsersApiResourceSwagger {
 
         }
 
-        static final class PutUsersUserIdResponseChanges {
-
-            private PutUsersUserIdResponseChanges() {
-
-            }
-
-            @Schema(example = "Test")
-            public String firstname;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "11")
         public Long resourceId;
-        public PutUsersUserIdResponseChanges changes;
     }
 
     @Schema(description = "DeleteUsersUserIdResponse")
@@ -253,18 +231,10 @@ final class UsersApiResourceSwagger {
 
         }
 
-        static final class DeleteUsersUserIdResponseChanges {
-
-            private DeleteUsersUserIdResponseChanges() {
-
-            }
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "11")
         public Long resourceId;
-        public DeleteUsersUserIdResponseChanges changes;
     }
 
 }

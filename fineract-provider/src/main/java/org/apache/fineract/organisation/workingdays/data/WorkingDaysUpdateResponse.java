@@ -20,7 +20,6 @@ package org.apache.fineract.organisation.workingdays.data;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -39,5 +38,4 @@ public class WorkingDaysUpdateResponse implements Serializable {
     private Integer repaymentRescheduleType;
     private Boolean extendTermForDailyRepayments;
     private Boolean extendTermForRepaymentsOnHolidays;
-    private Map<String, Object> changes;
 }

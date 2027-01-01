@@ -66,24 +66,9 @@ final class CollectionSheetApiResourceSwagger {
 
         private PostCollectionSheetResponse() {}
 
-        static final class PostCollectionSheetChanges {
-
-            private PostCollectionSheetChanges() {}
-
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "dd MMMM yyyy")
-            public String dateFormat;
-            @Schema(example = "[15]")
-            public List<Integer> loanTransactions;
-            @Schema(example = "[]")
-            public List<Integer> SavingsTransactions;
-        }
-
         @Schema(example = "10")
         public Long groupId;
         @Schema(example = "10")
         public Long resourceId;
-        public PostCollectionSheetChanges changes;
     }
 }

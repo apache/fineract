@@ -81,8 +81,6 @@ final class FixedDepositAccountTransactionsApiResourceSwagger {
 
         public Long resourceId;
 
-        public PostFixedDepositAccountsFixedDepositAccountIdTransactionsTransactionIdChanges changes;
-
     }
 
     @Schema(description = "GetFixedDepositAccountsAccountIdTransactionsResponse")
@@ -138,30 +136,6 @@ final class FixedDepositAccountTransactionsApiResourceSwagger {
 
         @Schema(example = "false")
         public Boolean reversed;
-
-    }
-
-    @Schema(description = "PostFixedDepositAccountsFixedDepositAccountIdTransactionsTransactionIdChanges")
-
-    public static final class PostFixedDepositAccountsFixedDepositAccountIdTransactionsTransactionIdChanges {
-
-        private PostFixedDepositAccountsFixedDepositAccountIdTransactionsTransactionIdChanges() {}
-
-        @Schema(example = "en")
-
-        public String locale;
-
-        @Schema(example = "dd MMMM yyyy")
-
-        public String dateFormat;
-
-        @Schema(example = "01 January 2014")
-
-        public String transactionDate;
-
-        @Schema(example = "100.00")
-
-        public Double transactionAmount;
 
     }
 

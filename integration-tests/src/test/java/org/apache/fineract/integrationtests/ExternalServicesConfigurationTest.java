@@ -21,7 +21,6 @@ package org.apache.fineract.integrationtests;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Map;
 import org.apache.fineract.client.models.ExternalServicesPropertiesData;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignExternalServicesHelper;
@@ -59,12 +58,10 @@ public class ExternalServicesConfigurationTest extends FeignIntegrationTest {
                 }
                 String newValue = "test";
                 LOG.info("{} : {}", name, value);
-                Map<String, Object> arrayListValue = externalServicesHelper.updateProperty("S3", name, newValue);
-                Assertions.assertNotNull(arrayListValue.get(name));
-                Assertions.assertEquals(arrayListValue.get(name), newValue);
-                Map<String, Object> arrayListValue1 = externalServicesHelper.updateProperty("S3", name, value);
-                Assertions.assertNotNull(arrayListValue1.get(name));
-                Assertions.assertEquals(arrayListValue1.get(name), value);
+                externalServicesHelper.updateProperty("S3", name, newValue);
+                Assertions.assertEquals(newValue, retrieveValue("S3", name));
+                externalServicesHelper.updateProperty("S3", name, value);
+                Assertions.assertEquals(value, retrieveValue("S3", name));
             }
 
         }
@@ -84,12 +81,10 @@ public class ExternalServicesConfigurationTest extends FeignIntegrationTest {
                 }
                 String newValue = "test";
                 LOG.info("{} : {}", name, value);
-                Map<String, Object> arrayListValue = externalServicesHelper.updateProperty("SMTP", name, newValue);
-                Assertions.assertNotNull(arrayListValue.get(name));
-                Assertions.assertEquals(arrayListValue.get(name), newValue);
-                Map<String, Object> arrayListValue1 = externalServicesHelper.updateProperty("SMTP", name, value);
-                Assertions.assertNotNull(arrayListValue1.get(name));
-                Assertions.assertEquals(arrayListValue1.get(name), value);
+                externalServicesHelper.updateProperty("SMTP", name, newValue);
+                Assertions.assertEquals(newValue, retrieveValue("SMTP", name));
+                externalServicesHelper.updateProperty("SMTP", name, value);
+                Assertions.assertEquals(value, retrieveValue("SMTP", name));
             }
 
         }
@@ -128,17 +123,14 @@ public class ExternalServicesConfigurationTest extends FeignIntegrationTest {
     public void testMaskedPasswordSentBackKeepsTheStoredPassword() {
         String password = "realSecret123";
         try {
-            Map<String, Object> changes = externalServicesHelper.updateProperty("SMTP", "password", password);
-            Assertions.assertEquals(password, changes.get("password"));
+            externalServicesHelper.updateProperty("SMTP", "password", password);
             String masked = retrieveValue("SMTP", "password");
             Assertions.assertNotEquals(password, masked);
 
-            changes = externalServicesHelper.updateProperty("SMTP", "password", "XXXX");
-            Assertions.assertTrue(changes == null || changes.isEmpty(), "XXXX should not be reported as a change");
+            externalServicesHelper.updateProperty("SMTP", "password", "XXXX");
             Assertions.assertEquals(masked, retrieveValue("SMTP", "password"));
 
-            changes = externalServicesHelper.updateProperty("SMTP", "password", masked);
-            Assertions.assertTrue(changes == null || changes.isEmpty(), "the masked password should not be reported as a change");
+            externalServicesHelper.updateProperty("SMTP", "password", masked);
             Assertions.assertEquals(masked, retrieveValue("SMTP", "password"));
         } finally {
             // the stored password cannot be read back, so the seeded value is restored

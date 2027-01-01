@@ -686,18 +686,6 @@ final class FixedDepositAccountsApiResourceSwagger {
 
         private PutFixedDepositAccountsAccountIdResponse() {}
 
-        static final class PutFixedDepositAccountsChanges {
-
-            private PutFixedDepositAccountsChanges() {}
-
-            @Schema(example = "6000")
-            public BigDecimal depositAmount;
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "01 March 2014")
-            public String submittedOnDate;
-        }
-
         @Schema(example = "2")
         public Long officeId;
         @Schema(example = "1")
@@ -706,7 +694,6 @@ final class FixedDepositAccountsApiResourceSwagger {
         public Long savingsId;
         @Schema(example = "1")
         public Long resourceId;
-        public PutFixedDepositAccountsChanges changes;
     }
 
     @Schema(description = "PostFixedDepositAccountsAccountIdRequest")

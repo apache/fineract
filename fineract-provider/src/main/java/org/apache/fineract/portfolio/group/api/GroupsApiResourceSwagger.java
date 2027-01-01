@@ -275,18 +275,12 @@ final class GroupsApiResourceSwagger {
 
         private PostGroupsGroupIdCommandUnassignStaffResponse() {}
 
-        static final class PostGroupsGroupIdCommandUnassignStaffChanges {
-
-            private PostGroupsGroupIdCommandUnassignStaffChanges() {}
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "1")
         public Long groupId;
         @Schema(example = "1")
         public Long resourceId;
-        public PostGroupsGroupIdCommandUnassignStaffChanges changes;
     }
 
     @Schema(description = "GetGroupsGroupIdAccountsResponse")
@@ -543,23 +537,12 @@ final class GroupsApiResourceSwagger {
 
         private PostGroupsGroupIdResponse() {}
 
-        static final class PostGroupsGroupIdChanges {
-
-            private PostGroupsGroupIdChanges() {}
-
-            @Schema(example = "1")
-            public Long staffId;
-            @Schema(description = "Ids of the clients associated or disassociated by the command")
-            public List<String> clientMembers;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "1")
         public Long groupId;
         @Schema(example = "1")
         public Long resourceId;
-        public PostGroupsGroupIdChanges changes;
     }
 
     @Schema(description = "GetGroupsGroupIdGsimAccountsResponse")

@@ -1774,13 +1774,14 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         assertThat(modifyResponse).as("Modification response").isNotNull();
         assertThat(modifyResponse.getResourceId()).as("Resource ID").isNotNull();
 
-        final Object changes = modifyResponse.getChanges();
-        assertThat(changes).as("Changes map").isNotNull().isInstanceOf(Map.class);
-
-        @SuppressWarnings("unchecked")
-        final Map<String, Object> changesMap = (Map<String, Object>) changes;
-        assertThat(changesMap).as("Changes map should contain key '%s'", expectedField).containsKey(expectedField);
-        log.info("Verified modification response contains changes for '{}': {}", expectedField, changesMap.get(expectedField));
+        final GetWorkingCapitalLoansLoanIdResponse loanDetails = retrieveLoanDetails(modifyResponse.getResourceId());
+        assertThat(loanDetails).as("Modified working capital loan").isNotNull();
+        switch (expectedField) {
+            case "principalAmount" -> assertThat(loanDetails.getProposedPrincipal()).as("Proposed principal").isNotNull();
+            default -> throw new IllegalArgumentException(
+                    "Unsupported expected field for working capital loan modification check: " + expectedField);
+        }
+        log.info("Verified modified working capital loan contains field '{}'", expectedField);
     }
 
     @When("Admin successfully approves the working capital loan on {string} with {string} amount and expected disbursement date on {string}")
@@ -3578,7 +3579,6 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         final Long rateChangeId = rateChangeResponse.getResourceId();
 
         testContext().set(TestContextKey.WORKING_CAPITAL_LOAN_RATE_CHANGE_ID, rateChangeId);
-        assertThat(rateChangeResponse.getChanges()).isNotNull();
         // The request defaults the effective date to the business date, so the new rate is in force straight away. It
         // is asserted through the rate-change history rather than off the loan, whose own rate stays as created.
         checkWorkingCapitalPeriodPaymentRateInEffect(loanId, businessDateHelper.getBusinessLocalDate(), periodPaymentRate);
@@ -3666,7 +3666,6 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         final Long rateChangeId = rateChangeResponse.getResourceId();
 
         testContext().set(TestContextKey.WORKING_CAPITAL_LOAN_RATE_CHANGE_ID, rateChangeId);
-        assertThat(rateChangeResponse.getChanges()).isNotNull();
         // The request defaults the effective date to the business date, so the new rate is in force straight away. It
         // is asserted through the rate-change history rather than off the loan, whose own rate stays as created.
         checkWorkingCapitalPeriodPaymentRateInEffect(loanId, businessDateHelper.getBusinessLocalDate(), periodPaymentRate);
@@ -4167,12 +4166,12 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
 
     public void checkChangesExpectedStatus(String responseKey, LoanStatus expectedStatus) {
         final PostWorkingCapitalLoansLoanIdResponse response = testContext().get(responseKey);
-        final Object changes = response.getChanges();
-        assertThat(changes).as("Changes map").isNotNull().isInstanceOf(Map.class);
-
-        @SuppressWarnings("unchecked")
-        final Map<String, Object> changesMap = (Map<String, Object>) changes;
-        assertThat(changesMap).as("Changes map should contain value '%s'", expectedStatus).containsValue(expectedStatus.name());
+        assertThat(response).as("Loan state transition response").isNotNull();
+        assertThat(response.getLoanId()).as("Loan ID").isNotNull();
+        final GetWorkingCapitalLoansLoanIdResponse loanDetails = retrieveLoanDetails(response.getLoanId());
+        assertThat(loanDetails.getStatus()).as("Loan status").isNotNull();
+        assertThat(loanDetails.getStatus().getId()).as("Loan status should be %s", expectedStatus)
+                .isEqualTo(expectedStatus.getValue().longValue());
     }
 
     public void disburseWCLoanFailure(String actualDisbursementDate, String transactionAmount, int errorCode, String errorMessage) {
@@ -6412,8 +6411,9 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         Assertions.assertNotNull(adjustResponse);
         testContext().set(TestContextKey.WORKING_CAPITAL_LOAN_ADJUST_BY_DELTA_TRANSACTION_RESPONSE, adjustResponse);
         if (!adjustResponse.getResourceId().equals(target.getId())) {
-            rememberLastWorkingCapitalTransaction(resolvedType.getValue(), transactionDate,
-                    BigDecimal.valueOf((Double) adjustResponse.getChanges().get("transactionAmount")));
+            final GetWorkingCapitalLoanTransactionIdResponse adjustedTransaction = ok(() -> fineractClient.workingCapitalLoanTransactions()
+                    .retrieveWorkingCapitalLoanTransactionById(loanId, adjustResponse.getResourceId()));
+            rememberLastWorkingCapitalTransaction(resolvedType.getValue(), transactionDate, adjustedTransaction.getTransactionAmount());
         }
     }
 
@@ -6435,8 +6435,9 @@ public class WorkingCapitalLoanAccountStepDef extends AbstractStepDef {
         Assertions.assertNotNull(adjustResponse);
         testContext().set(TestContextKey.WORKING_CAPITAL_LOAN_ADJUST_BY_DELTA_TRANSACTION_RESPONSE, adjustResponse);
         if (!adjustResponse.getResourceId().equals(target.getId())) {
-            rememberLastWorkingCapitalTransaction(resolvedType.getValue(), transactionDate,
-                    BigDecimal.valueOf((Double) adjustResponse.getChanges().get("transactionAmount")));
+            final GetWorkingCapitalLoanTransactionIdResponse adjustedTransaction = ok(() -> fineractClient.workingCapitalLoanTransactions()
+                    .retrieveWorkingCapitalLoanTransactionById(loanId, adjustResponse.getResourceId()));
+            rememberLastWorkingCapitalTransaction(resolvedType.getValue(), transactionDate, adjustedTransaction.getTransactionAmount());
         }
     }
 

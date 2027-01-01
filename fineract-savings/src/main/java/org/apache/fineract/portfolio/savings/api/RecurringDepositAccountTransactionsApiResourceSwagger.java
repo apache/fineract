@@ -232,22 +232,6 @@ final class RecurringDepositAccountTransactionsApiResourceSwagger {
 
         private PostRecurringDepositAccountsRecurringDepositAccountIdTransactionsResponse() {}
 
-        static final class PostRecurringChanges {
-
-            private PostRecurringChanges() {}
-
-            @Schema(example = "acc123")
-            public String accountNumber;
-            @Schema(example = "che123")
-            public String checkNumber;
-            @Schema(example = "rou123")
-            public String routingCode;
-            @Schema(example = "rec123")
-            public String receiptNumber;
-            @Schema(example = "ban123")
-            public String bankNumber;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "2")
@@ -256,7 +240,6 @@ final class RecurringDepositAccountTransactionsApiResourceSwagger {
         public Long savingsId;
         @Schema(example = "47")
         public Long resourceId;
-        public PostRecurringChanges changes;
     }
 
     @Schema(description = "PostRecurringDepositAccountsRecurringDepositAccountIdTransactionsTransactionIdResponse")
@@ -272,6 +255,5 @@ final class RecurringDepositAccountTransactionsApiResourceSwagger {
         public Long savingsId;
         @Schema(example = "48")
         public Long resourceId;
-        public PostRecurringDepositAccountsRecurringDepositAccountIdTransactionsResponse.PostRecurringChanges changes;
     }
 }

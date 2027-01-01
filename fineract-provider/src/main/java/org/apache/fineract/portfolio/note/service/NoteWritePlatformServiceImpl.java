@@ -130,7 +130,7 @@ public class NoteWritePlatformServiceImpl implements NoteWritePlatformService {
         final var response = NoteUpdateResponse.builder().officeId(result.getRight()).resourceId(request.getResourceId());
 
         if (!Strings.CI.equals(note.getNote(), request.getNote())) {
-            response.changes(note.update(request.getNote()));
+            note.update(request.getNote());
             noteRepository.saveAndFlush(note);
         }
 

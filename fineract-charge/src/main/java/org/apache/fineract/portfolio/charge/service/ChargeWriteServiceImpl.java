@@ -221,8 +221,7 @@ public class ChargeWriteServiceImpl implements ChargeWriteService {
                 this.chargeRepository.save(chargeForUpdate);
             }
 
-            // like the legacy API, an update that changes nothing reports no changes at all
-            return ChargeUpdateResponse.builder().resourceId(chargeId).changes(changes.isEmpty() ? null : changes).build();
+            return ChargeUpdateResponse.builder().resourceId(chargeId).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             handleDataIntegrityIssues(request.getName(), dve.getMostSpecificCause(), dve);
             return ChargeUpdateResponse.builder().build();

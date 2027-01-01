@@ -19,13 +19,11 @@
 package org.apache.fineract.integrationtests;
 
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
-import com.jayway.jsonpath.DocumentContext;
-import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -312,18 +310,16 @@ public class BatchWorkingCapitalLoanIntegrationTest {
         final Long loanId = extractResourceId(batchResponses.get(0).getBody());
         assertNotNull(loanId, "Expected a loanId in batch response body");
 
-        DocumentContext approveResponseJson = JsonPath.parse(batchResponses.get(1).getBody());
-        assertDoesNotThrow(() -> approveResponseJson.read("$.changes.status"), "Expected a status in approval batch response body");
-        assertEquals("APPROVED", approveResponseJson.read("$.changes.status"),
-                "Expected status to be APPROVED in approval batch response body");
+        final GetWorkingCapitalLoansLoanIdResponse loan = loanHelper.retrieveById(loanId);
+        assertNotNull(loan.getStatus(), "Expected a status on the working capital loan");
+        assertEquals("loanStatusType.active", loan.getStatus().getCode(), "Expected status to be ACTIVE after approval and disbursement");
+        assertNotNull(loan.getTimeline(), "Expected a timeline on the working capital loan");
+        assertEquals(today, loan.getTimeline().getApprovedOnDate(), "Expected an approval date on the working capital loan");
+        assertEquals(today, loan.getTimeline().getActualDisbursementDate(), "Expected a disbursement date on the working capital loan");
 
-        DocumentContext disbursementResponseJson = JsonPath.parse(batchResponses.get(2).getBody());
-        assertDoesNotThrow(() -> disbursementResponseJson.read("$.changes.actualDisbursementDate"),
-                "Expected a disbursement date in disbursement batch response body");
-
-        DocumentContext repaymentResponseJson = JsonPath.parse(batchResponses.get(3).getBody());
-        assertDoesNotThrow(() -> repaymentResponseJson.read("$.changes.transactionDate"),
-                "Expected a repayment date in repayment batch response body");
+        final boolean hasRepayment = loanHelper.retrieveTransactionsByLoanId(loanId).getContent().stream().anyMatch(t -> t.getType() != null
+                && "loanTransactionType.repayment".equals(t.getType().getCode()) && today.equals(t.getTransactionDate()));
+        assertTrue(hasRepayment, "Expected a repayment transaction on " + today);
 
         createdLoanIds.add(loanId);
     }

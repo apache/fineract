@@ -19,7 +19,6 @@
 package org.apache.fineract.portfolio.collateral.api;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import org.apache.fineract.portfolio.collateral.data.LoansLoanIdCollateralsRequest;
 
 /**
  * Created by Chirag Gupta on 12/01/17.
@@ -89,7 +88,6 @@ final class CollateralsApiResourceSwagger {
         public Long loanId;
         @Schema(example = "12")
         public Long resourceId;
-        public LoansLoanIdCollateralsRequest changes;
     }
 
     @Schema(description = "DeleteLoansLoanIdCollateralsCollateralIdResponse")

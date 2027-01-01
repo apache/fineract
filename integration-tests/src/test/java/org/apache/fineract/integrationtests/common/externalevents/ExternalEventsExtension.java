@@ -55,7 +55,7 @@ public class ExternalEventsExtension implements AfterEachCallback, BeforeEachCal
     }
 
     private void restore(String key, Boolean value) {
-        Object changes = configurationHelper.updateConfigurations(Map.of(key, value)).getChanges().get("externalEventConfigurations");
-        Assertions.assertEquals(Map.of(key, value), changes);
+        configurationHelper.updateConfigurations(Map.of(key, value));
+        Assertions.assertEquals(value, configurationHelper.retrieveEnabledByEventType().get(key));
     }
 }

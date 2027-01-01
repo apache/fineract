@@ -90,17 +90,8 @@ final class FinancialActivityAccountsApiResourceSwagger {
 
         }
 
-        public static final class PutFinancialActivityAccountsChanges {
-
-            private PutFinancialActivityAccountsChanges() {}
-
-            @Schema(example = "1")
-            public Long glAccountId;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
-        public PutFinancialActivityAccountsChanges changes;
     }
 
     @Schema(description = "DeleteFinancialActivityAccountsResponse")

@@ -111,7 +111,7 @@ public class SchedulerJobsTest extends FeignIntegrationTest {
         boolean active = !schedulerJob.getActive();
         JobUpdateResponse response = SchedulerJobHelper.updateSchedulerJob(jobId, active);
         // Verifying Scheduler Job updates
-        assertEquals(active, response.getChanges().get("active"), "Verifying Scheduler Job Updates");
+        assertEquals(active, SchedulerJobHelper.getSchedulerJobById(jobId).getActive(), "Verifying Scheduler Job Updates");
     }
 
     @Test
@@ -148,8 +148,7 @@ public class SchedulerJobsTest extends FeignIntegrationTest {
             // an inactive job has no nextRunTime, so make sure it is active (tearDown restores the original status)
             SchedulerJobHelper.updateSchedulerJob(jobId, true);
             var originalNextRunTime = SchedulerJobHelper.getSchedulerJobById(jobId).getNextRunTime();
-            JobUpdateResponse response = SchedulerJobHelper.updateSchedulerJob(jobId, new JobUpdateRequest().cronExpression(newCron));
-            assertEquals(newCron, response.getChanges().get("cronExpression"), "Verifying Scheduler Job Updates");
+            SchedulerJobHelper.updateSchedulerJob(jobId, new JobUpdateRequest().cronExpression(newCron));
             await().until(() -> SchedulerJobHelper.getSchedulerJobById(jobId).getNextRunTime(),
                     nextRunTime -> nextRunTime != null && !nextRunTime.equals(originalNextRunTime));
         } finally {

@@ -43,9 +43,9 @@ public class CacheSwitchCommandHandler implements CommandHandler<CacheSwitchRequ
     public CacheSwitchResponse handle(final Command<CacheSwitchRequest> command) {
         var request = command.getPayload();
         var cacheType = CacheType.fromInt(request.getCacheType());
-        var changes = cacheService.switchToCache(cacheType);
+        cacheService.switchToCache(cacheType);
 
-        return CacheSwitchResponse.builder().changes(changes).cacheType(request.getCacheType()).build();
+        return CacheSwitchResponse.builder().cacheType(request.getCacheType()).build();
     }
 
     @Override

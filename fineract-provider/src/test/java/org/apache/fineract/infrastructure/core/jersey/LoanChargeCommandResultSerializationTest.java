@@ -20,7 +20,6 @@ package org.apache.fineract.infrastructure.core.jersey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -28,7 +27,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.apache.fineract.TestConfiguration;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
@@ -52,20 +50,20 @@ public class LoanChargeCommandResultSerializationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    @SuppressWarnings("unchecked")
-    public void testChangesAreRendered() throws IOException {
+    public void testChangesAreOmitted() throws IOException {
         Map<String, Object> changes = new LinkedHashMap<>();
         changes.put("amount", new BigDecimal("10.000000"));
         CommandProcessingResult result = new CommandProcessingResultBuilder().withEntityId(1L).withLoanId(2L).with(changes).build();
 
         Map<String, Object> json = toMap(result);
 
-        assertEquals(10.0, ((Map<String, Object>) json.get("changes")).get("amount"));
+        assertFalse(json.containsKey("changes"), "Jackson omits changes because the field is ignored");
+        assertEquals(1, json.get("resourceId"));
+        assertEquals(2, json.get("loanId"));
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    public void testEmptyExternalIdInChanges() throws IOException {
+    public void testEmptyExternalIdInChangesIsOmitted() throws IOException {
         // waiveLoanCharge and adjustmentForLoanCharge put ExternalId.empty() into changes when no external id is set
         Map<String, Object> changes = new LinkedHashMap<>();
         changes.put("externalId", ExternalId.empty());
@@ -74,16 +72,12 @@ public class LoanChargeCommandResultSerializationTest {
 
         Map<String, Object> json = toMap(result);
 
-        Map<String, Object> renderedChanges = (Map<String, Object>) json.get("changes");
-        assertEquals(10.0, renderedChanges.get("amount"));
-        // legacy Gson response: the entry was omitted
-        assertTrue(renderedChanges.containsKey("externalId"), "Jackson renders the empty external id as null");
-        assertEquals(null, renderedChanges.get("externalId"));
+        assertFalse(json.containsKey("changes"), "Jackson omits changes because the field is ignored");
+        assertEquals(1, json.get("resourceId"));
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    public void testLocalDateInChanges() throws IOException {
+    public void testLocalDateInChangesIsOmitted() throws IOException {
         // adjustmentForLoanCharge puts the transaction date into changes as a LocalDate
         Map<String, Object> changes = new LinkedHashMap<>();
         changes.put("transactionDate", LocalDate.of(2026, 11, 19));
@@ -91,9 +85,8 @@ public class LoanChargeCommandResultSerializationTest {
 
         Map<String, Object> json = toMap(result);
 
-        // same as the legacy Gson response: "transactionDate":[2026,11,19]. Values inside a map do not go through
-        // JacksonLocalDateBeanSerializerModifier, so the mapper's default LocalDate serializer writes an array.
-        assertEquals(List.of(2026, 11, 19), ((Map<String, Object>) json.get("changes")).get("transactionDate"));
+        assertFalse(json.containsKey("changes"), "Jackson omits changes because the field is ignored");
+        assertEquals(1, json.get("resourceId"));
     }
 
     @Test

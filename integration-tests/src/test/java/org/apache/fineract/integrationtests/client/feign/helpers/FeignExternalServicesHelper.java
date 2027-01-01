@@ -39,7 +39,7 @@ public class FeignExternalServicesHelper {
         return ok(() -> fineractClient.externalServices().retrieveExternalServicesConfiguration(serviceName));
     }
 
-    public Map<String, Object> updateProperty(String serviceName, String name, String value) {
-        return ok(() -> externalServiceCommandsApi.updateProperties(serviceName, Map.of(name, value))).getChanges();
+    public void updateProperty(String serviceName, String name, String value) {
+        ok(() -> externalServiceCommandsApi.updateProperties(serviceName, Map.of(name, value)));
     }
 }

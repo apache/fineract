@@ -23,7 +23,6 @@ import java.util.UUID;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.FundData;
 import org.apache.fineract.client.models.FundRequest;
-import org.apache.fineract.client.models.PutFundsFundIdRequest;
 import org.apache.fineract.integrationtests.client.FeignIntegrationTest;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignFundHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
@@ -121,11 +120,11 @@ public class FundsIntegrationTest extends FeignIntegrationTest {
 
         String newName = Utils.uniqueRandomStringGenerator("", 10);
         String newExternalId = UUID.randomUUID().toString();
-        PutFundsFundIdRequest changes = fundHelper.updateFund(fundID, new FundRequest().name(newName).externalId(newExternalId))
-                .getChanges();
+        fundHelper.updateFund(fundID, new FundRequest().name(newName).externalId(newExternalId));
 
-        Assertions.assertEquals(newName, changes.getName());
-        Assertions.assertEquals(newExternalId, changes.getExternalId());
+        FundData retrieved = fundHelper.retrieveFund(fundID);
+        Assertions.assertEquals(newName, retrieved.getName());
+        Assertions.assertEquals(newExternalId, retrieved.getExternalId());
     }
 
     @Test
@@ -156,9 +155,10 @@ public class FundsIntegrationTest extends FeignIntegrationTest {
         Assertions.assertNotNull(fundID);
 
         String newExternalId = UUID.randomUUID().toString();
-        PutFundsFundIdRequest changes = fundHelper.updateFund(fundID, new FundRequest().externalId(newExternalId)).getChanges();
+        fundHelper.updateFund(fundID, new FundRequest().externalId(newExternalId));
 
-        Assertions.assertEquals(newExternalId, changes.getExternalId());
+        FundData retrieved = fundHelper.retrieveFund(fundID);
+        Assertions.assertEquals(newExternalId, retrieved.getExternalId());
     }
 
     @Test
@@ -180,9 +180,10 @@ public class FundsIntegrationTest extends FeignIntegrationTest {
         Assertions.assertNotNull(fundID);
 
         String newName = Utils.uniqueRandomStringGenerator("", 10);
-        PutFundsFundIdRequest changes = fundHelper.updateFund(fundID, new FundRequest().name(newName)).getChanges();
+        fundHelper.updateFund(fundID, new FundRequest().name(newName));
 
-        Assertions.assertEquals(newName, changes.getName());
+        FundData retrieved = fundHelper.retrieveFund(fundID);
+        Assertions.assertEquals(newName, retrieved.getName());
     }
 
     @Test
@@ -191,8 +192,7 @@ public class FundsIntegrationTest extends FeignIntegrationTest {
         final Long fundID = createFund(fund);
         Assertions.assertNotNull(fundID);
 
-        // Nothing changed, so the response has no changes object
-        Assertions.assertNull(fundHelper.updateFund(fundID, new FundRequest()).getChanges());
+        fundHelper.updateFund(fundID, new FundRequest());
 
         // assert that there was no change in
         // the name and external ID of the fund

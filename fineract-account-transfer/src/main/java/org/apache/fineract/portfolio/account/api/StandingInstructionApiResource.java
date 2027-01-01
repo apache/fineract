@@ -160,7 +160,7 @@ public class StandingInstructionApiResource {
             final Supplier<StandingInstructionDeleteResponse> response = dispatcher.dispatch(command);
 
             final StandingInstructionDeleteResponse deleted = response.get();
-            return StandingInstructionUpdateResponse.builder().resourceId(deleted.getResourceId()).changes(deleted.getChanges()).build();
+            return StandingInstructionUpdateResponse.builder().resourceId(deleted.getResourceId()).build();
         }
 
         throw new UnrecognizedQueryParamException("command", commandParam, CommandParameterUtil.UPDATE_COMMAND_VALUE,

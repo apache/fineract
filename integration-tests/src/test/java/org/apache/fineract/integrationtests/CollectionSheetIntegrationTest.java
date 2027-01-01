@@ -114,9 +114,14 @@ public class CollectionSheetIntegrationTest extends FeignLoanTestBase {
                         "20 October 2011", "bulkRepaymentTransactions",
                         List.of(Map.of("loanId", loanId, "transactionAmount", 1000), Map.of("loanId", loanId, "transactionAmount", 0.5)),
                         "bulkSavingsDueTransactions", List.of())));
+        assertNotNull(result);
 
-        assertEquals(2, result.path("changes").path("loanTransactions").size(), "Both repayments must be created");
-        assertEquals(1000.5, Utils.getDoubleValue(getLoanDetails(loanId).getSummary().getTotalRepayment()));
+        final var afterFirstSave = getLoanDetails(loanId);
+        assertEquals(2,
+                afterFirstSave.getTransactions().stream()
+                        .filter(t -> t.getType() != null && Boolean.TRUE.equals(t.getType().getRepayment())).count(),
+                "Both repayments must be created");
+        assertEquals(1000.5, Utils.getDoubleValue(afterFirstSave.getSummary().getTotalRepayment()));
 
         // The lists nested inside bulkDisbursementTransactions, as in the CollectionSheetRequest schema, are processed
         // too.
@@ -124,8 +129,13 @@ public class CollectionSheetIntegrationTest extends FeignLoanTestBase {
                 .save(Map.of("dateFormat", "dd MMMM yyyy", "locale", "en", "transactionDate", "20 October 2011", "actualDisbursementDate",
                         "20 October 2011", "bulkDisbursementTransactions", Map.of("bulkRepaymentTransactions",
                                 List.of(Map.of("loanId", loanId, "transactionAmount", 200)), "bulkSavingsDueTransactions", List.of()))));
+        assertNotNull(nestedResult);
 
-        assertEquals(1, nestedResult.path("changes").path("loanTransactions").size(), "The nested repayment must be created");
-        assertEquals(1200.5, Utils.getDoubleValue(getLoanDetails(loanId).getSummary().getTotalRepayment()));
+        final var afterNestedSave = getLoanDetails(loanId);
+        assertEquals(3,
+                afterNestedSave.getTransactions().stream()
+                        .filter(t -> t.getType() != null && Boolean.TRUE.equals(t.getType().getRepayment())).count(),
+                "The nested repayment must be created");
+        assertEquals(1200.5, Utils.getDoubleValue(afterNestedSave.getSummary().getTotalRepayment()));
     }
 }

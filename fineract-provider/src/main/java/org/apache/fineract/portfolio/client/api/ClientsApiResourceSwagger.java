@@ -416,7 +416,6 @@ final class ClientsApiResourceSwagger {
         public Long resourceId;
         @Schema(example = "123-456")
         public String resourceExternalId;
-        public PutClientsClientIdRequest changes;
     }
 
     @Schema(description = "DeleteClientsClientIdRequest")
@@ -476,14 +475,6 @@ final class ClientsApiResourceSwagger {
 
         private PostClientsClientIdResponse() {}
 
-        static final class PostClientsClientIdChanges {
-
-            private PostClientsClientIdChanges() {}
-
-            @Schema(example = "1")
-            public Long staffId;
-        }
-
         @Schema(example = "2")
         public Long officeId;
         @Schema(example = "2")
@@ -492,7 +483,6 @@ final class ClientsApiResourceSwagger {
         public Long resourceId;
         @Schema(example = "123-456")
         public String resourceExternalId;
-        public PostClientsClientIdChanges changes;
     }
 
     @Schema(description = "GetClientTransferProposalDateResponse")

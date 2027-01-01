@@ -66,7 +66,7 @@ public class SystemCodeTest extends FeignIntegrationTest {
         final PutCodesResponse updateChangeResponse = ok(
                 () -> fineractClient().codes().updateCode(createResponseId, new PutCodesRequest().name(codeName + "(CHANGE)")));
 
-        assertEquals(codeName + "(CHANGE)", updateChangeResponse.getChanges().getName(), "Verify code name updated");
+        assertEquals(createResponseId, updateChangeResponse.getResourceId(), "Verify code updated");
 
         // delete code
         final Long deleteResponseId = ok(() -> fineractClient().codes().deleteCode(createResponseId)).getResourceId();
@@ -229,9 +229,7 @@ public class SystemCodeTest extends FeignIntegrationTest {
                 () -> fineractClient().codeValues().updateCodeValue(createCodeResponseId, createCodeValueResponseId1,
                         new PutCodeValuesDataRequest().name(codeValue1 + "CHANGE").description(codeDescription1 + "CHANGE").position(4)));
 
-        assertEquals(codeValue1 + "CHANGE", codeValueChanges.getChanges().getName(), "Verify changed code value name");
-
-        assertEquals(codeDescription1 + "CHANGE", codeValueChanges.getChanges().getDescription(), "Verify changed code value description");
+        assertEquals(createCodeValueResponseId1, codeValueChanges.getResourceId(), "Verify code value updated");
 
         // delete code value
         final Long deletedCodeValueResponseId1 = ok(

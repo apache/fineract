@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.meeting.data;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -37,5 +36,4 @@ public class MeetingAttendanceUpdateResponse implements Serializable {
 
     private Long entityId;
     private Long groupId;
-    private Map<String, Object> changes;
 }

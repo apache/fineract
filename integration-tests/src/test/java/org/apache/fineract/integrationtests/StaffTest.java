@@ -20,7 +20,6 @@ package org.apache.fineract.integrationtests;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.apache.fineract.client.feign.services.StaffApi.RetrieveAllStaffQueryParams;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
@@ -144,22 +143,20 @@ public class StaffTest extends FeignIntegrationTest {
 
         StaffUpdateResponse response = staffHelper.updateStaff(1L,
                 new StaffUpdateRequest().firstname(firstname).lastname(lastname).externalId(externalId).mobileNo(mobileNo));
-        Map<String, Object> changes = response.getChanges();
 
         Assertions.assertEquals(1L, response.getResourceId());
-        Assertions.assertEquals(firstname, changes.get("firstname"));
-        Assertions.assertEquals(lastname, changes.get("lastname"));
-        Assertions.assertEquals(externalId, changes.get("externalId"));
-        Assertions.assertEquals(mobileNo, changes.get("mobileNo"));
+        var updated = staffHelper.retrieveStaff(1L);
+        Assertions.assertEquals(firstname, updated.getFirstname());
+        Assertions.assertEquals(lastname, updated.getLastname());
+        Assertions.assertEquals(externalId, updated.getExternalId());
+        Assertions.assertEquals(mobileNo, updated.getMobileNo());
     }
 
     @Test
     public void testStaffUpdateJoiningDate() {
         final Long staffId = staffHelper.createStaff().getResourceId();
 
-        StaffUpdateResponse response = staffHelper.updateStaff(staffId,
-                new StaffUpdateRequest().joiningDate("15 March 2021").dateFormat("dd MMMM yyyy").locale("en"));
-        Assertions.assertEquals("15 March 2021", response.getChanges().get("joiningDate"));
+        staffHelper.updateStaff(staffId, new StaffUpdateRequest().joiningDate("15 March 2021").dateFormat("dd MMMM yyyy").locale("en"));
 
         Assertions.assertEquals(LocalDate.of(2021, 3, 15), staffHelper.retrieveStaff(staffId).getJoiningDate());
     }

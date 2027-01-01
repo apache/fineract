@@ -216,9 +216,9 @@ public class TwoFactorAuthenticationTest {
     }
 
     private Integer updateOtpTokenLength(int otpTokenLength, Map<String, String> twoFactorAuthentication) {
-        return expect200(() -> fineractClient.defaultApi().updateConfiguration1WithHttpInfo(
-                new PutTwoFactorConfigurationRequest().otpTokenLength(otpTokenLength), twoFactorAuthentication)).getChanges()
-                .getOtpTokenLength();
+        expect200(() -> fineractClient.defaultApi().updateConfiguration1WithHttpInfo(
+                new PutTwoFactorConfigurationRequest().otpTokenLength(otpTokenLength), twoFactorAuthentication));
+        return retrieveConfiguration(twoFactorAuthentication).getOtpTokenLength();
     }
 
     private Map<String, String> withTwoFactorToken(String tfaToken) {

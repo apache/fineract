@@ -239,7 +239,6 @@ final class LoanChargesApiResourceSwagger {
         public Long resourceId;
         @Schema(example = "95174ff9-1a75-4d72-a413-6f9b1cb988b7")
         public String resourceExternalId;
-        public PutLoansLoanIdChargesChargeIdRequest changes;
     }
 
     @Schema(description = "PostLoansLoanIdChargesChargeIdRequest")
@@ -300,40 +299,6 @@ final class LoanChargesApiResourceSwagger {
         public String resourceExternalId;
         @Schema(example = "786444UUUYYH7")
         public String subResourceExternalId;
-        public PostLoansLoanIdChargesChargeIdChanges changes;
-
-        static final class PostLoansLoanIdChargesChargeIdChanges {
-
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "19 September 2013")
-            public LocalDate transactionDate;
-            @Schema(example = "1")
-            public Long chargeId;
-            @Schema(example = "19 September 2013")
-            public LocalDate dueDate;
-            @Schema(example = "1")
-            public Long installmentNumber;
-            @Schema(example = "100.00")
-            public Double amount;
-            @Schema(example = "786444UUUYYH7")
-            public String externalId;
-
-            @Schema(example = "100.00")
-            public Double principalPortion;
-            @Schema(example = "100.00")
-            public Double interestPortion;
-            @Schema(example = "100.00")
-            public Double feeChargesPortion;
-            @Schema(example = "100.00")
-            public Double penaltyChargesPortion;
-            @Schema(example = "100.00")
-            public Double outstandingLoanBalance;
-            @Schema(example = "19 September 2013")
-            public Double date;
-            @Schema(example = "1")
-            public Long id;
-        }
     }
 
     @Schema(description = "DeleteLoansLoanIdChargesChargeIdResponse")

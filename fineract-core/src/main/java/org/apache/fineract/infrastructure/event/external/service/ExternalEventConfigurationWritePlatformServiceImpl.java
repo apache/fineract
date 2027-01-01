@@ -19,7 +19,6 @@
 package org.apache.fineract.infrastructure.event.external.service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import lombok.AllArgsConstructor;
 import org.apache.fineract.infrastructure.event.external.data.ExternalEventConfigurationUpdateRequest;
 import org.apache.fineract.infrastructure.event.external.data.ExternalEventConfigurationUpdateResponse;
@@ -38,14 +37,11 @@ public class ExternalEventConfigurationWritePlatformServiceImpl implements Exter
     @Override
     public ExternalEventConfigurationUpdateResponse updateConfigurations(final ExternalEventConfigurationUpdateRequest request) {
         final var commandConfigurations = request.getExternalEventConfigurations();
-        final var changes = new HashMap<String, Object>();
-        final var changedConfigurations = new HashMap<String, Boolean>();
         final var modifiedConfigurations = new ArrayList<ExternalEventConfiguration>();
 
         for (var entry : commandConfigurations.entrySet()) {
             final var configuration = repository.findExternalEventConfigurationByTypeWithNotFoundDetection(entry.getKey());
             configuration.setEnabled(entry.getValue());
-            changedConfigurations.put(entry.getKey(), entry.getValue());
             modifiedConfigurations.add(configuration);
         }
 
@@ -53,10 +49,6 @@ public class ExternalEventConfigurationWritePlatformServiceImpl implements Exter
             repository.saveAll(modifiedConfigurations);
         }
 
-        if (!changedConfigurations.isEmpty()) {
-            changes.put("externalEventConfigurations", changedConfigurations);
-        }
-
-        return ExternalEventConfigurationUpdateResponse.builder().changes(changes).build();
+        return ExternalEventConfigurationUpdateResponse.builder().build();
     }
 }

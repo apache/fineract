@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.charge.data;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -36,5 +35,4 @@ public class ChargeUpdateResponse implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private Long resourceId;
-    private Map<String, Object> changes;
 }

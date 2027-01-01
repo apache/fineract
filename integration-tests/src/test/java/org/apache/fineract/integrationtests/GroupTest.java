@@ -253,11 +253,12 @@ public class GroupTest extends FeignLoanTestBase {
         assertNotNull(staffId2);
 
         // assign staff "staffId1" to the group
-        assertEquals(staffId1, groupHelper.assignStaff(groupId, staffId1).getStaffId(), "Verify assigned staff id is the same as id sent");
+        groupHelper.assignStaff(groupId, staffId1);
+        assertEquals(staffId1, groupHelper.retrieveGroup(groupId).getStaffId(), "Verify assigned staff id is the same as id sent");
 
         // assign staff "staffId2" to the client
-        assertEquals(staffId2, clientHelper.assignStaffToClient(clientId, staffId2).getStaffId(),
-                "Verify assigned staff id is the same as id sent");
+        clientHelper.assignStaffToClient(clientId, staffId2);
+        assertEquals(staffId2, clientHelper.getClientStaffId(clientId), "Verify assigned staff id is the same as id sent");
 
         // create a client loan and disburse it (loan officer starts unset)
         final Long loanProductId = createLoanProduct(
@@ -268,13 +269,13 @@ public class GroupTest extends FeignLoanTestBase {
         disburseLoanWithNetDisbursalAmount(loanId, LOAN_DATE, getLoanDetails(loanId).getNetDisbursalAmount().toPlainString());
 
         // assign staff "staffId1" to the group and cascade it to member client accounts
-        final Long inheritedStaffId = groupHelper.assignStaffInheritStaffForClientAccounts(groupId, staffId1).getStaffId();
+        groupHelper.assignStaffInheritStaffForClientAccounts(groupId, staffId1);
 
         // the client's staff officer changed away from staffId2 and now matches the inherited staff
-        assertNotEquals(staffId2, inheritedStaffId, "Verify if client staff has changed");
-        assertEquals(inheritedStaffId, clientHelper.getClientStaffId(clientId), "Verify if client inherited staff assigned above");
+        assertNotEquals(staffId2, clientHelper.getClientStaffId(clientId), "Verify if client staff has changed");
+        assertEquals(staffId1, clientHelper.getClientStaffId(clientId), "Verify if client inherited staff assigned above");
 
         // the client loan's officer also inherited the staff
-        assertEquals(inheritedStaffId, getLoanDetails(loanId).getLoanOfficerId(), "Verify if client loan inherited staff");
+        assertEquals(staffId1, getLoanDetails(loanId).getLoanOfficerId(), "Verify if client loan inherited staff");
     }
 }

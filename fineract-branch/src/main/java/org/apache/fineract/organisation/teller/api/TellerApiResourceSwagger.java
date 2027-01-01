@@ -141,27 +141,10 @@ final class TellerApiResourceSwagger {
 
         }
 
-        static final class PutTellersResponseChanges {
-
-            private PutTellersResponseChanges() {}
-
-            @Schema(example = "teller cash handling")
-            public String description;
-            @Schema(example = "28 February 2015")
-            public LocalDate endDate;
-            @Schema(example = "01 February 2015")
-            public LocalDate startDate;
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "dd-MM-yyyy")
-            public String dateFormat;
-        }
-
         @Schema(example = "1")
         public Long officeId;
         @Schema(example = "5")
         public Long resourceId;
-        public PutTellersResponseChanges changes;
 
     }
 
@@ -301,25 +284,10 @@ final class TellerApiResourceSwagger {
 
         }
 
-        static final class PutTellersTellerIdCashiersCashierIdResponseChanges {
-
-            private PutTellersTellerIdCashiersCashierIdResponseChanges() {}
-
-            @Schema(example = "25 February 2015")
-            public LocalDate endDate;
-            @Schema(example = "Cashier updated.")
-            public String description;
-            @Schema(example = "en")
-            public String locale;
-            @Schema(example = "dd-MM-yyyy")
-            public String dateFormat;
-        }
-
         @Schema(example = "1")
         public Long resourceId;
         @Schema(example = "2")
         public Long subResourceId;
-        public PutTellersTellerIdCashiersCashierIdResponseChanges changes;
     }
 
     @Schema(description = "DeleteTellersTellerIdCashiersCashierIdResponse")

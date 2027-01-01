@@ -19,7 +19,6 @@
 package org.apache.fineract.organisation.staff.service;
 
 import jakarta.persistence.PersistenceException;
-import java.util.HashMap;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -83,62 +82,58 @@ public class StaffWriteServiceImpl implements StaffWriteService {
         try {
             var staff = this.staffRepository.findById(request.getId()).orElseThrow(() -> new StaffNotFoundException(request.getId()));
 
-            var changes = new HashMap<String, Object>();
+            var changed = false;
 
             if (request.getOfficeId() != null) {
                 var office = officeRepository.findById(request.getOfficeId())
                         .orElseThrow(() -> new OfficeNotFoundException(request.getOfficeId()));
                 staff.setOffice(office);
-                changes.put(StaffUpdateRequest.Fields.officeId, request.getOfficeId());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getFirstname())) {
                 staff.setFirstname(request.getFirstname());
-                changes.put(StaffUpdateRequest.Fields.firstname, request.getFirstname());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getLastname())) {
                 staff.setLastname(request.getLastname());
-                changes.put(StaffUpdateRequest.Fields.lastname, request.getLastname());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getExternalId())) {
                 staff.setExternalId(request.getExternalId());
-                changes.put(StaffUpdateRequest.Fields.externalId, request.getExternalId());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getEmailAddress())) {
                 staff.setEmailAddress(request.getEmailAddress());
-                changes.put(StaffUpdateRequest.Fields.emailAddress, request.getEmailAddress());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getMobileNo())) {
                 staff.setMobileNo(request.getMobileNo());
-                changes.put(StaffUpdateRequest.Fields.mobileNo, request.getMobileNo());
+                changed = true;
             }
             if (request.getIsLoanOfficer() != null) {
                 staff.setLoanOfficer(request.getIsLoanOfficer());
-                changes.put(StaffUpdateRequest.Fields.isLoanOfficer, request.getIsLoanOfficer());
+                changed = true;
             }
             if (request.getIsActive() != null) {
                 staff.setActive(request.getIsActive());
-                changes.put(StaffUpdateRequest.Fields.isActive, request.getIsActive());
+                changed = true;
             }
             if (StringUtils.isNotEmpty(request.getJoiningDate())) {
                 var joiningDate = dateMapper.map(request.getJoiningDate(), request.getDateFormat());
                 if (!Objects.equals(joiningDate, staff.getJoiningDate())) {
                     staff.setJoiningDate(joiningDate);
-                    changes.put(StaffUpdateRequest.Fields.joiningDate, request.getJoiningDate());
+                    changed = true;
                 }
             }
 
-            var response = StaffUpdateResponse.builder().officeId(staff.getOffice().getId()).resourceId(staff.getId());
-
-            if (!changes.isEmpty()) {
-                response.changes(changes);
-
+            if (changed) {
                 staff.setDisplayName(StringUtils.isEmpty(staff.getFirstname()) ? staff.getLastname()
                         : staff.getLastname() + ", " + staff.getFirstname());
 
                 staffRepository.saveAndFlush(staff);
             }
 
-            return response.build();
+            return StaffUpdateResponse.builder().officeId(staff.getOffice().getId()).resourceId(staff.getId()).build();
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw handleStaffDataIntegrityIssues(request.getExternalId(), request.getFirstname(), request.getLastname(),
                     dve.getMostSpecificCause(), dve);

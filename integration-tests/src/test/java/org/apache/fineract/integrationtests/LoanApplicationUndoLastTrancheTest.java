@@ -395,8 +395,8 @@ public class LoanApplicationUndoLastTrancheTest extends FeignLoanTestBase {
     }
 
     private BigDecimal undoLastDisbursal(final Long loanId) {
-        return loanHelper.undoLastDisbursement(loanId, new PostLoansLoanIdRequest().note("UNDO LAST DISBURSAL")).getChanges()
-                .getDisbursedAmount();
+        loanHelper.undoLastDisbursement(loanId, new PostLoansLoanIdRequest().note("UNDO LAST DISBURSAL"));
+        return loanHelper.getLoanDetails(loanId).getSummary().getPrincipalDisbursed();
     }
 
     private void disburseWithNetDisbursalAmount(final Long loanId, final String disbursalDate) {

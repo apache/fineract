@@ -153,11 +153,7 @@ transaction identifier, loan identifier, and applicable changes.
   "clientId": 1,
   "loanId": 1,
   "resourceId": 12,
-  "resourceExternalId": "early-termination-001",
-  "changes": {
-    "subStatus": "loanSubStatusType.contractTermination",
-    "note": "Early termination requested by the customer"
-  }
+  "resourceExternalId": "early-termination-001"
 }
 ----
 

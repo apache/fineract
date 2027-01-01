@@ -6041,8 +6041,7 @@ Request Body:
 {
   "officeId": 1,
   "clientId": 1,
-  "resourceId": 1,
-  "changes": {"staffId":1}
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -6067,8 +6066,7 @@ Request Body:
 {
   "officeId": 1,
   "clientId": 1,
-  "resourceId": 1,
-  "changes": {"staffId":1}
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -6095,9 +6093,6 @@ Request Body:
 	"officeId":1,
 	"clientId":1,
 	"resourceId":1
-	,"changes":{
-		"savingsAccountId":22
-	}
 }
 	        </code>
 	    </div>
@@ -6462,10 +6457,7 @@ Request Body:
 {
     "officeId": 1,
     "clientId": 1,
-    "resourceId": 1,
-    "changes": {
-        "externalId": "786444UUUYYH7"
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -7199,14 +7191,7 @@ Request Body:
 {
   "officeId": 1,
   "clientId": 1,
-  "resourceId": 3,
-  "changes": {
-    "documentTypeId": 4,
-    "documentKey": "KA-94667",
-    "description": "Document has been updated",
-    "issuanceDate": [2024, 2, 1],
-    "expiryDate": [2034, 2, 1]
-  }
+  "resourceId": 3
 }
 					</code>
 				</div>
@@ -7354,7 +7339,6 @@ P9/AFGGFyjOXZtQAAAAAElFTkSuQmCC
 					<code class="method-response">
 {
   "resourceId": 1,
-  "changes": {},
   "resourceIdentifier": "1"
 }
 					</code>
@@ -7394,7 +7378,6 @@ Request Body: <i>Not shown</i>
 					<code class="method-response">
 {
   "resourceId": 1,
-  "changes": {},
   "resourceIdentifier": "1"
 }
 					</code>
@@ -7422,7 +7405,6 @@ P9/AFGGFyjOXZtQAAAAAElFTkSuQmCC
 					<code class="method-response">
 {
   "resourceId": 1,
-  "changes": {},
   "resourceIdentifier": "1"
 }
 					</code>
@@ -7479,7 +7461,6 @@ No Request Body:
 					<code class="method-response">
 {
   "resourceId": 1,
-  "changes": {},
   "resourceIdentifier": "1"
 }
 					</code>
@@ -8123,13 +8104,7 @@ Request Body:
                     <code class="method-response">
 {
  "groupId": 10,
- "resourceId": 10,
- "changes": {
-  "locale": "en",
-  "dateFormat": "dd MMMM yyyy",
-  "loanTransactions": [10],
-  "SavingsTransactions": []
- }
+ "resourceId": 10
 }
                     </code>
                 </div>
@@ -8162,14 +8137,7 @@ Request Body:
                     <code class="method-response">
 {
  "groupId": 10,
- "resourceId": 10,
- "changes": {
-  "locale": "en",
-  "dateFormat": "dd MMMM yyyy",
-  "loanTransactions": [15],
-  "SavingsTransactions": []
-
- }
+ "resourceId": 10
 }
                     </code>
                 </div>
@@ -8197,10 +8165,7 @@ Request Body:
 {
   "officeId": 1,
   "groupId": 8,
-  "resourceId": 8,
-  "changes": {
-    "name": "First Center (No groups) - modified"
-  }
+  "resourceId": 8
 }
 					</code>
 				</div>
@@ -8221,8 +8186,7 @@ DELETE centers/8
 					</code>
 					<code class="method-response">
 {
-	"resourceId":1,
-	"changes":{}
+	"resourceId":1
 }
 					</code>
 				</div>
@@ -9120,16 +9084,7 @@ Request Body:
                     <code class="method-response">
 {
  "groupId": 1,
- "resourceId": 1,
- "changes": {
-  "locale": "en",
-  "dateFormat": "dd MMMM yyyy",
-  "bulkTransations": {
-   "loanId": 10,
-   "transactionAmount": 1221.36,
-   "transactionDate": [2014,5,4]
-  }
- }
+ "resourceId": 1
 }
                     </code>
                 </div>
@@ -9162,8 +9117,7 @@ Request Body:
 {
  "officeId": 1,
  "groupId": 1,
- "resourceId": 1,
- "changes": {}
+ "resourceId": 1
 }
                     </code>
                 </div>
@@ -9208,8 +9162,7 @@ Request Body:
 {
  "officeId": 1,
  "groupId": 1,
- "resourceId": 1,
- "changes": {"staffId":1}
+ "resourceId": 1
 }
                     </code>
                 </div>
@@ -9327,8 +9280,7 @@ Request Body:
                     <code class="method-response">
 {
  "groupId": 1,
- "resourceId": 2,
- "changes":{"role":31}
+ "resourceId": 2
 }
                     </code>
                 </div>
@@ -9684,10 +9636,7 @@ Request Body:
 {
   "officeId": 1,
   "groupId": 1,
-  "resourceId": 1,
-  "changes": {
-    "name": "First Group (changed)"
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -11435,11 +11384,7 @@ No Request Body:
   "officeId": 2,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-    "principal": 5000,
-    "locale": "en"
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -11762,26 +11707,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "loanStatusType.approved",
-      "value": "Approved",
-      "pendingApproval": false,
-      "waitingForDisbursal": true,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "approvedOnDate": "20 September 2011",
-    "note": "Loan approval note"
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -11833,23 +11759,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 100,
-      "code": "loanStatusType.submitted.and.pending.approval",
-      "value": "Submitted and pending approval",
-      "pendingApproval": true,
-      "waitingForDisbursal": false,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-    },
-    "approvedOnDate": ""
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -11946,26 +11856,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 500,
-      "code": "loanStatusType.rejected",
-      "value": "Rejected",
-      "pendingApproval": false,
-      "waitingForDisbursal": false,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "rejectedOnDate": "20 September 2011",
-    "closedOnDate": "20 September 2011"
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -12004,26 +11895,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 2,
-  "resourceId": 2,
-  "changes": {
-    "status": {
-      "id": 400,
-      "code": "loanStatusType.withdrawn.by.client",
-      "value": "Withdrawn by applicant",
-      "pendingApproval": false,
-      "waitingForDisbursal": false,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "withdrawnOnDate": "20 September 2011",
-    "closedOnDate": "20 September 2011"
-  }
+  "resourceId": 2
 }
 					</code>
 				</div>
@@ -12079,31 +11951,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-    "accountNumber": "accno123",
-    "checkNumber": "chec123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123",
-    "status": {
-      "id": 300,
-      "code": "loanStatusType.active",
-      "value": "Active",
-      "pendingApproval": false,
-      "waitingForDisbursal": false,
-      "active": true,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "actualDisbursementDate": "14 May 2013",
-    "transactionAmount":10000
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -12152,26 +12000,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "loanStatusType.active",
-      "value": "Active",
-      "pendingApproval": false,
-      "waitingForDisbursal": false,
-      "active": true,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "actualDisbursementDate": "14 May 2013",
-    "transactionAmount":10000
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -12198,23 +12027,7 @@ Content-Type: application/json
   "officeId": 1,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "loanStatusType.approved",
-      "value": "Approved",
-      "pendingApproval": false,
-      "waitingForDisbursal": true,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-    },
-    "actualDisbursementDate": ""
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -12328,25 +12141,7 @@ Request Body:
   "groupId": 1,
   "clientId": 2,
   "loanId": 2,
-  "resourceId": 2,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "loanStatusType.approved",
-      "value": "Approved",
-      "pendingApproval": false,
-      "waitingForDisbursal": true,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-      },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "approvedOnDate": "12 June 2020"
-    }
+  "resourceId": 2
 }
       </code>
     </div>
@@ -12385,23 +12180,7 @@ Request Body:
   "groupId": 1,
   "clientId": 2,
   "loanId": 2,
-  "resourceId": 2,
-  "changes": {
-    "status": {
-      "id": 100,
-      "code": "loanStatusType.submitted.and.pending.approval",
-      "value": "Submitted and pending approval",
-      "pendingApproval": true,
-      "waitingForDisbursal": false,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-      },
-  "approvedOnDate": ""
-  }
+  "resourceId": 2
 }
       </code>
     </div>
@@ -12443,26 +12222,7 @@ Request Body:
   "groupId": 1,
   "clientId": 2,
   "loanId": 2,
-  "resourceId": 2,
-  "changes": {
-    "status": {
-      "id": 500,
-      "code": "loanStatusType.rejected",
-      "value": "Rejected",
-      "pendingApproval": false,
-      "waitingForDisbursal": false,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-      },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "rejectedOnDate": "12 June 2020",
-    "closedOnDate": "12 June 2020"
-    }
+  "resourceId": 2
   }
     </code>
     </div>
@@ -12504,25 +12264,7 @@ Request Body:
   "groupId": 1,
   "clientId": 2,
   "loanId": 3,
-  "resourceId": 3,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "loanStatusType.active",
-      "value": "Active",
-      "pendingApproval": false,
-      "waitingForDisbursal": false,
-      "active": true,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-      },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "actualDisbursementDate": "12 June 2020"
-  }
+  "resourceId": 3
 }
     </code>
   </div>
@@ -12561,23 +12303,7 @@ Request Body:
   "groupId": 1,
   "clientId": 2,
   "loanId": 3,
-  "resourceId": 3,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "loanStatusType.approved",
-      "value": "Approved",
-      "pendingApproval": false,
-      "waitingForDisbursal": true,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-      },
-    "actualDisbursementDate": ""
-    }
+  "resourceId": 3
 }
       </code>
       </div>
@@ -12624,14 +12350,7 @@ Request Body:
   "groupId": 1,
   "clientId": 2,
   "loanId": 3,
-  "resourceId": 3,
-  "changes": {
-    "transactionDate": "12 June 2020",
-    "transactionAmount": "1000",
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "paymentTypeId": ""
-    }
+  "resourceId": 3
 }
       </code>
     </div>
@@ -12804,19 +12523,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 5,
-  "resourceId": 564,
-  "changes": {
-    "transactionDate": "14 May 2013",
-    "transactionAmount": "500.00",
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "note": "check payment",
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123"
-  }
+  "resourceId": 564
 }
 					</code>
 				</div>
@@ -12848,13 +12555,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 5,
-  "resourceId": 564,
-  "changes": {
-    "transactionDate": "14 May 2013",
-    "transactionAmount": "500.00",
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy
-  }
+  "resourceId": 564
 }
 					</code>
 				</div>
@@ -12882,14 +12583,6 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-	"changes": {
-		"note": "Foreclosure Made!!!",
-		"eventAmount": 7573.76,
-		"transactionDate": [2012,
-		12,
-		10],
-		"transactions": [15818]
-	},
 	"loanId": 5
 }
 					</code>
@@ -12923,14 +12616,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 5,
-  "resourceId": 5,
-  "changes": {
-    "transactionDate": "14 May 2012",
-    "transactionAmount": "400",
-    "locale": "en_GB",
-    "dateFormat": "dd MMMM yyyy",
-    "note": "Optional note related to the interest waiver."
-  }
+  "resourceId": 5
 }
 					</code>
 				</div>
@@ -12962,28 +12648,7 @@ Request Body:
                         "officeId": 1,
                         "clientId": 7,
                         "loanId": 70,
-                        "resourceId": 442,
-                        "changes": {
-                        "transactionDate": "1 March 2012",
-                        "locale": "en",
-                        "dateFormat": "dd MMMM yyyy",
-                        "status": {
-                        "id": 601,
-                        "code": "loanStatusType.closed.written.off",
-                        "value": "Closed (written off)",
-                        "pendingApproval": false,
-                        "waitingForDisbursal": false,
-                        "active": false,
-                        "closedObligationsMet": false,
-                        "closedWrittenOff": true,
-                        "closedRescheduled": false,
-                        "closed": true,
-                        "overpaid": false
-                        },
-                        "closedOnDate": "1 March 2012",
-                        "writtenOffOnDate": "1 March 2012",
-                        "note": "Write-off note"
-                        }
+                        "resourceId": 442
                         }
 
                     </code>
@@ -13023,19 +12688,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 5,
-  "resourceId": 564,
-  "changes": {
-    "transactionDate": "14 May 2013",
-    "transactionAmount": "500.00",
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "note": "check payment",
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123"
-  }
+  "resourceId": 564
 }
 					</code>
 				</div>
@@ -13537,10 +13190,7 @@ Request Body:
 					<code class="method-response">
 {
     "officeId": 1,
-    "resourceId": 1,
-    "changes": {
-        "entityId": 1
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -13831,10 +13481,7 @@ Request Body:
 					<code class="method-response">
 {
   "loanId": 1,
-  "resourceId": 12,
-  "changes": {
-    "description": "22 Carat Gold chain weighing 12 grams"
-  }
+  "resourceId": 12
 }
 					</code>
 				</div>
@@ -14250,13 +13897,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 6,
-  "changes": {
-    "dueDate": "27 March 2013",
-    "dateFormat": "dd MMMM yyyy",
-    "locale": "en",
-    "amount": 60.0
-  }
+  "resourceId": 6
 }
 					</code>
 				</div>
@@ -14688,13 +14329,7 @@ Request Body:
 			<code class="method-response">
 {
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-	"locale": "en",
-	"dateFormat": "dd MMMM yyyy",
-	"rejectedOnDate": "11 September 2014",
-	"rejectedByUserId": 1
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -14719,13 +14354,7 @@ Request Body:
 			<code class="method-response">
 {
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-	"locale": "en",
-	"dateFormat": "dd MMMM yyyy",
-	"approvedOnDate": "11 September 2014",
-	"approvedByUserId": 1
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -15228,63 +14857,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-	"loanId": 1,
-	"changes": {
-		"loanTermVariations": [{
-			"id": 21,
-			"termType": {
-				"id": 4,
-				"code": "loanTermType.dueDate",
-				"value": "dueDate"
-			},
-			"termVariationApplicableFrom": [2016,
-			1,
-			1],
-			"dateValue": [2016,
-			1,
-			10],
-			"isSpecificToInstallment": true
-		},
-		{
-			"id": 22,
-			"termType": {
-				"id": 3,
-				"code": "loanTermType.principalAmount",
-				"value": "principalAmount"
-			},
-			"termVariationApplicableFrom": [2016,
-			1,
-			10],
-			"decimalValue": 1100,
-			"isSpecificToInstallment": true
-		},
-		{
-			"id": 23,
-			"termType": {
-				"id": 3,
-				"code": "loanTermType.principalAmount",
-				"value": "principalAmount"
-			},
-			"termVariationApplicableFrom": [2016,
-			8,
-			1],
-			"decimalValue": 1000,
-			"isSpecificToInstallment": true
-		},
-		{
-			"id": 24,
-			"termType": {
-				"id": 5,
-				"code": "loanTermType.dueDate",
-				"value": "insertInstallment"
-			},
-			"termVariationApplicableFrom": [2016,
-			8,
-			15],
-			"decimalValue": 900,
-			"isSpecificToInstallment": true
-		}]
-	}
+	"loanId": 1
 }
 					</code>
 				</div>
@@ -15316,11 +14889,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-	"loanId": 1,
-	"changes": {
-		"removedEntityIds": [{
-			 21,22}]
-	}
+	"loanId": 1
 }
 					</code>
 				</div>
@@ -15539,10 +15108,7 @@ Request Body:
 					<code class="method-response">
 {
     "officeId": 1,
-    "resourceId": 1,
-    "changes": {
-        "name": "Name is updated"
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -17484,11 +17050,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {
-        "principal": 70000,
-        "locale": "en_GB"
-    }
+    "resourceId": 1
 }
 					</code>
 					<code class="method-request">
@@ -17505,14 +17067,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {
-        "locale": "en",
-        "isInterestRecalculationEnabled":"true",
-        "interestRecalculationCompoundingMethod":"0",
-        "rescheduleStrategyMethod":"3",
-		"recalculationRestFrequencyType":"1"
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -17803,10 +17358,6 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-  "changes":{
-    "restrictedProductsForMix":[1],
-    "removedProductsForMix":[]
-  },
   "productId":5
 }
 					</code>
@@ -17833,10 +17384,6 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-  "changes": {
-    "restrictedProductsForMix": [3],
-    "removedProductsForMix": [1]
-  },
   "productId": 5
 }
 					</code>
@@ -17858,9 +17405,6 @@ DELETE loanproducts/5/productmix
           </code>
           <code class="method-response">
 {
-  "changes": {
-    "removedProductsForMix": [3]
-  },
   "productId": 5
 }
           </code>
@@ -18099,11 +17643,7 @@ Request Body:
 				</code>
 				<code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "name": "Independence day",
-    "description": "Holiday for Independence day celebration"
-  }
+  "resourceId": 1
 }
 				</code>
 			</div>
@@ -18565,10 +18105,7 @@ Request Body: {
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 9,
-    "changes": {
-    "enabled": true
-    }
+    "resourceId": 9
 }				</code>
 				</div>
 			</div>
@@ -18651,9 +18188,6 @@ Request Body:
 			</code>
 			<code class="method-response">
 {
-  "changes": {
-    "cacheType": 2
-  }
 }
 			</code>
 		</div>
@@ -18855,20 +18389,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-	"resourceId": 4,
-	"changes": {
-		"displayName": "Local SMS Provider",
-		"events": [
-			{
-				"actionName": "DISBURSE",
-				"entityName": "LOAN"
-			}
-		],
-		"config": {
-			"Payload URL": "http://changed.com/sms",
-			"Content Type": "json"
-		}
-	}
+	"resourceId": 4
 }
 					</code>
 				</div>
@@ -19081,10 +18602,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 4,
-    "changes": {
-        "name": "MyNewCode(changed)"
-    }
+    "resourceId": 4
 }
 					</code>
 				</div>
@@ -19254,13 +18772,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-  "resourceId": 1,
-  "changes":
-  {
-    "name": "Indian Passport",
-    "description": "Indian Passport information",
-    "position": 2
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -20048,11 +19560,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-   "resourceId": 2,
-   "changes":
-   {
-       "prefixType": "OFFICE_NAME"
-   }
+   "resourceId": 2
 }
 
 					</code>
@@ -20971,11 +20479,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-  "resourceId": 10,
-  "changes": {
-    "value": "changing value of the key",
-    "description": "changing the description"
-  }
+  "resourceId": 10
 }
 					</code>
 				</div>
@@ -21394,10 +20898,6 @@ GET creditBureauIntegration/creditReport/1
                     </code>
                     <code class="method-response">
 {
-    "changes": {
-        "otp-delivery-sms-enable": false,
-        "otp-delivery-sms-provider": 7
-    }
 }
                     </code>
                 </div>
@@ -21501,10 +21001,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {
-        "name": "EU Agri Fund (2010-2020)"
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -21730,11 +21227,7 @@ Request Body:
 					<code class="method-response">
 {
     "officeId": 1,
-    "resourceId": 1,
-    "changes": {
-        "isLoanOfficer": false,
-	"externalId": "17Hbb"
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -22451,10 +21944,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {
-        "name": "Loan service fee(changed)"
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -22887,10 +22377,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {
-        "name": "Employee Salary posting rule"
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -24145,10 +23632,7 @@ Request Body:
 			</code>
 			<code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "message": "Hello your savings account {savingsAccountNo} debited with {withdrawAmount}"
-  }
+  "resourceId": 1
 }
 			</code>
         </div>
@@ -24174,8 +23658,7 @@ No Request Body:
                     </code>
                     <code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {}
+    "resourceId": 1
 }
         </code>
     </div>
@@ -24201,17 +23684,7 @@ Request Body:
 <code class="method-response">
 {
 
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "smsCampaignStatus.active",
-      "value": "active",
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "activationDate": "01 May 2016"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -24236,17 +23709,7 @@ Request Body:
 </code>
 <code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 600,
-      "code": "smsCampaignStatus.closed",
-      "value": "closed",
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "closureDate": "01 May 2016"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -24272,17 +23735,7 @@ Request Body:
 <code class="method-response">
 {
 
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "smsCampaignStatus.active",
-      "value": "active",
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "activationDate": "01 May 2016"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -24739,12 +24192,7 @@ Request Body:
 			</code>
 			<code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "description": "Share Product Description.",
-    "unitPrice": 5.0,
-    "locale": "en"
-  }
+  "resourceId": 1
 }
 			</code>
         </div>
@@ -25046,12 +24494,7 @@ Request Body:
 			</code>
 			<code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "description": "Passbook Savings Lite.",
-    "interestRate": 5.73,
-    "locale": "en"
-  }
+  "resourceId": 1
 }
 			</code>
         </div>
@@ -25533,11 +24976,7 @@ Request Body:
 			</code>
 			<code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "description": "Fixed deposit product new offerings",
-    "minDepositTerm": 5
-  }
+  "resourceId": 1
 }
 			</code>
         </div>
@@ -26054,11 +25493,7 @@ Request Body:
 			</code>
 			<code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "description": "Recurring deposit product new offerings",
-    "minDepositTerm": 5
-  }
+  "resourceId": 1
 }
 			</code>
         </div>
@@ -26448,22 +25883,7 @@ Request Body:
 	        <code class="method-response">
 {
 
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "shareAccountStatusType.approved",
-      "value": "Approved",
-      "submittedAndPendingApproval": false,
-      "approved": true,
-      "rejected": false,
-      "active": false,
-      "closed": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "approvedDate": "01 May 2016"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -26486,20 +25906,7 @@ Request Body:
 	        <code class="method-response">
 {
 
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 100,
-      "code": "shareAccountStatusType.submitted.and.pending.approval",
-      "value": "Submitted and pending approval",
-      "submittedAndPendingApproval": true,
-      "approved": false,
-      "rejected": false,
-      "active": false,
-      "closed": false
-    },
-    "approvedOnDate": ""
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -26525,23 +25932,7 @@ Request Body:
 	        <code class="method-response">
 {
 
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 500,
-      "code": "shareAccountStatusType.rejected",
-      "value": "Rejected",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": true,
-      "active": false,
-      "closed": true
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "rejectedDate": "03 March 2013",
-    "closedDate": "03 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -26566,22 +25957,7 @@ Request Body:
 			</code>
 	        <code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "shareAccountStatusType.active",
-      "value": "Active",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "active": true,
-      "closed": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "activatedDate": "01 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -26628,23 +26004,7 @@ Request Body:
 	        <code class="method-response">
 {
 
-  "resourceId":5,
-  "changes":{
-   "status":{
-    "id":600,
-    "code":"shareAccountStatusType.closed",
-    "value":"Closed",
-    "submittedAndPendingApproval":false,
-    "approved":false,
-    "rejected":false,
-    "active":false,
-    "closed":true
-    },
-  "locale":"en",
-  "dateFormat":"dd MMMM yyyy",
-  "closedOnDate":"26 August 2013",
-  "note":"close note"
-  }
+  "resourceId":5
 }
 
 	        </code>
@@ -27288,13 +26648,7 @@ No Request Body:
 	        <code class="method-response">
 {
 
-  "resourceId": 1,
-  "changes": {
-  "dateFormat": "dd MMMM yyyy",
-    "applicationDate": "01 April 2016",
-	"requestedShares": "20",
-    "locale": "en"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -27928,23 +27282,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "savingsAccountStatusType.approved",
-      "value": "Approved",
-      "submittedAndPendingApproval": false,
-      "approved": true,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "approvedOnDate": "02 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -27969,21 +27307,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 100,
-      "code": "savingsAccountStatusType.submitted.and.pending.approval",
-      "value": "Submitted and pending approval",
-      "submittedAndPendingApproval": true,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false
-    },
-    "approvedOnDate": ""
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -28012,8 +27336,7 @@ Request Body:
 {
 	"officeId":2,
 	"savingsId":8,
-	"resourceId":8,
-	"changes":{"savingsOfficerId":2}
+	"resourceId":8
 }
 	        </code>
 	    </div>
@@ -28040,8 +27363,7 @@ Request Body:
 {
 	"officeId":2,
 	"clientId":8,
-	"resourceId":8,
-	"changes":{}
+	"resourceId":8
 }
 	        </code>
 	    </div>
@@ -28069,24 +27391,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 500,
-      "code": "savingsAccountStatusType.rejected",
-      "value": "Rejected",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": true,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": true
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "rejectedOnDate": "03 March 2013",
-    "closedOnDate": "03 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -28114,24 +27419,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 400,
-      "code": "savingsAccountStatusType.withdrawn.by.applicant",
-      "value": "Withdrawn by applicant",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": true,
-      "active": false,
-      "closed": true
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "withdrawnOnDate": "03 March 2013",
-    "closedOnDate": "03 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -28159,23 +27447,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "savingsAccountStatusType.active",
-      "value": "Active",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": true,
-      "closed": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "activatedOnDate": "01 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -28223,24 +27495,7 @@ Request Body:
   "officeId":1,
   "clientId":1,
   "savingsId":5,
-  "resourceId":5,
-  "changes":{
-   "status":{
-    "id":600,
-    "code":"savingsAccountStatusType.closed",
-    "value":"Closed",
-    "submittedAndPendingApproval":false,
-    "approved":false,
-    "rejected":false,
-    "withdrawnByApplicant":false,
-    "active":false,
-    "closed":true
-    },
-  "locale":"en",
-  "dateFormat":"dd MMMM yyyy",
-  "closedOnDate":"26 August 2013",
-  "note":"close note"
-  }
+  "resourceId":5
 }
 	        </code>
 			<code class="method-request">POST savingsaccount/5?command=close
@@ -28265,29 +27520,7 @@ Request Body:
   "officeId":1,
   "clientId":1,
   "savingsId":5,
-  "resourceId":5,
-  "changes":{
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123",
-    "status":{
-     "id":600,
-     "code":"savingsAccountStatusType.closed",
-     "value":"Closed",
-     "submittedAndPendingApproval":false,
-     "approved":false,
-     "rejected":false,
-     "withdrawnByApplicant":false,
-     "active":false,
-     "closed":true
-    },
-   "locale":"en",
-   "dateFormat":"dd MMMM yyyy",
-   "closedOnDate":"26 August 2013",
-   "note":"close note"
-  }
+  "resourceId":5
 }
 	        </code>
 	    </div>
@@ -28367,21 +27600,7 @@ Request Body:
    "officeId":1,
    "clientId":1,
    "savingsId":1,
-   "resourceId":1,
-   "changes":{  
-      "subStatus":{  
-         "id":400,
-         "code":"SavingsAccountSubStatusEnum.block",
-         "value":"Block",
-         "none":false,
-         "inactive":false,
-         "dormant":false,
-         "escheat":false,
-         "block":true,
-         "blockCredit":false,
-         "blockDebit":false
-      }
-   }
+   "resourceId":1
 }
 	        </code>
 	    </div>
@@ -28408,21 +27627,7 @@ Request Body:
    "officeId":1,
    "clientId":1,
    "savingsId":1,
-   "resourceId":1,
-   "changes":{  
-      "subStatus":{  
-         "id":0,
-         "code":"SavingsAccountSubStatusEnum.none",
-         "value":"None",
-         "none":true,
-         "inactive":false,
-         "dormant":false,
-         "escheat":false,
-         "block":false,
-         "blockCredit":false,
-         "blockDebit":false
-      }
-   }
+   "resourceId":1
 }
 	        </code>
 	    </div>
@@ -28449,21 +27654,7 @@ Request Body:
    "officeId":1,
    "clientId":1,
    "savingsId":1,
-   "resourceId":1,
-   "changes":{  
-      "subStatus":{  
-        "id":500,
-         "code":"SavingsAccountSubStatusEnum.blockcredit",
-         "value":"BlockCredit",
-         "none":false,
-         "inactive":false,
-         "dormant":false,
-         "escheat":false,
-         "block":false,
-         "blockCredit":true,
-         "blockDebit":false
-      }
-   }
+   "resourceId":1
 }
 	        </code>
 	    </div>
@@ -28489,21 +27680,7 @@ Request Body:
    "officeId":1,
    "clientId":1,
    "savingsId":1,
-   "resourceId":1,
-   "changes":{  
-      "subStatus":{  
-        "id":0,
-         "code":"SavingsAccountSubStatusEnum.none",
-         "value":"None",
-         "none":true,
-         "inactive":false,
-         "dormant":false,
-         "escheat":false,
-         "block":false,
-         "blockCredit":false,
-         "blockDebit":false
-      }
-   }
+   "resourceId":1
 }
 	        </code>
 	    </div>
@@ -28529,21 +27706,7 @@ Request Body:
    "officeId":1,
    "clientId":1,
    "savingsId":1,
-   "resourceId":1,
-   "changes":{  
-      "subStatus":{  
-        "id":600,
-         "code":"SavingsAccountSubStatusEnum.blockdebit",
-         "value":"BlockDebit",
-         "none":false,
-         "inactive":false,
-         "dormant":false,
-         "escheat":false,
-         "block":false,
-         "blockCredit":false,
-         "blockDebit":true
-      }
-   }
+   "resourceId":1
 }
 			</code>
 		</div>
@@ -28569,21 +27732,7 @@ Request Body:
    "officeId":1,
    "clientId":1,
    "savingsId":1,
-   "resourceId":1,
-   "changes":{  
-      "subStatus":{  
-        "id":0,
-         "code":"SavingsAccountSubStatusEnum.none",
-         "value":"None",
-         "none":true,
-         "inactive":false,
-         "dormant":false,
-         "escheat":false,
-         "block":false,
-         "blockCredit":false,
-         "blockDebit":false
-      }
-   }
+   "resourceId":1
 }
 	        </code>
 	    </div>
@@ -28698,27 +27847,7 @@ POST https://DomainName/fineract-provider/api/v1/savingsaccounts/gsimcommands/{g
   "groupId": 2,
   "clientId": 4,
   "savingsId": 13,
-  "resourceId": 13,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "savingsAccountStatusType.approved",
-      "value": "Approved",
-      "submittedAndPendingApproval": false,
-      "approved": true,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false,
-      "prematureClosed": false,
-      "transferInProgress": false,
-      "transferOnHold": false,
-      "matured": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "approvedOnDate": "03 June 2020"
-  }
+  "resourceId": 13
 }
                     </code>
                 </div>
@@ -28753,25 +27882,7 @@ POST https://DomainName/fineract-provider/api/v1/savingsaccounts/gsimcommands/{g
   "groupId": 2,
   "clientId": 4,
   "savingsId": 13,
-  "resourceId": 13,
-  "changes": {
-    "status": {
-      "id": 100,
-      "code": "savingsAccountStatusType.submitted.and.pending.approval",
-      "value": "Submitted and pending approval",
-      "submittedAndPendingApproval": true,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false,
-      "prematureClosed": false,
-      "transferInProgress": false,
-      "transferOnHold": false,
-      "matured": false
-    },
-    "approvedOnDate": ""
-  }
+  "resourceId": 13
 }
           </code>
       </div>
@@ -28815,29 +27926,7 @@ Request Body:
   "groupId": 2,
   "clientId": 4,
   "savingsId": 13,
-  "resourceId": 13,
-  "changes": {
-    "status": {
-      "id": 500,
-      "code": "savingsAccountStatusType.rejected",
-      "value": "Rejected",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": true,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": true,
-      "prematureClosed": false,
-      "transferInProgress": false,
-      "transferOnHold": false,
-      "matured": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "rejectedOnDate": "03 June 2020",
-    "closedOnDate": "03 June 2020",
-    "note": "rejection due to some reason"
-  }
+  "resourceId": 13
 }
         </code>
     </div>
@@ -28880,29 +27969,7 @@ Request Body:
   "groupId": 1,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 400,
-      "code": "savingsAccountStatusType.withdrawn.by.applicant",
-      "value": "Withdrawn by applicant",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": true,
-      "active": false,
-      "closed": true,
-      "prematureClosed": false,
-      "transferInProgress": false,
-      "transferOnHold": false,
-      "matured": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "withdrawnOnDate": "03 June 2020",
-    "closedOnDate": "03 June 2020",
-    "note": "withdrawal by applicant"
-  }
+  "resourceId": 1
 }
     </code>
     </div>
@@ -28945,27 +28012,7 @@ Request Body:
   "groupId": 1,
   "clientId": 1,
   "savingsId": 16,
-  "resourceId": 16,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "savingsAccountStatusType.active",
-      "value": "Active",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": true,
-      "closed": false,
-      "prematureClosed": false,
-      "transferInProgress": false,
-      "transferOnHold": false,
-      "matured": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "activatedOnDate": "03 June 2020"
-  }
+  "resourceId": 16
 }
       </code>
    </div>
@@ -29006,27 +28053,7 @@ Request Body:
   "groupId": 1,
   "clientId": 1,
   "savingsId": 16,
-  "resourceId": 16,
-  "changes": {
-    "status": {
-      "id": 600,
-      "code": "savingsAccountStatusType.closed",
-      "value": "Closed",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": true,
-      "prematureClosed": false,
-      "transferInProgress": false,
-      "transferOnHold": false,
-      "matured": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "closedOnDate": "04 June 2020"
-  }
+  "resourceId": 16
 }
       </code>
     </div>
@@ -29235,11 +28262,7 @@ No Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "nominalAnnualInterestRate": 5.9999999999,
-    "locale": "en"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -29263,10 +28286,7 @@ No Request Body:
 	        <code class="method-response">
 			{
 				"savingsId": 138,
-				"resourceId": 138,
-				"changes": {
-					"withHoldTax": false
-				}
+				"resourceId": 138
 			}
 	        </code>
 	    </div>
@@ -29307,11 +28327,7 @@ Request Body:
   "groupId": 2,
   "clientId": 3,
   "savingsId": 12,
-  "resourceId": 12,
-  "changes": {
-    "clientId": 3,
-    "productId": 2
-  }
+  "resourceId": 12
 }
                     </code>
                 </div>
@@ -29500,14 +28516,7 @@ No Request Body:
   "officeId": 1,
   "clientId": 2,
   "savingsId": 1,
-  "resourceId": 47,
-  "changes": {
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123"
-  }
+  "resourceId": 47
 }
 	        </code>
 	    </div>
@@ -29544,8 +28553,7 @@ No Request Body:
                         "officeId": 1,
                         "groupId": 1,
                         "savingsId": 1,
-                        "resourceId": 26,
-                        "changes": {}
+                        "resourceId": 26
                         }
 
                     </code>
@@ -29580,14 +28588,7 @@ No Request Body:
   "officeId": 1,
   "clientId": 2,
   "savingsId": 1,
-  "resourceId": 48,
-  "changes": {
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123"
-  }
+  "resourceId": 48
 }
 	        </code>
 	    </div>
@@ -29622,14 +28623,7 @@ No Request Body:
   "officeId": 1,
   "clientId": 2,
   "savingsId": 1,
-  "resourceId": 48,
-  "changes": {
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123"
-  }
+  "resourceId": 48
 }
 	        </code>
 	    </div>
@@ -30216,13 +29210,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 6,
-  "changes": {
-    "dueDate": "27 March 2013",
-    "dateFormat": "dd MMMM yyyy",
-    "locale": "en",
-    "amount": 60.0
-  }
+  "resourceId": 6
 }
 					</code>
 				</div>
@@ -30960,23 +29948,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "savingsAccountStatusType.approved",
-      "value": "Approved",
-      "submittedAndPendingApproval": false,
-      "approved": true,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "approvedOnDate": "01 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -31001,21 +29973,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 100,
-      "code": "savingsAccountStatusType.submitted.and.pending.approval",
-      "value": "Submitted and pending approval",
-      "submittedAndPendingApproval": true,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false
-    },
-    "approvedOnDate": ""
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -31043,24 +30001,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 500,
-      "code": "savingsAccountStatusType.rejected",
-      "value": "Rejected",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": true,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": true
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "rejectedOnDate": "03 March 2013",
-    "closedOnDate": "03 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -31088,24 +30029,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 400,
-      "code": "savingsAccountStatusType.withdrawn.by.applicant",
-      "value": "Withdrawn by applicant",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": true,
-      "active": false,
-      "closed": true
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "withdrawnOnDate": "03 March 2013",
-    "closedOnDate": "03 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -31133,23 +30057,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "savingsAccountStatusType.active",
-      "value": "Active",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": true,
-      "closed": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "activatedOnDate": "01 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -31207,24 +30115,7 @@ Request Body:
 "officeId":1,
 "clientId":1,
 "savingsId":5,
-"resourceId":5,
-"changes":{
-	"status":{
-		"id":600,
-		"code":"savingsAccountStatusType.closed",
-		"value":"Closed",
-		"submittedAndPendingApproval":false,
-		"approved":false,
-		"rejected":false,
-		"withdrawnByApplicant":false,
-		"active":false,
-		"closed":true
-		},
-	"locale":"en",
-	"dateFormat":"dd MMMM yyyy",
-	"closedOnDate":"19 April 2014",
-	"note":"Closing and transfering amount to savings"
-	}
+"resourceId":5
 }
 	        </code>
 	    </div>
@@ -31274,27 +30165,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 700,
-      "code": "savingsAccountStatusType.pre.mature.closure",
-      "value": "Premature Closed",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false,
-      "prematureClosed": true,
-      "transferInProgress": false,
-      "transferOnHold": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "closedOnDate": "19 April 2014",
-    "note": "Close and transfer amount to savings"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -31771,11 +30642,7 @@ No Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "depositAmount": 6000,
-    "locale": "en"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -32448,23 +31315,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 200,
-      "code": "savingsAccountStatusType.approved",
-      "value": "Approved",
-      "submittedAndPendingApproval": false,
-      "approved": true,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "approvedOnDate": "01 March 2014"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -32489,21 +31340,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 100,
-      "code": "savingsAccountStatusType.submitted.and.pending.approval",
-      "value": "Submitted and pending approval",
-      "submittedAndPendingApproval": true,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false
-    },
-    "approvedOnDate": ""
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -32531,24 +31368,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 500,
-      "code": "savingsAccountStatusType.rejected",
-      "value": "Rejected",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": true,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": true
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "rejectedOnDate": "03 March 2014",
-    "closedOnDate": "03 March 2014"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -32576,24 +31396,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 400,
-      "code": "savingsAccountStatusType.withdrawn.by.applicant",
-      "value": "Withdrawn by applicant",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": true,
-      "active": false,
-      "closed": true
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "withdrawnOnDate": "03 March 2014",
-    "closedOnDate": "03 March 2014"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -32621,23 +31424,7 @@ Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 300,
-      "code": "savingsAccountStatusType.active",
-      "value": "Active",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": true,
-      "closed": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "activatedOnDate": "01 March 2013"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -32667,11 +31454,7 @@ Request Body:
    "officeId": 1,
    "clientId": 6,
    "savingsId": 4,
-   "resourceId": 4,
-   "changes":
-   {
-       "mandatoryRecommendedDepositAmount": 398
-   }
+   "resourceId": 4
 }
 
 	        </code>
@@ -32730,24 +31513,7 @@ Request Body:
 "officeId":1,
 "clientId":1,
 "savingsId":5,
-"resourceId":5,
-"changes":{
-	"status":{
-		"id":600,
-		"code":"savingsAccountStatusType.closed",
-		"value":"Closed",
-		"submittedAndPendingApproval":false,
-		"approved":false,
-		"rejected":false,
-		"withdrawnByApplicant":false,
-		"active":false,
-		"closed":true
-		},
-	"locale":"en",
-	"dateFormat":"dd MMMM yyyy",
-	"closedOnDate":"19 April 2014",
-	"note":"Closing and transfering amount to savings"
-	}
+"resourceId":5
 }
 	        </code>
 	    </div>
@@ -32797,27 +31563,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "status": {
-      "id": 700,
-      "code": "savingsAccountStatusType.pre.mature.closure",
-      "value": "Premature Closed",
-      "submittedAndPendingApproval": false,
-      "approved": false,
-      "rejected": false,
-      "withdrawnByApplicant": false,
-      "active": false,
-      "closed": false,
-      "prematureClosed": true,
-      "transferInProgress": false,
-      "transferOnHold": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "closedOnDate": "19 April 2014",
-    "note": "Close and transfer amount to savings"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -33397,11 +32143,7 @@ No Request Body:
   "officeId": 2,
   "clientId": 1,
   "savingsId": 1,
-  "resourceId": 1,
-  "changes": {
-    "depositAmount": 6000,
-    "locale": "en"
-  }
+  "resourceId": 1
 }
 	        </code>
 	    </div>
@@ -33593,14 +32335,7 @@ No Request Body:
   "officeId": 1,
   "clientId": 2,
   "savingsId": 1,
-  "resourceId": 47,
-  "changes": {
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123"
-  }
+  "resourceId": 47
 }
 	        </code>
 	    </div>
@@ -33634,14 +32369,7 @@ No Request Body:
   "officeId": 1,
   "clientId": 2,
   "savingsId": 1,
-  "resourceId": 48,
-  "changes": {
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123"
-  }
+  "resourceId": 48
 }
 	        </code>
 	    </div>
@@ -33676,14 +32404,7 @@ No Request Body:
   "officeId": 1,
   "clientId": 2,
   "savingsId": 1,
-  "resourceId": 48,
-  "changes": {
-    "accountNumber": "acc123",
-    "checkNumber": "che123",
-    "routingCode": "rou123",
-    "receiptNumber": "rec123",
-    "bankNumber": "ban123"
-  }
+  "resourceId": 48
 }
 	        </code>
 	    </div>
@@ -35816,11 +34537,7 @@ No Request Body:
 	        </code>
 	        <code class="method-response">
 {
-	"resourceId":20,
-	"changes":{
-		"recurrenceInterval":2,
-		"allowPartialTransfer":true
-	}
+	"resourceId":20
 }
 	        </code>
 	    </div>
@@ -35843,10 +34560,7 @@ No Request Body:
 	        </code>
 	        <code class="method-response">
 {
-	"resourceId":20,
-	"changes":{
-		"status":3
-	}
+	"resourceId":20
 }
 	        </code>
 	    </div>
@@ -37202,10 +35916,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "Business Description": "Livestock sales updated"
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -37739,10 +36450,7 @@ Request Body:
 {
     "officeId": 1,
     "clientId": 1,
-    "resourceId": 76,
-    "changes": {
-        "note": "and here the note is updated nicely."
-    }
+    "resourceId": 76
 }
 					</code>
 				</div>
@@ -38031,7 +36739,6 @@ Request Body:
 					<code class="method-response">
 {
 	"resourceId":3,
-	"changes":{},
 	"resourceIdentifier":"3"
 }
 					</code>
@@ -38077,7 +36784,6 @@ No Request Body:
 					<code class="method-response">
 {
 	"resourceId":1,
-	"changes":{},
 	"resourceIdentifier":"1"
 }
 					</code>
@@ -38094,7 +36800,6 @@ No Request Body:
 					<code class="method-response">
 {
 	"resourceId":1,
-	"changes":{},
 	"resourceIdentifier":"1"
 }
 					</code>
@@ -38387,11 +37092,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-  "resourceId": 129,
-  "changes": {
-    "reportName": "New rpt name",
-    "reportParameters": "[{\"id\":194,\"parameterId\":5,\"reportParameterName\":\"m\"}]"
-  }
+  "resourceId": 129
 }
 					</code>
 				</div>
@@ -38982,10 +37683,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {
-        "startDateTime": "10-08-2016 23:30:00"
-    }
+    "resourceId": 1
 }
 					</code>
 				</div>
@@ -39502,10 +38200,7 @@ Request body:
                     <code class="method-response">
 {
     "officeId": 1,
-    "resourceId": 3,
-    "changes": {
-        "passwordEncoded": "abc3326b1bb376351c7baeb4175f5e0504e33aadf6a158474a6d71de1befae51"
-    }
+    "resourceId": 3
 }
                     </code>
                 </div>
@@ -39537,10 +38232,7 @@ Request body:
 					<code class="method-response">
 {
     "officeId": 1,
-    "resourceId": 3,
-    "changes": {
-        "firstname": "Test"
-    }
+    "resourceId": 3
 }
 					</code>
 				</div>
@@ -39564,8 +38256,7 @@ No Request Body
 					<code class="method-response">
 {
     "officeId": 1,
-    "resourceId": 20,
-    "changes": {}
+    "resourceId": 20
 }
 					</code>
 				</div>
@@ -39704,10 +38395,7 @@ Request body:
 					</code>
 					<code class="method-response">
 {
-	"resourceId": 1,
-	"changes": {
-		"description": "some description(changed)"
-	}
+	"resourceId": 1
 }
 					</code>
 				</div>
@@ -39820,12 +38508,7 @@ Request body:
 					</code>
 					<code class="method-response">
 {
-    "resourceId": 8,
-    "changes": {
-        "permissions": {
-            "ALL_FUNCTIONS_READ": true
-        }
-    }
+    "resourceId": 8
 }
 					</code>
 				</div>
@@ -40549,10 +39232,7 @@ Request Body:
                     </code>
                     <code class="method-response">
 {
-    "resourceId": 22,
-    "changes": {
-        "name": "Cash at Bangalore rural"
-    }
+    "resourceId": 22
 }
                     </code>
                 </div>
@@ -40567,10 +39247,7 @@ Request Body:
                     </code>
                     <code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {
-        "disabled": true
-    }
+    "resourceId": 1
 }
                     </code>
                 </div>
@@ -40596,8 +39273,7 @@ No Request Body:
                     </code>
                     <code class="method-response">
 {
-    "resourceId": 1,
-    "changes": {}
+    "resourceId": 1
 }
                     </code>
                 </div>
@@ -40820,10 +39496,7 @@ Request Body:
                     <code class="method-response">
 {
     "officeId": 1,
-    "resourceId": 1,
-    "changes": {
-        "comments": "All transactions verified by Johnny Cash"
-    }
+    "resourceId": 1
 }
                     </code>
                 </div>
@@ -41725,10 +40398,7 @@ Request Body:
                     </code>
                     <code class="method-response">
 {
-  "resourceId": 2,
-  "changes": {
-    "glAccountId": 3
-  }
+  "resourceId": 2
 }
                     </code>
 
@@ -43014,11 +41684,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-  "resourceId": 1,
-  "changes": {
-    "description": "Interest rate changed to 6%",
-    "annualInterestRate": 6
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -43252,13 +41918,7 @@ No Request Body:
 					<code class="method-response">
 						{
 						"officeId":2,
-						"resourceId":5,
-						"changes":{
-						"description":"teller cash handling",
-						"endDate":"28 February 2015",
-						"dateFormat":"dd MMMM yyyy",
-						"locale":"en"
-						}
+						"resourceId":5
 						}
 					</code>
 				</div>
@@ -43454,13 +42114,7 @@ No Request Body:
 					<code class="method-response">
 						{
 						"resourceId": 1,
-						"subResourceId": 1,
-						"changes": {
-						"description": "Cashier updated.",
-						"endDate": "25 February 2015",
-						"dateFormat": "dd MMMM yyyy",
-						"locale": "en"
-						}
+						"subResourceId": 1
 						}
 					</code>
 				</div>
@@ -44447,10 +43101,7 @@ No Request Body:
 					</code>
 					<code class="method-response">
 					{
-					"resourceId": 1,
-					"changes": {
-					"criteriaName": "High Risk Products Criteria1"
-					}
+					"resourceId": 1
 					}
 					</code>
 				</div>
@@ -44756,24 +43407,7 @@ No Request Body:
 					</code>
 					<code class="method-response">
 					{
-						"resourceId": 1,
-						"changes":
-						{
-							"ratePeriods": "[
-								{
-									"fromDate":"19 November 2015",
-									"interestRate":10,
-									"locale":"en",
-									"dateFormat":"dd MMMM yyyy"
-								},
-								{
-									"fromDate":"15 December 2015",
-									"interestRate":11,
-									"locale":"en",
-									"dateFormat":"dd MMMM yyyy"
-								}
-							]"
-						}
+						"resourceId": 1
 					}
 					</code>
 				</div>
@@ -45036,14 +43670,7 @@ No Request Body:
 					</code>
 					<code class="method-response">
 					{
-						"resourceId": 1,
-						"changes": {
-							"percentage": 15,
-							"name": "tax component 2",
-							"startDate": [2016,
-							4,
-							15]
-						}
+						"resourceId": 1
 					}
 					</code>
 				</div>
@@ -45288,15 +43915,7 @@ No Request Body:
 					</code>
 					<code class="method-response">
 					{
-						"resourceId": 7,
-						"changes": {
-							"addComponents": [6],
-							"modifiedComponents": [{
-								"endDate": "Apr 22, 2016 12:00:00 AM",
-								"taxComponentId": 7
-							}],
-							"name": "tax group 2"
-						}
+						"resourceId": 7
 					}
 					</code>
 				</div>
@@ -45483,11 +44102,7 @@ No Request Body:
                     </code>
                     <code class="method-response">
                         {
-                        "resourceId":3,
-                        "changes":
-                        {
-                        "percentage":17
-                        }
+                        "resourceId":3
                         }
                     </code>
                 </div>
@@ -47198,10 +45813,7 @@ Content-Type: application/json
 <code class="method-response">
 {
 	"officeId": 1,
-	"resourceId": 6,
-	"changes": {
-		"passwordEncoded": "6a72a630795be86fe926ce540fc45b6b922fe5ba130f185fe806a26b5e5efcdd"
-	}
+	"resourceId": 6
 }
 </code>
 				</div>
@@ -48844,11 +47456,7 @@ No Request Body:
   "officeId": 2,
   "clientId": 1,
   "loanId": 1,
-  "resourceId": 1,
-  "changes": {
-    "principal": 5000,
-    "locale": "en"
-  }
+  "resourceId": 1
 }
 					</code>
 				</div>
@@ -48887,26 +47495,7 @@ Request Body:
   "officeId": 1,
   "clientId": 1,
   "loanId": 2,
-  "resourceId": 2,
-  "changes": {
-    "status": {
-      "id": 400,
-      "code": "loanStatusType.withdrawn.by.client",
-      "value": "Withdrawn by applicant",
-      "pendingApproval": false,
-      "waitingForDisbursal": false,
-      "active": false,
-      "closedObligationsMet": false,
-      "closedWrittenOff": false,
-      "closedRescheduled": false,
-      "closed": false,
-      "overpaid": false
-    },
-    "locale": "en",
-    "dateFormat": "dd MMMM yyyy",
-    "withdrawnOnDate": "20 September 2011",
-    "closedOnDate": "20 September 2011"
-  }
+  "resourceId": 2
 }
 					</code>
 				</div>
@@ -49308,10 +47897,7 @@ No Request Body:
     "officeId": 1,
     "clientId": 14,
     "savingsId": 11,
-    "resourceId": 11,
-    "changes": {
-        "productId": 1
-    }
+    "resourceId": 11
 }
 	        </code>
 	    </div>
@@ -50202,11 +48788,7 @@ Request Body:
 					</code>
 					<code class="method-response">
 {
-  "resourceId": 5,
-  "changes": {
-    "transferLimit": 1000,
-    "name": "Client22"
-  }
+  "resourceId": 5
 }
 			</code>
 	    </div>
@@ -51483,7 +50065,6 @@ P9/AFGGFyjOXZtQAAAAAElFTkSuQmCC
 					<code class="method-response">
 {
   "resourceId": 14,
-  "changes": {},
   "resourceIdentifier": "14"
 }
 					</code>
@@ -51523,7 +50104,6 @@ Request Body: <i>Not shown</i>
 					<code class="method-response">
 {
   "resourceId": 14,
-  "changes": {},
   "resourceIdentifier": "14"
 }
 					</code>
@@ -51546,7 +50126,6 @@ No Request Body:
 					<code class="method-response">
 {
   "resourceId": 14,
-  "changes": {},
   "resourceIdentifier": "14"
 }					</code>
 				</div>

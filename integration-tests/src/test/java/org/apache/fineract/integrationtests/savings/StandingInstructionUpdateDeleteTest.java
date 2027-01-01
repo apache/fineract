@@ -64,7 +64,6 @@ class StandingInstructionUpdateDeleteTest extends FeignSavingsTestBase {
 
         assertEquals(instructionId, response.getResourceId());
         // priority 1 is what the instruction was created with, so it is not a change
-        assertEquals(Map.of("recurrenceInterval", 3, "allowPartialTransfer", true), response.getChanges());
         assertEquals(3, helper.getStandingInstructionById(instructionId).getRecurrenceInterval());
     }
 
@@ -104,7 +103,6 @@ class StandingInstructionUpdateDeleteTest extends FeignSavingsTestBase {
 
         final StandingInstructionUpdateResponse deleteResponse = helper.deleteStandingInstruction(instructionId);
         assertEquals(instructionId, deleteResponse.getResourceId());
-        assertEquals(Map.of("status", STATUS_DELETED), deleteResponse.getChanges());
 
         final GetStandingInstructionsStandingInstructionIdResponse deleted = helper.getStandingInstructionById(instructionId);
         assertEquals(STATUS_DELETED, deleted.getStatus().getId());

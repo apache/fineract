@@ -40,9 +40,7 @@ public class CreditBureauConfigurationTest extends FeignIntegrationTest {
 
         // update creditBureauConfiguration
         CommandProcessingResult updateResponse = creditBureauHelper.updateConfiguration(configurationId, null, "updateConfigKeyValue");
-        Object updateconfiguration = updateResponse.getChanges().get("value");
-
-        Assertions.assertEquals("updateConfigKeyValue", updateconfiguration);
+        Assertions.assertEquals(configurationId, updateResponse.getResourceId());
     }
 
 }

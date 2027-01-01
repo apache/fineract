@@ -35,7 +35,6 @@ import static org.mockito.Mockito.when;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -47,6 +46,7 @@ import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidati
 import org.apache.fineract.infrastructure.entityaccess.service.FineractEntityVisibilityService;
 import org.apache.fineract.portfolio.charge.data.ChargeCreateRequest;
 import org.apache.fineract.portfolio.charge.data.ChargeUpdateRequest;
+import org.apache.fineract.portfolio.charge.data.ChargeUpdateResponse;
 import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationCalculationType;
 import org.apache.fineract.portfolio.charge.domain.ChargeAmortizationIncomeType;
@@ -299,11 +299,9 @@ class ChargeWriteServiceImplTest {
     void updateNoneToFullLoanTerm_appliesTheDefaultsAndReportsThem() {
         final Charge charge = givenCharge(create(loanFee(ChargeTimeType.DISBURSEMENT)));
 
-        final Map<String, Object> changes = update(updateRequest(r -> r.setAmortizationPeriodType("FULL_LOAN_TERM")));
+        update(updateRequest(r -> r.setAmortizationPeriodType("FULL_LOAN_TERM")));
 
-        assertEquals(
-                Map.of("amortizationPeriodType", "FULL_LOAN_TERM", "amortizationCalculationType", "FLAT", "amortizationIncomeType", "FEE"),
-                changes);
+        assertEquals(ChargeAmortizationPeriodType.FULL_LOAN_TERM, charge.getAmortizationPeriodType());
         assertEquals(ChargeAmortizationCalculationType.FLAT, charge.getAmortizationCalculationType());
         assertEquals(ChargeAmortizationIncomeType.FEE, charge.getAmortizationIncomeType());
     }
@@ -312,9 +310,8 @@ class ChargeWriteServiceImplTest {
     void updateNumberOfDaysToNone_clearsTheConfiguration() {
         final Charge charge = givenCharge(numberOfDaysInterestFee());
 
-        final Map<String, Object> changes = update(updateRequest(r -> r.setAmortizationPeriodType("NONE")));
+        update(updateRequest(r -> r.setAmortizationPeriodType("NONE")));
 
-        assertEquals("NONE", changes.get("amortizationPeriodType"));
         assertEquals(ChargeAmortizationPeriodType.NONE, charge.getAmortizationPeriodType());
         assertNull(charge.getAmortizationDays());
         assertNull(charge.getAmortizationCalculationType());
@@ -325,9 +322,9 @@ class ChargeWriteServiceImplTest {
     void updateNumberOfDaysToFullLoanTerm_clearsTheDaysAndKeepsTheRest() {
         final Charge charge = givenCharge(numberOfDaysInterestFee());
 
-        final Map<String, Object> changes = update(updateRequest(r -> r.setAmortizationPeriodType("FULL_LOAN_TERM")));
+        update(updateRequest(r -> r.setAmortizationPeriodType("FULL_LOAN_TERM")));
 
-        assertEquals("FULL_LOAN_TERM", changes.get("amortizationPeriodType"));
+        assertEquals(ChargeAmortizationPeriodType.FULL_LOAN_TERM, charge.getAmortizationPeriodType());
         assertNull(charge.getAmortizationDays());
         assertEquals(ChargeAmortizationCalculationType.FLAT, charge.getAmortizationCalculationType());
         assertEquals(ChargeAmortizationIncomeType.INTEREST, charge.getAmortizationIncomeType());
@@ -337,9 +334,8 @@ class ChargeWriteServiceImplTest {
     void updateDaysOnly_isReported() {
         final Charge charge = givenCharge(numberOfDaysInterestFee());
 
-        final Map<String, Object> changes = update(updateRequest(r -> r.setAmortizationDays(60)));
+        update(updateRequest(r -> r.setAmortizationDays(60)));
 
-        assertEquals(Map.of("amortizationDays", 60), changes);
         assertEquals(60, charge.getAmortizationDays());
     }
 
@@ -371,9 +367,9 @@ class ChargeWriteServiceImplTest {
     void updateOtherFieldsOfAnAmortizedCharge_leavesTheConfigurationAlone() {
         final Charge charge = givenCharge(numberOfDaysInterestFee());
 
-        final Map<String, Object> changes = update(updateRequest(r -> r.setName("renamed")));
+        update(updateRequest(r -> r.setName("renamed")));
 
-        assertEquals(Map.of("name", "renamed"), changes);
+        assertEquals("renamed", charge.getName());
         assertEquals(ChargeAmortizationPeriodType.NUMBER_OF_DAYS, charge.getAmortizationPeriodType());
         assertEquals(30, charge.getAmortizationDays());
     }
@@ -384,20 +380,19 @@ class ChargeWriteServiceImplTest {
     void updateOnWorkingCapitalCharge_explicitRegularPaymentMode_isNoChange() {
         final Charge charge = givenCharge(workingCapitalDisbursementCharge(false));
 
-        final Map<String, Object> changes = update(updateRequest(r -> r.setChargePaymentMode(ChargePaymentMode.REGULAR.getValue())));
+        update(updateRequest(r -> r.setChargePaymentMode(ChargePaymentMode.REGULAR.getValue())));
 
-        assertNull(changes, "an update that changes nothing reports no changes");
         assertEquals(ChargePaymentMode.REGULAR.getValue(), charge.getChargePaymentMode());
         verify(chargeRepository, never()).save(any());
     }
 
     @Test
     void updateOnWorkingCapitalDisbursementPenalty_amountOnly_succeeds() {
-        givenCharge(workingCapitalDisbursementCharge(true));
+        final Charge charge = givenCharge(workingCapitalDisbursementCharge(true));
 
-        final Map<String, Object> changes = update(updateRequest(r -> r.setAmount(30.0)));
+        update(updateRequest(r -> r.setAmount(30.0)));
 
-        assertEquals(0, new BigDecimal("30").compareTo((BigDecimal) changes.get("amount")));
+        assertEquals(0, new BigDecimal("30").compareTo(charge.getAmount()));
     }
 
     @Test
@@ -421,10 +416,8 @@ class ChargeWriteServiceImplTest {
     void updateOnLoanCharge_paymentModeChange_isPersistedAndReported() {
         final Charge charge = givenCharge(charge(ChargeAppliesTo.LOAN, ChargeTimeType.DISBURSEMENT, false, ChargePaymentMode.REGULAR));
 
-        final Map<String, Object> changes = update(
-                updateRequest(r -> r.setChargePaymentMode(ChargePaymentMode.ACCOUNT_TRANSFER.getValue())));
+        update(updateRequest(r -> r.setChargePaymentMode(ChargePaymentMode.ACCOUNT_TRANSFER.getValue())));
 
-        assertEquals(ChargePaymentMode.ACCOUNT_TRANSFER.getValue(), changes.get("chargePaymentMode"));
         assertEquals(ChargePaymentMode.ACCOUNT_TRANSFER.getValue(), charge.getChargePaymentMode());
     }
 
@@ -466,9 +459,9 @@ class ChargeWriteServiceImplTest {
         return saved.getValue();
     }
 
-    private Map<String, Object> update(final ChargeUpdateRequest request) {
+    private ChargeUpdateResponse update(final ChargeUpdateRequest request) {
         request.setId(CHARGE_ID);
-        return underTest.update(request).getChanges();
+        return underTest.update(request);
     }
 
     private Charge givenCharge(final Charge charge) {

@@ -18,7 +18,6 @@
  */
 package org.apache.fineract.integrationtests;
 
-import java.math.BigDecimal;
 import java.util.List;
 import org.apache.fineract.client.models.CommandProcessingResult;
 import org.apache.fineract.client.models.RateData;
@@ -54,12 +53,9 @@ public class RatesTest extends FeignIntegrationTest {
         final CommandProcessingResult updateResponse = rateHelper.updateRate(loanRateId, RateRequestBuilders.modifyRatePercentage());
         Assertions.assertEquals(loanRateId, updateResponse.getResourceId());
 
-        final BigDecimal changedPercentage = new BigDecimal(updateResponse.getChanges().get(PERCENTAGE_CHANGE).toString());
-        Assertions.assertEquals(0, changedPercentage.compareTo(RateRequestBuilders.MODIFIED_PERCENTAGE),
-                "Verifying the percentage the update command reported as changed");
-
         final RateData rateAfterUpdate = rateHelper.retrieveRate(loanRateId);
-        Assertions.assertEquals(0, rateAfterUpdate.getPercentage().compareTo(changedPercentage), "Verifying Rate after modification");
+        Assertions.assertEquals(0, rateAfterUpdate.getPercentage().compareTo(RateRequestBuilders.MODIFIED_PERCENTAGE),
+                "Verifying Rate after modification");
 
     }
 
