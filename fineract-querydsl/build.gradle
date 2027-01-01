@@ -49,7 +49,7 @@ querydslCodegen {
     packageName = 'org.apache.fineract.query'
     tenantStoreChangelog = 'db/changelog/querydsl-tenant-store.xml'
     tenantStoreTables = ['tenants', 'tenant_server_connections']
-    informationSchemaViews = ['columns']
+    informationSchemaViews = ['columns', 'table_constraints']
     pgCatalogViews = ['pg_indexes']
 
     resourceRoots.setFrom([
