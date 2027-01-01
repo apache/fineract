@@ -83,6 +83,9 @@ public class LoanChargeService {
         Set<LoanCharge> charges = loan.getActiveCharges();
         int penaltyWaitPeriod = 0;
         for (final LoanCharge loanCharge : charges) {
+            if (loanCharge.isOverdueInstallmentCharge() && loanCharge.isWaived()) {
+                continue;
+            }
             recalculateLoanCharge(loan, loanCharge, penaltyWaitPeriod);
         }
         loan.updateSummaryWithTotalFeeChargesDueAtDisbursement(loan.deriveSumTotalOfChargesDueAtDisbursement());
