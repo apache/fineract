@@ -19,11 +19,16 @@
 package org.apache.fineract.integrationtests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
+import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.Test;
 
@@ -119,6 +124,130 @@ public class LoanInterestWaiverUnaccruedInterestTest extends FeignLoanTestBase {
 
             assertEquals(accrued - 7.0, interestReceivable(loanId[0], cutoff), 0.001,
                     "The replacement waiver reverses all 7.00 of accrued interest, not just what the original left receivable");
+        });
+    }
+
+    /**
+     * Nothing is accrued before the waiver, so the waived interest never becomes income. The accrual at the payoff of a
+     * progressive loan leaves it out, and Interest Receivable ends at zero.
+     */
+    @Test
+    public void testProgressivePayoffDoesNotAccrueWaivedInterestThatWasNeverAccrued() {
+        final Long loanId = disburseProgressiveLoan();
+        runAt("03 February 2036", () -> transactionHelper.addInterestWaiver(loanId, waiveInterest(WAIVED, "03 February 2036")));
+
+        payOffAndVerifyInterest(loanId, WAIVED);
+    }
+
+    /**
+     * The waived interest is already accrued, so the waiver reverses it from Interest Receivable. The accrual at the
+     * payoff must not add it a second time.
+     */
+    @Test
+    public void testProgressivePayoffDoesNotAccrueWaivedInterestTwice() {
+        final Long loanId = disburseProgressiveLoan();
+        runAt("03 February 2036", () -> {
+            runPeriodicAccrualAccounting("02 February 2036");
+            transactionHelper.addInterestWaiver(loanId, waiveInterest(WAIVED, "03 February 2036"));
+        });
+
+        payOffAndVerifyInterest(loanId, 0.0);
+    }
+
+    /**
+     * The waiver covers all 20.00 of the first installment, which is accrued, and 10.00 of the second one, of which
+     * only a part is accrued. The periodic accruals after the waiver and the one at the payoff leave out only the rest.
+     */
+    @Test
+    public void testProgressiveWaiverOverTwoInstallmentsLeavesOutOnlyTheUnaccruedPart() {
+        final Long loanId = disburseProgressiveLoan();
+        final double[] accruedBeforeWaiver = new double[1];
+        runAt("03 February 2036", () -> {
+            runPeriodicAccrualAccounting("02 February 2036");
+            accruedBeforeWaiver[0] = interestReceivable(loanId, LocalDate.of(2036, 2, 3));
+            transactionHelper.addInterestWaiver(loanId, waiveInterest(30.0, "03 February 2036"));
+            runPeriodicAccrualAccounting("03 February 2036");
+
+            assertEquals(0.0, interestReceivable(loanId, LocalDate.of(2036, 2, 3)), "All of the accrued interest was waived");
+        });
+
+        payOffAndVerifyInterest(loanId, 30.0 - accruedBeforeWaiver[0]);
+    }
+
+    /**
+     * Undoing the waiver makes the client owe the interest again, so the next accrual has to add it back.
+     */
+    @Test
+    public void testProgressiveAccrualAddsWaivedInterestBackAfterTheWaiverIsUndone() {
+        final Long loanId = disburseProgressiveLoan();
+        runAt("03 February 2036", () -> {
+            final Long waiverId = transactionHelper.addInterestWaiver(loanId, waiveInterest(WAIVED, "03 February 2036")).getResourceId();
+            runPeriodicAccrualAccounting("03 February 2036");
+            reverseLoanTransaction(loanId, waiverId, "03 February 2036");
+        });
+
+        payOffAndVerifyInterest(loanId, 0.0);
+    }
+
+    /**
+     * The first waiver is dated before interest that is already accrued, so nothing was receivable on its date and the
+     * accrual that came later has to be taken back. The second one waives interest that is accrued.
+     */
+    @Test
+    public void testProgressivePayoffWithBackdatedWaiverAndSecondWaiver() {
+        final Long loanId = disburseProgressiveLoan();
+        runAt("05 February 2036", () -> {
+            runPeriodicAccrualAccounting("02 February 2036");
+            transactionHelper.addInterestWaiver(loanId, waiveInterest(WAIVED, "15 January 2036"));
+            runPeriodicAccrualAccounting("05 February 2036");
+            transactionHelper.addInterestWaiver(loanId, waiveInterest(4.0, "05 February 2036"));
+        });
+
+        payOffAndVerifyInterest(loanId, WAIVED);
+    }
+
+    /**
+     * The accrual never goes past the last due date, but it still has to leave out interest waived after that date.
+     */
+    @Test
+    public void testProgressivePayoffDoesNotAccrueInterestWaivedAfterMaturity() {
+        final Long loanId = disburseProgressiveLoan();
+        runAt("10 May 2036", () -> transactionHelper.addInterestWaiver(loanId, waiveInterest(WAIVED, "10 May 2036")));
+
+        payOffAndVerifyInterest(loanId, WAIVED, LocalDate.of(2036, 5, 15));
+    }
+
+    private Long disburseProgressiveLoan() {
+        final Long clientId = createClient();
+        final Long[] loanId = new Long[1];
+        runAt("01 January 2036", () -> {
+            // interest of all installments first, so that a waiver is not used for principal
+            final Long productId = createLoanProduct(fourInstallmentsProgressive().loanScheduleProcessingType("VERTICAL")
+                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)
+                    .paymentAllocation(List.of(LoanRequestBuilders.paymentAllocation("DEFAULT", "NEXT_INSTALLMENT", "PAST_DUE_INTEREST",
+                            "DUE_INTEREST", "IN_ADVANCE_INTEREST", "PAST_DUE_PENALTY", "DUE_PENALTY", "IN_ADVANCE_PENALTY", "PAST_DUE_FEE",
+                            "DUE_FEE", "IN_ADVANCE_FEE", "PAST_DUE_PRINCIPAL", "DUE_PRINCIPAL", "IN_ADVANCE_PRINCIPAL"))));
+            loanId[0] = applyAndApproveProgressiveLoan(clientId, productId, "01 January 2036", PRINCIPAL, 24.0, 4, null);
+            disburseLoan(loanId[0], BigDecimal.valueOf(PRINCIPAL), "01 January 2036");
+        });
+        return loanId[0];
+    }
+
+    private void payOffAndVerifyInterest(final Long loanId, final double neverAccrued) {
+        payOffAndVerifyInterest(loanId, neverAccrued, LocalDate.of(2036, 2, 15));
+    }
+
+    private void payOffAndVerifyInterest(final Long loanId, final double neverAccrued, final LocalDate payOffDate) {
+        final String date = Utils.dateFormatter.format(payOffDate);
+        runAt(date, () -> {
+            addRepaymentForLoan(loanId, Utils.getDoubleValue(getLoanDetails(loanId).getSummary().getTotalOutstanding()), date);
+
+            final GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+            assertTrue(loan.getStatus().getClosedObligationsMet());
+            assertEquals(Utils.getDoubleValue(loan.getSummary().getInterestCharged()) - neverAccrued,
+                    interimJournalBalance(loanId, getIncomeAccountId("interestIncome"), payOffDate, false), 0.001,
+                    "Interest income is the interest charged without the waived interest that was never accrued");
+            assertEquals(0.0, interestReceivable(loanId, payOffDate), "Nothing is receivable on a closed loan");
         });
     }
 
