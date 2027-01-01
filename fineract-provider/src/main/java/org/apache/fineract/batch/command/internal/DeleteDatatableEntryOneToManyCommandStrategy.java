@@ -20,6 +20,7 @@ package org.apache.fineract.batch.command.internal;
 
 import static org.apache.fineract.batch.command.CommandStrategyUtils.relativeUrlWithoutVersion;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Splitter;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.List;
@@ -46,6 +47,7 @@ import org.springframework.stereotype.Component;
 public class DeleteDatatableEntryOneToManyCommandStrategy implements CommandStrategy {
 
     private final DatatablesApiResource datatablesApiResource;
+    private final ObjectMapper objectMapper;
 
     @Override
     public BatchResponse execute(BatchRequest request, @SuppressWarnings("unused") UriInfo uriInfo) {
@@ -63,7 +65,7 @@ public class DeleteDatatableEntryOneToManyCommandStrategy implements CommandStra
 
         // Calls 'deleteDatatableEntry' function from 'DatatablesApiResource' to delete a datatable entry on an existing
         // entity
-        responseBody = datatablesApiResource.deleteDatatableEntry(datatableName, entityId, entryId);
+        responseBody = BatchJsonBody.write(objectMapper, datatablesApiResource.deleteDatatableEntry(datatableName, entityId, entryId));
 
         response.setStatusCode(HttpStatus.SC_OK);
         // Sets the body of the response after datatable entry is successfully deleted created

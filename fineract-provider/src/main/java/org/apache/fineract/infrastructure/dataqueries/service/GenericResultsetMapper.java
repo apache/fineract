@@ -142,7 +142,7 @@ public final class GenericResultsetMapper {
         };
     }
 
-    private static Object toGenericValue(final Object value) {
+    static Object toGenericValue(final Object value) {
         if (value instanceof LocalDate date) {
             return List.of(date.get(ChronoField.YEAR_OF_ERA), date.getMonthValue(), date.getDayOfMonth());
         }

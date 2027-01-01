@@ -22,8 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.UriInfo;
+import java.util.Map;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
@@ -52,7 +54,7 @@ public class CreateDatatableEntryCommandStrategyTest {
         final String responseBody = "{\"resourceId\":193}";
 
         given(testContext.datatablesApiResource.createDatatableEntry(eq(datatableName), eq(loanId), eq(request.getBody())))
-                .willReturn(responseBody);
+                .willReturn(Map.of("resourceId", 193));
 
         // when
         final BatchResponse response = testContext.subjectToTest.execute(request, testContext.uriInfo);
@@ -114,7 +116,7 @@ public class CreateDatatableEntryCommandStrategyTest {
 
         TestContext() {
             MockitoAnnotations.openMocks(this);
-            subjectToTest = new CreateDatatableEntryCommandStrategy(datatablesApiResource);
+            subjectToTest = new CreateDatatableEntryCommandStrategy(datatablesApiResource, new ObjectMapper());
         }
     }
 }

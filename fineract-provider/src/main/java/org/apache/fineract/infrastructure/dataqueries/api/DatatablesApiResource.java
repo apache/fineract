@@ -50,12 +50,12 @@ import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId
 import org.apache.fineract.infrastructure.core.api.ApiParameterHelper;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
-import org.apache.fineract.infrastructure.core.serialization.ToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.service.PagedLocalRequest;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
 import org.apache.fineract.infrastructure.dataqueries.data.GenericResultsetData;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableQueryPageMapper;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableReadService;
+import org.apache.fineract.infrastructure.dataqueries.service.DatatableWriteResponseMapper;
 import org.apache.fineract.infrastructure.dataqueries.service.DatatableWriteService;
 import org.apache.fineract.infrastructure.dataqueries.service.GenericResultsetMapper;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
@@ -79,7 +79,6 @@ public class DatatablesApiResource {
     private final PlatformSecurityContext context;
     private final DatatableReadService datatableReadService;
     private final DatatableWriteService datatableWriteService;
-    private final ToApiJsonSerializer<GenericResultsetData> toApiJsonSerializer;
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
 
     @GET
@@ -332,7 +331,7 @@ public class DatatablesApiResource {
             "Business_Description". So you shouldn't have both "versions" in any data table.""")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = String.class)), description = "{\n  \"BusinessDescription\": \"Livestock sales\",\n  \"Comment\": \"First comment made\",\n  \"Education_cv\": \"Primary\",\n  \"Gender_cd\": 6,\n  \"HighestRatePaid\": 8.5,\n  \"NextVisit\": \"01 October 2012\",\n  \"YearsinBusiness\": 5,\n  \"dateFormat\": \"dd MMMM yyyy\",\n  \"locale\": \"en\"\n}")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = DatatablesApiResourceSwagger.PostDataTablesAppTableIdResponse.class)))
-    public String createDatatableEntry(@PathParam("datatable") @Parameter(description = "datatable") final String datatable,
+    public Map<String, Object> createDatatableEntry(@PathParam("datatable") @Parameter(description = "datatable") final String datatable,
             @PathParam("apptableId") @Parameter(description = "apptableId") final Long apptableId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
@@ -343,7 +342,7 @@ public class DatatablesApiResource {
 
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.toApiJsonSerializer.serialize(result);
+        return DatatableWriteResponseMapper.toResponse(result);
     }
 
     @PUT
@@ -353,7 +352,8 @@ public class DatatablesApiResource {
     @Operation(summary = "Update Entry in Data Table (One to One)", description = "Updates the row (if it exists) of the data table.")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = String.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = DatatablesApiResourceSwagger.PutDataTablesAppTableIdResponse.class)))
-    public String updateDatatableEntryOnetoOne(@PathParam("datatable") @Parameter(description = "datatable") final String datatable,
+    public Map<String, Object> updateDatatableEntryOnetoOne(
+            @PathParam("datatable") @Parameter(description = "datatable") final String datatable,
             @PathParam("apptableId") @Parameter(description = "apptableId") final Long apptableId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
 
@@ -364,7 +364,7 @@ public class DatatablesApiResource {
 
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.toApiJsonSerializer.serialize(result);
+        return DatatableWriteResponseMapper.toResponse(result);
     }
 
     @PUT
@@ -376,7 +376,8 @@ public class DatatablesApiResource {
             refuses an entry id.""")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = String.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = DatatablesApiResourceSwagger.PutDataTablesAppTableIdDatatableIdResponse.class)))
-    public String updateDatatableEntryOneToMany(@PathParam("datatable") @Parameter(description = "datatable") final String datatable,
+    public Map<String, Object> updateDatatableEntryOneToMany(
+            @PathParam("datatable") @Parameter(description = "datatable") final String datatable,
             @PathParam("apptableId") @Parameter(description = "apptableId") final Long apptableId,
             @PathParam("datatableId") @Parameter(description = "datatableId") final Long datatableId,
             @Parameter(hidden = true) final String apiRequestBodyAsJson) {
@@ -388,7 +389,7 @@ public class DatatablesApiResource {
 
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.toApiJsonSerializer.serialize(result);
+        return DatatableWriteResponseMapper.toResponse(result);
     }
 
     @DELETE
@@ -398,7 +399,7 @@ public class DatatablesApiResource {
             Deletes the entry (if it exists) for data tables that are one-to-one with the application table. \
             Deletes the entries (if they exist) for data tables that are one-to-many with the application table.""")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = DatatablesApiResourceSwagger.DeleteDataTablesDatatableAppTableIdResponse.class)))
-    public String deleteDatatableEntries(@PathParam("datatable") @Parameter(description = "datatable") final String datatable,
+    public Map<String, Object> deleteDatatableEntries(@PathParam("datatable") @Parameter(description = "datatable") final String datatable,
             @PathParam("apptableId") @Parameter(description = "apptableId") final Long apptableId) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder() //
@@ -407,7 +408,7 @@ public class DatatablesApiResource {
 
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.toApiJsonSerializer.serialize(result);
+        return DatatableWriteResponseMapper.toResponse(result);
     }
 
     @DELETE
@@ -417,7 +418,8 @@ public class DatatablesApiResource {
             Deletes the entry for data tables that are one to many with the application table. An entry that does not belong to \
             apptableId is not found. A data table that is one-to-one with the application table refuses an entry id.""")
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = DatatablesApiResourceSwagger.DeleteDataTablesDatatableAppTableIdDatatableIdResponse.class)))
-    public String deleteDatatableEntry(@PathParam("datatable") @Parameter(description = "datatable", example = "{}") final String datatable,
+    public Map<String, Object> deleteDatatableEntry(
+            @PathParam("datatable") @Parameter(description = "datatable", example = "{}") final String datatable,
             @PathParam("apptableId") @Parameter(description = "apptableId") final Long apptableId,
             @PathParam("datatableId") @Parameter(description = "datatableId") final Long datatableId) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder() //
@@ -426,6 +428,6 @@ public class DatatablesApiResource {
 
         final CommandProcessingResult result = this.commandsSourceWritePlatformService.logCommandSource(commandRequest);
 
-        return this.toApiJsonSerializer.serialize(result);
+        return DatatableWriteResponseMapper.toResponse(result);
     }
 }
