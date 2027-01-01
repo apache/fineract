@@ -19,14 +19,13 @@
 package org.apache.fineract.portfolio.loanproduct.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.List;
 import java.util.Set;
@@ -35,9 +34,8 @@ import org.apache.fineract.accounting.producttoaccountmapping.service.ProductToG
 import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
 import org.apache.fineract.infrastructure.codes.service.CodeValueReadPlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.dataqueries.data.DatatableData;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
 import org.apache.fineract.infrastructure.dataqueries.data.StatusEnum;
@@ -50,7 +48,6 @@ import org.apache.fineract.portfolio.delinquency.service.DelinquencyReadPlatform
 import org.apache.fineract.portfolio.floatingrates.service.FloatingRatesReadService;
 import org.apache.fineract.portfolio.fund.service.FundReadPlatformService;
 import org.apache.fineract.portfolio.loanproduct.data.LoanProductData;
-import org.apache.fineract.portfolio.loanproduct.productmix.data.ProductMixData;
 import org.apache.fineract.portfolio.loanproduct.productmix.service.ProductMixReadPlatformService;
 import org.apache.fineract.portfolio.loanproduct.service.LoanDropdownReadPlatformService;
 import org.apache.fineract.portfolio.loanproduct.service.LoanProductReadPlatformService;
@@ -60,7 +57,6 @@ import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -75,60 +71,59 @@ class LoanProductsApiResourceTemplateDatatablesTest {
     @Mock
     private LoanProductReadPlatformService loanProductReadPlatformService;
     @Mock
-    private DefaultToApiJsonSerializer<LoanProductData> toApiJsonSerializer;
-    @Mock
-    private ApiRequestParameterHelper apiRequestParameterHelper;
-    @Mock
     private EntityDatatableChecksReadService entityDatatableChecksReadService;
     @Mock
     private UriInfo uriInfo;
+    @Mock
+    private ContainerRequestContext requestContext;
 
     private LoanProductsApiResource resource;
 
     @BeforeEach
     void setUp() {
         resource = new LoanProductsApiResource(context, loanProductReadPlatformService, mock(ChargeReadService.class),
-                mock(CurrencyReadPlatformService.class), mock(FundReadPlatformService.class), toApiJsonSerializer,
-                apiRequestParameterHelper, mock(LoanDropdownReadPlatformService.class),
-                mock(PortfolioCommandSourceWritePlatformService.class), mock(ProductToGLAccountMappingReadPlatformService.class),
-                mock(AccountingDropdownReadPlatformService.class),
-                (DefaultToApiJsonSerializer<ProductMixData>) mock(DefaultToApiJsonSerializer.class),
+                mock(CurrencyReadPlatformService.class), mock(FundReadPlatformService.class), mock(ApiRequestParameterHelper.class),
+                mock(LoanDropdownReadPlatformService.class), mock(PortfolioCommandSourceWritePlatformService.class),
+                mock(ProductToGLAccountMappingReadPlatformService.class), mock(AccountingDropdownReadPlatformService.class),
                 mock(ProductMixReadPlatformService.class), mock(DropdownReadPlatformService.class), mock(PaymentTypeReadService.class),
                 mock(FloatingRatesReadService.class), mock(RateReadService.class), mock(ConfigurationDomainService.class),
                 mock(DelinquencyReadPlatformService.class), mock(CodeValueReadPlatformService.class), entityDatatableChecksReadService);
+    }
 
+    private void stubDefaultTemplateContext() {
         when(context.authenticatedUser()).thenReturn(appUser);
-        when(uriInfo.getQueryParameters()).thenReturn(new MultivaluedHashMap<>());
         when(loanProductReadPlatformService.retrieveNewLoanProductDetails())
                 .thenReturn(LoanProductData.sensibleDefaultsForNewLoanProductCreation());
-        when(toApiJsonSerializer.serialize(any(), any(LoanProductData.class), any(Set.class))).thenReturn("{}");
     }
 
     @Test
     void templateCarriesTheLoanProductCreateCheckDatatables() {
+        stubDefaultTemplateContext();
         final List<DatatableData> createCheckDatatables = List
                 .of(DatatableData.create("m_product_loan", "dt_loan_product_extra", null, List.of()));
         when(entityDatatableChecksReadService.retrieveTemplates(StatusEnum.CREATE.getValue(), EntityTables.LOAN_PRODUCT.getName(), null))
                 .thenReturn(createCheckDatatables);
 
-        resource.retrieveTemplate(uriInfo, false);
+        final LoanProductData result = (LoanProductData) resource.retrieveTemplate(uriInfo, false, requestContext);
 
-        final ArgumentCaptor<LoanProductData> data = ArgumentCaptor.forClass(LoanProductData.class);
-        final ArgumentCaptor<Set<String>> parameters = ArgumentCaptor.forClass(Set.class);
-        verify(toApiJsonSerializer).serialize((ApiRequestJsonSerializationSettings) any(), data.capture(), parameters.capture());
-        assertEquals(createCheckDatatables, data.getValue().getDatatables());
-        assertTrue(parameters.getValue().contains("datatables"));
+        assertEquals(createCheckDatatables, result.getDatatables());
     }
 
     @Test
     void templateHasNoDatatablesWhenNoCreateCheckExists() {
+        stubDefaultTemplateContext();
         when(entityDatatableChecksReadService.retrieveTemplates(StatusEnum.CREATE.getValue(), EntityTables.LOAN_PRODUCT.getName(), null))
                 .thenReturn(null);
 
-        resource.retrieveTemplate(uriInfo, false);
+        final LoanProductData result = (LoanProductData) resource.retrieveTemplate(uriInfo, false, requestContext);
 
-        final ArgumentCaptor<LoanProductData> data = ArgumentCaptor.forClass(LoanProductData.class);
-        verify(toApiJsonSerializer).serialize((ApiRequestJsonSerializationSettings) any(), data.capture(), any(Set.class));
-        assertNull(data.getValue().getDatatables());
+        assertNull(result.getDatatables());
+    }
+
+    @Test
+    void partialResponseParametersIncludeDatatables() {
+        final PartialResponseParameters annotation = LoanProductsApiResource.class.getAnnotation(PartialResponseParameters.class);
+        assertNotNull(annotation);
+        assertTrue(Set.of(annotation.value()).contains("datatables"));
     }
 }

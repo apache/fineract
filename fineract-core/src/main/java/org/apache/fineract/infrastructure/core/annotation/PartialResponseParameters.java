@@ -41,5 +41,11 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface PartialResponseParameters {
 
+    /**
+     * Request property through which a resource method can declare the supported parameters of the response it is
+     * returning, when they depend on the request. It takes precedence over {@link PartialResponseParameters}.
+     */
+    String SUPPORTED_PARAMETERS_PROPERTY = PartialResponseParameters.class.getName() + ".supportedParameters";
+
     String[] value();
 }

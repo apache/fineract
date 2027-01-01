@@ -28,6 +28,8 @@ import jakarta.ws.rs.core.UriInfo;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.fineract.batch.domain.BatchRequest;
 import org.apache.fineract.batch.domain.BatchResponse;
+import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
+import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.portfolio.loanaccount.rescheduleloan.api.RescheduleLoansApiResource;
 import org.apache.http.HttpStatus;
 import org.junit.jupiter.api.Test;
@@ -47,8 +49,10 @@ public class CreateLoanRescheduleRequestCommandStrategyTest {
         final TestContext testContext = new TestContext();
         final BatchRequest batchRequest = getBatchRequest();
         final String responseBody = "myResponseBody";
+        final CommandProcessingResult result = CommandProcessingResult.empty();
 
-        when(testContext.rescheduleLoansApiResource.createLoanRescheduleRequest(batchRequest.getBody())).thenReturn(responseBody);
+        when(testContext.rescheduleLoansApiResource.createLoanRescheduleRequest(batchRequest.getBody())).thenReturn(result);
+        when(testContext.toApiJsonSerializer.serialize(result)).thenReturn(responseBody);
 
         BatchResponse batchResponse = testContext.subjectToTest.execute(batchRequest, testContext.uriInfo);
 
@@ -98,6 +102,12 @@ public class CreateLoanRescheduleRequestCommandStrategyTest {
         private RescheduleLoansApiResource rescheduleLoansApiResource;
 
         /**
+         * Mock to api json serializer.
+         */
+        @Mock
+        private DefaultToApiJsonSerializer<CommandProcessingResult> toApiJsonSerializer;
+
+        /**
          * The {@link CreateLoanRescheduleRequestCommandStrategy} under test.
          */
         private final CreateLoanRescheduleRequestCommandStrategy subjectToTest;
@@ -107,7 +117,7 @@ public class CreateLoanRescheduleRequestCommandStrategyTest {
          */
         TestContext() {
             MockitoAnnotations.openMocks(this);
-            subjectToTest = new CreateLoanRescheduleRequestCommandStrategy(rescheduleLoansApiResource);
+            subjectToTest = new CreateLoanRescheduleRequestCommandStrategy(rescheduleLoansApiResource, toApiJsonSerializer);
         }
     }
 }

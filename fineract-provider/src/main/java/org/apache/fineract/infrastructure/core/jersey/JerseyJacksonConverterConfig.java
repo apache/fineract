@@ -30,6 +30,7 @@ import org.apache.fineract.infrastructure.core.jersey.converter.JsonConverter;
 import org.apache.fineract.infrastructure.core.jersey.serializer.DataqueriesJacksonMixins;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonDeserializerAdapter;
 import org.apache.fineract.infrastructure.core.jersey.serializer.JacksonSerializerAdapter;
+import org.apache.fineract.infrastructure.core.jersey.serializer.LoanApiJacksonMixins;
 import org.apache.fineract.infrastructure.core.jersey.serializer.SecurityApiJacksonMixins;
 import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JacksonLocalDateArrayModule;
 import org.springframework.context.annotation.Bean;
@@ -55,6 +56,7 @@ public class JerseyJacksonConverterConfig {
                 .featuresToEnable(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS) //
                 .mixIns(DataqueriesJacksonMixins.MIXINS) //
                 .mixIns(SecurityApiJacksonMixins.MIXINS) //
+                .mixIns(LoanApiJacksonMixins.MIXINS) //
                 .build(); //
         objectMapper.registerModule(new JacksonLocalDateArrayModule());
         return objectMapper;
