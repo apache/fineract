@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.fund.starter;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.fund.domain.FundRepository;
 import org.apache.fineract.portfolio.fund.serialization.FundCommandFromApiJsonDeserializer;
@@ -35,8 +36,9 @@ public class FundConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(FundReadPlatformService.class)
-    public FundReadPlatformService fundReadPlatformService(JdbcTemplate jdbcTemplate, PlatformSecurityContext context) {
-        return new FundReadPlatformServiceImpl(jdbcTemplate, context);
+    public FundReadPlatformService fundReadPlatformService(JdbcTemplate jdbcTemplate, PlatformSecurityContext context,
+            SQLQueryFactory queryFactory) {
+        return new FundReadPlatformServiceImpl(jdbcTemplate, context, queryFactory);
     }
 
     @Bean
