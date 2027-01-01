@@ -41,6 +41,7 @@ public class FeignSmsCampaignHelper {
 
     public static final String DATE_FORMAT = "dd MMMM yyyy";
     private static final String DATE_TIME_FORMAT = "dd MMMM yyyy HH:mm:ss";
+    private static final long DIRECT_TRIGGER_TYPE = 1L;
     private static final long SCHEDULED_TRIGGER_TYPE = 2L;
     private static final String MESSAGE = "Hi, this is from integtration tests runner";
 
@@ -71,6 +72,13 @@ public class FeignSmsCampaignHelper {
     public Long createCampaign(String reportName, long triggerType, String campaignName) {
         return ok(() -> fineractClient.defaultApi().createSmsCampaign(creationRequest(reportName, triggerType, campaignName)))
                 .getResourceId();
+    }
+
+    /** Creates a direct campaign for the clients of one office, whichever loan officer they have. */
+    public Long createDirectCampaignForOffice(String reportName, String campaignName, Long officeId, String message) {
+        SmsCampaignCreationDto request = creationRequest(reportName, DIRECT_TRIGGER_TYPE, campaignName).message(message)
+                .paramValue(new SmsCampaignParamReq().officeId(officeId.intValue()).loanOfficerId(-1).reportName(reportName));
+        return ok(() -> fineractClient.defaultApi().createSmsCampaign(request)).getResourceId();
     }
 
     public CallFailedRuntimeException createCampaignExpectingError(String reportName, long triggerType, String campaignName) {

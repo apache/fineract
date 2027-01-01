@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements. See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership. The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations
+    under the License.
+
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.3.xsd">
+
+    <!--
+        PostgreSQL lower-cases an alias that is not quoted, so "AS mobileNo" came back as "mobileno". SMS campaigns read
+        the "mobileNo" column, found nothing and skipped every client without an error. The aliases are now quoted and
+        have the names the MySQL copy uses.
+
+        Only the outer select list, the part before the first FROM, is changed: names such as loanId are also aliases
+        inside subqueries, where they are used without quotes. An alias that is already quoted does not match, so a
+        report a bank has corrected itself is left as it is. Happy Birthday was fixed in part 0293.
+    -->
+    <changeSet author="fineract" id="postgresql-sms-reports-quote-aliases" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = regexp_replace(left(report_sql, strpos(lower(translate(report_sql, E'\n\r\t', '   ')), ' from ')),
+                    '\m([Aa][Ss])\s+([A-Za-z]*[a-z][A-Z][A-Za-z]*)\M', '\1 "\2"', 'g')
+                || substr(report_sql, strpos(lower(translate(report_sql, E'\n\r\t', '   ')), ' from ') + 1)
+            WHERE report_type = 'SMS' AND report_name IN ('Prospective Clients', 'Active Loan Clients', 'Loan in arrears',
+                'Loan payments due', 'Dormant Prospects', 'Active group leaders', 'Loan payments due (Overdue Loans)',
+                'Loan payments received (Active Loans)', 'Loan payments received (Overdue Loans)', 'Loan fully repaid',
+                'Loan outstanding after final instalment date', 'Loan Repayment', 'Loan Approved', 'Loan Rejected',
+                'Client Rejected', 'Client Activated', 'Savings Rejected', 'Savings Activated', 'Savings Deposit',
+                'Savings Withdrawal')
+        </sql>
+    </changeSet>
+
+    <!-- The PostgreSQL copy of Active Clients had these aliases in lower case, so there is no capital letter to match. -->
+    <changeSet author="fineract" id="postgresql-active-clients-sms-report-aliases" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(report_sql,
+                'AS firstname', 'AS "firstName"'), 'AS middlename', 'AS "middleName"'), 'AS lastname', 'AS "lastName"'),
+                'AS fullname', 'AS "fullName"'), 'AS mobileno', 'AS "mobileNo"'), 'AS officename', 'AS "officeName"'),
+                'AS officenumber', 'AS "officeNumber"')
+            WHERE report_name = 'Active Clients' AND report_type = 'SMS'
+        </sql>
+    </changeSet>
+
+    <!-- A stray 9 before the parameter ("BETWEEN 9?") made this report a syntax error on PostgreSQL. -->
+    <changeSet author="fineract" id="postgresql-loan-payments-received-active-loans-sms-report" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(report_sql, 'BETWEEN 9${fromX} AND', 'BETWEEN ${fromX} AND')
+            WHERE report_name = 'Loan payments received (Active Loans)' AND report_type = 'SMS'
+        </sql>
+    </changeSet>
+
+    <!--
+        Part 0020 renamed m_loan_transaction.createdby_id to created_by, but this report kept the old name in the
+        MySQL copy, so it failed on MySQL and MariaDB.
+    -->
+    <changeSet author="fineract" id="mysql-loan-payments-received-active-loans-sms-report" context="mysql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(report_sql, 'lt.createdby_id', 'lt.created_by')
+            WHERE report_name = 'Loan payments received (Active Loans)' AND report_type = 'SMS'
+        </sql>
+    </changeSet>
+
+    <!--
+        A campaign saves one message for each row, so these loan reports must return one row per loan. The PostgreSQL
+        copies also grouped by installment, guarantor and group, so a client whose loan has 12 installments would get the
+        same message 12 times. The MySQL copies select columns that are not in their GROUP BY, which MySQL refuses by
+        default (ONLY_FULL_GROUP_BY) and MariaDB answers with the value of any row.
+
+        The due date is that of the last installment for a loan that is repaid or past its final installment, and the
+        oldest one in the range for "Loan payments due".
+    -->
+    <changeSet author="fineract" id="loan-sms-reports-one-row-per-loan">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(report_sql,
+                ', gua.id', ''), ', g.id', ''), ', ls.id', ''),
+                'COUNT(gua.id)', 'COUNT(DISTINCT gua.id)'), 'gua.lastname AS', 'MIN(gua.lastname) AS'),
+                'g.display_name AS', 'MIN(g.display_name) AS')
+            WHERE report_type = 'SMS' AND report_name IN ('Active Loan Clients', 'Loan in arrears', 'Loan fully repaid')
+        </sql>
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(report_sql, 'ls.duedate AS', 'MAX(ls.duedate) AS')
+            WHERE report_type = 'SMS' AND report_name IN ('Loan fully repaid', 'Loan outstanding after final instalment date')
+        </sql>
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(report_sql, 'ls.duedate AS', 'MIN(ls.duedate) AS')
+            WHERE report_type = 'SMS' AND report_name = 'Loan payments due'
+        </sql>
+    </changeSet>
+
+    <!--
+        These three reports also add up the installments. Joining the guarantors and the groups of the client repeats
+        every installment, so a loan with two guarantors would show twice the amount due. The guarantors and groups are
+        read in subqueries instead.
+    -->
+    <changeSet author="fineract" id="loan-sms-reports-total-due">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(report_sql,
+                ', gua.id', ''), ', ls.id', ''),
+                'LEFT JOIN m_group_client gc ON gc.client_id = cl.id', ''),
+                'LEFT JOIN m_group_client gc ON gc.client_id = c.id', ''),
+                'LEFT JOIN m_guarantor gua ON gua.loan_id = l.id', ''),
+                'COUNT(gua.id)', '(SELECT COUNT(gua.id) FROM m_guarantor gua WHERE gua.loan_id = l.id)'),
+                'gua.lastname AS', '(SELECT MIN(gua.lastname) FROM m_guarantor gua WHERE gua.loan_id = l.id) AS')
+            WHERE report_type = 'SMS' AND report_name IN ('Loan payments due', 'Loan outstanding after final instalment date')
+        </sql>
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(report_sql,
+                ', gua.id', ''), ', g.id', ''),
+                'LEFT JOIN m_group_client gc ON gc.client_id = mc.id', ''),
+                'LEFT JOIN m_group g ON g.id = gc.group_id', ''),
+                'LEFT JOIN m_guarantor gua ON gua.loan_id = ml.id', ''),
+                'COUNT(gua.id)', '(SELECT COUNT(gua.id) FROM m_guarantor gua WHERE gua.loan_id = ml.id)'),
+                'gua.lastname AS', '(SELECT MIN(gua.lastname) FROM m_guarantor gua WHERE gua.loan_id = ml.id) AS'),
+                'g.display_name AS', '(SELECT MIN(g.display_name) FROM m_group_client gc JOIN m_group g ON g.id = gc.group_id WHERE gc.client_id = mc.id) AS')
+            WHERE report_type = 'SMS' AND report_name = 'Loan payments due (Overdue Loans)'
+        </sql>
+    </changeSet>
+
+    <!-- "of" is a reserved word in MySQL 8, so it cannot be the alias of m_office. -->
+    <changeSet author="fineract" id="mysql-loan-payments-due-sms-report-alias" context="mysql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(report_sql, 'm_office of', 'm_office mo'), 'of.', 'mo.')
+            WHERE report_name = 'Loan payments due' AND report_type = 'SMS'
+        </sql>
+    </changeSet>
+
+    <!-- Returned one row for each amount ever paid on the loan. Uses the latest transaction, like the MySQL copy below. -->
+    <changeSet author="fineract" id="postgresql-loan-repayment-sms-report-latest-transaction" context="postgresql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(report_sql, 'group by mlt.loan_id, mlt.id',
+                'and mlt.id = (select max(lt.id) from m_loan_transaction lt where lt.loan_id = mlt.loan_id and lt.is_reversed = false)')
+            WHERE report_name = 'Loan Repayment' AND report_type = 'SMS'
+        </sql>
+    </changeSet>
+
+    <!-- Uses the latest transaction of the loan, and groups the clients like the PostgreSQL copy. -->
+    <changeSet author="fineract" id="mysql-loan-repayment-sms-report-group-by" context="mysql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(REPLACE(report_sql,
+                'group by mlt.loan_id', 'and mlt.id = (select max(lt.id) from m_loan_transaction lt where lt.loan_id = mlt.loan_id and lt.is_reversed = 0)'),
+                'group by ml.id', 'group by ml.id, mc.id, mc.firstname, mc.middlename, mc.lastname, mc.display_name, mc.mobile_no, mc.group_name, mlt.amountPaid')
+            WHERE report_name = 'Loan Repayment' AND report_type = 'SMS'
+        </sql>
+    </changeSet>
+
+    <!--
+        The reports look for one savings transaction, but kept only one transaction of each account before looking, so on
+        MariaDB they could miss it.
+    -->
+    <changeSet author="fineract" id="mysql-savings-transaction-sms-reports-group-by" context="mysql">
+        <sql>
+            UPDATE stretchy_report
+            SET report_sql = REPLACE(report_sql, 'GROUP BY st.savings_account_id', 'GROUP BY st.id')
+            WHERE report_name IN ('Savings Deposit', 'Savings Withdrawal') AND report_type = 'SMS'
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>
