@@ -56,7 +56,6 @@ import org.apache.fineract.portfolio.loanaccount.data.LoanApprovalData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanChargeData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanCollateralManagementData;
 import org.apache.fineract.portfolio.loanaccount.data.LoanTransactionData;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleTransactionProcessorFactory;
 import org.apache.fineract.portfolio.loanaccount.exception.InvalidAmountOfCollateralQuantity;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanTransactionProcessingStrategyNotFoundException;
@@ -298,16 +297,10 @@ public class LoanImportHandler implements ImportHandler {
                 EnumOptionData chargeOneAmountTypeEnum = ImportHandlerUtils
                         .getChargeAmountTypeEnum(ImportHandlerUtils.readAsString(LoanConstants.CHARGE_AMOUNT_TYPE_1, row));
 
-                BigDecimal chargeAmount;
                 BigDecimal amountOrPercentage = BigDecimal.valueOf(ImportHandlerUtils.readAsDouble(LoanConstants.CHARGE_AMOUNT_1, row));
-                if (chargeOneAmountTypeEnum.getValue().equalsIgnoreCase("1")) {
-                    chargeAmount = amountOrPercentage;
-                } else {
-                    chargeAmount = LoanCharge.percentageOf(principal, amountOrPercentage);
-                }
 
                 charges.add(new LoanChargeData(chargeOneId,
-                        ImportHandlerUtils.readAsDate(LoanConstants.CHARGE_DUE_DATE_1, row, dateFormat, locale), chargeAmount,
+                        ImportHandlerUtils.readAsDate(LoanConstants.CHARGE_DUE_DATE_1, row, dateFormat, locale), amountOrPercentage,
                         chargeOneAmountTypeEnum, chargeOneTimeTypeEnum));
             } else {
                 charges.add(new LoanChargeData(chargeOneId,
@@ -322,16 +315,10 @@ public class LoanImportHandler implements ImportHandler {
                 EnumOptionData chargeTwoAmountTypeEnum = ImportHandlerUtils
                         .getChargeAmountTypeEnum(ImportHandlerUtils.readAsString(LoanConstants.CHARGE_AMOUNT_TYPE_2, row));
 
-                BigDecimal chargeAmount;
                 BigDecimal amountOrPercentage = BigDecimal.valueOf(ImportHandlerUtils.readAsDouble(LoanConstants.CHARGE_AMOUNT_2, row));
-                if (chargeTwoTimeTypeEnum.getValue().equalsIgnoreCase("1")) {
-                    chargeAmount = amountOrPercentage;
-                } else {
-                    chargeAmount = LoanCharge.percentageOf(principal, amountOrPercentage);
-                }
 
                 charges.add(new LoanChargeData(chargeTwoId,
-                        ImportHandlerUtils.readAsDate(LoanConstants.CHARGE_DUE_DATE_2, row, dateFormat, locale), chargeAmount,
+                        ImportHandlerUtils.readAsDate(LoanConstants.CHARGE_DUE_DATE_2, row, dateFormat, locale), amountOrPercentage,
                         chargeTwoAmountTypeEnum, chargeTwoTimeTypeEnum));
             } else {
                 charges.add(new LoanChargeData(chargeTwoId,
