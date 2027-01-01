@@ -24,4 +24,6 @@ import java.util.List;
 public interface CustomExternalEventRepository {
 
     void markEventsSent(List<Long> ids, OffsetDateTime sentAt);
+
+    void markEventFailed(Long id, String errorMessage);
 }

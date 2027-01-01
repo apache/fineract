@@ -106,6 +106,21 @@ class CustomExternalEventRepositoryDatabaseTest extends QuerydslDatabaseTest {
     }
 
     @Test
+    void marksOnlyTheRequestedEventAsFailed() {
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> underTest.markEventFailed(eventIds.get(1), "RecordTooLargeException: too large"));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(idsWithStatus("FAILED")).containsExactly(eventIds.get(1));
+            assertThat(idsWithStatus("TO_BE_SENT")).containsExactlyInAnyOrder(eventIds.get(0), eventIds.get(2), eventIds.get(3));
+            assertThat(queryFactory.select(mExternalEvent.id).from(mExternalEvent)
+                    .where(mExternalEvent.id.in(eventIds), mExternalEvent.errorMessage.eq("RecordTooLargeException: too large")).fetch())
+                    .containsExactly(eventIds.get(1));
+            assertThat(sentAtOf(eventIds.get(1))).containsOnlyNulls();
+        });
+    }
+
+    @Test
     void joinsTheSurroundingTransaction() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             underTest.markEventsSent(eventIds, SENT_AT);

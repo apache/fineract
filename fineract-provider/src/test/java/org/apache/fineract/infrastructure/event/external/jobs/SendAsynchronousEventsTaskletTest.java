@@ -21,7 +21,9 @@ package org.apache.fineract.infrastructure.event.external.jobs;
 import static org.assertj.core.api.AssertionsForInterfaceTypes.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,7 +49,10 @@ import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.event.external.exception.AcknowledgementTimeoutException;
 import org.apache.fineract.infrastructure.event.external.exception.ExternalEventMarkAsSentException;
+import org.apache.fineract.infrastructure.event.external.exception.ExternalEventSendException;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventMessage;
 import org.apache.fineract.infrastructure.event.external.producer.ExternalEventProducer;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventSendResult;
 import org.apache.fineract.infrastructure.event.external.repository.ExternalEventRepository;
 import org.apache.fineract.infrastructure.event.external.repository.domain.ExternalEventView;
 import org.apache.fineract.infrastructure.event.external.service.message.MessageFactory;
@@ -114,6 +119,8 @@ class SendAsynchronousEventsTaskletTest {
         taskExecutor.initialize();
         when(transactionTemplate.execute(ArgumentMatchers.any()))
                 .thenAnswer(invocation -> invocation.<TransactionCallback<Boolean>>getArgument(0).doInTransaction(transactionStatus));
+        when(eventProducer.sendEvents(ArgumentMatchers.any()))
+                .thenAnswer(invocation -> ExternalEventSendResult.allSent(invocation.getArgument(0)));
         underTest = new SendAsynchronousEventsTasklet(fineractProperties, repository, eventProducer, messageFactory, byteBufferConverter,
                 configurationDomainService, transactionTemplate, taskExecutor);
     }
@@ -218,7 +225,13 @@ class SendAsynchronousEventsTaskletTest {
         resultStatus = underTest.execute(stepContribution, chunkContext);
         // then
         verify(messageFactory).createMessage(Mockito.any());
-        verify(eventProducer).sendEvents(Map.of(-1L, List.of(byteMsg)));
+        ArgumentCaptor<Map<Long, List<ExternalEventMessage>>> partitions = ArgumentCaptor.captor();
+        verify(eventProducer).sendEvents(partitions.capture());
+        assertThat(partitions.getValue()).containsOnlyKeys(-1L);
+        assertThat(partitions.getValue().get(-1L)).singleElement().satisfies(message -> {
+            assertThat(message.getEventId()).isEqualTo(events.getFirst().getId());
+            assertThat(message.getPayload()).isSameAs(byteMsg);
+        });
         Awaitility.await().atMost(10L, TimeUnit.SECONDS).untilAsserted(() -> {
             verify(repository).markEventsSent(Mockito.eq(events.stream().map(ExternalEventView::getId).toList()), Mockito.any());
         });
@@ -275,6 +288,89 @@ class SendAsynchronousEventsTaskletTest {
         assertThat(thrown.getCause()).isInstanceOf(ExecutionException.class);
         assertThat(thrown.getCause().getCause()).isSameAs(dbError);
         verify(eventProducer).sendEvents(Mockito.any());
+    }
+
+    @Test
+    public void givenRejectedEventThenItIsMarkedAsFailedAndTheJobSucceeds() {
+        // given
+        List<ExternalEventView> events = queueEvents(1L, 1L, 1L);
+        doReturn(Map.of(id(events, 0), ExternalEventSendResult.sent(), id(events, 1),
+                ExternalEventSendResult.rejected(new RuntimeException("wrapper", new IllegalArgumentException("too large"))), id(events, 2),
+                ExternalEventSendResult.sent())).when(eventProducer).sendEvents(Mockito.any());
+        // when
+        resultStatus = underTest.execute(stepContribution, chunkContext);
+        // then
+        assertEquals(RepeatStatus.FINISHED, resultStatus);
+        verify(repository).markEventsSent(Mockito.eq(List.of(id(events, 0), id(events, 2))), Mockito.any());
+        verify(repository).markEventFailed(id(events, 1), "IllegalArgumentException: too large");
+    }
+
+    @Test
+    public void givenEventToRetryThenLaterEventsOfTheAggregateStayQueuedAndTheJobFails() {
+        // given: aggregate 1 has a sent, a retried, a sent and a rejected event, aggregate 2 has a sent event
+        List<ExternalEventView> events = queueEvents(1L, 1L, 1L, 1L, 2L);
+        RuntimeException outage = new RuntimeException("outage");
+        doReturn(Map.of(id(events, 0), ExternalEventSendResult.sent(), id(events, 1), ExternalEventSendResult.retry(outage), id(events, 2),
+                ExternalEventSendResult.sent(), id(events, 3), ExternalEventSendResult.rejected(new RuntimeException("bad")), id(events, 4),
+                ExternalEventSendResult.sent())).when(eventProducer).sendEvents(Mockito.any());
+        // when
+        ExternalEventSendException thrown = assertThrows(ExternalEventSendException.class,
+                () -> underTest.execute(stepContribution, chunkContext));
+        // then
+        assertThat(thrown).hasCause(outage);
+        verify(repository).markEventsSent(Mockito.eq(List.of(id(events, 0), id(events, 4))), Mockito.any());
+        verify(repository).markEventFailed(id(events, 3), "RuntimeException: bad");
+    }
+
+    @Test
+    public void givenEventWithoutResultThenItStaysQueuedAndTheJobFails() {
+        // given
+        List<ExternalEventView> events = queueEvents(1L, 2L);
+        doReturn(Map.of(id(events, 0), ExternalEventSendResult.sent())).when(eventProducer).sendEvents(Mockito.any());
+        // when & then
+        assertThrows(ExternalEventSendException.class, () -> underTest.execute(stepContribution, chunkContext));
+        verify(repository).markEventsSent(Mockito.eq(List.of(id(events, 0))), Mockito.any());
+        verify(repository, never()).markEventFailed(Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void givenEventThatCannotBeSerializedThenOnlyThatEventFails() {
+        // given
+        List<ExternalEventView> events = queueEvents(1L, 1L);
+        // the type is mandatory in the schema
+        when(messageFactory.createMessage(events.getFirst())).thenReturn(new MessageV1());
+        // when
+        resultStatus = underTest.execute(stepContribution, chunkContext);
+        // then
+        assertEquals(RepeatStatus.FINISHED, resultStatus);
+        verify(repository).markEventsSent(Mockito.eq(List.of(id(events, 1))), Mockito.any());
+        verify(repository).markEventFailed(Mockito.eq(id(events, 0)), Mockito.anyString());
+    }
+
+    @Test
+    public void givenEventThatCannotBeReadThenNothingIsMarkedAsFailed() {
+        // given
+        queueEvents(1L);
+        RuntimeException dbError = new RuntimeException("Database error while reading the event");
+        when(messageFactory.createMessage(Mockito.any())).thenThrow(dbError);
+        // when & then
+        assertThat(assertThrows(RuntimeException.class, () -> underTest.execute(stepContribution, chunkContext))).isSameAs(dbError);
+        verify(repository, never()).markEventFailed(Mockito.any(), Mockito.any());
+    }
+
+    private List<ExternalEventView> queueEvents(Long... aggregateRootIds) {
+        List<ExternalEventView> events = Arrays.stream(aggregateRootIds)
+                .map(aggregateRootId -> createExternalEventView("aType", "aCategory", "aSchema", new byte[0], "aKey", aggregateRootId))
+                .toList();
+        when(repository.findByStatusOrderByBusinessDateAscIdAsc(Mockito.any(), Mockito.any())).thenReturn(events);
+        when(messageFactory.createMessage(Mockito.any())).thenReturn(new MessageV1(1L, "aSource", "aType", "nocategory", "aCreateDate",
+                "aBusinessDate", "aTenantId", "anidempotencyKey", "aSchema", ByteBuffer.wrap("dummy".getBytes(StandardCharsets.UTF_8))));
+        when(byteBufferConverter.convert(Mockito.any(ByteBuffer.class))).thenReturn(new byte[0]);
+        return events;
+    }
+
+    private Long id(List<ExternalEventView> events, int index) {
+        return events.get(index).getId();
     }
 
     private ExternalEventView createExternalEventView(String type, String category, String schema, byte[] data, String idempotencyKey,

@@ -31,5 +31,8 @@ import org.springframework.stereotype.Component;
 public class NoopExternalEventProducer implements ExternalEventProducer {
 
     @Override
-    public void sendEvents(Map<Long, List<byte[]>> messages) throws AcknowledgementTimeoutException {}
+    public Map<Long, ExternalEventSendResult> sendEvents(Map<Long, List<ExternalEventMessage>> partitions)
+            throws AcknowledgementTimeoutException {
+        return ExternalEventSendResult.allSent(partitions);
+    }
 }

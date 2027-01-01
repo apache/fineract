@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.infrastructure.event.external.producer.jms;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
@@ -29,7 +30,6 @@ import jakarta.jms.MessageProducer;
 import jakarta.jms.Session;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -37,6 +37,8 @@ import org.apache.fineract.avro.MessageV1;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.messaging.jms.MessageFactory;
 import org.apache.fineract.infrastructure.core.service.HashingService;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventMessage;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventSendResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,17 +123,16 @@ class JMSMultiExternalEventProducerTest {
     public void testSendEventsShouldWork() throws Exception {
         // given
         byte[] msg1 = createMessage();
-        List<byte[]> messages = new ArrayList<>();
-        messages.add(msg1);
-        Map<Long, List<byte[]>> partitions = Map.of(1L, messages);
+        Map<Long, List<ExternalEventMessage>> partitions = Map.of(1L, List.of(new ExternalEventMessage(11L, msg1)));
 
         BytesMessage bytesMsg1 = Mockito.mock(BytesMessage.class);
         given(messageFactory.createByteMessage(msg1)).willReturn(bytesMsg1);
         given(hashingService.consistentHash(1L, PRODUCER_COUNT)).willReturn(0);
         // when
-        underTest.sendEvents(partitions);
+        Map<Long, ExternalEventSendResult> results = underTest.sendEvents(partitions);
         // then
         verify(producer1).send(destination, bytesMsg1);
+        assertThat(results).isEqualTo(Map.of(11L, ExternalEventSendResult.sent()));
     }
 
     @Test
@@ -140,13 +141,8 @@ class JMSMultiExternalEventProducerTest {
         byte[] msg1 = createMessage();
         byte[] msg2 = createMessage();
         byte[] msg3 = createMessage();
-        List<byte[]> messages1 = new ArrayList<>();
-        messages1.add(msg1);
-        List<byte[]> messages2 = new ArrayList<>();
-        messages2.add(msg2);
-        List<byte[]> messages3 = new ArrayList<>();
-        messages3.add(msg3);
-        Map<Long, List<byte[]>> partitions = Map.of(1L, messages1, 2L, messages2, 3L, messages3);
+        Map<Long, List<ExternalEventMessage>> partitions = Map.of(1L, List.of(new ExternalEventMessage(11L, msg1)), 2L,
+                List.of(new ExternalEventMessage(12L, msg2)), 3L, List.of(new ExternalEventMessage(13L, msg3)));
 
         BytesMessage bytesMsg1 = Mockito.mock(BytesMessage.class);
         BytesMessage bytesMsg2 = Mockito.mock(BytesMessage.class);
@@ -158,11 +154,12 @@ class JMSMultiExternalEventProducerTest {
         given(hashingService.consistentHash(2L, PRODUCER_COUNT)).willReturn(1);
         given(hashingService.consistentHash(3L, PRODUCER_COUNT)).willReturn(2);
         // when
-        underTest.sendEvents(partitions);
+        Map<Long, ExternalEventSendResult> results = underTest.sendEvents(partitions);
         // then
         verify(producer1).send(destination, bytesMsg1);
         verify(producer2).send(destination, bytesMsg2);
         verify(producer3).send(destination, bytesMsg3);
+        assertThat(results).containsOnlyKeys(11L, 12L, 13L).containsValue(ExternalEventSendResult.sent());
     }
 
     private byte[] createMessage() throws IOException {

@@ -42,7 +42,9 @@ import org.apache.fineract.infrastructure.core.config.TaskExecutorConstant;
 import org.apache.fineract.infrastructure.core.messaging.jms.MessageFactory;
 import org.apache.fineract.infrastructure.core.service.HashingService;
 import org.apache.fineract.infrastructure.event.external.exception.AcknowledgementTimeoutException;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventMessage;
 import org.apache.fineract.infrastructure.event.external.producer.ExternalEventProducer;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventSendResult;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -74,7 +76,8 @@ public class JMSMultiExternalEventProducer implements ExternalEventProducer {
     }
 
     @Override
-    public void sendEvents(Map<Long, List<byte[]>> partitions) throws AcknowledgementTimeoutException {
+    public Map<Long, ExternalEventSendResult> sendEvents(Map<Long, List<ExternalEventMessage>> partitions)
+            throws AcknowledgementTimeoutException {
         Map<Integer, List<byte[]>> indexedPartitions = mapPartitionsToProducers(partitions);
         measure(() -> {
             List<Pair<Session, MessageProducer>> producersWithSessions = obtainProducers();
@@ -90,6 +93,7 @@ public class JMSMultiExternalEventProducer implements ExternalEventProducer {
                 log.debug("Sent messages with {} msg/s", msgPerSec);
             }
         });
+        return ExternalEventSendResult.allSent(partitions);
     }
 
     private void closeSessions(List<Session> sessions) {
@@ -148,11 +152,11 @@ public class JMSMultiExternalEventProducer implements ExternalEventProducer {
         });
     }
 
-    private Map<Integer, List<byte[]>> mapPartitionsToProducers(Map<Long, List<byte[]>> partitions) {
+    private Map<Integer, List<byte[]>> mapPartitionsToProducers(Map<Long, List<ExternalEventMessage>> partitions) {
         Map<Integer, List<byte[]>> indexedPartitions = new HashMap<>();
-        for (Map.Entry<Long, List<byte[]>> partition : partitions.entrySet()) {
+        for (Map.Entry<Long, List<ExternalEventMessage>> partition : partitions.entrySet()) {
             Long key = partition.getKey();
-            List<byte[]> messages = partition.getValue();
+            List<byte[]> messages = partition.getValue().stream().map(ExternalEventMessage::getPayload).toList();
 
             int producerIndex = hashingService.consistentHash(key, getProducerCount());
             indexedPartitions.putIfAbsent(producerIndex, new ArrayList<>());

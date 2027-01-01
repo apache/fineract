@@ -49,6 +49,13 @@ public class CustomExternalEventRepositoryImpl implements CustomExternalEventRep
                 .set(mExternalEvent.sentAt, Timestamp.from(sentAt.toInstant())).where(idPredicate(ids)).execute();
     }
 
+    @Override
+    @Transactional
+    public void markEventFailed(final Long id, final String errorMessage) {
+        queryFactory.update(mExternalEvent).set(mExternalEvent.status, "FAILED").set(mExternalEvent.errorMessage, errorMessage)
+                .where(mExternalEvent.id.eq(id)).execute();
+    }
+
     private BooleanExpression idPredicate(final List<Long> ids) {
         // PostgreSQL uses ANY with one array parameter, so the query stays the same for any number of IDs
         // and can reuse its execution plan. MySQL and MariaDB use IN with a separate parameter for each ID.

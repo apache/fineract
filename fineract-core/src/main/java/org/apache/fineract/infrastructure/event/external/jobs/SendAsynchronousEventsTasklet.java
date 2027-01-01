@@ -24,15 +24,20 @@ import static org.apache.fineract.infrastructure.core.diagnostics.performance.Me
 
 import com.google.common.collect.Lists;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.fineract.avro.MessageV1;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
@@ -41,7 +46,10 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.event.external.config.TaskExecutorConstant;
 import org.apache.fineract.infrastructure.event.external.exception.ExternalEventMarkAsSentException;
+import org.apache.fineract.infrastructure.event.external.exception.ExternalEventSendException;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventMessage;
 import org.apache.fineract.infrastructure.event.external.producer.ExternalEventProducer;
+import org.apache.fineract.infrastructure.event.external.producer.ExternalEventSendResult;
 import org.apache.fineract.infrastructure.event.external.repository.ExternalEventRepository;
 import org.apache.fineract.infrastructure.event.external.repository.domain.ExternalEventStatus;
 import org.apache.fineract.infrastructure.event.external.repository.domain.ExternalEventView;
@@ -62,6 +70,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 @Component
 public class SendAsynchronousEventsTasklet implements Tasklet {
+
+    private static final int MAX_ERROR_MESSAGE_LENGTH = 1000;
 
     private final FineractProperties fineractProperties;
     private final ExternalEventRepository repository;
@@ -96,41 +106,85 @@ public class SendAsynchronousEventsTasklet implements Tasklet {
     }
 
     private void sendEvents(List<ExternalEventView> queuedEvents) {
-        Map<Long, List<byte[]>> partitions = generatePartitions(queuedEvents);
-        List<Long> eventIds = queuedEvents.stream().map(ExternalEventView::getId).toList();
-        sendEventsToProducer(partitions);
-        markEventsAsSent(eventIds);
+        Map<Long, ExternalEventSendResult> results = new HashMap<>();
+        Map<Long, List<ExternalEventMessage>> partitions = generatePartitions(queuedEvents, results);
+        results.putAll(eventProducer.sendEvents(partitions));
+
+        List<Long> sentEventIds = new ArrayList<>();
+        Map<Long, String> failedEvents = new LinkedHashMap<>();
+        Set<Long> aggregatesToRetry = new HashSet<>();
+        int retryCount = 0;
+        Throwable retryCause = null;
+        for (ExternalEventView event : queuedEvents) {
+            ExternalEventSendResult result = results.getOrDefault(event.getId(), ExternalEventSendResult.retry(null));
+            switch (result.status()) {
+                case SENT -> {
+                    // Sent again after the earlier event of the same aggregate, so that the last deliveries are in
+                    // order
+                    if (!aggregatesToRetry.contains(getPartitionKey(event))) {
+                        sentEventIds.add(event.getId());
+                    }
+                }
+                case REJECTED -> {
+                    log.error("External event cannot be sent and is marked as failed, id: [{}], type: [{}], aggregate root id: [{}]",
+                            event.getId(), event.getType(), event.getAggregateRootId(), result.error());
+                    failedEvents.put(event.getId(),
+                            StringUtils.left(ExceptionUtils.getRootCauseMessage(result.error()), MAX_ERROR_MESSAGE_LENGTH));
+                }
+                case RETRY -> {
+                    aggregatesToRetry.add(getPartitionKey(event));
+                    retryCount++;
+                    if (retryCause == null) {
+                        retryCause = result.error();
+                    }
+                }
+            }
+        }
+        updateEventStatuses(sentEventIds, failedEvents);
+        if (retryCount > 0) {
+            throw new ExternalEventSendException("Could not send " + retryCount + " external events, they will be sent again", retryCause);
+        }
     }
 
-    private void sendEventsToProducer(Map<Long, List<byte[]>> partitions) {
-        eventProducer.sendEvents(partitions);
-    }
-
-    private void markEventsAsSent(final List<Long> eventIds) {
+    private void updateEventStatuses(final List<Long> sentEventIds, final Map<Long, String> failedEvents) {
         OffsetDateTime sentAt = DateUtils.getAuditOffsetDateTime();
 
         // Partitioning dataset to avoid exception: PreparedStatement can have at most 65,535 parameters
         final int partitionSize = fineractProperties.getEvents().getExternal().getPartitionSize();
-        List<List<Long>> partitions = Lists.partition(eventIds, partitionSize);
         List<Future<?>> tasks = new ArrayList<>();
+        Lists.partition(sentEventIds, partitionSize).forEach(partitionedEventIds -> tasks.add(submitInTransaction(() -> {
+            measure(() -> {
+                repository.markEventsSent(partitionedEventIds, sentAt);
+            }, timeTaken -> {
+                log.debug("Took {}ms to update {} events", timeTaken.toMillis(), partitionedEventIds.size());
+            });
+        })));
+        if (!failedEvents.isEmpty()) {
+            tasks.add(submitInTransaction(() -> failedEvents.forEach(repository::markEventFailed)));
+        }
+        waitForStatusUpdates(tasks);
+    }
+
+    /**
+     * Runs the update on another thread, outside of the transaction of the step. The update has to be kept even if the
+     * step fails afterwards because of the events that have to be sent again.
+     */
+    private Future<?> submitInTransaction(final Runnable update) {
         final FineractContext context = ThreadLocalContextUtil.getContext();
-        partitions.forEach(partitionedEventIds -> {
-            tasks.add(threadPoolTaskExecutor.submit(() -> {
-                try {
-                    ThreadLocalContextUtil.init(context);
-                    transactionTemplate.execute((status) -> {
-                        measure(() -> {
-                            repository.markEventsSent(partitionedEventIds, sentAt);
-                        }, timeTaken -> {
-                            log.debug("Took {}ms to update {} events", timeTaken.toMillis(), partitionedEventIds.size());
-                        });
-                        return null;
-                    });
-                } finally {
-                    ThreadLocalContextUtil.reset();
-                }
-            }));
+        return threadPoolTaskExecutor.submit(() -> {
+            try {
+                ThreadLocalContextUtil.init(context);
+                transactionTemplate.execute((status) -> {
+                    update.run();
+                    return null;
+                });
+            } finally {
+                ThreadLocalContextUtil.reset();
+            }
         });
+    }
+
+    private void waitForStatusUpdates(final List<Future<?>> tasks) {
         ExternalEventMarkAsSentException first = null;
         for (Future<?> task : tasks) {
             try {
@@ -138,10 +192,10 @@ public class SendAsynchronousEventsTasklet implements Tasklet {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 tasks.forEach(f -> f.cancel(true));
-                throw new ExternalEventMarkAsSentException("Interrupted while marking events as sent", e);
+                throw new ExternalEventMarkAsSentException("Interrupted while updating the status of events", e);
             } catch (ExecutionException e) {
                 if (first == null) {
-                    first = new ExternalEventMarkAsSentException("Exception while marking events as sent", e);
+                    first = new ExternalEventMarkAsSentException("Exception while updating the status of events", e);
                 } else {
                     first.addSuppressed(e);
                 }
@@ -152,37 +206,34 @@ public class SendAsynchronousEventsTasklet implements Tasklet {
         }
     }
 
-    private Map<Long, List<byte[]>> generatePartitions(List<ExternalEventView> queuedEvents) {
-        Map<Long, List<ExternalEventView>> initialPartitions = queuedEvents.stream().collect(groupingBy(externalEvent -> {
-            Long aggregateRootId = externalEvent.getAggregateRootId();
-            if (aggregateRootId == null) {
-                aggregateRootId = -1L;
-            }
-            return aggregateRootId;
-        }));
-        Map<Long, List<byte[]>> partitions = measure(
-                () -> initialPartitions.entrySet().stream().collect(toMap(Map.Entry::getKey, e -> createMessages(e.getValue()))),
+    private Map<Long, List<ExternalEventMessage>> generatePartitions(List<ExternalEventView> queuedEvents,
+            Map<Long, ExternalEventSendResult> results) {
+        Map<Long, List<ExternalEventView>> initialPartitions = queuedEvents.stream().collect(groupingBy(this::getPartitionKey));
+        return measure(
+                () -> initialPartitions.entrySet().stream().collect(toMap(Map.Entry::getKey, e -> createMessages(e.getValue(), results))),
                 timeTaken -> {
                     log.debug("Took {}ms to create message partitions", timeTaken.toMillis());
                 });
-        return partitions;
     }
 
-    private List<byte[]> createMessages(List<ExternalEventView> events) {
-        try {
-            List<byte[]> messages = new ArrayList<>();
-            for (ExternalEventView event : events) {
-                MessageV1 message = messageFactory.createMessage(event);
-                ByteBuffer toByteBuffer = message.toByteBuffer();
-                byte[] convert = byteBufferConverter.convert(toByteBuffer);
-                messages.add(convert);
+    private Long getPartitionKey(ExternalEventView event) {
+        return event.getAggregateRootId() == null ? Long.valueOf(-1L) : event.getAggregateRootId();
+    }
+
+    private List<ExternalEventMessage> createMessages(List<ExternalEventView> events, Map<Long, ExternalEventSendResult> results) {
+        List<ExternalEventMessage> messages = new ArrayList<>();
+        for (ExternalEventView event : events) {
+            // Not part of the try block: this can read from the database, and such an error does not mean a bad event
+            MessageV1 message = messageFactory.createMessage(event);
+            try {
+                messages.add(new ExternalEventMessage(event.getId(), byteBufferConverter.convert(message.toByteBuffer())));
                 log.trace("Created message to send with id: [{}], type: [{}], idempotency key: [{}]", message.getId(), message.getType(),
                         message.getIdempotencyKey());
+            } catch (IOException | RuntimeException e) {
+                results.put(event.getId(), ExternalEventSendResult.rejected(e));
             }
-            return messages;
-        } catch (IOException e) {
-            throw new RuntimeException("Error while serializing the message", e);
         }
+        return messages;
     }
 
     private int getBatchSize() {
