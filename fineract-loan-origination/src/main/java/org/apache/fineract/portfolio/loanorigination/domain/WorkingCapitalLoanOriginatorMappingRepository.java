@@ -34,6 +34,8 @@ public interface WorkingCapitalLoanOriginatorMappingRepository
 
     boolean existsByLoanIdAndOriginatorId(Long loanId, Long originatorId);
 
+    boolean existsByOriginatorId(Long originatorId);
+
     @Query("""
             SELECT m FROM WorkingCapitalLoanOriginatorMapping m
             JOIN FETCH m.originator o
