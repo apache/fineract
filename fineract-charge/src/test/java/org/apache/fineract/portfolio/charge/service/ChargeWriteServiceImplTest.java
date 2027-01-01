@@ -528,8 +528,7 @@ class ChargeWriteServiceImplTest {
 
         assertEquals(1, charge.getFeeFrequency());
         assertEquals(2, charge.getFeeInterval());
-        assertFalse(changes.containsKey("feeFrequency"));
-        assertFalse(changes.containsKey("feeInterval"));
+        assertNull(changes);
     }
 
     @Test
