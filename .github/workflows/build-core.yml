@@ -26,6 +26,7 @@ jobs:
     outputs:
       tests: ${{ steps.detect.outputs.tests }}
       database: ${{ steps.detect.outputs.database }}
+      all_databases: ${{ steps.detect.outputs.all_databases }}
 
     env:
       TZ: Asia/Kolkata
@@ -51,7 +52,7 @@ jobs:
             ./scripts/detect-ci-changes.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
           else
             # The database checks compare a pull request with its target branch
-            printf 'tests=true\ndatabase=false\n' | tee -a "$GITHUB_OUTPUT"
+            printf 'tests=true\ndatabase=false\nall_databases=true\n' | tee -a "$GITHUB_OUTPUT"
           fi
 
       - name: Build Fineract
