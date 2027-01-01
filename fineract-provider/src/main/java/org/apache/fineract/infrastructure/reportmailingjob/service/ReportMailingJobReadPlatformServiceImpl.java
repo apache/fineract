@@ -18,8 +18,12 @@
  */
 package org.apache.fineract.infrastructure.reportmailingjob.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -27,6 +31,7 @@ import java.util.Collection;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
+import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
@@ -38,24 +43,29 @@ import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJob
 import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJobTimelineData;
 import org.apache.fineract.infrastructure.reportmailingjob.exception.ReportMailingJobNotFoundException;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QMReportMailingJob;
+import org.apache.fineract.query.QStretchyReport;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ReportMailingJobReadPlatformServiceImpl implements ReportMailingJobReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
     private final ColumnValidator columnValidator;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final PaginationHelper paginationHelper;
 
     @Autowired
-    public ReportMailingJobReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, final ColumnValidator columnValidator,
-            DatabaseSpecificSQLGenerator sqlGenerator, PaginationHelper paginationHelper) {
+    public ReportMailingJobReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, final SQLQueryFactory queryFactory,
+            final ColumnValidator columnValidator, DatabaseSpecificSQLGenerator sqlGenerator, PaginationHelper paginationHelper) {
         this.jdbcTemplate = jdbcTemplate;
+        this.queryFactory = queryFactory;
         this.columnValidator = columnValidator;
         this.sqlGenerator = sqlGenerator;
         this.paginationHelper = paginationHelper;
@@ -104,17 +114,62 @@ public class ReportMailingJobReadPlatformServiceImpl implements ReportMailingJob
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ReportMailingJobData retrieveReportMailingJob(final Long reportMailingJobId) {
-        try {
-            final ReportMailingJobMapper mapper = new ReportMailingJobMapper();
-            final String sql = "select " + mapper.reportMailingJobSchema() + " where rmj.id = ? and rmj.is_deleted = false";
-
-            return this.jdbcTemplate.queryForObject(sql, mapper, new Object[] { reportMailingJobId }); // NOSONAR
+        if (reportMailingJobId == null) {
+            throw new ReportMailingJobNotFoundException(null);
         }
 
-        catch (final EmptyResultDataAccessException ex) {
-            throw new ReportMailingJobNotFoundException(reportMailingJobId, ex);
+        final QMReportMailingJob rmj = new QMReportMailingJob("rmj");
+        final QMAppuser cbu = new QMAppuser("cbu");
+        final QMAppuser mbu = new QMAppuser("mbu");
+        final QStretchyReport sr = new QStretchyReport("sr");
+
+        final Tuple row = this.queryFactory
+                .select(rmj.id, rmj.name, rmj.description, rmj.startDatetime, rmj.recurrence, rmj.createdDate, cbu.username, cbu.firstname,
+                        cbu.lastname, rmj.lastmodifiedDate, mbu.username, mbu.firstname, mbu.lastname, rmj.emailRecipients,
+                        rmj.emailSubject, rmj.emailMessage, rmj.emailAttachmentFileFormat, rmj.stretchyReportParamMap,
+                        rmj.previousRunDatetime, rmj.nextRunDatetime, rmj.previousRunStatus, rmj.previousRunErrorLog,
+                        rmj.previousRunErrorMessage, rmj.numberOfRuns, rmj.isActive, rmj.runAsUserid, sr.id, sr.reportName, sr.reportType,
+                        sr.reportSubtype, sr.reportCategory, sr.reportSql, sr.description, sr.coreReport, sr.useReport)
+                .from(rmj).innerJoin(cbu).on(cbu.id.eq(rmj.createdbyId)).leftJoin(mbu).on(mbu.id.eq(rmj.lastmodifiedbyId)).leftJoin(sr)
+                .on(rmj.stretchyReportId.eq(sr.id)).where(rmj.id.eq(reportMailingJobId).and(rmj.isDeleted.eq(false))).fetchOne();
+
+        if (row == null) {
+            throw new ReportMailingJobNotFoundException(reportMailingJobId);
         }
+
+        final String emailAttachmentFileFormatString = row.get(rmj.emailAttachmentFileFormat);
+        final EnumOptionData emailAttachmentFileFormat = emailAttachmentFileFormatString != null
+                ? ReportMailingJobEmailAttachmentFileFormat.newInstance(emailAttachmentFileFormatString).toEnumOptionData()
+                : null;
+
+        final ReportMailingJobTimelineData timeline = new ReportMailingJobTimelineData()
+                .setCreatedOnDate(toLocalDate(row.get(rmj.createdDate))).setCreatedByUsername(row.get(cbu.username))
+                .setCreatedByFirstname(row.get(cbu.firstname)).setCreatedByLastname(row.get(cbu.lastname))
+                .setUpdatedOnDate(toLocalDate(row.get(rmj.lastmodifiedDate))).setUpdatedByUsername(row.get(mbu.username))
+                .setUpdatedByFirstname(row.get(mbu.firstname)).setUpdatedByLastname(row.get(mbu.lastname));
+
+        final Integer reportIdValue = row.get(sr.id);
+        final ReportData stretchyReport = new ReportData(reportIdValue != null ? reportIdValue.longValue() : null, row.get(sr.reportName),
+                row.get(sr.reportType), row.get(sr.reportSubtype), row.get(sr.reportCategory), row.get(sr.description),
+                row.get(sr.reportSql), Boolean.TRUE.equals(row.get(sr.coreReport)), Boolean.TRUE.equals(row.get(sr.useReport)), null);
+
+        return ReportMailingJobData.newInstance(row.get(rmj.id), row.get(rmj.name), row.get(rmj.description),
+                toZonedDateTime(row.get(rmj.startDatetime)), row.get(rmj.recurrence), timeline, row.get(rmj.emailRecipients),
+                row.get(rmj.emailSubject), row.get(rmj.emailMessage), emailAttachmentFileFormat, stretchyReport,
+                row.get(rmj.stretchyReportParamMap), toZonedDateTime(row.get(rmj.previousRunDatetime)),
+                toZonedDateTime(row.get(rmj.nextRunDatetime)), row.get(rmj.previousRunStatus), row.get(rmj.previousRunErrorLog),
+                row.get(rmj.previousRunErrorMessage), row.get(rmj.numberOfRuns), Boolean.TRUE.equals(row.get(rmj.isActive)),
+                row.get(rmj.runAsUserid));
+    }
+
+    private static ZonedDateTime toZonedDateTime(final Timestamp timestamp) {
+        return timestamp != null ? ZonedDateTime.of(timestamp.toLocalDateTime(), DateUtils.getDateTimeZoneOfTenant()) : null;
+    }
+
+    private static LocalDate toLocalDate(final Date date) {
+        return date != null ? date.toLocalDate() : null;
     }
 
     @Override
