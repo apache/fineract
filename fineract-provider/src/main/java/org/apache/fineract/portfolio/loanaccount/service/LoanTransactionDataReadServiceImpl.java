@@ -120,6 +120,10 @@ public class LoanTransactionDataReadServiceImpl implements LoanTransactionDataRe
 
                     final Join<Object, Object> loanjoin = root.join("loan");
                     predicates.add(builder.equal(loanjoin.get("id"), loanId));
+                    // transactions reversed by the system (reverse-replay) are left out, the ones reversed by a user
+                    // are kept
+                    predicates
+                            .add(builder.or(builder.isFalse(root.get("reversed")), builder.isTrue(root.get("manuallyAdjustedOrReversed"))));
 
                     if (excludedTransactionTypes != null && !excludedTransactionTypes.isEmpty()) {
                         final List<LoanTransactionType> excludedTransactionTypeValues = excludedTransactionTypes.stream().toList();
