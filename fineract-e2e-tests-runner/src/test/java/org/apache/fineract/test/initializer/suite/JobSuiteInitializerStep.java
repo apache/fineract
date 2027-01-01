@@ -81,10 +81,11 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
 
     private void enableAndExecuteEventJob() throws InterruptedException {
         log.debug("=== Initializing Send Asynchronous Events job ===");
-        Long jobId = updateExternalEventJobFrequency(EVERY_1_SECONDS);
-        log.debug("=== Updated cron expression to EVERY_1_SECONDS ===");
-
+        Long jobId = getExternalEventJobId();
+        // Wait before the update: it schedules the job again, and that sets currentlyRunning to false during a run
         waitUntilNotRunning(jobId);
+        updateExternalEventJobFrequency(jobId, EVERY_1_SECONDS);
+        log.debug("=== Updated cron expression to EVERY_1_SECONDS ===");
 
         // Count the runs before the manual run, so the loop below can see it finish
         log.debug("Reading the job run count before the manual run...");
@@ -153,7 +154,7 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
         }
 
         // Reset cron expression to default
-        updateExternalEventJobFrequency(EVERY_60_SECONDS);
+        updateExternalEventJobFrequency(getExternalEventJobId(), EVERY_60_SECONDS);
 
         // The scheduler is stopped, thus these jobs do not run before the next suite deactivates them again
         deactivatedJobIds.forEach(jobId -> updateJobActive(jobId, true));
@@ -161,12 +162,13 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
         log.debug("=== JobSuiteInitializerStep.resetAfterSuite() - COMPLETED ===");
     }
 
-    private Long updateExternalEventJobFrequency(String cronExpression) {
-        GetJobsResponse externalEventJobResponse = ok(() -> fineractClient.schedulerJob().retrieveAllSchedulerJobs()).stream()
+    private Long getExternalEventJobId() {
+        return ok(() -> fineractClient.schedulerJob().retrieveAllSchedulerJobs()).stream()
                 .filter(r -> r.getDisplayName().equals(SEND_ASYNCHRONOUS_EVENTS_JOB_NAME)).findAny()
-                .orElseThrow(() -> new IllegalStateException(SEND_ASYNCHRONOUS_EVENTS_JOB_NAME + " is not found"));
-        Long jobId = externalEventJobResponse.getJobId();
+                .orElseThrow(() -> new IllegalStateException(SEND_ASYNCHRONOUS_EVENTS_JOB_NAME + " is not found")).getJobId();
+    }
+
+    private void updateExternalEventJobFrequency(Long jobId, String cronExpression) {
         executeVoid(() -> fineractClient.schedulerJob().updateJobDetail(jobId, new JobUpdateRequest().cronExpression(cronExpression)));
-        return jobId;
     }
 }
