@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.collateral.starter;
 
+import com.querydsl.sql.SQLQueryFactory;
 import org.apache.fineract.infrastructure.codes.domain.CodeValueRepositoryWrapper;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.collateral.domain.LoanCollateralRepository;
@@ -30,16 +31,15 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 @Configuration
 public class CollateralConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(CollateralReadPlatformService.class)
-    public CollateralReadPlatformService collateralReadPlatformService(PlatformSecurityContext context, JdbcTemplate jdbcTemplate,
+    public CollateralReadPlatformService collateralReadPlatformService(PlatformSecurityContext context, SQLQueryFactory queryFactory,
             LoanRepositoryWrapper loanRepositoryWrapper) {
-        return new CollateralReadPlatformServiceImpl(context, jdbcTemplate, loanRepositoryWrapper);
+        return new CollateralReadPlatformServiceImpl(context, queryFactory, loanRepositoryWrapper);
     }
 
     @Bean

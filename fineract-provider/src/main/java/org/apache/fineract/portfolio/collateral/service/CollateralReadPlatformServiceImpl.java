@@ -18,90 +18,79 @@
  */
 package org.apache.fineract.portfolio.collateral.service;
 
-import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import static org.apache.fineract.query.QMOrganisationCurrency.mOrganisationCurrency;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
+import org.apache.fineract.organisation.monetary.domain.CurrencyDataProjection;
 import org.apache.fineract.portfolio.collateral.data.CollateralData;
 import org.apache.fineract.portfolio.collateral.exception.CollateralNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
+import org.apache.fineract.query.QMCodeValue;
+import org.apache.fineract.query.QMLoan;
+import org.apache.fineract.query.QMLoanCollateral;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class CollateralReadPlatformServiceImpl implements CollateralReadPlatformService {
 
     private final PlatformSecurityContext context;
-    private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
     private final LoanRepositoryWrapper loanRepositoryWrapper;
 
-    private static final class CollateralMapper implements RowMapper<CollateralData> {
+    private final QMLoanCollateral collateral = new QMLoanCollateral("lc");
+    private final QMCodeValue collateralType = new QMCodeValue("cv");
+    private final QMLoan loan = new QMLoan("loan");
 
-        private final StringBuilder sqlBuilder = new StringBuilder(
-                "lc.id as id, lc.description as description, lc.value as value, cv.id as typeId, cv.code_value as typeName, oc.code as currencyCode, ")
-                .append(" oc.name as currencyName,oc.decimal_places as currencyDecimalPlaces, oc.currency_multiplesof as inMultiplesOf, oc.display_symbol as currencyDisplaySymbol, oc.internationalized_name_code as currencyNameCode")
-                .append(" FROM m_loan_collateral lc") //
-                .append(" JOIN m_code_value cv on lc.type_cv_id = cv.id")//
-                .append(" JOIN m_loan loan on lc.loan_id = loan.id")//
-                .append(" JOIN m_organisation_currency oc on loan.currency_code = oc.code");
+    private final CurrencyDataProjection currency = CurrencyDataProjection.forOrganisationCurrency();
 
-        private String schema() {
-            return this.sqlBuilder.toString();
-        }
+    private SQLQuery<Tuple> collateralsQuery() {
+        return this.queryFactory
+                .select(this.collateral.id, this.collateral.description, this.collateral.value, this.collateralType.id,
+                        this.collateralType.codeValue, this.currency)
+                .from(this.collateral).innerJoin(this.collateralType).on(this.collateral.typeCvId.eq(this.collateralType.id))
+                .innerJoin(this.loan).on(this.collateral.loanId.eq(this.loan.id)).innerJoin(mOrganisationCurrency)
+                .on(this.loan.currencyCode.eq(mOrganisationCurrency.code));
+    }
 
-        @Override
-        public CollateralData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
+    private CollateralData mapCollateral(final Tuple row) {
+        final Long id = row.get(this.collateral.id);
+        final String description = row.get(this.collateral.description);
+        final Integer typeId = row.get(this.collateralType.id);
+        final String typeName = row.get(this.collateralType.codeValue);
+        final CodeValueData type = CodeValueData.instance(typeId.longValue(), typeName);
 
-            final Long id = rs.getLong("id");
-            final String description = rs.getString("description");
-            final Long typeId = rs.getLong("typeId");
-            final BigDecimal value = JdbcSupport.getBigDecimalDefaultToNullIfZero(rs, "value");
-            final String typeName = rs.getString("typeName");
+        final CurrencyData currencyData = row.get(this.currency);
 
-            final CodeValueData type = CodeValueData.instance(typeId, typeName);
-
-            final String currencyCode = rs.getString("currencyCode");
-            final String currencyName = rs.getString("currencyName");
-            final String currencyNameCode = rs.getString("currencyNameCode");
-            final String currencyDisplaySymbol = rs.getString("currencyDisplaySymbol");
-            final Integer currencyDecimalPlaces = JdbcSupport.getInteger(rs, "currencyDecimalPlaces");
-            final Integer inMultiplesOf = JdbcSupport.getInteger(rs, "inMultiplesOf");
-
-            final CurrencyData currencyData = new CurrencyData(currencyCode, currencyName, currencyDecimalPlaces, inMultiplesOf,
-                    currencyDisplaySymbol, currencyNameCode);
-
-            return CollateralData.instance(id, type, value, description, currencyData);
-        }
+        return CollateralData.instance(id, type, JdbcSupport.defaultToNullIfZero(row.get(this.collateral.value)), description,
+                currencyData);
     }
 
     @Override
     public List<CollateralData> retrieveCollaterals(final Long loanId) {
         this.context.authenticatedUser();
 
-        final CollateralMapper rm = new CollateralMapper();
-
-        final String sql = "select " + rm.schema() + " where lc.loan_id=? order by id ASC";
-
-        return this.jdbcTemplate.query(sql, rm, new Object[] { loanId }); // NOSONAR
+        return collateralsQuery().where(this.collateral.loanId.eq(loanId)).orderBy(this.collateral.id.asc()).fetch().stream()
+                .map(this::mapCollateral).toList();
     }
 
     @Override
     public CollateralData retrieveCollateral(final Long loanId, final Long collateralId) {
-        try {
-            final CollateralMapper rm = new CollateralMapper();
-            String sql = "select " + rm.schema();
-            sql += " where lc.loan_id=? and lc.id = ?";
-            return this.jdbcTemplate.queryForObject(sql, rm, new Object[] { loanId, collateralId }); // NOSONAR
-        } catch (final EmptyResultDataAccessException e) {
-            throw new CollateralNotFoundException(loanId, collateralId, e);
+        final Tuple row = collateralsQuery().where(this.collateral.loanId.eq(loanId).and(this.collateral.id.eq(collateralId))).fetchOne();
+
+        if (row == null) {
+            throw new CollateralNotFoundException(loanId, collateralId);
         }
 
+        return mapCollateral(row);
     }
 
     @Override
@@ -109,5 +98,4 @@ public class CollateralReadPlatformServiceImpl implements CollateralReadPlatform
         this.loanRepositoryWrapper.findOneWithNotFoundDetection(loanId);
         return retrieveCollaterals(loanId);
     }
-
 }
