@@ -45,13 +45,12 @@ public class PagedLocalRequest<T> extends PagedRequest<T> {
         if (this == o) {
             return true;
         }
-        if (o == null || !(o instanceof PagedLocalRequest)) {
+        if (!(o instanceof PagedLocalRequest<?> that)) {
             return false;
         }
         if (!super.equals(o)) {
             return false;
         }
-        PagedLocalRequest<?> that = (PagedLocalRequest<?>) o;
         return Objects.equals(dateFormat, that.dateFormat) && Objects.equals(dateTimeFormat, that.dateTimeFormat)
                 && Objects.equals(locale, that.locale);
     }
