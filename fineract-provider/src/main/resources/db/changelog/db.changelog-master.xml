@@ -42,4 +42,7 @@
     <include file="db/changelog/tenant/module/loanorigination/module-changelog-master.xml" context="tenant_db AND !initial_switch"/>
     <!-- Scripts to run after the modules were initialized  -->
     <include file="tenant/final-changelog-tenant.xml" relativeToChangelogFile="true" context="tenant_db AND !initial_switch"/>
+    <!-- Release markers: keep these two includes last, after every other changelog of the release -->
+    <include file="tenant-store/release-markers.xml" relativeToChangelogFile="true" context="tenant_store_db AND !initial_switch"/>
+    <include file="tenant/release-markers.xml" relativeToChangelogFile="true" context="tenant_db AND !initial_switch"/>
 </databaseChangeLog>
