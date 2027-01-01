@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.portfolio.charge.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -77,6 +78,12 @@ public class ChargeUpdateRequest implements Serializable {
     @Min(value = 0, message = "{org.apache.fineract.portfolio.charge.fee-frequency.range}")
     @Max(value = 3, message = "{org.apache.fineract.portfolio.charge.fee-frequency.range}")
     private Integer feeFrequency;
+    @JsonIgnore
+    @Hidden
+    private boolean feeIntervalProvided;
+    @JsonIgnore
+    @Hidden
+    private boolean feeFrequencyProvided;
     private Boolean enableFreeWithdrawalCharge;
     @Positive(message = "{org.apache.fineract.portfolio.charge.free-withdrawal-frequency.positive}")
     private Integer freeWithdrawalFrequency;
@@ -99,6 +106,16 @@ public class ChargeUpdateRequest implements Serializable {
     private Integer amortizationDays;
     private String amortizationCalculationType;
     private String amortizationIncomeType;
+
+    public void setFeeInterval(final Integer feeInterval) {
+        this.feeInterval = feeInterval;
+        this.feeIntervalProvided = true;
+    }
+
+    public void setFeeFrequency(final Integer feeFrequency) {
+        this.feeFrequency = feeFrequency;
+        this.feeFrequencyProvided = true;
+    }
 
     public MonthDay feeOnMonthDayAsMonthDay() {
         return DateUtils.parseMonthDay(this.feeOnMonthDay, this.monthDayFormat, this.locale);
