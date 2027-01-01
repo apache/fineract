@@ -35,6 +35,7 @@ import com.querydsl.sql.MySQLTemplates;
 import com.querydsl.sql.PostgreSQLTemplates;
 import com.querydsl.sql.RelationalPathBase;
 import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.dml.SQLDeleteClause;
 import jakarta.persistence.PersistenceException;
 import java.lang.reflect.Type;
@@ -73,6 +74,8 @@ import org.apache.fineract.infrastructure.event.business.domain.datatable.Datata
 import org.apache.fineract.infrastructure.event.business.domain.datatable.DatatableEntryUpdatedBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.query.QMEntityDatatableCheck;
+import org.apache.fineract.query.QXRegisteredTable;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -95,6 +98,7 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
     private final SearchUtil searchUtil;
     private final BusinessEventNotifierService businessEventNotifierService;
     private final DatatableUtil datatableUtil;
+    private final SQLQueryFactory queryFactory;
 
     @Transactional
     @Override
@@ -423,10 +427,13 @@ public class DatatableEntryWriteServiceImpl implements DatatableEntryWriteServic
     }
 
     private boolean isDatatableAttachedToEntityDatatableCheck(final String datatableName) {
-        String sql = "SELECT COUNT(edc.x_registered_table_name) FROM x_registered_table xrt"
-                + " JOIN m_entity_datatable_check edc ON edc.x_registered_table_name = xrt.registered_table_name"
-                + " WHERE edc.x_registered_table_name = ?";
-        final Long count = this.jdbcTemplate.queryForObject(sql, Long.class, datatableName); // NOSONAR
+        if (datatableName == null) {
+            return false;
+        }
+        final QXRegisteredTable xrt = new QXRegisteredTable("xrt");
+        final QMEntityDatatableCheck edc = new QMEntityDatatableCheck("edc");
+        final Long count = queryFactory.select(edc.xRegisteredTableName.count()).from(xrt).innerJoin(edc)
+                .on(edc.xRegisteredTableName.eq(xrt.registeredTableName)).where(edc.xRegisteredTableName.eq(datatableName)).fetchOne();
         return count != null && count > 0;
     }
 
