@@ -26,6 +26,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.core.types.Expression;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -59,6 +62,9 @@ public class DatatableReadServiceImplTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
+    private SQLQueryFactory sqlQueryFactory;
+
+    @Autowired
     private GenericDataService genericDataService;
 
     @Autowired
@@ -66,7 +72,7 @@ public class DatatableReadServiceImplTest {
 
     @Test
     public void testSqlInjectionCaughtQueryDataTable() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(1);
+        givenRegisteredTableCount(1L);
 
         assertThrows(PlatformApiDataValidationException.class, () -> {
             underTest.queryDataTable("table", "cf1", "vf1", "' or 1=1");
@@ -75,7 +81,7 @@ public class DatatableReadServiceImplTest {
 
     @Test
     public void testSqlInjectionCaughtQueryDataTable2() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(1);
+        givenRegisteredTableCount(1L);
 
         assertThrows(PlatformApiDataValidationException.class, () -> {
             underTest.queryDataTable("table", "cf1", "vf1", "1; DROP TABLE m_loan; SELECT");
@@ -86,7 +92,7 @@ public class DatatableReadServiceImplTest {
     public void testQueryDataTableSuccess() {
         SqlRowSet sqlRS = Mockito.mock(SqlRowSet.class);
 
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(1);
+        givenRegisteredTableCount(1L);
         when(jdbcTemplate.queryForRowSet(eq("SELECT \"rc1\", \"rc2\" FROM \"table\" WHERE \"cf1\" = ?"), any(Object.class)))
                 .thenReturn(sqlRS);
         when(sqlRS.next()).thenReturn(true).thenReturn(false);
@@ -110,7 +116,7 @@ public class DatatableReadServiceImplTest {
 
     @Test
     public void testQueryDataTableValidationError() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(1);
+        givenRegisteredTableCount(1L);
         when(genericDataService.fillResultsetColumnHeaders("table")).thenReturn(emptyList());
 
         assertThrows(PlatformApiDataValidationException.class, () -> underTest.queryDataTable("table", "cf1", "vf1", "rc1,rc2"));
@@ -118,7 +124,7 @@ public class DatatableReadServiceImplTest {
 
     @Test
     public void testDatatableValidationError() {
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(0);
+        givenRegisteredTableCount(0L);
 
         assertThrows(DatatableNotFoundException.class, () -> underTest.queryDataTable("table", "cf1", "vf1", "rc1,rc2"));
     }
@@ -126,7 +132,7 @@ public class DatatableReadServiceImplTest {
     @ParameterizedTest
     @MethodSource("provideParameters")
     public void testQueryDataTableInvalidParameterError(String columnType, String errorMessage) {
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString())).thenReturn(1);
+        givenRegisteredTableCount(1L);
 
         DatabaseType dialect = DatabaseType.POSTGRESQL;
         ResultsetColumnHeaderData cf1 = ResultsetColumnHeaderData.detailed("cf1", columnType, 10L, false, false, emptyList(), null, false,
@@ -142,6 +148,13 @@ public class DatatableReadServiceImplTest {
 
         assertEquals(1, thrown.getErrors().size());
         assertEquals(errorMessage, thrown.getErrors().get(0).getUserMessageGlobalisationCode());
+    }
+
+    @SuppressWarnings("unchecked")
+    private void givenRegisteredTableCount(long count) {
+        SQLQuery<Long> query = Mockito.mock(SQLQuery.class, Mockito.RETURNS_SELF);
+        when(sqlQueryFactory.select(any(Expression.class))).thenReturn(query);
+        when(query.fetchOne()).thenReturn(count);
     }
 
     private static Stream<Arguments> provideParameters() {
