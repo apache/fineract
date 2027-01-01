@@ -258,6 +258,13 @@ jobs:
             sleep "$INTERVAL_SECONDS"
           done
 
+      - name: Verify release markers after upgrade
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgresql.id }}
+        run: |
+          base_marker=$(cd baseline && python3 ../scripts/check-release-markers.py --print-version)
+          BASE_MARKER="$base_marker" bash scripts/verify-release-marker.sh
+
       - name: Stop PR backend
         if: always()
         run: |

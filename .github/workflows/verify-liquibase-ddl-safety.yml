@@ -114,10 +114,14 @@ jobs:
           elif [ -f "$REPORT_FILE" ]; then
             cat "$REPORT_FILE" >> $GITHUB_STEP_SUMMARY
           else
-            echo "## Liquibase DDL Safety Check - PASSED" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "No dangerous DDL changes detected." >> $GITHUB_STEP_SUMMARY
+            echo "## Liquibase DDL Safety Check - No report generated" >> $GITHUB_STEP_SUMMARY
           fi
+
+      - name: Reject new runAlways and runOnChange changesets
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check-release-markers.py --ddl "$(git merge-base "origin/$BASE_REF" HEAD)"
 
       - name: Archive report
         if: ${{ (failure() || inputs.upload_artifacts) && steps.changes.outputs.has_changes == 'true' }}
