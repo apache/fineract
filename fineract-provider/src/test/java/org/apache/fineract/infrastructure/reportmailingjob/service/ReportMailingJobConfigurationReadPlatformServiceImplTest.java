@@ -18,11 +18,11 @@
  */
 package org.apache.fineract.infrastructure.reportmailingjob.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.RETURNS_SELF;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -31,15 +31,17 @@ import com.querydsl.core.Tuple;
 import com.querydsl.core.types.Projections;
 import com.querydsl.sql.SQLQuery;
 import com.querydsl.sql.SQLQueryFactory;
+import java.util.Collection;
+import java.util.List;
 import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJobConfigurationData;
 import org.apache.fineract.infrastructure.reportmailingjob.exception.ReportMailingJobConfigurationNotFoundException;
 import org.apache.fineract.query.QMReportMailingJobConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class ReportMailingJobConfigurationReadPlatformServiceImplTest {
@@ -47,16 +49,49 @@ class ReportMailingJobConfigurationReadPlatformServiceImplTest {
     private static final QMReportMailingJobConfiguration RMJC = new QMReportMailingJobConfiguration("rmjc");
 
     @Mock
-    private JdbcTemplate jdbcTemplate;
-
-    @Mock
     private SQLQueryFactory queryFactory;
+
+    @Mock(answer = Answers.RETURNS_SELF)
+    private SQLQuery<Tuple> query;
 
     private ReportMailingJobConfigurationReadPlatformServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ReportMailingJobConfigurationReadPlatformServiceImpl(jdbcTemplate, queryFactory);
+        service = new ReportMailingJobConfigurationReadPlatformServiceImpl(queryFactory);
+    }
+
+    @Test
+    void retrieveAllReportMailingJobConfigurationsMapsMultipleRows() {
+        givenRows(List.of(row(1, "GMAIL_SMTP_SERVER", "smtp.gmail.com"), row(2, "GMAIL_SMTP_PORT", "587")));
+
+        Collection<ReportMailingJobConfigurationData> result = service.retrieveAllReportMailingJobConfigurations();
+
+        assertThat(result)
+                .extracting(ReportMailingJobConfigurationData::getId, ReportMailingJobConfigurationData::getName,
+                        ReportMailingJobConfigurationData::getValue)
+                .containsExactly(tuple(1, "GMAIL_SMTP_SERVER", "smtp.gmail.com"), tuple(2, "GMAIL_SMTP_PORT", "587"));
+    }
+
+    @Test
+    void retrieveAllReportMailingJobConfigurationsReturnsEmptyWhenNoRows() {
+        givenRows(List.of());
+
+        Collection<ReportMailingJobConfigurationData> result = service.retrieveAllReportMailingJobConfigurations();
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void retrieveAllReportMailingJobConfigurationsBuildsExpectedQuery() {
+        SQLQuery<Tuple> query = givenRows(List.of(row(1, "GMAIL_SMTP_SERVER", "smtp.gmail.com")));
+
+        service.retrieveAllReportMailingJobConfigurations();
+
+        verify(queryFactory).select(RMJC.id, RMJC.name, RMJC.value);
+        verify(query).from(RMJC);
+        verify(query).fetch();
+        verifyNoMoreInteractions(query);
     }
 
     @Test
@@ -94,9 +129,13 @@ class ReportMailingJobConfigurationReadPlatformServiceImplTest {
         assertEquals("error.msg.report.mailing.job.configuration.name.invalid", exception.getGlobalisationMessageCode());
     }
 
-    @SuppressWarnings("unchecked")
+    private SQLQuery<Tuple> givenRows(List<Tuple> rows) {
+        when(queryFactory.select(RMJC.id, RMJC.name, RMJC.value)).thenReturn(query);
+        when(query.fetch()).thenReturn(rows);
+        return query;
+    }
+
     private SQLQuery<Tuple> givenSingleRow(Tuple row) {
-        SQLQuery<Tuple> query = mock(SQLQuery.class, RETURNS_SELF);
         when(queryFactory.select(RMJC.id, RMJC.name, RMJC.value)).thenReturn(query);
         when(query.fetchOne()).thenReturn(row);
         return query;

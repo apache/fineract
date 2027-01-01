@@ -20,16 +20,12 @@ package org.apache.fineract.infrastructure.reportmailingjob.service;
 
 import com.querydsl.core.Tuple;
 import com.querydsl.sql.SQLQueryFactory;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.Collection;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.reportmailingjob.data.ReportMailingJobConfigurationData;
 import org.apache.fineract.infrastructure.reportmailingjob.exception.ReportMailingJobConfigurationNotFoundException;
 import org.apache.fineract.query.QMReportMailingJobConfiguration;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,15 +36,12 @@ public class ReportMailingJobConfigurationReadPlatformServiceImpl implements Rep
 
     private static final QMReportMailingJobConfiguration RMJC = new QMReportMailingJobConfiguration("rmjc");
 
-    private final JdbcTemplate jdbcTemplate;
     private final SQLQueryFactory queryFactory;
 
     @Override
     public Collection<ReportMailingJobConfigurationData> retrieveAllReportMailingJobConfigurations() {
-        final ReportMailingJobConfigurationMapper mapper = new ReportMailingJobConfigurationMapper();
-        final String sql = "select " + mapper.reportMailingJobConfigurationSchema();
-
-        return this.jdbcTemplate.query(sql, mapper); // NOSONAR
+        final List<Tuple> rows = this.queryFactory.select(RMJC.id, RMJC.name, RMJC.value).from(RMJC).fetch();
+        return rows.stream().map(ReportMailingJobConfigurationReadPlatformServiceImpl::toData).toList();
     }
 
     @Override
@@ -59,26 +52,14 @@ public class ReportMailingJobConfigurationReadPlatformServiceImpl implements Rep
             throw new ReportMailingJobConfigurationNotFoundException(name);
         }
 
-        final Integer id = row.get(RMJC.id);
-        final String configurationName = row.get(RMJC.name);
-        final String value = row.get(RMJC.value);
-
-        return ReportMailingJobConfigurationData.newInstance(id, configurationName, value);
+        return toData(row);
     }
 
-    private static final class ReportMailingJobConfigurationMapper implements RowMapper<ReportMailingJobConfigurationData> {
+    private static ReportMailingJobConfigurationData toData(final Tuple row) {
+        final Integer id = row.get(RMJC.id);
+        final String name = row.get(RMJC.name);
+        final String value = row.get(RMJC.value);
 
-        private String reportMailingJobConfigurationSchema() {
-            return "rmjc.id, rmjc.name, rmjc.value " + "from m_report_mailing_job_configuration rmjc";
-        }
-
-        @Override
-        public ReportMailingJobConfigurationData mapRow(ResultSet rs, int rowNum) throws SQLException {
-            final Integer id = JdbcSupport.getInteger(rs, "id");
-            final String name = rs.getString("name");
-            final String value = rs.getString("value");
-
-            return ReportMailingJobConfigurationData.newInstance(id, name, value);
-        }
+        return ReportMailingJobConfigurationData.newInstance(id, name, value);
     }
 }
