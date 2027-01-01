@@ -45,6 +45,7 @@ import org.apache.fineract.infrastructure.event.business.domain.loan.transaction
 import org.apache.fineract.infrastructure.event.business.domain.loan.transaction.LoanUndoLoanWithdrawalBusinessEvent;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.portfolio.loanaccount.api.LoanApiConstants;
+import org.apache.fineract.portfolio.loanaccount.contract.LoanNoteWriteService;
 import org.apache.fineract.portfolio.loanaccount.data.ScheduleGeneratorDTO;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
@@ -60,8 +61,6 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanUtilService;
 import org.apache.fineract.portfolio.loanaccount.service.ProgressiveLoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.service.ReprocessLoanTransactionsService;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -73,7 +72,7 @@ public class LoanEarlyTerminationServiceImpl {
     private final LoanAssembler loanAssembler;
     private final LoanRepository loanRepository;
     private final LoanTransactionRepository loanTransactionRepository;
-    private final NoteRepository noteRepository;
+    private final LoanNoteWriteService loanNoteWriteService;
     private final ReprocessLoanTransactionsService reprocessLoanTransactionsService;
     private final LoanUtilService loanUtilService;
     private final ExternalIdFactory externalIdFactory;
@@ -143,8 +142,7 @@ public class LoanEarlyTerminationServiceImpl {
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
             changes.put("note", noteText);
-            final Note note = Note.loanTransactionNote(loan, termination, noteText);
-            noteRepository.save(note);
+            this.loanNoteWriteService.createLoanTransactionNote(loan, termination, noteText);
         }
         loanTransactionRepository.saveAndFlush(termination);
         businessEventNotifierService.notifyPostBusinessEvent(new LoanBalanceChangedBusinessEvent(loan));
@@ -178,8 +176,7 @@ public class LoanEarlyTerminationServiceImpl {
         final String noteText = command.stringValueOfParameterNamed("note");
         if (StringUtils.isNotBlank(noteText)) {
             changes.put("note", noteText);
-            final Note note = Note.loanTransactionNote(loan, termination, noteText);
-            noteRepository.save(note);
+            this.loanNoteWriteService.createLoanTransactionNote(loan, termination, noteText);
         }
 
         loanChargeValidator.validateRepaymentTypeTransactionNotBeforeAChargeRefund(termination.getLoan(), termination, "reversed");

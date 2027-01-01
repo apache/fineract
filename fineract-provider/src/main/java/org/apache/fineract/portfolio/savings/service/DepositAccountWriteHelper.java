@@ -36,9 +36,8 @@ import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
 import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.group.exception.GroupNotActiveException;
-import org.apache.fineract.portfolio.note.domain.Note;
-import org.apache.fineract.portfolio.note.domain.NoteRepository;
 import org.apache.fineract.portfolio.savings.DepositsApiConstants;
+import org.apache.fineract.portfolio.savings.contract.SavingsNoteWriteService;
 import org.apache.fineract.portfolio.savings.domain.FixedDepositAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountCharge;
@@ -53,7 +52,7 @@ public class DepositAccountWriteHelper {
 
     private final SavingsAccountTransactionRepository savingsAccountTransactionRepository;
     private final JournalEntryWritePlatformService journalEntryWritePlatformService;
-    private final NoteRepository noteRepository;
+    private final SavingsNoteWriteService savingsNoteWriteService;
 
     public Money getActivationCharge(final FixedDepositAccount account) {
         Money activationChargeAmount = Money.zero(account.getCurrency());
@@ -85,8 +84,7 @@ public class DepositAccountWriteHelper {
     public void saveTransactionNote(final SavingsAccount account, final SavingsAccountTransaction transaction, final JsonCommand command) {
         final String noteText = command.stringValueOfParameterNamed(DepositsApiConstants.noteParamName);
         if (StringUtils.isNotBlank(noteText)) {
-            final Note note = Note.savingsTransactionNote(account, transaction, noteText);
-            this.noteRepository.save(note);
+            this.savingsNoteWriteService.createSavingsTransactionNote(account, transaction, noteText);
         }
     }
 
