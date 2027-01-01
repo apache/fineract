@@ -60,9 +60,7 @@ class LoanChargeServiceInstallmentFeeWaiverTest {
     private static final LocalDate DISBURSEMENT_DATE = LocalDate.of(2026, 4, 14);
     private static final LocalDate RE_AGE_DATE = LocalDate.of(2026, 8, 20);
 
-    private final LoanChargeService service = new LoanChargeService(mock(LoanChargeValidator.class),
-            mock(LoanTransactionProcessingService.class), mock(LoanLifecycleStateMachine.class), mock(LoanBalanceService.class),
-            mock(LoanScheduleGeneratorService.class), mock(ChargeTaxApplicationService.class));
+    private final LoanChargeService service = buildService(mock(ChargeTaxApplicationService.class));
     private final Loan loan = mock(Loan.class);
     private final LoanCharge loanCharge = mock(LoanCharge.class);
     private final Set<LoanInstallmentCharge> installmentCharges = new HashSet<>();
@@ -220,5 +218,19 @@ class LoanChargeServiceInstallmentFeeWaiverTest {
     private LoanInstallmentCharge installmentCharge(final Integer installmentNumber) {
         return installmentCharges.stream().filter(charge -> installmentNumber.equals(charge.getInstallment().getInstallmentNumber()))
                 .findFirst().orElseThrow();
+    }
+
+    private static LoanChargeService buildService(final ChargeTaxApplicationService taxService) {
+        LoanChargeValidator validator = mock(LoanChargeValidator.class);
+        LoanLifecycleStateMachine stateMachine = mock(LoanLifecycleStateMachine.class);
+
+        LoanChargeCalculationService calculation = new LoanChargeCalculationService(mock(LoanScheduleGeneratorService.class));
+        LoanInstallmentChargeService installment = new LoanInstallmentChargeService();
+        LoanChargePaymentService payment = new LoanChargePaymentService(validator, mock(LoanTransactionProcessingService.class),
+                stateMachine);
+        LoanChargeStateService state = new LoanChargeStateService(validator, taxService, mock(LoanBalanceService.class), stateMachine,
+                calculation, installment);
+
+        return new LoanChargeService(calculation, installment, payment, state);
     }
 }

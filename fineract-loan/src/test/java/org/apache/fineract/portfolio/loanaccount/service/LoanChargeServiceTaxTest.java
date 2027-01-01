@@ -72,9 +72,17 @@ class LoanChargeServiceTaxTest {
     }
 
     private LoanChargeService buildService(ChargeTaxApplicationService taxService) {
-        return new LoanChargeService(mock(LoanChargeValidator.class), mock(LoanTransactionProcessingService.class),
-                mock(LoanLifecycleStateMachine.class), mock(LoanBalanceService.class), mock(LoanScheduleGeneratorService.class),
-                taxService);
+        LoanChargeValidator validator = mock(LoanChargeValidator.class);
+        LoanLifecycleStateMachine stateMachine = mock(LoanLifecycleStateMachine.class);
+
+        LoanChargeCalculationService calculation = new LoanChargeCalculationService(mock(LoanScheduleGeneratorService.class));
+        LoanInstallmentChargeService installment = new LoanInstallmentChargeService();
+        LoanChargePaymentService payment = new LoanChargePaymentService(validator, mock(LoanTransactionProcessingService.class),
+                stateMachine);
+        LoanChargeStateService state = new LoanChargeStateService(validator, taxService, mock(LoanBalanceService.class), stateMachine,
+                calculation, installment);
+
+        return new LoanChargeService(calculation, installment, payment, state);
     }
 
     @Test

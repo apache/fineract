@@ -40,6 +40,7 @@ import org.apache.fineract.portfolio.charge.domain.ChargePaymentMode;
 import org.apache.fineract.portfolio.charge.domain.ChargeTimeType;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanCharge;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.tax.service.ChargeTaxApplicationService;
 import org.junit.jupiter.api.AfterAll;
@@ -156,9 +157,15 @@ class LoanChargeAmortizationCopyTest {
     }
 
     private static LoanChargeService service(final LoanChargeValidator validator) {
-        return new LoanChargeService(validator, mock(LoanTransactionProcessingService.class),
-                mock(org.apache.fineract.portfolio.loanaccount.domain.LoanLifecycleStateMachine.class), mock(LoanBalanceService.class),
-                mock(LoanScheduleGeneratorService.class), mock(ChargeTaxApplicationService.class));
+        LoanLifecycleStateMachine stateMachine = mock(LoanLifecycleStateMachine.class);
+        LoanChargeCalculationService calculation = new LoanChargeCalculationService(mock(LoanScheduleGeneratorService.class));
+        LoanInstallmentChargeService installment = new LoanInstallmentChargeService();
+        LoanChargePaymentService payment = new LoanChargePaymentService(validator, mock(LoanTransactionProcessingService.class),
+                stateMachine);
+        LoanChargeStateService state = new LoanChargeStateService(validator, mock(ChargeTaxApplicationService.class),
+                mock(LoanBalanceService.class), stateMachine, calculation, installment);
+
+        return new LoanChargeService(calculation, installment, payment, state);
     }
 
     private static Charge charge(final ChargeAmortizationPeriodType periodType, final Integer days,
