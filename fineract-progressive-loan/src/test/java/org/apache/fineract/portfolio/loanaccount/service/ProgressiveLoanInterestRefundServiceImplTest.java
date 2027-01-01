@@ -80,7 +80,7 @@ class ProgressiveLoanInterestRefundServiceImplTest {
     @Mock
     private LoanScheduleService loanScheduleService;
     @Mock
-    private LoanUtilService loanUtilService;
+    private ILoanUtilService loanUtilService;
     @Mock
     private LoanTransactionProcessingService loanTransactionProcessingService;
 
