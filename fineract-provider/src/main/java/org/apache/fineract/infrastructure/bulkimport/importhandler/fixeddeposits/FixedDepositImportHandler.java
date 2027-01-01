@@ -92,8 +92,8 @@ public class FixedDepositImportHandler implements ImportHandler {
             Row row;
             row = savingsSheet.getRow(rowIndex);
             if (ImportHandlerUtils.isNotImported(row, FixedDepositConstants.STATUS_COL)) {
+                String status = ImportHandlerUtils.readAsString(FixedDepositConstants.STATUS_COL, row);
                 try {
-                    String status = ImportHandlerUtils.readAsString(FixedDepositConstants.STATUS_COL, row);
                     FixedDepositAccountData savingsAccount = readSavings(workbook, row, locale, dateFormat);
                     SavingsApproval approvalDate = readSavingsApproval(row, locale, dateFormat);
                     SavingsActivation activationDate = readSavingsActivation(row, locale, dateFormat);
@@ -104,7 +104,10 @@ public class FixedDepositImportHandler implements ImportHandler {
                     activationDates.add(activationDate);
                     closedOnDate.add(closingDate);
                 } catch (RuntimeException re) {
-                    ImportHandlerUtils.logReadExcelError(re, savingsSheet, rowIndex, FixedDepositConstants.STATUS_COL, errorCount);
+                    // The status tells the next upload which steps have already succeeded.
+                    int errorColumn = getProgressLevel(status) > 0 ? FixedDepositConstants.FAILURE_REPORT_COL
+                            : FixedDepositConstants.STATUS_COL;
+                    ImportHandlerUtils.logReadExcelError(re, savingsSheet, rowIndex, errorColumn, errorCount);
                 }
             }
         }
@@ -342,6 +345,8 @@ public class FixedDepositImportHandler implements ImportHandler {
             status = TemplatePopulateImportConstants.STATUS_APPROVAL_FAILED;
         } else if (progressLevel == 2) {
             status = TemplatePopulateImportConstants.STATUS_ACTIVATION_FAILED;
+        } else if (progressLevel == 3) {
+            status = TemplatePopulateImportConstants.STATUS_CLOSURE_FAILED;
         }
         statusCell.setCellValue(status);
         statusCell.setCellStyle(ImportHandlerUtils.getCellStyle(workbook, IndexedColors.RED));
@@ -427,6 +432,8 @@ public class FixedDepositImportHandler implements ImportHandler {
             return 1;
         } else if (status.equals(TemplatePopulateImportConstants.STATUS_ACTIVATION_FAILED)) {
             return 2;
+        } else if (status.equals(TemplatePopulateImportConstants.STATUS_CLOSURE_FAILED)) {
+            return 3;
         }
         return 0;
     }
