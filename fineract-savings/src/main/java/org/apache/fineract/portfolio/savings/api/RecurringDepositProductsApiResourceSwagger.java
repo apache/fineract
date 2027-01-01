@@ -250,6 +250,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.months")
             public String code;
             @Schema(example = "Months")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -262,6 +264,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.years")
             public String code;
             @Schema(example = "Years")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -274,6 +278,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.period.savingsCompoundingInterestPeriodType.monthly")
             public String code;
             @Schema(example = "Monthly")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -286,6 +292,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly")
             public String code;
             @Schema(example = "Monthly")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -298,6 +306,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savingsInterestCalculationType.dailybalance")
             public String code;
             @Schema(example = "Daily Balance")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -310,6 +320,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savingsInterestCalculationDaysInYearType.days365")
             public String code;
             @Schema(example = "365 Days")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -322,6 +334,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "accountingRuleType.none")
             public String code;
             @Schema(example = "NONE")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -334,6 +348,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "recurring.deposit.savingsPeriodFrequencyType.months")
             public String code;
             @Schema(example = "Months")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -404,6 +420,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "savings.interest.period.savingsCompoundingInterestPeriodType.daily")
             public String code;
             @Schema(example = "Daily")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -498,6 +516,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "preClosurePenalInterestOnType.wholeTerm")
             public String code;
             @Schema(example = "Whole term")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -510,6 +530,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.weeks")
             public String code;
             @Schema(example = "Weeks")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -522,6 +544,8 @@ final class RecurringDepositProductsApiResourceSwagger {
             @Schema(example = "deposit.term.savingsPeriodFrequencyType.years")
             public String code;
             @Schema(example = "Years")
+            public String value;
+            @Schema(deprecated = true, description = "Not returned by the API, use value instead")
             public String description;
         }
 
@@ -542,6 +566,8 @@ final class RecurringDepositProductsApiResourceSwagger {
                     @Schema(example = "interestChartPeriodType.weeks")
                     public String code;
                     @Schema(example = "Weeks")
+                    public String value;
+                    @Schema(deprecated = true, description = "Not returned by the API, use value instead")
                     public String description;
                 }
 
