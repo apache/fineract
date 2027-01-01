@@ -18,20 +18,37 @@
  */
 package org.apache.fineract.portfolio.account.service;
 
+import static org.apache.fineract.query.QMAccountTransferDetails.mAccountTransferDetails;
+import static org.apache.fineract.query.QMAccountTransferTransaction.mAccountTransferTransaction;
+import static org.apache.fineract.query.QMCurrency.mCurrency;
+import static org.apache.fineract.query.QMPaymentDetail.mPaymentDetail;
+import static org.apache.fineract.query.QMPaymentType.mPaymentType;
+
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.ComparableExpressionBase;
+import com.querydsl.core.types.dsl.Wildcard;
+import com.querydsl.sql.SQLQuery;
+import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.stream.Stream;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
+import org.apache.fineract.infrastructure.security.exception.InputValidationException;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
 import org.apache.fineract.organisation.office.data.OfficeData;
@@ -40,6 +57,8 @@ import org.apache.fineract.portfolio.account.PortfolioAccountType;
 import org.apache.fineract.portfolio.account.data.AccountTransferData;
 import org.apache.fineract.portfolio.account.data.PortfolioAccountDTO;
 import org.apache.fineract.portfolio.account.data.PortfolioAccountData;
+import org.apache.fineract.portfolio.account.domain.AccountTransferProjection;
+import org.apache.fineract.portfolio.account.domain.AccountTransferProjection.Side;
 import org.apache.fineract.portfolio.account.domain.AccountTransferType;
 import org.apache.fineract.portfolio.account.exception.AccountTransferNotFoundException;
 import org.apache.fineract.portfolio.account.mapper.AccountTransfersMapper;
@@ -47,12 +66,38 @@ import org.apache.fineract.portfolio.client.data.ClientData;
 import org.apache.fineract.portfolio.client.service.ClientReadPlatformService;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 @RequiredArgsConstructor
 public class AccountTransfersReadPlatformServiceImpl implements AccountTransfersReadPlatformService {
 
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final Side FROM = new Side("from");
+    private static final Side TO = new Side("to");
+    private static final AccountTransferProjection PROJECTION = new AccountTransferProjection(FROM, TO);
+    private static final Map<String, ComparableExpressionBase<?>> ORDER_BY_COLUMNS = Map.ofEntries(
+            Map.entry("id", mAccountTransferTransaction.id), Map.entry("att.id", mAccountTransferTransaction.id),
+            Map.entry("transferdate", mAccountTransferTransaction.transactionDate),
+            Map.entry("att.transaction_date", mAccountTransferTransaction.transactionDate),
+            Map.entry("transfertime", mAccountTransferTransaction.transactionTime),
+            Map.entry("att.transaction_time", mAccountTransferTransaction.transactionTime),
+            Map.entry("transfertimeoffset", mAccountTransferTransaction.transactionTimeOffset),
+            Map.entry("att.transaction_time_offset", mAccountTransferTransaction.transactionTimeOffset),
+            Map.entry("transferamount", mAccountTransferTransaction.amount), Map.entry("att.amount", mAccountTransferTransaction.amount),
+            Map.entry("transferdescription", mAccountTransferTransaction.description),
+            Map.entry("att.description", mAccountTransferTransaction.description),
+            Map.entry("isreversed", mAccountTransferTransaction.isReversed),
+            Map.entry("att.is_reversed", mAccountTransferTransaction.isReversed),
+            Map.entry("currencycode", mAccountTransferTransaction.currencyCode),
+            Map.entry("att.currency_code", mAccountTransferTransaction.currencyCode),
+            Map.entry("currencydigits", mAccountTransferTransaction.currencyDigits),
+            Map.entry("att.currency_digits", mAccountTransferTransaction.currencyDigits), Map.entry("fromofficename", FROM.office().name),
+            Map.entry("fromoff.name", FROM.office().name), Map.entry("toofficename", TO.office().name),
+            Map.entry("tooff.name", TO.office().name), Map.entry("fromclientname", FROM.client().displayName),
+            Map.entry("fromclient.display_name", FROM.client().displayName), Map.entry("toclientname", TO.client().displayName),
+            Map.entry("toclient.display_name", TO.client().displayName));
+
     protected final JdbcTemplate jdbcTemplate;
     protected final ClientReadPlatformService clientReadPlatformService;
     protected final OfficeReadPlatformService officeReadPlatformService;
@@ -64,6 +109,7 @@ public class AccountTransfersReadPlatformServiceImpl implements AccountTransfers
     // pagination
     protected final PaginationHelper paginationHelper;
     protected final SqlValidator sqlValidator;
+    protected final SQLQueryFactory queryFactory;
 
     @Override
     public AccountTransferData retrieveTemplate(final Long fromOfficeId, final Long fromClientId, final Long fromAccountId,
@@ -195,35 +241,66 @@ public class AccountTransfersReadPlatformServiceImpl implements AccountTransfers
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<AccountTransferData> retrieveAll(final SearchParameters searchParameters, final Long accountDetailId) {
-        Stream.of(searchParameters.getOrderBy(), searchParameters.getSortOrder(), searchParameters.getExternalId())
-                .forEach(sqlValidator::validate);
-        final StringBuilder sqlBuilder = new StringBuilder(200);
-        sqlBuilder.append("select " + sqlGenerator.calcFoundRows() + " ");
-        sqlBuilder.append(this.accountTransfersMapper.schema());
-        Object[] finalObjectArray = {};
-        if (accountDetailId != null) {
-            sqlBuilder.append(" where att.account_transfer_details_id=?");
-            finalObjectArray = new Object[] { accountDetailId };
-        }
+        final String orderBy = searchParameters.getOrderBy();
+        final String sortOrder = searchParameters.getSortOrder();
+        sqlValidator.validate(orderBy);
+        sqlValidator.validate(sortOrder);
+        sqlValidator.validate(searchParameters.getExternalId());
 
+        final BooleanExpression filter = accountDetailId == null ? null
+                : mAccountTransferTransaction.accountTransferDetailsId.eq(accountDetailId);
+        final SQLQuery<AccountTransferData> page = transferQuery(PROJECTION).where(filter);
         if (searchParameters.hasOrderBy()) {
-            sqlBuilder.append(" order by ").append(searchParameters.getOrderBy());
-            this.columnValidator.validateSqlInjection(sqlBuilder.toString(), searchParameters.getOrderBy());
+            sqlValidator.validate("column", orderBy);
             if (searchParameters.hasSortOrder()) {
-                sqlBuilder.append(' ').append(searchParameters.getSortOrder());
-                this.columnValidator.validateSqlInjection(sqlBuilder.toString(), searchParameters.getSortOrder());
+                sqlValidator.validate("column", sortOrder);
             }
+            applyOrdering(page, orderBy, sortOrder);
         }
-
         if (searchParameters.hasLimit()) {
-            sqlBuilder.append(" limit ").append(searchParameters.getLimit());
+            page.limit(searchParameters.getLimit());
             if (searchParameters.hasOffset()) {
-                sqlBuilder.append(" offset ").append(searchParameters.getOffset());
+                page.offset(searchParameters.getOffset());
             }
         }
+        final List<AccountTransferData> items = page.fetch();
+        final Long total = transferQuery(Wildcard.count).where(filter).fetchOne();
+        return new Page<>(items, Math.toIntExact(Objects.requireNonNull(total)));
+    }
 
-        return this.paginationHelper.fetchPage(this.jdbcTemplate, sqlBuilder.toString(), finalObjectArray, this.accountTransfersMapper);
+    private static void applyOrdering(final SQLQuery<AccountTransferData> page, final String orderBy, final String sortOrder) {
+        final String[] keys = StringUtils.split(orderBy, ',');
+        for (int index = 0; index < keys.length; index++) {
+            final String key = keys[index].trim();
+            final ComparableExpressionBase<?> column = ORDER_BY_COLUMNS.get(key.toLowerCase(Locale.ROOT));
+            if (column == null) {
+                throw new InputValidationException("orderBy column '" + key + "' is not supported");
+            }
+            final boolean descending = index == keys.length - 1 && "DESC".equalsIgnoreCase(sortOrder);
+            page.orderBy(descending ? column.desc() : column.asc());
+        }
+    }
+
+    private <T> SQLQuery<T> transferQuery(final Expression<T> projection) {
+        return queryFactory.select(projection).from(mAccountTransferTransaction)
+                .leftJoin(mAccountTransferTransaction.mAccountTransferTransactionAccountDetailFK, mAccountTransferDetails)
+                .leftJoin(mAccountTransferTransaction.mAccountTransferTransactionMPaymentDetailFK, mPaymentDetail)
+                .leftJoin(mPaymentDetail.mPaymentDetailMPaymentTypeFK, mPaymentType).join(mCurrency)
+                .on(mCurrency.code.eq(mAccountTransferTransaction.currencyCode))
+                .join(mAccountTransferDetails.mAccountTransferDetailsFromOfficeFK, FROM.office())
+                .join(mAccountTransferDetails.mAccountTransferDetailsToOfficeFK, TO.office())
+                .join(mAccountTransferDetails.mAccountTransferDetailsFromClientFK, FROM.client())
+                .join(mAccountTransferDetails.mAccountTransferDetailsToClientFK, TO.client())
+                .leftJoin(mAccountTransferDetails.mAccountTransferDetailsFromSavingsAccountFK, FROM.savings())
+                .leftJoin(mAccountTransferDetails.mAccountTransferDetailsFromLoanAccountFK, FROM.loan())
+                .leftJoin(mAccountTransferDetails.mAccountTransferDetailsToSavingsAccountFK, TO.savings())
+                .leftJoin(mAccountTransferDetails.mAccountTransferDetailsToLoanAccountFK, TO.loan())
+                .leftJoin(mAccountTransferTransaction.mAccountTransferTransactionFromMSavingsTransactionFK, FROM.savingsTransaction())
+                .leftJoin(mAccountTransferTransaction.mAccountTransferTransactionToMSavingsTransactionFK, TO.savingsTransaction())
+                .leftJoin(FROM.loanTransaction()).on(FROM.loanTransaction().id.eq(mAccountTransferTransaction.fromSavingsTransactionId))
+                .leftJoin(TO.loanTransaction()).on(TO.loanTransaction().id.eq(mAccountTransferTransaction.toSavingsTransactionId));
     }
 
     @Override
