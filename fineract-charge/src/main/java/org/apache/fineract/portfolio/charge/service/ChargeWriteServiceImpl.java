@@ -402,6 +402,14 @@ public class ChargeWriteServiceImpl implements ChargeWriteService {
             putLocale(actualChanges, localeAsInput);
         }
 
+        final ChargeTimeType effectiveChargeTime = ChargeTimeType.fromInt(charge.getChargeTimeType());
+        if (request.isFeeFrequencyProvided() && request.getFeeFrequency() == null && !request.isFeeIntervalProvided()
+                && charge.getFeeInterval() != null && !effectiveChargeTime.isMonthlyFee() && !effectiveChargeTime.isWeeklyFee()) {
+            charge.setFeeInterval(null);
+            actualChanges.put(FEE_INTERVAL_PARAM_NAME, null);
+            putLocale(actualChanges, localeAsInput);
+        }
+
         if (isChanged(request.getPenalty(), charge.isPenalty())) {
             charge.setPenalty(request.getPenalty());
             actualChanges.put(PENALTY_PARAM_NAME, request.getPenalty());
