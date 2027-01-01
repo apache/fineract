@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.loanaccount.service;
 
+import org.apache.fineract.infrastructure.core.service.Page;
+import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.portfolio.loanaccount.data.LoanAccountData;
 import org.apache.fineract.portfolio.loanaccount.data.PaidInAdvanceData;
 
@@ -30,4 +32,6 @@ public interface LoanAccountDataReadService {
     Integer retriveLoanCounter(Long clientId, Long productId);
 
     PaidInAdvanceData retrieveTotalPaidInAdvance(Long loanId);
+
+    Page<LoanAccountData> retrieveAll(SearchParameters searchParameters);
 }
