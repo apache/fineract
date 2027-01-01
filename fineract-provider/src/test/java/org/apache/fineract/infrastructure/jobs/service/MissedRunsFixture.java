@@ -69,6 +69,7 @@ final class MissedRunsFixture implements AutoCloseable {
     final FineractProperties properties = new FineractProperties();
     final SchedulerDetail schedulerDetail = new SchedulerDetail();
     final List<ScheduledJobDetail> jobs = new CopyOnWriteArrayList<>();
+    final ScheduledJobDetailRepository jobRepository;
     final JobRegisterServiceImpl jobRegisterService;
     final JobSchedulerServiceImpl jobSchedulerService;
     final Map<String, List<Instant>> executions = new ConcurrentHashMap<>();
@@ -96,7 +97,7 @@ final class MissedRunsFixture implements AutoCloseable {
         jobProperties.setExecuteMissedRuns(executeMissedRuns);
         properties.setJob(jobProperties);
 
-        final ScheduledJobDetailRepository jobRepository = mock(ScheduledJobDetailRepository.class);
+        jobRepository = mock(ScheduledJobDetailRepository.class);
         when(jobRepository.findAllJobs(anyInt())).thenAnswer(inv -> List.copyOf(jobs));
         when(jobRepository.findByJobId(any())).thenAnswer(inv -> byJobId(inv.getArgument(0)));
         when(jobRepository.findByJobKey(anyString())).thenAnswer(inv -> byJobKey(inv.getArgument(0)));

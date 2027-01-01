@@ -20,6 +20,7 @@ package org.apache.fineract.infrastructure.jobs.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
 
@@ -31,5 +32,19 @@ class ScheduledJobDetailRepositoryQueryTest {
 
         assertThat(query.value()).as("jobs are registered in this order, which decides what a single-thread group runs first")
                 .endsWith("order by jobDetail.taskPriority desc, jobDetail.id");
+    }
+
+    @Test
+    void misfireUpdatesNeverWriteCurrentlyRunning() throws Exception {
+        final Query misfireQuery = ScheduledJobDetailRepository.class
+                .getMethod("updateMisfireState", Long.class, Instant.class, boolean.class, boolean.class).getAnnotation(Query.class);
+        final Query replayQuery = ScheduledJobDetailRepository.class
+                .getMethod("updateReplayMissedRunsState", Long.class, Instant.class, String.class, boolean.class)
+                .getAnnotation(Query.class);
+
+        assertThat(misfireQuery.value()).as("resuming the scheduler must not write back a stale currently_running")
+                .doesNotContain("currentlyRunning");
+        assertThat(replayQuery.value()).as("resuming the scheduler must not write back a stale currently_running")
+                .doesNotContain("currentlyRunning");
     }
 }

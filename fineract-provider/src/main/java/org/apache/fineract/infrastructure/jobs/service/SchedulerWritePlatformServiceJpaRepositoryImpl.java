@@ -68,6 +68,20 @@ public class SchedulerWritePlatformServiceJpaRepositoryImpl implements Scheduler
         this.scheduledJobRunHistoryRepository.save(scheduledJobRunHistory);
     }
 
+    @Transactional
+    @Override
+    public void updateMisfireState(final ScheduledJobDetail scheduledJobDetail) {
+        this.scheduledJobDetailsRepository.updateMisfireState(scheduledJobDetail.getId(), scheduledJobDetail.getNextRunTime(),
+                scheduledJobDetail.isMismatchedJob(), scheduledJobDetail.isTriggerMisfired());
+    }
+
+    @Transactional
+    @Override
+    public void updateReplayMissedRunsState(final ScheduledJobDetail scheduledJobDetail) {
+        this.scheduledJobDetailsRepository.updateReplayMissedRunsState(scheduledJobDetail.getId(), scheduledJobDetail.getNextRunTime(),
+                scheduledJobDetail.getErrorLog(), scheduledJobDetail.isTriggerMisfired());
+    }
+
     @Override
     @Transactional
     public void updateSchedulerDetail(final SchedulerDetail schedulerDetail) {

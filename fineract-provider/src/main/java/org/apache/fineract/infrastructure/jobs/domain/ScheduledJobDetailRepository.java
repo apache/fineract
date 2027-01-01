@@ -19,12 +19,14 @@
 package org.apache.fineract.infrastructure.jobs.domain;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.apache.fineract.infrastructure.jobs.data.JobDetailData;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -68,4 +70,15 @@ public interface ScheduledJobDetailRepository
 
     @Query("select j.id from ScheduledJobDetail j where j.shortName = :shortName")
     Optional<Long> findIdByShortName(@Param("shortName") String shortName);
+
+    @Modifying
+    @Query("update ScheduledJobDetail j set j.nextRunTime = :nextRunTime, j.isMismatchedJob = :isMismatchedJob, j.triggerMisfired = :triggerMisfired where j.id = :id")
+    void updateMisfireState(@Param("id") Long id, @Param("nextRunTime") Instant nextRunTime,
+            @Param("isMismatchedJob") boolean isMismatchedJob, @Param("triggerMisfired") boolean triggerMisfired);
+
+    @Modifying
+    @Query("update ScheduledJobDetail j set j.nextRunTime = :nextRunTime, j.errorLog = :errorLog, j.triggerMisfired = :triggerMisfired where j.id = :id")
+    void updateReplayMissedRunsState(@Param("id") Long id, @Param("nextRunTime") Instant nextRunTime, @Param("errorLog") String errorLog,
+            @Param("triggerMisfired") boolean triggerMisfired);
+
 }

@@ -40,4 +40,8 @@ public interface SchedulerWritePlatformService {
 
     boolean processJobDetailForExecution(String jobKey, String triggerType);
 
+    void updateMisfireState(ScheduledJobDetail scheduledJobDetail);
+
+    void updateReplayMissedRunsState(ScheduledJobDetail scheduledJobDetail);
+
 }
