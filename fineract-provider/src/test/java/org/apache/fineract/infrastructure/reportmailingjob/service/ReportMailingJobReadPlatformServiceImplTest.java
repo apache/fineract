@@ -362,6 +362,25 @@ class ReportMailingJobReadPlatformServiceImplTest {
         assertFalse(report.getUseReport());
     }
 
+    @Test
+    void retrieveAllActiveFiltersOnActiveAndOrdersByNameOnPostgreSQL() throws SQLException {
+        assertRetrieveAllActive(PostgreSQLTemplates.builder().build());
+    }
+
+    @Test
+    void retrieveAllActiveFiltersOnActiveAndOrdersByNameOnMySQL() throws SQLException {
+        assertRetrieveAllActive(MySQLTemplates.builder().build());
+    }
+
+    private void assertRetrieveAllActive(final SQLTemplates templates) throws SQLException {
+        final ReportMailingJobReadPlatformServiceImpl service = service(templates, 0L);
+
+        assertTrue(service.retrieveAllActiveReportMailingJobs().isEmpty());
+
+        assertEquals(1, executedSql.size());
+        assertEquals(normalize(SELECT_FROM_JOINS_WHERE + " and rmj.is_active = ? order by rmj.name asc"), normalize(executedSql.get(0)));
+    }
+
     private static Object[] jobRow(final Object... values) {
         return values;
     }

@@ -107,15 +107,7 @@ public class ReportMailingJobReadPlatformServiceImpl implements ReportMailingJob
         final OrderSpecifier<?>[] orderBy = resolveOrderBy(searchParameters);
         final BooleanExpression notDeleted = RMJ.isDeleted.isFalse();
 
-        final SQLQuery<Tuple> query = this.sqlQueryFactory
-                .select(RMJ.id, RMJ.name, RMJ.description, RMJ.startDatetime, RMJ.recurrence, RMJ.createdDate, CBU.username, CBU.firstname,
-                        CBU.lastname, RMJ.lastmodifiedDate, MBU.username, MBU.firstname, MBU.lastname, RMJ.emailRecipients,
-                        RMJ.emailSubject, RMJ.emailMessage, RMJ.emailAttachmentFileFormat, RMJ.stretchyReportParamMap,
-                        RMJ.previousRunDatetime, RMJ.nextRunDatetime, RMJ.previousRunStatus, RMJ.previousRunErrorLog,
-                        RMJ.previousRunErrorMessage, RMJ.numberOfRuns, RMJ.isActive, RMJ.runAsUserid, SR.id, SR.reportName, SR.reportType,
-                        SR.reportSubtype, SR.reportCategory, SR.reportSql, SR.description, SR.coreReport, SR.useReport)
-                .from(RMJ).innerJoin(CBU).on(CBU.id.eq(RMJ.createdbyId)).leftJoin(MBU).on(MBU.id.eq(RMJ.lastmodifiedbyId)).leftJoin(SR)
-                .on(RMJ.stretchyReportId.eq(SR.id)).where(notDeleted).orderBy(orderBy);
+        final SQLQuery<Tuple> query = selectReportMailingJobs().where(notDeleted).orderBy(orderBy);
 
         // As before, an offset is only applied together with a limit.
         if (searchParameters.hasLimit()) {
@@ -130,6 +122,18 @@ public class ReportMailingJobReadPlatformServiceImpl implements ReportMailingJob
                 .where(notDeleted).fetchOne();
 
         return new Page<>(jobs, total == null ? 0 : Math.toIntExact(total));
+    }
+
+    private SQLQuery<Tuple> selectReportMailingJobs() {
+        return this.sqlQueryFactory
+                .select(RMJ.id, RMJ.name, RMJ.description, RMJ.startDatetime, RMJ.recurrence, RMJ.createdDate, CBU.username, CBU.firstname,
+                        CBU.lastname, RMJ.lastmodifiedDate, MBU.username, MBU.firstname, MBU.lastname, RMJ.emailRecipients,
+                        RMJ.emailSubject, RMJ.emailMessage, RMJ.emailAttachmentFileFormat, RMJ.stretchyReportParamMap,
+                        RMJ.previousRunDatetime, RMJ.nextRunDatetime, RMJ.previousRunStatus, RMJ.previousRunErrorLog,
+                        RMJ.previousRunErrorMessage, RMJ.numberOfRuns, RMJ.isActive, RMJ.runAsUserid, SR.id, SR.reportName, SR.reportType,
+                        SR.reportSubtype, SR.reportCategory, SR.reportSql, SR.description, SR.coreReport, SR.useReport)
+                .from(RMJ).innerJoin(CBU).on(CBU.id.eq(RMJ.createdbyId)).leftJoin(MBU).on(MBU.id.eq(RMJ.lastmodifiedbyId)).leftJoin(SR)
+                .on(RMJ.stretchyReportId.eq(SR.id));
     }
 
     private static OrderSpecifier<?>[] resolveOrderBy(final SearchParameters searchParameters) {
@@ -188,12 +192,10 @@ public class ReportMailingJobReadPlatformServiceImpl implements ReportMailingJob
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Collection<ReportMailingJobData> retrieveAllActiveReportMailingJobs() {
-        final ReportMailingJobMapper mapper = new ReportMailingJobMapper();
-        final String sql = "select " + mapper.reportMailingJobSchema() + " where rmj.is_deleted = false and is_active = true"
-                + " order by rmj.name";
-
-        return this.jdbcTemplate.query(sql, mapper); // NOSONAR
+        return selectReportMailingJobs().where(RMJ.isDeleted.isFalse(), RMJ.isActive.isTrue()).orderBy(RMJ.name.asc()).fetch().stream()
+                .map(ReportMailingJobReadPlatformServiceImpl::mapRow).toList();
     }
 
     @Override
