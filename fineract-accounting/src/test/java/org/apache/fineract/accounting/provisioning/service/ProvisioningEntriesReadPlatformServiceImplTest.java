@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.fineract.accounting.provisioning.data.LoanProductProvisioningEntryData;
 import org.apache.fineract.accounting.provisioning.data.ProvisioningEntryData;
+import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntryStatus;
 import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.junit.jupiter.api.Test;
@@ -60,13 +61,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class ProvisioningEntriesReadPlatformServiceImplTest {
 
     private static final String SELECT_SQL = """
-            select m_provisioning_history.id, m_provisioning_history.journal_entry_created, m_provisioning_history.createdby_id, \
-            m_provisioning_history.created_date, created.username, m_provisioning_history.lastmodifiedby_id, modified.username
+            select m_provisioning_history.id, m_provisioning_history.journal_entry_created, m_provisioning_history.status_enum, \
+            m_provisioning_history.createdby_id, m_provisioning_history.created_date, created.username, \
+            m_provisioning_history.lastmodifiedby_id, modified.username, m_provisioning_history.approvedby_id, approved.username, \
+            m_provisioning_history.approved_on_date, m_provisioning_history.rejectedby_id, rejected.username, \
+            m_provisioning_history.rejected_on_date
             from m_provisioning_history m_provisioning_history
             left join m_appuser created
             on created.id = m_provisioning_history.createdby_id
             left join m_appuser modified
             on modified.id = m_provisioning_history.lastmodifiedby_id
+            left join m_appuser approved
+            on approved.id = m_provisioning_history.approvedby_id
+            left join m_appuser rejected
+            on rejected.id = m_provisioning_history.rejectedby_id
             order by m_provisioning_history.created_date asc""";
 
     private static final String COUNT_SQL = "select count(*)\nfrom m_provisioning_history m_provisioning_history";
@@ -97,17 +105,23 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
     @Test
     void retrieveAllProvisioningEntriesMapsRowsAndTotalOnPostgreSQL() throws SQLException {
         ProvisioningEntriesReadPlatformService service = service(PostgreSQLTemplates.builder().build(), 5L,
-                new Object[] { 1L, true, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin" },
-                new Object[] { 2L, false, 10L, Date.valueOf("2026-11-12"), "mifos", 12L, "other" });
+                new Object[] { 1L, true, 200, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin", 20L, "reviewer",
+                        Date.valueOf("2026-11-11"), null, null, null },
+                new Object[] { 2L, false, 300, 10L, Date.valueOf("2026-11-12"), "mifos", 12L, "other", null, null, null, 21L, "rejector",
+                        Date.valueOf("2026-11-13") });
 
         Page<ProvisioningEntryData> page = service.retrieveAllProvisioningEntries(1, 2);
 
         assertEquals(5, page.getTotalFilteredRecords());
         assertEquals(List.of(
-                new ProvisioningEntryData().setId(1L).setJournalEntry(true).setCreatedById(10L).setCreatedUser("mifos")
-                        .setCreatedDate(LocalDate.of(2026, 11, 10)).setModifiedById(11L).setModifiedUser("admin"),
-                new ProvisioningEntryData().setId(2L).setJournalEntry(false).setCreatedById(10L).setCreatedUser("mifos")
-                        .setCreatedDate(LocalDate.of(2026, 11, 12)).setModifiedById(12L).setModifiedUser("other")),
+                new ProvisioningEntryData().setId(1L).setJournalEntry(true).setStatus(ProvisioningEntryStatus.APPROVED.toEnumOptionData())
+                        .setCreatedById(10L).setCreatedUser("mifos").setCreatedDate(LocalDate.of(2026, 11, 10)).setModifiedById(11L)
+                        .setModifiedUser("admin").setApprovedById(20L).setApprovedUser("reviewer")
+                        .setApprovedOnDate(LocalDate.of(2026, 11, 11)),
+                new ProvisioningEntryData().setId(2L).setJournalEntry(false).setStatus(ProvisioningEntryStatus.REJECTED.toEnumOptionData())
+                        .setCreatedById(10L).setCreatedUser("mifos").setCreatedDate(LocalDate.of(2026, 11, 12)).setModifiedById(12L)
+                        .setModifiedUser("other").setRejectedById(21L).setRejectedUser("rejector")
+                        .setRejectedOnDate(LocalDate.of(2026, 11, 13))),
                 page.getPageItems());
 
         assertEquals(2, executedSql.size());
@@ -120,7 +134,7 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
     @Test
     void retrieveAllProvisioningEntriesGeneratesPagedSqlOnMySQL() throws SQLException {
         ProvisioningEntriesReadPlatformService service = service(MySQLTemplates.builder().build(), 1L,
-                new Object[] { 1L, true, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin" });
+                new Object[] { 1L, true, 200, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin", null, null, null, null, null, null });
 
         Page<ProvisioningEntryData> page = service.retrieveAllProvisioningEntries(0, 1);
 
@@ -134,7 +148,7 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
     @Test
     void retrieveAllProvisioningEntriesWithoutPagingAddsNoLimitOrOffset() throws SQLException {
         ProvisioningEntriesReadPlatformService service = service(PostgreSQLTemplates.builder().build(), 1L,
-                new Object[] { 1L, true, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin" });
+                new Object[] { 1L, true, 200, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin", null, null, null, null, null, null });
 
         Page<ProvisioningEntryData> page = service.retrieveAllProvisioningEntries(null, null);
 
@@ -145,7 +159,7 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
     @Test
     void retrieveAllProvisioningEntriesKeepsLegacyDefaultsForMissingValues() throws SQLException {
         ProvisioningEntriesReadPlatformService service = service(PostgreSQLTemplates.builder().build(), 1L,
-                new Object[] { 3L, null, null, null, null, null, null });
+                new Object[] { 3L, null, null, null, null, null, null, null, null, null, null, null, null, null });
 
         Page<ProvisioningEntryData> page = service.retrieveAllProvisioningEntries(null, null);
 
@@ -153,11 +167,18 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
         ProvisioningEntryData entry = page.getPageItems().get(0);
         assertEquals(3L, entry.getId());
         assertEquals(Boolean.FALSE, entry.getJournalEntry());
+        assertNull(entry.getStatus());
         assertEquals(0L, entry.getCreatedById());
         assertEquals(0L, entry.getModifiedById());
-        assertEquals(null, entry.getCreatedDate());
-        assertEquals(null, entry.getCreatedUser());
-        assertEquals(null, entry.getModifiedUser());
+        assertNull(entry.getCreatedDate());
+        assertNull(entry.getCreatedUser());
+        assertNull(entry.getModifiedUser());
+        assertNull(entry.getApprovedById());
+        assertNull(entry.getApprovedUser());
+        assertNull(entry.getApprovedOnDate());
+        assertNull(entry.getRejectedById());
+        assertNull(entry.getRejectedUser());
+        assertNull(entry.getRejectedOnDate());
     }
 
     @Test
@@ -173,7 +194,7 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
     @Test
     void retrieveAllProvisioningEntriesWithZeroLimitReturnsEmptyPageWithTotal() throws SQLException {
         ProvisioningEntriesReadPlatformService service = service(PostgreSQLTemplates.builder().build(), 5L,
-                new Object[] { 1L, true, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin" });
+                new Object[] { 1L, true, 200, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin", null, null, null, null, null, null });
 
         Page<ProvisioningEntryData> page = service.retrieveAllProvisioningEntries(0, 0);
 
@@ -185,7 +206,7 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
     @Test
     void retrieveAllProvisioningEntriesIgnoresNegativeLimit() throws SQLException {
         ProvisioningEntriesReadPlatformService service = service(PostgreSQLTemplates.builder().build(), 1L,
-                new Object[] { 1L, true, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin" });
+                new Object[] { 1L, true, 200, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin", null, null, null, null, null, null });
 
         Page<ProvisioningEntryData> page = service.retrieveAllProvisioningEntries(null, -5);
 
@@ -196,7 +217,7 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
     @Test
     void retrieveAllProvisioningEntriesRejectsNegativeOffset() throws SQLException {
         ProvisioningEntriesReadPlatformService service = service(PostgreSQLTemplates.builder().build(), 1L,
-                new Object[] { 1L, true, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin" });
+                new Object[] { 1L, true, 200, 10L, Date.valueOf("2026-11-10"), "mifos", 11L, "admin", null, null, null, null, null, null });
 
         PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
                 () -> service.retrieveAllProvisioningEntries(-1, 5));
@@ -319,7 +340,7 @@ class ProvisioningEntriesReadPlatformServiceImplTest {
             return executedSql.size() == 1 ? statement : historyStatement;
         });
         when(statement.executeQuery()).thenAnswer(invocation -> resultSet(rows));
-        final Object[] history = { historyId, false, 0L, null, null, 0L, null };
+        final Object[] history = { historyId, false, 100, 0L, null, null, 0L, null, null, null, null, null, null, null };
         when(historyStatement.executeQuery()).thenAnswer(invocation -> historyId == null ? resultSet() : resultSet(history));
 
         return new ProvisioningEntriesReadPlatformServiceImpl(jdbcTemplate, new SQLQueryFactory(new Configuration(templates), () -> connection));

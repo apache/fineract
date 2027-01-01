@@ -30,7 +30,6 @@ import static org.apache.fineract.query.QMProvisioningCriteriaDefinition.mProvis
 import static org.apache.fineract.query.QMProvisioningHistory.mProvisioningHistory;
 
 import com.querydsl.core.BooleanBuilder;
-import com.querydsl.core.Tuple;
 import com.querydsl.core.types.Ops;
 import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.core.types.dsl.Expressions;
@@ -107,11 +106,16 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
     public ProvisioningEntryData retrieveProvisioningEntryData(final Long entryId) {
         final QMAppuser created = new QMAppuser("created");
         final QMAppuser modified = new QMAppuser("modified");
+        final QMAppuser approved = new QMAppuser("approved");
+        final QMAppuser rejected = new QMAppuser("rejected");
         final QMLoanproductProvisioningEntry reserved = new QMLoanproductProvisioningEntry("reserved");
 
-        final List<ProvisioningEntryData> history = queryFactory.select(new ProvisioningEntryProjection(created, modified))
-                .from(mProvisioningHistory).leftJoin(created).on(created.id.eq(mProvisioningHistory.createdbyId)).leftJoin(modified)
-                .on(modified.id.eq(mProvisioningHistory.lastmodifiedbyId)).where(mProvisioningHistory.id.eq(entryId)).fetch();
+        final List<ProvisioningEntryData> history = queryFactory
+                .select(new ProvisioningEntryProjection(created, modified, approved, rejected)).from(mProvisioningHistory).leftJoin(created)
+                .on(created.id.eq(mProvisioningHistory.createdbyId)).leftJoin(modified)
+                .on(modified.id.eq(mProvisioningHistory.lastmodifiedbyId)).leftJoin(approved)
+                .on(approved.id.eq(mProvisioningHistory.approvedbyId)).leftJoin(rejected)
+                .on(rejected.id.eq(mProvisioningHistory.rejectedbyId)).where(mProvisioningHistory.id.eq(entryId)).fetch();
         final ProvisioningEntryData data = DataAccessUtils.requiredSingleResult(history);
 
         final BigDecimal totalReserved = queryFactory
@@ -127,12 +131,15 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
 
         final QMAppuser created = new QMAppuser("created");
         final QMAppuser modified = new QMAppuser("modified");
+        final QMAppuser approved = new QMAppuser("approved");
+        final QMAppuser rejected = new QMAppuser("rejected");
 
-        final SQLQuery<Tuple> query = queryFactory
-                .select(mProvisioningHistory.id, mProvisioningHistory.journalEntryCreated, mProvisioningHistory.createdbyId,
-                        mProvisioningHistory.createdDate, created.username, mProvisioningHistory.lastmodifiedbyId, modified.username)
-                .from(mProvisioningHistory).leftJoin(created).on(created.id.eq(mProvisioningHistory.createdbyId)).leftJoin(modified)
-                .on(modified.id.eq(mProvisioningHistory.lastmodifiedbyId)).orderBy(mProvisioningHistory.createdDate.asc());
+        final SQLQuery<ProvisioningEntryData> query = queryFactory
+                .select(new ProvisioningEntryProjection(created, modified, approved, rejected)).from(mProvisioningHistory).leftJoin(created)
+                .on(created.id.eq(mProvisioningHistory.createdbyId)).leftJoin(modified)
+                .on(modified.id.eq(mProvisioningHistory.lastmodifiedbyId)).leftJoin(approved)
+                .on(approved.id.eq(mProvisioningHistory.approvedbyId)).leftJoin(rejected)
+                .on(rejected.id.eq(mProvisioningHistory.rejectedbyId)).orderBy(mProvisioningHistory.createdDate.asc());
         // QueryDSL rejects limit <= 0 and offset < 0; limit=0 used to return an empty page, so keep that
         final boolean emptyPage = limit != null && limit == 0;
         if (limit != null && limit > 0) {
@@ -142,15 +149,7 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
             query.offset(offset);
         }
 
-        final List<ProvisioningEntryData> items = emptyPage ? List.of() : query.fetch().stream().map(row -> {
-            final java.sql.Date createdDate = row.get(mProvisioningHistory.createdDate);
-            return new ProvisioningEntryData().setId(row.get(mProvisioningHistory.id))
-                    .setJournalEntry(Boolean.TRUE.equals(row.get(mProvisioningHistory.journalEntryCreated)))
-                    .setCreatedById(Objects.requireNonNullElse(row.get(mProvisioningHistory.createdbyId), 0L))
-                    .setCreatedUser(row.get(created.username)).setCreatedDate(createdDate != null ? createdDate.toLocalDate() : null)
-                    .setModifiedById(Objects.requireNonNullElse(row.get(mProvisioningHistory.lastmodifiedbyId), 0L))
-                    .setModifiedUser(row.get(modified.username));
-        }).toList();
+        final List<ProvisioningEntryData> items = emptyPage ? List.of() : query.fetch();
 
         final Long total = queryFactory.select(Wildcard.count).from(mProvisioningHistory).fetchOne();
         return new Page<>(items, total == null ? 0 : total.intValue());
@@ -161,14 +160,19 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
     public ProvisioningEntryData retrieveProvisioningEntryData(final String date) {
         final QMAppuser createdUser = new QMAppuser("createdUser");
         final QMAppuser modifiedUser = new QMAppuser("modifiedUser");
+        final QMAppuser approvedUser = new QMAppuser("approvedUser");
+        final QMAppuser rejectedUser = new QMAppuser("rejectedUser");
         final Param<String> datePattern = new Param<>(String.class, "datePattern");
         final StringExpression createdDateText = Expressions.stringOperation(SQLOps.CAST, mProvisioningHistory.createdDate,
                 Expressions.constant("char(10)"));
 
-        return DataAccessUtils.singleResult(queryFactory.select(new ProvisioningEntryProjection(createdUser, modifiedUser))
-                .from(mProvisioningHistory).leftJoin(createdUser).on(createdUser.id.eq(mProvisioningHistory.createdbyId))
-                .leftJoin(modifiedUser).on(modifiedUser.id.eq(mProvisioningHistory.lastmodifiedbyId))
-                .where(createdDateText.like(datePattern)).set(datePattern, date + "%").fetch());
+        return DataAccessUtils
+                .singleResult(queryFactory.select(new ProvisioningEntryProjection(createdUser, modifiedUser, approvedUser, rejectedUser))
+                        .from(mProvisioningHistory).leftJoin(createdUser).on(createdUser.id.eq(mProvisioningHistory.createdbyId))
+                        .leftJoin(modifiedUser).on(modifiedUser.id.eq(mProvisioningHistory.lastmodifiedbyId)).leftJoin(approvedUser)
+                        .on(approvedUser.id.eq(mProvisioningHistory.approvedbyId)).leftJoin(rejectedUser)
+                        .on(rejectedUser.id.eq(mProvisioningHistory.rejectedbyId)).where(createdDateText.like(datePattern))
+                        .set(datePattern, date + "%").fetch());
     }
 
     @Override
@@ -193,9 +197,14 @@ public class ProvisioningEntriesReadPlatformServiceImpl implements ProvisioningE
         final Long historyId = entries.getFirst().getHistoryId();
         final QMAppuser created = new QMAppuser("created");
         final QMAppuser modified = new QMAppuser("modified");
-        final List<ProvisioningEntryData> history = queryFactory.select(new ProvisioningEntryProjection(created, modified))
-                .from(mProvisioningHistory).leftJoin(created).on(created.id.eq(mProvisioningHistory.createdbyId)).leftJoin(modified)
-                .on(modified.id.eq(mProvisioningHistory.lastmodifiedbyId)).where(mProvisioningHistory.id.eq(historyId)).fetch();
+        final QMAppuser approved = new QMAppuser("approved");
+        final QMAppuser rejected = new QMAppuser("rejected");
+        final List<ProvisioningEntryData> history = queryFactory
+                .select(new ProvisioningEntryProjection(created, modified, approved, rejected)).from(mProvisioningHistory).leftJoin(created)
+                .on(created.id.eq(mProvisioningHistory.createdbyId)).leftJoin(modified)
+                .on(modified.id.eq(mProvisioningHistory.lastmodifiedbyId)).leftJoin(approved)
+                .on(approved.id.eq(mProvisioningHistory.approvedbyId)).leftJoin(rejected)
+                .on(rejected.id.eq(mProvisioningHistory.rejectedbyId)).where(mProvisioningHistory.id.eq(historyId)).fetch();
         return DataAccessUtils.requiredSingleResult(history).setProvisioningEntries(entries);
     }
 

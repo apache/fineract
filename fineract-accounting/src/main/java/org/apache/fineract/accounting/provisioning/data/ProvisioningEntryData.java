@@ -26,6 +26,7 @@ import java.util.Collection;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 
 @Data
 @NoArgsConstructor
@@ -40,6 +41,8 @@ public class ProvisioningEntryData implements Serializable {
 
     private Boolean journalEntry;
 
+    private EnumOptionData status;
+
     private Long createdById;
 
     private String createdUser;
@@ -49,6 +52,18 @@ public class ProvisioningEntryData implements Serializable {
     private Long modifiedById;
 
     private String modifiedUser;
+
+    private Long approvedById;
+
+    private String approvedUser;
+
+    private LocalDate approvedOnDate;
+
+    private Long rejectedById;
+
+    private String rejectedUser;
+
+    private LocalDate rejectedOnDate;
 
     private BigDecimal reservedAmount;
 

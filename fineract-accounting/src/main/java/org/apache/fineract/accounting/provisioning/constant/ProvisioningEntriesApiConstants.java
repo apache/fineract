@@ -28,11 +28,18 @@ public interface ProvisioningEntriesApiConstants {
 
     String JSON_CREATEJOURNALENTRIES_PARAM = "createjournalentries";
 
+    String JSON_APPROVED_ON_DATE_PARAM = "approvedOnDate";
+
+    String JSON_REJECTED_ON_DATE_PARAM = "rejectedOnDate";
+
     String PROVISIONINGENTRY_PARAM = "provisioningentry";
 
     String ENTRIES_PARAM = "entries";
 
     String CREATE_JOURNAL_ENTRY = "createjournalentry";
     String RECREATE_PROVISION_IN_ENTRY = "recreateprovisioningentry";
+    String APPROVE_PROVISIONING_ENTRY = "approveprovisioningentry";
+    String REJECT_PROVISIONING_ENTRY = "rejectprovisioningentry";
+    String UNDO_APPROVAL_PROVISIONING_ENTRY = "undoapprovalprovisioningentry";
 
 }

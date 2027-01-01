@@ -27,6 +27,7 @@ import java.sql.Date;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.accounting.provisioning.data.ProvisioningEntryData;
+import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntryStatus;
 import org.apache.fineract.test.querydsl.QuerydslDatabaseTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -71,8 +72,8 @@ class ProvisioningEntryByDateDatabaseTest extends QuerydslDatabaseTest {
     @Test
     void mapsTheEntryForTheRequestedDate() {
         final ProvisioningEntryData expected = new ProvisioningEntryData().setId(10L).setJournalEntry(true)
-                .setCreatedDate(LocalDate.of(2025, 6, 15)).setCreatedById(1L).setCreatedUser("mifos").setModifiedById(2L)
-                .setModifiedUser("system");
+                .setStatus(ProvisioningEntryStatus.DRAFT.toEnumOptionData()).setCreatedDate(LocalDate.of(2025, 6, 15)).setCreatedById(1L)
+                .setCreatedUser("mifos").setModifiedById(2L).setModifiedUser("system");
 
         assertThat(service.retrieveProvisioningEntryData("2025-06-15")).isEqualTo(expected);
     }
@@ -81,10 +82,37 @@ class ProvisioningEntryByDateDatabaseTest extends QuerydslDatabaseTest {
     @Transactional
     void mapsTheEntryForTheRequestedId() {
         final ProvisioningEntryData expected = new ProvisioningEntryData().setId(10L).setJournalEntry(true)
-                .setCreatedDate(LocalDate.of(2025, 6, 15)).setCreatedById(1L).setCreatedUser("mifos").setModifiedById(2L)
-                .setModifiedUser("system");
+                .setStatus(ProvisioningEntryStatus.DRAFT.toEnumOptionData()).setCreatedDate(LocalDate.of(2025, 6, 15)).setCreatedById(1L)
+                .setCreatedUser("mifos").setModifiedById(2L).setModifiedUser("system");
 
         assertThat(service.retrieveProvisioningEntryData(10L)).isEqualTo(expected);
+    }
+
+    @Test
+    @Transactional
+    void mapsApprovalAndRejectionMetadataForTheRequestedId() {
+        final LocalDate createdDate = LocalDate.of(2025, 10, 15);
+        final LocalDate approvedDate = LocalDate.of(2025, 10, 16);
+        final LocalDate rejectedDate = LocalDate.of(2025, 10, 17);
+        queryFactory.insert(mProvisioningHistory).set(mProvisioningHistory.id, 50L).set(mProvisioningHistory.journalEntryCreated, false)
+                .set(mProvisioningHistory.statusEnum, ProvisioningEntryStatus.APPROVED.getValue())
+                .set(mProvisioningHistory.createdDate, Date.valueOf(createdDate)).set(mProvisioningHistory.createdbyId, 1L)
+                .set(mProvisioningHistory.lastmodifiedbyId, 2L).set(mProvisioningHistory.approvedbyId, 2L)
+                .set(mProvisioningHistory.approvedOnDate, Date.valueOf(approvedDate)).execute();
+        queryFactory.insert(mProvisioningHistory).set(mProvisioningHistory.id, 51L).set(mProvisioningHistory.journalEntryCreated, false)
+                .set(mProvisioningHistory.statusEnum, ProvisioningEntryStatus.REJECTED.getValue())
+                .set(mProvisioningHistory.createdDate, Date.valueOf(createdDate.plusDays(1))).set(mProvisioningHistory.createdbyId, 1L)
+                .set(mProvisioningHistory.lastmodifiedbyId, 2L).set(mProvisioningHistory.rejectedbyId, 2L)
+                .set(mProvisioningHistory.rejectedOnDate, Date.valueOf(rejectedDate)).execute();
+
+        assertThat(service.retrieveProvisioningEntryData(50L)).isEqualTo(
+                new ProvisioningEntryData().setId(50L).setJournalEntry(false).setStatus(ProvisioningEntryStatus.APPROVED.toEnumOptionData())
+                        .setCreatedDate(createdDate).setCreatedById(1L).setCreatedUser("mifos").setModifiedById(2L)
+                        .setModifiedUser("system").setApprovedById(2L).setApprovedUser("system").setApprovedOnDate(approvedDate));
+        assertThat(service.retrieveProvisioningEntryData(51L)).isEqualTo(
+                new ProvisioningEntryData().setId(51L).setJournalEntry(false).setStatus(ProvisioningEntryStatus.REJECTED.toEnumOptionData())
+                        .setCreatedDate(createdDate.plusDays(1)).setCreatedById(1L).setCreatedUser("mifos").setModifiedById(2L)
+                        .setModifiedUser("system").setRejectedById(2L).setRejectedUser("system").setRejectedOnDate(rejectedDate));
     }
 
     @Test
@@ -123,10 +151,12 @@ class ProvisioningEntryByDateDatabaseTest extends QuerydslDatabaseTest {
         insertEntry(30, createdDate, null, 2L, null);
         insertEntry(40, modifiedDate, 1L, null, true);
 
-        assertThat(service.retrieveProvisioningEntryData("2025-08")).isEqualTo(new ProvisioningEntryData().setId(30L).setJournalEntry(false)
-                .setCreatedDate(createdDate).setCreatedById(0L).setModifiedById(2L).setModifiedUser("system"));
-        assertThat(service.retrieveProvisioningEntryData("2025-09")).isEqualTo(new ProvisioningEntryData().setId(40L).setJournalEntry(true)
-                .setCreatedDate(modifiedDate).setCreatedById(1L).setCreatedUser("mifos").setModifiedById(0L));
+        assertThat(service.retrieveProvisioningEntryData("2025-08")).isEqualTo(
+                new ProvisioningEntryData().setId(30L).setJournalEntry(false).setStatus(ProvisioningEntryStatus.DRAFT.toEnumOptionData())
+                        .setCreatedDate(createdDate).setCreatedById(0L).setModifiedById(2L).setModifiedUser("system"));
+        assertThat(service.retrieveProvisioningEntryData("2025-09")).isEqualTo(
+                new ProvisioningEntryData().setId(40L).setJournalEntry(true).setStatus(ProvisioningEntryStatus.DRAFT.toEnumOptionData())
+                        .setCreatedDate(modifiedDate).setCreatedById(1L).setCreatedUser("mifos").setModifiedById(0L));
     }
 
     @Test

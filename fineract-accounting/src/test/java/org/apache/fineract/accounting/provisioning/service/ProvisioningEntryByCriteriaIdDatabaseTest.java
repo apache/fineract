@@ -36,6 +36,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.accounting.provisioning.data.LoanProductProvisioningEntryData;
 import org.apache.fineract.accounting.provisioning.data.ProvisioningEntryData;
+import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntryStatus;
 import org.apache.fineract.test.querydsl.QuerydslDatabaseTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -109,8 +110,9 @@ class ProvisioningEntryByCriteriaIdDatabaseTest extends QuerydslDatabaseTest {
         final ProvisioningEntryData actual = new TransactionTemplate(transactionManager)
                 .execute(status -> service.retrieveProvisioningEntryDataByCriteriaId(CRITERIA_ID));
 
-        assertThat(actual).isEqualTo(new ProvisioningEntryData().setId(HISTORY_ID).setJournalEntry(true).setCreatedById(1L)
-                .setCreatedUser("mifos").setCreatedDate(CREATED_DATE).setModifiedById(2L).setModifiedUser("system")
+        assertThat(actual).isEqualTo(new ProvisioningEntryData().setId(HISTORY_ID).setJournalEntry(true)
+                .setStatus(ProvisioningEntryStatus.DRAFT.toEnumOptionData()).setCreatedById(1L).setCreatedUser("mifos")
+                .setCreatedDate(CREATED_DATE).setModifiedById(2L).setModifiedUser("system")
                 .setProvisioningEntries(List.of(expectedChild(HISTORY_ID, 15L, RESERVED_AMOUNT))));
     }
 
@@ -131,8 +133,9 @@ class ProvisioningEntryByCriteriaIdDatabaseTest extends QuerydslDatabaseTest {
                 .execute();
         insertChild(SECOND_HISTORY_ID, 30L, SECOND_RESERVED_AMOUNT);
 
-        assertThat(service.retrieveProvisioningEntryDataByCriteriaId(CRITERIA_ID)).isEqualTo(
-                new ProvisioningEntryData().setId(SECOND_HISTORY_ID).setJournalEntry(false).setCreatedById(0L).setModifiedById(0L)
+        assertThat(service.retrieveProvisioningEntryDataByCriteriaId(CRITERIA_ID))
+                .isEqualTo(new ProvisioningEntryData().setId(SECOND_HISTORY_ID).setJournalEntry(false)
+                        .setStatus(ProvisioningEntryStatus.DRAFT.toEnumOptionData()).setCreatedById(0L).setModifiedById(0L)
                         .setProvisioningEntries(List.of(expectedChild(SECOND_HISTORY_ID, 30L, SECOND_RESERVED_AMOUNT))));
     }
 
@@ -170,9 +173,10 @@ class ProvisioningEntryByCriteriaIdDatabaseTest extends QuerydslDatabaseTest {
                 assertThat(rs.next()).isTrue();
                 final Date createdDate = rs.getDate("created_date");
                 legacy = new ProvisioningEntryData().setId(rs.getLong("id")).setJournalEntry(rs.getBoolean("journal_entry_created"))
-                        .setCreatedById(rs.getLong("createdby_id")).setCreatedDate(createdDate == null ? null : createdDate.toLocalDate())
-                        .setCreatedUser(rs.getString("createduser")).setModifiedById(rs.getLong("lastmodifiedby_id"))
-                        .setModifiedUser(rs.getString("modifieduser")).setReservedAmount(rs.getBigDecimal("totalreserved"));
+                        .setStatus(ProvisioningEntryStatus.DRAFT.toEnumOptionData()).setCreatedById(rs.getLong("createdby_id"))
+                        .setCreatedDate(createdDate == null ? null : createdDate.toLocalDate()).setCreatedUser(rs.getString("createduser"))
+                        .setModifiedById(rs.getLong("lastmodifiedby_id")).setModifiedUser(rs.getString("modifieduser"))
+                        .setReservedAmount(rs.getBigDecimal("totalreserved"));
             }
         }
 

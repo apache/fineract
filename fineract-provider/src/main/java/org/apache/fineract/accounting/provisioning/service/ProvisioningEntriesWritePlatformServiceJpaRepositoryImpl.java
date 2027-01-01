@@ -33,16 +33,20 @@ import org.apache.fineract.accounting.glaccount.domain.GLAccount;
 import org.apache.fineract.accounting.glaccount.domain.GLAccountRepository;
 import org.apache.fineract.accounting.glaccount.exception.GLAccountNotFoundException;
 import org.apache.fineract.accounting.journalentry.service.ProvisionJournalEntryWritePlatformService;
+import org.apache.fineract.accounting.provisioning.constant.ProvisioningEntriesApiConstants;
 import org.apache.fineract.accounting.provisioning.data.LoanProductProvisioningEntryData;
 import org.apache.fineract.accounting.provisioning.data.ProvisioningEntryData;
 import org.apache.fineract.accounting.provisioning.domain.LoanProductProvisioningEntry;
 import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntry;
 import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntryRepository;
+import org.apache.fineract.accounting.provisioning.domain.ProvisioningEntryStatus;
+import org.apache.fineract.accounting.provisioning.exception.InvalidProvisioningEntryStateTransitionException;
 import org.apache.fineract.accounting.provisioning.exception.NoProvisioningCriteriaDefinitionFound;
 import org.apache.fineract.accounting.provisioning.exception.ProvisioningEntryAlreadyCreatedException;
 import org.apache.fineract.accounting.provisioning.exception.ProvisioningEntryNotfoundException;
 import org.apache.fineract.accounting.provisioning.exception.ProvisioningJournalEntriesCannotbeCreatedException;
 import org.apache.fineract.accounting.provisioning.serialization.ProvisioningEntriesDefinitionJsonDeserializer;
+import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
@@ -86,11 +90,15 @@ public class ProvisioningEntriesWritePlatformServiceJpaRepositoryImpl implements
     private final ProvisionJournalEntryWritePlatformService journalEntryWritePlatformService;
     private final ProvisioningEntriesDefinitionJsonDeserializer fromApiJsonDeserializer;
     private final FromJsonHelper fromApiJsonHelper;
+    private final ConfigurationDomainService configurationDomainService;
 
     @Override
     public CommandProcessingResult createProvisioningJournalEntries(Long provisioningEntryId, JsonCommand command) {
         ProvisioningEntry requestedEntry = this.provisioningEntryRepository.findById(provisioningEntryId)
                 .orElseThrow(() -> new ProvisioningEntryNotfoundException(provisioningEntryId));
+        if (this.configurationDomainService.isLoanLossProvisioningApprovalRequired()) {
+            requestedEntry.validateCanCreateJournalEntries();
+        }
 
         ProvisioningEntryData exisProvisioningEntryData = this.provisioningEntriesReadPlatformService
                 .retrieveExistingProvisioningIdDateWithJournals();
@@ -111,6 +119,9 @@ public class ProvisioningEntriesWritePlatformServiceJpaRepositoryImpl implements
             requestedEntry.setIsJournalEntryCreated(Boolean.FALSE);
         } else {
             requestedEntry.setIsJournalEntryCreated(Boolean.TRUE);
+            if (!this.configurationDomainService.isLoanLossProvisioningApprovalRequired()) {
+                requestedEntry.setStatusEnum(ProvisioningEntryStatus.APPROVED.getValue());
+            }
         }
 
         this.provisioningEntryRepository.saveAndFlush(requestedEntry);
@@ -169,7 +180,8 @@ public class ProvisioningEntriesWritePlatformServiceJpaRepositoryImpl implements
         ProvisioningEntry requestedEntry = new ProvisioningEntry().setCreatedBy(currentUser).setCreatedDate(date);
         Collection<LoanProductProvisioningEntry> entries = generateLoanProvisioningEntry(requestedEntry, date);
         requestedEntry.setProvisioningEntries(entries);
-        if (addJournalEntries) {
+        boolean approvalRequired = this.configurationDomainService.isLoanLossProvisioningApprovalRequired();
+        if (addJournalEntries && !approvalRequired) {
             ProvisioningEntryData existingProvisioningEntryData = this.provisioningEntriesReadPlatformService
                     .retrieveExistingProvisioningIdDateWithJournals();
             revertAndAddJournalEntries(existingProvisioningEntryData, requestedEntry);
@@ -183,10 +195,84 @@ public class ProvisioningEntriesWritePlatformServiceJpaRepositoryImpl implements
     public CommandProcessingResult reCreateProvisioningEntries(Long provisioningEntryId, JsonCommand command) {
         ProvisioningEntry requestedEntry = this.provisioningEntryRepository.findById(provisioningEntryId)
                 .orElseThrow(() -> new ProvisioningEntryNotfoundException(provisioningEntryId));
+        if (this.configurationDomainService.isLoanLossProvisioningApprovalRequired()) {
+            requestedEntry.validateCanBeRegenerated();
+            requestedEntry.resetRejectedToDraft(this.platformSecurityContext.authenticatedUser(), DateUtils.getBusinessLocalDate());
+        }
         requestedEntry.getLoanProductProvisioningEntries().clear();
         this.provisioningEntryRepository.saveAndFlush(requestedEntry);
         Collection<LoanProductProvisioningEntry> entries = generateLoanProvisioningEntry(requestedEntry, requestedEntry.getCreatedDate());
         requestedEntry.setProvisioningEntries(entries);
+        this.provisioningEntryRepository.saveAndFlush(requestedEntry);
+        return new CommandProcessingResultBuilder() //
+                .withCommandId(command.commandId()) //
+                .withEntityId(requestedEntry.getId()) //
+                .build();
+    }
+
+    @Override
+    public CommandProcessingResult approveProvisioningEntry(Long provisioningEntryId, JsonCommand command) {
+        if (!this.configurationDomainService.isLoanLossProvisioningApprovalRequired()) {
+            throw new InvalidProvisioningEntryStateTransitionException("approve", "approval.not.enabled",
+                    "Loan loss provisioning approval workflow is not enabled.");
+        }
+        this.fromApiJsonDeserializer.validateForApprove(command.json());
+        ProvisioningEntry requestedEntry = this.provisioningEntryRepository.findById(provisioningEntryId)
+                .orElseThrow(() -> new ProvisioningEntryNotfoundException(provisioningEntryId));
+        ProvisioningEntryData existingProvisioningEntryData = this.provisioningEntriesReadPlatformService
+                .retrieveExistingProvisioningIdDateWithJournals();
+        if (existingProvisioningEntryData != null
+                && !DateUtils.isBefore(existingProvisioningEntryData.getCreatedDate(), requestedEntry.getCreatedDate())) {
+            throw new InvalidProvisioningEntryStateTransitionException("approve", "entry.date.not.after.last.posted",
+                    "Provisioning entry with id `" + requestedEntry.getId() + "` dated `" + requestedEntry.getCreatedDate()
+                            + "` cannot be approved because a provisioning entry dated `" + existingProvisioningEntryData.getCreatedDate()
+                            + "` has already been posted.",
+                    requestedEntry.getId(), requestedEntry.getCreatedDate(), existingProvisioningEntryData.getCreatedDate());
+        }
+        final AppUser currentUser = this.platformSecurityContext.authenticatedUser();
+        final LocalDate approvedOnDate = command.hasParameter(ProvisioningEntriesApiConstants.JSON_APPROVED_ON_DATE_PARAM)
+                ? command.localDateValueOfParameterNamed(ProvisioningEntriesApiConstants.JSON_APPROVED_ON_DATE_PARAM)
+                : DateUtils.getBusinessLocalDate();
+        requestedEntry.approve(currentUser, approvedOnDate);
+        this.provisioningEntryRepository.saveAndFlush(requestedEntry);
+        return new CommandProcessingResultBuilder() //
+                .withCommandId(command.commandId()) //
+                .withEntityId(requestedEntry.getId()) //
+                .build();
+    }
+
+    @Override
+    public CommandProcessingResult rejectProvisioningEntry(Long provisioningEntryId, JsonCommand command) {
+        if (!this.configurationDomainService.isLoanLossProvisioningApprovalRequired()) {
+            throw new InvalidProvisioningEntryStateTransitionException("reject", "approval.not.enabled",
+                    "Loan loss provisioning approval workflow is not enabled.");
+        }
+        this.fromApiJsonDeserializer.validateForReject(command.json());
+        ProvisioningEntry requestedEntry = this.provisioningEntryRepository.findById(provisioningEntryId)
+                .orElseThrow(() -> new ProvisioningEntryNotfoundException(provisioningEntryId));
+        final AppUser currentUser = this.platformSecurityContext.authenticatedUser();
+        final LocalDate rejectedOnDate = command.hasParameter(ProvisioningEntriesApiConstants.JSON_REJECTED_ON_DATE_PARAM)
+                ? command.localDateValueOfParameterNamed(ProvisioningEntriesApiConstants.JSON_REJECTED_ON_DATE_PARAM)
+                : DateUtils.getBusinessLocalDate();
+        requestedEntry.reject(currentUser, rejectedOnDate);
+        this.provisioningEntryRepository.saveAndFlush(requestedEntry);
+        return new CommandProcessingResultBuilder() //
+                .withCommandId(command.commandId()) //
+                .withEntityId(requestedEntry.getId()) //
+                .build();
+    }
+
+    @Override
+    public CommandProcessingResult undoProvisioningEntryApproval(Long provisioningEntryId, JsonCommand command) {
+        if (!this.configurationDomainService.isLoanLossProvisioningApprovalRequired()) {
+            throw new InvalidProvisioningEntryStateTransitionException("undo.approval", "approval.not.enabled",
+                    "Loan loss provisioning approval workflow is not enabled.");
+        }
+        this.fromApiJsonDeserializer.validateForUndoApproval(command.json());
+        ProvisioningEntry requestedEntry = this.provisioningEntryRepository.findById(provisioningEntryId)
+                .orElseThrow(() -> new ProvisioningEntryNotfoundException(provisioningEntryId));
+        final AppUser currentUser = this.platformSecurityContext.authenticatedUser();
+        requestedEntry.undoApproval(currentUser, DateUtils.getBusinessLocalDate());
         this.provisioningEntryRepository.saveAndFlush(requestedEntry);
         return new CommandProcessingResultBuilder() //
                 .withCommandId(command.commandId()) //

@@ -46,6 +46,11 @@ public class ProvisioningEntriesDefinitionJsonDeserializer implements Provisioni
 
     private static final Set<String> supportedParameters = new HashSet<>(
             Arrays.asList(JSON_DATE_PARAM, JSON_DATEFORMAT_PARAM, JSON_LOCALE_PARAM, JSON_CREATEJOURNALENTRIES_PARAM));
+    private static final Set<String> APPROVE_SUPPORTED_PARAMETERS = Set.of(JSON_APPROVED_ON_DATE_PARAM, JSON_DATEFORMAT_PARAM,
+            JSON_LOCALE_PARAM);
+    private static final Set<String> REJECT_SUPPORTED_PARAMETERS = Set.of(JSON_REJECTED_ON_DATE_PARAM, JSON_DATEFORMAT_PARAM,
+            JSON_LOCALE_PARAM);
+    private static final Set<String> UNDO_APPROVAL_SUPPORTED_PARAMETERS = Set.of();
     private final FromJsonHelper fromApiJsonHelper;
 
     public void validateForCreate(final String json) {
@@ -69,6 +74,51 @@ public class ProvisioningEntriesDefinitionJsonDeserializer implements Provisioni
         if (this.fromApiJsonHelper.parameterExists(JSON_CREATEJOURNALENTRIES_PARAM, element)) {
             Boolean bool = this.fromApiJsonHelper.extractBooleanNamed(JSON_CREATEJOURNALENTRIES_PARAM, element);
             baseDataValidator.reset().parameter(JSON_CREATEJOURNALENTRIES_PARAM).value(bool).validateForBooleanValue();
+        }
+        if (!dataValidationErrors.isEmpty()) {
+            throw new PlatformApiDataValidationException(dataValidationErrors);
+        }
+    }
+
+    public void validateForApprove(final String json) {
+        validateForReviewDateCommand(json, APPROVE_SUPPORTED_PARAMETERS, JSON_APPROVED_ON_DATE_PARAM);
+    }
+
+    public void validateForReject(final String json) {
+        validateForReviewDateCommand(json, REJECT_SUPPORTED_PARAMETERS, JSON_REJECTED_ON_DATE_PARAM);
+    }
+
+    public void validateForUndoApproval(final String json) {
+        if (StringUtils.isBlank(json)) {
+            return;
+        }
+        final Type typeOfMap = new TypeToken<Map<String, Object>>() {}.getType();
+        this.fromApiJsonHelper.checkForUnsupportedParameters(typeOfMap, json, UNDO_APPROVAL_SUPPORTED_PARAMETERS);
+    }
+
+    private void validateForReviewDateCommand(final String json, final Set<String> allowedParams, final String dateParam) {
+        if (StringUtils.isBlank(json)) {
+            return;
+        }
+        final Type typeOfMap = new TypeToken<Map<String, Object>>() {}.getType();
+        this.fromApiJsonHelper.checkForUnsupportedParameters(typeOfMap, json, allowedParams);
+        final JsonElement element = this.fromApiJsonHelper.parse(json);
+        if (element == null || !element.isJsonObject()) {
+            return;
+        }
+        if (!this.fromApiJsonHelper.parameterExists(dateParam, element)) {
+            return;
+        }
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource("provisioningentry");
+        final Locale locale = this.fromApiJsonHelper.extractLocaleParameter(element.getAsJsonObject());
+        baseDataValidator.reset().parameter(JSON_LOCALE_PARAM).value(locale).notNull();
+        final String dateformat = this.fromApiJsonHelper.extractDateFormatParameter(element.getAsJsonObject());
+        baseDataValidator.reset().parameter(JSON_DATEFORMAT_PARAM).value(dateformat).notBlank();
+        final LocalDate actionDate = this.fromApiJsonHelper.extractLocalDateNamed(dateParam, element);
+        baseDataValidator.reset().parameter(dateParam).value(actionDate).notNull();
+        if (actionDate != null) {
+            baseDataValidator.reset().parameter(dateParam).value(actionDate).validateDateBeforeOrEqual(DateUtils.getBusinessLocalDate());
         }
         if (!dataValidationErrors.isEmpty()) {
             throw new PlatformApiDataValidationException(dataValidationErrors);

@@ -208,5 +208,7 @@ public interface ConfigurationDomainService {
 
     boolean isLoanLossProvisioningJobAutoPostEnabled();
 
+    boolean isLoanLossProvisioningApprovalRequired();
+
     Set<String> getIdempotencyRecoverableErrorCodes();
 }
