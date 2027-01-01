@@ -18,7 +18,14 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
+import static org.apache.fineract.query.QMCharge.mCharge;
+import static org.apache.fineract.query.QMClientCharge.mClientCharge;
+import static org.apache.fineract.query.QMOrganisationCurrency.mOrganisationCurrency;
+
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -38,10 +45,10 @@ import org.apache.fineract.portfolio.charge.service.ChargeEnumerations;
 import org.apache.fineract.portfolio.client.api.ClientApiConstants;
 import org.apache.fineract.portfolio.client.data.ClientChargeData;
 import org.apache.fineract.portfolio.client.exception.ClientChargeNotFoundException;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -51,6 +58,7 @@ public class ClientChargeReadPlatformServiceImpl implements ClientChargeReadPlat
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final PlatformSecurityContext context;
+    private final SQLQueryFactory queryFactory;
     private final ClientChargeMapper clientChargeMapper = new ClientChargeMapper();
 
     public static final class ClientChargeMapper implements RowMapper<ClientChargeData> {
@@ -112,18 +120,50 @@ public class ClientChargeReadPlatformServiceImpl implements ClientChargeReadPlat
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ClientChargeData retrieveClientCharge(Long clientId, Long clientChargeId) {
-        try {
-            this.context.authenticatedUser();
+        this.context.authenticatedUser();
 
-            final ClientChargeMapper rm = new ClientChargeMapper();
-
-            final String sql = "select " + rm.schema() + " where cc.client_id=? and cc.id=? ";
-
-            return this.jdbcTemplate.queryForObject(sql, rm, clientId, clientChargeId); // NOSONAR
-        } catch (final EmptyResultDataAccessException e) {
-            throw new ClientChargeNotFoundException(clientChargeId, clientId, e);
+        final Tuple row = queryFactory
+                .select(mClientCharge.id, mCharge.id, mClientCharge.clientId, mCharge.name, mClientCharge.amount,
+                        mClientCharge.amountPaidDerived, mClientCharge.amountWaivedDerived, mClientCharge.amountWrittenoffDerived,
+                        mClientCharge.amountOutstandingDerived, mClientCharge.chargeTimeEnum, mClientCharge.isPenalty,
+                        mClientCharge.chargeDueDate, mClientCharge.chargeCalculationEnum, mClientCharge.isPaidDerived, mClientCharge.waived,
+                        mClientCharge.isActive, mClientCharge.inactivatedOnDate, mCharge.currencyCode, mOrganisationCurrency.name,
+                        mOrganisationCurrency.decimalPlaces, mOrganisationCurrency.currencyMultiplesof, mOrganisationCurrency.displaySymbol,
+                        mOrganisationCurrency.internationalizedNameCode) //
+                .from(mCharge) //
+                .join(mOrganisationCurrency).on(mCharge.currencyCode.eq(mOrganisationCurrency.code)) //
+                .join(mClientCharge).on(mClientCharge.chargeId.eq(mCharge.id)) //
+                .where(mClientCharge.clientId.eq(clientId), mClientCharge.id.eq(clientChargeId)) //
+                .fetchOne();
+        if (row == null) {
+            throw new ClientChargeNotFoundException(clientChargeId, clientId);
         }
+        return toClientCharge(row);
+    }
+
+    private static ClientChargeData toClientCharge(final Tuple row) {
+        final CurrencyData currency = new CurrencyData(row.get(mCharge.currencyCode), row.get(mOrganisationCurrency.name),
+                row.get(mOrganisationCurrency.decimalPlaces), row.get(mOrganisationCurrency.currencyMultiplesof),
+                row.get(mOrganisationCurrency.displaySymbol), row.get(mOrganisationCurrency.internationalizedNameCode));
+        final Collection<ChargeData> chargeOptions = null;
+
+        // the flags may be NULL in the database, which reads as false
+        return ClientChargeData.instance(row.get(mClientCharge.id), row.get(mClientCharge.clientId), row.get(mCharge.id),
+                row.get(mCharge.name), ChargeEnumerations.chargeTimeType(row.get(mClientCharge.chargeTimeEnum)),
+                toLocalDate(row.get(mClientCharge.chargeDueDate)),
+                ChargeEnumerations.chargeCalculationType(row.get(mClientCharge.chargeCalculationEnum)), currency,
+                row.get(mClientCharge.amount), JdbcSupport.defaultToZeroIfNull(row.get(mClientCharge.amountPaidDerived)),
+                JdbcSupport.defaultToZeroIfNull(row.get(mClientCharge.amountWaivedDerived)),
+                JdbcSupport.defaultToZeroIfNull(row.get(mClientCharge.amountWrittenoffDerived)),
+                row.get(mClientCharge.amountOutstandingDerived), BooleanUtils.isTrue(row.get(mClientCharge.isPenalty)),
+                BooleanUtils.isTrue(row.get(mClientCharge.isPaidDerived)), BooleanUtils.isTrue(row.get(mClientCharge.waived)),
+                BooleanUtils.isTrue(row.get(mClientCharge.isActive)), toLocalDate(row.get(mClientCharge.inactivatedOnDate)), chargeOptions);
+    }
+
+    private static LocalDate toLocalDate(final Date date) {
+        return date == null ? null : date.toLocalDate();
     }
 
     @Override
