@@ -119,7 +119,7 @@ public class JobStarterTest {
         Job job = Mockito.mock(Job.class);
         ScheduledJobDetail scheduledJobDetail = Mockito.mock(ScheduledJobDetail.class);
         when(jobExecution.getStatus()).thenReturn(BatchStatus.COMPLETED);
-        setupMocks(jobExecution, job, scheduledJobDetail);
+        setupMocks(jobExecution, scheduledJobDetail);
         JobExecution result = underTest.run(job, scheduledJobDetail, Set.of(), "default");
         Assertions.assertEquals(jobExecution, result);
     }
@@ -132,7 +132,7 @@ public class JobStarterTest {
         ScheduledJobDetail scheduledJobDetail = Mockito.mock(ScheduledJobDetail.class);
 
         for (BatchStatus failedStatus : JobStarter.FAILED_STATUSES) {
-            setupMocks(jobExecution, job, scheduledJobDetail);
+            setupMocks(jobExecution, scheduledJobDetail);
             when(jobExecution.getStatus()).thenReturn(BatchStatus.FAILED);
             when(jobExecution.getExitStatus()).thenReturn(new ExitStatus(failedStatus.name(), "testException"));
             JobExecutionException exception = Assertions.assertThrows(JobExecutionException.class,
@@ -143,7 +143,7 @@ public class JobStarterTest {
         }
     }
 
-    private void setupMocks(JobExecution jobExecution, Job job, ScheduledJobDetail scheduledJobDetail) throws JobInstanceAlreadyCompleteException, JobExecutionAlreadyRunningException, InvalidJobParametersException, JobRestartException {
+    private void setupMocks(JobExecution jobExecution, ScheduledJobDetail scheduledJobDetail) throws JobInstanceAlreadyCompleteException, JobExecutionAlreadyRunningException, InvalidJobParametersException, JobRestartException {
         when(scheduledJobDetail.getId()).thenReturn(1L);
         when(scheduledJobDetail.getJobName()).thenReturn("testJobName");
         when(jobParameterRepository.findJobParametersByJobId(1L)).thenReturn(List.of(new JobParameter().setJobId(1L).setParameterName("testParamKey").setParameterValue("testParamValue")));

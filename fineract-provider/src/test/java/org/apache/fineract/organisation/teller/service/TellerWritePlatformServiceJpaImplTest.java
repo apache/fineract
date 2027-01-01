@@ -341,7 +341,7 @@ public class TellerWritePlatformServiceJpaImplTest {
             staff = mock(Staff.class);
         }
 
-        private CommandProcessingResult update(final Staff currentStaff, final Cashier existingCashier) {
+        private CommandProcessingResult update(final Cashier existingCashier) {
             when(staffRepository.findById(anyLong())).thenReturn(Optional.of(staff));
             when(currentUser.getOffice()).thenReturn(office);
             when(office.getId()).thenReturn(1L);
@@ -376,7 +376,7 @@ public class TellerWritePlatformServiceJpaImplTest {
             when(command.stringValueOfParameterNamed("hourEndTime")).thenReturn("17");
             when(command.stringValueOfParameterNamed("minEndTime")).thenReturn("0");
 
-            CommandProcessingResult result = update(staff, existingCashier);
+            CommandProcessingResult result = update(existingCashier);
 
             verify(fromApiJsonDeserializer, times(1)).validateForAllocateCashier(any());
             verify(cashierTransactionDataValidator).validateCashierAllowedDateAndTime(existingCashier, teller);
@@ -404,7 +404,7 @@ public class TellerWritePlatformServiceJpaImplTest {
             when(command.isChangeInStringParameterNamed("description", "Initial description")).thenReturn(true);
             when(command.stringValueOfParameterNamed("description")).thenReturn("Morning counter");
 
-            CommandProcessingResult result = update(staff, existingCashier);
+            CommandProcessingResult result = update(existingCashier);
 
             verify(cashierTransactionDataValidator, never()).validateCashierAllowedDateAndTime(any(Cashier.class), any(Teller.class));
             verify(cashierRepository, times(1)).saveAndFlush(existingCashier);
@@ -418,7 +418,7 @@ public class TellerWritePlatformServiceJpaImplTest {
             Cashier existingCashier = createCashier(staff);
             when(command.booleanObjectValueOfParameterNamed("isFullDay")).thenReturn(true);
 
-            CommandProcessingResult result = update(staff, existingCashier);
+            CommandProcessingResult result = update(existingCashier);
 
             verify(cashierTransactionDataValidator, never()).validateCashierAllowedDateAndTime(any(Cashier.class), any(Teller.class));
             verify(cashierRepository, never()).saveAndFlush(any(Cashier.class));
@@ -434,7 +434,7 @@ public class TellerWritePlatformServiceJpaImplTest {
             Cashier existingCashier = createCashier(previousStaff);
             when(command.booleanObjectValueOfParameterNamed("isFullDay")).thenReturn(true);
 
-            update(previousStaff, existingCashier);
+            update(existingCashier);
 
             verify(cashierTransactionDataValidator).validateCashierAllowedDateAndTime(existingCashier, teller);
             assertEquals(staff, existingCashier.getStaff());

@@ -175,7 +175,7 @@ public class AccountNumberGenerator implements AccountNumberGeneratorService {
                 break;
 
                 case PREFIX_SHORT_NAME:
-                    generatePrefix(propertyMap, propertyMap.get(ID), accountMaxLength, accountNumberFormat);
+                    generatePrefix(propertyMap, accountMaxLength, accountNumberFormat);
                     prefix = propertyMap.get(PREFIX_SHORT_NAME);
                 break;
             }
@@ -274,7 +274,7 @@ public class AccountNumberGenerator implements AccountNumberGeneratorService {
         return randomNumberConflict;
     }
 
-    private Map<String, String> generatePrefix(Map<String, String> propertyMap, String accountNumber, Integer accountMaxLength,
+    private Map<String, String> generatePrefix(Map<String, String> propertyMap, Integer accountMaxLength,
             AccountNumberFormat accountNumberFormat) {
 
         String prefix = accountNumberFormat.getPrefixCharacter();

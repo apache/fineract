@@ -70,6 +70,7 @@ public class TenantDatabaseUpgradeService implements InitializingBean {
     private final Environment environment;
 
     // DO NOT REMOVE! Required for liquibase custom task initialization
+    @SuppressWarnings("UnusedVariable")
     private final List<CustomTaskChange> customTaskChangesForDependencyInjection;
 
     static {

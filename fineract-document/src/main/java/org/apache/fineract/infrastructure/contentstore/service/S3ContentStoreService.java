@@ -24,7 +24,6 @@ import java.io.InputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.contentstore.data.ContentStoreType;
-import org.apache.fineract.infrastructure.contentstore.detector.ContentDetectorManager;
 import org.apache.fineract.infrastructure.contentstore.exception.ContentPolicyException;
 import org.apache.fineract.infrastructure.contentstore.exception.ContentStoreException;
 import org.apache.fineract.infrastructure.contentstore.policy.ContentPolicyContext;
@@ -55,7 +54,6 @@ public class S3ContentStoreService implements ContentStoreService {
     private final DefaultPreUploadContentPolicy preUploadContentPolicy;
     private final DefaultPostUploadContentPolicy postUploadContentPolicy;
     private final DefaultDeleteContentPolicy deleteContentPolicy;
-    private final ContentDetectorManager contentDetectorManager;
     private final FineractProperties properties;
 
     /**

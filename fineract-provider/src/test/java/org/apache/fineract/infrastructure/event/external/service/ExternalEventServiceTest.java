@@ -202,7 +202,6 @@ class ExternalEventServiceTest {
     public void testPostEventShouldSaveEventCategory() {
         // given
         ArgumentCaptor<ExternalEvent> externalEventArgumentCaptor = ArgumentCaptor.forClass(ExternalEvent.class);
-        String eventSchema = "org.apache.fineract.avro.loan.v1.LoanAccountDataV1";
         String eventType = "TestType";
         String eventCategory = "TestCategory";
         String idempotencyKey = "key";
@@ -228,7 +227,6 @@ class ExternalEventServiceTest {
     public void testEventShouldSaveDatesInMilliSecondFormat() {
         // given
         ArgumentCaptor<ExternalEvent> externalEventArgumentCaptor = ArgumentCaptor.forClass(ExternalEvent.class);
-        String eventSchema = "org.apache.fineract.avro.loan.v1.LoanAccountDataV1";
         String eventType = "TestType";
         String eventCategory = "TestCategory";
         String idempotencyKey = "key";

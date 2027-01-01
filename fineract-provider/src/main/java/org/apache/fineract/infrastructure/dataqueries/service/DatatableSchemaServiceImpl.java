@@ -902,12 +902,11 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
                         "Column " + name + " does not exist.", name);
             }
 
-            updateColumnUniqueConstraints(datatableName, column.getAsJsonObject(),
-                    mapColumnNameDefinition.get(column.getAsJsonObject().get(API_FIELD_NAME).getAsString()));
+            updateColumnUniqueConstraints(datatableName, column.getAsJsonObject());
         }
     }
 
-    private void updateColumnUniqueConstraints(String datatableName, JsonObject column, ResultsetColumnHeaderData columnMetaData) {
+    private void updateColumnUniqueConstraints(String datatableName, JsonObject column) {
         // check for unique constraint update
         String name = column.has(API_FIELD_NAME) ? column.get(API_FIELD_NAME).getAsString() : null;
         String columnNewName = column.has(API_FIELD_NEWNAME) ? column.get(API_FIELD_NEWNAME).getAsString() : null;
@@ -969,12 +968,11 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
                 throw new PlatformDataIntegrityException(ERROR_MSG_DATATABLE_COLUMN_MISSING_UPDATE_PARSE,
                         "Column " + name + " does not exist.", name);
             }
-            updateIndexForColumn(datatableName, column.getAsJsonObject(),
-                    mapColumnNameDefinition.get(column.getAsJsonObject().get(API_FIELD_NAME).getAsString()));
+            updateIndexForColumn(datatableName, column.getAsJsonObject());
         }
     }
 
-    private void updateIndexForColumn(String datatableName, JsonObject column, ResultsetColumnHeaderData columnMetaData) {
+    private void updateIndexForColumn(String datatableName, JsonObject column) {
         String name = column.has(API_FIELD_NAME) ? column.get(API_FIELD_NAME).getAsString() : null;
         String columnNewName = column.has(API_FIELD_NEWNAME) ? column.get(API_FIELD_NEWNAME).getAsString() : null;
         final boolean isAlreadyUnique = genericDataService.isExplicitlyUnique(datatableName, name);

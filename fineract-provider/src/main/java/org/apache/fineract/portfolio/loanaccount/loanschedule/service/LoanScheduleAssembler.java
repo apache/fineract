@@ -351,10 +351,10 @@ public class LoanScheduleAssembler {
          * If user has not passed the first repayments date then then derive the same based on loan type.
          */
         if (calculatedRepaymentsStartingFromDate == null) {
-            LocalDate tmpCalculatedRepaymentsStartingFromDate = deriveFirstRepaymentDate(loanType, repaymentEvery, expectedDisbursementDate,
+            LocalDate tmpCalculatedRepaymentsStartingFromDate = deriveFirstRepaymentDate(repaymentEvery, expectedDisbursementDate,
                     repaymentPeriodFrequencyType, 0, calendar, submittedOnDate, repaymentStartDateType, semiMonthlyDueDays,
                     monthEndDueDateStrategy);
-            calculatedRepaymentsStartingFromDate = deriveFirstRepaymentDate(loanType, repaymentEvery, expectedDisbursementDate,
+            calculatedRepaymentsStartingFromDate = deriveFirstRepaymentDate(repaymentEvery, expectedDisbursementDate,
                     repaymentPeriodFrequencyType, loanProduct.getMinimumDaysBetweenDisbursalAndFirstRepayment(), calendar, submittedOnDate,
                     repaymentStartDateType, semiMonthlyDueDays, monthEndDueDateStrategy);
             if (!tmpCalculatedRepaymentsStartingFromDate.equals(calculatedRepaymentsStartingFromDate)) {
@@ -1266,11 +1266,10 @@ public class LoanScheduleAssembler {
         }
     }
 
-    private LocalDate deriveFirstRepaymentDate(final AccountType loanType, final Integer repaymentEvery,
-            final LocalDate expectedDisbursementDate, final PeriodFrequencyType repaymentPeriodFrequencyType,
-            final Integer minimumDaysBetweenDisbursalAndFirstRepayment, final Calendar calendar, final LocalDate submittedOnDate,
-            final RepaymentStartDateType repaymentStartDateType, final SemiMonthlyDueDays semiMonthlyDueDays,
-            final MonthEndDueDateStrategy monthEndDueDateStrategy) {
+    private LocalDate deriveFirstRepaymentDate(final Integer repaymentEvery, final LocalDate expectedDisbursementDate,
+            final PeriodFrequencyType repaymentPeriodFrequencyType, final Integer minimumDaysBetweenDisbursalAndFirstRepayment,
+            final Calendar calendar, final LocalDate submittedOnDate, final RepaymentStartDateType repaymentStartDateType,
+            final SemiMonthlyDueDays semiMonthlyDueDays, final MonthEndDueDateStrategy monthEndDueDateStrategy) {
         LocalDate derivedFirstRepayment = null;
 
         final LocalDate dateBasedOnMinimumDaysBetweenDisbursalAndFirstRepayment = expectedDisbursementDate

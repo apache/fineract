@@ -32,12 +32,10 @@ import org.springframework.jdbc.core.RowMapper;
 public class PasswordValidationPolicyReadPlatformServiceImpl implements PasswordValidationPolicyReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
-    private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final PasswordValidationPolicyMapper passwordValidationPolicyMapper;
 
     public PasswordValidationPolicyReadPlatformServiceImpl(final JdbcTemplate jdbcTemplate, DatabaseSpecificSQLGenerator sqlGenerator) {
         this.jdbcTemplate = jdbcTemplate;
-        this.sqlGenerator = sqlGenerator;
         this.passwordValidationPolicyMapper = new PasswordValidationPolicyMapper(sqlGenerator);
     }
 

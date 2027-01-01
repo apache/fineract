@@ -53,6 +53,7 @@ public class InteropTransactionTypeData {
     @Valid
     private InteropRefundData refundInfo;
 
+    @SuppressWarnings("UnusedVariable") // part of the request payload, no getter yet
     private String balanceOfPayments; // 3 digits number, see
                                       // https://www.imf.org/external/np/sta/bopcode/
 

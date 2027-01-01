@@ -78,7 +78,7 @@ public class ShareAccountsConfiguration {
     @ConditionalOnMissingBean(AccountsCommandsService.class)
     public AccountsCommandsService accountsCommandsService(FromJsonHelper fromApiJsonHelper,
             ShareAccountDataSerializer shareAccountDataSerializer) {
-        return new ShareAccountCommandsServiceImpl(fromApiJsonHelper, shareAccountDataSerializer);
+        return new ShareAccountCommandsServiceImpl(fromApiJsonHelper);
     }
 
     @Bean

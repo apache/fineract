@@ -84,8 +84,7 @@ public class CollateralManagementConfiguration {
     public LoanCollateralAssembler loanCollateralAssembler(FromJsonHelper fromApiJsonHelper, CodeValueRepositoryWrapper codeValueRepository,
             LoanCollateralManagementRepository loanCollateralRepository,
             ClientCollateralManagementRepositoryWrapper clientCollateralManagementRepositoryWrapper) {
-        return new LoanCollateralAssembler(fromApiJsonHelper, codeValueRepository, loanCollateralRepository,
-                clientCollateralManagementRepositoryWrapper);
+        return new LoanCollateralAssembler(fromApiJsonHelper, loanCollateralRepository, clientCollateralManagementRepositoryWrapper);
     }
 
     @Bean

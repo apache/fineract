@@ -265,7 +265,7 @@ public class LoanTransactionsApiResource implements LoanTransactionsApi {
             @QueryParam("size") @Parameter(description = "size") final Integer size,
             @QueryParam("sort") @Parameter(description = "sort") final String sort, @Parameter(hidden = true) @Pagination Pageable pageable,
             @Context final UriInfo uriInfo) {
-        return retrieveTransactions(loanId, null, excludedTypes, pageable, uriInfo);
+        return retrieveTransactions(loanId, null, excludedTypes, pageable);
     }
 
     @GET
@@ -282,7 +282,7 @@ public class LoanTransactionsApiResource implements LoanTransactionsApi {
             @QueryParam("size") @Parameter(description = "size") final Integer size,
             @QueryParam("sort") @Parameter(description = "sort") final String sort, @Parameter(hidden = true) @Pagination Pageable pageable,
             @Context final UriInfo uriInfo) {
-        return retrieveTransactions(null, loanExternalId, excludedTypes, pageable, uriInfo);
+        return retrieveTransactions(null, loanExternalId, excludedTypes, pageable);
     }
 
     @POST
@@ -516,7 +516,7 @@ public class LoanTransactionsApiResource implements LoanTransactionsApi {
     }
 
     private Page<LoanTransactionData> retrieveTransactions(final Long loanId, final String loanExternalIdStr,
-            final List<LoanTransactionApiConstants.TransactionType> excludedTypes, Pageable pageable, final UriInfo uriInfo) {
+            final List<LoanTransactionApiConstants.TransactionType> excludedTypes, Pageable pageable) {
 
         this.context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 

@@ -27,13 +27,9 @@ import org.apache.fineract.infrastructure.security.exception.SqlValidationExcept
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.function.Executable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
 public class SqlValidatorStepDefinitions implements En {
-
-    private static final Logger log = LoggerFactory.getLogger(SqlValidatorStepDefinitions.class);
 
     @Autowired
     private SqlValidator sqlValidator;

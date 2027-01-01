@@ -23,7 +23,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import lombok.Getter;
-import org.apache.fineract.accounting.glaccount.data.GLAccountData;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.portfolio.accountdetails.data.ShareAccountSummaryData;
@@ -261,7 +260,6 @@ public class ShareAccountData implements Serializable, AccountData {
         String externalId = null;
         ShareAccountSummaryData summaryData = null;
         Collection<ShareAccountTransactionData> purchasedSharesData = null;
-        GLAccountData suspenseAccount = null;
         Integer lockinPeriod = null;
         EnumOptionData lockPeriodTypeEnum = null;
         Integer minimumActivePeriod = null;

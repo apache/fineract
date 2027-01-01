@@ -73,7 +73,7 @@ class FileContentStoreLocationTest {
 
         final var randomizer = mock(ContentPathRandomizer.class);
         when(randomizer.randomize()).thenReturn("random");
-        underTest = new FileContentStoreService(new DefaultContentPathSanitizer(properties), randomizer,
+        underTest = new FileContentStoreService(new DefaultContentPathSanitizer(), randomizer,
                 mock(DefaultDownloadContentPolicy.class), mock(DefaultPreUploadContentPolicy.class),
                 mock(DefaultPostUploadContentPolicy.class), mock(DefaultDeleteContentPolicy.class), mock(ContentDetectorManager.class),
                 properties);
@@ -109,7 +109,7 @@ class FileContentStoreLocationTest {
     void storesReadsAndDeletesAFileOfTheTenant() throws IOException {
         final String location = underTest.upload("documents/1/file.txt", data(), "text/plain");
 
-        assertThat(location).isEqualTo("documents/1/random/file.txt");
+        assertThat(Path.of(location)).isEqualTo(Path.of("documents", "1", "random", "file.txt"));
         try (var stored = underTest.download(location)) {
             assertThat(stored).hasContent("data");
         }

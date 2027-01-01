@@ -274,6 +274,7 @@ class CommandStrategyUtilsTest {
 
     static class ClassWithoutBuilder {
 
+        @SuppressWarnings("UnusedVariable") // only the shape of the class matters to the test
         private String field;
 
         ClassWithoutBuilder(String field) {

@@ -97,7 +97,7 @@ public class CenterReadPlatformServiceImpl implements CenterReadPlatformService 
     // 'g.' preffix because of ERROR 1052 (23000): Column 'column_name' in where
     // clause is ambiguous
     // caused by the same name of columns in m_office and m_group tables
-    private SQLBuilder getCenterExtraCriteria(String schemaSl, final SearchParameters searchCriteria) {
+    private SQLBuilder getCenterExtraCriteria(final SearchParameters searchCriteria) {
 
         SQLBuilder extraCriteria = new SQLBuilder();
         extraCriteria.addCriteria("g.level_id =", GroupTypes.CENTER.getId());
@@ -321,7 +321,7 @@ public class CenterReadPlatformServiceImpl implements CenterReadPlatformService 
         final StringBuilder sqlBuilder = new StringBuilder(200);
         sqlBuilder.append("select " + sqlGenerator.calcFoundRows() + " ");
         sqlBuilder.append(this.centerMapper.schema());
-        final SQLBuilder extraCriteria = getCenterExtraCriteria(this.centerMapper.schema(), searchParameters);
+        final SQLBuilder extraCriteria = getCenterExtraCriteria(searchParameters);
         extraCriteria.addNonNullCriteria("o.hierarchy like ", hierarchySearchString);
         sqlBuilder.append(' ').append(extraCriteria.getSQLTemplate());
         if (searchParameters.hasOrderBy()) {
@@ -362,7 +362,7 @@ public class CenterReadPlatformServiceImpl implements CenterReadPlatformService 
         final StringBuilder sqlBuilder = new StringBuilder(200);
         sqlBuilder.append("select ");
         sqlBuilder.append(this.centerMapper.schema());
-        final SQLBuilder extraCriteria = getCenterExtraCriteria(this.centerMapper.schema(), searchParameters);
+        final SQLBuilder extraCriteria = getCenterExtraCriteria(searchParameters);
         extraCriteria.addNonNullCriteria("o.hierarchy like ", hierarchySearchString);
         sqlBuilder.append(' ').append(extraCriteria.getSQLTemplate());
         if (searchParameters != null) {

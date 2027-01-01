@@ -74,7 +74,7 @@ public class OfficeImportHandler implements ImportHandler {
         AtomicInteger errorCount = new AtomicInteger();
         Map<Integer, String> rowErrors = new HashMap<>();
         List<OfficeData> offices = readExcelFile(workbook, locale, dateFormat, errorCount, rowErrors);
-        return importEntity(workbook, offices, dateFormat, locale, errorCount.get(), rowErrors);
+        return importEntity(workbook, offices, errorCount.get(), rowErrors);
     }
 
     private List<OfficeData> readExcelFile(final Workbook workbook, final String locale, final String dateFormat,
@@ -174,8 +174,8 @@ public class OfficeImportHandler implements ImportHandler {
         return null;
     }
 
-    private Count importEntity(final Workbook workbook, final List<OfficeData> offices, final String dateFormat, final String locale,
-            final int readErrorCount, final Map<Integer, String> rowErrors) {
+    private Count importEntity(final Workbook workbook, final List<OfficeData> offices, final int readErrorCount,
+            final Map<Integer, String> rowErrors) {
         Sheet officeSheet = workbook.getSheet(TemplatePopulateImportConstants.OFFICE_SHEET_NAME);
         int successCount = 0;
         int errorCount = readErrorCount;

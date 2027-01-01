@@ -34,7 +34,7 @@ public class DefaultLoanScheduleGeneratorFactory implements LoanScheduleGenerato
     public LoanScheduleGenerator create(final LoanScheduleType loanScheduleType, final InterestMethod interestMethod) {
         return switch (loanScheduleType) {
             case CUMULATIVE -> cumulativeLoanScheduleGenerator(interestMethod);
-            case PROGRESSIVE -> progressiveLoanScheduleGenerator(interestMethod);
+            case PROGRESSIVE -> progressiveLoanScheduleGenerator();
         };
     }
 
@@ -46,7 +46,7 @@ public class DefaultLoanScheduleGeneratorFactory implements LoanScheduleGenerato
         };
     }
 
-    private LoanScheduleGenerator progressiveLoanScheduleGenerator(final InterestMethod interestMethod) {
+    private LoanScheduleGenerator progressiveLoanScheduleGenerator() {
         return progressiveLoanScheduleGenerator;
     }
 

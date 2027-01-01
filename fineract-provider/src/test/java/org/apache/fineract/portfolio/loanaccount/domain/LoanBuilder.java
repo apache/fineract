@@ -36,7 +36,6 @@ import org.apache.fineract.organisation.staff.domain.Staff;
 import org.apache.fineract.portfolio.accountdetails.domain.AccountType;
 import org.apache.fineract.portfolio.client.domain.Client;
 import org.apache.fineract.portfolio.fund.domain.Fund;
-import org.apache.fineract.portfolio.group.domain.Group;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.LoanRepaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.InterestPrincipalPenaltyFeesOrderLoanRepaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanApplicationTerms;
@@ -55,7 +54,6 @@ public class LoanBuilder {
     private Long id;
     private String accountNo;
     private Client client = mock(Client.class);
-    private Group group;
     private AccountType loanType = AccountType.INDIVIDUAL;
     private LoanProduct loanProduct;
     private Fund fund;
@@ -68,7 +66,6 @@ public class LoanBuilder {
     private LoanSubStatus loanSubStatus;
     private Set<LoanCharge> charges = new HashSet<>();
     private Set<LoanCollateralManagement> collateral = new HashSet<>();
-    private Boolean syncDisbursementWithMeeting = false;
     private BigDecimal fixedEmiAmount;
     private List<LoanDisbursementDetails> disbursementDetails = new ArrayList<>();
     private BigDecimal maxOutstandingLoanBalance;
@@ -88,7 +85,6 @@ public class LoanBuilder {
     private LocalDate closedOnDate;
     private LocalDate writtenOffOnDate;
     private AppUser closedBy;
-    private CodeValue writeOffReason;
     private boolean chargedOff = false;
     private CodeValue chargeOffReason;
     private LocalDate chargedOffOnDate;
@@ -219,11 +215,6 @@ public class LoanBuilder {
         return this;
     }
 
-    public LoanBuilder withGroup(Group group) {
-        this.group = group;
-        return this;
-    }
-
     public LoanBuilder withLoanType(AccountType loanType) {
         this.loanType = loanType;
         return this;
@@ -276,11 +267,6 @@ public class LoanBuilder {
 
     public LoanBuilder withCollateral(Set<LoanCollateralManagement> collateral) {
         this.collateral = collateral;
-        return this;
-    }
-
-    public LoanBuilder withSyncDisbursementWithMeeting(Boolean syncDisbursementWithMeeting) {
-        this.syncDisbursementWithMeeting = syncDisbursementWithMeeting;
         return this;
     }
 
@@ -376,11 +362,6 @@ public class LoanBuilder {
 
     public LoanBuilder withWrittenOffOnDate(LocalDate writtenOffOnDate) {
         this.writtenOffOnDate = writtenOffOnDate;
-        return this;
-    }
-
-    public LoanBuilder withWriteOffReason(CodeValue writeOffReason) {
-        this.writeOffReason = writeOffReason;
         return this;
     }
 

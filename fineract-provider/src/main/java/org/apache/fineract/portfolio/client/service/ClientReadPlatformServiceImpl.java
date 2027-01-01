@@ -111,8 +111,7 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
 
         if (searchParameters != null) {
 
-            final String extraCriteria = buildSqlStringFromClientCriteria(this.clientToDataMapper.schema(), searchParameters, statuses,
-                    paramList);
+            final String extraCriteria = buildSqlStringFromClientCriteria(searchParameters, statuses, paramList);
 
             if (StringUtils.isNotBlank(extraCriteria)) {
                 sqlBuilder.append(" and (").append(extraCriteria).append(")");
@@ -162,7 +161,7 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
         return statuses;
     }
 
-    private String buildSqlStringFromClientCriteria(String schemaSql, final SearchParameters searchParameters, Set<Integer> statuses,
+    private String buildSqlStringFromClientCriteria(final SearchParameters searchParameters, Set<Integer> statuses,
             List<Object> paramList) {
 
         final Long officeId = searchParameters.getOfficeId();

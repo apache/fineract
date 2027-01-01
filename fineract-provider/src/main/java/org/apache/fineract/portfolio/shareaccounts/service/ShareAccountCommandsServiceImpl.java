@@ -25,14 +25,11 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.portfolio.accounts.constants.ShareAccountApiConstants;
 import org.apache.fineract.portfolio.accounts.service.AccountsCommandsService;
-import org.apache.fineract.portfolio.shareaccounts.serialization.ShareAccountDataSerializer;
 
 @RequiredArgsConstructor
 public class ShareAccountCommandsServiceImpl implements AccountsCommandsService {
 
     private final FromJsonHelper fromApiJsonHelper;
-
-    private final ShareAccountDataSerializer shareAccountDataSerializer;
 
     @Override
     public Object handleCommand(Long accountId, String command, String jsonBody) {

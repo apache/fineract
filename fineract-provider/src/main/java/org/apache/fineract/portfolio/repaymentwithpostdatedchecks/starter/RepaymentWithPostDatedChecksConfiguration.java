@@ -45,8 +45,7 @@ public class RepaymentWithPostDatedChecksConfiguration {
     public RepaymentWithPostDatedChecksReadPlatformService repaymentWithPostDatedChecksReadPlatformService(
             PostDatedChecksRepository postDatedChecksRepository, LoanRepository loanRepository,
             LoanRepaymentScheduleInstallmentRepository loanRepaymentScheduleInstallmentRepository) {
-        return new RepaymentWithPostDatedChecksReadPlatformServiceImpl(postDatedChecksRepository, loanRepository,
-                loanRepaymentScheduleInstallmentRepository);
+        return new RepaymentWithPostDatedChecksReadPlatformServiceImpl(postDatedChecksRepository, loanRepository);
     }
 
     @Bean
