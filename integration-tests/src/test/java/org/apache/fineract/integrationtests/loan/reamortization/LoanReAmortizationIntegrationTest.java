@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetLoanProductsProductIdResponse;
@@ -33,6 +34,7 @@ import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.InterestCalculationPeriodType;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData.RepaymentFrequencyType;
@@ -41,6 +43,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.reamortization.LoanReAmo
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleProcessingType;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
 
@@ -927,6 +931,50 @@ public class LoanReAmortizationIntegrationTest extends FeignLoanTestBase {
             assertNotNull(loanDetails.getStatus());
             verifyLoanStatus(loanId.get(), LoanStatus.CLOSED_OBLIGATIONS_MET);
             assertTrue(loanDetails.getStatus().getClosedObligationsMet(), "Loan status should be closedObligationsMet after pay-off");
+        });
+    }
+
+    /**
+     * 600 is disbursed, 100 of the principal is repaid and 50 is charged back, so 550 must bear interest after the
+     * re-amortization. The first installment is still overdue at that time.
+     */
+    @ParameterizedTest
+    @EnumSource(value = LoanReAmortizationInterestHandlingType.class, names = { "DEFAULT", "EQUAL_AMORTIZATION_INTEREST_SPLIT" })
+    public void chargebackBearsInterestAfterReAmortizationTest(LoanReAmortizationInterestHandlingType interestHandlingType) {
+        final AtomicLong repaymentId = new AtomicLong();
+        runAt("01 March 2026", () -> {
+            Long loanProductId = createLoanProduct(create4IProgressive()//
+                    .paymentAllocation(
+                            List.of(LoanRequestBuilders.defaultPaymentAllocation(), LoanRequestBuilders.repaymentPaymentAllocation())));
+            loanId.set(applyForLoan(applyLoanRequest(sharedClient(), loanProductId, "01 March 2026", 600.0, 4)//
+                    .transactionProcessingStrategyCode(LoanTestData.TransactionProcessingStrategyCode.ADVANCED_PAYMENT_ALLOCATION_STRATEGY)//
+                    .repaymentEvery(1)//
+                    .loanTermFrequency(4)//
+                    .repaymentFrequencyType(RepaymentFrequencyType.MONTHS)//
+                    .loanTermFrequencyType(RepaymentFrequencyType.MONTHS)//
+                    .interestRatePerPeriod(BigDecimal.valueOf(24.0))//
+                    .interestCalculationPeriodType(InterestCalculationPeriodType.DAILY)));
+            approveLoan(loanId.get(), approveLoanRequest(600.0, "01 March 2026"));
+            disburseLoan(loanId.get(), BigDecimal.valueOf(600.0), "01 March 2026");
+        });
+        runAt("01 April 2026", () -> repaymentId.set(makeLoanRepayment(loanId.get(), "repayment", "01 April 2026", 112.0).getResourceId()));
+        runAt("12 April 2026", () -> addChargebackForLoan(loanId.get(), repaymentId.get(), 50.0));
+        runAt("20 April 2026", () -> {
+            reAmortizeLoan(loanId.get(), interestHandlingType.name());
+
+            GetLoansLoanIdTransactionsTemplateResponse payoff = getPrepayAmount(loanId.get(), "20 April 2026");
+            // 500 from 1 April to 12 April, and 550 from 12 April to 20 April
+            assertEquals(550.0, payoff.getPrincipalPortion().doubleValue());
+            assertEquals(6.60, payoff.getInterestPortion().doubleValue(), 0.01);
+        });
+        runAt("30 April 2026", () -> {
+            GetLoansLoanIdTransactionsTemplateResponse payoff = getPrepayAmount(loanId.get(), "30 April 2026");
+            // 3.67 more, which is the interest on 550 for 10 days
+            assertEquals(550.0, payoff.getPrincipalPortion().doubleValue());
+            assertEquals(10.27, payoff.getInterestPortion().doubleValue(), 0.01);
+
+            makeLoanRepayment(loanId.get(), "repayment", "30 April 2026", payoff.getAmount().doubleValue());
+            verifyLoanStatus(loanId.get(), LoanStatus.CLOSED_OBLIGATIONS_MET);
         });
     }
 
